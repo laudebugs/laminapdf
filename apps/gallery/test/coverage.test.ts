@@ -38,6 +38,9 @@ const NOT_DRAWN: Readonly<Record<string, string>> = {
   OrganiseController: "the Organise mode's state controller, which draws nothing",
   OrganiseMode: "PageGrid, OrganiseToolbar and the Organise dialogs (on their routes) over an app's engine and viewer",
   ModeArea: "ModeSwitcher (on its route) filled from a mode registry",
+  AttachmentsTab:
+    "AttachmentsPanel and ProgramWarningDialog (on their routes) over an app's engine and its file picking",
+  InitialViewEditing: "InitialViewDialog (on the dialogs route) over an app's engine and view",
 };
 
 /** The package's entries that export components: the root, `./dialogs`, `./editing` and `./reader-mode`. */
