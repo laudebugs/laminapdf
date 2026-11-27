@@ -239,7 +239,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
   const navigation = useDesktopHistory(viewer);
   const shown = open && lost === undefined;
   const { actions: paging, ...organising } = useOrganising(platform, engine, shown, toasts, saving.copies);
-  const sidebar = useDesktopRail(engine, organising.shell.layout, shown);
+  const sidebar = useDesktopRail(engine, organising.shell, toasts, shown);
   const network = useDesktopNetwork(
     engine?.shell,
     organising.shell.layout,
@@ -249,6 +249,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     toasts,
   );
   const actions = useMergedActions(
+    sidebar.actions,
     home.actions,
     strip.actions,
     output.actions,
@@ -270,7 +271,6 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     layout: organising.shell.layout,
   });
   useNativeMenus(engine?.shell, commands.registry, commands.context);
-  const repaired = open && engine?.client.current?.repaired === true;
   return {
     tabs,
     reader,
@@ -292,7 +292,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     sidebar,
     history: navigation.history,
     commands,
-    repaired,
+    repaired: open && engine?.client.current?.repaired === true,
   };
 }
 
@@ -374,6 +374,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
       </ReaderShell>
       <WindowOverlays opens={w.opens} reader={w.reader} toasts={w.toasts}>
         {w.dialogs}
+        {w.sidebar.dialog}
       </WindowOverlays>
     </CommandsProvider>
   );

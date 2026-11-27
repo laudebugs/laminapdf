@@ -112,6 +112,19 @@ impl Engines {
         }
     }
 
+    /// Has the engine keep the bytes of the attached file `id` of `window`'s document `doc`, exactly
+    /// as attached, to read. `doc` doesn't change; [`Engines::drop_save`] forgets the bytes.
+    ///
+    /// # Errors
+    /// `save-refused` with the engine's code (`unknown-attachment`, `limit-exceeded`,
+    /// `invalid-argument`); the engine's failures; `unknown-document` for a document of another window.
+    pub(crate) fn write_attachment(&self, window: &str, doc: DocId, id: String) -> Result<SaveWritten, DesktopError> {
+        match self.save_call(window, doc, SaveCall::Attachment { id })? {
+            (SaveAnswer::Written(written), _) => Ok(written),
+            (other, _) => Err(unexpected_answer(&other)),
+        }
+    }
+
     /// Copies the kept output, `len` bytes, into `out`, part by part.
     ///
     /// # Errors

@@ -317,6 +317,28 @@ pub(crate) async fn xmp_packet(
     query(window, &engines, doc, Query::XmpPacket).await
 }
 
+/// The largest attached file the document can read back out, in bytes: a JSON number.
+#[tauri::command]
+pub(crate) async fn attachment_limit(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::AttachmentLimit).await
+}
+
+/// How the embedded attachment `id`'s bytes compare with the checksum it states: `"absent"`,
+/// `"matches"` or `"mismatch"`, as a JSON string.
+#[tauri::command]
+pub(crate) async fn attachment_checksum(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    id: String,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::AttachmentChecksum { id }).await
+}
+
 /// Asks the window's engine `query` about `doc` off the async runtime's threads.
 async fn query(
     window: tauri::WebviewWindow,

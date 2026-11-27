@@ -87,6 +87,7 @@ export const MENU_LAYOUT: readonly MenuLayout[] = [
       { command: "file.save-as", dialog: true },
       { command: "file.save-copy" },
       { command: "file.properties", dialog: true },
+      { command: "organise.initial-view", dialog: true },
       SEPARATOR,
       { command: "file.print", dialog: true },
       { separator: true, on: OTHER },

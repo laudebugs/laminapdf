@@ -620,6 +620,60 @@ describe("the navigation reads", () => {
   });
 });
 
+describe("attached files", () => {
+  /** The main process answers each call; the arguments it was given are kept in `commands`. */
+  function answers(json: Record<string, unknown>) {
+    mockIPC(
+      (command, args) => {
+        commands.push({ command, args });
+        return command in json ? json[command] : undefined;
+      },
+      { shouldMockEvents: true },
+    );
+  }
+
+  it("reads the size limit and a file's checksum, as the engine's JSON", async () => {
+    answers({ attachment_limit: "268435456", attachment_checksum: '"matches"' });
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    const read = [await engine.attachmentLimit(), await engine.attachmentChecksum("a3")];
+    expect([read, commands.map((c) => [c.command, c.args])]).toEqual([
+      [268435456, "matches"],
+      [
+        ["attachment_limit", { doc: 4 }],
+        ["attachment_checksum", { doc: 4, id: "a3" }],
+      ],
+    ]);
+  });
+
+  it("gives each picked file with the ID the engine keeps its bytes by, and none when cancelled", async () => {
+    const picked = [
+      { name: "data.csv", size: 12, modifiedMs: 1_700_000_000_000, blob: "ab".repeat(32), tooLarge: false },
+      { name: "huge.bin", size: 1e12, tooLarge: true },
+    ];
+    answers({ pick_attachments: picked });
+    const engine = client();
+    engine.show(PLAIN);
+    expect(await engine.pickAttachments()).toEqual(picked);
+    answers({ pick_attachments: [] });
+    expect(await engine.pickAttachments()).toEqual([]);
+  });
+
+  it("saves a file out where the person chooses, and says nothing when they cancel", async () => {
+    answers({ save_attachment: "data.csv" });
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    expect(await engine.saveAttachment("a3", "data.csv")).toBe("data.csv");
+    expect(commands.map((c) => [c.command, c.args])).toEqual([
+      ["save_attachment", { doc: 4, id: "a3", suggested: "data.csv" }],
+    ]);
+    answers({ save_attachment: null });
+    expect(await engine.saveAttachment("a3", "data.csv")).toBeUndefined();
+  });
+});
+
 describe("the wire, as the main process reads it", () => {
   // src/engine/wire.fixture.json: the Rust side's tests read the same file.
   const wire = wireFixture as {

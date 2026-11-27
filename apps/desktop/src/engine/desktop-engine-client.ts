@@ -161,6 +161,17 @@ function abortError(): DOMException {
   return new DOMException("the render was cancelled", "AbortError");
 }
 
+/** One file the person picked to attach, as the main process read it. */
+export interface PickedAttachment {
+  readonly name: string;
+  readonly size: number;
+  /** When the file changed, in milliseconds since 1970, when the system says. */
+  readonly modifiedMs?: number;
+  /** The ID the engine keeps the file's bytes by; absent for a file too large to attach. */
+  readonly blob?: string;
+  readonly tooLarge: boolean;
+}
+
 /** A named destination and where it goes, as the engine lists them. */
 export interface NamedDestinationEntry {
   readonly name: string;
@@ -633,6 +644,41 @@ export class DesktopEngineClient implements ViewerEngine {
   /** The files the document carries, each once with what holds it. */
   attachments(): ReturnType<ViewerClient["attachments"]> {
     return this.#read("attachments", {});
+  }
+
+  /** The largest file, in bytes, the document can read back out and so attach. */
+  attachmentLimit(): Promise<number> {
+    return this.#read("attachment_limit", {});
+  }
+
+  /** How the embedded attachment `id`'s bytes compare with the checksum it states. */
+  attachmentChecksum(id: string): Promise<"absent" | "matches" | "mismatch"> {
+    return this.#read("attachment_checksum", { id });
+  }
+
+  /**
+   * Asks for files to attach in the native dialog and has the engine keep each one's bytes for the
+   * edit session: what comes back is each file's name, size, date and the ID an `attachFile` op names
+   * it by. A file too large for the document comes back without one. The bytes never reach the
+   * webview. Empty when the person cancels.
+   */
+  async pickAttachments(): Promise<PickedAttachment[]> {
+    return this.#shell.invoke<PickedAttachment[]>("pick_attachments", { doc: this.#shownDoc() }).catch((e: unknown) => {
+      throw engineError(e);
+    });
+  }
+
+  /**
+   * Saves the attached file `id`, exactly as attached, where the person chooses, suggested the name
+   * `suggested`. Resolves to the file's name, or undefined when they cancel.
+   */
+  async saveAttachment(id: string, suggested: string): Promise<string | undefined> {
+    const name = await this.#shell
+      .invoke<string | null>("save_attachment", { doc: this.#shownDoc(), id, suggested })
+      .catch((e: unknown) => {
+        throw engineError(e);
+      });
+    return name ?? undefined;
   }
 
   /** The XMP packet as text, with the edits so far. */
