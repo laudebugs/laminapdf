@@ -158,6 +158,9 @@ describe("fetch", () => {
     expect(statuses[0]).toBe(202);
     expect(statuses.every((status) => status === 202 || status === 429)).toBe(true);
     expect(statuses).toContain(429);
-    expect(statuses.filter((status) => status === 202).length).toBeLessThanOrEqual(20);
+    // One window accepts 10; a boundary part-way through lets a second accept 10 more.
+    const accepted = statuses.filter((status) => status === 202).length;
+    expect(accepted).toBeGreaterThanOrEqual(10);
+    expect(accepted).toBeLessThanOrEqual(20);
   });
 });
