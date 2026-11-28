@@ -213,8 +213,9 @@ describe(`push buttons and form submit (${BROWSER})`, () => {
   it("warns the answers may have been sent when the server doesn't allow a send from a web page, and offers Send again", async () => {
     const watched = await fill();
     const { page } = watched;
-    // A server with no CORS headers: the browser refuses to hand over the answer.
-    await page.route(SERVER, (route) => route.fulfill({ status: 200, body: "ok" }));
+    // A server that doesn't allow the page to read its answer: the browser fails the fetch. (A
+    // fulfilled route can't play it: Playwright adds the CORS headers a fulfilled answer needs.)
+    await page.route(SERVER, (route) => route.abort("failed"));
     const empty = page.getByLabel("empty", { exact: true });
     await empty.fill("x");
     await empty.press("Tab");
