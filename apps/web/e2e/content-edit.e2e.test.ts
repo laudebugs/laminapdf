@@ -144,7 +144,7 @@ async function selectByClick(page: Page, [x, y]: [number, number], heading: stri
           () => false,
         );
       },
-      { timeout: 30_000, intervals: [0] },
+      { timeout: 30_000, interval: 100 },
     )
     .toBe(true);
 }
