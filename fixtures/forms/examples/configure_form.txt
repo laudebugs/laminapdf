@@ -1,0 +1,2 @@
+name: Your full name, 2 widget(s)
+contact.address: no label, 1 widget(s)

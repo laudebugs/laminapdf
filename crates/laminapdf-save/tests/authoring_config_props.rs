@@ -4,11 +4,7 @@
 //! overlay empty and the next save byte-identical to the base; redoing every step saves the bytes
 //! the applied document saved. An op the document refuses is skipped. Seed fixed (`SEED`) so
 //! failures reproduce.
-#![expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "tests: a panic is a test failure"
-)]
+#![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 mod common;
 
@@ -75,7 +71,7 @@ fn op(doc: &Document, step: Step, n: usize) -> Option<Op> {
                 .into()
         }
         Step::Rename(at) => {
-            let name = if n % 2 == 0 {
+            let name = if n.is_multiple_of(2) {
                 format!("renamed{n}")
             } else {
                 format!("grp{}.renamed{n}", n % 3)

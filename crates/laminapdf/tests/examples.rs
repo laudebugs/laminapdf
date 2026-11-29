@@ -31,6 +31,9 @@ mod check_what_a_file_hides;
 #[path = "../examples/comment_summary.rs"]
 mod comment_summary;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/configure_form.rs"]
+mod configure_form;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/create_contents_page.rs"]
 mod create_contents_page;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
@@ -590,8 +593,9 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 11] = [
+const READERS: [&str; 12] = [
     "author_form",
+    "configure_form",
     "check_what_a_file_hides",
     "exchange_comments",
     "extract_blocks",
@@ -820,4 +824,13 @@ fn exchange_comments_brings_the_reviewers_replies_back_into_the_marked_up_report
             .map_or_else(|e| panic!("{e}"), |a| a.len())
     };
     assert_eq!(count(merged), count(fixture("golden/examples/review_comments.pdf")));
+}
+
+#[test]
+fn configure_form_labels_moves_and_shows_a_field_again_and_saves_after_the_original() {
+    let form = fixture("forms/fields.pdf");
+    let (report, saved) = configure_form::configure(form.clone()).unwrap_or_else(|e| panic!("{e}"));
+    // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
+    check_text_golden("forms/examples/configure_form.txt", &report);
+    assert!(saved.starts_with(&form));
 }
