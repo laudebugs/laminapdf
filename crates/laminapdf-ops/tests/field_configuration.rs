@@ -592,35 +592,39 @@ fn every_new_op_undoes_to_an_empty_overlay_and_redoes() {
     assert_eq!(snapshot(&doc), done);
 }
 
-/// The frozen samples of `fixtures/ops/v1/`, each applied to the fixture it was written for.
+/// The frozen samples of `fixtures/ops/v1/`, each applied to the fixture it was written for:
+/// the first five to `forms/nested-names.pdf` (the fuzz target's document too), the last to
+/// `forms/fields.pdf`, which has a radio group with several widgets.
 #[test]
 fn the_wire_samples_apply() {
     let sample = |name: &str| -> Op { serde_json::from_slice(&fixture(&format!("ops/v1/{name}.json"))).unwrap() };
-    let fields = || open(&fixture("forms/fields.pdf")).with_appearances(AnnotationAppearances);
     for name in [
         "update-field-def",
         "update-field-def-remove",
+        "rename-field",
         "move-widget",
         "add-widget",
-        "remove-widget",
     ] {
-        let mut doc = fields();
+        let mut doc = nested();
         let applied = doc.apply_all(Origin::Local, [sample(name)]).unwrap();
         assert!(!applied.undo.is_empty(), "{name} changed nothing");
     }
-    let mut doc = nested();
-    let applied = doc.apply_all(Origin::Local, [sample("rename-field")]).unwrap();
-    assert!(!applied.undo.is_empty());
-    assert!(doc.form().unwrap().field_named("address.notes").is_some());
+    let mut doc = open(&fixture("forms/fields.pdf")).with_appearances(AnnotationAppearances);
+    let before = field(&doc, "colour").widgets.len();
+    doc.apply_all(Origin::Local, [sample("remove-widget")]).unwrap();
+    assert_eq!(field(&doc, "colour").widgets.len(), before - 1);
     // The first of the two update samples sets what the second removes.
-    let mut doc = fields();
+    let mut doc = nested();
     doc.apply_all(Origin::Local, [sample("update-field-def")]).unwrap();
-    let f = field(&doc, "name");
+    let f = field(&doc, "address.street");
     assert_eq!((f.max_len, f.tooltip.as_deref()), (Some(40), Some("Your full name")));
     doc.apply_all(Origin::Local, [sample("update-field-def-remove")])
         .unwrap();
-    let f = field(&doc, "name");
+    let f = field(&doc, "address.street");
     assert_eq!((f.max_len, f.tooltip, f.default_value), (None, None, None));
+    let mut doc = nested();
+    doc.apply_all(Origin::Local, [sample("rename-field")]).unwrap();
+    assert!(doc.form().unwrap().field_named("address.notes").is_some());
 }
 
 #[test]

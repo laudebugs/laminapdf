@@ -23,8 +23,9 @@
 //! Lamina reopens each save with the fields, their kinds and values; the tools read the same.
 //!
 //! Then configured fields (todo E9e, E.01-E.04): `fields.pdf` with a field renamed under a new
-//! parent, a tooltip and a required flag set, a widget moved, a text field shown a second time and
-//! a radio option removed, in one transaction. Lamina reopens each save with the names, the
+//! parent and given an option, a tooltip and a required flag set on a text field and a check box, a
+//! push button's caption changed, a widget moved, a text field shown a second time and a radio
+//! option added to one group and removed from another, in one transaction. Lamina reopens each save with the names, the
 //! widgets and the values; the tools read the same values.
 #![allow(
     unreachable_pub,
@@ -523,7 +524,8 @@ pub fn authored_tagged(root: &Path, suite: &mut Suite) {
 const CONFIGURED: [&str; 4] = ["name", "region.country", "address", "pin"];
 
 /// What the configuration case's file must hold besides the values the tools read: the tooltip,
-/// the required flag, the number of widgets of `pin` and `size`, and `address`'s place.
+/// the required flag, the number of widgets of `pin`, `size` and `colour`, `address`'s place, the
+/// options `country` has and the check box's tooltip.
 fn configured_extras(doc: &laminapdf_model::Document) -> Vec<String> {
     let form = doc.form().unwrap();
     let field = |n: &str| form.field_named(n).unwrap();
@@ -535,12 +537,15 @@ fn configured_extras(doc: &laminapdf_model::Document) -> Vec<String> {
         field("size").widgets.len().to_string(),
         format!("{place:?}"),
         form.field_named("country").is_none().to_string(),
+        field("colour").widgets.len().to_string(),
+        field("region.country").options.len().to_string(),
+        field("agree").tooltip.clone().unwrap_or_default(),
     ]
 }
 
 pub fn configured(root: &Path, suite: &mut Suite) {
     use laminapdf_model::{FieldFlags, UserSpaceRect};
-    use laminapdf_ops::{AddWidget, MoveWidget, RemoveWidget, RenameField, UpdateFieldDef, WidgetSpec};
+    use laminapdf_ops::{AddWidget, FieldOption, MoveWidget, RemoveWidget, RenameField, UpdateFieldDef, WidgetSpec};
     let source = "forms/fields.pdf";
     let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
     for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
@@ -551,6 +556,12 @@ pub fn configured(root: &Path, suite: &mut Suite) {
         let form = doc.form().unwrap();
         let field = |n: &str| form.field_named(n).unwrap();
         let first_page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let mut options: Vec<FieldOption> = field("country")
+            .options
+            .iter()
+            .map(|o| FieldOption::new(o.export.clone()).shown_as(o.display.clone()))
+            .collect();
+        options.push(FieldOption::new("DE"));
         let ops: Vec<Op> = vec![
             UpdateFieldDef::new(field("name").id.clone())
                 .with_tooltip("Your name")
@@ -564,10 +575,31 @@ pub fn configured(root: &Path, suite: &mut Suite) {
             .into(),
             AddWidget::new(
                 field("pin").id.clone(),
-                WidgetSpec::new(first_page, UserSpaceRect::from_corners(60.0, 360.0, 200.0, 380.0)),
+                WidgetSpec::new(
+                    first_page.clone(),
+                    UserSpaceRect::from_corners(60.0, 360.0, 200.0, 380.0),
+                ),
             )
             .into(),
             RemoveWidget::new(field("size").widgets[1].id.clone()).into(),
+            UpdateFieldDef::new(field("agree").id.clone())
+                .with_tooltip("Agree")
+                .into(),
+            UpdateFieldDef::new(field("submit").id.clone())
+                .with_caption("Send now")
+                .into(),
+            UpdateFieldDef::new(field("country").id.clone())
+                .with_options(options)
+                .into(),
+            AddWidget::new(
+                field("colour").id.clone(),
+                WidgetSpec::new(
+                    first_page.clone(),
+                    UserSpaceRect::from_corners(60.0, 300.0, 76.0, 316.0),
+                )
+                .exporting("blue"),
+            )
+            .into(),
         ];
         doc.apply_all(Origin::Local, ops).unwrap();
         let (pages, rotations, info, labels) = facts(&doc);
@@ -582,6 +614,8 @@ pub fn configured(root: &Path, suite: &mut Suite) {
             || expected.len() != CONFIGURED.len()
             || configured_extras(&reopened) != extras
             || extras[2..4] != ["2", "1"]
+            || extras[6] != "4"
+            || extras[8] != "Agree"
             || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
             || reopened.was_repaired()
         {
