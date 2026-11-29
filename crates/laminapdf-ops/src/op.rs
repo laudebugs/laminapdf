@@ -602,7 +602,8 @@ impl Op {
                 Vec::new(),
                 ModificationClass::Document,
             )],
-            // The old name is the document's to say: the planner adds the field's name now.
+            // Only the new name: the op can't read the old one, so the planner adds the name the
+            // field has when it judges the op, and the effect lists both once it applies.
             Self::RenameField(op) => vec![AuthoredField::new(
                 Some(op.field.clone()),
                 vec![op.name.clone()],

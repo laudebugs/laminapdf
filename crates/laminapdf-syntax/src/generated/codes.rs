@@ -174,9 +174,9 @@ pub enum ErrorCode {
     FieldIsSignature,
     /// `field-value-invalid`: a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses.
     FieldValueInvalid,
-    /// `field-name-taken`: a form field with this fully qualified name exists already.
+    /// `field-name-taken`: a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to).
     FieldNameTaken,
-    /// `field-name-invalid`: a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets.
+    /// `field-name-invalid`: a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets.
     FieldNameInvalid,
     /// `pdfa-field-actions`: a push button's form action is one that PDF/A forbids.
     PdfaFieldActions,
@@ -1007,8 +1007,8 @@ impl ErrorCode {
             Self::UnknownField => "a form op names a field the form doesn't have",
             Self::FieldIsSignature => "a form-filling op names a signature field, whose value only signing writes",
             Self::FieldValueInvalid => "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",
-            Self::FieldNameTaken => "a form field with this fully qualified name exists already",
-            Self::FieldNameInvalid => "a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
+            Self::FieldNameTaken => "a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to)",
+            Self::FieldNameInvalid => "a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
             Self::PdfaFieldActions => "a push button's form action is one that PDF/A forbids",
             Self::ContentIdInUse => "an object added to a page has an ID that another object Lamina PDF added to that page already has",
             Self::UnknownContentObject => "the op names an added object that the page doesn't draw",
@@ -1186,7 +1186,7 @@ impl ErrorCode {
             Self::UnknownField => "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
             Self::FieldIsSignature => "leave signature fields out of the values to set; sign the field instead",
             Self::FieldValueInvalid => "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
-            Self::FieldNameTaken => "give the new field another name, or delete or rename the field that holds it",
+            Self::FieldNameTaken => "give the field another name, or delete or rename the field that holds it",
             Self::FieldNameInvalid => "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
             Self::PdfaFieldActions => "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
             Self::ContentIdInUse => "choose an ID no other added object on the page has, or update that object instead",
@@ -1471,7 +1471,7 @@ pub enum WarningCode {
     AttachmentStillHeld,
     /// `xfa-removed`: flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form.
     XfaRemoved,
-    /// `field-name-still-used`: a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it.
+    /// `field-name-still-used`: a deleted or renamed form field's name is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left.
     FieldNameStillUsed,
     /// `summary-page-not-drawn`: a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end.
     SummaryPageNotDrawn,
@@ -1853,7 +1853,7 @@ impl WarningCode {
             Self::FlattenNoAppearance => "flattening left some annotations in place: they have no appearance, and Lamina PDF can't draw one for their kind",
             Self::AttachmentStillHeld => "a deleted attachment stays in the document because a file attachment annotation still holds it",
             Self::XfaRemoved => "flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form",
-            Self::FieldNameStillUsed => "a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it",
+            Self::FieldNameStillUsed => "a deleted or renamed form field's name is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
             Self::SummaryPageNotDrawn => "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end",
         }
     }
@@ -1945,7 +1945,7 @@ impl WarningCode {
             Self::FlattenNoAppearance => "nothing to do if they should stay; otherwise give them an appearance in the app that made them, or delete them",
             Self::AttachmentStillHeld => "delete the annotation too to take the file out of the document",
             Self::XfaRemoved => "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
-            Self::FieldNameStillUsed => "change the list or the calculation that still names the field",
+            Self::FieldNameStillUsed => "change the list or the calculation that still names the field or the group",
             Self::SummaryPageNotDrawn => "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
         }
     }

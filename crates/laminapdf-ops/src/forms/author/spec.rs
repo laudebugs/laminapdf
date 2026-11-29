@@ -336,11 +336,7 @@ impl WidgetSpec {
     /// Whether the geometry and look are well formed: a rectangle of finite, positive size, a
     /// turn in quarters, a finite non-negative solid or dashed border.
     pub(crate) fn is_valid(&self) -> bool {
-        let r = self.rect;
-        let finite = [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite());
-        finite
-            && r.x1 > r.x0
-            && r.y1 > r.y0
+        rect_is_valid(&self.rect)
             && self.rotation.is_multiple_of(90)
             && self.rotation < 360
             && self
@@ -350,7 +346,21 @@ impl WidgetSpec {
     }
 }
 
+/// Whether `r` has finite corners and a positive size.
+pub(super) fn rect_is_valid(r: &UserSpaceRect) -> bool {
+    [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite()) && r.x1 > r.x0 && r.y1 > r.y0
+}
+
 impl FieldTextStyle {
+    /// `/Q` for the alignment: 0 left, 1 centred, 2 right.
+    pub(super) const fn quadding(&self) -> i64 {
+        match self.align {
+            TextAlign::Left => 0,
+            TextAlign::Center => 1,
+            TextAlign::Right => 2,
+        }
+    }
+
     /// Whether the size is a finite, non-negative number of points.
     pub(crate) fn is_valid(&self) -> bool {
         self.size.is_finite() && self.size >= 0.0

@@ -179,13 +179,7 @@ impl SetFieldValue {
         if let Some(redraw) = redraw {
             redraw.write(doc, &self.fonts, appearances, blobs)?;
         }
-        let mut pages: Vec<PageId> = Vec::new();
-        for page in field.widgets.iter().filter_map(|w| w.page.as_ref()) {
-            if !pages.contains(page) {
-                pages.push(page.clone());
-            }
-        }
-        Ok(pages)
+        Ok(field.pages())
     }
 }
 

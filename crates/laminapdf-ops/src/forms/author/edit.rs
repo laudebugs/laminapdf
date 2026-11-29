@@ -3,10 +3,10 @@
 use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{FieldKind, FieldValue, TerminalField};
 
-use super::build::empty_value;
 use super::create::text_object;
 use crate::annot::object_dict;
 use crate::error::{Error, Result};
+pub(super) use crate::pages::edit_dict;
 
 /// How many `/Parent` links a walk up the field tree follows (a cycle in a hostile file ends it).
 const MAX_DEPTH: usize = 64;
@@ -27,20 +27,6 @@ pub(super) fn widget_objects(field: &TerminalField) -> Vec<ObjRef> {
         .iter()
         .filter_map(|w| w.id.as_lamina_id().obj_ref())
         .collect()
-}
-
-/// Replaces the dictionary of `r` with what `f` makes of it; an object that isn't a dictionary is
-/// left alone.
-pub(super) fn edit_dict(doc: &mut laminapdf_model::Document, r: ObjRef, f: impl FnOnce(&mut Dict)) -> Result<()> {
-    let Some(mut dict) = object_dict(doc, r)? else {
-        return Ok(());
-    };
-    let before = dict.clone();
-    f(&mut dict);
-    if dict != before {
-        doc.cos_mut().edit().set(r, Object::Dict(dict))?;
-    }
-    Ok(())
 }
 
 /// Sets (or, for `None`, removes) `key` in a widget's `/MK`, wherever the dictionary lives.
@@ -113,11 +99,6 @@ pub(super) fn materialize(doc: &laminapdf_model::Document, field: &TerminalField
         }
     }
     Ok(())
-}
-
-/// What a field of `kind` holds when it has no value, for an entry that must not be inherited.
-pub(super) fn blank(kind: FieldKind) -> Object {
-    empty_value(kind)
 }
 
 /// `/V` or `/DV` for `value` read against `field` (its options and on-states), and the options'

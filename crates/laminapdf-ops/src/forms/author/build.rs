@@ -11,7 +11,7 @@ use super::form_tree::{ensure_form, link};
 use super::names::Place;
 use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
 use crate::annot::add::intent_space;
-use crate::annot::{AnnotColor, Appearances, BorderStyle, IntentSpace, StandardFamily, TextAlign};
+use crate::annot::{AnnotColor, Appearances, BorderStyle, IntentSpace, StandardFamily};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
 use crate::link::append_annot;
@@ -30,7 +30,7 @@ pub(super) struct Look {
 
 impl Look {
     /// The look of widget `w` of a field of `kind`: its own, with a push button's raised defaults.
-    pub(super) fn of(kind: FieldKind, w: &WidgetSpec) -> Self {
+    pub(super) fn for_widget(kind: FieldKind, w: &WidgetSpec) -> Self {
         let push = kind == FieldKind::PushButton;
         Self {
             background: w.background.or_else(|| push.then_some(AnnotColor::Gray(0.75))),
@@ -124,7 +124,7 @@ impl<'a> Plan<'a> {
 
     /// The look of widget `i`: its own, with a push button's raised defaults.
     pub(super) fn look(&self, w: &WidgetSpec) -> Look {
-        Look::of(self.kind, w)
+        Look::for_widget(self.kind, w)
     }
 
     /// Reads `value` against the field.
@@ -433,11 +433,7 @@ fn field_dict(plan: &Plan<'_>, place: &Place, parent: Option<ObjRef>) -> Dict {
         d.insert("TU", text_object(tip));
     }
     d.insert("DA", text_object(&plan.default_appearance()));
-    let q = match plan.op.appearance.align {
-        TextAlign::Left => 0,
-        TextAlign::Center => 1,
-        TextAlign::Right => 2,
-    };
+    let q = plan.op.appearance.quadding();
     if (q != 0 || inherits("Q")) && plan.kind != FieldKind::PushButton {
         d.insert("Q", Object::Integer(q));
     }
@@ -501,7 +497,7 @@ pub(super) fn widget_entries(
     page: ObjRef,
     ap: Object,
 ) -> Dict {
-    let look = Look::of(kind, w);
+    let look = Look::for_widget(kind, w);
     let mut d = dict_of([
         ("Type", Object::name("Annot")),
         ("Subtype", Object::name("Widget")),
