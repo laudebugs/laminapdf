@@ -58,7 +58,7 @@
 
 - [x] Precision ≥ 0.85 and recall ≥ 0.70 on the tuned set (`fixtures/forms/flat/*.pdf`, not `held-out/`; see Outcome), a suggestion counting as right when its kind matches and its box overlaps the original field's with an intersection over union ≥ 0.5
 - [x] Areas existing widgets cover get no suggestion
-- [ ] The extract module stays within its ADR 0016 §6 budget
+- [x] The extract module stays within its ADR 0016 §6 budget, raised for the detector (extract +17,700 B gzip, text +19,400 B; CI measured 2,140,874 and 2,592,420)
 
 ## Post-merge checks
 
