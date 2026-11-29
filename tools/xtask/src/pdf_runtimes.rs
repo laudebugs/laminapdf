@@ -328,8 +328,10 @@ fn example_suite(ws: &Workspace, args: &[&str]) -> Result<String> {
 /// 110 s (the viewer's browser tests, in `WebKit`).
 const PACKAGE_LIMIT: Duration = Duration::from_mins(10);
 
-/// How long an e2e suite may run: the slowest took 12.5 minutes (the reader's, in `WebKit`).
-const E2E_LIMIT: Duration = Duration::from_mins(20);
+/// How long an e2e suite may run: the slowest took 12.5 minutes (the reader's, in `WebKit`) until
+/// the editor's specs were added; on 2026-11-28 it ran past 20 minutes on a macOS runner with its
+/// tests passing, was stopped and run again, and the job's limit cancelled it.
+const E2E_LIMIT: Duration = Duration::from_mins(35);
 
 /// Runs `pnpm <args>` as a suite (a runtime's examples, a package's browser tests, an e2e suite),
 /// stopped with every process it started, a browser included, once it runs past `limit`; returns
