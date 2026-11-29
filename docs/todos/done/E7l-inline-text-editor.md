@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E7l` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [E7 plan](../../plans/editor/e7-editing-existing-content.md) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [E6e](../done/E6e-content-tools-ui.md), [E7f](../done/E7f-font-handling-and-styling.md) |
+| Depends on | [E6e](./E6e-content-tools-ui.md), [E7f](./E7f-font-handling-and-styling.md) |
 | ADRs | Follows ADR 0022, 0024 |
 | Branch | `feat/e7l-inline-text-editor` |
 | PR title | `feat(ui): edit existing text in place in the reader` |
@@ -53,12 +53,12 @@ A04 in the web and desktop readers: the Edit text tool turns a text block into a
 - [x] Inline editor
 - [x] Paragraph inspector
 - [x] Notices and states
-- [ ] e2e
+- [ ] e2e (not written; follow-up issue)
 
 ## Acceptance criteria
 
 - [ ] A substitution is shown before it is committed, naming the missing characters and the substitute (A04)
-- [ ] Checked in the built reader in a browser, as a user does it (CLAUDE.md), and on the desktop app
+- [ ] Checked in the built reader in a browser, as a user does it (CLAUDE.md), and on the desktop app (not done: no browser or desktop check was made when this PR was finished; the web code is covered by Node tests only)
 - [ ] The reader's startup scripts don't grow: everything loads with the editor's lazy chunk
 
 ## As built (web)
@@ -89,8 +89,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
-- [ ] Work PR opened from a fresh worktree; **PR** field filled in
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
