@@ -11,7 +11,7 @@
 | Branch | `feat/d9c-desktop-find` |
 | PR title | `feat(desktop): find in document` |
 | Size | L (400–800: the engine's text read and search, the protocol, the client, the find bar and the highlights; split the engine half from the interface half if you can, the engine PR first) |
-| PR | [#876](https://github.com/laudebugs/laminapdf/pull/876) (engine and client), [#877](https://github.com/laudebugs/laminapdf/pull/877) (find bar, menu items and e2e) |
+| PR | [#876](https://github.com/laudebugs/laminapdf/pull/876) (engine and client), [#878](https://github.com/laudebugs/laminapdf/pull/878) (find bar, menu items and e2e) |
 
 ## Goal
 
