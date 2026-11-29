@@ -12,7 +12,7 @@
 //! them: the four forms Lamina PDF drew (and tuned the rules on) score 1.00, so third-party forms
 //! are what says how well the rules do. The thresholds in `src/forms/` were tuned on every form
 //! but the one in `held-out/`, which no rule was fitted to; its score is the honest one for a form
-//! the rules haven't seen. Each floor below is the measured number, rounded down.
+//! the rules haven't seen. Each floor below is the measured number rounded down to two places (the IRS recall, 0.7399, prints as 0.740 and has the floor 0.73).
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "test code")]
 
 use std::path::Path;

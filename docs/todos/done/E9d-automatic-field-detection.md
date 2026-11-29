@@ -56,7 +56,7 @@
 
 ## Acceptance criteria
 
-- [x] Precision ≥ 0.85 and recall ≥ 0.70 on `fixtures/forms/flat/`, a suggestion counting as right when its kind matches and its box overlaps the original field's with an intersection over union ≥ 0.5
+- [x] Precision ≥ 0.85 and recall ≥ 0.70 on the tuned set (`fixtures/forms/flat/*.pdf`, not `held-out/`; see Outcome), a suggestion counting as right when its kind matches and its box overlaps the original field's with an intersection over union ≥ 0.5
 - [x] Areas existing widgets cover get no suggestion
 - [ ] The extract module stays within its ADR 0016 §6 budget
 
@@ -79,7 +79,7 @@ None.
 
 - If the rules measure below the targets, record the numbers and the failing cases in the E9 plan §10 before deciding on a model
 
-**Outcome.** The targets hold as written on `fixtures/forms/flat/` (precision 0.865, recall 0.861), but only with the four forms the script drew, which score 1.00. Third-party forms alone score 0.845 and 0.840 (the IRS forms 0.76 and 0.73), and the held-out IRS form SS-4 scores 0.73 and 0.75, so the precision target isn't met on forms the rules weren't fitted to. The numbers, the failing cases and the follow-up (round radio buttons, half-height cell widgets, cells open at the margin, instruction-page tables, a real-label set for date, signature and radio) are in the E9 plan §10.
+**Outcome.** The targets hold as written on `fixtures/forms/flat/` (precision 0.865, recall 0.861), but only with the four forms the script drew, which score 1.00. Third-party forms alone score 0.845 and 0.840 (the IRS forms 0.76 and 0.74), and the held-out IRS form SS-4 scores 0.73 and 0.75, so the precision target isn't met on forms the rules weren't fitted to. The numbers, the failing cases and the follow-up (round radio buttons, half-height cell widgets, cells open at the margin, instruction-page tables, a real-label set for date, signature and radio) are in the E9 plan §10, and [E9l](../ready/E9l-detection-on-third-party-forms.md) takes the follow-up. `geom::R` (the detector's rectangle of plain `f64`s) still duplicates `RectPt`: replacing it means rewriting the detector's arithmetic and was left for E9l.
 
 ## Definition of done
 

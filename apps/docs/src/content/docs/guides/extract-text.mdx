@@ -66,7 +66,9 @@ A form saved flat as a vector PDF has no fields, only boxes, lines and labels. `
 
 A suggestion changes nothing in the document. To accept one, create the field with a `createField` edit at its box. Areas an existing field covers get no suggestion.
 
-The rules are fixed, so a page always gives the same list. They don't see round radio buttons, and they can mistake a table of text for fields. A scanned page has no lines or text to read, so it gets no suggestions. On the third-party forms in Lamina PDF's test set, about 84% of the real fields are found and 84% of the suggestions are right; on IRS forms alone, about 75%. Expect to reject some.
+The rules are fixed, so a page always gives the same list. They don't see round radio buttons, and they can mistake a table of text for fields. A scanned page has no lines or text to read, so it gets no suggestions.
+
+On the third-party forms in Lamina PDF's test set, about 84% of the real fields are found and 84% of the suggestions are right; on IRS forms alone, about 75%. Those forms were used to tune the rules. On an IRS form they weren't tuned on, 75% of the fields were found and 73% of the suggestions were right. Expect to reject some.
 
 ## Reading order
 
