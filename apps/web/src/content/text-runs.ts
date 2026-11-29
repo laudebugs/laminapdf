@@ -253,25 +253,6 @@ export function setTextStyleOp(page: string, runs: readonly TextRunRef[], style:
 }
 
 /**
- * The refs to name in one edit of `runs` that are to lose all their text: runs that touch in one
- * text object become one ref over their glyphs, since an edit to one renames the object and the
- * ref of the other would be stale. Last drawn first, as `lastFirst` orders them.
- */
-export function mergedRefs(runs: readonly ContentTextRun[]): TextRunRef[] {
-  const out: TextRunRef[] = [];
-  const sorted = [...runs].sort(
-    (a, b) => a.run.object.ordinal - b.run.object.ordinal || a.run.start - b.run.start || a.run.end - b.run.end,
-  );
-  for (const { run } of sorted) {
-    const last = out[out.length - 1];
-    if (last !== undefined && last.object.ordinal === run.object.ordinal && run.start <= last.end) {
-      out[out.length - 1] = { ...last, end: Math.max(last.end, run.end) };
-    } else out.push({ ...run });
-  }
-  return out.reverse();
-}
-
-/**
  * The runs of one pick, last drawn first, which is the order that edits of several runs of one
  * page are made in: a change to a later object or later glyphs doesn't renumber an earlier one.
  */
