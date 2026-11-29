@@ -54,6 +54,15 @@ export {
   type ProgramWarningDialogProps,
 } from "./reader/attachments-panel.js";
 export {
+  type AttachmentsEngine,
+  type AttachmentsIo,
+  AttachmentsTab,
+  type AttachmentsTabProps,
+  type AttachmentsTabState,
+  fileTooLarge,
+  type PortfolioData,
+} from "./reader/attachments-tab.js";
+export {
   type ExportChoice,
   type ExportCounts,
   ExportDialog,
@@ -67,6 +76,14 @@ export {
   exportProgressTitle,
 } from "./reader/export-progress.js";
 export { InitialViewDialog, type InitialViewDialogProps, initialViewStep } from "./reader/initial-view-dialog.js";
+export {
+  InitialViewEditing,
+  type InitialViewEditingProps,
+  type InitialViewEngine,
+  type InitialViewRead,
+  type InitialViewReader,
+  showInitialView,
+} from "./reader/initial-view-editing.js";
 export type {
   InitialLayout,
   InitialMode,

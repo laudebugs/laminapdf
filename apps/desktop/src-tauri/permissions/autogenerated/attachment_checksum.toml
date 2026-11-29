@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-attachment-checksum"
+description = "Enables the attachment_checksum command without any pre-configured scope."
+commands.allow = ["attachment_checksum"]
+
+[[permission]]
+identifier = "deny-attachment-checksum"
+description = "Denies the attachment_checksum command without any pre-configured scope."
+commands.deny = ["attachment_checksum"]

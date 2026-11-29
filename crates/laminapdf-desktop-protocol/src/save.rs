@@ -103,6 +103,13 @@ pub enum SaveCall {
         /// The pages' IDs (`p12.0`), in the order they take in the new document.
         pages: Vec<String>,
     },
+    /// Keep the bytes of the attached file `id`, exactly as attached, for [`SaveCall::Read`]:
+    /// saving the file out to disk. The document doesn't change, and [`SaveCall::Drop`] forgets
+    /// the bytes. Answered by [`SaveAnswer::Written`], whose `len` is the file's size.
+    Attachment {
+        /// The attachment's ID (`a3`).
+        id: String,
+    },
     /// The kept output's bytes from `offset`, at most `len` of them. Answered by
     /// [`SaveAnswer::Bytes`], whose frame carries them as its payload.
     Read {
