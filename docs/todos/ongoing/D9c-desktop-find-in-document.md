@@ -11,7 +11,7 @@
 | Branch | `feat/d9c-desktop-find` |
 | PR title | `feat(desktop): find in document` |
 | Size | L (400–800: the engine's text read and search, the protocol, the client, the find bar and the highlights; split the engine half from the interface half if you can, the engine PR first) |
-| PR | — |
+| PR | [#876](https://github.com/laudebugs/laminapdf/pull/876) (engine and client), [#878](https://github.com/laudebugs/laminapdf/pull/878) (find bar, menu items and e2e) |
 
 ## Goal
 
@@ -53,9 +53,9 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 - [x] Decide and record the engine's text source; measure the cost on a long and a large fixture (first match time, memory).
 - [ ] Add the `Query` (or message) for page text and search in `laminapdf-desktop-protocol`, the engine side and the main process's relay; add a fuzz or limits test as the other reads have, and run the sandbox selftest. Done: the `PageText` query, the engine's answer, the relay and the tests of each. Left: a limits test for a very large page, and the selftest run (CI's workspace run does it).
 - [x] Answer `pageText` and `find` in `desktop-engine-client.ts`; update its header comment.
-- [ ] Mount the find bar and register the three handlers in `apps/desktop/src/app.tsx`; clear the bar when the tab or document changes.
-- [ ] Update `use-native-menus.test.ts` line 32 and add the tests below.
-- [ ] Try it in the built app on each OS and in a browser from the user's side.
+- [x] Mount the find bar and register the three handlers in `apps/desktop/src/app.tsx`; clear the bar when the tab or document changes.
+- [x] Update `use-native-menus.test.ts` line 32 and add the tests below.
+- [ ] Try it in the built app on each OS and in a browser from the user's side. Done: `find.e2e.ts` passes in the built app on macOS (5 scenarios, run locally); Windows and Linux run it in CI. Left: judging by eye that the highlights sit on the words, with a scanned file and one with CJK.
 - [ ] Docs below.
 
 ## Acceptance criteria

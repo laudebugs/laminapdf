@@ -33,6 +33,7 @@ import {
   StatusBarItem,
   ToastQueue,
   ToastRegion,
+  useFind,
   useStoreState,
 } from "@laminapdf/ui";
 import { registerEditCommands } from "@laminapdf/ui/editing";
@@ -116,12 +117,24 @@ function useMergedActions(
   saves: CommandActions,
   network: CommandActions,
   history: CommandActions,
+  find: CommandActions,
   organise: CommandActions,
 ): CommandActions {
   // Organise's page commands come last: while it is the mode, they act on the grid's selection.
   return useMemo(
-    () => ({ ...sidebar, ...home, ...tabs, ...print, ...edits, ...saves, ...network, ...history, ...organise }),
-    [sidebar, home, tabs, print, edits, saves, network, history, organise],
+    () => ({
+      ...sidebar,
+      ...home,
+      ...tabs,
+      ...print,
+      ...edits,
+      ...saves,
+      ...network,
+      ...history,
+      ...find,
+      ...organise,
+    }),
+    [sidebar, home, tabs, print, edits, saves, network, history, find, organise],
   );
 }
 
@@ -233,12 +246,14 @@ function useWindowStores(platform: Platform, keys: KeyPlatform, engine: DesktopE
 
 /** Hooks up the window's document, tab, edit, settings, network and command state. */
 function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: DesktopEngine | undefined) {
-  const { tabs, reader, state, toasts, lost, opens, fileProblem, saving, editing, strip, home, output, crashes } =
-    useWindowStores(platform, keys, engine);
+  const stores = useWindowStores(platform, keys, engine);
+  const { tabs, reader, state, toasts, lost, saving, editing, strip, home, output, crashes } = stores;
   const open = state.phase === "open";
   const viewer = open && lost === undefined ? engine?.viewer : undefined;
   const navigation = useDesktopHistory(viewer);
   const shown = open && lost === undefined;
+  // Another tab or document closes find: its search belongs to the document that was shown.
+  const find = useFind(viewer?.find, shown ? engine?.client.current?.doc : undefined);
   const { actions: paging, ...organising } = useOrganising(platform, engine, shown, toasts, saving.copies);
   const sidebar = useDesktopRail(engine, organising.shell, toasts, shown);
   const network = useDesktopNetwork(
@@ -258,6 +273,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     saving.actions,
     network.actions,
     navigation.actions,
+    find.actions,
     paging,
   );
   const shows = useShownParts(state.phase, tabs);
@@ -273,24 +289,15 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
   });
   useNativeMenus(engine?.shell, commands.registry, commands.context);
   return {
-    tabs,
-    reader,
-    state,
-    toasts,
-    lost,
-    opens,
-    fileProblem,
+    ...stores,
     dialogs: [editing.dialog, output.dialog, saving.dialog, home.settings.dialog, crashes.dialog, commands.palette],
-    strip,
-    home,
-    output,
-    crashes,
     open,
     organising,
     network,
     shows,
     viewer,
     sidebar,
+    find,
     history: navigation.history,
     commands,
     repaired: open && engine?.client.current?.repaired === true,
@@ -326,6 +333,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
     >
       <ReaderShell
         {...w.organising.shell}
+        {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
         rail={w.sidebar.rail}
         inspector={w.network.inspector}
         tabs={w.strip.strip}
