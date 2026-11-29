@@ -79,7 +79,7 @@ export function ScriptDetails({ open, rows, onClose }: ScriptDetailsProps): Reac
       size="form"
       actions={
         <Button variant="primary" autoFocus onPress={onClose}>
-          {laterMessage("form.scripts.panel.close")}
+          {laterMessage("form.scripts.panel.done")}
         </Button>
       }
     >

@@ -206,7 +206,7 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     await expect.poll(() => panel.getByRole("cell", { name: "Skipped", exact: true }).count()).toBe(11);
     expect(await panel.getByRole("cell", { name: "Handled", exact: true }).count()).toBe(32);
     expect(await serious(page)).toEqual([]);
-    await panel.getByRole("button", { name: "Close scripts" }).first().click();
+    await panel.getByRole("button", { name: "Done" }).click();
     await notice.getByRole("button", { name: "Dismiss notice" }).click();
     await expect.poll(() => notice.count()).toBe(0);
     expect(watched.dialogs).toEqual([]);

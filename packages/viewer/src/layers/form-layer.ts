@@ -631,7 +631,7 @@ export class FormLayer implements PageLayer {
       visit.reset(el.value);
     });
     el.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !this.#problems.has(field.id)) return;
+      if ((e as KeyboardEvent).key !== "Escape" || !this.#problems.has(field.id)) return;
       this.#put(field, el, visit);
     });
   }
