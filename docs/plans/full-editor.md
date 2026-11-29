@@ -158,7 +158,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** ADR 0022 (content-stream editing model) and the `laminapdf-content` IR with object identity and encoder, built on B9's interpreter; text-run detection via MCIDs where tagged, heuristics otherwise; re-layout with the original subset when it has the glyphs, a new subset otherwise ([03 §11.2 "Editing"](../research/pdf/03-text-and-fonts.md#112-concrete-requirements)). This is the hardest round ([06 §7](../research/pdf/06-feature-inventory.md#7-difficulty-map)); "edit in place" is best-effort and the UI says so.
 - **Save:** incremental on `Free`; structure tree and MCIDs updated so tagging survives; PDF/A/UA claims re-checked on save.
 - **Web vs desktop:** identical; desktop font substitution can use system fonts.
-- **Todos:** [E7a](../todos/done/E7a-adr-0022-content-editing.md) ADR 0022: content-stream editing model for existing content · [E7b](../todos/done/E7b-editing-existing-content-feature-plan.md) feature plan · [E7c](../todos/done/E7c-content-ir.md) Content IR with object identity and encoder · [E7d](../todos/done/E7d-select-transform-existing.md) Select, move, resize, rotate, delete and replace existing objects; stacking order · [E7e](../todos/done/E7e-text-runs-and-inline-edit.md) Text-run detection and in-place text editing with the existing subset · [E7f](../todos/done/E7f-font-handling-and-styling.md) Font handling: re-subset, substitution, font/size/colour/style, alignment and spacing · [E7g](../todos/ready/E7g-search-and-replace.md) Search and replace across the document · [E7h](../todos/ready/E7h-vector-clipping-masks.md) Vector path editing, fills, strokes, clipping paths and masks · [E7i](../todos/done/E7i-structure-and-conformance-maintenance.md) Struct-tree and MCID maintenance; PDF/A and PDF/UA re-checks on save · [E7j](../todos/ready/E7j-edit-corpus.md) Edit-corpus tests and E7 round close · [E7k](../todos/done/E7k-select-transform-ui.md) Select and transform existing objects in the reader · [E7l](../todos/ready/E7l-inline-text-editor.md) Edit existing text inline in the reader.
+- **Todos:** [E7a](../todos/done/E7a-adr-0022-content-editing.md) ADR 0022: content-stream editing model for existing content · [E7b](../todos/done/E7b-editing-existing-content-feature-plan.md) feature plan · [E7c](../todos/done/E7c-content-ir.md) Content IR with object identity and encoder · [E7d](../todos/done/E7d-select-transform-existing.md) Select, move, resize, rotate, delete and replace existing objects; stacking order · [E7e](../todos/done/E7e-text-runs-and-inline-edit.md) Text-run detection and in-place text editing with the existing subset · [E7f](../todos/done/E7f-font-handling-and-styling.md) Font handling: re-subset, substitution, font/size/colour/style, alignment and spacing · [E7g](../todos/ready/E7g-search-and-replace.md) Search and replace across the document · [E7h](../todos/ready/E7h-vector-clipping-masks.md) Vector path editing, fills, strokes, clipping paths and masks · [E7i](../todos/done/E7i-structure-and-conformance-maintenance.md) Struct-tree and MCID maintenance; PDF/A and PDF/UA re-checks on save · [E7j](../todos/ready/E7j-edit-corpus.md) Edit-corpus tests and E7 round close · [E7k](../todos/done/E7k-select-transform-ui.md) Select and transform existing objects in the reader · [E7l](../todos/done/E7l-inline-text-editor.md) Edit existing text inline in the reader.
 
 ### Phase 5: forms and signatures
 
@@ -197,7 +197,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `laminapdf-save` encrypt on write (over the B2 crypt filters in `laminapdf-syntax`); public-key handler read; sanitiser as a set of ops with a report.
 - **Save:** `RequiresRewrite`. On signed files, warn that signatures will be invalidated.
 - **Web vs desktop:** identical; keys never leave the device.
-- **Todos:** [E11a](../todos/done/E11a-security-and-sanitisation-feature-plan.md) feature plan · [E11b](../todos/ready/E11b-encrypt-on-write.md) AES-256 encryption on write, passwords and permissions; inspect encryption · [E11c](../todos/ready/E11c-remove-security.md) Remove security with authorisation and change passwords · [E11d](../todos/ready/E11d-sanitiser.md) Sanitiser ops with a report · [E11e](../todos/ready/E11e-public-key-security.md) Public-key (certificate) security: read, write behind a flag · [E11f](../todos/ready/E11f-protect-dialog-and-inspector.md) Protect dialog and encryption inspector · [E11g](../todos/ready/E11g-sanitise-dialog-and-report.md) Sanitise dialog and report. The round's plan: [E11 security and sanitisation](editor/e11-security-and-sanitisation.md).
+- **Todos:** [E11a](../todos/done/E11a-security-and-sanitisation-feature-plan.md) feature plan · [E11b](../todos/done/E11b-encrypt-on-write.md) AES-256 encryption on write, passwords and permissions; inspect encryption · [E11c](../todos/ready/E11c-remove-security.md) Remove security with authorisation and change passwords · [E11d](../todos/ready/E11d-sanitiser.md) Sanitiser ops with a report · [E11e](../todos/ready/E11e-public-key-security.md) Public-key (certificate) security: read, write behind a flag · [E11f](../todos/ready/E11f-protect-dialog-and-inspector.md) Protect dialog and encryption inspector · [E11g](../todos/ready/E11g-sanitise-dialog-and-report.md) Sanitise dialog and report. The round's plan: [E11 security and sanitisation](editor/e11-security-and-sanitisation.md).
 
 #### E12. Redaction
 
@@ -362,7 +362,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [x] Feature-plan PR for E7
 - [x] Content IR with object identity, hit testing and the span-preserving encoder ([E7c](../todos/done/E7c-content-ir.md))
 - [x] Select and transform existing objects (the library and SDK: [E7d](../todos/done/E7d-select-transform-existing.md); the reader: [E7k](../todos/done/E7k-select-transform-ui.md))
-- [ ] Text-run detection (MCID first, heuristics second) and in-place text editing (the library and SDK: [E7e](../todos/done/E7e-text-runs-and-inline-edit.md); the reader: [E7l](../todos/ready/E7l-inline-text-editor.md))
+- [ ] Text-run detection (MCID first, heuristics second) and in-place text editing (the library and SDK: [E7e](../todos/done/E7e-text-runs-and-inline-edit.md); the reader: [E7l](../todos/done/E7l-inline-text-editor.md))
 - [ ] Font handling: reuse subset when possible, re-subset or substitute otherwise
 - [ ] Search and replace across the document
 - [ ] Stacking order, clipping, vector path editing
@@ -400,7 +400,8 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 
 ### E11. Security and sanitisation
 - [x] Feature-plan PR for E11
-- [ ] AES-256 encryption on write (decryption exists since library B2); the Protect dialog and inspector (E11f)
+- [x] AES-256 encryption on write (decryption exists since library B2)
+- [ ] The Protect dialog and encryption inspector (E11f)
 - [ ] Remove security with authorisation
 - [ ] Sanitiser ops with a report (metadata, comments, attachments, scripts, hidden layers, embedded content); the Sanitise dialog and report panel (E11g)
 - [ ] Public-key security: read; write behind a flag

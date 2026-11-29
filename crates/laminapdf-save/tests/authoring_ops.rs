@@ -257,10 +257,20 @@ fn deleting_a_field_of_a_password_file_opens_the_base_again_with_the_password() 
     let id = doc.form().unwrap().field_named("address").unwrap().id.clone();
     doc.apply_all(Origin::Local, [DeleteField::new(id).into()]).unwrap();
     let planner = SavePlanner::new(&doc).unwrap();
-    let reasons = planner.constraint().rewrite_reasons.clone();
+    // The save keeps the base's protection, so only dropping it needs the rewrite.
+    let kept = planner.plan(&SaveOptions::new()).unwrap();
     assert!(
-        reasons.contains(&laminapdf_save::RewriteReason::EncryptedBase),
-        "{reasons:?}"
+        !kept
+            .constraint()
+            .rewrite_reasons
+            .contains(&laminapdf_save::RewriteReason::EncryptedBase)
+    );
+    let dropped = planner.plan(&SaveOptions::new().with_remove_encryption(true)).unwrap();
+    assert!(
+        dropped
+            .constraint()
+            .rewrite_reasons
+            .contains(&laminapdf_save::RewriteReason::EncryptedBase)
     );
 }
 

@@ -54,6 +54,10 @@ name = "utf8-bom"
 reason = "ISO 32000-2 §7.9.2.2 (new in PDF 2.0): a text string that starts with the UTF-8 byte order mark is UTF-8; pypdf decodes it as PDFDocEncoding, so its value is Lamina PDF's behind \"ï»¿\""
 
 [[class]]
+name = "inherited-value"
+reason = "/V is inheritable (ISO 32000-2 §12.7.4.1, Table 226): a field below a non-terminal node with a /V and none of its own has that value, which Lamina PDF gives; pypdf's get_fields reports /V only where the field's own dictionary has it, so its value is null"
+
+[[class]]
 name = "pdfdoc-undefined"
 reason = "ISO 32000-2 Table D.2 leaves some PDFDocEncoding codes undefined (pdfbox's ControlCharacters.pdf holds 0x16); Lamina PDF keeps such a code as the code point of its byte, while the pinned pypdf's table maps 0x16, 0x7F, 0x9F and 0xAD to U+0000"
 

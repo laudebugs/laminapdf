@@ -82,13 +82,16 @@ pub(super) enum Class {
     /// pypdf reads a text string with a UTF-8 byte order mark (§7.9.2.2, new in PDF 2.0) as
     /// PDFDocEncoding: its value is lamina's behind `ï»¿`.
     Utf8Bom,
+    /// A field whose `/V` comes from an ancestor (§12.7.4.1, Table 226: `/V` is inheritable):
+    /// lamina gives it, pypdf reports `/V` only where the field's own dictionary has it.
+    InheritedValue,
     /// A text string with codes PDFDocEncoding leaves undefined (§7.9.2.2, Table D.2): lamina
     /// keeps each as the code point of its byte, pypdf's table maps it to U+0000.
     PdfDocUndefined,
 }
 
 impl Class {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Widgetless,
         Self::OrphanWidget,
         Self::FollowsParent,
@@ -100,6 +103,7 @@ impl Class {
         Self::MappingName,
         Self::UnnamedNode,
         Self::Utf8Bom,
+        Self::InheritedValue,
         Self::PdfDocUndefined,
     ];
 
@@ -116,6 +120,7 @@ impl Class {
             Self::MappingName => "mapping-name",
             Self::UnnamedNode => "unnamed-node",
             Self::Utf8Bom => "utf8-bom",
+            Self::InheritedValue => "inherited-value",
             Self::PdfDocUndefined => "pdfdoc-undefined",
         }
     }
@@ -124,7 +129,9 @@ impl Class {
     fn tools(self) -> &'static [&'static str] {
         match self {
             Self::FollowsParent => &TOOLS,
-            Self::MappingName | Self::UnnamedNode | Self::Utf8Bom | Self::PdfDocUndefined => &["pypdf"],
+            Self::MappingName | Self::UnnamedNode | Self::Utf8Bom | Self::InheritedValue | Self::PdfDocUndefined => {
+                &["pypdf"]
+            }
             _ => &["pdfjs"],
         }
     }
@@ -193,6 +200,7 @@ impl Class {
                 let ours = ours["value"].as_str().unwrap_or_default();
                 theirs.as_str() == Some(&format!("\u{ef}\u{bb}\u{bf}{ours}"))
             }
+            (Self::InheritedValue, "value") => theirs.is_null() && flag("inherited_value"),
             (Self::PdfDocUndefined, "value") => {
                 let (Some(ours), Some(theirs)) = (ours["value"].as_str(), theirs.as_str()) else {
                     return false;
@@ -856,6 +864,32 @@ mod tests {
         let c = compare(&lamina, &[("pdfjs", &none), ("pypdf", &none)], &Class::ALL, &[]);
         let names: Vec<(&str, &str)> = c.unexcused().map(|d| (d.field.as_str(), d.tool)).collect();
         assert_eq!(names, [("orphaned", "pdfjs"), ("ghost", "pypdf")]);
+    }
+
+    /// The inherited-value flag excuses only a pypdf value that is missing: a field with a
+    /// `/V` of its own is not excused where pypdf gives another value, nor a field without the
+    /// flag where pypdf gives none.
+    #[test]
+    fn inherited_value_should_excuse_only_a_missing_pypdf_value() {
+        let lamina = facts(&[(
+            "a.pdf",
+            opened(&json!([
+                {"name": "a.inherits", "kind": "text", "value": "v", "inherited_value": true},
+                {"name": "a.own", "kind": "text", "value": "v"},
+                {"name": "a.differs", "kind": "text", "value": "v", "inherited_value": true},
+            ])),
+        )]);
+        let pypdf = facts(&[(
+            "a.pdf",
+            opened(&json!([
+                {"name": "a.inherits", "kind": "text", "value": null},
+                {"name": "a.own", "kind": "text", "value": null},
+                {"name": "a.differs", "kind": "text", "value": "other"},
+            ])),
+        )]);
+        let c = compare(&lamina, &[("pypdf", &pypdf)], &Class::ALL, &[]);
+        let names: Vec<(&str, &str)> = c.unexcused().map(|d| (d.field.as_str(), d.tool)).collect();
+        assert_eq!(names, [("a.differs", "pypdf"), ("a.own", "pypdf")]);
     }
 
     #[test]

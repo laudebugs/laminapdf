@@ -136,6 +136,11 @@ export {
   type ContentShapeFields,
   type ContentTextFields,
 } from "./content/inspector.js";
+export {
+  ParagraphInspector,
+  type ParagraphInspectorProps,
+  type ParagraphNotice,
+} from "./content/paragraph-inspector.js";
 export { ContentToolbar, type ContentToolbarProps } from "./content/toolbar.js";
 export { type BookmarkMove, dropMove, keyMove, placeOf, type SiblingAt } from "./edit/bookmark-moves.js";
 export {
