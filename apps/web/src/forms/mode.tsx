@@ -22,11 +22,14 @@ import {
   FlattenFormDialog,
   FormToolbar,
   ImportErrorDialog,
+  InvalidEntriesDialog,
   laterCountMessage,
   laterMessage,
   ResetFormDialog,
   registerFormCommands,
   restrictionsOf,
+  ScriptDetails,
+  ScriptNotice,
   SignatureDetails,
   SubmitFormDialog,
   XfaNotice,
@@ -145,6 +148,7 @@ export function FormMode({
   return controller === undefined ? null : (
     <>
       <Question controller={controller} />
+      <InvalidQuestion controller={controller} />
       {signature === undefined ? null : <SignatureImageDialog controller={signature} />}
       <DataDialogs
         controller={controller}
@@ -240,6 +244,12 @@ function DataDialogs({
   );
 }
 
+/** The question before a save or a close that would drop answers the form refused. */
+function InvalidQuestion({ controller }: { controller: FormController }): ReactNode {
+  const { asking } = useFormState(controller);
+  return <InvalidEntriesDialog question={asking} onAnswer={(yes) => controller.answerEntries(yes)} />;
+}
+
 /** The conflict dialog while a change waits for an answer. */
 function Question({ controller }: { controller: FormController }): ReactNode {
   const { question } = useFormState(controller);
@@ -258,6 +268,21 @@ function FormBar({ controller, saving }: { controller: FormController; saving: {
         tool={state.tool}
         required={state.fields === undefined ? undefined : requiredCount(state.fields)}
         hasFields={(state.fields?.length ?? 0) > 0}
+        attention={state.invalid.length}
+      />
+      {state.scripts?.report === undefined || state.scripts.dismissed ? null : (
+        <div className="web-form-banner">
+          <ScriptNotice
+            report={state.scripts.report}
+            onDetails={() => controller.showScriptDetails(true)}
+            onDismiss={() => controller.dismissScripts()}
+          />
+        </div>
+      )}
+      <ScriptDetails
+        open={state.scripts?.details === true}
+        rows={state.scripts?.report?.rows ?? []}
+        onClose={() => controller.showScriptDetails(false)}
       />
       {state.banner === undefined ? null : (
         <section className="web-form-banner" aria-label={laterMessage("form.banner")}>
@@ -299,6 +324,7 @@ export function formActions(viewer: Viewer, modes: ModeRegistry, layout: ShellLa
     "form.focus-next-field": on((c) => c.step(1)),
     "form.focus-previous-field": on((c) => c.step(-1)),
     "form.focus-next-required-field": on((c) => c.nextRequired()),
+    "form.focus-next-invalid-field": on((c) => c.nextInvalid()),
     "form.toggle-field-highlight": on((c) => c.toggleHighlight()),
     "form.add-text": on((c) => c.toggleTool("text")),
     "form.add-check": on((c) => c.toggleTool("check")),
@@ -354,10 +380,12 @@ function Fields({
     () => viewer.getState().currentPage,
   );
   const byId = new Map((state.fields ?? []).map((f) => [f.id, f]));
+  const problems = new Map(state.invalid.map((i) => [i.field, i]));
   const rows: FieldRow[] = state.order.flatMap((stop) => {
     const field = byId.get(stop.field);
     if (field === undefined) return [];
     const locked = state.locks.get(field.id);
+    const problem = problems.get(field.id);
     return [
       {
         widget: stop.widget,
@@ -367,6 +395,7 @@ function Fields({
         filled: isFilled(field),
         required: field.required,
         ...(locked === undefined ? {} : { locked }),
+        ...(problem === undefined ? {} : { problem: problem.state }),
       },
     ];
   });
@@ -411,6 +440,19 @@ function FormStatusItem({ controller, modes }: { controller: FormController; mod
     laterMessage("form.status.order"),
     ...(state.needAppearances ? [laterMessage("form.needAppearances")] : []),
     ...(state.signed ? [laterMessage("form.signed")] : []),
+    ...scriptNote(state.scripts),
   ];
   return <StatusBarItem onPress={() => modes.switchTo(FILL_SIGN)}>{notes.join(" · ")}</StatusBarItem>;
+}
+
+/** The status bar's note on the form's scripts: how many were handled, and skipped when some were. */
+function scriptNote(scripts: FormState["scripts"]): string[] {
+  if (scripts === undefined) return [];
+  const { handled, skipped } = scripts.counts;
+  if (handled + skipped === 0) return [];
+  return [
+    skipped === 0
+      ? laterMessage("form.scripts.status.handled", { count: handled })
+      : laterMessage("form.scripts.status.mixed", { handled, skipped }),
+  ];
 }

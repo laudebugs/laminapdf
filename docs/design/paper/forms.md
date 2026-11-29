@@ -119,7 +119,15 @@ Failures (tweak `sendError`) appear inside the dialog as a `danger` notice with 
 
 **Artboards.** `P02-validation.dc.html` (tweak: script notice on/off).
 
-**Todos:** [E8f](../../todos/done/E8f-declarative-behaviour.md) (the library), [E8j](../../todos/ready/E8j-validation-and-calculation-ui.md) (the reader).
+**As built (E8j).** The messages say what the field takes with an example in its own format (“Enter a date, like November 3, 2026.”) rather than why a date is wrong, because the library says only that a format or a range refused the text.
+
+Notes under a field are drawn in page space, so they scale with the page; the warning glyph, the lock glyph and the 2 px border’s focus ring are not drawn yet (the edge turns `danger` and the message is `danger` 600). “Next field that needs attention” is the palette’s “Focus next invalid field”. The script notice shows only when a script was skipped; Details is a dialog listing every script, skipped ones first.
+
+Calculated fields are always read-only here. Acrobat lets a person type into one until the next recalculation overwrites it; Lamina PDF never accepts text a calculation would replace, so the answer on the page is always the one the file would store.
+
+Saving or closing asks about refused answers, but the browser’s own “leave this page?” prompt (`beforeunload`) does not mention them. The phone’s message waits for E8l.
+
+**Todos:** [E8f](../../todos/done/E8f-declarative-behaviour.md) (the library), [E8j](../../todos/done/E8j-validation-and-calculation-ui.md) (the reader).
 
 ## P03 Form data
 

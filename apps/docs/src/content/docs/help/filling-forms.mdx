@@ -69,6 +69,18 @@ A form that also has an XFA version has real pages and ordinary fields. Fill it 
 
 A signed file keeps its XFA version, because removing it would change the file after the signature. The notice warns that Adobe's apps may show the old answers. Some forms keep their answers only in the XFA version; their fields look empty once it is removed.
 
+## Dates, amounts and totals
+
+Some fields format what you type. A date, an amount, a percentage or a phone number is written the way the form asks when you leave the field, and it shows its plain value again while you edit it. Fields that take numbers refuse letters as you type.
+
+If an entry isn't one the field takes, a message under the field says what to enter instead, and the field shows a red edge. The form keeps the last valid answer, never the refused text. Press Escape to put that answer back. Saving or closing the file asks first, because refused text is never saved. **Focus next invalid field** in the command palette walks the fields that need attention.
+
+A total that the form works out has a Σ, a dashed edge and a caption naming the fields it adds. It follows its inputs, and one undo takes back both the change and the total.
+
+## Scripts in forms
+
+Lamina PDF never runs a form's scripts. It recognises Acrobat's own helpers for formats, ranges and totals, and does that work itself. When a form has other scripts, a notice names the fields to check by hand. **Details** lists every script and whether it was handled. A script that checks a rule Lamina PDF doesn't know can't refuse an entry, so look over those fields yourself.
+
 ## Buttons
 
 A form can have buttons. Press one in Fill & Sign and the reader does what the form asks, if it is safe: go to a page, give some fields their starting answers, or hide and show fields. Undo takes the changes back.

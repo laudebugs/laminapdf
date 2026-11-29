@@ -49,12 +49,24 @@ export {
 export { placeBox } from "./layers/box.js";
 export type { CopyMode } from "./layers/copy.js";
 export {
+  type EntryVerdict,
   type FieldAccess,
   FormLayer,
   type FormLayerOptions,
   type FormLayerWords,
+  type FormRules,
   type FormViewer,
 } from "./layers/form-layer.js";
+export {
+  acceptsTyping,
+  CALC_FUNCTIONS,
+  type Helper,
+  helperOf,
+  inputModeOf,
+  SEPARATORS,
+  type ShownText,
+  SPECIAL_KINDS,
+} from "./layers/form-rules.js";
 export type { LinkLayerOptions, LinkPreviewPointer, LinkPreviewRequest, LinkWords } from "./layers/link-layer.js";
 export { type ExternalLink, externalLink, type OpenableLink } from "./layers/link-url.js";
 export {

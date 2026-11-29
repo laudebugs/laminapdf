@@ -44,6 +44,46 @@
     cursor: not-allowed;
   }
 
+  /* A calculated field: a Σ at the start, the value at the end, a dashed edge (the layer's). */
+  .lamina-form-calculated {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--paper-space-2);
+    outline: none;
+  }
+
+  .lamina-form-calculated:focus-visible {
+    outline: var(--paper-focus-ring-width) solid var(--paper-accent);
+    outline-offset: var(--paper-focus-ring-offset-tight);
+  }
+
+  .lamina-form-sigma {
+    color: var(--paper-text-2);
+    font-weight: 400;
+  }
+
+  /* A note under a field: its refused entry's message, a calculated field's caption, a read-only hint. */
+  .lamina-form-note {
+    color: var(--paper-text-2);
+  }
+
+  .lamina-form-note-problem {
+    color: var(--paper-danger);
+    font-weight: 600;
+  }
+
+  /* A refused entry's edge: the danger colour, doubled (the layer's own border is inline). */
+  .lamina-form-invalid {
+    border-color: var(--paper-danger) !important;
+    border-width: var(--paper-space-2) !important;
+  }
+
+  .lamina-form-invalid:focus-visible,
+  .lamina-form-invalid:has(input:focus-visible) {
+    outline-color: var(--paper-accent);
+  }
+
   .lamina-form-toggle {
     display: grid;
     place-items: center;
@@ -92,6 +132,11 @@
     margin-inline-start: auto;
     color: var(--paper-text-2);
     font: var(--paper-type-control);
+  }
+
+  .paper-form-attention {
+    color: var(--paper-danger);
+    font-weight: 600;
   }
 
   .paper-form-fields {
@@ -157,8 +202,13 @@
     grid-column: 2 / -1;
   }
 
-  .paper-form-field-row[data-state="required"] .paper-form-field-state {
+  .paper-form-field-row[data-state="required"] .paper-form-field-state,
+  .paper-form-field-row[data-state="invalid"] .paper-form-field-state {
     color: var(--paper-danger);
+  }
+
+  .paper-form-field-row[data-state="invalid"] .paper-form-field-state {
+    font-weight: 600;
   }
 
   .paper-form-fields-more {
@@ -203,6 +253,42 @@
 
   .paper-form-xfa > .paper-notice {
     flex: 1;
+  }
+
+  .paper-form-scripts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--paper-space-8);
+  }
+
+  .paper-form-scripts > .paper-notice {
+    flex: 1;
+  }
+
+  .paper-form-scripts-scroll {
+    max-block-size: 50vh;
+    overflow: auto;
+  }
+
+  .paper-form-scripts-table {
+    border-collapse: collapse;
+    inline-size: 100%;
+  }
+
+  .paper-form-scripts-table th,
+  .paper-form-scripts-table td {
+    padding: var(--paper-space-4) var(--paper-space-12) var(--paper-space-4) 0;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .paper-form-scripts-table th {
+    font-weight: 600;
+  }
+
+  .paper-form-scripts-table tr[data-state="handled"] td:last-child {
+    color: var(--paper-text-2);
   }
 
   .paper-form-dialog-help {

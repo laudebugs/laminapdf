@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import { Button } from "../components/button.js";
 import { Notice } from "../components/notice.js";
-import { laterCountMessage, laterMessage } from "../later-messages.js";
+import { laterCountMessage, laterList, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 
 /** One field of a send. */
@@ -51,6 +51,8 @@ export interface SubmitPlan {
   readonly fields: readonly SubmitField[];
   /** Required fields that are still empty: the send waits until they are filled. */
   readonly emptyRequired: readonly string[];
+  /** Fields whose last entry the form refused: the send waits until they are fixed. */
+  readonly invalid?: readonly string[];
 }
 
 /** Props of `SubmitFormDialog`. */
@@ -115,11 +117,16 @@ function words(problem: SubmitProblem, host: string): { readonly title: string; 
   }
 }
 
+/** Whether the form still needs answers before it can be sent: required fields empty, or entries refused. */
+function needsAnswers(plan: SubmitPlan): boolean {
+  return plan.emptyRequired.length > 0 || (plan.invalid?.length ?? 0) > 0;
+}
+
 /** "Send this form to another computer?": the one confirmation before a form's answers leave. */
 export function SubmitFormDialog(props: SubmitFormDialogProps): ReactNode {
   const { plan, problem, sending = false, onSend, onCancel, onExport } = props;
   const notSendable = problem?.kind === "insecure" || problem?.kind === "pdf";
-  const waiting = plan !== undefined && plan.emptyRequired.length > 0;
+  const waiting = plan !== undefined && needsAnswers(plan);
   const again = mayHaveSent(problem);
   return (
     <Dialog
@@ -169,6 +176,11 @@ function SubmitBody({ plan, problem }: { plan: SubmitPlan; problem: SubmitProble
       {plan.emptyRequired.length === 0 ? null : (
         <Notice tone="warning" title={laterMessage("form.submit.required.title")}>
           {laterMessage("form.submit.required.body", { names: plan.emptyRequired.join(", ") })}
+        </Notice>
+      )}
+      {(plan.invalid?.length ?? 0) === 0 ? null : (
+        <Notice tone="danger" title={laterMessage("form.submit.invalid.title")}>
+          {laterMessage("form.submit.invalid.body", { names: laterList(plan.invalid ?? []) })}
         </Notice>
       )}
       <dl className="paper-form-submit">

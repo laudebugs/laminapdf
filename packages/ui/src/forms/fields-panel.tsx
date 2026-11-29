@@ -22,6 +22,8 @@ export interface FieldRow {
   readonly required: boolean;
   /** Why it can't change, when a signature locks it. */
   readonly locked?: string;
+  /** What to check, when its last entry was refused ("Check date"). */
+  readonly problem?: string;
 }
 
 /** What the last import left to say in the Fields tab: a notice with its own dismiss. */
@@ -60,13 +62,15 @@ export interface FieldsPanelProps {
 
 /** A row's state, in words. */
 function wordsOf(row: FieldRow): string {
+  if (row.problem !== undefined) return row.problem;
   if (row.locked !== undefined) return row.locked;
   if (row.filled) return laterMessage("form.filled");
   return row.required ? laterMessage("form.required") : laterMessage("form.empty");
 }
 
 /** A row's state, as its `data-state` says it for the styles. */
-function stateKey(row: FieldRow): "locked" | "filled" | "required" | "empty" {
+function stateKey(row: FieldRow): "invalid" | "locked" | "filled" | "required" | "empty" {
+  if (row.problem !== undefined) return "invalid";
   if (row.locked !== undefined) return "locked";
   if (row.filled) return "filled";
   return row.required ? "required" : "empty";
