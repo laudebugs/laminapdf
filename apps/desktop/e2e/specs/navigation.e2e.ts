@@ -56,6 +56,32 @@ async function saveInPlace(): Promise<void> {
   });
 }
 
+/** What the window shows when a scenario is stuck: the edit session's calls, and any message or dialog. */
+async function seen(): Promise<string> {
+  return browser.execute(() => {
+    const texts = [...globalThis.document.querySelectorAll('[role="status"], [role="alert"], [role="dialog"]')].map(
+      (e) => (e.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 200),
+    );
+    return JSON.stringify({
+      trace: globalThis.__laminaE2e?.trace(),
+      unsaved: globalThis.__laminaE2e?.unsaved(),
+      texts,
+    });
+  });
+}
+
+/** The row of the attachments list that names `attached`: the list's rows are options, not links. */
+const row = () => $('[role="option"]*=exceptions.toml');
+
+/** Waits for the list to show (or, with `shown` false, no longer show) `attached`; says what the window shows if not. */
+async function listed(why: string, shown = true): Promise<void> {
+  try {
+    await row().waitForExist({ reverse: !shown });
+  } catch (error) {
+    throw new Error(`${why}: ${String(error)}: ${await seen()}`);
+  }
+}
+
 /** Switches to Organise and attaches `attached` through the Attachments tab's Add file…. */
 async function attachInOrganise(): Promise<void> {
   await $("aria/Organise").click();
@@ -63,21 +89,21 @@ async function attachInOrganise(): Promise<void> {
   await tab("Attachments").click();
   await queuePick(attached);
   await $("button=Add file…").click();
-  await $("*=exceptions.toml").waitForDisplayed({ timeoutMsg: "the attached file isn't listed" });
+  await listed("the attached file isn't listed");
 }
 
 /** Deletes `attached` in Organise, saves, and reopens `path`: the attachments the engine then reads. */
 async function deleteAndReopen(path: string): Promise<unknown> {
   await $("aria/Organise").click();
-  await $("*=exceptions.toml").click();
+  await row().click();
   await $("button=Delete attachment").click();
-  await $("*=Attachment deleted").waitForDisplayed({ timeoutMsg: "deleting the attachment said nothing" });
+  await listed("the deleted attachment is still listed", false);
   await saveInPlace();
   await closeAll();
   await openAndWait(path);
-  const listed = await invoke("attachments", { doc: await browser.execute(() => globalThis.__laminaE2e?.doc()) });
+  const files = await invoke("attachments", { doc: await browser.execute(() => globalThis.__laminaE2e?.doc()) });
   // The commands answer the engine's JSON as text.
-  return JSON.parse(listed as string);
+  return JSON.parse(files as string);
 }
 
 describe("attached files", () => {
@@ -101,7 +127,7 @@ describe("attached files", () => {
     await openAndWait(path);
     await showSidebar(true);
     await tab("Attachments").click();
-    await $("*=exceptions.toml").waitForDisplayed({ timeoutMsg: "the reopened file doesn't list its attachment" });
+    await listed("the reopened file doesn't list its attachment");
     // Saved out, the bytes are the file's as attached.
     const out = join(dir, "saved-out.toml");
     await invoke("e2e_queue_save_as", { path: out });
