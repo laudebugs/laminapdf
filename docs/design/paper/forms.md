@@ -266,7 +266,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 
 ## P07 Automatic field detection review
 
-**Purpose.** Turn a flat (printed, or scanned and OCRed) form into a fillable one: lamina suggests fields from ruling lines, boxes, underscores and label text, and the user accepts, edits or rejects each. No suggestion is applied without user action ([E9d](../../todos/ready/E9d-automatic-field-detection.md)).
+**Purpose.** Turn a flat (printed, or scanned and OCRed) form into a fillable one: lamina suggests fields from ruling lines, boxes, underscores and label text, and the user accepts, edits or rejects each. No suggestion is applied without user action ([E9d](../../todos/ongoing/E9d-automatic-field-detection.md)).
 
 **Entry points.** Form design toolbar â€º **Detect fields** (`form-design.detect-fields`); the Fields-tab empty state on a file without fields.
 
@@ -288,7 +288,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 
 **Artboards.** `P07-field-detection.dc.html`.
 
-**Todos:** [E9i](../../todos/ready/E9i-field-detection-review-ui.md), [E9d](../../todos/ready/E9d-automatic-field-detection.md).
+**Todos:** [E9i](../../todos/ready/E9i-field-detection-review-ui.md), [E9d](../../todos/ongoing/E9d-automatic-field-detection.md).
 
 ## Proposed design-language additions
 
