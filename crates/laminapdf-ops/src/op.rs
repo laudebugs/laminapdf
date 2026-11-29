@@ -728,6 +728,10 @@ pub(crate) struct Effect {
     pub(crate) created_annotations: Vec<laminapdf_model::AnnotId>,
     /// The form fields it created.
     pub(crate) created_fields: Vec<laminapdf_model::FieldId>,
+    /// The fields it authored with the names read from the document as they were, for an op
+    /// whose own [`Op::authored_fields`] can't name them (a deletion: the field is gone once the
+    /// op has applied). Replaces what the op reports when present.
+    pub(crate) authored: Vec<AuthoredField>,
     /// It rewrote an outline whose links were broken.
     pub(crate) outline_repaired: bool,
     /// What still names a destination it deleted.

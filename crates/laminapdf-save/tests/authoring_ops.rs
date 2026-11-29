@@ -1,0 +1,214 @@
+//! The planner's verdicts on the real `CreateField` and `DeleteField` (E9b), on the signed
+//! fixtures: the same as `authoring.rs` asserts of their stand-ins (E9 plan §5, ADR 0007 §13),
+//! before the op applies (`would_violate`) and at save time. A misclassified op is a security
+//! bug, so each case must agree both ways.
+#![allow(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
+
+mod common;
+
+use common::fixture;
+use common::save::editable;
+use laminapdf_build::AnnotationAppearances;
+use laminapdf_model::UserSpaceRect;
+use laminapdf_ops::{CreateField, DeleteField, Document, FieldSpec, ModificationClass, Op, Origin, WidgetSpec};
+use laminapdf_save::{ConstraintKind, DocMdpPermission, Restriction, Save, SaveOptions, SavePlanner};
+
+fn signed(name: &str) -> Document {
+    editable(&fixture(&format!("signed/{name}"))).with_appearances(AnnotationAppearances)
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Real {
+    Create(&'static str),
+    Delete(&'static str),
+}
+
+fn op(doc: &Document, real: Real) -> Op {
+    match real {
+        Real::Create(name) => {
+            let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+            let rect = UserSpaceRect::from_corners(50.0, 40.0, 200.0, 60.0);
+            CreateField::new(name, FieldSpec::text(), vec![WidgetSpec::new(page, rect)]).into()
+        }
+        Real::Delete(name) => {
+            let id = doc.form().unwrap().field_named(name).unwrap().id.clone();
+            DeleteField::new(id).into()
+        }
+    }
+}
+
+fn agreed(name: &str, real: Real) -> Vec<Restriction> {
+    let doc = signed(name);
+    let before = SavePlanner::new(&doc).unwrap().would_violate(&op(&doc, real));
+    let mut applied = signed(name);
+    let made = op(&applied, real);
+    applied.apply_all(Origin::Local, [made]).unwrap();
+    let after = SavePlanner::new(&applied).unwrap().constraint().violations.clone();
+    assert_eq!(before, after, "{name} {real:?}: would_violate and the save disagree");
+    after.iter().map(|v| v.restriction).collect()
+}
+
+fn check(name: &str, cases: &[(Real, Vec<Restriction>)]) {
+    let wrong: Vec<_> = cases
+        .iter()
+        .filter_map(|(real, expected)| {
+            let got = agreed(name, *real);
+            (&got != expected).then(|| format!("{real:?}: got {got:?}, expected {expected:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{name}:\n{}", wrong.join("\n"));
+}
+
+use Real::{Create, Delete};
+use Restriction::{FieldMdp, SignedWidget, UsageRights};
+
+#[test]
+fn approval_signatures_forbid_only_changes_to_the_signed_field() {
+    check(
+        "approval.pdf",
+        &[(Create("extra"), vec![]), (Delete("Sig1"), vec![SignedWidget])],
+    );
+}
+
+#[test]
+fn an_include_lock_holds_the_fields_it_lists_on_a_paged_form() {
+    check(
+        "locked-page1.pdf",
+        &[(Delete("Name"), vec![FieldMdp]), (Create("Other"), vec![])],
+    );
+}
+
+#[test]
+fn docmdp_forbids_every_field_creation_and_deletion() {
+    let p1 = Restriction::DocMdp(DocMdpPermission::NoChanges);
+    check(
+        "certified-p1.pdf",
+        &[(Create("extra"), vec![p1]), (Delete("Sig1"), vec![p1, SignedWidget])],
+    );
+    for (name, permission) in [
+        ("certified-p2.pdf", DocMdpPermission::FormFill),
+        ("certified-p3.pdf", DocMdpPermission::Annotate),
+    ] {
+        let p = Restriction::DocMdp(permission);
+        check(
+            name,
+            &[(Create("extra"), vec![p]), (Delete("Sig1"), vec![p, SignedWidget])],
+        );
+    }
+    let p2 = Restriction::DocMdp(DocMdpPermission::FormFill);
+    check(
+        "form-certified-p2.pdf",
+        &[(Create("extra"), vec![p2]), (Delete("address"), vec![p2])],
+    );
+}
+
+#[test]
+fn a_lock_on_all_fields_covers_a_field_created_after_signing() {
+    check(
+        "locked.pdf",
+        &[
+            (Create("extra"), vec![FieldMdp]),
+            (Delete("Sig1"), vec![SignedWidget, FieldMdp]),
+        ],
+    );
+}
+
+#[test]
+fn an_include_lock_covers_its_fields_by_their_names() {
+    check(
+        "form-locked-include.pdf",
+        &[
+            (Create("extra"), vec![]),
+            (Delete("name"), vec![FieldMdp]),
+            (Delete("address"), vec![]),
+        ],
+    );
+}
+
+#[test]
+fn an_exclude_lock_covers_every_field_it_does_not_name_new_ones_included() {
+    check(
+        "form-locked-exclude.pdf",
+        &[
+            (Create("extra"), vec![FieldMdp]),
+            (Delete("name"), vec![]),
+            (Delete("address"), vec![FieldMdp]),
+        ],
+    );
+}
+
+#[test]
+fn usage_rights_without_form_rights_forbid_both() {
+    check("usage-rights.pdf", &[(Create("extra"), vec![UsageRights])]);
+}
+
+#[test]
+fn form_add_rights_allow_only_creating_fields() {
+    check(
+        "usage-rights-form-add.pdf",
+        &[(Create("extra"), vec![]), (Delete("Name"), vec![UsageRights])],
+    );
+}
+
+#[test]
+fn form_delete_rights_allow_only_deleting_fields() {
+    check(
+        "usage-rights-form-delete.pdf",
+        &[(Create("extra"), vec![UsageRights]), (Delete("Name"), vec![])],
+    );
+}
+
+#[test]
+fn both_ops_report_class_document_and_the_violation_names_the_field() {
+    let mut doc = signed("form-locked-include.pdf");
+    let delete = op(&doc, Delete("name"));
+    let create = op(&doc, Create("extra"));
+    let classes = (
+        delete.class(),
+        create.class(),
+        delete.requires_rewrite(),
+        create.requires_rewrite(),
+    );
+    doc.apply_all(Origin::Local, [delete]).unwrap();
+    let constraint = SavePlanner::new(&doc).unwrap().constraint().clone();
+    assert_eq!(
+        (classes, constraint.kind(), constraint.violations.len()),
+        (
+            (ModificationClass::Document, ModificationClass::Document, false, false),
+            ConstraintKind::Conflict,
+            1
+        )
+    );
+}
+
+#[test]
+fn a_field_created_outside_every_lock_saves_incrementally_and_keeps_the_signature() {
+    let mut doc = signed("form-locked-include.pdf");
+    let made = op(&doc, Create("extra"));
+    doc.apply_all(Origin::Local, [made]).unwrap();
+    let mut out = Vec::new();
+    let report = doc.save(&mut out, &SaveOptions::new()).unwrap();
+    let original = fixture("signed/form-locked-include.pdf");
+    assert_eq!((report.invalidated().len(), out.starts_with(&original)), (0, true));
+}
+
+#[test]
+fn deleting_a_signed_signature_field_is_refused_without_the_override_and_saved_with_it() {
+    let mut doc = signed("approval.pdf");
+    let made = op(&doc, Delete("Sig1"));
+    doc.apply_all(Origin::Local, [made]).unwrap();
+    let refused = doc.save(&mut Vec::new(), &SaveOptions::new()).map_err(|e| e.code());
+    let mut out = Vec::new();
+    let report = doc
+        .save(&mut out, &SaveOptions::new().with_invalidate_signatures(true))
+        .unwrap();
+    let reopened = editable(&out);
+    assert_eq!(
+        (
+            refused,
+            report.invalidated().len(),
+            reopened.form().unwrap().fields.len()
+        ),
+        (Err("would-invalidate-signatures"), 1, 0)
+    );
+}

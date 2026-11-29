@@ -84,7 +84,19 @@ impl SavePlanner {
             return Err(SaveError::Ops(laminapdf_ops::Error::NestedTransaction));
         }
         let cos = doc.cos();
-        let signatures = detect::signatures(cos)?;
+        let pending = doc.pending_changes();
+        // A field the changes deleted can't show it was signed: its signature is found in the
+        // base the changes started from, which holds every signature the file has.
+        let signatures = if cos.is_dirty()
+            && pending
+                .authored_fields()
+                .iter()
+                .any(AuthoredField::names_existing_field)
+        {
+            detect::signatures(&base_of(cos)?)?
+        } else {
+            detect::signatures(cos)?
+        };
         let mut rewrite_reasons = Vec::new();
         if cos.source().is_empty() {
             rewrite_reasons.push(RewriteReason::NoBase);
@@ -95,7 +107,6 @@ impl SavePlanner {
         if cos.is_encrypted() {
             rewrite_reasons.push(RewriteReason::EncryptedBase);
         }
-        let pending = doc.pending_changes();
         let dirty = cos.is_dirty();
         if dirty && pending.requires_rewrite() {
             rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
@@ -379,6 +390,14 @@ fn pending_violations(
         );
     }
     violations
+}
+
+/// The document as its base was before the session's changes: the same bytes opened again.
+fn base_of(cos: &laminapdf_cos::Document) -> Result<laminapdf_cos::Document> {
+    Ok(laminapdf_cos::Document::open(
+        laminapdf_cos::Source::from(cos.source().clone()),
+        laminapdf_cos::OpenOptions::default(),
+    )?)
 }
 
 /// Every form field's fully qualified name, by the ID of each object that holds it.

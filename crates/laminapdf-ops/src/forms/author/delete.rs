@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::build::edit_list;
 use crate::annot::{every_annotation, object_dict, remove_annotations};
+use crate::class::ModificationClass;
+use crate::widgets::AuthoredField;
 use crate::error::{Error, Result};
 use crate::op::Effect;
 use crate::wire;
@@ -52,6 +54,8 @@ impl DeleteField {
             .filter_map(|id| id.as_lamina_id().obj_ref())
             .collect();
         let widgets: Vec<_> = field.widgets.iter().map(|w| w.id.clone()).collect();
+        // The planner reads the field's name from the document, which no longer has it after.
+        let authored = AuthoredField::new(Some(field.id.clone()), vec![field.name.clone()], ModificationClass::Document);
         // Where each field object hangs, read before anything goes.
         let mut parents = Vec::new();
         for r in &objects {
@@ -69,6 +73,7 @@ impl DeleteField {
         Ok(Effect {
             pages,
             removed: true,
+            authored: vec![authored],
             ..Effect::default()
         })
     }

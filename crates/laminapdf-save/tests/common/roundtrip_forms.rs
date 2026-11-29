@@ -17,6 +17,10 @@
 //! flattened for printing. Lamina reopens each save without them, the fields left as they were
 //! and the page drawing each flattened widget; the tools find none of the five (`flattened`) and
 //! read the fields left.
+//!
+//! Then authored forms (todo E9b, E.01-E.04): `forms/blank-page.pdf` given a text field, a
+//! multi-line one, a combo box and a check box with values, each created in one transaction.
+//! Lamina reopens each save with the fields, their kinds and values; the tools read the same.
 #![allow(
     unreachable_pub,
     reason = "shared by the tests and the `roundtrip` example, as `tests/common` helpers are"
@@ -307,6 +311,81 @@ pub fn flattened(root: &Path, suite: &mut Suite) {
             "invalidated": 0,
             "fields": kept,
             "flattened": names,
+        }));
+        suite.outputs.push((file, output));
+    }
+}
+
+/// The fields the authoring case creates.
+const AUTHORED: [&str; 4] = ["contact.email", "agree", "country", "notes"];
+
+pub fn authored(root: &Path, suite: &mut Suite) {
+    use laminapdf_model::UserSpaceRect;
+    use laminapdf_ops::{CreateField, FieldOption, FieldSpec, WidgetSpec};
+    let source = "forms/blank-page.pdf";
+    let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
+    for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
+        let id = format!("forms-authored-{mode:?}").to_lowercase();
+        let mut doc = Document::open(bytes.clone(), OpenOptions::default())
+            .unwrap()
+            .with_appearances(laminapdf_build::AnnotationAppearances);
+        let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let widget = |y: f64| WidgetSpec::new(page.clone(), UserSpaceRect::from_corners(140.0, y, 300.0, y + 20.0));
+        let countries = vec![FieldOption::new("UK"), FieldOption::new("FR").shown_as("France")];
+        let ops: Vec<Op> = vec![
+            CreateField::new("contact.email", FieldSpec::text(), vec![widget(700.0)])
+                .with_flags(laminapdf_model::FieldFlags::REQUIRED)
+                .with_value(FieldValue::Text("ada@example.org".into()))
+                .into(),
+            CreateField::new("agree", FieldSpec::CheckBox, vec![widget(620.0)])
+                .with_value(FieldValue::Button(Some("Yes".into())))
+                .into(),
+            CreateField::new(
+                "country",
+                FieldSpec::ComboBox {
+                    options: countries,
+                    editable: false,
+                },
+                vec![widget(660.0)],
+            )
+            .with_value(FieldValue::Choice(vec!["FR".into()]))
+            .into(),
+            CreateField::new("notes", FieldSpec::text(), vec![widget(580.0)])
+                .with_flags(laminapdf_model::FieldFlags::MULTILINE)
+                .with_value(FieldValue::Text("Hello".into()))
+                .into(),
+        ];
+        doc.apply_all(Origin::Local, ops).unwrap();
+        let (pages, rotations, info, labels) = facts(&doc);
+        let expected = facts_of(&doc, &AUTHORED);
+        let mut output = Vec::new();
+        let report = doc.save(&mut output, &SaveOptions::new().with_mode(mode)).unwrap();
+        suite.saved += 1;
+        let reopened = laminapdf_model::Document::open(output.clone(), OpenOptions::default()).unwrap();
+        let found = facts_of(&reopened, &AUTHORED);
+        if found != expected
+            || expected.len() != AUTHORED.len()
+            || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
+            || reopened.was_repaired()
+        {
+            suite.failures.push(format!(
+                "{id}: lamina reopened fields {found:?} (repaired {}), expected {expected:?}",
+                reopened.was_repaired()
+            ));
+        }
+        let file = format!("{id}.pdf");
+        suite.manifest.push(json!({
+            "file": &file,
+            "source": source,
+            "mode": format!("{:?}", report.mode()),
+            "pages": pages,
+            "rotations": rotations,
+            "title": info[0],
+            "info": null,
+            "encrypted": false,
+            "direct_info": false,
+            "invalidated": 0,
+            "fields": expected,
         }));
         suite.outputs.push((file, output));
     }
