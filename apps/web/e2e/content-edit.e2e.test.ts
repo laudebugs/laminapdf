@@ -110,6 +110,45 @@ async function changes(page: Page, count: number): Promise<void> {
   await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent(), { timeout: 30_000 }).toBe(text);
 }
 
+/**
+ * The east handle's box once it has stopped moving: a new selection places its handles after the
+ * inspector shows, and a press on a handle that is still moving lands beside it.
+ */
+async function settledGrip(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+  const handle = page.locator('[data-content-handle="e"]:not([hidden])').first();
+  let last = "";
+  let box: { x: number; y: number; width: number; height: number } | null = null;
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      box = await handle.boundingBox();
+      const now = JSON.stringify(box);
+      const settled = box !== null && now === last;
+      last = now;
+      return settled;
+    })
+    .toBe(true);
+  if (box === null) throw new Error("no east handle");
+  return box;
+}
+
+/** Clicks inside an object until the inspector names it: a reopened page answers once its content is read. */
+async function selectByClick(page: Page, [x, y]: [number, number], heading: string): Promise<void> {
+  const named = inspectorOf(page).getByRole("heading", { name: heading });
+  await expect
+    .poll(
+      async () => {
+        await click(page, x, y);
+        return named.waitFor({ timeout: 2_000 }).then(
+          () => true,
+          () => false,
+        );
+      },
+      { timeout: 30_000, interval: 100 },
+    )
+    .toBe(true);
+}
+
 /** Saves (a download) and returns the file. */
 async function save(page: Page): Promise<Uint8Array> {
   const download: Promise<Download> = page.waitForEvent("download");
@@ -330,13 +369,16 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     // Resized by its east handle: the width field follows.
     const width = inspector.getByRole("textbox", { name: "W", exact: true });
     const wide = Number(await width.inputValue());
-    const handle = page.locator('[data-content-handle="e"]:not([hidden])').first();
-    const grip = await handle.boundingBox();
-    if (grip === null) throw new Error("no east handle");
+    const grip = await settledGrip(page);
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
     await page.mouse.down();
     await page.mouse.move(grip.x + grip.width / 2 + 40, grip.y + grip.height / 2, { steps: 4 });
     await page.mouse.up();
+    // The resize is one step: wait for its entry in the history, then for the count it makes.
+    await page
+      .locator(".paper-top-bar")
+      .getByRole("button", { name: /^Undo resize/ })
+      .waitFor();
     await changes(page, 2);
     await inspector.getByRole("heading", { name: "Rectangle" }).waitFor();
     expect(Number(await width.inputValue())).toBeGreaterThan(wide + 10);
@@ -364,10 +406,8 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
 
     // Opened again, each is found by a click inside it.
     const again = await reopen(bytes);
-    await click(again.page, 300 + 36, 300 + 36);
-    await inspectorOf(again.page).getByRole("heading", { name: "Ellipse" }).waitFor();
-    await click(again.page, 110, 130);
-    await inspectorOf(again.page).getByRole("heading", { name: "Rectangle" }).waitFor();
+    await selectByClick(again.page, [300 + 36, 300 + 36], "Ellipse");
+    await selectByClick(again.page, [110, 130], "Rectangle");
     await clean(again);
     await clean(watched);
   });
