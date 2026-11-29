@@ -56,6 +56,15 @@ const message = (page: Page) => page.locator(".lamina-form-note-problem");
 /** The top bar's Undo. */
 const undo = (page: Page) => page.locator(".paper-top-bar").getByRole("button", { name: /^Undo/ });
 
+/** Opens the rail's Fields tab and answers its list. */
+async function fieldsTab(page: Page) {
+  if ((await page.getByRole("tab", { name: "Fields" }).count()) === 0) {
+    await page.getByRole("button", { name: "Sidebar" }).click();
+  }
+  await page.getByRole("tab", { name: "Fields" }).click();
+  return page.getByRole("navigation", { name: "Fields" });
+}
+
 /** Saves (a download, with no pickers) and returns the bytes. */
 async function save(page: Page): Promise<Uint8Array> {
   const download: Promise<Download> = page.waitForEvent("download");
@@ -129,10 +138,8 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     expect(await due.getAttribute("aria-describedby")).toBe(await message(page).getAttribute("id"));
     expect(await due.inputValue()).toBe("13/45/2027");
     await expect.poll(() => page.locator(".paper-form-required").textContent()).toContain("1 field needs attention");
-    await page.getByRole("tab", { name: "Fields" }).click();
-    await expect
-      .poll(() => page.getByRole("navigation", { name: "Fields" }).getByRole("link", { name: /due/ }).textContent())
-      .toContain("Check date");
+    const rows = await fieldsTab(page);
+    await expect.poll(() => rows.getByRole("link", { name: /due/ }).textContent()).toContain("Check date");
     expect(await serious(page)).toEqual([]);
     // The range of a price.
     const price = field(page, "price");

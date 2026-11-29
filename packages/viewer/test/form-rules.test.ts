@@ -2,7 +2,7 @@ import type { FieldBehaviour } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
 import { acceptsTyping, inputModeOf } from "../src/layers/form-rules.js";
 
-const none = { notHandled: [] } as const;
+const none = { notHandled: [] as string[] };
 const number = (extra: Partial<FieldBehaviour> = {}): FieldBehaviour => ({
   ...none,
   keystroke: { type: "number", decimals: 2, separator: "commaDot", negative: "minus", currency: "$", prepend: true },

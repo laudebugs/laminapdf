@@ -97,9 +97,9 @@ export async function formShown(signal: AbortSignal): Promise<Record<string, { s
       const out: Record<string, { shown: string; red: boolean }> = {};
       for (const field of form.fields) {
         const text = field.value?.type === "text" ? field.value.value : "";
-        if (found[field.id]?.format === undefined || text === "") continue;
+        if (!found[field.id]?.format || text === "") continue;
         const check = model.validateField(field.id, text);
-        if (check.refused === undefined) out[field.id] = { shown: check.shown, red: check.red };
+        if (!check.refused) out[field.id] = { shown: check.shown, red: check.red };
       }
       return out;
     },

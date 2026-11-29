@@ -661,7 +661,8 @@ export class FormController {
     const client = this.#client;
     if (client === undefined) return Promise.resolve({ ok: true, value: text, shown: text });
     const done = client.validateField(field.id, text).then((check): EntryVerdict => {
-      if (check.refused === undefined) return { ok: true, value: check.value ?? text, shown: check.shown };
+      // A value that isn't refused comes without `refused` (absent, or null from the worker).
+      if (!check.refused) return { ok: true, value: check.value ?? text, shown: check.shown };
       const said = entryProblem(this.#behaviours[field.id], check.refused);
       this.#words.set(field.id, said.state);
       return { ok: false, message: said.message };
@@ -738,9 +739,21 @@ export class FormController {
       this.#showInvalid();
     } else if (first !== undefined) {
       const stop = this.#state.order.find((s) => s.field === first.field);
-      if (stop !== undefined) this.#focus(stop);
+      if (stop !== undefined) this.#focusWhenClear(stop);
     }
     answer?.(yes);
+  }
+
+  /**
+   * Focuses `stop` once the question has left the page: the dialog gives the focus back to what had it
+   * when it closes, which would take it from the field.
+   */
+  #focusWhenClear(stop: TabStop): void {
+    const go = () => {
+      if (document.querySelector('[role="alertdialog"], [data-exiting]') !== null) requestAnimationFrame(go);
+      else this.#focus(stop);
+    };
+    requestAnimationFrame(go);
   }
 
   /** The script notice's Dismiss notice. */

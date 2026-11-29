@@ -260,6 +260,27 @@
     flex: 1;
   }
 
+  .paper-form-scripts-scroll {
+    max-block-size: 50vh;
+    overflow: auto;
+  }
+
+  .paper-form-scripts-table {
+    border-collapse: collapse;
+    inline-size: 100%;
+  }
+
+  .paper-form-scripts-table th,
+  .paper-form-scripts-table td {
+    padding: var(--paper-space-4) var(--paper-space-12) var(--paper-space-4) 0;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .paper-form-scripts-table th {
+    font-weight: 600;
+  }
+
   .paper-form-scripts-table tr[data-state="handled"] td:last-child {
     color: var(--paper-text-2);
   }

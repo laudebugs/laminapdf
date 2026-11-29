@@ -1525,6 +1525,7 @@ const EN = {
     "Lamina PDF reads these and runs none of them. A script it recognises as one of Acrobat’s helper calls is done natively; any other is skipped.",
   "form.scripts.panel.close": "Close scripts",
   "form.scripts.panel.done": "Done",
+  "form.scripts.panel.list": "Script list",
   "form.scripts.panel.script": "Script",
   "form.scripts.panel.where": "Where",
   "form.scripts.panel.state": "State",

@@ -83,34 +83,41 @@ export function ScriptDetails({ open, rows, onClose }: ScriptDetailsProps): Reac
         </Button>
       }
     >
-      <table className="paper-form-submit-fields paper-form-scripts-table">
-        <thead>
-          <tr>
-            <th scope="col">{laterMessage("form.scripts.panel.where")}</th>
-            <th scope="col">{laterMessage("form.scripts.panel.script")}</th>
-            <th scope="col">{laterMessage("form.scripts.panel.state")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            // The list is a report in a fixed order; its rows have no identity of their own.
-            // biome-ignore lint/suspicious/noArrayIndexKey: a static report
-            <tr key={i} data-state={row.state}>
-              <th scope="row">{row.where}</th>
-              <td>{row.what}</td>
-              <td>
-                {laterMessage(
-                  row.state === "handled"
-                    ? "form.scripts.state.handled"
-                    : row.state === "xfa"
-                      ? "form.scripts.state.xfa"
-                      : "form.scripts.state.skipped",
-                )}
-              </td>
+      <section
+        className="paper-form-scripts-scroll"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls takes the keyboard
+        tabIndex={0}
+        aria-label={laterMessage("form.scripts.panel.list")}
+      >
+        <table className="paper-form-scripts-table">
+          <thead>
+            <tr>
+              <th scope="col">{laterMessage("form.scripts.panel.where")}</th>
+              <th scope="col">{laterMessage("form.scripts.panel.script")}</th>
+              <th scope="col">{laterMessage("form.scripts.panel.state")}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              // The list is a report in a fixed order; its rows have no identity of their own.
+              // biome-ignore lint/suspicious/noArrayIndexKey: a static report
+              <tr key={i} data-state={row.state}>
+                <th scope="row">{row.where}</th>
+                <td>{row.what}</td>
+                <td>
+                  {laterMessage(
+                    row.state === "handled"
+                      ? "form.scripts.state.handled"
+                      : row.state === "xfa"
+                        ? "form.scripts.state.xfa"
+                        : "form.scripts.state.skipped",
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </Dialog>
   );
 }

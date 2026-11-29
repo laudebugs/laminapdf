@@ -124,12 +124,13 @@ function problem(
 function rangeMessage(helper: Helper | undefined): EntryProblem {
   const state = laterMessage("form.state.check.value");
   if (helper?.type !== "range") return { message: laterMessage("form.check.other"), state };
+  // A bound the form doesn't set comes as absent or null.
   const { min, max } = helper;
-  if (min !== undefined && max !== undefined) {
+  if (typeof min === "number" && typeof max === "number") {
     return { message: laterMessage("form.check.range.between", { min, max }), state };
   }
-  if (min !== undefined) return { message: laterMessage("form.check.range.least", { min }), state };
-  if (max !== undefined) return { message: laterMessage("form.check.range.most", { max }), state };
+  if (typeof min === "number") return { message: laterMessage("form.check.range.least", { min }), state };
+  if (typeof max === "number") return { message: laterMessage("form.check.range.most", { max }), state };
   return { message: laterMessage("form.check.other"), state };
 }
 

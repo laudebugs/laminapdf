@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { countScripts, reportOf } from "./scripts.ts";
 import { entryProblem, exampleOfPattern } from "./validation.ts";
 
-const none = { notHandled: [] } as const;
+const none = { notHandled: [] as string[] };
 
 describe("what a refused entry says", () => {
   it("writes the example date in the field's own pattern", () => {

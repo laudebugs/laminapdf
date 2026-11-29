@@ -434,7 +434,7 @@ export class FormLayer implements PageLayer {
     const controls: HTMLElement[] = [];
     for (const { field, widget } of this.#byPage.get(page) ?? []) {
       // The control being filled stays as it is, with what was typed, until its visit ends.
-      const control = held?.dataset.widgetId === widget.id ? held : this.#make(field, widget);
+      const control = held?.dataset.widgetId === widget.id ? this.#keep(held, field) : this.#make(field, widget);
       if (control !== undefined) controls.push(control);
     }
     if (held !== undefined && controls.includes(held)) this.#kept = undefined;
@@ -442,6 +442,16 @@ export class FormLayer implements PageLayer {
     this.#place(page, view);
     this.#decorate(page, view);
     this.#focusAgain(view);
+  }
+
+  /** The control being filled stays as it is; a calculated field's value, which nobody types, follows its inputs. */
+  #keep(held: HTMLElement, field: FormField): HTMLElement {
+    const value = held.matches("output") ? held.lastElementChild : null;
+    if (value !== null) {
+      value.textContent = this.#shown[field.id]?.shown ?? textOf(this.#valueOf(field));
+      held.style.color = this.#shown[field.id]?.red === true ? "var(--paper-danger, #b3261e)" : "";
+    }
+    return held;
   }
 
   /**
@@ -473,7 +483,7 @@ export class FormLayer implements PageLayer {
 
   /** The access field `field` has now: agreed locks are open. */
   #accessOf(field: FormField): FieldAccess {
-    if (!isFillable(field.kind) || field.readOnly || this.#behaviours[field.id]?.calculate !== undefined) {
+    if (!isFillable(field.kind) || field.readOnly || this.#behaviours[field.id]?.calculate) {
       return { kind: "read-only" };
     }
     const access = this.#access.get(field.id) ?? { kind: "open" };
@@ -500,7 +510,7 @@ export class FormLayer implements PageLayer {
 
   /** A read-only or calculated field is plain white with a dashed edge, said again in words under it. */
   #plain(field: FormField, control: HTMLElement): void {
-    if (field.kind === "pushButton" || (!field.readOnly && this.#behaviours[field.id]?.calculate === undefined)) return;
+    if (field.kind === "pushButton" || (!field.readOnly && !this.#behaviours[field.id]?.calculate)) return;
     control.classList.add("lamina-form-plain");
     Object.assign(control.style, { background: "#fff", borderStyle: "dashed" });
   }
@@ -575,7 +585,7 @@ export class FormLayer implements PageLayer {
   /** A text field: an `<input>`, or a `<textarea>` for a multiline one. Commits on leaving it. */
   #text(field: FormField, access: FieldAccess): HTMLElement {
     const behaviour = this.#behaviours[field.id];
-    if (behaviour?.calculate !== undefined) return this.#calculated(field, behaviour);
+    if (behaviour?.calculate) return this.#calculated(field, behaviour);
     const multiline = (field.flags & MULTILINE) !== 0;
     const el = multiline ? document.createElement("textarea") : document.createElement("input");
     if (el instanceof HTMLInputElement) el.type = (field.flags & PASSWORD) !== 0 ? "password" : "text";
@@ -596,7 +606,7 @@ export class FormLayer implements PageLayer {
   /** Whether `field`'s entries go to the host to check: it has a format, a keystroke check or a range. */
   #isChecked(field: FormField): boolean {
     const b = this.#behaviours[field.id];
-    return b !== undefined && (b.format !== undefined || b.validate !== undefined || b.keystroke !== undefined);
+    return b !== undefined && Boolean(b.format || b.validate || b.keystroke);
   }
 
   /** The keyboard, alignment and keystroke filter its helpers ask of a field's input. */
@@ -604,7 +614,7 @@ export class FormLayer implements PageLayer {
     const mode = inputModeOf(behaviour);
     if (mode !== undefined) el.inputMode = mode;
     if (isNumeric(behaviour)) Object.assign(el.style, { textAlign: "right", fontVariantNumeric: "tabular-nums" });
-    if (behaviour?.keystroke === undefined || el.readOnly) return;
+    if (!behaviour?.keystroke || el.readOnly) return;
     el.addEventListener("beforeinput", (e) => {
       const event = e as InputEvent;
       const typed = event.data ?? event.dataTransfer?.getData("text") ?? "";

@@ -6,8 +6,8 @@ import type { FormScript } from "@laminapdf/sdk";
 import { laterMessage, type ScriptReport, type ScriptRow } from "@laminapdf/ui/editing";
 
 /** What fires a script, in words: "Format", "When it opens", "Named script hello". */
-function triggerWords(trigger: string | undefined): string {
-  if (trigger === undefined) return "";
+function triggerWords(trigger: string | null | undefined): string {
+  if (!trigger) return "";
   if (trigger === "open" || trigger === "activate") return laterMessage(`form.scripts.trigger.${trigger}`);
   if (trigger.startsWith("named:")) return laterMessage("form.scripts.trigger.named", { name: trigger.slice(6) });
   if (trigger === "K" || trigger === "F" || trigger === "V" || trigger === "C") {
@@ -48,7 +48,9 @@ export function reportOf(scripts: readonly FormScript[]): ScriptReport | undefin
   if (skipped.length === 0) return undefined;
   const fields = [
     ...new Set(
-      skipped.flatMap(({ script }) => (script.owner === "field" && script.name !== undefined ? [script.name] : [])),
+      skipped.flatMap(({ script }) =>
+        script.owner === "field" && typeof script.name === "string" ? [script.name] : [],
+      ),
     ),
   ];
   return {
