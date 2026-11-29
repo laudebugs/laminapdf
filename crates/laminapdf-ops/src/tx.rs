@@ -198,7 +198,8 @@ pub struct Applied {
     /// Added in 0.7.0.
     pub created_fields: Vec<laminapdf_model::FieldId>,
     /// What still names a field [`DeleteField`](crate::DeleteField) deleted or
-    /// [`RenameField`](crate::RenameField) renamed, after it cleaned the field lists it could: the
+    /// [`RenameField`](crate::RenameField) renamed, or an [`AddWidget`](crate::AddWidget) split from its
+    /// widget (the lists that name the object by reference), after it cleaned the field lists it could: the
     /// name and the ID of what names it (a widget whose action or lock lists only that name, a
     /// signed field's lock, a field whose calculation reads it; for a rename also a list that
     /// names a group the field left).

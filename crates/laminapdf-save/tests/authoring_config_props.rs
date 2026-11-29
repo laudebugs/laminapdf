@@ -32,17 +32,19 @@ enum Step {
     Move(usize),
     Add(usize),
     Remove(usize),
+    RemoveFirst(usize),
 }
 
 fn step() -> impl Strategy<Value = Step> {
-    (0usize..7, 0usize..16).prop_map(|(kind, at)| match kind {
+    (0usize..8, 0usize..16).prop_map(|(kind, at)| match kind {
         0 => Step::Tooltip(at),
         1 => Step::Style(at),
         2 => Step::Options(at),
         3 => Step::Rename(at),
         4 => Step::Move(at),
         5 => Step::Add(at),
-        _ => Step::Remove(at),
+        6 => Step::Remove(at),
+        _ => Step::RemoveFirst(at),
     })
 }
 
@@ -90,6 +92,8 @@ fn op(doc: &Document, step: Step, n: usize) -> Option<Op> {
             AddWidget::new(f.id.clone(), widget).into()
         }
         Step::Remove(at) => RemoveWidget::new(pick(at)?.widgets.last()?.id.clone()).into(),
+        // Not the last: the buttons after it move up.
+        Step::RemoveFirst(at) => RemoveWidget::new(pick(at)?.widgets.first()?.id.clone()).into(),
     })
 }
 

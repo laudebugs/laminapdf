@@ -325,7 +325,7 @@ A PR that adds a code adds:
 | [`flatten-no-appearance`](flatten-no-appearance.md) | `unsupported` | flattening left some annotations in place: they have no appearance, and Lamina PDF can't draw one for their kind |
 | [`attachment-still-held`](attachment-still-held.md) | `usage` | a deleted attachment stays in the document because a file attachment annotation still holds it |
 | [`xfa-removed`](xfa-removed.md) | `unsupported` | flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form |
-| [`field-name-still-used`](field-name-still-used.md) | `usage` | a deleted or renamed form field's name is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left |
+| [`field-name-still-used`](field-name-still-used.md) | `usage` | a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left |
 | [`summary-page-not-drawn`](summary-page-not-drawn.md) | `unsupported` | a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end |
 
 ## Binding errors (`laminapdf-wasm`)

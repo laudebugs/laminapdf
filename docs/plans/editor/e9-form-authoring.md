@@ -90,7 +90,11 @@ A field made under an existing parent writes its own `/Q`, `/V` and `/DV` where 
 
 **As built (E9e).** `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget` and `RemoveWidget` live in `forms/author/` beside E9b's ops, and need no new error code: they use `invalid-op`, `unknown-field`, `unknown-annotation`, `field-value-invalid`, `field-name-taken`, `field-name-invalid`, `field-is-signature` and `pdfa-field-actions`.
 
-`UpdateFieldDef` leaves out `lock` and `seed` (E9f). Its `flags` is the whole `/Ff` but the bits that make the kind (radio, push button, combo), which it may not give, and each kind takes only its own bits; the edit, multi-select and comb flags are set here, not by a spec. A value or default that names an option the new `options` lack, or is longer than the new `max_len`, fails `field-value-invalid`, and `null` can't remove an entry that a field above it sets. Appearances are drawn again for the style, options, length, caption and the flags that change how text is drawn.
+`UpdateFieldDef` leaves out `lock` and `seed` (E9f). Its `flags` is the whole `/Ff` but the bits that make the kind (radio, push button, combo), which it may not give, and each kind takes only its own bits; the edit, multi-select and comb flags are set here, not by a spec.
+
+A stored `/V` or `/DV` is read again when `flags`, `options` or `max_len` change, against the field as it was and as it would be. Only a change that makes a valid value invalid fails `field-value-invalid`: clearing MultiSelect on a list box with two values, clearing Edit on a combo box that holds typed text, dropping an option the value names, or cutting `max_len` below it.
+
+A value that was already outside its rules, such as an over-long text, doesn't stop a ReadOnly or Required toggle. `null` can't remove an entry that a field above it sets. Appearances are drawn again for the style, options, length, caption and the flags that change how text is drawn.
 
 `RenameField` writes the entries a field takes from its parents into it before it moves, so moving it changes none of them. It deletes a parent the move leaves empty, and rewrites the names in the `ResetForm`, `SubmitForm` and `/Lock` lists of unsigned fields; a signed field's lock, and a calculation that reads the old name, are `field-name-still-used` warnings.
 

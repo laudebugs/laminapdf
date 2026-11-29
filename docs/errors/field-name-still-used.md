@@ -5,7 +5,9 @@
 
 ## What happened
 
-A `DeleteField` op deleted a form field, or a `RenameField` op renamed one, and something in the file still names it by the old name (or, after a rename, by a group the field left). A button's reset or submit action lists only that field, or a signature field's lock lists it, or another field's calculation reads it. The lock of a signed field is never changed. The field is deleted or renamed all the same. A rename also rewrites the lists it can, and reports a list that names the group the field moved out of.
+Something in the file still names a form field that an op changed. A `DeleteField` op deleted it, a `RenameField` op renamed it, or an `AddWidget` op split it from its widget, which gives the field a new object. The name is the old one, or after a rename a group the field left.
+
+A button's reset or submit action lists only that field, or a signature field's lock lists it, or another field's calculation reads it. The lock of a signed field is never changed. The change is made all the same, and a rename also rewrites the lists it can.
 
 ## Why
 

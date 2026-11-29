@@ -338,8 +338,20 @@ impl UpdateFieldDef {
         effective.flags = FieldFlags(new_flags.unwrap_or(field.flags.0));
         // Everything the new entries must agree with is checked before anything is written.
         if self.options.is_some() || self.max_len.is_some() || self.flags.is_some() {
+            // A stored value the field already held against its rules (an over-long text, a
+            // choice its options lack) is left alone: only a change that makes one invalid is
+            // refused.
+            let was: Vec<(String, String)> = field
+                .options
+                .iter()
+                .map(|o| (o.export.clone(), o.display.clone()))
+                .collect();
             for value in [&field.value, &field.default_value].into_iter().flatten() {
-                value_object(&effective, &options, max_len, value)?;
+                let held = value_object(field, &was, field.max_len, value).is_ok();
+                let now = value_object(&effective, &options, max_len, value);
+                if held {
+                    now?;
+                }
             }
         }
         let default = match &self.default_value {
@@ -360,7 +372,10 @@ impl UpdateFieldDef {
         let reselects = self.options.is_some() || self.flags.is_some();
         let selected = match &field.value {
             Some(value) if field.kind == FieldKind::ListBox && reselects => {
-                value_object(&effective, &options, max_len, value)?.map(|(_, selected)| selected)
+                value_object(&effective, &options, max_len, value)
+                    .ok()
+                    .flatten()
+                    .map(|(_, selected)| selected)
             }
             _ => None,
         };

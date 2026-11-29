@@ -698,6 +698,7 @@ fn lists_by_reference() -> Document {
 fn splitting_a_field_follows_the_object_through_every_list_that_names_it() {
     let mut doc = lists_by_reference();
     let (a, c) = (field(&doc, "a"), field(&doc, "c"));
+    let sig2_id = field(&doc, "sig2").id.to_string();
     let a_obj = obj(&a);
     let acro = acro_ref(&doc);
     let before = snapshot(&doc);
@@ -721,14 +722,7 @@ fn splitting_a_field_follows_the_object_through_every_list_that_names_it() {
     assert!(matches!(up.get("Fields"), Some(Object::Array(items)) if refs(items) == [new]));
     // Splitting `c` reports the signed field's lock that names it by reference.
     let applied = apply(&mut doc, AddWidget::new(c.id, at(260.0))).unwrap();
-    assert!(
-        applied
-            .names_still_used
-            .iter()
-            .any(|(_, holder)| holder.starts_with('f')),
-        "{:?}",
-        applied.names_still_used
-    );
+    assert_eq!(applied.names_still_used, [("c".to_owned(), sig2_id)]);
     doc.undo().unwrap();
     doc.undo().unwrap();
     assert_eq!(snapshot(&doc), before);
@@ -914,4 +908,27 @@ fn the_effect_names_a_field_only_when_its_id_or_name_changes() {
     apply(&mut doc, AddWidget::new(f.id, at(300.0))).unwrap();
     // The split gave the field a new ID, so the op names the field's name.
     assert_eq!(names(&doc), [0, 1, 1]);
+}
+
+#[test]
+fn a_flag_that_cannot_change_the_value_is_set_on_a_field_whose_value_was_already_out_of_range() {
+    // `address.street` inherits "inherited" (nine characters) and a `/MaxLen` of 3.
+    let mut doc = patched(
+        "nested-names.pdf",
+        &[("/T (address) /Q 2", "/T (address) /Q 2 /MaxLen 3")],
+    );
+    let street = field(&doc, "address.street");
+    let toggled = FieldFlags::REQUIRED | FieldFlags::READ_ONLY;
+    apply(&mut doc, UpdateFieldDef::new(street.id).with_flags(toggled)).unwrap();
+    assert_eq!(field(&doc, "address.street").flags.0, toggled);
+    // The same value still can't be cut further by a length that makes a valid one invalid.
+    let mut doc = blank();
+    apply(
+        &mut doc,
+        CreateField::new("code", FieldSpec::text(), vec![at(700.0)]).with_value(FieldValue::Text("abc".into())),
+    )
+    .unwrap();
+    let code_field = field(&doc, "code");
+    let cut = UpdateFieldDef::new(code_field.id).with_max_len(Some(2));
+    assert_eq!(code(apply(&mut doc, cut)), "field-value-invalid");
 }

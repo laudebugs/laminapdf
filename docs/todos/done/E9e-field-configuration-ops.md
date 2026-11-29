@@ -65,7 +65,13 @@ The ops that make a created field configurable: `UpdateFieldDef` (label, flags, 
 ## Outcome
 
 - The five ops are built and exposed in the library and the SDK. The pdf column's `round-trip` for E.01–E.04 rests on the SDK tests (`packages/sdk/test/field-configuration.test.ts`: each saves, reopens and reads the change back through the field view) and on Lamina PDF's own reopen; the SDK cannot read a push button's caption, so that is checked in the Rust golden and round-trip case.
-- Planner verdicts are asserted on `approval.pdf`, `certified-p1/p2/p3.pdf`, `form-certified-p2.pdf`, `locked.pdf`, `locked-page1.pdf`, `form-locked-include.pdf`, `form-locked-exclude.pdf` and the UR3 files. The certified, `locked.pdf` and `usage-rights*.pdf` files hold no field with two widgets, so `RemoveWidget` and `AddWidget` run on them only where a field allows (`form-certified-p2.pdf`, `form-locked-*.pdf`); on the others they stand on the class rule the other ops show. The `locked.pdf` rows ran on both it and `locked-page1.pdf`.
+- Planner verdicts are asserted in `crates/laminapdf-save/tests/authoring_config_ops.rs`, before the op applies and at save time. What each fixture hosts:
+  - `approval.pdf`, `locked.pdf`, `certified-p1.pdf`, `certified-p2.pdf` and `certified-p3.pdf` hold only `Sig1`: `UpdateFieldDef`, `RenameField` and `MoveWidget` are asserted on it, in each file. `AddWidget` and `RemoveWidget` can't run there: a signature field takes no widget here, and it has just one.
+  - `form-certified-p2.pdf`: every op, `RemoveWidget` on `colour`.
+  - `locked-page1.pdf` (`Name`, locked by an `/Include` lock): update, rename, move and `AddWidget`; `RemoveWidget` of `Name`'s only widget is refused by the op, so untested.
+  - `form-locked-include.pdf`: every op on locked and unlocked fields; `RemoveWidget` only on `colour`, which is unlocked (the locked `name` and `agree` have one widget each).
+  - `form-locked-exclude.pdf`: every op, `RemoveWidget` on `colour` and `size`, both locked.
+  - `usage-rights-form-add.pdf` and `usage-rights-form-delete.pdf`: update, rename, move and `AddWidget` of `Name`; `RemoveWidget` untested (one widget). `usage-rights.pdf` has no field, so no op runs on it.
 
 ## Post-merge checks
 

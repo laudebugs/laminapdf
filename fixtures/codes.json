@@ -1716,7 +1716,7 @@
     {
       "code": "field-name-still-used",
       "kind": "usage",
-      "summary": "a deleted or renamed form field's name is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
+      "summary": "a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
       "hint": "change the list or the calculation that still names the field or the group",
       "since": "0.7.0"
     },

@@ -202,11 +202,8 @@ impl RemoveWidget {
                 .iter()
                 .enumerate()
                 .any(|(j, w)| j != index && w.on_state.is_some() && w.on_state == gone);
-            if gone.is_some() && !shared && field.value == Some(FieldValue::Button(gone)) {
-                edit_dict(doc, at, |d| {
-                    d.insert("V", Object::name("Off"));
-                })?;
-            }
+            // The states after the removed button move up one place with their `/Opt` entries.
+            let mut renamed: Vec<(String, String)> = Vec::new();
             if by_place {
                 for (j, w) in field.widgets.iter().enumerate().skip(index + 1) {
                     let (Some(state), Some(r)) = (&w.on_state, w.id.as_lamina_id().obj_ref()) else {
@@ -215,12 +212,24 @@ impl RemoveWidget {
                     if *state == j.to_string() {
                         let to = (j - 1).to_string();
                         rename_state(doc, r, state, &to)?;
-                        if field.value == Some(FieldValue::Button(Some(state.clone()))) {
-                            edit_dict(doc, at, |d| {
-                                d.insert("V", Object::name(&to));
-                            })?;
-                        }
+                        renamed.push((state.clone(), to));
                     }
+                }
+            }
+            // `/V` and `/DV` follow: the removed button's state goes off, the others' are renamed.
+            for (key, value) in [("V", &field.value), ("DV", &field.default_value)] {
+                let Some(FieldValue::Button(Some(state))) = value else {
+                    continue;
+                };
+                let now = if gone.as_ref() == Some(state) && !shared {
+                    Some("Off".to_owned())
+                } else {
+                    renamed.iter().find(|(from, _)| from == state).map(|(_, to)| to.clone())
+                };
+                if let Some(now) = now {
+                    edit_dict(doc, at, |d| {
+                        d.insert(key, Object::name(&now));
+                    })?;
                 }
             }
         }
@@ -426,7 +435,7 @@ impl AddWidget {
         };
         // The field object is the parent from here on; a merged field is split to make it so.
         let (parent, created, still_used) = if merged {
-            let (new, left) = split(doc, at)?;
+            let (new, left) = split(doc, at, &name)?;
             (new, vec![FieldId::object(new)], left)
         } else {
             (at, Vec::new(), Vec::new())
@@ -496,11 +505,15 @@ const FIELD_TRIGGERS: [&str; 4] = ["K", "F", "V", "C"];
 /// and the action lists that named it); the object stays a widget under it. The field's triggers
 /// go with the field, the widget's stay on it. Returns the parent and what still names the object
 /// after its lists were rewritten.
-fn split(doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<(ObjRef, Vec<(String, String)>)> {
+fn split(doc: &mut laminapdf_model::Document, at: ObjRef, name: &str) -> Result<(ObjRef, Vec<(String, String)>)> {
     let old_parent = parent_of(doc, at)?;
     let new = doc.cos_mut().edit().create(Object::Dict(Dict::new()))?;
     // The lists that named the object by reference are rewritten first: they may include its own.
-    let left = clean(doc, "", &[at], Rewrite::Ref(new))?;
+    // No name matches: the lists are found by the reference alone.
+    let left = clean(doc, "", &[at], Rewrite::Ref(new))?
+        .into_iter()
+        .map(|(_, holder)| (name.to_owned(), holder))
+        .collect();
     let mut widget = object_dict(doc, at)?.ok_or(Error::InvalidOp("the field has no dictionary"))?;
     let mut parent = Dict::new();
     for key in FIELD_KEYS {

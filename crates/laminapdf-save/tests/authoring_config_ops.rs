@@ -14,10 +14,10 @@ mod common;
 use common::fixture;
 use common::save::editable;
 use laminapdf_build::AnnotationAppearances;
-use laminapdf_model::{FieldKind, UserSpaceRect};
+use laminapdf_model::{FieldKind, FieldValue, UserSpaceRect};
 use laminapdf_ops::{
     AddWidget, CreateField, Document, FieldSpec, ModificationClass, MoveWidget, Op, Origin, RemoveWidget, RenameField,
-    UpdateFieldDef, WidgetSpec,
+    SetFieldValue, UpdateFieldDef, WidgetSpec,
 };
 use laminapdf_save::{DocMdpPermission, Restriction, Save, SaveOptions, SavePlanner};
 
@@ -153,6 +153,10 @@ fn an_exclude_lock_covers_every_field_it_does_not_name() {
             (Move("name"), vec![]),
             (Move("address"), vec![FieldMdp]),
             (Add("address"), vec![FieldMdp]),
+            // `colour` and `size` have several widgets, and the lock holds them all.
+            (Remove("colour"), vec![FieldMdp]),
+            (Remove("size"), vec![FieldMdp]),
+            (Add("colour"), vec![FieldMdp]),
         ],
     );
 }
@@ -182,13 +186,22 @@ fn certification_holds_the_signature_field_at_every_level() {
         &[
             (Update("Sig1"), p(DocMdpPermission::Annotate)),
             (Move("Sig1"), p(DocMdpPermission::Annotate)),
+            (Rename("Sig1", "x"), p(DocMdpPermission::Annotate)),
         ],
     );
-    check("certified-p2.pdf", &[(Move("Sig1"), p(DocMdpPermission::FormFill))]);
+    check(
+        "certified-p2.pdf",
+        &[
+            (Move("Sig1"), p(DocMdpPermission::FormFill)),
+            (Update("Sig1"), p(DocMdpPermission::FormFill)),
+            (Rename("Sig1", "x"), p(DocMdpPermission::FormFill)),
+        ],
+    );
 }
 
-#[test]
-fn a_radio_group_made_into_a_check_box_group_keeps_its_options_aligned() {
+/// A check box group of three buttons whose states are their places (`0`, `1`, `2`), with `/Opt`
+/// holding their exports: a radio group saved, with its `Radio` and `NoToggleToOff` flags cleared.
+fn positional_group() -> Document {
     use common::save::ModeSaves as _;
     let mut doc = editable(&fixture("forms/blank-page.pdf")).with_appearances(AnnotationAppearances);
     let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
@@ -207,21 +220,89 @@ fn a_radio_group_made_into_a_check_box_group_keeps_its_options_aligned() {
     doc.apply_all(Origin::Local, [group.into()]).unwrap();
     let mut bytes = Vec::new();
     doc.save_incremental(&mut bytes, &SaveOptions::new()).unwrap();
-    // Radio and NoToggleToOff off: the same buttons are a check box group whose states are places.
     let text = String::from_utf8_lossy(&bytes).replacen("/Ff 49152", "/Ff 0", 1);
-    let mut doc = editable(text.as_bytes()).with_appearances(AnnotationAppearances);
-    let size = doc.form().unwrap().field_named("size").unwrap().clone();
+    editable(text.as_bytes()).with_appearances(AnnotationAppearances)
+}
+
+fn size(doc: &Document) -> laminapdf_model::TerminalField {
+    doc.form().unwrap().field_named("size").unwrap().clone()
+}
+
+/// Sets `/V` (filling) and `/DV` of `size` to the states `value` and `default`.
+fn set_states(doc: &mut Document, value: &str, default: &str) {
+    let id = size(doc).id;
+    let fill = SetFieldValue::new(id.clone(), FieldValue::Button(Some(value.into())));
+    doc.apply_all(Origin::Local, [fill.into()]).unwrap();
+    let dv = UpdateFieldDef::new(id).with_default_value(FieldValue::Button(Some(default.into())));
+    doc.apply_all(Origin::Local, [dv.into()]).unwrap();
+}
+
+#[test]
+fn removing_a_positional_button_renames_the_states_after_it_and_the_value_and_default() {
+    let mut doc = positional_group();
+    let before = size(&doc);
     assert_eq!(
-        (size.kind, size.on_states()),
+        (before.kind, before.on_states()),
         (FieldKind::CheckBox, vec!["0", "1", "2"])
     );
-    doc.apply_all(Origin::Local, [RemoveWidget::new(size.widgets[0].id.clone()).into()])
-        .unwrap();
-    let now = doc.form().unwrap().field_named("size").unwrap().clone();
+    set_states(&mut doc, "2", "1");
+    doc.apply_all(
+        Origin::Local,
+        [RemoveWidget::new(size(&doc).widgets[0].id.clone()).into()],
+    )
+    .unwrap();
+    let now = size(&doc);
     let exports: Vec<&str> = now.options.iter().map(|o| o.export.as_str()).collect();
+    assert_eq!(exports, ["two words", "three words"]);
+    assert_eq!(now.on_states(), ["0", "1"]);
+    assert_eq!(now.value, Some(FieldValue::Button(Some("1".into()))));
+    assert_eq!(now.default_value, Some(FieldValue::Button(Some("0".into()))));
+    // The button that was on keeps showing its (renamed) state.
     assert_eq!(
-        (exports, now.on_states()),
-        (vec!["two words", "three words"], vec!["0", "1"])
+        now.widgets.iter().map(|w| w.state.as_deref()).collect::<Vec<_>>(),
+        [Some("Off"), Some("1")]
+    );
+}
+
+#[test]
+fn removing_the_button_that_is_on_turns_the_value_and_default_off() {
+    let mut doc = positional_group();
+    set_states(&mut doc, "0", "0");
+    doc.apply_all(
+        Origin::Local,
+        [RemoveWidget::new(size(&doc).widgets[0].id.clone()).into()],
+    )
+    .unwrap();
+    let now = size(&doc);
+    assert_eq!(
+        (now.value, now.default_value),
+        (Some(FieldValue::Button(None)), Some(FieldValue::Button(None)))
+    );
+}
+
+#[test]
+fn removing_a_button_that_shares_its_state_keeps_the_value() {
+    let mut doc = editable(&fixture("forms/blank-page.pdf")).with_appearances(AnnotationAppearances);
+    let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+    let at = |y: f64| WidgetSpec::new(page.clone(), UserSpaceRect::from_corners(100.0, y, 116.0, y + 16.0));
+    let boxes = CreateField::new("agree", FieldSpec::CheckBox, vec![at(700.0), at(660.0), at(620.0)]);
+    doc.apply_all(Origin::Local, [boxes.into()]).unwrap();
+    let id = doc.form().unwrap().field_named("agree").unwrap().id.clone();
+    let on = FieldValue::Button(Some("Yes".into()));
+    doc.apply_all(Origin::Local, [SetFieldValue::new(id.clone(), on.clone()).into()])
+        .unwrap();
+    doc.apply_all(
+        Origin::Local,
+        [UpdateFieldDef::new(id).with_default_value(on.clone()).into()],
+    )
+    .unwrap();
+    let second = doc.form().unwrap().field_named("agree").unwrap().widgets[1].id.clone();
+    doc.apply_all(Origin::Local, [RemoveWidget::new(second).into()])
+        .unwrap();
+    let now = doc.form().unwrap().field_named("agree").unwrap().clone();
+    assert_eq!(
+        (now.widgets.len(), now.value, now.default_value),
+        (2, Some(on.clone()), Some(on))
     );
 }
 
