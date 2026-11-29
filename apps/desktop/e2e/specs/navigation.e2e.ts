@@ -46,6 +46,18 @@ async function showSidebar(open: boolean): Promise<void> {
   await waitForMenus(open ? TICKED : UNTICKED, `the sidebar didn't ${open ? "open" : "close"}`);
 }
 
+/**
+ * Leaves the window as the other scenarios expect it: in Read, with the sidebar closed (its state is
+ * kept for the window, so the next scenario's pages would otherwise open beside it, in the mode).
+ */
+async function leaveAsFound(): Promise<void> {
+  await browser.keys("Escape");
+  if (await $("button=Choose a file").isExisting()) return;
+  const read = $("aria/Read");
+  if (await read.isExisting()) await read.click();
+  await showSidebar(false);
+}
+
 /** Saves the shown document in place and waits until its edits are saved. */
 async function saveInPlace(): Promise<void> {
   await focusWindow();
@@ -115,6 +127,8 @@ describe("attached files", () => {
     await closeAll();
   });
 
+  afterEach(leaveAsFound);
+
   it("[cap J.05 desktop round-trip] [cap M.09 desktop round-trip] attaches a file in Organise, saves it in place, lists it once reopened, saves it out byte for byte and deletes it", async () => {
     const path = copyOf("golden", "metadata.pdf");
     await openAndWait(path);
@@ -169,6 +183,8 @@ describe("the initial view", () => {
   beforeEach(async () => {
     await closeAll();
   });
+
+  afterEach(leaveAsFound);
 
   it("[cap I.06 desktop round-trip] sets the page layout through Initial view…, saves it in place and reads it back once reopened", async () => {
     const path = copyOf("golden", "links-and-outlines.pdf");
