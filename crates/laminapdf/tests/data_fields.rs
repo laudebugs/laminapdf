@@ -444,6 +444,9 @@ fn sample_values() -> (Vec<Error>, Vec<Warning>) {
         Warning::Conformance(laminapdf::ConformanceWarning::AnnotNotTagged {
             annotations: vec!["a12.0".into()],
         }),
+        Warning::Conformance(laminapdf::ConformanceWarning::FieldLabelMissing {
+            fields: vec!["f12.0".into()],
+        }),
         Warning::Conformance(laminapdf::ConformanceWarning::PdfaAnnotFlags {
             annotations: vec!["a12.0".into()],
         }),
