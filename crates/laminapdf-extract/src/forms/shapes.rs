@@ -25,6 +25,49 @@ const CAPTION_SIZE: f64 = 9.5;
 /// The height a field on an underline gets (points).
 const UNDERLINE_HEIGHT: f64 = 14.0;
 
+/// What one page's search may still spend, and the token that stops it: every loop that grows
+/// with the rules, boxes or text charges here, so a page of thousands of lines costs a bounded,
+/// repeatable amount of work however it is drawn.
+pub(crate) struct Work<'c> {
+    left: usize,
+    cancel: &'c CancelToken,
+}
+
+impl<'c> Work<'c> {
+    pub(crate) fn new(cancel: &'c CancelToken) -> Self {
+        Self { left: WORK, cancel }
+    }
+
+    /// Charges `steps`.
+    fn charge(&mut self, steps: usize) {
+        self.left = self.left.saturating_sub(steps);
+    }
+
+    /// Whether the search may go on: budget left and not cancelled.
+    fn ok(&self) -> bool {
+        self.left > 0 && !self.cancel.is_cancelled()
+    }
+}
+
+/// The narrowest cell of a band that holds a field (points).
+const MIN_CELL: f64 = 40.0;
+/// The shortest rule that can open a band (points).
+const MIN_BAND_RULE: f64 = 60.0;
+/// Where a cell's text must end for the cell to count as holding only a caption: a share of its height.
+const CAPTION_DEPTH: f64 = 0.6;
+/// The tallest box that is a comb cell, and the shortest (points).
+const COMB_HEIGHT: std::ops::RangeInclusive<f64> = 8.0..=40.0;
+/// The widest gap between the cells of a comb (points).
+const COMB_GAP: f64 = 3.0;
+/// The most of the page a box may cover, and the widest, as shares of the page.
+const MAX_BOX_AREA: f64 = 0.35;
+const MAX_BOX_WIDTH: f64 = 0.97;
+/// The longest an underline may be, as a share of the page's width: longer rules divide sections.
+const MAX_UNDERLINE: f64 = 0.65;
+/// A shaded box's height (points) and least width.
+const SHADED_HEIGHT: std::ops::RangeInclusive<f64> = 9.0..=150.0;
+const SHADED_WIDTH: f64 = 30.0;
+
 /// A place that may take a field.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Candidate {
@@ -66,17 +109,15 @@ pub(crate) fn candidates(edges: Option<&Edges>, chunks: &[Chunk], page: R, cance
         blanks(chunks, &mut out);
         return out;
     };
-    let boxes = closed_boxes(edges, page);
-    if cancel.is_cancelled() {
-        return out;
-    }
-    let (combs, singles) = combs(&boxes);
+    let mut work = Work::new(cancel);
+    let boxes = closed_boxes(edges, page, &mut work);
+    let (combs, singles) = combs(&boxes, &mut work);
     out.extend(combs.into_iter().map(|r| Candidate::new(r, SuggestionReason::Comb)));
     for b in &singles {
         out.extend(from_box(b, chunks));
     }
     for f in edges.fills.iter().map(R::from_rect).filter(|f| plausible(f, page)) {
-        let (small, wide) = (is_square(&f), f.h() >= 9.0 && f.h() <= 150.0 && f.w() >= 30.0);
+        let (small, wide) = (is_square(&f), SHADED_HEIGHT.contains(&f.h()) && f.w() >= SHADED_WIDTH);
         if (small || wide) && contents(&f, chunks).is_empty() {
             let reason = if small {
                 SuggestionReason::SmallSquare
@@ -86,8 +127,8 @@ pub(crate) fn candidates(edges: Option<&Edges>, chunks: &[Chunk], page: R, cance
             out.push(Candidate::new(f, reason));
         }
     }
-    bands(edges, &boxes, chunks, page, &mut out);
-    underlines(edges, &boxes, chunks, page, &mut out);
+    bands(edges, &boxes, chunks, page, &mut work, &mut out);
+    underlines(edges, &boxes, chunks, page, &mut work, &mut out);
     blanks(chunks, &mut out);
     out.truncate(MAX_CANDIDATES);
     out
@@ -98,9 +139,14 @@ fn valid(r: &Rule) -> bool {
 }
 
 /// The closed boxes: stroked rectangles, and the cells that ruling lines make where they meet.
-fn closed_boxes(edges: &Edges, page: R) -> Vec<R> {
+///
+/// `tables/lattice.rs` also finds cells from rules, but only to build a whole table (a complete
+/// grid, snapped to shared coordinates, with text counted in each cell). A form's boxes stand
+/// alone, may sit in no grid and are wanted empty, so this pairs vertical rules with the
+/// horizontal rules that join them instead, within the work budget.
+fn closed_boxes(edges: &Edges, page: R, work: &mut Work<'_>) -> Vec<R> {
     let mut found: Vec<R> = edges.boxes.iter().map(R::from_rect).collect();
-    found.extend(rule_boxes(edges, page.w()));
+    found.extend(rule_boxes(edges, page.w(), work));
     found.retain(|b| plausible(b, page));
     found.sort_by(|a, b| {
         a.y0.total_cmp(&b.y0)
@@ -133,25 +179,24 @@ fn plausible(b: &R, page: R) -> bool {
         && b.y0 >= page.y0 - 5.0
         && b.x1 <= page.x1 + 5.0
         && b.y1 <= page.y1 + 5.0
-        && b.area() <= 0.35 * page.area()
-        && b.w() <= 0.97 * page.w()
+        && b.area() <= MAX_BOX_AREA * page.area()
+        && b.w() <= MAX_BOX_WIDTH * page.w()
 }
 
 /// Boxes between pairs of vertical rules: for each vertical rule, the next ones to its right
 /// that share some of its height, and the horizontal rules that join them, two at a time.
-fn rule_boxes(edges: &Edges, page_width: f64) -> Vec<R> {
+fn rule_boxes(edges: &Edges, page_width: f64, work: &mut Work<'_>) -> Vec<R> {
     let mut h: Vec<Rule> = edges.horizontal.iter().copied().filter(valid).take(MAX_RULES).collect();
     let mut v: Vec<Rule> = edges.vertical.iter().copied().filter(valid).take(MAX_RULES).collect();
     h.sort_by(|a, b| a.at.total_cmp(&b.at));
     v.sort_by(|a, b| a.at.total_cmp(&b.at));
-    let mut budget = WORK;
     let mut out = Vec::new();
     for (i, left) in v.iter().enumerate() {
         let mut taken: Vec<(f64, f64)> = Vec::new();
         let mut covered = 0.0;
         for right in v.iter().skip(i + 1) {
-            budget = budget.saturating_sub(1);
-            if budget == 0 || right.at - left.at > 0.97 * page_width {
+            work.charge(1);
+            if !work.ok() || right.at - left.at > MAX_BOX_WIDTH * page_width {
                 break;
             }
             if right.at - left.at < MIN_SIDE {
@@ -161,7 +206,8 @@ fn rule_boxes(edges: &Edges, page_width: f64) -> Vec<R> {
             if hi - lo < MIN_SIDE {
                 continue;
             }
-            let ys = joining(&h, left.at, right.at, lo, hi, &mut budget);
+            let ys = joining(&h, left.at, right.at, lo, hi, work);
+            work.charge(taken.len() + ys.len());
             for pair in ys.windows(2) {
                 let &[a, b] = pair else { continue };
                 let seen = taken.iter().any(|&(t0, t1)| (b.min(t1) - a.max(t0)) > 0.5 * (b - a));
@@ -175,7 +221,7 @@ fn rule_boxes(edges: &Edges, page_width: f64) -> Vec<R> {
                 break;
             }
         }
-        if budget == 0 {
+        if !work.ok() {
             break;
         }
     }
@@ -184,12 +230,12 @@ fn rule_boxes(edges: &Edges, page_width: f64) -> Vec<R> {
 
 /// The y of the horizontal rules in `h` (sorted by y) that run from `x0` to `x1` and lie
 /// between `lo` and `hi`, nearby ones counted once.
-fn joining(h: &[Rule], x0: f64, x1: f64, lo: f64, hi: f64, budget: &mut usize) -> Vec<f64> {
+fn joining(h: &[Rule], x0: f64, x1: f64, lo: f64, hi: f64, work: &mut Work<'_>) -> Vec<f64> {
     let start = h.partition_point(|r| r.at < lo - TOL);
     let mut ys: Vec<f64> = Vec::new();
     for r in h.iter().skip(start).take_while(|r| r.at <= hi + TOL) {
-        *budget = budget.saturating_sub(1);
-        if *budget == 0 {
+        work.charge(1);
+        if !work.ok() {
             break;
         }
         if r.from <= x0 + TOL && r.to >= x1 - TOL && ys.last().is_none_or(|&last| r.at - last > TOL) {
@@ -201,15 +247,22 @@ fn joining(h: &[Rule], x0: f64, x1: f64, lo: f64, hi: f64, budget: &mut usize) -
 
 /// Rows of two or more cells of one size that touch, as one box each; and the boxes that are
 /// left. A box that holds another is a frame or a table's outline, and is left out.
-fn combs(boxes: &[R]) -> (Vec<R>, Vec<R>) {
-    let framed: Vec<bool> = boxes
-        .iter()
-        .map(|b| boxes.iter().any(|o| o != b && b.area() > 1.15 * o.area() && b.holds(o)))
-        .collect();
+fn combs(boxes: &[R], work: &mut Work<'_>) -> (Vec<R>, Vec<R>) {
+    // Each box is compared with every other: charged up front, and skipped when it would not fit.
+    let pairs = boxes.len().saturating_mul(boxes.len());
+    work.charge(pairs);
+    let framed: Vec<bool> = if work.ok() {
+        boxes
+            .iter()
+            .map(|b| boxes.iter().any(|o| o != b && b.area() > 1.15 * o.area() && b.holds(o)))
+            .collect()
+    } else {
+        vec![false; boxes.len()]
+    };
     let mut cells: Vec<R> = boxes
         .iter()
         .zip(&framed)
-        .filter(|&(b, &framed)| !framed && (8.0..=40.0).contains(&b.h()) && (6.0..=MAX_CHECK).contains(&b.w()))
+        .filter(|&(b, &framed)| !framed && COMB_HEIGHT.contains(&b.h()) && (6.0..=MAX_CHECK).contains(&b.w()))
         .map(|(b, _)| *b)
         .collect();
     cells.sort_by(|a, b| a.y0.total_cmp(&b.y0).then(a.x0.total_cmp(&b.x0)));
@@ -221,7 +274,7 @@ fn combs(boxes: &[R]) -> (Vec<R>, Vec<R>) {
             near(last.y0, cell.y0)
                 && near(last.y1, cell.y1)
                 && near(last.w(), cell.w())
-                && (-TOL..=3.0).contains(&(cell.x0 - last.x1))
+                && (-TOL..=COMB_GAP).contains(&(cell.x0 - last.x1))
         });
         if !joins {
             end_run(&mut run, &mut combs, &mut used);
@@ -277,7 +330,11 @@ fn from_box(b: &R, chunks: &[Chunk]) -> Option<Candidate> {
     }
     let bottom = inside.iter().map(|c| c.bounds.y1).fold(f64::NEG_INFINITY, f64::max);
     // A caption is small print over the blank; larger text is a table's own.
-    if square || bottom > b.y0 + 0.6 * b.h() || inside.len() > 4 || inside.iter().any(|c| c.size > CAPTION_SIZE) {
+    if square
+        || bottom > b.y0 + CAPTION_DEPTH * b.h()
+        || inside.len() > 4
+        || inside.iter().any(|c| c.size > CAPTION_SIZE)
+    {
         return None;
     }
     // One short line at the cell's left edge.
@@ -312,20 +369,22 @@ const BAND: std::ops::RangeInclusive<f64> = 20.0..=90.0;
 /// between them (and perhaps dividers), which is how many printed forms mark a field with no
 /// box around it. The field is what lies under the caption. A band is cut at the dividers that
 /// cross it.
-fn bands(edges: &Edges, boxes: &[R], chunks: &[Chunk], page: R, out: &mut Vec<Candidate>) {
+fn bands(edges: &Edges, boxes: &[R], chunks: &[Chunk], page: R, work: &mut Work<'_>, out: &mut Vec<Candidate>) {
     let mut h: Vec<Rule> = edges.horizontal.iter().copied().filter(valid).take(MAX_RULES).collect();
     h.sort_by(|a, b| a.at.total_cmp(&b.at));
     let v: Vec<&Rule> = edges.vertical.iter().filter(|v| valid(v)).take(MAX_RULES).collect();
-    let mut budget = WORK;
     for (i, top) in h.iter().enumerate() {
-        if top.to - top.from < 60.0 || out.len() >= MAX_CANDIDATES {
+        if !work.ok() {
+            return;
+        }
+        if top.to - top.from < MIN_BAND_RULE || out.len() >= MAX_CANDIDATES {
             continue;
         }
         let Some(next) = h
             .iter()
             .skip(i + 1)
             .take_while(|b| b.at - top.at <= *BAND.end())
-            .inspect(|_| budget = budget.saturating_sub(1))
+            .inspect(|_| work.charge(1))
             .find(|b| shared(top, b) >= 0.8 * (top.to - top.from).min(b.to - b.from))
         else {
             continue;
@@ -335,13 +394,11 @@ fn bands(edges: &Edges, boxes: &[R], chunks: &[Chunk], page: R, out: &mut Vec<Ca
         if bottom_at - top.at < *BAND.start() {
             continue;
         }
-        if budget == 0 {
-            return;
-        }
+        work.charge(h.len());
         for bottom in h.iter().filter(|b| near(b.at, bottom_at)) {
             let (x0, x1) = (top.from.max(bottom.from), top.to.min(bottom.to));
-            if x1 - x0 >= 40.0 {
-                band_cells(R::new(x0, top.at, x1, bottom.at), &v, boxes, chunks, page, out);
+            if x1 - x0 >= MIN_CELL {
+                band_cells(R::new(x0, top.at, x1, bottom.at), &v, boxes, chunks, page, work, out);
             }
         }
     }
@@ -353,7 +410,16 @@ fn shared(a: &Rule, b: &Rule) -> f64 {
 }
 
 /// The cells of `band` cut at the dividers that cross it, those that hold only a caption.
-fn band_cells(band: R, verticals: &[&Rule], boxes: &[R], chunks: &[Chunk], page: R, out: &mut Vec<Candidate>) {
+fn band_cells(
+    band: R,
+    verticals: &[&Rule],
+    boxes: &[R],
+    chunks: &[Chunk],
+    page: R,
+    work: &mut Work<'_>,
+    out: &mut Vec<Candidate>,
+) {
+    work.charge(verticals.len());
     let mut cuts: Vec<f64> = verticals
         .iter()
         .filter(|v| v.at > band.x0 + 8.0 && v.at < band.x1 - 8.0)
@@ -368,10 +434,14 @@ fn band_cells(band: R, verticals: &[&Rule], boxes: &[R], chunks: &[Chunk], page:
     for pair in edges.windows(2) {
         let &[x0, x1] = pair else { continue };
         let cell = R::new(x0, band.y0, x1, band.y1);
+        if cell.w() < MIN_CELL || !plausible(&cell, page) {
+            continue;
+        }
+        work.charge(boxes.len());
         let inside_box = boxes
             .iter()
             .any(|b| b.holds(&cell) || cell.overlap(b) > 0.5 * cell.area());
-        if cell.w() < 40.0 || inside_box || !plausible(&cell, page) {
+        if inside_box || !work.ok() {
             continue;
         }
         let inside = contents(&cell, chunks);
@@ -385,11 +455,15 @@ fn band_cells(band: R, verticals: &[&Rule], boxes: &[R], chunks: &[Chunk], page:
 }
 
 /// Ruling lines that neither bound a box nor underline text: places to write on.
-fn underlines(edges: &Edges, boxes: &[R], chunks: &[Chunk], page: R, out: &mut Vec<Candidate>) {
+fn underlines(edges: &Edges, boxes: &[R], chunks: &[Chunk], page: R, work: &mut Work<'_>, out: &mut Vec<Candidate>) {
     let verticals: Vec<&Rule> = edges.vertical.iter().filter(|v| valid(v)).take(MAX_RULES).collect();
     for rule in edges.horizontal.iter().filter(|r| valid(r)).take(MAX_RULES) {
+        work.charge(boxes.len() + verticals.len());
+        if !work.ok() {
+            return;
+        }
         let len = rule.to - rule.from;
-        if !(MIN_UNDERLINE..=0.65 * page.w()).contains(&len) || rule.at < page.y0 || rule.at > page.y1 {
+        if !(MIN_UNDERLINE..=MAX_UNDERLINE * page.w()).contains(&len) || rule.at < page.y0 || rule.at > page.y1 {
             continue;
         }
         let edge_of_box = boxes
@@ -445,19 +519,21 @@ fn blanks(chunks: &[Chunk], out: &mut Vec<Candidate>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{R, combs};
+    use laminapdf_syntax::CancelToken;
+
+    use super::{R, Work, combs};
 
     #[test]
     fn touching_cells_of_one_size_are_a_comb_and_a_lone_cell_is_not() {
         let cells: Vec<R> = (0..4)
             .map(|i| R::new(10.0 + 12.0 * f64::from(i), 20.0, 22.0 + 12.0 * f64::from(i), 34.0))
             .collect();
-        let (rows, singles) = combs(&cells);
+        let (rows, singles) = combs(&cells, &mut Work::new(&CancelToken::new()));
         assert_eq!(rows.len(), 1);
         assert_eq!(singles, Vec::<R>::new());
         assert!((rows[0].w() - 48.0).abs() < 1e-9);
         let apart = [R::new(10.0, 20.0, 22.0, 32.0), R::new(60.0, 20.0, 72.0, 32.0)];
-        let (rows, singles) = combs(&apart);
+        let (rows, singles) = combs(&apart, &mut Work::new(&CancelToken::new()));
         assert!(rows.is_empty() && singles.len() == 2);
     }
 }

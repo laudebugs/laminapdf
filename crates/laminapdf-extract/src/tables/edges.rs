@@ -28,6 +28,8 @@ pub(crate) struct Edges {
     pub(crate) fills: Vec<RectPt>,
     /// Rectangles stroked as one `re`: closed boxes, which field detection reads.
     pub(crate) boxes: Vec<RectPt>,
+    /// Whether to keep them in `boxes`; off for tables, which read the rules alone.
+    pub(crate) keep_boxes: bool,
 }
 
 impl Edges {
@@ -49,7 +51,9 @@ impl Edges {
     }
 
     pub(crate) fn add_rect_outline(&mut self, r: &RectPt) {
-        self.boxes.push(*r);
+        if self.keep_boxes {
+            self.boxes.push(*r);
+        }
         let (x0, y0, x1, y1) = (r.x0.get(), r.y0.get(), r.x1.get(), r.y1.get());
         for (at, from, to) in [(y0, x0, x1), (y1, x0, x1)] {
             self.horizontal.push(Rule { at, from, to });

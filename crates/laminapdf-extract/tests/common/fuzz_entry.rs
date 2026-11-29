@@ -157,7 +157,7 @@ pub fn extract_images(data: &[u8]) {
 }
 
 /// Suggests fields on the first pages of `data` (a whole file; anything else is ignored).
-/// Invariants: no panic, no hang, at most 2,000 suggestions a page, every box finite and not
+/// Invariants: no panic, no hang, at most `MAX_SUGGESTIONS` suggestions a page, every box finite and not
 /// empty, a radio button always in a group and nothing else in one, and the same list when asked
 /// twice.
 pub fn field_suggest(data: &[u8]) {
@@ -172,7 +172,11 @@ pub fn field_suggest(data: &[u8]) {
         let Ok(found) = laminapdf_extract::suggest_fields(&doc, page, &cancel) else {
             continue;
         };
-        assert!(found.len() <= 2_000, "{} suggestions", found.len());
+        assert!(
+            found.len() <= laminapdf_extract::MAX_SUGGESTIONS,
+            "{} suggestions",
+            found.len()
+        );
         for s in &found {
             assert!(s.rect.is_finite(), "{s:?}: box not finite");
             assert!(

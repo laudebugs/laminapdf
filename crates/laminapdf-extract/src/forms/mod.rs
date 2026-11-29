@@ -31,6 +31,11 @@ pub(crate) const MAX_RULES: usize = 1_500;
 /// The most places a page's detection keeps, before the labels are read.
 pub(crate) const MAX_CANDIDATES: usize = 2_000;
 
+/// The most suggestions [`suggest_fields`] gives for a page.
+///
+/// Added in 0.7.0.
+pub const MAX_SUGGESTIONS: usize = MAX_CANDIDATES;
+
 /// What kind of field a suggestion would make.
 ///
 /// Added in 0.7.0.
@@ -121,7 +126,7 @@ pub fn suggest_fields(doc: &Document, page: usize, cancel: &CancelToken) -> Resu
         return Err(ExtractError::Cancelled);
     }
     let frame = page_ref.frame()?;
-    let mut marks = Marks::new(&frame, true);
+    let mut marks = Marks::for_fields(&frame);
     let text = TextExtractor::new().page_with(doc, &page_ref, &mut marks)?;
     let (edges, _, _, _) = marks.finish();
     if cancel.is_cancelled() {
@@ -134,7 +139,11 @@ pub fn suggest_fields(doc: &Document, page: usize, cancel: &CancelToken) -> Resu
     if cancel.is_cancelled() {
         return Err(ExtractError::Cancelled);
     }
-    Ok(classify::suggestions(found, &chunks, &widgets, bounds))
+    let out = classify::suggestions(found, &chunks, &widgets, bounds, cancel);
+    if cancel.is_cancelled() {
+        return Err(ExtractError::Cancelled);
+    }
+    Ok(out)
 }
 
 /// The page's widget annotations' rectangles in page space: what existing fields cover.

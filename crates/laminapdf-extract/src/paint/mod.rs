@@ -226,6 +226,11 @@ impl<'f> Collector<'f> {
         }
     }
 
+    /// Also keeps each stroked rectangle whole (field detection's boxes).
+    pub(crate) fn keep_boxes(&mut self) {
+        self.edges.keep_boxes = true;
+    }
+
     /// A collector for an annotation's appearance: content mapped by `outer` and kept inside
     /// `bounds`, every cover drawn after the page.
     pub(crate) fn appearance(frame: &'f PageFrame, outer: Matrix, bounds: RectPt) -> Self {

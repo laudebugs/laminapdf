@@ -134,7 +134,7 @@ pub(crate) fn chunks(text: &PageText) -> Vec<Chunk> {
                 break;
             }
             let bounds = glyph_box(g);
-            if g.invisible || !bounds.finite() || bounds.w() < 0.0 {
+            if g.invisible || !bounds.finite() {
                 continue;
             }
             let kind = class(&g.text);

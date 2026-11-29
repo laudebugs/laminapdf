@@ -1,6 +1,8 @@
 //! From places to suggestions: which overlap or lie under a widget, what each is called, what
 //! kind it is, and which small squares are one radio group.
 
+use laminapdf_syntax::CancelToken;
+
 use super::geom::{R, near};
 use super::label::{self, Side};
 use super::shapes::Candidate;
@@ -27,13 +29,20 @@ struct Named {
 }
 
 /// The suggestions for `found`, top to bottom and left to right.
-pub(crate) fn suggestions(found: Vec<Candidate>, chunks: &[Chunk], widgets: &[R], page: R) -> Vec<FieldSuggestion> {
-    let found = distinct(found, widgets, page);
+pub(crate) fn suggestions(
+    found: Vec<Candidate>,
+    chunks: &[Chunk],
+    widgets: &[R],
+    page: R,
+    cancel: &CancelToken,
+) -> Vec<FieldSuggestion> {
+    let found = distinct(found, widgets, page, cancel);
     let leaders = leader_dots(&found);
     let mut named: Vec<Named> = found
         .into_iter()
         .enumerate()
         .filter(|(i, _)| !leaders.contains(i))
+        .take_while(|_| !cancel.is_cancelled())
         .filter_map(|(_, c)| name(&c, chunks))
         .collect();
     named.sort_by(|a, b| a.rect.y0.total_cmp(&b.rect.y0).then(a.rect.x0.total_cmp(&b.rect.x0)));
@@ -63,7 +72,7 @@ pub(crate) fn suggestions(found: Vec<Candidate>, chunks: &[Chunk], widgets: &[R]
 
 /// `found` without what a widget covers and without repeats: where two overlap, the one that
 /// ranks first stays.
-fn distinct(mut found: Vec<Candidate>, widgets: &[R], page: R) -> Vec<Candidate> {
+fn distinct(mut found: Vec<Candidate>, widgets: &[R], page: R, cancel: &CancelToken) -> Vec<Candidate> {
     found.retain(|c| {
         c.rect.finite()
             && c.rect.x1 > page.x0
@@ -80,7 +89,7 @@ fn distinct(mut found: Vec<Candidate>, widgets: &[R], page: R) -> Vec<Candidate>
     });
     let mut kept: Vec<Candidate> = Vec::new();
     for c in found {
-        if kept.len() >= MAX_CANDIDATES {
+        if kept.len() >= MAX_CANDIDATES || cancel.is_cancelled() {
             break;
         }
         let same = kept

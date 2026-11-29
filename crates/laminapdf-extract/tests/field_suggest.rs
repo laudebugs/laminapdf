@@ -7,7 +7,7 @@
 //! A date or signature suggestion is a text field with a refinement, and a combo or list box is
 //! drawn as a text box, so each counts as right for a text field: the kinds the labels can say
 //! are the original field types, which has no date or signature text field.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, reason = "test code")]
+#![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "test code")]
 
 use std::path::Path;
 

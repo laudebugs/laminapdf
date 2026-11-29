@@ -1,16 +1,12 @@
 //! `suggest_fields` on pages drawn for the purpose (todo E9d): each rule alone, what must not be
 //! suggested, and a page of hostile size.
-#![allow(
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    reason = "test code"
-)]
+#![expect(clippy::unwrap_used, clippy::cast_possible_truncation, reason = "test code")]
 
 use std::fmt::Write as _;
 
-use laminapdf_extract::{ExtractError, FieldSuggestion, SuggestedKind, SuggestionReason, suggest_fields};
+use laminapdf_extract::{
+    ExtractError, FieldSuggestion, MAX_SUGGESTIONS, SuggestedKind, SuggestionReason, suggest_fields,
+};
 use laminapdf_model::{Document, OpenOptions};
 use laminapdf_syntax::CancelToken;
 use laminapdf_test_fixtures::{classic, stream_body};
@@ -285,6 +281,36 @@ fn thousands_of_rules_cost_bounded_work_and_give_a_bounded_list() {
     let found = suggest(&page(&content, "", &[]));
     assert!(found.len() <= 2_000);
     assert!(found.iter().all(|s| s.rect.x0.get().is_finite()));
+}
+
+#[test]
+fn a_dense_grid_of_rules_and_boxes_is_cut_short_the_same_way_every_time() {
+    // 1,400 verticals crossing 1,400 horizontals, and as many small boxes again.
+    let mut content = String::new();
+    for i in 0..1400 {
+        let at = 5.0 + f64::from(i) * 0.4;
+        writeln!(content, "0.2 w {at} 5 m {at} 795 l S 5 {at} m 595 {at} l S").unwrap();
+    }
+    for i in 0..1400 {
+        content += &stroked(f64::from(i % 70) * 8.0 + 5.0, f64::from(i / 70) * 30.0 + 5.0, 6.0, 20.0);
+    }
+    let doc = page(&content, "", &[]);
+    let found = suggest(&doc);
+    assert!(found.len() <= MAX_SUGGESTIONS);
+    assert_eq!(found, suggest(&doc));
+}
+
+#[test]
+fn a_token_cancelled_in_the_middle_of_a_dense_page_stops_it() {
+    let mut content = String::new();
+    for i in 0..1400 {
+        let at = 5.0 + f64::from(i) * 0.4;
+        writeln!(content, "0.2 w {at} 5 m {at} 795 l S 5 {at} m 595 {at} l S").unwrap();
+    }
+    let doc = page(&content, "", &[]);
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    assert!(matches!(suggest_fields(&doc, 0, &cancel), Err(ExtractError::Cancelled)));
 }
 
 #[test]

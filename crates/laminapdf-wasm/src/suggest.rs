@@ -15,6 +15,8 @@ use crate::error::{JsResult, lamina_error};
 #[derive(Debug, Clone, Copy, Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum SuggestedKindJs {
+    /// A kind a newer core knows and this binding doesn't.
+    Unknown,
     Text,
     Date,
     CheckBox,
@@ -26,6 +28,8 @@ pub(crate) enum SuggestedKindJs {
 #[derive(Debug, Clone, Copy, Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum SuggestionReasonJs {
+    /// A reason a newer core knows and this binding doesn't.
+    Unknown,
     ClosedBox,
     ShadedBox,
     CaptionedCell,
@@ -61,16 +65,35 @@ pub(crate) struct FieldSuggestionJs {
     pub question: Option<String>,
 }
 
+fn kind_js(kind: SuggestedKind) -> SuggestedKindJs {
+    match kind {
+        SuggestedKind::Text => SuggestedKindJs::Text,
+        SuggestedKind::Date => SuggestedKindJs::Date,
+        SuggestedKind::CheckBox => SuggestedKindJs::CheckBox,
+        SuggestedKind::Radio => SuggestedKindJs::Radio,
+        SuggestedKind::Signature => SuggestedKindJs::Signature,
+        _ => SuggestedKindJs::Unknown,
+    }
+}
+
+fn reason_js(reason: SuggestionReason) -> SuggestionReasonJs {
+    match reason {
+        SuggestionReason::ClosedBox => SuggestionReasonJs::ClosedBox,
+        SuggestionReason::ShadedBox => SuggestionReasonJs::ShadedBox,
+        SuggestionReason::CaptionedCell => SuggestionReasonJs::CaptionedCell,
+        SuggestionReason::Comb => SuggestionReasonJs::Comb,
+        SuggestionReason::Underline => SuggestionReasonJs::Underline,
+        SuggestionReason::Underscores => SuggestionReasonJs::Underscores,
+        SuggestionReason::Dots => SuggestionReasonJs::Dots,
+        SuggestionReason::SmallSquare => SuggestionReasonJs::SmallSquare,
+        _ => SuggestionReasonJs::Unknown,
+    }
+}
+
 impl From<&FieldSuggestion> for FieldSuggestionJs {
     fn from(s: &FieldSuggestion) -> Self {
         Self {
-            kind: match s.kind {
-                SuggestedKind::Date => SuggestedKindJs::Date,
-                SuggestedKind::CheckBox => SuggestedKindJs::CheckBox,
-                SuggestedKind::Radio => SuggestedKindJs::Radio,
-                SuggestedKind::Signature => SuggestedKindJs::Signature,
-                _ => SuggestedKindJs::Text,
-            },
+            kind: kind_js(s.kind),
             bbox: [
                 s.rect.x0.get(),
                 s.rect.y0.get(),
@@ -78,16 +101,7 @@ impl From<&FieldSuggestion> for FieldSuggestionJs {
                 s.rect.height().get(),
             ],
             label: s.label.clone(),
-            reason: match s.reason {
-                SuggestionReason::ShadedBox => SuggestionReasonJs::ShadedBox,
-                SuggestionReason::CaptionedCell => SuggestionReasonJs::CaptionedCell,
-                SuggestionReason::Comb => SuggestionReasonJs::Comb,
-                SuggestionReason::Underline => SuggestionReasonJs::Underline,
-                SuggestionReason::Underscores => SuggestionReasonJs::Underscores,
-                SuggestionReason::Dots => SuggestionReasonJs::Dots,
-                SuggestionReason::SmallSquare => SuggestionReasonJs::SmallSquare,
-                _ => SuggestionReasonJs::ClosedBox,
-            },
+            reason: reason_js(s.reason),
             multiline: s.multiline,
             group: s.group,
             question: s.question.clone(),
@@ -113,5 +127,39 @@ impl WasmDocument {
             .map_err(|e| lamina_error(&e))?;
         let out: Vec<FieldSuggestionJs> = found.iter().map(FieldSuggestionJs::from).collect();
         Ok(to_js(&out))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laminapdf::extract::{SuggestedKind, SuggestionReason};
+
+    use super::{SuggestedKindJs, SuggestionReasonJs, kind_js, reason_js};
+
+    /// Every kind and reason the core has maps to a name of its own; a new one is added to these
+    /// lists with its mapping (and the SDK's docs), instead of reaching TypeScript as `unknown`.
+    #[test]
+    fn every_kind_and_reason_has_its_own_name() {
+        for kind in [
+            SuggestedKind::Text,
+            SuggestedKind::Date,
+            SuggestedKind::CheckBox,
+            SuggestedKind::Radio,
+            SuggestedKind::Signature,
+        ] {
+            assert!(!matches!(kind_js(kind), SuggestedKindJs::Unknown), "{kind:?}");
+        }
+        for reason in [
+            SuggestionReason::ClosedBox,
+            SuggestionReason::ShadedBox,
+            SuggestionReason::CaptionedCell,
+            SuggestionReason::Comb,
+            SuggestionReason::Underline,
+            SuggestionReason::Underscores,
+            SuggestionReason::Dots,
+            SuggestionReason::SmallSquare,
+        ] {
+            assert!(!matches!(reason_js(reason), SuggestionReasonJs::Unknown), "{reason:?}");
+        }
     }
 }
