@@ -55,6 +55,13 @@ pub enum SuggestedKind {
     Signature,
 }
 
+impl SuggestedKind {
+    /// Every kind, so a binding can check that it names each.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 5] = [Self::Text, Self::Date, Self::CheckBox, Self::Radio, Self::Signature];
+}
+
 /// What the detector saw that made it suggest a field.
 ///
 /// Added in 0.7.0.
@@ -77,6 +84,22 @@ pub enum SuggestionReason {
     Dots,
     /// A small square.
     SmallSquare,
+}
+
+impl SuggestionReason {
+    /// Every reason, so a binding can check that it names each.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 8] = [
+        Self::ClosedBox,
+        Self::ShadedBox,
+        Self::CaptionedCell,
+        Self::Comb,
+        Self::Underline,
+        Self::Underscores,
+        Self::Dots,
+        Self::SmallSquare,
+    ];
 }
 
 /// A field the page seems to ask for.

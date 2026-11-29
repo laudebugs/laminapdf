@@ -5,7 +5,7 @@ use laminapdf_syntax::CancelToken;
 
 use super::geom::{R, near};
 use super::label::{self, Side};
-use super::shapes::Candidate;
+use super::shapes::{Candidate, Work};
 use super::text::{Chunk, ChunkKind, band};
 use super::{FieldSuggestion, MAX_CANDIDATES, SuggestedKind, SuggestionReason};
 
@@ -19,6 +19,15 @@ const SAME: f64 = 0.5;
 
 /// The longest label a caption over or under a line may have (characters).
 const MAX_CAPTION: usize = 48;
+
+/// How far a leader's dots may run into the place they lead to, and how far short of it they may
+/// stop (points): the dots of `Cash ........ [ ]` end at or just before the box.
+const LEADER_OVERLAP: f64 = 15.0;
+const LEADER_REACH: f64 = 40.0;
+/// The widest step between two radio buttons of a row, and of a column (points): options of a
+/// row sit under one question across a page; a column's are lines apart.
+const ROW_STEP: f64 = 260.0;
+const COLUMN_STEP: f64 = 40.0;
 
 /// A place with its label, before its kind is decided.
 struct Named {
@@ -36,8 +45,9 @@ pub(crate) fn suggestions(
     page: R,
     cancel: &CancelToken,
 ) -> Vec<FieldSuggestion> {
+    let mut work = Work::new(cancel);
     let found = distinct(found, widgets, page, cancel);
-    let leaders = leader_dots(&found);
+    let leaders = leader_dots(&found, &mut work);
     let mut named: Vec<Named> = found
         .into_iter()
         .enumerate()
@@ -46,7 +56,8 @@ pub(crate) fn suggestions(
         .filter_map(|(_, c)| name(&c, chunks))
         .collect();
     named.sort_by(|a, b| a.rect.y0.total_cmp(&b.rect.y0).then(a.rect.x0.total_cmp(&b.rect.x0)));
-    let groups = radio_groups(&named, chunks);
+    let groups = radio_groups(&named, chunks, &mut work);
+    work.charge(named.len().saturating_mul(groups.len()));
     let mut out: Vec<FieldSuggestion> = Vec::with_capacity(named.len());
     for (i, n) in named.iter().enumerate() {
         let (kind, group, question) = match groups.iter().position(|g| g.members.contains(&i)) {
@@ -104,7 +115,13 @@ fn distinct(mut found: Vec<Candidate>, widgets: &[R], page: R, cancel: &CancelTo
 
 /// The runs of dots that lead to another place on their line: the leaders of a form's lines
 /// (`Cash ....... [ ]`), not blanks themselves.
-fn leader_dots(found: &[Candidate]) -> Vec<usize> {
+fn leader_dots(found: &[Candidate], work: &mut Work<'_>) -> Vec<usize> {
+    // Each dots run is compared with every place; past the budget the dots stay (more to reject,
+    // never a place lost).
+    work.charge(found.len().saturating_mul(found.len()));
+    if !work.ok() {
+        return Vec::new();
+    }
     found
         .iter()
         .enumerate()
@@ -112,8 +129,8 @@ fn leader_dots(found: &[Candidate]) -> Vec<usize> {
         .filter(|(_, c)| {
             found.iter().any(|o| {
                 o.reason != SuggestionReason::Dots
-                    && o.rect.x0 >= c.rect.x1 - 15.0
-                    && o.rect.x0 - c.rect.x1 <= 40.0
+                    && o.rect.x0 >= c.rect.x1 - LEADER_OVERLAP
+                    && o.rect.x0 - c.rect.x1 <= LEADER_REACH
                     && o.rect.y_overlap_half(&c.rect)
             })
         })
@@ -214,7 +231,7 @@ fn asks_one(text: &str) -> bool {
 
 /// Rows and columns of two or more labelled small squares with a question before or over
 /// them: radio buttons.
-fn radio_groups(named: &[Named], chunks: &[Chunk]) -> Vec<Group> {
+fn radio_groups(named: &[Named], chunks: &[Chunk], work: &mut Work<'_>) -> Vec<Group> {
     let squares: Vec<usize> = named
         .iter()
         .enumerate()
@@ -227,6 +244,10 @@ fn radio_groups(named: &[Named], chunks: &[Chunk]) -> Vec<Group> {
         for &first in &squares {
             if taken.get(first).copied().unwrap_or(true) {
                 continue;
+            }
+            work.charge(squares.len());
+            if !work.ok() {
+                return groups;
             }
             let run = line_of(named, &squares, &taken, first, by_row);
             if run.len() < 2 {
@@ -281,7 +302,7 @@ fn line_of(named: &[Named], squares: &[usize], taken: &[bool], first: usize, by_
         let key = |i: usize| named.get(i).map_or(0.0, |n| if by_row { n.rect.x0 } else { n.rect.y0 });
         key(a).total_cmp(&key(b))
     });
-    let step = if by_row { 260.0 } else { 40.0 };
+    let step = if by_row { ROW_STEP } else { COLUMN_STEP };
     let mut run: Vec<usize> = Vec::new();
     let mut end = if by_row { start.x1 } else { start.y1 };
     for i in line {

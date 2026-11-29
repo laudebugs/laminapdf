@@ -7,6 +7,10 @@ use super::text::{Chunk, ChunkKind, band};
 const MAX_LABEL: usize = 120;
 /// How far a label may be before a field on its line (points).
 const LEFT_REACH: f64 = 220.0;
+/// How far apart (in font sizes) two chunks of one label may be.
+const WORD_GAP: f64 = 1.2;
+/// How much of the narrower of a caption and its field the two must share along x (a share).
+const CAPTION_OVERLAP: f64 = 0.33;
 /// How far a caption may be above or below a field, edge to edge (points).
 const CAPTION_GAP: f64 = 14.0;
 
@@ -71,7 +75,7 @@ fn before(rect: &R, chunks: &[Chunk]) -> Option<String> {
         let next = line
             .iter()
             .copied()
-            .filter(|c| c.bounds.x1 <= nearest.bounds.x0 + 1.0 && nearest.bounds.x0 - c.bounds.x1 <= 1.2 * size)
+            .filter(|c| c.bounds.x1 <= nearest.bounds.x0 + 1.0 && nearest.bounds.x0 - c.bounds.x1 <= WORD_GAP * size)
             .max_by(|a, b| a.bounds.x1.total_cmp(&b.bounds.x1));
         match next {
             Some(c) => {
@@ -98,7 +102,7 @@ fn after(rect: &R, chunks: &[Chunk]) -> Option<String> {
     while parts.len() < 4 {
         let size = nearest.size.max(1.0);
         let next = texts(chunks, nearest.bounds.y0, nearest.bounds.y1)
-            .filter(|c| c.bounds.x0 >= nearest.bounds.x1 - 1.0 && c.bounds.x0 - nearest.bounds.x1 <= 1.2 * size)
+            .filter(|c| c.bounds.x0 >= nearest.bounds.x1 - 1.0 && c.bounds.x0 - nearest.bounds.x1 <= WORD_GAP * size)
             .min_by(|a, b| a.bounds.x0.total_cmp(&b.bounds.x0));
         match next {
             Some(c) if c.bounds.x0 > nearest.bounds.x0 => {
@@ -135,7 +139,7 @@ fn below(rect: &R, chunks: &[Chunk]) -> Option<String> {
         .filter(|c| {
             c.bounds.y0 >= rect.y1 - 1.0
                 && c.bounds.y0 - rect.y1 <= CAPTION_GAP - 2.0
-                && c.bounds.x_overlap(rect) >= 0.33 * c.bounds.w().min(rect.w())
+                && c.bounds.x_overlap(rect) >= CAPTION_OVERLAP * c.bounds.w().min(rect.w())
         })
         .min_by(|a, b| {
             a.bounds

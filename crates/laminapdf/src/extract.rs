@@ -163,11 +163,18 @@ impl Document {
     ///
     /// Added in 0.7.0.
     pub fn suggest_fields(&self, page: usize) -> Result<Vec<FieldSuggestion>> {
-        Ok(laminapdf_extract::suggest_fields(
-            self.ops(),
-            page,
-            &CancelToken::new(),
-        )?)
+        self.suggest_fields_with(page, &CancelToken::new())
+    }
+
+    /// [`Document::suggest_fields`], stopped by `cancel` from another thread (`cancelled`, and no
+    /// partial list). The token is polled inside the search's loops, not only between its steps.
+    ///
+    /// # Errors
+    /// As [`Document::suggest_fields`], and `cancelled`.
+    ///
+    /// Added in 0.7.0.
+    pub fn suggest_fields_with(&self, page: usize, cancel: &CancelToken) -> Result<Vec<FieldSuggestion>> {
+        Ok(laminapdf_extract::suggest_fields(self.ops(), page, cancel)?)
     }
 
     /// `extraction` as `laminapdf.extract/1` JSON with this document's warnings and, when

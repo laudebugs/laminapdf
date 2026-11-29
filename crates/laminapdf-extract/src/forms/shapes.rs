@@ -11,7 +11,7 @@ use crate::tables::{Edges, Rule};
 
 /// Steps the box search may take on one page (pairs of rules and rules met), so a page of
 /// thousands of lines costs a bounded time.
-const WORK: usize = 3_000_000;
+const WORK: usize = 8_000_000;
 /// The smallest side of a box worth a field (points).
 const MIN_SIDE: f64 = 5.0;
 /// The largest side of a check box (points).
@@ -39,12 +39,12 @@ impl<'c> Work<'c> {
     }
 
     /// Charges `steps`.
-    fn charge(&mut self, steps: usize) {
+    pub(crate) fn charge(&mut self, steps: usize) {
         self.left = self.left.saturating_sub(steps);
     }
 
     /// Whether the search may go on: budget left and not cancelled.
-    fn ok(&self) -> bool {
+    pub(crate) fn ok(&self) -> bool {
         self.left > 0 && !self.cancel.is_cancelled()
     }
 }
@@ -67,6 +67,26 @@ const MAX_UNDERLINE: f64 = 0.65;
 /// A shaded box's height (points) and least width.
 const SHADED_HEIGHT: std::ops::RangeInclusive<f64> = 9.0..=150.0;
 const SHADED_WIDTH: f64 = 30.0;
+
+/// How far outside the page a box may reach and still count (points): printers' bleed.
+const PAGE_MARGIN: f64 = 5.0;
+/// The least size of a field's box (points): a box of at least this width and height is a text field.
+const MIN_FIELD: (f64, f64) = (20.0, 8.0);
+/// The most text chunks a caption cell holds: more is a table's own text.
+const MAX_CAPTION_CHUNKS: usize = 4;
+/// How far in from a cell's left edge its caption may start (points).
+const CAPTION_INSET: f64 = 14.0;
+/// The shortest and the least share of a cell that may be left under its caption: smaller is no field.
+const MIN_REST: f64 = 8.0;
+const MIN_REST_SHARE: f64 = 0.3;
+/// How close to a band's side a divider must be, to cut the band (points), and how much of the
+/// band's height it must cross (a share).
+const DIVIDER_INSET: f64 = 8.0;
+const DIVIDER_CROSS: f64 = 0.3;
+/// The shortest heading text (characters): a "$" at a rule's start is a currency sign, not a heading.
+const MIN_HEADING: usize = 4;
+/// How far a heading's start may be from its rule's start (points).
+const HEADING_INSET: f64 = 8.0;
 
 /// A place that may take a field.
 #[derive(Debug, Clone, PartialEq)]
@@ -175,10 +195,10 @@ fn plausible(b: &R, page: R) -> bool {
     b.finite()
         && b.w() >= MIN_SIDE
         && b.h() >= MIN_SIDE
-        && b.x0 >= page.x0 - 5.0
-        && b.y0 >= page.y0 - 5.0
-        && b.x1 <= page.x1 + 5.0
-        && b.y1 <= page.y1 + 5.0
+        && b.x0 >= page.x0 - PAGE_MARGIN
+        && b.y0 >= page.y0 - PAGE_MARGIN
+        && b.x1 <= page.x1 + PAGE_MARGIN
+        && b.y1 <= page.y1 + PAGE_MARGIN
         && b.area() <= MAX_BOX_AREA * page.area()
         && b.w() <= MAX_BOX_WIDTH * page.w()
 }
@@ -322,7 +342,7 @@ fn from_box(b: &R, chunks: &[Chunk]) -> Option<Candidate> {
     if inside.is_empty() {
         return if square {
             Some(Candidate::new(*b, SuggestionReason::SmallSquare))
-        } else if b.w() >= 20.0 && b.h() >= 8.0 {
+        } else if b.w() >= MIN_FIELD.0 && b.h() >= MIN_FIELD.1 {
             Some(Candidate::new(*b, SuggestionReason::ClosedBox))
         } else {
             None
@@ -332,7 +352,7 @@ fn from_box(b: &R, chunks: &[Chunk]) -> Option<Candidate> {
     // A caption is small print over the blank; larger text is a table's own.
     if square
         || bottom > b.y0 + CAPTION_DEPTH * b.h()
-        || inside.len() > 4
+        || inside.len() > MAX_CAPTION_CHUNKS
         || inside.iter().any(|c| c.size > CAPTION_SIZE)
     {
         return None;
@@ -342,11 +362,11 @@ fn from_box(b: &R, chunks: &[Chunk]) -> Option<Candidate> {
     let one_line = inside.iter().all(|c| c.bounds.cy() - top <= 3.0);
     let left = inside.iter().map(|c| c.bounds.x0).fold(f64::INFINITY, f64::min);
     let chars: usize = inside.iter().map(|c| c.text.chars().count()).sum();
-    if !one_line || left - b.x0 > 14.0 || chars > MAX_CAPTION_CHARS {
+    if !one_line || left - b.x0 > CAPTION_INSET || chars > MAX_CAPTION_CHARS {
         return None;
     }
     let rest = R::new(b.x0, bottom + 0.5, b.x1, b.y1);
-    if rest.h() < 8.0 || rest.h() < 0.3 * b.h() {
+    if rest.h() < MIN_REST || rest.h() < MIN_REST_SHARE * b.h() {
         return None;
     }
     let mut lines: Vec<&Chunk> = inside;
@@ -422,8 +442,8 @@ fn band_cells(
     work.charge(verticals.len());
     let mut cuts: Vec<f64> = verticals
         .iter()
-        .filter(|v| v.at > band.x0 + 8.0 && v.at < band.x1 - 8.0)
-        .filter(|v| v.from <= band.y0 + 0.3 * band.h() && v.to >= band.y1 - 0.3 * band.h())
+        .filter(|v| v.at > band.x0 + DIVIDER_INSET && v.at < band.x1 - DIVIDER_INSET)
+        .filter(|v| v.from <= band.y0 + DIVIDER_CROSS * band.h() && v.to >= band.y1 - DIVIDER_CROSS * band.h())
         .map(|v| v.at)
         .collect();
     cuts.sort_by(f64::total_cmp);
@@ -494,7 +514,7 @@ fn underlines_text(rule: &Rule, chunks: &[Chunk]) -> bool {
         let spans = c.bounds.x1.min(rule.to) - c.bounds.x0.max(rule.from) >= 0.7 * len;
         c.kind == ChunkKind::Text
             && on_rule
-            && (spans || (c.text.chars().count() >= 4 && (c.bounds.x0 - rule.from).abs() <= 8.0))
+            && (spans || (c.text.chars().count() >= MIN_HEADING && (c.bounds.x0 - rule.from).abs() <= HEADING_INSET))
     })
 }
 
@@ -535,5 +555,50 @@ mod tests {
         let apart = [R::new(10.0, 20.0, 22.0, 32.0), R::new(60.0, 20.0, 72.0, 32.0)];
         let (rows, singles) = combs(&apart, &mut Work::new(&CancelToken::new()));
         assert!(rows.is_empty() && singles.len() == 2);
+    }
+
+    fn grid() -> crate::tables::Edges {
+        use crate::tables::{Edges, Rule};
+        let mut edges = Edges::default();
+        for i in 0..60 {
+            let at = 10.0 + 10.0 * f64::from(i);
+            edges.horizontal.push(Rule {
+                at,
+                from: 10.0,
+                to: 610.0,
+            });
+            edges.vertical.push(Rule {
+                at,
+                from: 10.0,
+                to: 610.0,
+            });
+        }
+        edges
+    }
+
+    #[test]
+    fn a_cancelled_token_stops_the_box_search_inside_its_loops() {
+        let edges = grid();
+        let live = CancelToken::new();
+        assert!(super::rule_boxes(&edges, 612.0, &mut Work::new(&live)).len() > 100);
+        let cancelled = CancelToken::new();
+        cancelled.cancel();
+        assert_eq!(
+            super::rule_boxes(&edges, 612.0, &mut Work::new(&cancelled)),
+            Vec::<R>::new()
+        );
+    }
+
+    #[test]
+    fn an_exhausted_budget_stops_the_box_search_the_same_way_every_time() {
+        let edges = grid();
+        let cancel = CancelToken::new();
+        let mut small = Work::new(&cancel);
+        small.charge(super::WORK - 50);
+        let once = super::rule_boxes(&edges, 612.0, &mut small);
+        let mut again = Work::new(&cancel);
+        again.charge(super::WORK - 50);
+        assert_eq!(once, super::rule_boxes(&edges, 612.0, &mut again));
+        assert!(once.len() < 59 * 59);
     }
 }

@@ -123,7 +123,7 @@ impl WasmDocument {
         let found = self
             .shared()
             .borrow()
-            .suggest_fields(page)
+            .suggest_fields_with(page, &laminapdf::CancelToken::new())
             .map_err(|e| lamina_error(&e))?;
         let out: Vec<FieldSuggestionJs> = found.iter().map(FieldSuggestionJs::from).collect();
         Ok(to_js(&out))
@@ -136,29 +136,14 @@ mod tests {
 
     use super::{SuggestedKindJs, SuggestionReasonJs, kind_js, reason_js};
 
-    /// Every kind and reason the core has maps to a name of its own; a new one is added to these
-    /// lists with its mapping (and the SDK's docs), instead of reaching TypeScript as `unknown`.
+    /// Every kind and reason the core has maps to a name of its own; a new one is in the core's `ALL` and
+    /// fails here until it is mapped (and the SDK's docs), instead of reaching TypeScript as `unknown`.
     #[test]
     fn every_kind_and_reason_has_its_own_name() {
-        for kind in [
-            SuggestedKind::Text,
-            SuggestedKind::Date,
-            SuggestedKind::CheckBox,
-            SuggestedKind::Radio,
-            SuggestedKind::Signature,
-        ] {
+        for kind in SuggestedKind::ALL {
             assert!(!matches!(kind_js(kind), SuggestedKindJs::Unknown), "{kind:?}");
         }
-        for reason in [
-            SuggestionReason::ClosedBox,
-            SuggestionReason::ShadedBox,
-            SuggestionReason::CaptionedCell,
-            SuggestionReason::Comb,
-            SuggestionReason::Underline,
-            SuggestionReason::Underscores,
-            SuggestionReason::Dots,
-            SuggestionReason::SmallSquare,
-        ] {
+        for reason in SuggestionReason::ALL {
             assert!(!matches!(reason_js(reason), SuggestionReasonJs::Unknown), "{reason:?}");
         }
     }

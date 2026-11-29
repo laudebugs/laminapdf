@@ -301,7 +301,7 @@ fn a_dense_grid_of_rules_and_boxes_is_cut_short_the_same_way_every_time() {
 }
 
 #[test]
-fn a_token_cancelled_in_the_middle_of_a_dense_page_stops_it() {
+fn a_token_cancelled_before_the_call_fails_it_even_on_a_dense_page() {
     let mut content = String::new();
     for i in 0..1400 {
         let at = 5.0 + f64::from(i) * 0.4;
