@@ -33,6 +33,7 @@ import {
   FormToolbar,
   HistoryPanel,
   ImportErrorDialog,
+  InvalidEntriesDialog,
   LINE_COLOURS,
   LinkEditor,
   ManagePageMarksDialog,
@@ -46,6 +47,10 @@ import {
   ResetFormDialog,
   type SavePlanSlice,
   SaveStrip,
+  ScriptDetails,
+  ScriptNotice,
+  SubmitFormDialog,
+  type SubmitPlan,
   SymbolPicker,
   ToolShelf,
   UnsupportedImageDialog,
@@ -1796,6 +1801,19 @@ const FORM_ACTIONS = Object.fromEntries(
 );
 
 /** A form's rows in the Fields tab: filled, required and locked. */
+/** A repair request a button would send: three fields, one empty. */
+const SUBMIT: SubmitPlan = {
+  button: "Send request",
+  to: { scheme: "https://", host: "repairs.northwind-housing.example", path: "/requests" },
+  format: "html",
+  fields: [
+    { name: "Full name", value: "Ada Lovelace" },
+    { name: "Unit number", value: "4B" },
+    { name: "Describe the problem", value: "" },
+  ],
+  emptyRequired: [],
+};
+
 const FIELD_ROWS = [
   { widget: "w1", field: "f1", page: 0, label: "Your name", filled: true, required: true },
   { widget: "w2", field: "f2", page: 0, label: "Address", filled: false, required: true },
@@ -1864,6 +1882,113 @@ const forms: Example[] = [
     element: () => <XfaNotice kind="removed" onUndo={noop} />,
   },
   {
+    component: "SubmitFormDialog",
+    state: "asking before anything is sent",
+    element: () => <SubmitFormDialog plan={SUBMIT} onSend={noop} onCancel={noop} onExport={noop} />,
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "sending",
+    element: () => <SubmitFormDialog plan={SUBMIT} sending onSend={noop} onCancel={noop} onExport={noop} />,
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "an address that isn't https",
+    element: () => (
+      <SubmitFormDialog
+        plan={{ ...SUBMIT, to: { scheme: "http://", host: "repairs.northwind-housing.example", path: "/requests" } }}
+        problem={{ kind: "insecure" }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "a button that would send the whole PDF",
+    element: () => (
+      <SubmitFormDialog
+        plan={{ ...SUBMIT, fields: [] }}
+        problem={{ kind: "pdf" }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "a server that doesn't accept a send from a web page",
+    element: () => (
+      <SubmitFormDialog
+        plan={SUBMIT}
+        problem={{ kind: "blocked", mayHaveSent: false }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "a plain form post the server may have received",
+    element: () => (
+      <SubmitFormDialog
+        plan={SUBMIT}
+        problem={{ kind: "blocked", mayHaveSent: true }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "no answer in time",
+    element: () => (
+      <SubmitFormDialog plan={SUBMIT} problem={{ kind: "timeout" }} onSend={noop} onCancel={noop} onExport={noop} />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "no connection",
+    element: () => (
+      <SubmitFormDialog
+        plan={SUBMIT}
+        problem={{ kind: "unreachable", mayHaveSent: false }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "a server error",
+    element: () => (
+      <SubmitFormDialog
+        plan={SUBMIT}
+        problem={{ kind: "status", status: 503 }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "required fields still empty",
+    element: () => (
+      <SubmitFormDialog
+        plan={{ ...SUBMIT, emptyRequired: ["Full name", "Unit number"] }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
+      />
+    ),
+  },
+  {
     component: "FieldConflictDialog",
     state: "a locked field",
     element: () => <FieldConflictDialog question={{ field: "Your name", kind: "locked" }} onAnswer={noop} />,
@@ -1919,6 +2044,72 @@ const forms: Example[] = [
         certified={{ copyTitle: "Save a copy…" }}
         onCopy={noop}
         onAnswer={noop}
+      />
+    ),
+  },
+  {
+    component: "FormToolbar",
+    state: "two fields need attention",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} form actions={FORM_ACTIONS}>
+        <FormToolbar highlight required={{ filled: 8, total: 9 }} attention={2} />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "FieldsPanel",
+    state: "a field whose entry was refused",
+    element: () => (
+      <FieldsPanel
+        rows={[...FIELD_ROWS.slice(0, 3), { ...FIELD_ROWS[3]!, problem: "Check date" }]}
+        current="f4"
+        page={0}
+        pageName={(i) => String(i + 1)}
+        onFocus={noop}
+      />
+    ),
+  },
+  {
+    component: "ScriptNotice",
+    state: "scripts skipped, fields to check",
+    element: () => (
+      <ScriptNotice
+        report={{ handled: 3, skipped: 1, fields: ["Visit reference"], rows: [] }}
+        onDetails={noop}
+        onDismiss={noop}
+      />
+    ),
+  },
+  {
+    component: "ScriptDetails",
+    state: "open, a skipped script and a handled one",
+    element: () => (
+      <ScriptDetails
+        open
+        rows={[
+          { where: "Visit reference", what: "Format", state: "skipped" },
+          { where: "Total", what: "Calculation", state: "handled" },
+        ]}
+        onClose={noop}
+      />
+    ),
+  },
+  {
+    component: "InvalidEntriesDialog",
+    state: "saving with one refused answer",
+    element: () => (
+      <InvalidEntriesDialog question={{ names: ["Earliest visit date"], purpose: "save" }} onAnswer={noop} />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "an answer the form refused",
+    element: () => (
+      <SubmitFormDialog
+        plan={{ ...SUBMIT, invalid: ["Earliest visit date"] }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
       />
     ),
   },

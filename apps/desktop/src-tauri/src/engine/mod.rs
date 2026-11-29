@@ -330,6 +330,17 @@ impl Engines {
         }
     }
 
+    /// Keeps `bytes`, a file to attach, in `doc`'s edit session, and returns the ID an `attachFile`
+    /// op names them by. The engine forgets them if it restarts.
+    pub(crate) fn add_blob(&self, window: &str, doc: DocId, bytes: &[u8]) -> Result<String, DesktopError> {
+        self.check(window, doc)?;
+        match ask_sending(&self.engine(window)?, |req| ToEngine::AddBlob { req, doc }, bytes)?.0 {
+            FromEngine::BlobAdded { blob, .. } => Ok(blob),
+            FromEngine::NeedsPassword { .. } => Err(needs_password()),
+            other => Err(unexpected(&other)),
+        }
+    }
+
     /// Gives `doc`'s edit session `source`, another document of `window`, as a source of pages: the
     /// engine reads its file whole. The source's password is the one kept for it, when it has one.
     /// The source stays open, so its pages draw as any document's do.
@@ -667,7 +678,16 @@ fn ask_with_payload(
     engine: &Supervisor,
     make: impl FnOnce(ReqId) -> ToEngine,
 ) -> Result<(FromEngine, Vec<u8>), DesktopError> {
-    match engine.request(make) {
+    ask_sending(engine, make, &[])
+}
+
+/// As [`ask_with_payload`], sending `payload` after the request in its frame.
+fn ask_sending(
+    engine: &Supervisor,
+    make: impl FnOnce(ReqId) -> ToEngine,
+    payload: &[u8],
+) -> Result<(FromEngine, Vec<u8>), DesktopError> {
+    match engine.request_with_payload(make, payload) {
         // An edit's refusal names the op's error code, which the webview shows a sentence for.
         Ok((
             FromEngine::Error {

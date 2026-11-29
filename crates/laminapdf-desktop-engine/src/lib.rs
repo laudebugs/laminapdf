@@ -189,6 +189,11 @@ fn route<R: Read>(
                 source,
                 password,
             }),
+            ToEngine::AddBlob { req, doc } => queue.push(Job::AddBlob {
+                req,
+                doc,
+                bytes: payload,
+            }),
             ToEngine::RenderTile(tile) => queue.push(Job::Render(tile)),
             ToEngine::Edit { req, doc, call } => queue.push(Job::Edit { req, doc, call }),
             ToEngine::Save { req, doc, call } => queue.push(Job::Save { req, doc, call }),

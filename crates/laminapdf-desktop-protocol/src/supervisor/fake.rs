@@ -293,6 +293,7 @@ fn answer(msg: ToEngine, locked: &mut Vec<DocId>) -> Option<FromEngine> {
             json: fake_answer(&query).into(),
         },
         ToEngine::AddSource { req, doc, .. } => added_source(req, doc, locked.contains(&doc)),
+        ToEngine::AddBlob { req, doc } => added_blob(req, doc, locked.contains(&doc)),
         ToEngine::Edit { req, doc, .. } if locked.contains(&doc) => FromEngine::NeedsPassword { req, doc },
         ToEngine::Edit { req, doc, call } => FromEngine::Edited {
             req,
@@ -356,6 +357,18 @@ fn added_source(req: ReqId, doc: DocId, locked: bool) -> FromEngine {
     }
 }
 
+/// The answer to a file to attach to `doc`, which waits for its password when `locked`.
+fn added_blob(req: ReqId, doc: DocId, locked: bool) -> FromEngine {
+    if locked {
+        return FromEngine::NeedsPassword { req, doc };
+    }
+    FromEngine::BlobAdded {
+        req,
+        doc,
+        blob: "0".repeat(64),
+    }
+}
+
 /// The fake's page IDs: three pages.
 fn fake_ids() -> Vec<String> {
     (1..=3).map(|n| format!("p{n}.0")).collect()
@@ -375,6 +388,8 @@ const fn fake_answer(query: &Query) -> &'static str {
             r#""hideWindowUi":false,"fitWindow":false,"centerWindow":false,"displayDocTitle":false}}"#
         ),
         Query::XmpPacket => r#"{"status":"absent"}"#,
+        Query::AttachmentLimit => "268435456",
+        Query::AttachmentChecksum { .. } => r#""absent""#,
         Query::PageBoxes { .. } => concat!(
             r#"{"media":[0,0,612,792],"crop":[0,0,612,792],"bleed":[0,0,612,792],"trim":[0,0,612,792],"#,
             r#""art":[0,0,612,792],"own":{"bleed":false,"trim":false,"art":false},"userUnit":1}"#

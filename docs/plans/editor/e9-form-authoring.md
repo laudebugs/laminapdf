@@ -51,7 +51,7 @@ Ops name fields by `FieldId` and widgets by `AnnotId`, take geometry in page spa
 
 | Op | Payload | Todo |
 | --- | --- | --- |
-| `CreateField` | `{ name: String, kind: FieldSpec, widgets: Vec<WidgetSpec>, tooltip: Option<String>, flags: FieldFlags, appearance: TextStyle, default_value: Option<FieldValue>, value: Option<FieldValue>, tagged: bool, fonts: Vec<BlobId> }` | E9b (`Signature` in E9f) |
+| `CreateField` | `{ name: String, kind: FieldSpec, widgets: Vec<WidgetSpec>, tooltip: Option<String>, flags: FieldFlags, appearance: FieldTextStyle, default_value: Option<FieldValue>, value: Option<FieldValue>, tagged: bool, fonts: Vec<BlobId> }` | E9b (`Signature` in E9f) |
 | `DeleteField` | `{ field: FieldId }`: removes the field, its widgets from each page's `/Annots`, its `/CO` entry, its `Form` element, and parents left without kids | E9b |
 | `UpdateFieldDef` | `{ field: FieldId, tooltip, flags, appearance, options, max_len, default_value, caption, action, lock, seed }`, each optional; a present `Option` field set to `None` removes the entry | E9e (`lock`, `seed` in E9f) |
 | `RenameField` | `{ field: FieldId, name: String }`: the new fully qualified name, moving the field under other parents when its prefix changes | E9e |
@@ -62,7 +62,7 @@ The payload types:
 
 - `FieldSpec` is `Text { max_len, comb }`, `CheckBox`, `RadioGroup`, `ComboBox { options, editable }`, `ListBox { options, multi_select }`, `PushButton { caption, action: Option<ButtonAction> }` or `Signature { lock: Option<LockSpec>, seed: Option<SeedValue> }`.
 - `WidgetSpec` is `{ page: PageId, rect: RectPt, export: Option<String>, border: Option<Border>, background: Option<Colour>, rotation: u16, print: bool }`.
-- `TextStyle` is `/DA`'s font (a standard 14 face or a `BlobId`), size (0 for auto) and colour, with `/Q`.
+- `FieldTextStyle` is `/DA`'s font (a standard 14 face or a `BlobId`), size (0 for auto) and colour, with `/Q`.
 
 **Names follow §12.7.4.2.** `name` is a fully qualified name. Its periods separate partial names, so `CreateField` reuses each existing non-terminal field on the path and creates the missing ones. A name that an existing terminal field holds fails with `field-name-taken`, as P05 asks ("Another field is called repair_type"). An empty partial name, or a name under a terminal field, fails with `field-name-invalid`. Both are new codes; E9b adds them to `codes.json` with their `docs/errors` pages. P05's Duplicate gives the copy a new name (`name_2`, `name_3`, …), so it never shares a value by accident.
 
@@ -77,6 +77,16 @@ The payload types:
 **Moving changes only geometry.** `MoveWidget` keeps a widget on its page. A move to another page is `RemoveWidget` and `AddWidget` in one transaction, so the planner sees both pages.
 
 **Deleting leaves the old field in earlier revisions.** `DeleteField` and `RemoveWidget` set `still_in_earlier_revisions`, as every delete does (§7.5.6).
+
+**As built (E9b).** The spec types (`FieldSpec`, `WidgetSpec`, `FieldTextStyle`, `ButtonAction`) live in `laminapdf-ops`' `forms/author/`, beside the ops, since they carry the colours and borders the annotation ops own; `laminapdf-model`'s `forms/names.rs` holds the name rules. A `WidgetSpec`'s `rect` is in the page's default user space, as `AddAnnot`'s is, and it has a `border_color` beside `border` and `background`, since a border draws only with a colour.
+
+`FieldTextStyle` names a standard 14 family and an optional size and colour; characters those faces lack come from `fonts`, as in `SetFieldValue`. `flags` is the extra `/Ff` bits as a number (`FieldFlags`' constants); the kind sets its own bits, so one that contradicts it, or a comb with a multi-line, password or file-select flag, fails `invalid-op`. A radio group has `NoToggleToOff` unless `toggle_off` says otherwise, and asking for both fails.
+
+Push button captions go through the text path of the builder, centred, so `laminapdf-build` needed no change. A check box shares one on-state across its widgets, with `/Opt` holding its export value once for each. A radio group whose exports aren't all plain names gets `/Opt` and index on-states for every widget, as viewers read them. The submit encoding is `SubmitEncoding`, which also has `Pdf`; its address must be `http` or `https`.
+
+A field made under an existing parent writes its own `/Q`, `/V` and `/DV` where the parent has them, so it doesn't inherit them, and a `/Q` of its own whenever the form's default isn't left. `/MaxLen` has no value that means none, so a text field under a parent that sets one needs a `max_len` of its own (`invalid-op` otherwise). The `Form` element goes after the element that owns the page's last marked content, and `tagged` defaults to tagging whenever the file has a structure tree.
+
+`DeleteField` reports the field's names through the effect, and the planner finds signatures in the base, opened again with the original options and only when a change names a field the base had (ADR 0007 §13). It takes the field's name out of `ResetForm` and `SubmitForm` field lists (in `/A`, `/AA` and `/Next` chains, inline or indirect) and out of the `/Lock` of unsigned signature fields, where other names remain; a signed field's lock is left as it is, and warns `field-name-still-used` for a list that names only it, a signed field's lock that names it, and a calculation that reads it. Scripts that name the field in other ways wait for E9g.
 
 ### 2.2 Signature fields
 
@@ -121,7 +131,7 @@ E9d adds `suggest_fields(page)` to `laminapdf-extract`, rules only, as ADR 0030 
 
 ## 4. Crate and package changes
 
-- **`laminapdf-model`**: `FieldSpec`, `WidgetSpec`, `TextStyle`, `ButtonAction`, `LockSpec`, `SeedValue` and the name rules in `forms/` (E9b, E9f); `TerminalField::lock` and `TerminalField::seed` read back (E9f).
+- **`laminapdf-model`**: `FieldSpec`, `WidgetSpec`, `FieldTextStyle`, `ButtonAction`, `LockSpec`, `SeedValue` and the name rules in `forms/` (E9b, E9f); `TerminalField::lock` and `TerminalField::seed` read back (E9f).
 - **`laminapdf-ops`**: the ops of §2.1–§2.3 in `forms/`, a new `forms/tags.rs` for `Form` elements over the shared parent-tree code, `Applied::created_fields`, `Op::authored_fields()` and `Op::form_right()` for the planner (§5, E9k), and the helper-call writer beside E8f's recogniser (E9b, E9e–E9g).
 - **`laminapdf-build`**: push button captions and empty signature boxes in `annot/appearance/field.rs` (E9b, E9f).
 - **`laminapdf-save`**: the field-level checks of authoring ops and the `/Form` usage rights (E9k), recorded as ADR 0007 §13.
@@ -183,7 +193,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | ID | Todo | Depends on |
 | --- | --- | --- |
 | [E9k](../../todos/done/E9k-authoring-save-checks.md) | The planner's checks of authoring ops: `Op::authored_fields()`, `Op::form_right()`, UR3's `/Form` rights, ADR 0007 §13 | E9a |
-| [E9b](../../todos/ready/E9b-field-creation-ops.md) | `CreateField` and `DeleteField` for every field type but signatures, names, push button captions, `Form` elements, `pdfa-field-actions` | E8d, E9k |
+| [E9b](../../todos/done/E9b-field-creation-ops.md) | `CreateField` and `DeleteField` for every field type but signatures, names, push button captions, `Form` elements, `pdfa-field-actions` | E8d, E9k |
 | [E9e](../../todos/ready/E9e-field-configuration-ops.md) | `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget`, `RemoveWidget`; flips E.01–E.04 core and `pdf` | E9b |
 | [E9f](../../todos/ready/E9f-signature-fields.md) | Signature fields: `FieldSpec::Signature`, `/Lock`, `/SV`, `/SigFlags`; flips E.15 core and `pdf` | E9e |
 | [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md) | `SetFieldBehaviour` and the helper-call writer, `SetCalculationOrder`, `SetTabOrder`; E.07–E.09 core and `pdf` | E8f, E9b |
@@ -236,7 +246,7 @@ Across every op:
 The plan's recommendations, unless a decision names the owner.
 
 1. **Automatic field detection: heuristic only, or an optional ML model?** Heuristic only, in `laminapdf-extract`. ADR 0030 §6 keeps models out of core crates, and its `LayoutModel` slot labels no form fields, so a model would need its own trait, weights with a permissive licence, and a plug-in shipped beside the app. The heuristics cover the common flat form: ruled lines, boxes and underscores beside labels. E9d's targets on the labelled set are a precision of at least 0.85 and a recall of at least 0.70, counting a suggestion as right when its kind matches and its box overlaps the original field's by an intersection over union of 0.5 or more. Precision ranks first because every wrong suggestion costs the user a Reject. A model comes back only as an ADR 0030 amendment, if E9d measures the rules below those targets on forms users bring.
-2. **Authoring under approval signatures.** `AppendOnly`, as ISO 32000-2 §12.8 and ADR 0007's class rules allow, with locked and signed fields held to §5. Other validators may still flag a new field after a signature as a change. E9b (with E9k's checks in place) runs pyHanko's difference analysis on `approval.pdf` after `CreateField` and records the verdict here, as E8f did for `SetFieldHidden`. If pyHanko flags it, the status note adds "Some apps may report that the file changed after signing."
+2. **Authoring under approval signatures.** `AppendOnly`, as ISO 32000-2 §12.8 and ADR 0007's class rules allow, with locked and signed fields held to §5. Other validators may still flag a new field after a signature as a change. E9b (with E9k's checks in place) ran pyHanko's difference analysis on `approval.pdf` after `CreateField` and records the verdict here, as E8f did for `SetFieldHidden`. **Verdict (pyHanko 0.38.0, E9b):** the signature stays intact and valid over its whole revision (`ENTIRE_REVISION`), and the difference analysis reports the new revision as `ModificationLevel.OTHER`, a change no permission level covers; deleting a field on `form-locked-include.pdf` gives the same. So the status note adds "Some apps may report that the file changed after signing." `crates/laminapdf/tests/signed_gating.rs` writes both files for `fixtures/signed/check_saved.py`. (pyHanko can't analyse changes to `form-locked-include.pdf` that keep its two fields named `total`: "Duplicate field name".)
 3. **Signed files: blocked, or saved after the override?** Saved after the override (§5), as P05 draws and the todos already said. full-editor §E9 is updated to match in this PR.
 4. **A date field.** A text field with a date format (`AFDate_FormatEx`), shown as its own tool because people look for one (P05). PDF has no date field type.
 5. **Which actions a push button gets in E9.** ResetForm and SubmitForm only (§2.1). Every other action, JavaScript included, arrives with E17b's action editor (ADR 0021 §4).

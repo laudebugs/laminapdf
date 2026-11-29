@@ -94,6 +94,10 @@ pub(crate) fn run(
             let written = part(opened, &pages)?;
             Ok((SaveAnswer::Written(written), Vec::new()))
         }
+        SaveCall::Attachment { id } => {
+            let written = attachment(opened, &id)?;
+            Ok((SaveAnswer::Written(written), Vec::new()))
+        }
         SaveCall::CopyWith { log, request } => {
             let written = copy_with(opened, &log, &options(&request)?)?;
             Ok((SaveAnswer::Written(written), Vec::new()))
@@ -132,6 +136,22 @@ fn part(opened: &mut Opened, pages: &[String]) -> Result<SaveWritten, Refused> {
         .save_copy(&SaveOptions::new().with_mode(SaveMode::FullRewrite))
         .map_err(|e| refused(e.code()))?;
     let pending = Pending::whole(saved.bytes);
+    let len = pending.len();
+    opened.pending = Some(pending);
+    Ok(SaveWritten {
+        mode: SavedAs::FullRewrite,
+        len,
+        history_cleared: false,
+        metadata_not_updated: false,
+    })
+}
+
+/// Keeps the bytes of the attached file `id`, exactly as attached, waiting to be read. The document
+/// is unchanged.
+fn attachment(opened: &mut Opened, id: &str) -> Result<SaveWritten, Refused> {
+    let id = id.parse().map_err(|_| refused("invalid-argument"))?;
+    let file = opened.lamina.attachment_bytes(&id).map_err(|e| refused(e.code()))?;
+    let pending = Pending::whole(file.bytes);
     let len = pending.len();
     opened.pending = Some(pending);
     Ok(SaveWritten {

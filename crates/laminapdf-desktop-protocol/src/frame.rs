@@ -190,6 +190,8 @@ mod tests {
             Query::InitialView,
             Query::Attachments,
             Query::XmpPacket,
+            Query::AttachmentLimit,
+            Query::AttachmentChecksum { id: "a3".into() },
         ];
         let asked = queries
             .into_iter()
@@ -254,6 +256,15 @@ mod tests {
                     ..crate::SaveRequest::default()
                 },
             },
+        }
+    }
+
+    /// An attached file saved out.
+    fn attachment_message(req: ReqId, doc: DocId) -> ToEngine {
+        ToEngine::Save {
+            req,
+            doc,
+            call: crate::SaveCall::Attachment { id: "a3".into() },
         }
     }
 
@@ -480,10 +491,30 @@ mod tests {
                 merge_message(ReqId(7), DocId(3)),
                 copy_with_message(ReqId(7), DocId(3)),
                 part_message(ReqId(7), DocId(3)),
+                attachment_message(ReqId(7), DocId(3)),
             ])
         {
             round_trip(&msg, b"");
         }
+    }
+
+    #[test]
+    fn a_file_to_attach_should_round_trip_beside_its_message() {
+        round_trip(
+            &ToEngine::AddBlob {
+                req: ReqId(7),
+                doc: DocId(3),
+            },
+            b"attached bytes",
+        );
+        round_trip(
+            &FromEngine::BlobAdded {
+                req: ReqId(7),
+                doc: DocId(3),
+                blob: "ab".repeat(32),
+            },
+            b"",
+        );
     }
 
     /// The answers to a save, apart from the other messages to keep each list short.

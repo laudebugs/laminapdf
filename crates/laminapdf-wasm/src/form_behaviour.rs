@@ -85,7 +85,9 @@ const fn separator(s: SeparatorStyle) -> &'static str {
         SeparatorStyle::Dot => "dot",
         SeparatorStyle::DotComma => "dotComma",
         SeparatorStyle::Comma => "comma",
-        _ => "apostropheDot",
+        SeparatorStyle::ApostropheDot => "apostropheDot",
+        // A style a later version adds: the reader treats it as one it doesn't know.
+        _ => "unknown",
     }
 }
 
@@ -94,7 +96,8 @@ const fn negative(n: NegativeStyle) -> &'static str {
         NegativeStyle::Minus => "minus",
         NegativeStyle::Red => "red",
         NegativeStyle::Parentheses => "parentheses",
-        _ => "redParentheses",
+        NegativeStyle::RedParentheses => "redParentheses",
+        _ => "unknown",
     }
 }
 
@@ -103,7 +106,8 @@ const fn special(s: SpecialFormat) -> &'static str {
         SpecialFormat::Zip => "zip",
         SpecialFormat::ZipPlus4 => "zipPlus4",
         SpecialFormat::Phone => "phone",
-        _ => "ssn",
+        SpecialFormat::Ssn => "ssn",
+        _ => "unknown",
     }
 }
 
@@ -113,7 +117,8 @@ const fn function(f: CalculateFunction) -> &'static str {
         CalculateFunction::Average => "average",
         CalculateFunction::Product => "product",
         CalculateFunction::Minimum => "minimum",
-        _ => "maximum",
+        CalculateFunction::Maximum => "maximum",
+        _ => "unknown",
     }
 }
 

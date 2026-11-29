@@ -432,7 +432,7 @@ const DR_PREFIX: &str = "LmnaFont";
 /// Adds `fonts` to the form's `/DR /Font`, each under a name no font there has
 /// (`LmnaFont<n>`) unless `/DR` already lists it, in place of the fonts earlier fills added; writes the dictionary where it is (the form's
 /// own, or an indirect `/DR` or `/Font`).
-fn add_to_dr(doc: &mut laminapdf_model::Document, fonts: &[ObjRef]) -> Result<()> {
+pub(super) fn add_to_dr(doc: &mut laminapdf_model::Document, fonts: &[ObjRef]) -> Result<()> {
     if fonts.is_empty() {
         return Ok(());
     }

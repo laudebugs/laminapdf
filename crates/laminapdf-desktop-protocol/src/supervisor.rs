@@ -244,6 +244,14 @@ impl Supervisor {
     /// # Errors
     /// [`SupervisorError::Failed`], `Lost` (also while a restart is under way) and `Timeout`.
     pub fn request(&self, make: impl FnOnce(ReqId) -> ToEngine) -> Reply {
+        self.request_with_payload(make, &[])
+    }
+
+    /// As [`Supervisor::request`], with `payload`, bytes that follow the request in its frame.
+    ///
+    /// # Errors
+    /// As [`Supervisor::request`].
+    pub fn request_with_payload(&self, make: impl FnOnce(ReqId) -> ToEngine, payload: &[u8]) -> Reply {
         let req = ReqId(self.inner.next_req.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel();
         let stdin = {
@@ -261,7 +269,7 @@ impl Supervisor {
             state.waiting.insert(req, tx);
             stdin
         };
-        if write_frame(&mut *lock(&stdin), &make(req), &[]).is_err() {
+        if write_frame(&mut *lock(&stdin), &make(req), payload).is_err() {
             self.state().waiting.remove(&req);
             return Err(SupervisorError::Lost);
         }
@@ -634,6 +642,7 @@ const fn reply_req(msg: &FromEngine) -> Option<ReqId> {
         | FromEngine::Properties { req, .. }
         | FromEngine::Answer { req, .. }
         | FromEngine::SourceAdded { req, .. }
+        | FromEngine::BlobAdded { req, .. }
         | FromEngine::Edited { req, .. }
         | FromEngine::Saved { req, .. }
         | FromEngine::Tile { req, .. }

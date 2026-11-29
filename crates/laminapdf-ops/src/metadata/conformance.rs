@@ -70,6 +70,14 @@ pub enum ConformanceWarning {
         /// The annotations' IDs.
         annotations: Vec<String>,
     },
+    /// PDF/UA-1 asks every form field for a label a screen reader can say (`/TU`, ISO 14289-1
+    /// §7.18.1), and these new fields have none (`field-label-missing`).
+    ///
+    /// Added in 0.7.0.
+    FieldLabelMissing {
+        /// The fields' IDs.
+        fields: Vec<String>,
+    },
     /// PDF/A requires every annotation to print and none to be hidden (ISO 19005-2 §6.3.2), and
     /// these annotations' flags break that (`pdfa-annot-flags`).
     ///
@@ -192,6 +200,7 @@ impl ConformanceWarning {
         "imported-pdfua-unchecked",
         "annot-without-contents",
         "annot-not-tagged",
+        "field-label-missing",
         "pdfa-annot-flags",
         "pdfa-transparency",
         "pdfa-font-not-embedded",
@@ -219,6 +228,7 @@ impl ConformanceWarning {
             Self::ImportedPdfuaUnchecked => "imported-pdfua-unchecked",
             Self::AnnotWithoutContents { .. } => "annot-without-contents",
             Self::AnnotNotTagged { .. } => "annot-not-tagged",
+            Self::FieldLabelMissing { .. } => "field-label-missing",
             Self::PdfaAnnotFlags { .. } => "pdfa-annot-flags",
             Self::PdfaTransparency { .. } => "pdfa-transparency",
             Self::PdfaFontNotEmbedded { .. } => "pdfa-font-not-embedded",
@@ -251,6 +261,7 @@ impl ConformanceWarning {
             | Self::ImportedPdfuaUnchecked
             | Self::AnnotWithoutContents { .. }
             | Self::AnnotNotTagged { .. }
+            | Self::FieldLabelMissing { .. }
             | Self::PdfaAnnotFlags { .. }
             | Self::PdfaTransparency { .. }
             | Self::PdfaFontNotEmbedded { .. }
@@ -416,9 +427,11 @@ pub fn pending_conformance_warnings(
     pending: &crate::PendingChanges,
 ) -> Result<Vec<ConformanceWarning>> {
     let mut out = conformance_warnings(doc)?;
-    // Filling a field draws its widgets again, which the annotations' checks judge too.
+    // Filling a field draws its widgets again, and a new field's widgets are annotations: the
+    // annotations' checks judge both.
     if pending.classes().contains(&crate::ModificationClass::Annotation)
         || pending.classes().contains(&crate::ModificationClass::FormFill)
+        || !pending.authored_fields().is_empty()
     {
         out.extend(crate::annot::conformance_warnings(doc)?);
     }

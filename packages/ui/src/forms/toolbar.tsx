@@ -8,7 +8,7 @@ import { Tooltip, TooltipTrigger } from "react-aria-components";
 import { type CommandView, useCommand } from "../commands/react.js";
 import { Button } from "../components/button.js";
 import { ToolToggle } from "../components/toggle.js";
-import { laterMessage } from "../later-messages.js";
+import { laterCountMessage, laterMessage } from "../later-messages.js";
 import { Menu, type MenuEntry, MenuTrigger } from "../overlays/popover.js";
 
 /** Flat-form placement tools in Fill & Sign's toolbar (Paper P01). */
@@ -24,6 +24,8 @@ export interface FormToolbarProps {
   readonly required: { readonly filled: number; readonly total: number } | undefined;
   /** Whether the form has fields: the Form data menu is off without them. */
   readonly hasFields?: boolean;
+  /** How many fields hold an entry the form refused: the note counts them in the danger colour. */
+  readonly attention?: number;
 }
 
 /** A command's button: its title, and the reason it can't run as a tooltip when it can't. */
@@ -129,7 +131,13 @@ function FormDataMenu({ hasFields }: { hasFields: boolean }): ReactNode {
 }
 
 /** Fill & Sign's toolbar. */
-export function FormToolbar({ highlight, tool, required, hasFields = true }: FormToolbarProps): ReactNode {
+export function FormToolbar({
+  highlight,
+  tool,
+  required,
+  hasFields = true,
+  attention = 0,
+}: FormToolbarProps): ReactNode {
   const previous = useCommand("form.focus-previous-field");
   const next = useCommand("form.focus-next-field");
   const tint = useCommand("form.toggle-field-highlight");
@@ -159,9 +167,17 @@ export function FormToolbar({ highlight, tool, required, hasFields = true }: For
       />
       <span className="paper-form-toolbar-sep" aria-hidden="true" />
       <FormDataMenu hasFields={hasFields} />
-      {required === undefined || required.total === 0 ? null : (
+      {(required === undefined || required.total === 0) && attention === 0 ? null : (
         <span className="paper-form-required" role="status">
-          {laterMessage("form.required.count", required)}
+          {required === undefined || required.total === 0 ? null : laterMessage("form.required.count", required)}
+          {attention === 0 ? null : (
+            <>
+              {required === undefined || required.total === 0 ? null : " · "}
+              <span className="paper-form-attention">
+                {laterCountMessage(attention, { one: "form.attention.one", many: "form.attention.many" })}
+              </span>
+            </>
+          )}
         </span>
       )}
     </div>

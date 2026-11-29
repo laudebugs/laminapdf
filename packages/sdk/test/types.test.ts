@@ -75,6 +75,8 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "would-invalidate-signatures":
     case "path-outside-roots":
     case "interchange-dtd":
+    case "submit-pdf-refused":
+    case "submit-url-refused":
       return "security";
     case "unknown-page":
     case "no-pages-left":
@@ -165,6 +167,9 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "unknown-field":
     case "field-is-signature":
     case "field-value-invalid":
+    case "field-name-taken":
+    case "field-name-invalid":
+    case "pdfa-field-actions":
       return "usage";
     case "data-pending":
     case "repaired-base":

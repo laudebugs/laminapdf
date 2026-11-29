@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E8j` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [E8 plan §2.3](../../plans/editor/e8-form-filling.md#23-behaviour-actions-and-submit) ([full-editor §E8](../../plans/full-editor.md#e8-form-filling-and-data)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E8e](../done/E8e-field-widgets-ui.md), [E8f](../done/E8f-declarative-behaviour.md) |
+| Depends on | [E8e](./E8e-field-widgets-ui.md), [E8f](./E8f-declarative-behaviour.md) |
 | ADRs | Follows [0021](../../decisions/0021-pdf-javascript-policy.md), [0024](../../decisions/0024-app-shell-ux.md) |
-| Branch | `feat/e8j-validation-ui` |
+| Branch | `feat/e8j-validation-calculation-ui` |
 | PR title | `feat(ui): formatted input, validation and calculated fields` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#870](https://github.com/laudebugs/laminapdf/pull/870) |
 
 ## Goal
 
@@ -34,7 +34,7 @@ The reader shows a form's own rules while people fill it. Dates and amounts form
 
 **Out of scope** (and which todo covers it)
 
-- The phone's form bar → [E8l](E8l-phone-form-filling.md)
+- The phone's form bar → [E8l](../ready/E8l-phone-form-filling.md)
 
 **Editor facts**
 
@@ -44,21 +44,21 @@ The reader shows a form's own rules while people fill it. Dates and amounts form
 - **`SaveConstraint`:** as E8f
 - **Web vs desktop:** this todo is the web side
 - **Server features:** none
-- **Capability-matrix rows to flip:** `E.05` → `round-trip` (web); `E.07` → `read` (web); `E.08` → `read` (web), their E8 targets; `E.07` and `E.08` reach `round-trip` in E9: [E9g](E9g-behaviour-and-order-ops.md) for core and pdf, where E8f already proves it, [E9h](E9h-behaviour-and-tab-order-ui.md) for web and [E9j](E9j-desktop-form-design.md) for desktop
+- **Capability-matrix rows to flip:** `E.05` → `round-trip` (web); `E.07` → `read` (web); `E.08` → `read` (web), their E8 targets; `E.07` and `E.08` reach `round-trip` in E9: [E9g](../ready/E9g-behaviour-and-order-ops.md) for core and pdf, where E8f already proves it, [E9h](../ready/E9h-behaviour-and-tab-order-ui.md) for web and [E9j](../ready/E9j-desktop-form-design.md) for desktop
 
 ## Tasks
 
-- [ ] Filters and formatting in the form layer
-- [ ] Messages and the invalid-entry rules
-- [ ] Calculated fields
-- [ ] The script notice
-- [ ] Playwright specs tagged with capability IDs
+- [x] Filters and formatting in the form layer
+- [x] Messages and the invalid-entry rules
+- [x] Calculated fields
+- [x] The script notice
+- [x] Playwright specs tagged with capability IDs
 
 ## Acceptance criteria
 
-- [ ] Playwright on `scripts.pdf`: a date formats, an invalid date shows its message and saves the last valid value, a total follows its inputs and one undo restores both
-- [ ] The notice lists every `not handled` script with its field; no script runs (ADR 0021)
-- [ ] axe passes on each state
+- [x] Playwright on `scripts.pdf`: a date formats, an invalid date shows its message and saves the last valid value, a total follows its inputs and one undo restores both
+- [x] The notice lists every `not handled` script with its field; no script runs (ADR 0021)
+- [x] axe passes on each state
 
 ## Post-merge checks
 
@@ -80,8 +80,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

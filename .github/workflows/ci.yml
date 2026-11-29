@@ -307,7 +307,10 @@ jobs:
     # The legs and the suites each runs come from the changes job (todo X12).
     if: ${{ !cancelled() && needs.changes.outputs.runtimes == 'true' && needs.wasm.outputs.dist == 'true' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # WebKit runs on macOS and is the slowest leg: the reader's e2e suite alone now takes about
+    # 25 minutes there, and the leg was cancelled at the 30 minute limit with every test it had
+    # run passing. The release workflow gives it 45 for the same reason.
+    timeout-minutes: ${{ matrix.group == 'webkit' && 45 || 30 }}
     strategy:
       fail-fast: false
       matrix:

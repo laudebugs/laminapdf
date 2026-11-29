@@ -129,6 +129,11 @@
           "title": "Document properties…"
         },
         {
+          "kind": "command",
+          "id": "organise.initial-view",
+          "title": "Initial view…"
+        },
+        {
           "kind": "separator"
         },
         {

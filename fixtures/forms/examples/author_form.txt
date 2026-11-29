@@ -1,0 +1,6 @@
+name (text): 1 widget(s)
+email (text): 1 widget(s)
+country (comboBox): 1 widget(s)
+newsletter (checkBox): 1 widget(s)
+plan (radioGroup): 2 widget(s)
+send (pushButton): 1 widget(s)

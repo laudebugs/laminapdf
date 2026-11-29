@@ -117,6 +117,7 @@ mod error;
 pub mod extract;
 mod flatten;
 mod fonts;
+mod form_actions;
 mod form_behaviour;
 mod form_data;
 mod forms;
@@ -186,6 +187,7 @@ pub use contents_page::{ContentsListing, ContentsOptions, ContentsPage, ListedEn
 pub use document::{Document, DocumentInfo, Edited, PageInfo, ReferenceEdit, ReferenceEditKind, Saved};
 pub use error::{CoreError, Error, Result};
 pub use flatten::FlattenScope;
+pub use form_actions::{SubmitFormat, SubmitMethod, SubmitRequest, SubmitTarget, SubmittedField};
 pub use form_behaviour::FieldCheck;
 pub use form_data::{FORM_DATA_SCHEMA, FillOptions, FormDataFormat, FormDataReport, RefusedField};
 pub use forms::{FieldInfo, FormFields, PageTabOrder, TabStop, WidgetInfo};
@@ -243,14 +245,17 @@ pub use warning::{Warning, WarningCursor};
 pub use laminapdf_cos::{ByteSource, ErrorKind, Limit, Limits, Location, ObjectLocation, OpenOptions, Position};
 pub use laminapdf_model::xmp::{ExtensionProperty, LangText, PdfaClaim, XmpReal, XmpValue};
 pub use laminapdf_model::{
+    ActionTrigger, FieldAction, FieldSelection, FormAction, HideTarget, NamedAction, SubmitFlags, SubmitForm,
+};
+pub use laminapdf_model::{
     AfRelationship, AttachedFile, AttachmentBytes, AttachmentHolder, AttachmentId, Checksum, Collection,
     CollectionField, CollectionFieldKind, CollectionFile, CollectionValue, CollectionView,
 };
 pub use laminapdf_model::{AnnotDetails, SoundEncoding, SoundFormat};
 pub use laminapdf_model::{
-    AnnotId, AnnotState, BrokenThread, ChoiceOption, FieldId, FieldKind, FieldValue, LabelStyle, Matrix, PageId,
-    PageLayout, PageMode, PagePosition, PageSize, PdfDate, PointPt, Pt, RectPt, Rotation, SiblingPosition, StateModel,
-    UserSpaceRect, WindowPreferences,
+    AnnotId, AnnotState, BrokenThread, ChoiceOption, FieldFlags, FieldId, FieldKind, FieldValue, LabelStyle, Matrix,
+    PageId, PageLayout, PageMode, PagePosition, PageSize, PdfDate, PointPt, Pt, RectPt, Rotation, SiblingPosition,
+    StateModel, UserSpaceRect, WindowPreferences,
 };
 pub use laminapdf_model::{
     Behaviour, CalculateFunction, DatePattern, FieldBehaviour, FieldTrigger, FormScript, InvalidValue, NegativeStyle,
@@ -297,6 +302,9 @@ pub use laminapdf_ops::{
 pub use laminapdf_ops::{
     Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, SetAlt, SetTextStyle, StackPosition,
     TextRunRef,
+};
+pub use laminapdf_ops::{
+    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec,
 };
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};
 pub use laminapdf_save::{

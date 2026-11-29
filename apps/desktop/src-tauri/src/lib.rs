@@ -7,6 +7,7 @@
 //! grant the webview nothing. Desktop only: there is no
 //! mobile entry point.
 
+mod attachments;
 mod commands;
 mod crash;
 #[cfg(feature = "e2e")]
@@ -314,6 +315,10 @@ macro_rules! app_commands {
             commands::initial_view,
             commands::attachments,
             commands::xmp_packet,
+            commands::attachment_limit,
+            commands::attachment_checksum,
+            attachments::pick_attachments,
+            attachments::save_attachment,
             commands::pick_source,
             commands::pick_sources,
             commands::add_source,
