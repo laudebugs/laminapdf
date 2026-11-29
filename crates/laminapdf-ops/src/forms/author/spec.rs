@@ -185,6 +185,28 @@ pub enum ButtonAction {
     },
 }
 
+impl ButtonAction {
+    /// Refuses a submit address that isn't an absolute `http` or `https` URL.
+    ///
+    /// # Errors
+    /// `invalid-op`.
+    pub(super) fn check(&self) -> crate::error::Result<()> {
+        let Self::SubmitForm { url, .. } = self else {
+            return Ok(());
+        };
+        crate::outline::target::checked_uri(url)
+            .ok()
+            .filter(|u| {
+                u.split_once(':')
+                    .is_some_and(|(scheme, _)| ["http", "https"].iter().any(|s| scheme.eq_ignore_ascii_case(s)))
+            })
+            .map(|_| ())
+            .ok_or(crate::error::Error::InvalidOp(
+                "a submit button's address must be an absolute http or https URL",
+            ))
+    }
+}
+
 /// How a `SubmitForm` button sends the values.
 ///
 /// Added in 0.7.0.

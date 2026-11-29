@@ -17,7 +17,10 @@ use crate::class::{AnnotRight, FormRight, ModificationClass};
 #[cfg(feature = "content-edit")]
 use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
 use crate::error::{Error, Result};
-use crate::forms::{CreateField, DeleteField, FlattenForm, RemoveXfa, SetFieldHidden, SetFieldValue};
+use crate::forms::{
+    AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField, SetFieldHidden,
+    SetFieldValue, UpdateFieldDef,
+};
 use crate::images::ImageXObjects;
 use crate::info::SetInfo;
 use crate::initial_view::SetInitialView;
@@ -163,6 +166,17 @@ pub enum Op {
     CreateField(CreateField),
     /// Delete a form field with its widgets and the parents it leaves without kids.
     DeleteField(DeleteField),
+    /// Change a form field's label, flags, text style, options, maximum length, default value,
+    /// caption or action.
+    UpdateFieldDef(UpdateFieldDef),
+    /// Give a form field a new fully qualified name, moving it under other parents if needed.
+    RenameField(RenameField),
+    /// Move or resize a form field's widget.
+    MoveWidget(MoveWidget),
+    /// Show a form field in one more place: a radio option, or another page.
+    AddWidget(AddWidget),
+    /// Take a widget off its form field.
+    RemoveWidget(RemoveWidget),
     /// Draw form fields into their pages and remove them.
     FlattenForm(FlattenForm),
     /// Remove the form's XFA part, so every viewer shows its `AcroForm` fields.
@@ -267,9 +281,15 @@ impl Op {
             | Self::UpdateLink(_)
             | Self::DeleteLink(_)
             | Self::SetFieldHidden(_) => ModificationClass::Annotation,
-            Self::SetPageLabels(_) | Self::RemoveXfa(_) | Self::CreateField(_) | Self::DeleteField(_) => {
-                ModificationClass::Document
-            }
+            Self::SetPageLabels(_)
+            | Self::RemoveXfa(_)
+            | Self::CreateField(_)
+            | Self::DeleteField(_)
+            | Self::UpdateFieldDef(_)
+            | Self::RenameField(_)
+            | Self::MoveWidget(_)
+            | Self::AddWidget(_)
+            | Self::RemoveWidget(_) => ModificationClass::Document,
             Self::SetFieldValue(_) => ModificationClass::FormFill,
             Self::FlattenAnnots(_)
             | Self::FlattenForm(_)
@@ -339,6 +359,11 @@ impl Op {
             | Self::SetFieldHidden(_)
             | Self::CreateField(_)
             | Self::DeleteField(_)
+            | Self::UpdateFieldDef(_)
+            | Self::RenameField(_)
+            | Self::MoveWidget(_)
+            | Self::AddWidget(_)
+            | Self::RemoveWidget(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -458,6 +483,11 @@ impl Op {
             | Self::SetFieldHidden(_)
             | Self::CreateField(_)
             | Self::DeleteField(_)
+            | Self::UpdateFieldDef(_)
+            | Self::RenameField(_)
+            | Self::MoveWidget(_)
+            | Self::AddWidget(_)
+            | Self::RemoveWidget(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -563,6 +593,25 @@ impl Op {
                 ModificationClass::Document,
             )],
             Self::DeleteField(op) => vec![AuthoredField::new(
+                Some(op.field.clone()),
+                Vec::new(),
+                ModificationClass::Document,
+            )],
+            Self::UpdateFieldDef(op) => vec![AuthoredField::new(
+                Some(op.field.clone()),
+                Vec::new(),
+                ModificationClass::Document,
+            )],
+            // The old name is the document's to say: the planner adds the field's name now.
+            Self::RenameField(op) => vec![AuthoredField::new(
+                Some(op.field.clone()),
+                vec![op.name.clone()],
+                ModificationClass::Document,
+            )],
+            Self::MoveWidget(MoveWidget { widget, .. }) | Self::RemoveWidget(RemoveWidget { widget }) => {
+                vec![AuthoredField::new(None, Vec::new(), ModificationClass::Document).of_widget(widget.clone())]
+            }
+            Self::AddWidget(op) => vec![AuthoredField::new(
                 Some(op.field.clone()),
                 Vec::new(),
                 ModificationClass::Document,
@@ -678,6 +727,11 @@ impl Op {
             }),
             Self::CreateField(op) => op.apply_to(doc, appearances, content.0),
             Self::DeleteField(op) => op.apply_to(doc),
+            Self::UpdateFieldDef(op) => op.apply_to(doc, appearances, content.0),
+            Self::RenameField(op) => op.apply_to(doc),
+            Self::MoveWidget(op) => op.apply_to(doc, appearances, content.0),
+            Self::AddWidget(op) => op.apply_to(doc, appearances, content.0),
+            Self::RemoveWidget(op) => op.apply_to(doc),
             Self::AttachFile(op) => op.apply_to(doc, content.0),
             Self::UpdateAttachment(op) => op.apply_to(doc),
             Self::DeleteAttachment(op) => op.apply_to(doc),
@@ -859,6 +913,11 @@ op_from!(
     SetFieldHidden,
     CreateField,
     DeleteField,
+    UpdateFieldDef,
+    RenameField,
+    MoveWidget,
+    AddWidget,
+    RemoveWidget,
     FlattenForm,
     RemoveXfa,
     SetInitialView,

@@ -58,6 +58,10 @@ struct WidgetLook {
     widget: ObjRef,
     /// `/MK /CA`'s first character: what a check box or radio button shows when on.
     caption: Option<char>,
+    /// `/MK /CA` whole: what a push button shows.
+    text: Option<String>,
+    /// The widget's on-state, for a check box or radio button.
+    on_state: Option<String>,
     /// Whether the widget has a normal appearance with an on-state.
     has_on_state: bool,
     /// The style of the widget's own `/DA`, which a kid widget may set apart from its field's.
@@ -90,6 +94,16 @@ pub(super) struct Redraw {
     pdfa: bool,
     /// For a check box or radio button, the on-state its widgets gain.
     on_state: Option<String>,
+    /// Whether the widgets are check boxes or radio buttons: each gains both states.
+    buttons: bool,
+}
+
+/// The one widget a fresh drawing covers, when it isn't the field's every widget.
+pub(super) struct Only {
+    /// The widget's object.
+    pub(super) widget: ObjRef,
+    /// The on-state of a button widget that doesn't have an appearance yet.
+    pub(super) on_state: Option<String>,
 }
 
 impl Redraw {
@@ -141,20 +155,79 @@ impl Redraw {
                 FieldValue::Button(Some(state)) => state.clone(),
                 _ => "Yes".to_owned(),
             }),
+            buttons,
         };
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
         for look in &redraw.widgets {
-            match &redraw.on_state {
-                // A button gains both states: each is checked before either is drawn.
-                Some(_) => {
-                    for on in [true, false] {
-                        generator.check_field(&redraw.button_request(look, on))?;
-                    }
-                }
-                None => generator.check_field(&redraw.request(look, fonts, Some(blobs)))?,
-            }
+            redraw.check(generator, look, fonts, blobs)?;
         }
         Ok(Some(redraw))
+    }
+
+    /// Reads what `field`'s widgets (or the `only` one) show now, for a fresh drawing after a
+    /// change to the field or a widget: every kind but a signature, buttons gaining both states
+    /// and a push button its caption. `None` when the field has no widget to draw.
+    ///
+    /// # Errors
+    /// `appearance-unavailable` without a generator, and the generator's refusal.
+    pub(super) fn fresh(
+        doc: &laminapdf_model::Document,
+        field: &TerminalField,
+        behaviour: &laminapdf_model::Behaviour,
+        only: Option<&Only>,
+        appearances: Option<&dyn Appearances>,
+        blobs: &BlobStore,
+    ) -> Result<Option<Self>> {
+        if field.kind == FieldKind::Signature {
+            return Ok(None);
+        }
+        let value = field.value.clone().unwrap_or(FieldValue::Clear);
+        let shown = shown(doc, field, behaviour, &value)?;
+        let mut widgets = Vec::new();
+        for w in &field.widgets {
+            let target = only.is_none_or(|o| w.id.as_lamina_id().obj_ref() == Some(o.widget));
+            if let (true, Some(mut look)) = (target, look(doc, w)?) {
+                look.on_state = only
+                    .filter(|o| o.widget == look.widget)
+                    .and_then(|o| o.on_state.clone())
+                    .or(look.on_state);
+                widgets.push(look);
+            }
+        }
+        let buttons = matches!(field.kind, FieldKind::CheckBox | FieldKind::RadioGroup);
+        widgets.retain(|l| !buttons || l.on_state.is_some());
+        if widgets.is_empty() {
+            return Ok(None);
+        }
+        let redraw = Self {
+            shown,
+            widgets,
+            kind: field.kind,
+            flags: field.flags,
+            max_len: field.max_len,
+            intent: intent_space(doc)?,
+            pdfa: matches!(doc.xmp()?, laminapdf_model::xmp::PacketState::Parsed(p) if p.pdfa_part().is_some()),
+            on_state: None,
+            buttons,
+        };
+        let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
+        for look in &redraw.widgets {
+            redraw.check(generator, look, &[], blobs)?;
+        }
+        Ok(Some(redraw))
+    }
+
+    /// Asks `generator` whether it can draw `look`'s widget: both states of a button, each checked
+    /// before either is drawn.
+    fn check(&self, generator: &dyn Appearances, look: &WidgetLook, fonts: &[BlobId], blobs: &BlobStore) -> Result<()> {
+        if self.buttons {
+            for on in [true, false] {
+                generator.check_field(&self.button_request(look, on))?;
+            }
+            Ok(())
+        } else {
+            Ok(generator.check_field(&self.request(look, fonts, Some(blobs)))?)
+        }
     }
 
     /// Draws each widget and names its appearance in `/AP /N`; adds the fonts the appearances
@@ -175,10 +248,11 @@ impl Redraw {
             let Some(mut dict) = object_dict(doc, look.widget)? else {
                 continue;
             };
-            let ap = if let Some(on) = &self.on_state {
+            let on = look.on_state.as_deref().or(self.on_state.as_deref());
+            let ap = if let (true, Some(on)) = (self.buttons, on) {
                 // A button gains both states: its on-state and `Off`.
                 let mut states = Dict::new();
-                for (name, is_on) in [(on.as_str(), true), ("Off", false)] {
+                for (name, is_on) in [(on, true), ("Off", false)] {
                     let request = self.button_request(look, is_on);
                     let drawn = generator.field(&mut doc.cos_mut().edit(), &request)?;
                     states.insert(Name::from(name), Object::Ref(drawn.normal));
@@ -202,7 +276,7 @@ impl Redraw {
 
     /// The request for one state of a button widget: its caption on, or nothing but its
     /// background and border off.
-    fn button_request(&self, look: &WidgetLook, on: bool) -> FieldAppearanceRequest<'_> {
+    fn button_request<'a>(&'a self, look: &'a WidgetLook, on: bool) -> FieldAppearanceRequest<'a> {
         let caption = look
             .caption
             .unwrap_or(if self.kind == FieldKind::RadioGroup { 'l' } else { '4' });
@@ -215,7 +289,7 @@ impl Redraw {
     /// The request for one widget.
     fn request<'a>(
         &'a self,
-        look: &WidgetLook,
+        look: &'a WidgetLook,
         fonts: &'a [BlobId],
         blobs: Option<&'a BlobStore>,
     ) -> FieldAppearanceRequest<'a> {
@@ -240,7 +314,11 @@ impl Redraw {
             .flatten()
             .filter(|n| *n > 0);
             FieldContent::Text {
-                text: &s.text,
+                text: look
+                    .text
+                    .as_deref()
+                    .filter(|_| self.kind == FieldKind::PushButton)
+                    .unwrap_or(&s.text),
                 multiline,
                 comb,
                 password,
@@ -261,7 +339,11 @@ impl Redraw {
             } else {
                 style.color
             },
-            align: s.align,
+            align: if self.kind == FieldKind::PushButton {
+                TextAlign::Center
+            } else {
+                s.align
+            },
             content,
             fallbacks: fonts,
             blobs,
@@ -398,13 +480,14 @@ fn look(doc: &laminapdf_model::Document, w: &Widget) -> Result<Option<WidgetLook
         None => None,
     }
     .map_or(0, |r| u16::try_from(r.rem_euclid(360) / 90 * 90).unwrap_or(0));
-    let caption = match mk.get("CA") {
+    let text = match mk.get("CA") {
         Some(v) => tolerant(doc.deref(v))?.and_then(|o| match &*o {
-            Object::String(s) => laminapdf_syntax::text::decode_text_string(&s.bytes).chars().next(),
+            Object::String(s) => Some(laminapdf_syntax::text::decode_text_string(&s.bytes)),
             _ => None,
         }),
         None => None,
     };
+    let caption = text.as_deref().and_then(|t| t.chars().next());
     let own_da = match dict.get("DA") {
         Some(v) => tolerant(doc.deref(v))?.and_then(|o| match &*o {
             Object::String(s) => Some(laminapdf_syntax::text::decode_text_string(&s.bytes)),
@@ -416,6 +499,8 @@ fn look(doc: &laminapdf_model::Document, w: &Widget) -> Result<Option<WidgetLook
     Ok(Some(WidgetLook {
         widget,
         caption,
+        text,
+        on_state: w.on_state.clone(),
         style,
         has_on_state: w.on_state.is_some(),
         rect,

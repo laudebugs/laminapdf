@@ -9,7 +9,7 @@ use super::create::{CreateField, Made, dict_of, text_object};
 use super::draw::Drawing;
 use super::form_tree::{ensure_form, link};
 use super::names::Place;
-use super::spec::{ButtonAction, FieldSpec, SubmitEncoding, WidgetSpec};
+use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
 use crate::annot::add::intent_space;
 use crate::annot::{AnnotColor, Appearances, BorderStyle, IntentSpace, StandardFamily, TextAlign};
 use crate::blob::BlobStore;
@@ -26,6 +26,18 @@ pub(super) struct Look {
     pub(super) background: Option<AnnotColor>,
     pub(super) border: Option<AnnotColor>,
     pub(super) border_width: f64,
+}
+
+impl Look {
+    /// The look of widget `w` of a field of `kind`: its own, with a push button's raised defaults.
+    pub(super) fn of(kind: FieldKind, w: &WidgetSpec) -> Self {
+        let push = kind == FieldKind::PushButton;
+        Self {
+            background: w.background.or_else(|| push.then_some(AnnotColor::Gray(0.75))),
+            border: w.border_color.or_else(|| push.then_some(AnnotColor::Gray(0.0))),
+            border_width: w.border.as_ref().map_or(1.0, |b| b.width),
+        }
+    }
 }
 
 /// What a creation writes, read before anything is.
@@ -112,12 +124,7 @@ impl<'a> Plan<'a> {
 
     /// The look of widget `i`: its own, with a push button's raised defaults.
     pub(super) fn look(&self, w: &WidgetSpec) -> Look {
-        let push = self.kind == FieldKind::PushButton;
-        Look {
-            background: w.background.or_else(|| push.then_some(AnnotColor::Gray(0.75))),
-            border: w.border_color.or_else(|| push.then_some(AnnotColor::Gray(0.0))),
-            border_width: w.border.as_ref().map_or(1.0, |b| b.width),
-        }
+        Look::of(self.kind, w)
     }
 
     /// Reads `value` against the field.
@@ -204,14 +211,10 @@ impl<'a> Plan<'a> {
 
     /// `/DA`: the font's resource name, the size and the colour.
     fn default_appearance(&self) -> String {
-        let button = matches!(self.kind, FieldKind::CheckBox | FieldKind::RadioGroup);
-        let font = if button { "ZaDb" } else { font_resource(self.family) };
-        let color = self
-            .op
-            .appearance
-            .color
-            .map_or_else(|| "0 g".to_owned(), colour_operator);
-        format!("/{font} {} Tf {color}", self.op.appearance.size)
+        da_string(
+            matches!(self.kind, FieldKind::CheckBox | FieldKind::RadioGroup),
+            &self.op.appearance,
+        )
     }
 
     /// The names of `/DR`'s fonts the field needs.
@@ -224,8 +227,32 @@ impl<'a> Plan<'a> {
     }
 }
 
+/// `/DA`'s string for `style`: the font's resource name (`ZaDb` for a button), the size and the
+/// colour.
+pub(super) fn da_string(button: bool, style: &FieldTextStyle) -> String {
+    let family = style.family.unwrap_or(StandardFamily::Helvetica);
+    let font = if button { "ZaDb" } else { font_resource(family) };
+    let color = style.color.map_or_else(|| "0 g".to_owned(), colour_operator);
+    format!("/{font} {} Tf {color}", style.size)
+}
+
+/// `/Opt`'s entries for a choice field's options (export value, shown text): a plain string
+/// when both are the same, else a pair.
+pub(super) fn opt_items(options: &[(String, String)]) -> Vec<Object> {
+    options
+        .iter()
+        .map(|(export, display)| {
+            if export == display {
+                text_object(export)
+            } else {
+                Object::Array(vec![text_object(export), text_object(display)])
+            }
+        })
+        .collect()
+}
+
 /// Whether `s` can name an on-state: a short name that isn't `Off`.
-fn plain(s: &str) -> bool {
+pub(super) fn plain(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
         && s != "Off"
@@ -278,7 +305,7 @@ fn buttons(op: &CreateField) -> Result<(Vec<String>, Option<Vec<Object>>)> {
 }
 
 /// `/DA`'s resource name for a standard family, as Acrobat names them.
-const fn font_resource(family: StandardFamily) -> &'static str {
+pub(super) const fn font_resource(family: StandardFamily) -> &'static str {
     match family {
         StandardFamily::Helvetica => "Helv",
         StandardFamily::Times => "TiRo",
@@ -287,13 +314,29 @@ const fn font_resource(family: StandardFamily) -> &'static str {
 }
 
 /// The colour operator of a `/DA` string.
-fn colour_operator(c: AnnotColor) -> String {
+pub(super) fn colour_operator(c: AnnotColor) -> String {
     match Vec::<f64>::from(c).as_slice() {
         [g] => format!("{g} g"),
         [r, g, b] => format!("{r} {g} {b} rg"),
         [c, m, y, k] => format!("{c} {m} {y} {k} k"),
         _ => "0 g".to_owned(),
     }
+}
+
+/// Creates the non-terminal fields `place` is missing, each under the one before, and returns
+/// the deepest (the existing parent when none is missing; `None` for the form's root).
+pub(super) fn make_groups(doc: &mut laminapdf_model::Document, place: &Place) -> Result<Option<ObjRef>> {
+    let mut parent = place.parent;
+    for name in &place.missing {
+        let mut group = dict_of([("T", text_object(name)), ("Kids", Object::Array(Vec::new()))]);
+        if let Some(p) = parent {
+            group.insert("Parent", Object::Ref(p));
+        }
+        let made = doc.cos_mut().edit().create(Object::Dict(group))?;
+        link(doc, parent, made)?;
+        parent = Some(made);
+    }
+    Ok(parent)
 }
 
 /// Writes the field, its widgets and what the form needs.
@@ -307,16 +350,7 @@ pub(super) fn write(
     blobs: &BlobStore,
 ) -> Result<Made> {
     ensure_form(doc, &plan.fonts())?;
-    let mut parent = place.parent;
-    for name in &place.missing {
-        let mut group = dict_of([("T", text_object(name)), ("Kids", Object::Array(Vec::new()))]);
-        if let Some(p) = parent {
-            group.insert("Parent", Object::Ref(p));
-        }
-        let made = doc.cos_mut().edit().create(Object::Dict(group))?;
-        link(doc, parent, made)?;
-        parent = Some(made);
-    }
+    let parent = make_groups(doc, place)?;
     let mut drawn = Vec::new();
     let mut embedded: Vec<ObjRef> = Vec::new();
     for (w, state) in plan
@@ -368,7 +402,7 @@ pub(super) fn write(
 
 /// What a field of `kind` holds when it has no value, written where a parent's value would
 /// otherwise be inherited.
-fn empty_value(kind: FieldKind) -> Object {
+pub(super) fn empty_value(kind: FieldKind) -> Object {
     match kind {
         FieldKind::CheckBox | FieldKind::RadioGroup => Object::name("Off"),
         FieldKind::ListBox => Object::Array(Vec::new()),
@@ -413,18 +447,7 @@ fn field_dict(plan: &Plan<'_>, place: &Place, parent: Option<ObjRef>) -> Dict {
     if let Some(opt) = &plan.opt {
         d.insert("Opt", Object::Array(opt.clone()));
     } else if matches!(plan.kind, FieldKind::ComboBox | FieldKind::ListBox) {
-        let items = plan
-            .options
-            .iter()
-            .map(|(export, display)| {
-                if export == display {
-                    text_object(export)
-                } else {
-                    Object::Array(vec![text_object(export), text_object(display)])
-                }
-            })
-            .collect();
-        d.insert("Opt", Object::Array(items));
+        d.insert("Opt", Object::Array(opt_items(&plan.options)));
     }
     let holds_value = plan.kind != FieldKind::PushButton;
     for (key, value) in [("V", &plan.v), ("DV", &plan.dv)] {
@@ -452,7 +475,33 @@ fn field_dict(plan: &Plan<'_>, place: &Place, parent: Option<ObjRef>) -> Dict {
 
 /// The entries of widget `i`.
 fn widget_dict(plan: &Plan<'_>, w: &WidgetSpec, state: Option<&str>, page: ObjRef, ap: Object) -> Dict {
-    let look = plan.look(w);
+    let caption = match &plan.op.kind {
+        FieldSpec::PushButton { caption, .. } => Some(caption.as_str()),
+        _ => None,
+    };
+    let on = plan.on.as_deref().filter(|s| Some(*s) == state);
+    let mut d = widget_entries(plan.kind, w, caption, on, page, ap);
+    if let FieldSpec::PushButton {
+        action: Some(action), ..
+    } = &plan.op.kind
+    {
+        d.insert("A", Object::Dict(action_dict(action)));
+    }
+    d
+}
+
+/// The entries of a widget of a field of `kind`: its place, look, border and appearance. A
+/// button's `/AS` is `on` (its on-state) when it is the chosen one, else `Off`; `caption` is a
+/// push button's text.
+pub(super) fn widget_entries(
+    kind: FieldKind,
+    w: &WidgetSpec,
+    caption: Option<&str>,
+    on: Option<&str>,
+    page: ObjRef,
+    ap: Object,
+) -> Dict {
+    let look = Look::of(kind, w);
     let mut d = dict_of([
         ("Type", Object::name("Annot")),
         ("Subtype", Object::name("Widget")),
@@ -471,16 +520,16 @@ fn widget_dict(plan: &Plan<'_>, w: &WidgetSpec, state: Option<&str>, page: ObjRe
     if w.rotation != 0 {
         mk.insert("R", Object::Integer(i64::from(w.rotation)));
     }
-    match (&plan.op.kind, plan.kind) {
-        (FieldSpec::PushButton { caption, .. }, _) => mk.insert("CA", text_object(caption)),
-        (_, FieldKind::CheckBox) => mk.insert("CA", text_object("4")),
-        (_, FieldKind::RadioGroup) => mk.insert("CA", text_object("l")),
+    match (caption, kind) {
+        (Some(caption), _) => mk.insert("CA", text_object(caption)),
+        (None, FieldKind::CheckBox) => mk.insert("CA", text_object("4")),
+        (None, FieldKind::RadioGroup) => mk.insert("CA", text_object("l")),
         _ => {}
     }
     if !mk.is_empty() {
         d.insert("MK", Object::Dict(mk));
     }
-    if w.border.is_some() || plan.kind == FieldKind::PushButton {
+    if w.border.is_some() || kind == FieldKind::PushButton {
         let border = w.border.clone().unwrap_or(crate::annot::Border::solid(1.0));
         let mut bs = dict_of([("Type", Object::name("Border")), ("W", Object::number(border.width))]);
         match &border.style {
@@ -496,21 +545,14 @@ fn widget_dict(plan: &Plan<'_>, w: &WidgetSpec, state: Option<&str>, page: ObjRe
         d.insert("BS", Object::Dict(bs));
     }
     d.insert("AP", ap);
-    if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
-        let on = plan.on.as_deref().filter(|s| Some(*s) == state);
+    if matches!(kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
         d.insert("AS", Object::name(on.unwrap_or("Off")));
-    }
-    if let FieldSpec::PushButton {
-        action: Some(action), ..
-    } = &plan.op.kind
-    {
-        d.insert("A", Object::Dict(action_dict(action)));
     }
     d
 }
 
 /// A push button's `/A`.
-fn action_dict(action: &ButtonAction) -> Dict {
+pub(super) fn action_dict(action: &ButtonAction) -> Dict {
     let names = |fields: &[String]| Object::Array(fields.iter().map(|f| text_object(f)).collect());
     match action {
         ButtonAction::ResetForm { fields, include } => {

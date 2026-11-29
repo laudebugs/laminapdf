@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use laminapdf_model::{AttachmentHolder, AttachmentId, FieldId};
+use laminapdf_model::{AnnotId, AttachmentHolder, AttachmentId, FieldId};
 use laminapdf_ops::{AnnotRight, AuthoredField, ConformanceWarning, ModificationClass, Op};
 
 use crate::constraint::{Restriction, RewriteReason, SaveConstraint, SignatureInfo, Violation};
@@ -65,6 +65,9 @@ pub struct SavePlanner {
     /// sharing its name with another listed under each ID), for the field-level checks of form
     /// and authoring ops.
     field_names: BTreeMap<FieldId, String>,
+    /// Under the same condition, the field each widget belongs to, for authoring ops that name a
+    /// widget (`MoveWidget`, `RemoveWidget`).
+    widget_fields: BTreeMap<AnnotId, FieldId>,
     /// The document is encrypted and no new handler is pending: dropping the protection
     /// (`remove_encryption`) then needs a full rewrite.
     keeps_encryption: bool,
@@ -120,10 +123,10 @@ impl SavePlanner {
         if dirty && pending.requires_rewrite() {
             rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
         }
-        let field_names = if signatures.has_field_rules() {
-            field_names(doc)?
+        let (field_names, widget_fields) = if signatures.has_field_rules() {
+            field_index(doc)?
         } else {
-            BTreeMap::new()
+            (BTreeMap::new(), BTreeMap::new())
         };
         let violations = if dirty {
             pending_violations(&signatures, pending, &field_names)
@@ -172,6 +175,7 @@ impl SavePlanner {
             held_by_pages,
             held_by_annotations,
             field_names,
+            widget_fields,
             keeps_encryption: cos.is_encrypted() && !encrypting,
         })
     }
@@ -299,9 +303,21 @@ impl SavePlanner {
             push_new_per_signature(&mut out, self.signatures.form_violations(right));
         }
         for authored in &authored {
+            // An op that names a widget is held through the field the widget belongs to.
+            let field = authored
+                .widget
+                .as_ref()
+                .and_then(|w| self.widget_fields.get(w))
+                .cloned();
+            let authored = match field {
+                Some(field) if authored.field.is_none() => {
+                    AuthoredField::new(Some(field), authored.names.clone(), authored.class)
+                }
+                _ => authored.clone(),
+            };
             push_new(
                 &mut out,
-                authored_violations(&self.signatures, authored, &self.field_names),
+                authored_violations(&self.signatures, &authored, &self.field_names),
             );
         }
         // Deleting a file also rewrites the `/AF` of the pages and annotations it is associated
@@ -415,16 +431,20 @@ fn base_of(cos: &laminapdf_cos::Document) -> Result<laminapdf_cos::Document> {
     )?)
 }
 
-/// Every form field's fully qualified name, by the ID of each object that holds it.
-fn field_names(doc: &laminapdf_ops::Document) -> Result<BTreeMap<FieldId, String>> {
-    let mut names = BTreeMap::new();
+/// Every form field's fully qualified name, by the ID of each object that holds it, and the
+/// field each widget belongs to.
+fn field_index(doc: &laminapdf_ops::Document) -> Result<(BTreeMap<FieldId, String>, BTreeMap<AnnotId, FieldId>)> {
+    let (mut names, mut widgets) = (BTreeMap::new(), BTreeMap::new());
     for field in doc.form()?.fields {
         for id in field.shared {
             names.insert(id, field.name.clone());
         }
+        for widget in field.widgets {
+            widgets.insert(widget.id, field.id.clone());
+        }
         names.insert(field.id, field.name);
     }
-    Ok(names)
+    Ok((names, widgets))
 }
 
 /// The restrictions authoring `authored` breaks: those of each name the op gives or takes away,
@@ -444,7 +464,17 @@ fn authored_violations(
                 .map(String::as_str),
         ]
     } else {
-        authored.names.iter().map(|n| Some(n.as_str())).collect()
+        // An op that renames names the new name; the old one is the document's to say.
+        let mut names: Vec<Option<&str>> = authored.names.iter().map(|n| Some(n.as_str())).collect();
+        let now = authored
+            .field
+            .as_ref()
+            .and_then(|f| field_names.get(f))
+            .map(String::as_str);
+        if now.is_some() && !names.contains(&now) {
+            names.push(now);
+        }
+        names
     };
     // Authoring a field authors the fields below it too, which a lock may name partially.
     let below: Vec<&str> = field_names

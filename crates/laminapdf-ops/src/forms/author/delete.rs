@@ -3,12 +3,12 @@
 //!
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
-use laminapdf_cos::{ObjRef, Object};
+use laminapdf_cos::ObjRef;
 use laminapdf_model::FieldId;
 use serde::{Deserialize, Serialize};
 
-use super::form_tree::edit_list;
-use crate::annot::{every_annotation, object_dict, remove_annotations};
+use super::form_tree::{drop_from_tree, edit_list, parent_of};
+use crate::annot::{every_annotation, remove_annotations};
 use crate::class::ModificationClass;
 use crate::error::{Error, Result};
 use crate::op::Effect;
@@ -79,7 +79,7 @@ impl DeleteField {
             drop_from_tree(doc, r, parent)?;
             edit_list(doc, None, "CO", |items| items.retain(|i| i.as_ref() != Some(r)))?;
         }
-        let names_still_used = super::mentions::clean(doc, &name, &objects)?;
+        let names_still_used = super::mentions::clean(doc, &name, &objects, super::mentions::Rewrite::Remove)?;
         Ok(Effect {
             pages,
             removed: true,
@@ -87,34 +87,5 @@ impl DeleteField {
             names_still_used,
             ..Effect::default()
         })
-    }
-}
-
-/// The field object's `/Parent`, when it has one.
-fn parent_of(doc: &laminapdf_model::Document, r: ObjRef) -> Result<Option<ObjRef>> {
-    Ok(object_dict(doc, r)?.and_then(|d| d.get("Parent").and_then(Object::as_ref)))
-}
-
-/// Takes `child` out of its parent's `/Kids` (the form's `/Fields` for a root field); a parent
-/// left with no kids is deleted in turn.
-fn drop_from_tree(doc: &mut laminapdf_model::Document, child: ObjRef, parent: Option<ObjRef>) -> Result<()> {
-    let (mut child, mut parent) = (child, parent);
-    loop {
-        let (holder, key) = match parent {
-            Some(p) => (Some(p), "Kids"),
-            None => (None, "Fields"),
-        };
-        let mut empty = false;
-        edit_list(doc, holder, key, |items| {
-            items.retain(|i| i.as_ref() != Some(child));
-            empty = items.is_empty();
-        })?;
-        let Some(p) = parent else { return Ok(()) };
-        if !empty {
-            return Ok(());
-        }
-        let above = parent_of(doc, p)?;
-        doc.cos_mut().edit().delete(p)?;
-        (child, parent) = (p, above);
     }
 }
