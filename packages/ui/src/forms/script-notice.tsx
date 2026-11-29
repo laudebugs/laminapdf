@@ -60,8 +60,11 @@ export function ScriptNotice({ report, onDetails, onDismiss }: ScriptNoticeProps
 
 /** Props of `ScriptDetails`. */
 export interface ScriptDetailsProps {
+  /** Whether the panel is open. */
   readonly open: boolean;
+  /** Every script, skipped ones first. */
   readonly rows: readonly ScriptRow[];
+  /** Done, the close button or Escape was pressed. */
   readonly onClose: () => void;
 }
 
