@@ -41,7 +41,7 @@ fn spec(kind: usize) -> FieldSpec {
     match kind {
         0 => FieldSpec::text(),
         1 => FieldSpec::CheckBox,
-        2 => FieldSpec::RadioGroup,
+        2 => FieldSpec::radio_group(),
         3 => FieldSpec::ComboBox {
             options,
             editable: true,

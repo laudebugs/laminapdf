@@ -62,7 +62,7 @@ view and laminapdf-ops' SetFieldValue (todo E8c).
                  form, for creating fields (todo E9b)
     nested-names.pdf  one page whose field tree is three deep (todo E9b): address, a non-terminal,
                  holds street (merged with its widget), geo (non-terminal) with lat (merged) and
-                 lng (a field with a separate kid widget), and notes is a terminal field, so a
+                 lng (a field with a separate kid widget), and gives its fields /Q 2 and /V, and notes is a terminal field, so a
                  name below it is invalid
     tagged-form.pdf  PDF/UA-1 (XMP with pdfuaid:part 1 and a title, /MarkInfo, /Lang, /Tabs /S),
                  one page with a labelled paragraph in the structure tree (marked content 0) and
@@ -405,7 +405,7 @@ def nested_names():
             "/Annots [10 0 R 12 0 R 13 0 R 14 0 R] >>"),
         5: f"<< /Fields [9 0 R 14 0 R] /DA {DA} /DR {DR} >>",
         6: HELVETICA,
-        9: "<< /T (address) /Kids [10 0 R 11 0 R] >>",
+        9: "<< /T (address) /Q 2 /V (inherited) /Kids [10 0 R 11 0 R] >>",
         10: f"<< /FT /Tx /T (street) /Parent 9 0 R {widget(3, 50, 700)} >>",
         11: "<< /T (geo) /Parent 9 0 R /Kids [12 0 R 15 0 R] >>",
         12: f"<< /FT /Tx /T (lat) /Parent 11 0 R {widget(3, 50, 660)} >>",

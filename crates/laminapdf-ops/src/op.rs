@@ -736,6 +736,8 @@ pub(crate) struct Effect {
     /// whose own [`Op::authored_fields`] can't name them (a deletion: the field is gone once the
     /// op has applied). Replaces what the op reports when present.
     pub(crate) authored: Vec<AuthoredField>,
+    /// What still names a field it deleted: the deleted name and the ID of what names it.
+    pub(crate) names_still_used: Vec<(String, String)>,
     /// It rewrote an outline whose links were broken.
     pub(crate) outline_repaired: bool,
     /// What still names a destination it deleted.

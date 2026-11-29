@@ -7,7 +7,7 @@ use laminapdf_cos::{ObjRef, Object};
 use laminapdf_model::FieldId;
 use serde::{Deserialize, Serialize};
 
-use super::build::edit_list;
+use super::form_tree::edit_list;
 use crate::annot::{every_annotation, object_dict, remove_annotations};
 use crate::class::ModificationClass;
 use crate::error::{Error, Result};
@@ -17,7 +17,11 @@ use crate::wire;
 
 /// Deletes a form field: its widgets come off their pages' `/Annots`, its `/CO` entry goes, its
 /// `Form` elements leave the structure tree (and the parent tree), and every parent field left
-/// without kids is deleted too, up to the form's root. A field that doesn't exist fails with
+/// without kids is deleted too, up to the form's root. The field's name leaves the field lists of
+/// `ResetForm` and `SubmitForm` actions and of `/Lock` dictionaries when other names remain in
+/// them; what still names it (a list of only that name, a calculation that reads it) is in
+/// [`Applied::names_still_used`](crate::Applied::names_still_used), and scripts of other kinds
+/// are not looked at. A field that doesn't exist fails with
 /// `unknown-field`. The file's earlier revisions keep the old field
 /// ([`Applied::still_in_earlier_revisions`](crate::Applied::still_in_earlier_revisions)).
 ///
@@ -54,6 +58,7 @@ impl DeleteField {
             .filter_map(|id| id.as_lamina_id().obj_ref())
             .collect();
         let widgets: Vec<_> = field.widgets.iter().map(|w| w.id.clone()).collect();
+        let name = field.name.clone();
         // The planner reads the field's name from the document, which no longer has it after.
         let authored = AuthoredField::new(
             Some(field.id.clone()),
@@ -74,10 +79,12 @@ impl DeleteField {
             drop_from_tree(doc, r, parent)?;
             edit_list(doc, None, "CO", |items| items.retain(|i| i.as_ref() != Some(r)))?;
         }
+        let names_still_used = super::mentions::clean(doc, &name, &objects)?;
         Ok(Effect {
             pages,
             removed: true,
             authored: vec![authored],
+            names_still_used,
             ..Effect::default()
         })
     }

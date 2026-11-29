@@ -236,7 +236,7 @@ fn a_radio_group_is_a_parent_with_a_kid_per_option_and_an_opt_for_exports_that_a
     let mut doc = blank();
     let op = CreateField::new(
         "country",
-        FieldSpec::RadioGroup,
+        FieldSpec::radio_group(),
         vec![
             square(140.0, 600.0).exporting("uk"),
             square(180.0, 600.0).exporting("United States"),
@@ -275,7 +275,7 @@ fn radio_buttons_with_one_export_value_are_refused() {
     let mut doc = blank();
     let op = CreateField::new(
         "dup",
-        FieldSpec::RadioGroup,
+        FieldSpec::radio_group(),
         vec![square(140.0, 600.0).exporting("a"), square(180.0, 600.0).exporting("a")],
     );
     assert_eq!(
@@ -510,7 +510,7 @@ fn undo_leaves_the_overlay_empty_and_redo_makes_the_same_bytes() {
     let before = snapshot(&doc);
     let op = CreateField::new(
         "country",
-        FieldSpec::RadioGroup,
+        FieldSpec::radio_group(),
         vec![
             square(140.0, 600.0).exporting("uk"),
             square(180.0, 600.0).exporting("us"),
@@ -552,7 +552,11 @@ fn a_tagged_file_gets_a_form_element_per_widget_and_deleting_removes_them() {
 #[test]
 fn an_untagged_request_leaves_the_structure_tree_alone() {
     let mut doc = open(&fixture("forms/tagged-form.pdf")).with_appearances(AnnotationAppearances);
-    create(&mut doc, CreateField::new("email", FieldSpec::text(), vec![at(650.0)])).unwrap();
+    create(
+        &mut doc,
+        CreateField::new("email", FieldSpec::text(), vec![at(650.0)]).untagged(),
+    )
+    .unwrap();
     let r = obj(&field(&doc, "email").id);
     assert!(entry(&doc, r, "StructParent").is_none());
 }
@@ -728,7 +732,7 @@ fn radio_buttons_with_plain_exports_are_named_for_them_and_need_no_opt() {
     let mut doc = blank();
     let op = CreateField::new(
         "size",
-        FieldSpec::RadioGroup,
+        FieldSpec::radio_group(),
         vec![
             square(140.0, 600.0).exporting("small"),
             square(180.0, 600.0).exporting("large"),
@@ -751,5 +755,129 @@ fn radio_buttons_with_plain_exports_are_named_for_them_and_need_no_opt() {
             Some(FieldValue::Button(Some("large".into()))),
             true
         )
+    );
+}
+
+#[test]
+fn a_field_in_a_tagged_file_is_tagged_unless_it_opts_out() {
+    let mut doc = open(&fixture("forms/tagged-form.pdf")).with_appearances(AnnotationAppearances);
+    create(
+        &mut doc,
+        CreateField::new("email", FieldSpec::text(), vec![at(650.0)]).with_tooltip("Email"),
+    )
+    .unwrap();
+    let r = obj(&field(&doc, "email").id);
+    assert!(entry(&doc, r, "StructParent").is_some());
+}
+
+#[test]
+fn flags_that_contradict_the_kind_are_refused_before_anything_is_written() {
+    use laminapdf_model::FieldFlags as F;
+    let mut doc = blank();
+    let cases = [
+        CreateField::new("a", FieldSpec::text(), vec![at(700.0)]).with_flags(F::RADIO),
+        CreateField::new("b", FieldSpec::CheckBox, vec![square(140.0, 600.0)]).with_flags(F::PUSHBUTTON),
+        CreateField::new("c", FieldSpec::CheckBox, vec![square(140.0, 600.0)]).with_flags(F::MULTILINE),
+        CreateField::new(
+            "d",
+            FieldSpec::Text {
+                max_len: Some(5),
+                comb: true,
+            },
+            vec![at(700.0)],
+        )
+        .with_flags(F::MULTILINE),
+        CreateField::new(
+            "e",
+            FieldSpec::Text {
+                max_len: Some(5),
+                comb: true,
+            },
+            vec![at(700.0)],
+        )
+        .with_flags(F::PASSWORD),
+        CreateField::new("f", FieldSpec::text(), vec![at(700.0)]).with_flags(F::COMB),
+    ];
+    let codes: Vec<&str> = cases.into_iter().map(|op| error_code(create(&mut doc, op))).collect();
+    assert_eq!((codes, doc.overlay().is_empty()), (vec!["invalid-op"; 6], true));
+}
+
+#[test]
+fn a_radio_group_keeps_its_chosen_button_on_unless_it_allows_turning_it_off() {
+    use laminapdf_model::FieldFlags as F;
+    let mut doc = blank();
+    create(
+        &mut doc,
+        CreateField::new("a", FieldSpec::radio_group(), vec![square(140.0, 600.0)]),
+    )
+    .unwrap();
+    let toggling = FieldSpec::RadioGroup { toggle_off: true };
+    create(&mut doc, CreateField::new("b", toggling, vec![square(140.0, 560.0)])).unwrap();
+    assert_eq!(
+        [field(&doc, "a"), field(&doc, "b")].map(|f| f.flags.has(F::NO_TOGGLE_TO_OFF) && f.flags.has(F::RADIO)),
+        [true, false]
+    );
+}
+
+#[test]
+fn the_widgets_of_a_check_box_share_one_on_state_and_one_opt_entry() {
+    let mut doc = blank();
+    let op = CreateField::new(
+        "agree",
+        FieldSpec::CheckBox,
+        vec![square(140.0, 600.0).exporting("I agree"), square(140.0, 560.0)],
+    )
+    .with_value(FieldValue::Button(Some("I agree".into())));
+    create(&mut doc, op).unwrap();
+    let f = field(&doc, "agree");
+    let opt = entry(&doc, obj(&f.id), "Opt").unwrap();
+    assert_eq!(
+        (
+            f.widgets.iter().map(|w| w.on_state.clone()).collect::<Vec<_>>(),
+            opt.as_array().map(<[Object]>::len),
+            f.widgets.iter().map(|w| w.state.clone()).collect::<Vec<_>>(),
+        ),
+        (vec![Some("0".to_owned()); 2], Some(1), vec![Some("0".to_owned()); 2])
+    );
+}
+
+#[test]
+fn a_new_field_under_a_parent_overrides_the_parents_inheritable_entries() {
+    let mut doc = open(&fixture("forms/nested-names.pdf")).with_appearances(AnnotationAppearances);
+    let w = WidgetSpec::new(page(), UserSpaceRect::from_corners(50.0, 400.0, 200.0, 420.0));
+    create(&mut doc, CreateField::new("address.zip", FieldSpec::text(), vec![w])).unwrap();
+    let (zip, street) = (field(&doc, "address.zip"), field(&doc, "address.street"));
+    assert_eq!(
+        (zip.quadding, zip.value, street.quadding, street.value),
+        (
+            0,
+            Some(FieldValue::Text(String::new())),
+            2,
+            Some(FieldValue::Text("inherited".into()))
+        )
+    );
+}
+
+#[test]
+fn deleting_a_field_prunes_the_lists_that_name_it_and_reports_the_ones_it_cant() {
+    let mut doc = open(&fixture("forms/actions.pdf")).with_appearances(AnnotationAppearances);
+    let secret = field(&doc, "secret").id;
+    let first = doc
+        .apply_all(Origin::Local, [Op::from(DeleteField::new(secret))])
+        .unwrap();
+    let name = field(&doc, "name").id;
+    let second = doc
+        .apply_all(Origin::Local, [Op::from(DeleteField::new(name))])
+        .unwrap();
+    assert_eq!(
+        (
+            first.names_still_used.len(),
+            second
+                .names_still_used
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+        ),
+        (0, vec!["name", "name"])
     );
 }

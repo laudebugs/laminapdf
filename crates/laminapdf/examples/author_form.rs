@@ -93,7 +93,8 @@ fn choice_fields(at: &dyn Fn(f64, f64, f64) -> WidgetSpec) -> Vec<CreateField> {
         CreateField::new("country", list, vec![at(2.0, WIDTH, HEIGHT)])
             .with_value(FieldValue::Choice(vec!["UK".to_owned()])),
         CreateField::new("newsletter", FieldSpec::CheckBox, vec![at(3.0, BOX, BOX)]),
-        CreateField::new("plan", FieldSpec::RadioGroup, plans).with_value(FieldValue::Button(Some("free".to_owned()))),
+        CreateField::new("plan", FieldSpec::radio_group(), plans)
+            .with_value(FieldValue::Button(Some("free".to_owned()))),
         CreateField::new("send", button, vec![at(6.0, WIDTH / 2.0, HEIGHT)]),
     ]
 }

@@ -44,7 +44,13 @@ pub enum FieldSpec {
     CheckBox,
     /// A radio group: a parent field with one widget per option; each widget's export value
     /// names its on-state.
-    RadioGroup,
+    RadioGroup {
+        /// Whether turning the chosen button off leaves none on; false when absent, as Acrobat
+        /// makes a group (`NoToggleToOff`).
+        #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        toggle_off: bool,
+    },
     /// A drop-down list (`/Ch` with `Combo`).
     ComboBox {
         /// `/Opt`.
@@ -75,6 +81,14 @@ pub enum FieldSpec {
 }
 
 impl FieldSpec {
+    /// A radio group whose chosen button stays on.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn radio_group() -> Self {
+        Self::RadioGroup { toggle_off: false }
+    }
+
     /// A single-line text field with no maximum length.
     ///
     /// Added in 0.7.0.
@@ -325,10 +339,7 @@ const fn yes() -> bool {
     true
 }
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's skip_serializing_if passes a reference"
-)]
-const fn is_zero(v: &u16) -> bool {
-    *v == 0
+/// Whether `v` is zero, for `skip_serializing_if`.
+pub(super) fn is_zero<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }

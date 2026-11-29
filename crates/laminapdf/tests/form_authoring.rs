@@ -48,7 +48,7 @@ fn field(doc: &Document, kind: &str) -> CreateField {
             .with_value(FieldValue::Button(Some("Agreed".into()))),
         "radio-group" => {
             let second = widget(doc, 660.0).exporting("United States");
-            CreateField::new("country", FieldSpec::RadioGroup, vec![at.exporting("uk"), second])
+            CreateField::new("country", FieldSpec::radio_group(), vec![at.exporting("uk"), second])
                 .with_value(FieldValue::Button(Some("uk".into())))
         }
         "combo-box" => CreateField::new(

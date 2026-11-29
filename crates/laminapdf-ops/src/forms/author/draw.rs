@@ -1,5 +1,5 @@
-//! The appearances of a new field's widgets, drawn through the document's [`Appearances`]
-//! (E8d's builders): every request is read and checked before anything is written.
+//! The appearances of a new field's widgets, drawn through the document's [`Appearances`], the
+//! generator that fills use: every request is read and checked before anything is written.
 
 use laminapdf_cos::{Dict, Name, ObjRef, Object};
 use laminapdf_model::{FieldFlags, FieldKind};

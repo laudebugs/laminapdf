@@ -16,6 +16,8 @@ pub(super) struct Place {
     pub(super) missing: Vec<String>,
     /// The terminal field's own partial name.
     pub(super) leaf: String,
+    /// The inheritable entries (`/Q`, `/MaxLen`, `/V`, `/DV`) the existing parents above it hold.
+    pub(super) inherits: Vec<String>,
 }
 
 impl Place {
@@ -48,6 +50,7 @@ impl Place {
             .collect();
         let mut parent: Option<ObjRef> = None;
         let mut level = root_fields(doc)?;
+        let mut inherits: Vec<String> = Vec::new();
         let mut rest = parts.as_slice();
         while let Some((part, below)) = rest.split_first() {
             let Some(found) = find_named(doc, &level, part)? else {
@@ -63,14 +66,25 @@ impl Place {
                 });
             }
             parent = Some(found);
-            level = kids(doc, &object_dict(doc, found)?.unwrap_or_default())?;
+            let dict = object_dict(doc, found)?.unwrap_or_default();
+            for key in ["Q", "MaxLen", "V", "DV"] {
+                if dict.get(key).is_some() && !inherits.iter().any(|k| k == key) {
+                    inherits.push(key.to_owned());
+                }
+            }
+            level = kids(doc, &dict)?;
             rest = below;
         }
         let (leaf, missing) = rest.split_last().map_or_else(
             || (String::new(), Vec::new()),
             |(leaf, missing)| ((*leaf).to_owned(), missing.iter().map(|m| (*m).to_owned()).collect()),
         );
-        Ok(Self { parent, missing, leaf })
+        Ok(Self {
+            parent,
+            missing,
+            leaf,
+            inherits,
+        })
     }
 }
 

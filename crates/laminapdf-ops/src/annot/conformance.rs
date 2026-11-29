@@ -190,29 +190,22 @@ fn widget_faults(
     })
 }
 
-/// The ID of the field `widget` belongs to when neither it nor a field above it has a `/TU`.
+/// The ID of the field `widget` belongs to when it has no `/TU`. The entry isn't inherited
+/// (Table 226), so only the field's own dictionary counts: the widget when it is merged with its
+/// field, else its `/Parent`.
 fn unlabelled_field(
     doc: &laminapdf_model::Document,
     widget: ObjRef,
     dict: &laminapdf_cos::Dict,
 ) -> Result<Option<String>> {
-    let (mut at, mut dict, mut field) = (widget, dict.clone(), None);
-    for _ in 0..16 {
-        if dict.get("TU").is_some() {
-            return Ok(None);
-        }
-        if dict.get("T").is_some() && field.is_none() {
-            field = Some(at);
-        }
-        let Some(parent) = dict.get("Parent").and_then(Object::as_ref) else {
-            break;
-        };
-        let Some(next) = object_dict(doc, parent)? else { break };
-        (at, dict) = (parent, next);
-    }
-    Ok(Some(
-        laminapdf_model::FieldId::object(field.unwrap_or(widget)).to_string(),
-    ))
+    let (field, field_dict) = match dict.get("Parent").and_then(Object::as_ref) {
+        Some(parent) if dict.get("T").is_none() => (parent, object_dict(doc, parent)?.unwrap_or_default()),
+        _ => (widget, dict.clone()),
+    };
+    Ok(field_dict
+        .get("TU")
+        .is_none()
+        .then(|| laminapdf_model::FieldId::object(field).to_string()))
 }
 
 /// Whether the normal appearances an edit wrote paint only in the colour spaces `rules` allow: the

@@ -37,7 +37,7 @@ use crate::wire;
 ///
 /// The new field's ID is in [`Applied::created_fields`](crate::Applied::created_fields), its
 /// widgets' in [`Applied::created_annotations`](crate::Applied::created_annotations). With
-/// `tagged` set, in a tagged file, each widget joins the structure tree as a `Form` element
+/// `tagged` not set to `false`, in a tagged file, each widget joins the structure tree as a `Form` element
 /// holding an object reference to it (ISO 14289-1 §7.18.4); a file that claims PDF/UA-1 warns
 /// `field-label-missing` for a field without a `tooltip`.
 ///
@@ -64,7 +64,7 @@ pub struct CreateField {
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub tooltip: Option<String>,
     /// Extra `/Ff` bits besides the ones the kind sets: [`FieldFlags`]'s constants.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "super::spec::is_zero")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub flags: u32,
     /// `/DA`'s font, size and colour, and `/Q`.
@@ -79,22 +79,15 @@ pub struct CreateField {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "wire::field_value::opt")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "FieldValue"))]
     pub value: Option<FieldValue>,
-    /// Whether to tag the widgets in a tagged file (the web reader's default).
-    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    /// Whether to tag the widgets when the file has a structure tree: when absent, they are
+    /// tagged; `false` opts out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
-    pub tagged: bool,
+    pub tagged: Option<bool>,
     /// Fonts by their bytes' IDs for characters the standard 14 faces lack, tried in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "string[]"))]
     pub fonts: Vec<BlobId>,
-}
-
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's skip_serializing_if passes a reference"
-)]
-const fn is_zero(v: &u32) -> bool {
-    *v == 0
 }
 
 fn is_default(style: &TextStyle) -> bool {
@@ -117,7 +110,7 @@ impl CreateField {
             appearance: TextStyle::default(),
             default_value: None,
             value: None,
-            tagged: false,
+            tagged: None,
             fonts: Vec::new(),
         }
     }
@@ -158,12 +151,22 @@ impl CreateField {
         self
     }
 
-    /// The same op tagging its widgets in a tagged file.
+    /// The same op tagging its widgets in a tagged file, which is what it does unless told
+    /// otherwise.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub const fn tagged(mut self) -> Self {
-        self.tagged = true;
+        self.tagged = Some(true);
+        self
+    }
+
+    /// The same op leaving its widgets out of the structure tree.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn untagged(mut self) -> Self {
+        self.tagged = Some(false);
         self
     }
 
@@ -172,7 +175,7 @@ impl CreateField {
         match self.kind {
             FieldSpec::Text { .. } => FieldKind::Text,
             FieldSpec::CheckBox => FieldKind::CheckBox,
-            FieldSpec::RadioGroup => FieldKind::RadioGroup,
+            FieldSpec::RadioGroup { .. } => FieldKind::RadioGroup,
             FieldSpec::ComboBox { .. } => FieldKind::ComboBox,
             FieldSpec::ListBox { .. } => FieldKind::ListBox,
             FieldSpec::PushButton { .. } => FieldKind::PushButton,
@@ -190,7 +193,9 @@ impl CreateField {
                 }
             }
             FieldSpec::CheckBox => 0,
-            FieldSpec::RadioGroup => FieldFlags::RADIO,
+            FieldSpec::RadioGroup { toggle_off } => {
+                FieldFlags::RADIO | if *toggle_off { 0 } else { FieldFlags::NO_TOGGLE_TO_OFF }
+            }
             FieldSpec::ComboBox { editable, .. } => FieldFlags::COMBO | if *editable { FieldFlags::EDIT } else { 0 },
             FieldSpec::ListBox { multi_select, .. } => {
                 if *multi_select {
@@ -202,6 +207,39 @@ impl CreateField {
             FieldSpec::PushButton { .. } => FieldFlags::PUSHBUTTON,
         };
         own | self.flags
+    }
+
+    /// Refuses extra flags that contradict the kind: the bits the kind sets itself, the text
+    /// flags on another kind, and a comb with a multi-line, password or file-select field
+    /// (§12.7.5.3).
+    fn check_flags(&self) -> Result<()> {
+        const OWN: u32 = FieldFlags::RADIO
+            | FieldFlags::PUSHBUTTON
+            | FieldFlags::COMBO
+            | FieldFlags::EDIT
+            | FieldFlags::MULTI_SELECT
+            | FieldFlags::COMB;
+        const TEXT_ONLY: u32 =
+            FieldFlags::MULTILINE | FieldFlags::PASSWORD | FieldFlags::FILE_SELECT | FieldFlags::DO_NOT_SCROLL;
+        let flags = self.flags;
+        if flags & OWN != 0 {
+            return Err(Error::InvalidOp(
+                "the kind sets its own flags (radio, push button, combo, edit, multi-select, comb): leave them out",
+            ));
+        }
+        let text = self.field_kind() == FieldKind::Text;
+        if !text && flags & TEXT_ONLY != 0 {
+            return Err(Error::InvalidOp(
+                "multi-line, password, file select and do-not-scroll are flags of text fields",
+            ));
+        }
+        let comb = matches!(self.kind, FieldSpec::Text { comb: true, .. });
+        if comb && flags & (FieldFlags::MULTILINE | FieldFlags::PASSWORD | FieldFlags::FILE_SELECT) != 0 {
+            return Err(Error::InvalidOp(
+                "a comb field can't be multi-line, a password or a file select",
+            ));
+        }
+        Ok(())
     }
 
     /// Checks everything that needs no document: the geometry, the style, the counts and the
@@ -226,6 +264,7 @@ impl CreateField {
         {
             return invalid("a comb field needs a maximum length");
         }
+        self.check_flags()?;
         if let Some(id) = self.fonts.iter().find(|id| blobs.get(id).is_none()) {
             return Err(Error::UnknownBlob(*id));
         }
@@ -236,7 +275,10 @@ impl CreateField {
         {
             crate::outline::target::checked_uri(url)
                 .ok()
-                .filter(|u| u.starts_with("http"))
+                .filter(|u| {
+                    u.split_once(':')
+                        .is_some_and(|(scheme, _)| ["http", "https"].iter().any(|s| scheme.eq_ignore_ascii_case(s)))
+                })
                 .ok_or(Error::InvalidOp(
                     "a submit button's address must be an absolute http or https URL",
                 ))?;
@@ -266,20 +308,18 @@ impl CreateField {
         let form = doc.form()?;
         let place = names::Place::find(doc, &form, &self.name)?;
         let mut pages = Vec::with_capacity(self.widgets.len());
+        let mut touched = Vec::new();
         for w in &self.widgets {
             pages.push(crate::outline::target::page_ref(doc, &w.page)?);
+            if !touched.contains(&w.page) {
+                touched.push(w.page.clone());
+            }
         }
         let plan = build::Plan::new(self, doc, pdfa)?;
         let drawing = draw::Drawing::check(&plan, appearances, blobs)?;
         // Nothing has been written yet: every check is behind us.
         let made = build::write(&plan, doc, &place, &pages, &drawing, appearances, blobs)?;
-        let mut touched = Vec::new();
-        for w in &self.widgets {
-            if !touched.contains(&w.page) {
-                touched.push(w.page.clone());
-            }
-        }
-        if self.tagged {
+        if self.tagged.unwrap_or(true) {
             build::tag(doc, &pages, &made.widgets)?;
         }
         Ok(Effect {
