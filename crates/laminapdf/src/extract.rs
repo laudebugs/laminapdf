@@ -16,11 +16,11 @@
 
 pub use laminapdf_extract::{
     Block, BlockKind, Cell, Chunk, ChunkOptions, Coordinates, DropOptions, DropReason, Dropped, ExtractLimits,
-    ExtractOptions, ExtractedImage, ExtractedImages, ExtractedPage, ExtractedSource, Extraction, Flags,
-    ImageFileFormat, ImageKind, ImageOptions, LayoutModel, LayoutRegion, MarkdownOptions, ModelError, ModelInfo,
+    ExtractOptions, ExtractedImage, ExtractedImages, ExtractedPage, ExtractedSource, Extraction, FieldSuggestion,
+    Flags, ImageFileFormat, ImageKind, ImageOptions, LayoutModel, LayoutRegion, MarkdownOptions, ModelError, ModelInfo,
     ModelRequest, ModelResult, ModelSlot, Models, OcrEngine, OcrWord, PageRaster, PageRenderer, ReadingOrder, Region,
-    RegionLabel, Rendered, SkippedImage, Span, SplitOn, StructRef, StructSource, TableDetector, TableMode, TextLayer,
-    TextLayerStatus, TextLayerThresholds, TextRange, chunks_jsonl, tokens_approx,
+    RegionLabel, Rendered, SkippedImage, Span, SplitOn, StructRef, StructSource, SuggestedKind, SuggestionReason,
+    TableDetector, TableMode, TextLayer, TextLayerStatus, TextLayerThresholds, TextRange, chunks_jsonl, tokens_approx,
 };
 #[cfg(feature = "reflow")]
 pub use laminapdf_extract::{
@@ -138,6 +138,36 @@ impl Document {
     /// Added in 0.4.0.
     pub fn extract_images(&self, options: &ImageOptions) -> Result<ExtractedImages> {
         Ok(laminapdf_extract::extract_images(self.ops(), options)?)
+    }
+
+    /// The fields page `page` (0-based) seems to ask for, as a flat form does: boxes, ruled lines,
+    /// runs of underscores and small squares, each with its kind, its box in top-left page space,
+    /// the text beside it and what made it a field. Areas an existing field's widget covers get
+    /// no suggestion. A suggestion is data: accepting one is a [`CreateField`](crate::CreateField)
+    /// the caller makes.
+    ///
+    /// ```
+    /// # fn sample() -> Vec<u8> { std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/forms/flat/typed.pdf")).unwrap() }
+    /// use laminapdf::{Document, OpenOptions, extract::SuggestedKind};
+    ///
+    /// let doc = Document::open_bytes(sample(), OpenOptions::new())?;
+    /// let found = doc.suggest_fields(0)?;
+    /// assert_eq!(found[0].kind, SuggestedKind::Text);
+    /// assert_eq!(found[0].label.as_deref(), Some("Name"));
+    /// # Ok::<(), laminapdf::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// `page-index-out-of-range`; the reading errors of the page's content (`strict`, the limits,
+    /// `data-pending`).
+    ///
+    /// Added in 0.7.0.
+    pub fn suggest_fields(&self, page: usize) -> Result<Vec<FieldSuggestion>> {
+        Ok(laminapdf_extract::suggest_fields(
+            self.ops(),
+            page,
+            &CancelToken::new(),
+        )?)
     }
 
     /// `extraction` as `laminapdf.extract/1` JSON with this document's warnings and, when

@@ -95,6 +95,7 @@ import type {
   FieldAction,
   FieldBehaviour,
   FieldCheck,
+  FieldSuggestion,
   FillOptions,
   FlattenIntent,
   FlattenScope,
@@ -1002,6 +1003,22 @@ export class Document extends Handle<BaseGlue> {
    */
   extractImages(options: ImageOptions = {}): ExtractedImages {
     return this.call(() => this.#extracting("doc.extractImages()").extractImages(options));
+  }
+
+  /**
+   * The fields page `page` (0-based) seems to ask for, as a flat form does: boxes, ruled lines,
+   * runs of underscores and small squares, each with its kind, its box, the text beside it and
+   * what made it a field. Areas an existing field's widget covers get none. Rules only, so the
+   * same page gives the same list; a suggestion is data, and accepting one is a `createField`
+   * op the caller makes. Needs a document opened while the extract or text module was loaded.
+   *
+   * @param page - The page's index (0-based).
+   * @throws {@link LaminaPdfError} `page-index-out-of-range`, and as {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  suggestFields(page: number): FieldSuggestion[] {
+    return this.call(() => this.#extracting("doc.suggestFields()").suggestFields(page));
   }
 
   /**

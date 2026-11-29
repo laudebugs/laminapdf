@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::fuzz_entry::{extract, extract_images};
+use common::fuzz_entry::{extract, extract_images, field_suggest};
 use laminapdf_test_fixtures::fixtures_dir;
 
 fn replay(dir: &str) {
@@ -45,6 +45,13 @@ fn every_saved_image_crash_input_and_fixture_keeps_the_image_invariants() {
     replay_with("regressions/extract_images", extract_images);
     replay_with("corpus", extract_images);
     replay_with("images", extract_images);
+}
+
+#[test]
+fn every_flat_form_and_corpus_file_keeps_the_field_suggestion_invariants() {
+    replay_with("regressions/field_suggest", field_suggest);
+    replay_with("forms/flat", field_suggest);
+    replay_with("corpus", field_suggest);
 }
 
 #[test]

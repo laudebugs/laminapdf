@@ -41,6 +41,30 @@ describe("extractImages", () => {
   });
 });
 
+describe("suggestFields", () => {
+  it("E.01 (pdf, read): suggests a field for each blank of a flat form, with its label and kind", () => {
+    using doc = Document.open(read("fixtures/forms/flat/typed.pdf"));
+    const found = doc.suggestFields(0);
+    const name = found.find((s) => s.label === "Name");
+    expect(name).toMatchObject({ kind: "text", reason: "underscores", multiline: false });
+    expect(found.find((s) => s.label === "Signature")?.kind).toBe("signature");
+    expect(found.find((s) => s.label === "Date")?.kind).toBe("date");
+    expect(found.filter((s) => s.kind === "checkBox").map((s) => s.label)).toEqual(["Yes", "No"]);
+    // Each box is [x, y, width, height] in top-left points, inside the page.
+    for (const { bbox } of found) {
+      expect(bbox[0] + bbox[2]).toBeLessThanOrEqual(612);
+      expect(bbox[1] + bbox[3]).toBeLessThanOrEqual(792);
+    }
+  });
+
+  it("gives nothing on a page with no blanks, and refuses a page past the last", () => {
+    using doc = Document.open(read("fixtures/golden/links-and-outlines.pdf"));
+    expect(doc.suggestFields(0)).toEqual([]);
+    const error = thrown(() => doc.suggestFields(99));
+    expect(isLaminaPdfError(error) && error.code).toBe("page-index-out-of-range");
+  });
+});
+
 describe("the links and outline as files", () => {
   it("[cap H.08 pdf read] gives the links as the Rust golden's JSON and CSV", () => {
     using doc = Document.open(read("fixtures/links/links.pdf"));

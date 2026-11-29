@@ -198,6 +198,7 @@ export type {
   FieldBehaviour,
   FieldCheck,
   FieldEdit,
+  FieldSuggestion,
   FieldHelper,
   FieldValue,
   FileAttachment,

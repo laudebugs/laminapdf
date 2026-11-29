@@ -155,3 +155,36 @@ pub fn extract_images(data: &[u8]) {
         }
     }
 }
+
+/// Suggests fields on the first pages of `data` (a whole file; anything else is ignored).
+/// Invariants: no panic, no hang, at most 2,000 suggestions a page, every box finite and not
+/// empty, a radio button always in a group and nothing else in one, and the same list when asked
+/// twice.
+pub fn field_suggest(data: &[u8]) {
+    if !data.starts_with(b"%PDF") {
+        return;
+    }
+    let Ok(doc) = Document::open(data.to_vec(), OpenOptions::default()) else {
+        return;
+    };
+    let cancel = CancelToken::new();
+    for page in 0..4 {
+        let Ok(found) = laminapdf_extract::suggest_fields(&doc, page, &cancel) else {
+            continue;
+        };
+        assert!(found.len() <= 2_000, "{} suggestions", found.len());
+        for s in &found {
+            assert!(s.rect.is_finite(), "{s:?}: box not finite");
+            assert!(
+                s.rect.width().get() > 0.0 && s.rect.height().get() > 0.0,
+                "{s:?}: empty box"
+            );
+            let radio = s.kind == laminapdf_extract::SuggestedKind::Radio;
+            assert_eq!(radio, s.group.is_some(), "{s:?}: group and kind disagree");
+        }
+        assert_eq!(
+            laminapdf_extract::suggest_fields(&doc, page, &cancel).ok().as_ref(),
+            Some(&found)
+        );
+    }
+}

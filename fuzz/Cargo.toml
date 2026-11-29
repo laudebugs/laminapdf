@@ -162,6 +162,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "field_suggest"
+path = "fuzz_targets/field_suggest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "markdown"
 path = "fuzz_targets/markdown.rs"
 test = false
