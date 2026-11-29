@@ -117,10 +117,10 @@ function useDocumentProperties(
 async function readShown(engine: DesktopEngine, start: Shown): Promise<Shown> {
   const { client, viewer } = engine;
   const editable = client.current?.encrypted === false && viewer.edits.getState().blocked === undefined;
-  const [read, plan] = await Promise.all([client.properties(), editable ? viewer.edits.plan({}) : undefined]);
+  const read = await client.properties();
   const context = read.labels === undefined ? start.context : { ...start.context, labels: read.labels };
   const state: PropertiesState = { status: "ready", properties: read.properties };
-  if (plan === undefined) return { ...start, context, state, editing: undefined };
+  if (!editable) return { ...start, context, state, editing: undefined };
   return {
     ...start,
     context,
@@ -128,8 +128,6 @@ async function readShown(engine: DesktopEngine, start: Shown): Promise<Shown> {
     editing: {
       metadata: { status: "ready", metadata: read.metadata },
       xmp: read.xmp,
-      // A removed value leaves no earlier version behind only when the save rewrites the file.
-      rewritesWhole: plan.mode === "fullRewrite" || plan.constraint === "requiresRewrite",
     },
   };
 }

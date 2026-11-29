@@ -202,8 +202,8 @@ describe(`document properties in ${BROWSER}`, () => {
     await checklist.getByRole("button", { name: "Mark for removal" }).click();
     await dialog.getByText("Will be removed").first().waitFor();
     expect(await dialog.getByText("Will be removed").count()).toBe(2);
-    // Saved incrementally, the old values stay in the file's earlier version: the notice says so.
-    await dialog.getByText("Removed values stay in earlier versions.").waitFor();
+    // A removal makes the save rewrite the whole file, so no earlier version keeps the values (#795).
+    await dialog.getByText("Saving rewrites the whole file.").waitFor();
     // Keep takes one back.
     await dialog.getByRole("button", { name: "Keep Subject" }).click();
     await dialog.getByRole("button", { name: "Remove metadata…" }).click();
@@ -211,6 +211,9 @@ describe(`document properties in ${BROWSER}`, () => {
     await checklist.getByRole("button", { name: "Mark for removal" }).click();
     const saved = await applyAndSave(page);
 
+    // Nowhere in the saved bytes, not only in the newest revision: one revision, and no old value.
+    const text = Buffer.from(saved).toString("latin1");
+    expect([text.match(/%%EOF/g)?.length, text.includes("lamina-build tests")]).toEqual([1, false]);
     const read = lamina(saved);
     expect([read.creator, read.subject, read.title, read.disagreements]).toEqual([
       undefined,

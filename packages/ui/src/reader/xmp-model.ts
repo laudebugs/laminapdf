@@ -260,7 +260,10 @@ export function withChange(changes: readonly XmpChange[], change: XmpChange): Xm
   return [...withoutChange(changes, changeKey(change)).filter((c) => c.kind !== "replace"), change];
 }
 
-/** Whether `changes` remove values the file's earlier versions keep: a removal or a replaced packet, saved incrementally. */
-export function xmpRemovalStays(changes: readonly XmpChange[], rewritesWhole: boolean): boolean {
-  return !rewritesWhole && changes.some((c) => c.kind === "remove" || c.kind === "replace");
+/**
+ * Whether `changes` remove values (a removal or a replaced packet), which makes the next save
+ * rewrite the whole file: an incremental save would keep them in the file's earlier versions.
+ */
+export function xmpRemovalRewritesFile(changes: readonly XmpChange[]): boolean {
+  return changes.some((c) => c.kind === "remove" || c.kind === "replace");
 }

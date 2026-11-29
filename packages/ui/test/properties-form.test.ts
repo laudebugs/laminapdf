@@ -12,7 +12,7 @@ import {
   localInputToPdfDate,
   pdfDateInstant,
   pdfDateToLocalInput,
-  removalStaysInEarlierVersions,
+  removalRewritesFile,
 } from "../src/reader/properties-form.ts";
 
 const META: DocumentMetadataData = {
@@ -109,14 +109,12 @@ describe("the metadata form", () => {
     });
   });
 
-  it("says removed values stay in earlier versions unless the save rewrites the file", () => {
+  it("says a removal makes the save rewrite the whole file, and a plain change does not", () => {
     const change = changeOf(META, { ...formFrom(META), removed: ["creator"] });
-    expect([removalStaysInEarlierVersions(change, false), removalStaysInEarlierVersions(change, true)]).toEqual([
-      true,
-      false,
-    ]);
+    expect(removalRewritesFile(change)).toBe(true);
     const set = changeOf(META, { ...formFrom(META), title: "New" });
-    expect(removalStaysInEarlierVersions(set, false)).toBe(false);
+    expect(removalRewritesFile(set)).toBe(false);
+    expect(removalRewritesFile(undefined)).toBe(false);
   });
 });
 
