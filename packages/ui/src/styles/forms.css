@@ -73,6 +73,12 @@
     font-weight: 600;
   }
 
+  /* A refused entry's edge: the danger colour, doubled (the layer's own border is inline). */
+  .lamina-form-invalid {
+    border-color: var(--paper-danger) !important;
+    border-width: var(--paper-space-2) !important;
+  }
+
   .lamina-form-invalid:focus-visible,
   .lamina-form-invalid:has(input:focus-visible) {
     outline-color: var(--paper-accent);

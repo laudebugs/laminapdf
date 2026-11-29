@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Button } from "../components/button.js";
 import { Notice } from "../components/notice.js";
-import { laterMessage } from "../later-messages.js";
+import { laterList, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 
 /** One script of the form in the Details panel. */
@@ -46,7 +46,7 @@ export function ScriptNotice({ report, onDetails, onDismiss }: ScriptNoticeProps
       <Notice tone="warning" title={laterMessage("form.scripts.title")}>
         {report.fields.length === 0
           ? laterMessage("form.scripts.body.noFields", values)
-          : laterMessage("form.scripts.body", { ...values, fields: report.fields.join(", ") })}
+          : laterMessage("form.scripts.body", { ...values, fields: laterList(report.fields) })}
       </Notice>
       <Button size={30} onPress={onDetails}>
         {laterMessage("form.scripts.details")}

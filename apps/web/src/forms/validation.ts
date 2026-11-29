@@ -1,9 +1,10 @@
 // What a refused entry says (Paper P02): which kind of answer the field takes, with an example in its
 // own format, and the word the Fields tab shows beside it. The format comes from the field's helper
-// calls (E8f); nothing here runs a script. No package value is imported, so the tests run in Node.
+// calls; nothing here runs a script. No package value is imported, so the tests run in Node.
 
 import type { FieldBehaviour } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
+import type { Helper, SEPARATORS, SPECIAL_KINDS } from "@laminapdf/viewer";
 
 /** A field's entry that was refused: the message under the field, and the Fields tab's word for it. */
 export interface EntryProblem {
@@ -11,8 +12,9 @@ export interface EntryProblem {
   readonly state: string;
 }
 
-/** One helper call of a field's behaviour. */
-type Helper = NonNullable<FieldBehaviour["format"]>;
+/** The names the library gives a number's separator style and a special format; the viewer lists each once. */
+type SeparatorName = keyof typeof SEPARATORS;
+type SpecialName = (typeof SPECIAL_KINDS)[number];
 
 /** The date the examples show: 3 November 2026, a Tuesday. */
 const SAMPLE = { year: 2026, month: 11, day: 3, hour: 14, minute: 5, second: 9 } as const;
@@ -63,23 +65,27 @@ export function exampleOfPattern(pattern: string): string {
 }
 
 /** A number with `decimals` places as the helper's separators write it: `1234.56`, `1.234,56`. */
-function exampleOfNumber(decimals: number, separator: string): string {
-  const point = separator === "dotComma" || separator === "comma" ? "," : ".";
+function exampleOfNumber(whole: string, decimals: number, separator: string): string {
+  const point = POINTS[separator as SeparatorName] ?? ".";
   const digits = "5678".slice(0, Math.min(decimals, 4));
-  return `1234${digits === "" ? "" : point + digits}`;
+  return `${whole}${digits === "" ? "" : point + digits}`;
 }
+
+/** Where each separator style puts its decimal point. */
+const POINTS = {
+  commaDot: ".",
+  dot: ".",
+  dotComma: ",",
+  comma: ",",
+  apostropheDot: ".",
+} as const satisfies Record<SeparatorName, string>;
 
 const SPECIAL = {
   zip: { id: "form.check.zip", example: "12345" },
   zipPlus4: { id: "form.check.zip", example: "12345-6789" },
   phone: { id: "form.check.phone", example: "555-123-4567" },
   ssn: { id: "form.check.ssn", example: "123-45-6789" },
-} as const;
-
-/** The helper that decides what a field takes, for a refusal by its format. */
-function formatOf(b: FieldBehaviour | undefined): Helper | undefined {
-  return b?.format ?? b?.keystroke;
-}
+} as const satisfies Record<SpecialName, { id: string; example: string }>;
 
 /** The message for a text its field's `helper` refused. */
 function formatMessage(helper: Helper | undefined): EntryProblem {
@@ -89,11 +95,15 @@ function formatMessage(helper: Helper | undefined): EntryProblem {
     case "time":
       return problem("form.check.time", "time", exampleOfPattern(helper.pattern));
     case "number":
-      return problem("form.check.number", "number", exampleOfNumber(helper.decimals, helper.separator));
+      return problem("form.check.number", "number", exampleOfNumber("1234", helper.decimals, helper.separator));
     case "percent":
-      return problem("form.check.percent", "number", exampleOfNumber(helper.decimals, helper.separator));
+      return problem(
+        "form.check.percent",
+        "number",
+        exampleOfNumber("12", Math.max(helper.decimals, 1), helper.separator),
+      );
     case "special": {
-      const special = SPECIAL[helper.kind as keyof typeof SPECIAL] ?? SPECIAL.zip;
+      const special = SPECIAL[helper.kind as SpecialName] ?? SPECIAL.zip;
       return problem(special.id, "value", special.example);
     }
     default:
@@ -135,6 +145,8 @@ function rangeMessage(helper: Helper | undefined): EntryProblem {
 }
 
 /** What a refusal (`format` or `range`) of an entry in a field with `behaviour` says. */
-export function entryProblem(behaviour: FieldBehaviour | undefined, refused: string): EntryProblem {
-  return refused === "range" ? rangeMessage(behaviour?.validate) : formatMessage(formatOf(behaviour));
+export function entryProblem(behaviour: FieldBehaviour | undefined, refused: "format" | "range"): EntryProblem {
+  return refused === "range"
+    ? rangeMessage(behaviour?.validate)
+    : formatMessage(behaviour?.keystroke ?? behaviour?.format);
 }

@@ -15,6 +15,7 @@ import {
   type ExportChoice,
   type FieldsNote,
   type FlatFormTool,
+  type LaterMessageId,
   laterCountMessage,
   laterList,
   laterMessage,
@@ -24,6 +25,7 @@ import {
   type XfaNoticeKind,
 } from "@laminapdf/ui/editing";
 import {
+  type CALC_FUNCTIONS,
   type EntryVerdict,
   externalLink,
   type FieldAccess,
@@ -53,6 +55,7 @@ import {
   refusedPlan,
   submitPlan,
 } from "./actions.ts";
+import { Checks } from "./checks.ts";
 import {
   exportCounts,
   type FlattenPlan,
@@ -166,6 +169,16 @@ export interface ScriptState {
   readonly details: boolean;
 }
 
+/** The calculation functions the library names, and the caption each gets. */
+type CalcFunction = (typeof CALC_FUNCTIONS)[number];
+const CALCULATED = {
+  sum: "form.calculated.sum",
+  average: "form.calculated.average",
+  product: "form.calculated.product",
+  minimum: "form.calculated.minimum",
+  maximum: "form.calculated.maximum",
+} as const satisfies Record<CalcFunction, LaterMessageId>;
+
 /** The op that takes a form's XFA part out; a first change to a static XFA form carries it. */
 const REMOVE_XFA = { op: "removeXfa", args: {} } as Op;
 
@@ -213,8 +226,8 @@ export class FormController {
   readonly #problems = new Map<string, InvalidEntry>();
   /** The Fields tab's word for each refusal the layer was told of, by field ID. */
   readonly #words = new Map<string, string>();
-  /** Checks in flight: a save waits for the ones a click on Save ended. */
-  readonly #checking = new Set<Promise<unknown>>();
+  /** Checks in flight: a save, a close or a send waits for the ones a click on it ended. */
+  readonly #checking = new Checks();
   /** The answer the question about refused entries waits for. */
   #answerEntries: ((yes: boolean) => void) | undefined;
   /** The scripts were read: once is enough, they change with no edit. */
@@ -341,7 +354,7 @@ export class FormController {
         noChoice: laterMessage("form.noChoice"),
         readOnly: laterMessage("form.readOnly"),
         calculated: ({ function: how, fields }) =>
-          laterMessage(`form.calculated.${how}` as "form.calculated.sum", { fields: laterList(fields) }),
+          laterMessage(CALCULATED[how as CalcFunction] ?? CALCULATED.sum, { fields: laterList(fields) }),
       },
       check: (field, text) => this.#check(field, text),
       onProblem: (field, message) => this.#problem(field, message),
@@ -449,8 +462,8 @@ export class FormController {
     try {
       const [form, behaviours, shown] = await Promise.all([
         client.formFields(),
-        client.formBehaviours().catch(() => ({})),
-        client.formShown().catch(() => ({})),
+        client.formBehaviours().catch(reportedAs({})),
+        client.formShown().catch(reportedAs({})),
       ]);
       if (reading !== this.#reading) return;
       this.#behaviours = behaviours;
@@ -663,14 +676,11 @@ export class FormController {
     const done = client.validateField(field.id, text).then((check): EntryVerdict => {
       // A value that isn't refused comes without `refused` (absent, or null from the worker).
       if (!check.refused) return { ok: true, value: check.value ?? text, shown: check.shown };
-      const said = entryProblem(this.#behaviours[field.id], check.refused);
+      const said = entryProblem(this.#behaviours[field.id], check.refused === "range" ? "range" : "format");
       this.#words.set(field.id, said.state);
       return { ok: false, message: said.message };
     });
-    this.#checking.add(done);
-    const forget = () => this.#checking.delete(done);
-    done.then(forget, forget);
-    return done;
+    return this.#checking.track(done);
   }
 
   /** The layer told: `field`'s entry was refused (`message`), or is valid again or was put back. */
@@ -717,7 +727,7 @@ export class FormController {
    */
   async confirmInvalid(purpose: EntryPurpose): Promise<boolean> {
     // A click on Save ended a visit to a field a moment ago: its check may still be out.
-    await Promise.allSettled([...this.#checking]);
+    await this.#checking.settled();
     const { invalid } = this.#state;
     if (invalid.length === 0) return true;
     this.#answerEntries?.(false);
@@ -749,9 +759,12 @@ export class FormController {
    * when it closes, which would take it from the field.
    */
   #focusWhenClear(stop: TabStop): void {
+    // At most a second of frames: a dialog that never leaves doesn't hold the focus back for good.
+    let frames = 60;
     const go = () => {
-      if (document.querySelector('[role="alertdialog"], [data-exiting]') !== null) requestAnimationFrame(go);
-      else this.#focus(stop);
+      if (frames-- > 0 && document.querySelector('[role="alertdialog"], [data-exiting]') !== null) {
+        requestAnimationFrame(go);
+      } else this.#focus(stop);
     };
     requestAnimationFrame(go);
   }
@@ -1036,6 +1049,8 @@ export class FormController {
     }
     // A later press came while the request was built: its dialog is not this one's to close.
     if (!this.#presses.isCurrent(mine)) return false;
+    // A refusal still being worked out counts: Send is never enabled with one pending.
+    await this.#checking.settled();
     plan = { ...plan, invalid: this.#state.invalid.map((i) => plain(i.label)) };
     if (request?.target === "mail") {
       const link = externalLink(request.url);
@@ -1295,6 +1310,14 @@ function pagesOf(fields: readonly FormField[]): Map<number, { widget: string; fi
     }
   }
   return pages;
+}
+
+/** A `catch` handler that says the failure in the console and answers `fallback`. */
+function reportedAs<T>(fallback: T): (error: unknown) => T {
+  return (error) => {
+    reportError(error);
+    return fallback;
+  };
 }
 
 /** Says a Fill & Sign call failed, in the console: the edit session's own toasts say why an edit did. */

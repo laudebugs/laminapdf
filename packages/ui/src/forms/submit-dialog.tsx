@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import { Button } from "../components/button.js";
 import { Notice } from "../components/notice.js";
-import { laterCountMessage, laterMessage } from "../later-messages.js";
+import { laterCountMessage, laterList, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 
 /** One field of a send. */
@@ -180,7 +180,7 @@ function SubmitBody({ plan, problem }: { plan: SubmitPlan; problem: SubmitProble
       )}
       {(plan.invalid?.length ?? 0) === 0 ? null : (
         <Notice tone="danger" title={laterMessage("form.submit.invalid.title")}>
-          {laterMessage("form.submit.invalid.body", { names: (plan.invalid ?? []).join(", ") })}
+          {laterMessage("form.submit.invalid.body", { names: laterList(plan.invalid ?? []) })}
         </Notice>
       )}
       <dl className="paper-form-submit">

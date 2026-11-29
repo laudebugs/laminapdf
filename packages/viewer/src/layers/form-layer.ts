@@ -14,7 +14,7 @@ import type { FieldBehaviour, FieldValue, FormField, FormWidget } from "@laminap
 import type { Rotation } from "../layout/page-layout.js";
 import type { PageLayer } from "../view/viewer.js";
 import { placeBox, zoomView } from "./box.js";
-import { acceptsTyping, inputModeOf, isNumeric } from "./form-rules.js";
+import { acceptsTyping, inputModeOf, isNumeric, type ShownText } from "./form-rules.js";
 
 /** `/Ff` bits the layer reads (ISO 32000-2 §12.7.5.3, Tables 226, 228 and 230). */
 const MULTILINE = 1 << 12;
@@ -41,9 +41,14 @@ const PAGE_LOOK = {
   padding: "0 2px",
 } as const;
 
+/** The interface's danger colour, with the fallback a layer used on its own gets. */
+const DANGER = "var(--paper-danger, #b3261e)";
+/** The page's white. */
+const WHITE = "#fff";
+
 /** A control's background: the page's white, or the field tint while fields are highlighted. */
 function backgroundOf(highlight: boolean): string {
-  return highlight ? "var(--paper-field-tint, #edf2f3)" : "#fff";
+  return highlight ? "var(--paper-field-tint, #edf2f3)" : WHITE;
 }
 
 /** The kinds of field a person fills here: not push buttons (which are pressed) or signatures. */
@@ -98,7 +103,7 @@ export interface FormRules {
   /** What each text field's helper calls do, by field ID; a field without any isn't listed. */
   readonly behaviours?: Readonly<Record<string, FieldBehaviour>>;
   /** What each formatted field shows for its value, by field ID. */
-  readonly shown?: Readonly<Record<string, { readonly shown: string; readonly red: boolean }>>;
+  readonly shown?: Readonly<Record<string, ShownText>>;
 }
 
 /** The host's verdict on a text a person finished typing in a field with a format or a range. */
@@ -434,7 +439,7 @@ export class FormLayer implements PageLayer {
     const controls: HTMLElement[] = [];
     for (const { field, widget } of this.#byPage.get(page) ?? []) {
       // The control being filled stays as it is, with what was typed, until its visit ends.
-      const control = held?.dataset.widgetId === widget.id ? this.#keep(held, field) : this.#make(field, widget);
+      const control = held?.dataset.widgetId === widget.id ? this.#keepHeld(held, field) : this.#make(field, widget);
       if (control !== undefined) controls.push(control);
     }
     if (held !== undefined && controls.includes(held)) this.#kept = undefined;
@@ -445,11 +450,11 @@ export class FormLayer implements PageLayer {
   }
 
   /** The control being filled stays as it is; a calculated field's value, which nobody types, follows its inputs. */
-  #keep(held: HTMLElement, field: FormField): HTMLElement {
+  #keepHeld(held: HTMLElement, field: FormField): HTMLElement {
     const value = held.matches("output") ? held.lastElementChild : null;
     if (value !== null) {
       value.textContent = this.#shown[field.id]?.shown ?? textOf(this.#valueOf(field));
-      held.style.color = this.#shown[field.id]?.red === true ? "var(--paper-danger, #b3261e)" : "";
+      held.style.color = this.#shown[field.id]?.red === true ? DANGER : "";
     }
     return held;
   }
@@ -509,10 +514,10 @@ export class FormLayer implements PageLayer {
   }
 
   /** A read-only or calculated field is plain white with a dashed edge, said again in words under it. */
-  #plain(field: FormField, control: HTMLElement): void {
+  #markPlain(field: FormField, control: HTMLElement): void {
     if (field.kind === "pushButton" || (!field.readOnly && !this.#behaviours[field.id]?.calculate)) return;
     control.classList.add("lamina-form-plain");
-    Object.assign(control.style, { background: "#fff", borderStyle: "dashed" });
+    Object.assign(control.style, { background: WHITE, borderStyle: "dashed" });
   }
 
   /** The control for one widget, placed over its rectangle; undefined for what can't be filled. */
@@ -548,9 +553,9 @@ export class FormLayer implements PageLayer {
     if (field.kind === "pushButton") {
       Object.assign(control.style, { background: "transparent", border: "0" });
     }
-    this.#plain(field, control);
+    this.#markPlain(field, control);
     // A required field's end edge in the danger colour; a locked field's edge dashed.
-    if (field.required) control.style.borderInlineEndColor = "var(--paper-danger, #b3261e)";
+    if (field.required) control.style.borderInlineEndColor = DANGER;
     if (access.kind === "locked") control.style.borderStyle = "dashed";
     const name = fieldLabel(field);
     const target = control.querySelector("input, textarea, select") ?? control;
@@ -598,7 +603,7 @@ export class FormLayer implements PageLayer {
     el.readOnly = frozen(access);
     if (el.readOnly) el.setAttribute("aria-readonly", "true");
     this.#shape(el, behaviour);
-    const visit = onVisitEnd(el, el.value, (typed) => this.#enter(field, el, typed));
+    const visit = onVisitEnd(el, el.value, (typed) => this.#finishVisit(field, el, typed));
     if (checked && !el.readOnly) this.#editable(field, el, visit);
     return el;
   }
@@ -642,19 +647,23 @@ export class FormLayer implements PageLayer {
     });
     el.addEventListener("keydown", (e) => {
       if ((e as KeyboardEvent).key !== "Escape" || !this.#problems.has(field.id)) return;
-      this.#put(field, el, visit);
+      this.#restoreLastValid(field, el, visit);
     });
   }
 
   /** Puts field `field`'s last valid value back where an entry was refused. */
-  #put(field: FormField, el: HTMLInputElement | HTMLTextAreaElement, visit: { reset: (t: string) => void }): void {
+  #restoreLastValid(
+    field: FormField,
+    el: HTMLInputElement | HTMLTextAreaElement,
+    visit: { reset: (t: string) => void },
+  ): void {
     el.value = textOf(this.#valueOf(field));
     visit.reset(el.value);
     this.#clear(field);
   }
 
   /** The visit to a text field ended with `typed`: checked by the host when the field has rules, then handed over. */
-  async #enter(field: FormField, el: HTMLInputElement | HTMLTextAreaElement, typed: string): Promise<boolean> {
+  async #finishVisit(field: FormField, el: HTMLInputElement | HTMLTextAreaElement, typed: string): Promise<boolean> {
     const back = () => {
       el.value = textOf(this.#valueOf(field));
     };
@@ -687,27 +696,30 @@ export class FormLayer implements PageLayer {
     value.textContent = this.#shown[field.id]?.shown ?? textOf(this.#valueOf(field));
     out.append(sigma, value);
     Object.assign(out.style, { textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: "600" });
-    if (this.#shown[field.id]?.red === true) out.style.color = "var(--paper-danger, #b3261e)";
+    if (this.#shown[field.id]?.red === true) out.style.color = DANGER;
     const calc = behaviour.calculate;
     if (calc?.type === "calculate") {
-      const widgets = calc.fields.flatMap((name) => this.#widgetsOf(name));
+      const widgets = calc.fields.flatMap((name) => {
+        const widget = this.#named(name)?.widget;
+        return widget === undefined ? [] : [domId(widget.id)];
+      });
       if (widgets.length > 0) out.htmlFor.add(...widgets);
     }
     return out;
   }
 
-  /** The DOM IDs of the inputs of the field named `name`, as a calculated field's `for` lists them. */
-  #widgetsOf(name: string): string[] {
+  /** The first widget of the field named `name`, where a calculation reads it. */
+  #named(name: string): { readonly field: FormField; readonly widget: FormWidget } | undefined {
     for (const list of this.#byPage.values()) {
-      for (const { field, widget } of list) if (field.name === name) return [domId(widget.id)];
+      const found = list.find((entry) => entry.field.name === name);
+      if (found !== undefined) return found;
     }
-    return [];
+    return undefined;
   }
 
   /** Field `field` refused `typed`: it keeps the text, shows `message`, and hands nothing over. */
   #refuse(field: FormField, typed: string, message: string): void {
-    const was = this.#problems.get(field.id);
-    this.#problems.set(field.id, { typed, message, announced: was?.message === message && was.announced });
+    this.#problems.set(field.id, { typed, message, announced: false });
     this.#decorateAll();
     this.#options.onProblem?.(field, message);
   }
@@ -771,7 +783,7 @@ export class FormLayer implements PageLayer {
       const behaviour = this.#behaviours[field.id];
       if (behaviour?.calculate?.type === "calculate") {
         const { calculate: how } = behaviour;
-        const names = how.fields.map((name) => this.#labelOf(name));
+        const names = how.fields.map((name) => this.#labelNamed(name));
         notes.push(
           this.#note(widget, "calc", this.#options.words.calculated({ function: how.function, fields: names })),
         );
@@ -789,17 +801,13 @@ export class FormLayer implements PageLayer {
     else target.setAttribute("aria-invalid", "true");
     if (notes.length === 0) target.removeAttribute("aria-describedby");
     else target.setAttribute("aria-describedby", notes.map((n) => n.id).join(" "));
-    control.style.borderColor = problem === undefined ? "" : "var(--paper-danger, #b3261e)";
-    control.style.borderWidth = problem === undefined ? "" : "2px";
     control.classList.toggle("lamina-form-invalid", problem !== undefined);
   }
 
-  /** A field's name as a person reads it, by the name a calculation uses. */
-  #labelOf(name: string): string {
-    for (const list of this.#byPage.values()) {
-      for (const { field } of list) if (field.name === name) return fieldLabel(field);
-    }
-    return name;
+  /** The label of the field named `name`, as a person reads it. */
+  #labelNamed(name: string): string {
+    const found = this.#named(name);
+    return found === undefined ? name : fieldLabel(found.field);
   }
 
   /** A note under widget `widget`'s rectangle. */

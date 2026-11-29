@@ -3,7 +3,7 @@
 // first; the other answer goes on without them.
 
 import type { ReactNode } from "react";
-import { laterCountMessage, laterMessage } from "../later-messages.js";
+import { laterCountMessage, laterList, laterMessage } from "../later-messages.js";
 import { QuestionDialog } from "../overlays/question-dialog.js";
 
 /** Props of `InvalidEntriesDialog`. */
@@ -25,7 +25,7 @@ export function InvalidEntriesDialog({ question, onAnswer }: InvalidEntriesDialo
       description={laterCountMessage(
         names.length,
         { one: "form.invalid.body.one", many: "form.invalid.body.many" },
-        { names: names.join(", ") },
+        { names: laterList(names) },
       )}
       no={laterMessage("form.invalid.go")}
       yes={laterMessage(saving ? "form.invalid.save" : "form.invalid.close")}

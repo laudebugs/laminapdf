@@ -13,6 +13,7 @@ import type {
   TabOrder,
   XfaFacts,
 } from "@laminapdf/sdk";
+import type { ShownText } from "../layers/form-rules.js";
 import { textModel } from "./document.js";
 
 /** The form as last read, until an edit. */
@@ -55,7 +56,7 @@ export async function submitRequest(id: string, index: number, signal: AbortSign
 /** What each field's helper calls do, by field ID: only the fields that have any (cached). */
 let behaviours: Record<string, FieldBehaviour> | undefined;
 /** What each formatted field shows, as last read (cached). */
-let shown: Record<string, { shown: string; red: boolean }> | undefined;
+let shown: Record<string, ShownText> | undefined;
 /** The form's scripts as last read (cached). */
 let scripts: FormScript[] | undefined;
 
@@ -87,14 +88,14 @@ export async function formBehaviours(signal: AbortSignal): Promise<Record<string
  * What each text field with a format shows for its value, by field ID: its text as the format
  * writes it, and whether a negative number's style draws it red (cached).
  */
-export async function formShown(signal: AbortSignal): Promise<Record<string, { shown: string; red: boolean }>> {
+export async function formShown(signal: AbortSignal): Promise<Record<string, ShownText>> {
   if (shown !== undefined) return shown;
   const form = await formFields(signal);
   const found = await formBehaviours(signal);
   const model = await textModel(signal);
   const read = await model.ensure(
     () => {
-      const out: Record<string, { shown: string; red: boolean }> = {};
+      const out: Record<string, ShownText> = {};
       for (const field of form.fields) {
         const text = field.value?.type === "text" ? field.value.value : "";
         if (!found[field.id]?.format || text === "") continue;
