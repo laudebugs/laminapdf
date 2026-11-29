@@ -1,0 +1,306 @@
+//! [`CreateField`]: a new form field with its widgets, `/DA`, `/DR` and appearances, under a
+//! unique fully qualified name ([E9 plan §2.1]).
+//!
+//! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
+
+use laminapdf_cos::{Dict, ObjRef, Object};
+use laminapdf_model::{AnnotId, FieldFlags, FieldId, FieldKind, FieldValue};
+use serde::{Deserialize, Serialize};
+
+use super::spec::{ButtonAction, FieldSpec, TextStyle, WidgetSpec};
+use super::{build, draw, names};
+use crate::annot::Appearances;
+use crate::blob::{BlobId, BlobStore};
+use crate::error::{Error, Result};
+use crate::op::Effect;
+use crate::wire;
+
+/// Creates a form field of any kind but a signature, with its widgets, `/DA`, `/DR` and
+/// appearances ([E9 plan §2.1]), and lists it in `/AcroForm /Fields`, creating `/AcroForm` when
+/// the file has none (with a default `/DA` and a `/DR` of Helvetica and `ZapfDingbats`; never
+/// `/NeedAppearances`).
+///
+/// `name` is a fully qualified name: its periods separate partial names, so the op reuses each
+/// existing non-terminal field on the path and creates the missing ones. A name that a field
+/// holds fails with `field-name-taken`; an empty partial name, a control character, or a name
+/// below a field that has widgets fails with `field-name-invalid`.
+///
+/// A field with one widget is written merged with it, as Acrobat writes single fields; a radio
+/// group is a parent with one kid widget per option. A check box's or radio button's on-state is
+/// named for its widget's export value when that is a plain name, else for the widget's place
+/// (`/Opt` then holds the values, §12.7.5.2.4). Every widget gets its normal appearances through
+/// the document's [`Appearances`], the push button's caption and a choice field's value too: a
+/// document without a generator fails with `appearance-unavailable`, and one opened in the base
+/// WebAssembly module with `appearance-needs-text` where the text needs layout. A push button's
+/// ResetForm action on a file that claims PDF/A fails with `pdfa-field-actions` (ISO 19005-2
+/// §6.6.1).
+///
+/// The new field's ID is in [`Applied::created_fields`](crate::Applied::created_fields), its
+/// widgets' in [`Applied::created_annotations`](crate::Applied::created_annotations). With
+/// `tagged` set, in a tagged file, each widget joins the structure tree as a `Form` element
+/// holding an object reference to it (ISO 14289-1 §7.18.4); a file that claims PDF/UA-1 warns
+/// `field-label-missing` for a field without a `tooltip`.
+///
+/// On the wire: `{ "op": "createField", "args": { "name": "email", "kind": { "type": "text" },
+/// "widgets": [{ "page": "p3.0", "rect": { "x0": 72, "y0": 600, "x1": 300, "y1": 620 } }],
+/// "tooltip": "Email address" } }`.
+///
+/// [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub struct CreateField {
+    /// The fully qualified name.
+    pub name: String,
+    /// The kind of field.
+    pub kind: FieldSpec,
+    /// Its widgets: at least one, and a radio group's one per option.
+    pub widgets: Vec<WidgetSpec>,
+    /// `/TU`: the name a screen reader says, and other viewers show as a tooltip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub tooltip: Option<String>,
+    /// Extra `/Ff` bits besides the ones the kind sets: [`FieldFlags`]'s constants.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub flags: u32,
+    /// `/DA`'s font, size and colour, and `/Q`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub appearance: TextStyle,
+    /// `/DV`: what resetting the form gives the field.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "wire::field_value::opt")]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "FieldValue"))]
+    pub default_value: Option<FieldValue>,
+    /// `/V`: the value the field starts with.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "wire::field_value::opt")]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "FieldValue"))]
+    pub value: Option<FieldValue>,
+    /// Whether to tag the widgets in a tagged file (the web reader's default).
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub tagged: bool,
+    /// Fonts by their bytes' IDs for characters the standard 14 faces lack, tried in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "string[]"))]
+    pub fonts: Vec<BlobId>,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
+const fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
+fn is_default(style: &TextStyle) -> bool {
+    *style == TextStyle::default()
+}
+
+impl CreateField {
+    /// The op that creates a field called `name` of `kind` with `widgets`, no tooltip, flags or
+    /// value, and the default text style.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new(name: impl Into<String>, kind: FieldSpec, widgets: Vec<WidgetSpec>) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            widgets,
+            tooltip: None,
+            flags: 0,
+            appearance: TextStyle::default(),
+            default_value: None,
+            value: None,
+            tagged: false,
+            fonts: Vec::new(),
+        }
+    }
+
+    /// The same op with `tooltip` as the field's `/TU`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_tooltip(mut self, tooltip: impl Into<String>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// The same op with `value` as the field's starting value.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_value(mut self, value: FieldValue) -> Self {
+        self.value = Some(value);
+        self
+    }
+
+    /// The same op with extra `/Ff` bits.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn with_flags(mut self, flags: u32) -> Self {
+        self.flags = flags;
+        self
+    }
+
+    /// The same op with `style` for `/DA` and `/Q`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_style(mut self, style: TextStyle) -> Self {
+        self.appearance = style;
+        self
+    }
+
+    /// The same op tagging its widgets in a tagged file.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn tagged(mut self) -> Self {
+        self.tagged = true;
+        self
+    }
+
+    /// The kind of field the spec makes.
+    pub(crate) const fn field_kind(&self) -> FieldKind {
+        match self.kind {
+            FieldSpec::Text { .. } => FieldKind::Text,
+            FieldSpec::CheckBox => FieldKind::CheckBox,
+            FieldSpec::RadioGroup => FieldKind::RadioGroup,
+            FieldSpec::ComboBox { .. } => FieldKind::ComboBox,
+            FieldSpec::ListBox { .. } => FieldKind::ListBox,
+            FieldSpec::PushButton { .. } => FieldKind::PushButton,
+        }
+    }
+
+    /// The `/Ff` bits: the kind's and the extra ones.
+    pub(crate) fn field_flags(&self) -> u32 {
+        let own = match &self.kind {
+            FieldSpec::Text { comb, .. } => {
+                if *comb {
+                    FieldFlags::COMB
+                } else {
+                    0
+                }
+            }
+            FieldSpec::CheckBox => 0,
+            FieldSpec::RadioGroup => FieldFlags::RADIO,
+            FieldSpec::ComboBox { editable, .. } => {
+                FieldFlags::COMBO | if *editable { FieldFlags::EDIT } else { 0 }
+            }
+            FieldSpec::ListBox { multi_select, .. } => {
+                if *multi_select {
+                    FieldFlags::MULTI_SELECT
+                } else {
+                    0
+                }
+            }
+            FieldSpec::PushButton { .. } => FieldFlags::PUSHBUTTON,
+        };
+        own | self.flags
+    }
+
+    /// Checks everything that needs no document: the geometry, the style, the counts and the
+    /// fonts.
+    fn check(&self, blobs: &BlobStore) -> Result<()> {
+        let invalid = |why: &'static str| Err(Error::InvalidOp(why));
+        if self.widgets.is_empty() {
+            return invalid("a field needs a widget");
+        }
+        if !self.widgets.iter().all(WidgetSpec::is_valid) || !self.appearance.is_valid() {
+            return invalid("a widget's rectangle, border or turn, or the text size, is out of range");
+        }
+        if matches!(self.kind, FieldSpec::CheckBox) && self.widgets.len() > 1 && self.widgets.iter().skip(1).any(|w| w.export.is_some()) {
+            return invalid("a check box's widgets share one export value: give it to the first");
+        }
+        if let FieldSpec::Text { max_len, comb } = &self.kind
+            && *comb
+            && max_len.is_none_or(|n| n == 0)
+        {
+            return invalid("a comb field needs a maximum length");
+        }
+        if let Some(id) = self.fonts.iter().find(|id| blobs.get(id).is_none()) {
+            return Err(Error::UnknownBlob(*id));
+        }
+        if let FieldSpec::PushButton {
+            action: Some(ButtonAction::SubmitForm { url, .. }),
+            ..
+        } = &self.kind
+        {
+            crate::outline::target::checked_uri(url)
+                .ok()
+                .filter(|u| u.starts_with("http"))
+                .ok_or(Error::InvalidOp("a submit button's address must be an absolute http or https URL"))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_to(
+        &self,
+        doc: &mut laminapdf_model::Document,
+        appearances: Option<&dyn Appearances>,
+        blobs: &BlobStore,
+    ) -> Result<Effect> {
+        self.check(blobs)?;
+        let pdfa = build::pdfa_claimed(doc)?;
+        if pdfa
+            && matches!(
+                &self.kind,
+                FieldSpec::PushButton {
+                    action: Some(ButtonAction::ResetForm { .. }),
+                    ..
+                }
+            )
+        {
+            return Err(Error::PdfaFieldActions);
+        }
+        let form = doc.form()?;
+        let place = names::Place::find(doc, &form, &self.name)?;
+        let mut pages = Vec::with_capacity(self.widgets.len());
+        for w in &self.widgets {
+            pages.push(crate::outline::target::page_ref(doc, &w.page)?);
+        }
+        let plan = build::Plan::new(self, doc, pdfa)?;
+        let drawing = draw::Drawing::check(&plan, appearances, blobs)?;
+        // Nothing has been written yet: every check is behind us.
+        let made = build::write(&plan, doc, &place, &pages, &drawing, appearances, blobs)?;
+        let mut touched = Vec::new();
+        for w in &self.widgets {
+            if !touched.contains(&w.page) {
+                touched.push(w.page.clone());
+            }
+        }
+        if self.tagged {
+            build::tag(doc, &pages, &made.widgets)?;
+        }
+        Ok(Effect {
+            pages: touched,
+            created_fields: vec![FieldId::object(made.field)],
+            created_annotations: made.widgets.iter().copied().map(AnnotId::object).collect(),
+            ..Effect::default()
+        })
+    }
+}
+
+/// The objects a creation wrote.
+pub(super) struct Made {
+    /// The terminal field.
+    pub(super) field: ObjRef,
+    /// Its widgets, in the order of the spec (the field itself, when merged).
+    pub(super) widgets: Vec<ObjRef>,
+}
+
+/// A text string object.
+pub(super) fn text_object(s: &str) -> Object {
+    Object::String(laminapdf_cos::PdfString::literal(
+        laminapdf_syntax::text::encode_text_string(s),
+    ))
+}
+
+/// A dictionary of `entries`.
+pub(super) fn dict_of<const N: usize>(entries: [(&str, Object); N]) -> Dict {
+    entries.into_iter().collect()
+}

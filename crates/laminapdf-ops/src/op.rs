@@ -17,7 +17,7 @@ use crate::class::{AnnotRight, FormRight, ModificationClass};
 #[cfg(feature = "content-edit")]
 use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
 use crate::error::{Error, Result};
-use crate::forms::{FlattenForm, RemoveXfa, SetFieldHidden, SetFieldValue};
+use crate::forms::{CreateField, DeleteField, FlattenForm, RemoveXfa, SetFieldHidden, SetFieldValue};
 use crate::images::ImageXObjects;
 use crate::info::SetInfo;
 use crate::initial_view::SetInitialView;
@@ -156,6 +156,10 @@ pub enum Op {
     SetFieldValue(SetFieldValue),
     /// Hide a form field's widgets, or show them again, as a Hide action does.
     SetFieldHidden(SetFieldHidden),
+    /// Create a form field with its widgets, `/DA`, `/DR` and appearances.
+    CreateField(CreateField),
+    /// Delete a form field with its widgets and the parents it leaves without kids.
+    DeleteField(DeleteField),
     /// Draw form fields into their pages and remove them.
     FlattenForm(FlattenForm),
     /// Remove the form's XFA part, so every viewer shows its `AcroForm` fields.
@@ -259,7 +263,9 @@ impl Op {
             | Self::UpdateLink(_)
             | Self::DeleteLink(_)
             | Self::SetFieldHidden(_) => ModificationClass::Annotation,
-            Self::SetPageLabels(_) | Self::RemoveXfa(_) => ModificationClass::Document,
+            Self::SetPageLabels(_) | Self::RemoveXfa(_) | Self::CreateField(_) | Self::DeleteField(_) => {
+                ModificationClass::Document
+            }
             Self::SetFieldValue(_) => ModificationClass::FormFill,
             Self::FlattenAnnots(_)
             | Self::FlattenForm(_)
@@ -326,6 +332,8 @@ impl Op {
             | Self::RemoveXfa(_)
             | Self::SetFieldValue(_)
             | Self::SetFieldHidden(_)
+            | Self::CreateField(_)
+            | Self::DeleteField(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -443,6 +451,8 @@ impl Op {
             | Self::RemoveXfa(_)
             | Self::SetFieldValue(_)
             | Self::SetFieldHidden(_)
+            | Self::CreateField(_)
+            | Self::DeleteField(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -541,6 +551,12 @@ impl Op {
     #[must_use]
     pub fn authored_fields(&self) -> Vec<AuthoredField> {
         match self {
+            Self::CreateField(op) => vec![AuthoredField::new(None, vec![op.name.clone()], ModificationClass::Document)],
+            Self::DeleteField(op) => vec![AuthoredField::new(
+                Some(op.field.clone()),
+                Vec::new(),
+                ModificationClass::Document,
+            )],
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.authored.clone(),
             _ => Vec::new(),
@@ -552,7 +568,7 @@ impl Op {
     /// Creating a field needs `/Add`, a signature field too (Table 260's `/Signature [/Modify]`
     /// covers only signing a field that exists), and deleting one `/Delete`. Every other
     /// authoring op needs a right no UR3 signature grants, and is judged by its class. No op
-    /// shipped today needs one: the ops that create and delete fields will fill it.
+    /// shipped other than [`CreateField`] and [`DeleteField`] needs one.
     ///
     /// [E9 plan §5]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#5-saving-and-the-save-constraint
     ///
@@ -560,6 +576,8 @@ impl Op {
     #[must_use]
     pub const fn form_right(&self) -> Option<FormRight> {
         match self {
+            Self::CreateField(_) => Some(FormRight::Add),
+            Self::DeleteField(_) => Some(FormRight::Delete),
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.form_right,
             _ => None,
@@ -647,6 +665,8 @@ impl Op {
                 pages: op.apply_to(doc)?,
                 ..Effect::default()
             }),
+            Self::CreateField(op) => op.apply_to(doc, appearances, content.0),
+            Self::DeleteField(op) => op.apply_to(doc),
             Self::AttachFile(op) => op.apply_to(doc, content.0),
             Self::UpdateAttachment(op) => op.apply_to(doc),
             Self::DeleteAttachment(op) => op.apply_to(doc),
@@ -706,6 +726,8 @@ pub(crate) struct Effect {
     pub(crate) created_outline_items: Vec<OutlineItemId>,
     /// The annotations it created.
     pub(crate) created_annotations: Vec<laminapdf_model::AnnotId>,
+    /// The form fields it created.
+    pub(crate) created_fields: Vec<laminapdf_model::FieldId>,
     /// It rewrote an outline whose links were broken.
     pub(crate) outline_repaired: bool,
     /// What still names a destination it deleted.
@@ -810,6 +832,8 @@ macro_rules! op_from {
 op_from!(
     SetFieldValue,
     SetFieldHidden,
+    CreateField,
+    DeleteField,
     FlattenForm,
     RemoveXfa,
     SetInitialView,

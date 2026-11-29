@@ -32,7 +32,8 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
         mut transparent,
         mut unembedded,
         mut off_intent,
-    ] = [(); 6].map(|()| Vec::new());
+        mut unlabelled,
+    ] = [(); 7].map(|()| Vec::new());
     let rules = match pdfa_part {
         Some(part) => ColorRules::of(output_intent(doc)?, part),
         None => None,
@@ -63,6 +64,18 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
                 let drawn_now = new_normal_appearance(doc, &dict)?.is_some();
                 if pdfa_part.is_some() && drawn_now && !fonts_embedded(doc, &dict)? {
                     unembedded.push(annot.id.to_string());
+                }
+                // A widget a creation made: it joins the structure tree and its field has a
+                // label (ISO 14289-1 §7.18.1, §7.18.4).
+                if claims_ua && i64::from(r.num) >= doc.size_floor() {
+                    if dict.get("StructParent").is_none() {
+                        untagged.push(annot.id.to_string());
+                    }
+                    if let Some(field) = unlabelled_field(doc, r, &dict)?
+                        && !unlabelled.contains(&field)
+                    {
+                        unlabelled.push(field);
+                    }
                 }
                 continue;
             }
@@ -107,6 +120,9 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
     if !untagged.is_empty() {
         out.push(ConformanceWarning::AnnotNotTagged { annotations: untagged });
     }
+    if !unlabelled.is_empty() {
+        out.push(ConformanceWarning::FieldLabelMissing { fields: unlabelled });
+    }
     if !flags.is_empty() {
         out.push(ConformanceWarning::PdfaAnnotFlags { annotations: flags });
     }
@@ -129,6 +145,29 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
         });
     }
     Ok(out)
+}
+
+/// The ID of the field `widget` belongs to when neither it nor a field above it has a `/TU`.
+fn unlabelled_field(
+    doc: &laminapdf_model::Document,
+    widget: ObjRef,
+    dict: &laminapdf_cos::Dict,
+) -> Result<Option<String>> {
+    let (mut at, mut dict, mut field) = (widget, dict.clone(), None);
+    for _ in 0..16 {
+        if dict.get("TU").is_some() {
+            return Ok(None);
+        }
+        if dict.get("T").is_some() && field.is_none() {
+            field = Some(at);
+        }
+        let Some(parent) = dict.get("Parent").and_then(Object::as_ref) else {
+            break;
+        };
+        let Some(next) = object_dict(doc, parent)? else { break };
+        (at, dict) = (parent, next);
+    }
+    Ok(Some(laminapdf_model::FieldId::object(field.unwrap_or(widget)).to_string()))
 }
 
 /// Whether the normal appearances an edit wrote paint only in the colour spaces `rules` allow: the

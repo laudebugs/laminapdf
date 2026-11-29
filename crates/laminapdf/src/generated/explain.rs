@@ -3752,6 +3752,87 @@ doc.apply(vec![Op::from(op)]); // field-value-invalid: a text field takes text
   - `format`: text the field's number, date, time, zip code, phone or social security format refuses
   - `range`: a number outside the field's range
 "#,
+        "field-name-taken" => r#"# `field-name-taken`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `CreateField` op gave a new field a name that another field has, so nothing was changed.
+
+## Why
+
+A field's fully qualified name identifies it in the form (ISO 32000-2 §12.7.4.2): two fields with one name share a value. Lamina PDF never makes that happen by accident. The check covers every field of the form, and a name that a non-terminal field holds counts too, since a field and its parent can't share one.
+
+## How to fix
+
+Pick another name. A copy of a field takes a numbered name (`name_2`, `name_3`) for this reason. To replace the field, delete it first.
+
+## Example
+
+```rust
+let op = CreateField::new("email".into(), FieldSpec::text(), vec![widget]);
+doc.apply(vec![Op::from(op)])?; // a second "email" field fails with field-name-taken
+```
+
+## Data fields
+
+None.
+"#,
+        "field-name-invalid" => r#"# `field-name-invalid`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `CreateField` op gave a new field a name that can't name a field, so nothing was changed.
+
+## Why
+
+A fully qualified name is a chain of partial names joined by periods (ISO 32000-2 §12.7.4.2), so no partial name may hold a period or be empty. A name can't be empty, hold a control character, or sit below a field that has widgets: that field is a leaf, and a leaf has no children. The data of the error says which rule the name broke.
+
+## How to fix
+
+Name the field with parts that hold text, joined by single periods. To put a field in a group, use a group name that no field with widgets holds.
+
+## Example
+
+```rust
+let op = CreateField::new("address..city".into(), FieldSpec::text(), vec![widget]);
+doc.apply(vec![Op::from(op)])?; // field-name-invalid: a part between periods is empty
+```
+
+## Data fields
+
+None.
+"#,
+        "pdfa-field-actions" => r"# `pdfa-field-actions`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A push button was given a form action that a file claiming PDF/A forbids, so nothing was changed.
+
+## Why
+
+PDF/A-2 and PDF/A-3 forbid some actions by type (ISO 19005-2 §6.6.1): Launch, Sound, Movie, ResetForm, ImportData, Hide, SetOCGState, Rendition, Trans, GoTo3DView and JavaScript. SubmitForm is not among them. A ResetForm button would make the file fail PDF/A validation.
+
+## How to fix
+
+Leave the ResetForm action off, or add the button to a copy of the file that doesn't claim PDF/A. A SubmitForm button is allowed.
+
+## Example
+
+A `CreateField` for a push button with a ResetForm action, applied to a file whose XMP metadata has `pdfaid:part` 2, fails with `pdfa-field-actions`.
+
+## Data fields
+
+None.
+",
         "content-id-in-use" => r#"# `content-id-in-use`
 
 - Type: error
@@ -4318,6 +4399,38 @@ The decisions and todos behind this code:
 - [E4c](../todos/done/E4c-appearances-markup-notes-caret.md): text markup, notes and carets
 - [E4 plan §3](../plans/editor/e4-markup-and-drawing-annotations.md#3-conformance-the-edits-must-keep): conformance the edits must keep
 ",
+        "field-label-missing" => r#"# `field-label-missing`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+The file says it conforms to PDF/UA-1, and a new form field has no tooltip. Saving the file as it is writes one that no longer meets PDF/UA-1.
+
+## Why
+
+A screen reader says a field's `/TU` entry when it reaches the field (ISO 32000-2 §12.7.4.1; ISO 14289-1 §7.18.1). Without one, the person hears only the field's technical name, which says little about what to type.
+
+## How to fix
+
+Give the field a `tooltip` when you create it: a short label such as "Home address". The warning never blocks a save.
+
+## Example
+
+A text field created with no tooltip in a file whose XMP metadata has `pdfuaid:part` 1, then `doc.plan()`, lists `field-label-missing`.
+
+## Data fields
+
+- `fields`: the IDs of the fields without a label, in the order they were created.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E9b](../todos/ongoing/E9b-field-creation-ops.md): create and delete form fields
+- [E9 plan §2.4](../plans/editor/e9-form-authoring.md#24-accessible-labels-and-tagging): accessible labels and tagging
+"#,
         "pdfa-annot-flags" => r#"# `pdfa-annot-flags`
 
 - Type: warning

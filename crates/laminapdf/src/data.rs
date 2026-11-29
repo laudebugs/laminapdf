@@ -317,6 +317,7 @@ fn conformance_warning(w: &laminapdf_ops::ConformanceWarning) -> Data {
     use laminapdf_ops::ConformanceWarning as W;
     match w {
         W::PdfaOneAuthor { authors } => data([("authors", json!(authors))]),
+        W::FieldLabelMissing { fields } => data([("fields", json!(fields))]),
         W::PdfaInfoMismatch { keys } => data([("keys", json!(keys))]),
         W::AnnotWithoutContents { annotations }
         | W::AnnotNotTagged { annotations }

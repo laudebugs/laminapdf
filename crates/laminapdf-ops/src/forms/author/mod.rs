@@ -1,0 +1,18 @@
+//! `CreateField` and `DeleteField` ([E9 plan §2.1]): authoring form fields. The ops are class
+//! `Document`; they name the fields they author ([`Op::authored_fields`](crate::Op::authored_fields))
+//! and need `/Form /Add` and `/Delete` under a usage-rights signature
+//! ([`Op::form_right`](crate::Op::form_right)), so the save planner holds them to field locks
+//! and signed signatures (ADR 0007 §13).
+//!
+//! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
+
+mod build;
+mod create;
+mod delete;
+mod draw;
+mod names;
+mod spec;
+
+pub use create::CreateField;
+pub use delete::DeleteField;
+pub use spec::{ButtonAction, FieldOption, FieldSpec, SubmitFormat, TextStyle, WidgetSpec};

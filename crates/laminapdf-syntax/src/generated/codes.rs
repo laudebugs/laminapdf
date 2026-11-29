@@ -174,6 +174,12 @@ pub enum ErrorCode {
     FieldIsSignature,
     /// `field-value-invalid`: a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses.
     FieldValueInvalid,
+    /// `field-name-taken`: a form field with this fully qualified name exists already.
+    FieldNameTaken,
+    /// `field-name-invalid`: a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets.
+    FieldNameInvalid,
+    /// `pdfa-field-actions`: a push button's form action is one that PDF/A forbids.
+    PdfaFieldActions,
     /// `content-id-in-use`: an object added to a page has an ID that another object Lamina PDF added to that page already has.
     ContentIdInUse,
     /// `unknown-content-object`: the op names an added object that the page doesn't draw.
@@ -440,6 +446,9 @@ impl ErrorCode {
         Self::UnknownField,
         Self::FieldIsSignature,
         Self::FieldValueInvalid,
+        Self::FieldNameTaken,
+        Self::FieldNameInvalid,
+        Self::PdfaFieldActions,
         Self::ContentIdInUse,
         Self::UnknownContentObject,
         Self::UnknownPageMark,
@@ -625,6 +634,9 @@ impl ErrorCode {
             Self::UnknownField => "unknown-field",
             Self::FieldIsSignature => "field-is-signature",
             Self::FieldValueInvalid => "field-value-invalid",
+            Self::FieldNameTaken => "field-name-taken",
+            Self::FieldNameInvalid => "field-name-invalid",
+            Self::PdfaFieldActions => "pdfa-field-actions",
             Self::ContentIdInUse => "content-id-in-use",
             Self::UnknownContentObject => "unknown-content-object",
             Self::UnknownPageMark => "unknown-page-mark",
@@ -796,6 +808,9 @@ impl ErrorCode {
             Self::UnknownField => ErrorKind::Usage,
             Self::FieldIsSignature => ErrorKind::Usage,
             Self::FieldValueInvalid => ErrorKind::Usage,
+            Self::FieldNameTaken => ErrorKind::Usage,
+            Self::FieldNameInvalid => ErrorKind::Usage,
+            Self::PdfaFieldActions => ErrorKind::Usage,
             Self::ContentIdInUse => ErrorKind::Usage,
             Self::UnknownContentObject => ErrorKind::Usage,
             Self::UnknownPageMark => ErrorKind::Usage,
@@ -967,6 +982,9 @@ impl ErrorCode {
             Self::UnknownField => "a form op names a field the form doesn't have",
             Self::FieldIsSignature => "a form-filling op names a signature field, whose value only signing writes",
             Self::FieldValueInvalid => "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",
+            Self::FieldNameTaken => "a form field with this fully qualified name exists already",
+            Self::FieldNameInvalid => "a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
+            Self::PdfaFieldActions => "a push button's form action is one that PDF/A forbids",
             Self::ContentIdInUse => "an object added to a page has an ID that another object Lamina PDF added to that page already has",
             Self::UnknownContentObject => "the op names an added object that the page doesn't draw",
             Self::UnknownPageMark => "the op names a page mark (a watermark, background, header or footer, or Bates number) that the page doesn't draw",
@@ -1138,6 +1156,9 @@ impl ErrorCode {
             Self::UnknownField => "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
             Self::FieldIsSignature => "leave signature fields out of the values to set; sign the field instead",
             Self::FieldValueInvalid => "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
+            Self::FieldNameTaken => "give the new field another name, or delete or rename the field that holds it",
+            Self::FieldNameInvalid => "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
+            Self::PdfaFieldActions => "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
             Self::ContentIdInUse => "choose an ID no other added object on the page has, or update that object instead",
             Self::UnknownContentObject => "read the page's added objects again and use an ID from that list",
             Self::UnknownPageMark => "read the page's marks again and use an ID from that list",
@@ -1365,6 +1386,8 @@ pub enum WarningCode {
     AnnotWithoutContents,
     /// `annot-not-tagged`: a new annotation isn't in the structure tree, which breaks the document's PDF/UA claim.
     AnnotNotTagged,
+    /// `field-label-missing`: a new form field has no label for screen readers, which breaks the document's PDF/UA claim.
+    FieldLabelMissing,
     /// `pdfa-annot-flags`: an annotation doesn't print or is hidden, which breaks the document's PDF/A claim.
     PdfaAnnotFlags,
     /// `pdfa-transparency`: an annotation, or an object added to a page, is translucent or blends, or is an image with an alpha channel, which PDF/A-1 forbids.
@@ -1478,6 +1501,7 @@ impl WarningCode {
         Self::ImportedPdfuaUnchecked,
         Self::AnnotWithoutContents,
         Self::AnnotNotTagged,
+        Self::FieldLabelMissing,
         Self::PdfaAnnotFlags,
         Self::PdfaTransparency,
         Self::PdfaFontNotEmbedded,
@@ -1582,6 +1606,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => "imported-pdfua-unchecked",
             Self::AnnotWithoutContents => "annot-without-contents",
             Self::AnnotNotTagged => "annot-not-tagged",
+            Self::FieldLabelMissing => "field-label-missing",
             Self::PdfaAnnotFlags => "pdfa-annot-flags",
             Self::PdfaTransparency => "pdfa-transparency",
             Self::PdfaFontNotEmbedded => "pdfa-font-not-embedded",
@@ -1672,6 +1697,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => ErrorKind::Usage,
             Self::AnnotWithoutContents => ErrorKind::Usage,
             Self::AnnotNotTagged => ErrorKind::Usage,
+            Self::FieldLabelMissing => ErrorKind::Usage,
             Self::PdfaAnnotFlags => ErrorKind::Usage,
             Self::PdfaTransparency => ErrorKind::Usage,
             Self::PdfaFontNotEmbedded => ErrorKind::Usage,
@@ -1762,6 +1788,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => "pages copied in from a document that doesn't claim PDF/UA-1 may break the PDF/UA claim of the document's metadata",
             Self::AnnotWithoutContents => "a new or changed annotation has no description, which breaks the document's PDF/UA claim",
             Self::AnnotNotTagged => "a new annotation isn't in the structure tree, which breaks the document's PDF/UA claim",
+            Self::FieldLabelMissing => "a new form field has no label for screen readers, which breaks the document's PDF/UA claim",
             Self::PdfaAnnotFlags => "an annotation doesn't print or is hidden, which breaks the document's PDF/A claim",
             Self::PdfaTransparency => "an annotation, or an object added to a page, is translucent or blends, or is an image with an alpha channel, which PDF/A-1 forbids",
             Self::PdfaFontNotEmbedded => "the file claims PDF/A, and an edited annotation or page uses a font that isn't embedded, such as a text box in a standard 14 font",
@@ -1852,6 +1879,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => "check the saved file's tags, alternate text and reading order with a PDF/UA checker such as veraPDF, or copy pages from a document that claims PDF/UA-1",
             Self::AnnotWithoutContents => "give the annotation a description: the text it marks, or what the mark means",
             Self::AnnotNotTagged => "tag the document first, or add the annotation to a copy that doesn't claim PDF/UA",
+            Self::FieldLabelMissing => "give the field a tooltip: the name a screen reader says",
             Self::PdfaAnnotFlags => "keep the annotation's Print flag and clear Hidden, Invisible, NoView and ToggleNoView",
             Self::PdfaTransparency => "make the mark or object opaque, use an image without transparency, or use an underline instead of a highlight",
             Self::PdfaFontNotEmbedded => "give a text box a font by its bytes (add them with addBlob), which Lamina PDF embeds as a subset; before flattening, embed the font in the annotation's appearance with the app that made it, or flatten a copy",

@@ -213,6 +213,11 @@ pub struct Edited {
     ///
     /// Added in 0.6.0.
     pub created_attachments: Vec<laminapdf_model::AttachmentId>,
+    /// The form fields the edit created, in order: their IDs, for the edits that follow (their
+    /// widgets are in `created_annotations`).
+    ///
+    /// Added in 0.7.0.
+    pub created_fields: Vec<laminapdf_model::FieldId>,
     /// The IDs of calculated fields the edit's calculations left as they were, because a
     /// signature's lock covers them (E8 plan §2.3).
     ///
@@ -606,6 +611,7 @@ impl Document {
                 applied.xfa_removed,
             ),
             created_attachments: applied.created_attachments,
+            created_fields: applied.created_fields,
             skipped_calculations: applied.skipped_calculations.iter().map(ToString::to_string).collect(),
             text_edits: applied.text_edits,
         }

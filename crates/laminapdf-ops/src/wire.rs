@@ -804,10 +804,14 @@ pub(crate) mod opt_af_relationship {
 pub(crate) mod field_id {
     use laminapdf_model::FieldId;
 
-    use super::Serializer;
+    use super::{Deserializer, Serializer};
 
     pub(crate) fn serialize<S: Serializer>(id: &FieldId, s: S) -> Result<S::Ok, S::Error> {
         s.collect_str(id)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<FieldId, D::Error> {
+        super::parse(d)
     }
 }
 
@@ -816,13 +820,15 @@ pub(crate) mod field_id {
 /// ["…"] }` or `{ "type": "clear" }`.
 pub(crate) mod field_value {
     use laminapdf_model::FieldValue as Value;
-    use serde::Serialize;
+    use serde::{Deserialize, Serialize};
 
     use super::Serializer;
 
-    /// The wire form, under the name TypeScript gives it. It is read by
-    /// [`SetFieldValue`](crate::SetFieldValue)'s own reader, through one `serde_json::Value`.
-    #[derive(Serialize)]
+    /// The wire form, under the name TypeScript gives it. [`SetFieldValue`](crate::SetFieldValue)
+    /// reads it with its own reader, through one `serde_json::Value`; the values of
+    /// [`CreateField`](crate::CreateField) are read by serde.
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
     #[serde(tag = "type", content = "value", rename_all = "camelCase")]
     #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
     pub(crate) enum FieldValue {
@@ -843,6 +849,35 @@ pub(crate) mod field_value {
             _ => return Err(serde::ser::Error::custom("this kind of field value has no wire form")),
         }
         .serialize(s)
+    }
+
+    fn from_wire(value: FieldValue) -> Value {
+        match value {
+            FieldValue::Text(t) => Value::Text(t),
+            FieldValue::Button(b) => Value::Button(b),
+            FieldValue::Choice(c) => Value::Choice(c),
+            FieldValue::Clear => Value::Clear,
+        }
+    }
+
+    /// An optional value, absent for none.
+    pub(crate) mod opt {
+        use laminapdf_model::FieldValue as Value;
+
+        use super::super::{Deserializer, Serializer};
+
+        #[expect(clippy::ref_option, reason = "serde's `with` passes the field by reference")]
+        pub(crate) fn serialize<S: Serializer>(value: &Option<Value>, s: S) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(v) => super::serialize(v, s),
+                None => s.serialize_none(),
+            }
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+            use serde::Deserialize;
+            Ok(Option::<super::FieldValue>::deserialize(d)?.map(super::from_wire))
+        }
     }
 }
 
