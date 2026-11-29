@@ -249,7 +249,8 @@ fn deleting_a_signed_field_of_an_encrypted_file_is_judged_with_the_reopened_base
 #[test]
 fn deleting_a_field_of_a_password_file_opens_the_base_again_with_the_password() {
     let bytes = fixture("forms/encrypted-form.pdf");
-    let options = laminapdf_cos::OpenOptions::default().with_password("user-pw");
+    let password = String::from_utf8(fixture("forms/encrypted-form.password")).unwrap();
+    let options = laminapdf_cos::OpenOptions::default().with_password(password.trim());
     let mut doc = Document::open(bytes, options)
         .unwrap()
         .with_appearances(AnnotationAppearances);

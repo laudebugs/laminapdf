@@ -266,8 +266,9 @@ mod opening {
 
     #[test]
     fn the_reopen_options_open_the_same_bytes_again_with_the_password_and_limits() {
-        let bytes = encrypted("r3-rc4-128-user.pdf");
-        let doc = open_with(&bytes, OpenOptions::default().with_password(b"user-pw".to_vec())).unwrap();
+        let bytes = fixture("forms/encrypted-form.pdf");
+        let password = String::from_utf8(fixture("forms/encrypted-form.password")).unwrap();
+        let doc = open_with(&bytes, with_password(password.trim())).unwrap();
         let again = Document::open(bytes, doc.reopen_options()).unwrap();
         assert_eq!(
             (again.is_encrypted(), again.matched_password()),
