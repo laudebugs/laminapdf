@@ -1,0 +1,4 @@
+{
+  "op": "updateFieldDef",
+  "args": { "field": "f10.0", "tooltip": null, "maxLen": null, "defaultValue": null }
+}

@@ -21,6 +21,11 @@
 //! Then authored forms (todo E9b, E.01-E.04): `forms/blank-page.pdf` given a text field, a
 //! multi-line one, a combo box and a check box with values, each created in one transaction.
 //! Lamina reopens each save with the fields, their kinds and values; the tools read the same.
+//!
+//! Then configured fields (todo E9e, E.01-E.04): `fields.pdf` with a field renamed under a new
+//! parent, a tooltip and a required flag set, a widget moved, a text field shown a second time and
+//! a radio option removed, in one transaction. Lamina reopens each save with the names, the
+//! widgets and the values; the tools read the same values.
 #![allow(
     unreachable_pub,
     reason = "shared by the tests and the `roundtrip` example, as `tests/common` helpers are"
@@ -512,4 +517,94 @@ pub fn authored_tagged(root: &Path, suite: &mut Suite) {
         "fields": expected,
     }));
     suite.outputs.push((file, output));
+}
+
+/// The fields the configuration case changes, whose values every tool reads alike.
+const CONFIGURED: [&str; 4] = ["name", "region.country", "address", "pin"];
+
+/// What the configuration case's file must hold besides the values the tools read: the tooltip,
+/// the required flag, the number of widgets of `pin` and `size`, and `address`'s place.
+fn configured_extras(doc: &laminapdf_model::Document) -> Vec<String> {
+    let form = doc.form().unwrap();
+    let field = |n: &str| form.field_named(n).unwrap();
+    let place = field("address").widgets[0].rect.map(|r| (r.x0.round(), r.y0.round()));
+    vec![
+        field("name").tooltip.clone().unwrap_or_default(),
+        field("name").required().to_string(),
+        field("pin").widgets.len().to_string(),
+        field("size").widgets.len().to_string(),
+        format!("{place:?}"),
+        form.field_named("country").is_none().to_string(),
+    ]
+}
+
+pub fn configured(root: &Path, suite: &mut Suite) {
+    use laminapdf_model::{FieldFlags, UserSpaceRect};
+    use laminapdf_ops::{AddWidget, MoveWidget, RemoveWidget, RenameField, UpdateFieldDef, WidgetSpec};
+    let source = "forms/fields.pdf";
+    let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
+    for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
+        let id = format!("forms-configured-{mode:?}").to_lowercase();
+        let mut doc = Document::open(bytes.clone(), OpenOptions::default())
+            .unwrap()
+            .with_appearances(laminapdf_build::AnnotationAppearances);
+        let form = doc.form().unwrap();
+        let field = |n: &str| form.field_named(n).unwrap();
+        let first_page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let ops: Vec<Op> = vec![
+            UpdateFieldDef::new(field("name").id.clone())
+                .with_tooltip("Your name")
+                .with_flags(FieldFlags::REQUIRED)
+                .into(),
+            RenameField::new(field("country").id.clone(), "region.country").into(),
+            MoveWidget::new(
+                field("address").widgets[0].id.clone(),
+                UserSpaceRect::from_corners(60.0, 420.0, 300.0, 444.0),
+            )
+            .into(),
+            AddWidget::new(
+                field("pin").id.clone(),
+                WidgetSpec::new(first_page, UserSpaceRect::from_corners(60.0, 360.0, 200.0, 380.0)),
+            )
+            .into(),
+            RemoveWidget::new(field("size").widgets[1].id.clone()).into(),
+        ];
+        doc.apply_all(Origin::Local, ops).unwrap();
+        let (pages, rotations, info, labels) = facts(&doc);
+        let expected = facts_of(&doc, &CONFIGURED);
+        let extras = configured_extras(&doc);
+        let mut output = Vec::new();
+        let report = doc.save(&mut output, &SaveOptions::new().with_mode(mode)).unwrap();
+        suite.saved += 1;
+        let reopened = laminapdf_model::Document::open(output.clone(), OpenOptions::default()).unwrap();
+        let found = facts_of(&reopened, &CONFIGURED);
+        if found != expected
+            || expected.len() != CONFIGURED.len()
+            || configured_extras(&reopened) != extras
+            || extras[2..4] != ["2", "1"]
+            || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
+            || reopened.was_repaired()
+        {
+            suite.failures.push(format!(
+                "{id}: lamina reopened fields {found:?} {:?} (repaired {}), expected {expected:?} {extras:?}",
+                configured_extras(&reopened),
+                reopened.was_repaired()
+            ));
+        }
+        let file = format!("{id}.pdf");
+        suite.manifest.push(json!({
+            "file": &file,
+            "source": source,
+            "mode": format!("{:?}", report.mode()),
+            "pages": pages,
+            "rotations": rotations,
+            "title": info[0],
+            "info": null,
+            "encrypted": false,
+            "direct_info": false,
+            "invalidated": 0,
+            "fields": expected,
+        }));
+        suite.outputs.push((file, output));
+    }
 }
