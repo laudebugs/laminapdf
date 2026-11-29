@@ -53,6 +53,7 @@ export function formCommands(): Command<undefined>[] {
       shortcuts: [{ mac: "Shift+Tab", other: "Shift+Tab", scope: "page", dispatch: false }],
     }),
     formCommand("form.focus-next-required-field", { home: ["form-toolbar"] }),
+    formCommand("form.focus-next-invalid-field", { home: ["form-toolbar"], keywords: ["error", "check", "attention"] }),
     formCommand("form.toggle-field-highlight", { home: ["form-toolbar"], group: "view" }),
     formCommand("form.add-text", { icon: "add-text", home: ["form-toolbar"], keywords: ["flat", "text"] }),
     formCommand("form.add-check", { icon: "check", home: ["form-toolbar"], keywords: ["flat", "check", "tick"] }),

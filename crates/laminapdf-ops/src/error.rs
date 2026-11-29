@@ -250,6 +250,24 @@ pub enum Error {
         /// special format refuses) or `range` (a number outside its `AFRange_Validate` bounds).
         reason: &'static str,
     },
+    /// A [`CreateField`](crate::CreateField)'s fully qualified name is held by a field already.
+    ///
+    /// Added in 0.7.0.
+    #[error("a form field called {0:?} exists already")]
+    FieldNameTaken(String),
+    /// A [`CreateField`](crate::CreateField)'s name can't name a field:
+    /// [`reason`](Error::FieldNameInvalid::0) says why (an empty name or partial name, a control
+    /// character, or a name below a field that has widgets).
+    ///
+    /// Added in 0.7.0.
+    #[error("the form field's name is not valid ({0})")]
+    FieldNameInvalid(&'static str),
+    /// A push button's form action is one that a file claiming PDF/A forbids: ISO 19005-2
+    /// §6.6.1 bars `ResetForm`.
+    ///
+    /// Added in 0.7.0.
+    #[error("the file claims PDF/A, which forbids this form action")]
+    PdfaFieldActions,
     /// An object added to a page has an ID another object Lamina PDF added to that page already
     /// has.
     ///
@@ -464,6 +482,9 @@ impl Error {
         "unknown-field",
         "field-is-signature",
         "field-value-invalid",
+        "field-name-taken",
+        "field-name-invalid",
+        "pdfa-field-actions",
         "content-id-in-use",
         "unknown-content-object",
         "unknown-page-mark",
@@ -532,6 +553,9 @@ impl Error {
             Self::UnknownField(_) => "unknown-field",
             Self::FieldIsSignature(_) => "field-is-signature",
             Self::FieldValueInvalid { .. } => "field-value-invalid",
+            Self::FieldNameTaken(_) => "field-name-taken",
+            Self::FieldNameInvalid(_) => "field-name-invalid",
+            Self::PdfaFieldActions => "pdfa-field-actions",
             Self::ContentIdInUse(_) => "content-id-in-use",
             Self::UnknownContentObject(_) => "unknown-content-object",
             Self::UnknownPageMark(_) => "unknown-page-mark",
@@ -585,6 +609,9 @@ impl Error {
             | Self::UnknownField(_)
             | Self::FieldIsSignature(_)
             | Self::FieldValueInvalid { .. }
+            | Self::FieldNameTaken(_)
+            | Self::FieldNameInvalid(_)
+            | Self::PdfaFieldActions
             | Self::ContentIdInUse(_)
             | Self::UnknownContentObject(_)
             | Self::UnknownPageMark(_)
@@ -704,6 +731,9 @@ impl Error {
             | Self::InvalidOp(_)
             | Self::InvalidLabelRanges { .. }
             | Self::FieldValueInvalid { .. }
+            | Self::FieldNameTaken(_)
+            | Self::FieldNameInvalid(_)
+            | Self::PdfaFieldActions
             | Self::ContentIdInUse(_)
             | Self::UnknownContentObject(_)
             | Self::UnknownPageMark(_)
@@ -785,6 +815,9 @@ mod tests {
             Error::UnknownField("f5.0".parse().unwrap()),
             Error::FieldIsSignature("f5.0".parse().unwrap()),
             Error::FieldValueInvalid { reason: "kind" },
+            Error::FieldNameTaken("a".to_owned()),
+            Error::FieldNameInvalid("the name is empty"),
+            Error::PdfaFieldActions,
             Error::ContentIdInUse(crate::ContentId::new("logo").unwrap()),
             Error::UnknownContentObject(crate::ContentId::new("logo").unwrap()),
             Error::UnknownPageMark(crate::ContentId::new("draft").unwrap()),

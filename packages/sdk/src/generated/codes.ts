@@ -88,6 +88,9 @@ export type ErrorCode =
   | "unknown-field"
   | "field-is-signature"
   | "field-value-invalid"
+  | "field-name-taken"
+  | "field-name-invalid"
+  | "pdfa-field-actions"
   | "content-id-in-use"
   | "unknown-content-object"
   | "unknown-page-mark"
@@ -168,6 +171,8 @@ export type ErrorCode =
   | "interchange-unknown-format"
   | "interchange-malformed"
   | "interchange-dtd"
+  | "submit-pdf-refused"
+  | "submit-url-refused"
   | "interchange-too-large"
   | "cancelled"
   | "job-finished"
@@ -263,6 +268,7 @@ export type WarningCode =
   | "imported-pdfua-unchecked"
   | "annot-without-contents"
   | "annot-not-tagged"
+  | "field-label-missing"
   | "pdfa-annot-flags"
   | "pdfa-transparency"
   | "pdfa-font-not-embedded"
@@ -287,6 +293,7 @@ export type WarningCode =
   | "flatten-no-appearance"
   | "attachment-still-held"
   | "xfa-removed"
+  | "field-name-still-used"
   | "summary-page-not-drawn";
 
 /**
@@ -379,6 +386,9 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "unknown-field",
   "field-is-signature",
   "field-value-invalid",
+  "field-name-taken",
+  "field-name-invalid",
+  "pdfa-field-actions",
   "content-id-in-use",
   "unknown-content-object",
   "unknown-page-mark",
@@ -459,6 +469,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "interchange-unknown-format",
   "interchange-malformed",
   "interchange-dtd",
+  "submit-pdf-refused",
+  "submit-url-refused",
   "interchange-too-large",
   "cancelled",
   "job-finished",
@@ -555,6 +567,7 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "imported-pdfua-unchecked",
   "annot-without-contents",
   "annot-not-tagged",
+  "field-label-missing",
   "pdfa-annot-flags",
   "pdfa-transparency",
   "pdfa-font-not-embedded",
@@ -579,6 +592,7 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "flatten-no-appearance",
   "attachment-still-held",
   "xfa-removed",
+  "field-name-still-used",
   "summary-page-not-drawn",
 ];
 
@@ -700,6 +714,9 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "unknown-field": "usage",
   "field-is-signature": "usage",
   "field-value-invalid": "usage",
+  "field-name-taken": "usage",
+  "field-name-invalid": "usage",
+  "pdfa-field-actions": "usage",
   "content-id-in-use": "usage",
   "unknown-content-object": "usage",
   "unknown-page-mark": "usage",
@@ -720,6 +737,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "imported-pdfua-unchecked": "usage",
   "annot-without-contents": "usage",
   "annot-not-tagged": "usage",
+  "field-label-missing": "usage",
   "pdfa-annot-flags": "usage",
   "pdfa-transparency": "usage",
   "pdfa-font-not-embedded": "usage",
@@ -804,6 +822,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "interchange-unknown-format": "input",
   "interchange-malformed": "input",
   "interchange-dtd": "security",
+  "submit-pdf-refused": "security",
+  "submit-url-refused": "security",
   "interchange-too-large": "limit",
   "interchange-skipped": "unsupported",
   "interchange-document-mismatch": "input",
@@ -820,6 +840,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "flatten-no-appearance": "unsupported",
   "attachment-still-held": "usage",
   "xfa-removed": "unsupported",
+  "field-name-still-used": "usage",
   "summary-page-not-drawn": "unsupported",
   "builder-finished": "state",
   "disposed": "state",
@@ -966,6 +987,9 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "unknown-field": "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
   "field-is-signature": "leave signature fields out of the values to set; sign the field instead",
   "field-value-invalid": "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
+  "field-name-taken": "give the new field another name, or delete or rename the field that holds it",
+  "field-name-invalid": "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
+  "pdfa-field-actions": "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
   "content-id-in-use": "choose an ID no other added object on the page has, or update that object instead",
   "unknown-content-object": "read the page's added objects again and use an ID from that list",
   "unknown-page-mark": "read the page's marks again and use an ID from that list",
@@ -986,6 +1010,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "imported-pdfua-unchecked": "check the saved file's tags, alternate text and reading order with a PDF/UA checker such as veraPDF, or copy pages from a document that claims PDF/UA-1",
   "annot-without-contents": "give the annotation a description: the text it marks, or what the mark means",
   "annot-not-tagged": "tag the document first, or add the annotation to a copy that doesn't claim PDF/UA",
+  "field-label-missing": "give the field a tooltip: the name a screen reader says",
   "pdfa-annot-flags": "keep the annotation's Print flag and clear Hidden, Invisible, NoView and ToggleNoView",
   "pdfa-transparency": "make the mark or object opaque, use an image without transparency, or use an underline instead of a highlight",
   "pdfa-font-not-embedded": "give a text box a font by its bytes (add them with addBlob), which Lamina PDF embeds as a subset; before flattening, embed the font in the annotation's appearance with the app that made it, or flatten a copy",
@@ -1070,6 +1095,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "interchange-unknown-format": "pass an .xfdf or .fdf file exported from a PDF app, or form data JSON",
   "interchange-malformed": "open the file in a text editor at that line, or export the comments again",
   "interchange-dtd": "export the comments again from the app that made the file; XFDF needs no DTD",
+  "submit-pdf-refused": "export the form data and send that file instead",
+  "submit-url-refused": "ask the form's sender for an https: address, or export the form data and send that file",
   "interchange-too-large": "raise Limits::max_stream_decoded if the file is expected to be this large",
   "interchange-skipped": "nothing to do: the rest of the file is imported; form data is imported with the form tools",
   "interchange-document-mismatch": "check that the file belongs to this document before importing it",
@@ -1086,6 +1113,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "flatten-no-appearance": "nothing to do if they should stay; otherwise give them an appearance in the app that made them, or delete them",
   "attachment-still-held": "delete the annotation too to take the file out of the document",
   "xfa-removed": "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
+  "field-name-still-used": "change the list or the calculation that still names the field",
   "summary-page-not-drawn": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
   "builder-finished": "create a new builder or page: a finished one takes no more drawing, pages, fonts or settings",
   "disposed": "free a handle only after its last use; to keep working, open the document again or create a new builder",

@@ -192,6 +192,17 @@ pub struct Applied {
     ///
     /// Added in 0.6.0.
     pub created_attachments: Vec<laminapdf_model::AttachmentId>,
+    /// The form fields [`CreateField`](crate::CreateField) made, in order; their widgets are in
+    /// [`created_annotations`](Self::created_annotations).
+    ///
+    /// Added in 0.7.0.
+    pub created_fields: Vec<laminapdf_model::FieldId>,
+    /// What still names a field [`DeleteField`](crate::DeleteField) deleted, after it cleaned the
+    /// field lists it could: the deleted name and the ID of what names it (a widget whose action
+    /// or lock lists only that name, a field whose calculation reads it).
+    ///
+    /// Added in 0.7.0.
+    pub names_still_used: Vec<(String, String)>,
     /// The files [`DeleteAttachment`](crate::DeleteAttachment) deleted that a `FileAttachment`
     /// annotation still holds (`attachment-still-held`), each with the annotation.
     ///
@@ -260,6 +271,8 @@ pub(crate) struct TxState {
     pub(crate) xfa_removed: bool,
     /// The attachments the ops so far made.
     pub(crate) created_attachments: Vec<laminapdf_model::AttachmentId>,
+    pub(crate) created_fields: Vec<laminapdf_model::FieldId>,
+    pub(crate) names_still_used: Vec<(String, String)>,
     /// The deleted files the ops so far left held by annotations.
     pub(crate) attachments_held: Vec<crate::AttachmentHeld>,
     pub(crate) skipped_calculations: Vec<laminapdf_model::FieldId>,
@@ -363,6 +376,8 @@ impl Tx<'_> {
             not_flattened: effect.not_flattened,
             xfa_removed: effect.xfa_removed,
             created_attachments: effect.created_attachments,
+            created_fields: effect.created_fields,
+            names_still_used: effect.names_still_used,
             attachments_held: effect.attachments_held,
             skipped_calculations: skipped,
             text_edits: effect.text_edits,
@@ -438,6 +453,10 @@ impl Tx<'_> {
                 self.state
                     .created_attachments
                     .extend(effect.created_attachments.iter().cloned());
+                self.state.created_fields.extend(effect.created_fields.iter().cloned());
+                self.state
+                    .names_still_used
+                    .extend(effect.names_still_used.iter().cloned());
                 self.state
                     .attachments_held
                     .extend(effect.attachments_held.iter().cloned());
@@ -488,6 +507,8 @@ impl Tx<'_> {
             self.state.not_flattened.len(),
             self.state.created_attachments.len(),
             self.state.attachments_held.len(),
+            self.state.created_fields.len(),
+            self.state.names_still_used.len(),
         );
         let text_edits = self.state.text_edits.len();
         let encryption = self.state.encryption.clone();
@@ -517,6 +538,8 @@ impl Tx<'_> {
             self.state.not_flattened.truncate(merged.5);
             self.state.created_attachments.truncate(merged.6);
             self.state.attachments_held.truncate(merged.7);
+            self.state.created_fields.truncate(merged.8);
+            self.state.names_still_used.truncate(merged.9);
         }
         result
     }
@@ -587,6 +610,8 @@ mod tests {
             not_flattened: Vec::new(),
             xfa_removed: false,
             created_attachments: Vec::new(),
+            created_fields: Vec::new(),
+            names_still_used: Vec::new(),
             attachments_held: Vec::new(),
             skipped_calculations: Vec::new(),
             text_edits: Vec::new(),

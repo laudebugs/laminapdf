@@ -76,6 +76,8 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "path-outside-roots":
     case "interchange-dtd":
     case "encryption-incomplete":
+    case "submit-pdf-refused":
+    case "submit-url-refused":
       return "security";
     case "unknown-page":
     case "no-pages-left":
@@ -169,6 +171,9 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "encryption-no-password":
     case "encryption-no-entropy":
     case "secret-missing":
+    case "field-name-taken":
+    case "field-name-invalid":
+    case "pdfa-field-actions":
       return "usage";
     case "data-pending":
     case "repaired-base":

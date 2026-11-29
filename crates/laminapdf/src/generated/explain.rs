@@ -3751,6 +3751,87 @@ doc.apply(vec![Op::from(op)]); // field-value-invalid: a text field takes text
   - `format`: text the field's number, date, time, zip code, phone or social security format refuses
   - `range`: a number outside the field's range
 "#,
+        "field-name-taken" => r#"# `field-name-taken`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `CreateField` op gave a new field a name that another field has, so nothing was changed.
+
+## Why
+
+A field's fully qualified name identifies it in the form (ISO 32000-2 §12.7.4.2): two fields with one name share a value. Lamina PDF never makes that happen by accident. The check covers every field of the form, and a name that a non-terminal field holds counts too, since a field and its parent can't share one.
+
+## How to fix
+
+Pick another name. A copy of a field takes a numbered name (`name_2`, `name_3`) for this reason. To replace the field, delete it first.
+
+## Example
+
+```rust
+let op = CreateField::new("email".into(), FieldSpec::text(), vec![widget]);
+doc.apply(vec![Op::from(op)])?; // a second "email" field fails with field-name-taken
+```
+
+## Data fields
+
+None.
+"#,
+        "field-name-invalid" => r#"# `field-name-invalid`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `CreateField` op gave a new field a name that can't name a field, so nothing was changed.
+
+## Why
+
+A fully qualified name is a chain of partial names joined by periods (ISO 32000-2 §12.7.4.2), so no partial name may hold a period or be empty. A name can't be empty, hold a control character, or sit below a field that has widgets: that field is a leaf, and a leaf has no children. The data of the error says which rule the name broke.
+
+## How to fix
+
+Name the field with parts that hold text, joined by single periods. To put a field in a group, use a group name that no field with widgets holds.
+
+## Example
+
+```rust
+let op = CreateField::new("address..city".into(), FieldSpec::text(), vec![widget]);
+doc.apply(vec![Op::from(op)])?; // field-name-invalid: a part between periods is empty
+```
+
+## Data fields
+
+None.
+"#,
+        "pdfa-field-actions" => r"# `pdfa-field-actions`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A push button was given a form action that a file claiming PDF/A forbids, so nothing was changed.
+
+## Why
+
+PDF/A-2 and PDF/A-3 forbid some actions by type (ISO 19005-2 §6.6.1): Launch, Sound, Movie, ResetForm, ImportData, Hide, SetOCGState, Rendition, Trans, GoTo3DView and JavaScript. SubmitForm is not among them. A ResetForm button would make the file fail PDF/A validation.
+
+## How to fix
+
+Leave the ResetForm action off, or add the button to a copy of the file that doesn't claim PDF/A. A SubmitForm button is allowed.
+
+## Example
+
+A `CreateField` for a push button with a ResetForm action, applied to a file whose XMP metadata has `pdfaid:part` 2, fails with `pdfa-field-actions`.
+
+## Data fields
+
+None.
+",
         "content-id-in-use" => r#"# `content-id-in-use`
 
 - Type: error
@@ -4413,6 +4494,38 @@ The decisions and todos behind this code:
 - [E4c](../todos/done/E4c-appearances-markup-notes-caret.md): text markup, notes and carets
 - [E4 plan §3](../plans/editor/e4-markup-and-drawing-annotations.md#3-conformance-the-edits-must-keep): conformance the edits must keep
 ",
+        "field-label-missing" => r#"# `field-label-missing`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+The file says it conforms to PDF/UA-1, and a new form field has no tooltip. Saving the file as it is writes one that no longer meets PDF/UA-1.
+
+## Why
+
+A screen reader says a field's `/TU` entry when it reaches the field (ISO 32000-2 §12.7.4.1; ISO 14289-1 §7.18.1). Without one, the person hears only the field's technical name, which says little about what to type.
+
+## How to fix
+
+Give the field a `tooltip` when you create it: a short label such as "Home address". The warning never blocks a save.
+
+## Example
+
+A text field created with no tooltip in a file whose XMP metadata has `pdfuaid:part` 1, then `doc.plan()`, lists `field-label-missing`.
+
+## Data fields
+
+- `fields`: the IDs of the fields without a label, in the order they were created.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E9b](../todos/done/E9b-field-creation-ops.md): create and delete form fields
+- [E9 plan §2.4](../plans/editor/e9-form-authoring.md#24-accessible-labels-and-tagging): accessible labels and tagging
+"#,
         "pdfa-annot-flags" => r#"# `pdfa-annot-flags`
 
 - Type: warning
@@ -6991,6 +7104,72 @@ The decisions and todos behind this code:
 - [E5d](../todos/done/E5d-xfdf-fdf.md): importing and exporting comments
 - [E5 plan §2.3](../plans/editor/e5-review-stamps-interchange.md#23-interchange-and-the-summary)
 "#,
+        "submit-pdf-refused" => r#"# `submit-pdf-refused`
+
+- Type: error
+- Kind: `security` (encryption, permissions or signatures block the call, or look tampered with)
+
+## What happened
+
+A form's button asks to send the whole PDF to a server (a SubmitForm action with the SubmitPDF flag), so Lamina PDF built no request and sent nothing.
+
+## Why
+
+Lamina PDF never sends a document's bytes anywhere. A form can send the answers in its fields, after the person has seen them and said yes, but not the file: it may hold comments, earlier revisions and other things the person didn't mean to share.
+
+## How to fix
+
+Export the form data, or save the file, and send it yourself to the address the form's sender gave you.
+
+## Example
+
+Pressing a "Submit" button whose action carries the SubmitPDF flag (bit 9 of `/Flags`).
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E8i](../todos/done/E8i-form-actions-and-submit.md): push buttons, form actions and submit
+- [E8 plan §2.3](../plans/editor/e8-form-filling.md#23-behaviour-actions-and-submit)
+- [ADR 0011](../decisions/0011-cloudflare-topology-and-privacy.md): privacy topology, guarantee 1
+"#,
+        "submit-url-refused" => r"# `submit-url-refused`
+
+- Type: error
+- Kind: `security` (encryption, permissions or signatures block the call, or look tampered with)
+
+## What happened
+
+A form's button sends its answers to an address that isn't an `https:` address, so Lamina PDF built no request and sent nothing.
+
+## Why
+
+Answers sent over `http:` can be read and changed on their way. Lamina PDF sends only to `https:` addresses with a host and no user name or password in them. A `mailto:` address is the exception: it opens the mail app and sends no data.
+
+## How to fix
+
+Ask the form's sender for an `https:` address, or export the form data and send that file yourself.
+
+## Example
+
+A Send button whose address is `http://forms.example.com/submit`.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E8i](../todos/done/E8i-form-actions-and-submit.md): push buttons, form actions and submit
+- [E8 plan §2.3](../plans/editor/e8-form-filling.md#23-behaviour-actions-and-submit)
+- [ADR 0011](../decisions/0011-cloudflare-topology-and-privacy.md): privacy topology
+",
         "interchange-too-large" => r"# `interchange-too-large`
 
 - Type: error
@@ -7538,6 +7717,38 @@ The decisions and todos behind this code:
 - [E8p](../todos/done/E8p-flatten-form.md): flattening forms
 - [E8 plan §2.1](../plans/editor/e8-form-filling.md#21-ops): what `FlattenForm` removes
 "#,
+        "field-name-still-used" => r"# `field-name-still-used`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `DeleteField` op deleted a form field, and something in the file still names it. A button's reset or submit action lists only that field, or a signature field's lock lists it, or another field's calculation reads it. The lock of a signed field is never changed. The field is deleted all the same.
+
+## Why
+
+A field list that holds other names loses the deleted name. A list that held only that name stays as it was, since an empty list means every field, which would change what the button resets or the lock covers. A calculation that reads the field keeps naming it and now reads nothing.
+
+## How to fix
+
+Change the list or the calculation that the data names: give the button or lock another field, or remove the calculation. Scripts that name the field in other ways aren't checked.
+
+## Example
+
+A form with a Reset button for `email` alone, then a `DeleteField` of `email`, lists `field-name-still-used` with the button's ID.
+
+## Data fields
+
+- `names`: each deleted field's `name` with the `holder` that still names it, an annotation or field ID.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E9b](../todos/done/E9b-field-creation-ops.md): create and delete form fields
+- [E9 plan §2.1](../plans/editor/e9-form-authoring.md#21-field-ops): field ops
+",
         "summary-page-not-drawn" => r#"# `summary-page-not-drawn`
 
 - Type: warning

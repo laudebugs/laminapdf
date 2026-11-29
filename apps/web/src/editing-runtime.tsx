@@ -27,6 +27,7 @@ import {
   useMediaQuery,
   useStoreState,
 } from "@laminapdf/ui";
+import { InitialViewEditing, showInitialView } from "@laminapdf/ui/dialogs";
 import {
   attachTools,
   ClaimBadges,
@@ -47,7 +48,7 @@ import { showEditToasts } from "./edit-toasts.ts";
 import { toolsOf } from "./edit-tools.tsx";
 import { type EditActions, HISTORY_TAB } from "./editing.tsx";
 import { FormMode } from "./forms/mode.tsx";
-import { InitialViewEditing, showInitialView } from "./initial-view-editing.tsx";
+import { confirmEntries } from "./forms/pending.ts";
 import { LinkEditing } from "./links.tsx";
 import { type OrganiseController, OrganiseMode } from "./organise.tsx";
 import type { PageInfo } from "./outline.ts";
@@ -71,21 +72,24 @@ function useEditToasts(viewer: Viewer, engine: Engine, toasts: ToastQueue): void
  * The reader's close guard while there are unsaved changes: the confirmation's state, resolved by
  * its buttons. Clean documents close without asking.
  */
-function useCloseGuard(reader: ReaderController, edits: EditControls) {
+function useCloseGuard(reader: ReaderController, viewer: Viewer) {
+  const edits = viewer.edits;
   const [asking, setAsking] = useState<((leave: boolean) => void) | undefined>(undefined);
   // The question waiting for an answer: a second close while the dialog shows (the address
   // changing twice) answers the first "stay", so no caller is left waiting for good.
   const pending = useRef<((leave: boolean) => void) | undefined>(undefined);
   useEffect(() => {
-    return reader.setCloseGuard(() => {
-      if (edits.getState().history.unsaved === 0) return Promise.resolve(true);
+    return reader.setCloseGuard(async () => {
+      // Answers the form refused were never kept: closing asks, then drops them (E8 plan §10).
+      if (!(await confirmEntries(viewer, "close"))) return false;
+      if (edits.getState().history.unsaved === 0) return true;
       pending.current?.(false);
       return new Promise<boolean>((resolve) => {
         pending.current = resolve;
         setAsking(() => resolve);
       });
     });
-  }, [reader, edits]);
+  }, [reader, edits, viewer]);
   const answer = (leave: boolean) => {
     asking?.(leave);
     pending.current = undefined;
@@ -289,7 +293,7 @@ export function EditingRuntime({
   useEditToasts(viewer, engine, toasts);
   useTools(viewer, engine.reader);
   useOpeningPanel(engine, layout);
-  const guard = useCloseGuard(engine.reader, viewer.edits);
+  const guard = useCloseGuard(engine.reader, viewer);
   const unsaved = useStoreState(viewer.edits, (s) => s.history.unsaved);
   const asking = useStoreState(flow, (s) => s.asking);
   const plan = useStoreState(flow, (s) => s.plan);
@@ -319,7 +323,7 @@ export function EditingRuntime({
         saving={asking?.kind === "conformance" && asking.saving}
         onAnswer={(answer) => flow.answer(answer)}
       />
-      <InitialViewEditing engine={engine} viewer={viewer} />
+      <InitialViewEditing engine={engine} viewer={viewer} fitWindowHasNoEffect />
       <ContentModes
         engine={engine}
         viewer={viewer}

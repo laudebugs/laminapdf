@@ -87,7 +87,26 @@ impl SavePlanner {
             return Err(SaveError::Ops(laminapdf_ops::Error::NestedTransaction));
         }
         let cos = doc.cos();
-        let signatures = detect::signatures(cos)?;
+        let pending = doc.pending_changes();
+        // A field the changes deleted can't show it was signed: its signature is found in the
+        // base the changes started from, which holds every signature the file has.
+        // A field the session made isn't in the base, and a file with no base has none: neither
+        // needs the base read again.
+        let floor = cos.size_floor();
+        let from_base = cos.is_dirty()
+            && !cos.source().is_empty()
+            && pending.authored_fields().iter().any(|a| {
+                a.names_existing_field()
+                    && a.field
+                        .as_ref()
+                        .and_then(|f| f.as_lamina_id().obj_ref())
+                        .is_none_or(|r| i64::from(r.num) < floor)
+            });
+        let signatures = if from_base {
+            detect::signatures(&base_of(cos)?)?
+        } else {
+            detect::signatures(cos)?
+        };
         let mut rewrite_reasons = Vec::new();
         if cos.source().is_empty() {
             rewrite_reasons.push(RewriteReason::NoBase);
@@ -95,7 +114,6 @@ impl SavePlanner {
         if cos.was_repaired() {
             rewrite_reasons.push(RewriteReason::RepairedBase);
         }
-        let pending = doc.pending_changes();
         // A pending `SetEncryption` changes no object, but the save has something to write.
         let encrypting = doc.pending_encryption().is_some();
         let dirty = cos.is_dirty() || encrypting;
@@ -385,6 +403,16 @@ fn pending_violations(
         );
     }
     violations
+}
+
+/// The document as its base was before the session's changes: the same bytes opened again, with
+/// the options it was opened with. Read once per planner, and only when a change names a field the
+/// base had.
+fn base_of(cos: &laminapdf_cos::Document) -> Result<laminapdf_cos::Document> {
+    Ok(laminapdf_cos::Document::open(
+        laminapdf_cos::Source::from(cos.source().clone()),
+        cos.reopen_options(),
+    )?)
 }
 
 /// Every form field's fully qualified name, by the ID of each object that holds it.

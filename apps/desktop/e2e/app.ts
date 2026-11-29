@@ -158,15 +158,38 @@ export async function waitForSharp(index: number, timeout = 15_000): Promise<voi
 /** Waits until page `index` is drawn sharp again after `since`, and returns when (the app's clock). */
 export async function waitForSharpSince(index: number, since: number, timeout = 15_000): Promise<number> {
   let at = 0;
-  await browser.waitUntil(
-    async () => {
-      const paint = (await paintsSince(since)).find((p) => p.page === index && p.state === "sharp");
-      at = paint?.at ?? 0;
-      return paint !== undefined;
-    },
-    { timeout, timeoutMsg: `page ${index + 1} wasn't drawn again` },
-  );
+  try {
+    await browser.waitUntil(
+      async () => {
+        const paint = (await paintsSince(since)).find((p) => p.page === index && p.state === "sharp");
+        at = paint?.at ?? 0;
+        return paint !== undefined;
+      },
+      { timeout, timeoutMsg: `page ${index + 1} wasn't drawn again` },
+    );
+  } catch (error) {
+    throw new Error(`${String(error)}: ${await drawingState(since)}`);
+  }
   return at;
+}
+
+/** What the window shows of its drawing, for a failure message; says so when the app doesn't answer. */
+async function drawingState(since: number): Promise<string> {
+  try {
+    return await browser.execute((from) => {
+      const probe = globalThis.__laminaE2e;
+      return JSON.stringify({
+        pages: probe?.pages(),
+        paints: probe?.paintsSince(from).slice(-6),
+        grid: globalThis.document.querySelector(".paper-page-tile") !== null,
+        texts: [...globalThis.document.querySelectorAll('[role="status"], [role="alert"], [role="dialog"]')].map((e) =>
+          (e.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 120),
+        ),
+      });
+    }, since);
+  } catch (error) {
+    return `the app didn't answer (${String(error).slice(0, 120)})`;
+  }
 }
 
 /** Clicks the top bar's `label` zoom button and waits until the view's zoom changes. */

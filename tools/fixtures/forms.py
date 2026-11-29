@@ -58,11 +58,33 @@ view and laminapdf-ops' SetFieldValue (todo E8c).
                 its kid widget, a push button whose click is a script, and a document-level and
                 a page script.
                 tools/differential/forms.mjs records what pdf.js shows for it.
+    blank-page.pdf  one US Letter page with printed labels (Name, Email, Country, Agree) and no
+                 form, for creating fields (todo E9b)
+    nested-names.pdf  one page whose field tree is three deep (todo E9b): address, a non-terminal,
+                 holds street (merged with its widget), geo (non-terminal) with lat (merged) and
+                 lng (a field with a separate kid widget), and gives its fields /Q 2 and /V, and notes is a terminal field, so a
+                 name below it is invalid
+    reference-lists.pdf  fields that other things name (todo E9b): text fields a, b and c; a push button
+                 whose /A is an indirect ResetForm with an indirect /Fields array and a /Next chain
+                 that loops back; a button whose /AA action lists only a; an unsigned signature field
+                 apart from its widget with an indirect /Lock over a and c; a signed one with /Lock
+                 over c; and a group `capped` whose /MaxLen 5 its field capped.x inherits
+    tagged-form.pdf  PDF/UA-1 (XMP with pdfuaid:part 1 and a title, /MarkInfo, /Lang, /Tabs /S),
+                 one page with a labelled paragraph in the structure tree (marked content 0) and
+                 a text field that has its Form element and /TU; a created field joins the tree
+                 (todo E9b)
 
     python3 tools/fixtures/forms.py
     invoice.pdf  an invoice to fill from JSON (todo E8g): a number, a date, customer.name and
                  customer.email under a `customer` parent, two lines whose amounts multiply
                  quantity by price, a total that sums them, and a Paid check box
+    actions.pdf  push buttons whose actions the reader runs or names (todo E8i): GoTo and Named
+                 page moves, a URI, two ResetForm actions, a Hide of a field and a link, and SubmitForm
+                 actions in each format (FDF, XFDF, HTML form encoding, GET, an Exclude list), a
+                 SubmitPDF, an http: and a mailto: address; then a JavaScript, a Launch, an
+                 ImportData and a button that chains ResetForm into Hide through /Next. Text
+                 fields: name (required, with a value), email, notes, secret (NoExport) and
+                 empty (required, no value).
     xfa-static.pdf  one text field and an /XFA part (template and datasets): a fill reports
                  that the XFA answers weren't changed (todo E8g)
     xfa-dynamic.pdf  a dynamic XFA form: a "Please wait..." page, an empty /Fields, an /XFA
@@ -364,6 +386,100 @@ def tabs():
     write("tabs.pdf", objects, {}, version="2.0")
 
 
+PAGE_LABELS = (
+    b"BT /F1 12 Tf 72 706 Td (Name) Tj 0 -40 Td (Email) Tj 0 -40 Td (Country) Tj 0 -40 Td (Agree) Tj ET"
+)
+
+
+def blank_page():
+    streams = {5: ("", PAGE_LABELS)}
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << /Font << /F1 6 0 R >> >> /Contents 5 0 R >>",
+        6: HELVETICA,
+    }
+    write("blank-page.pdf", objects, streams)
+
+
+def nested_names():
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: (f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << >> "
+            "/Annots [10 0 R 12 0 R 13 0 R 14 0 R] >>"),
+        5: f"<< /Fields [9 0 R 14 0 R] /DA {DA} /DR {DR} >>",
+        6: HELVETICA,
+        9: "<< /T (address) /Q 2 /V (inherited) /Kids [10 0 R 11 0 R] >>",
+        10: f"<< /FT /Tx /T (street) /Parent 9 0 R {widget(3, 50, 700)} >>",
+        11: "<< /T (geo) /Parent 9 0 R /Kids [12 0 R 15 0 R] >>",
+        12: f"<< /FT /Tx /T (lat) /Parent 11 0 R {widget(3, 50, 660)} >>",
+        13: f"<< /Parent 15 0 R {widget(3, 50, 620)} >>",
+        14: f"<< /FT /Tx /T (notes) {widget(3, 50, 580)} >>",
+        15: "<< /FT /Tx /T (lng) /Parent 11 0 R /Kids [13 0 R] >>",
+    }
+    write("nested-names.pdf", objects, {})
+
+
+def reference_lists():
+    sig = ("<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached "
+           "/ByteRange [0 0 0 0] /Contents <00> >>")
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: (f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << >> "
+            "/Annots [10 0 R 11 0 R 12 0 R 14 0 R 15 0 R 16 0 R 18 0 R 19 0 R] >>"),
+        5: f"<< /Fields [10 0 R 11 0 R 12 0 R 13 0 R 15 0 R 16 0 R 17 0 R 19 0 R] /DA {DA} /DR {DR} >>",
+        6: HELVETICA,
+        10: f"<< /FT /Tx /T (a) {widget(3, 50, 700)} >>",
+        11: f"<< /FT /Tx /T (b) {widget(3, 50, 660)} >>",
+        12: f"<< /FT /Tx /T (c) {widget(3, 50, 620)} >>",
+        13: "<< /T (capped) /MaxLen 5 /Kids [14 0 R] >>",
+        14: f"<< /FT /Tx /T (x) /Parent 13 0 R {widget(3, 50, 580)} >>",
+        15: f"<< /FT /Btn /Ff 65536 /T (btn1) /A 20 0 R {widget(3, 50, 540)} >>",
+        16: (f"<< /FT /Btn /Ff 65536 /T (btn2) /AA << /U << /S /ResetForm /Fields [(a)] >> >> "
+             f"{widget(3, 50, 500)} >>"),
+        17: "<< /FT /Sig /T (sigf) /Lock 23 0 R /Kids [18 0 R] >>",
+        18: f"<< /Parent 17 0 R {widget(3, 50, 460)} >>",
+        19: f"<< /FT /Sig /T (sig2) /V 24 0 R /Lock << /Action /Include /Fields [(c)] >> {widget(3, 50, 420)} >>",
+        20: "<< /S /ResetForm /Fields 21 0 R /Next 22 0 R >>",
+        21: "[(a) (b)]",
+        22: "<< /S /SubmitForm /F (https://example.org) /Fields [(b) (a)] /Next 20 0 R >>",
+        23: "<< /Type /SigFieldLock /Action /Include /Fields [(a) (c)] >>",
+        24: sig,
+    }
+    write("reference-lists.pdf", objects, {})
+
+
+XMP_UA = b"""<?xpacket begin="\xef\xbb\xbf" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/"><pdfuaid:part>1</pdfuaid:part><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Tagged form</rdf:li></rdf:Alt></dc:title></rdf:Description>
+</rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>"""
+
+
+def tagged_form():
+    content = b"/P << /MCID 0 >> BDC BT /F1 12 Tf 72 706 Td (Name) Tj ET EMC"
+    streams = {5: ("", content), 8: ("/Type /Metadata /Subtype /XML", XMP_UA)}
+    objects = {
+        1: ("<< /Type /Catalog /Pages 2 0 R /AcroForm 7 0 R /Metadata 8 0 R /StructTreeRoot 9 0 R "
+            "/MarkInfo << /Marked true >> /Lang (en-US) /ViewerPreferences << /DisplayDocTitle true >> >>"),
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: (f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << /Font << /F1 6 0 R >> >> /Contents 5 0 R "
+            "/StructParents 0 /Tabs /S /Annots [12 0 R] >>"),
+        6: HELVETICA,
+        7: f"<< /Fields [12 0 R] /DA {DA} /DR {DR} >>",
+        9: "<< /Type /StructTreeRoot /K 10 0 R /ParentTree 13 0 R /ParentTreeNextKey 2 >>",
+        10: "<< /Type /StructElem /S /Document /P 9 0 R /K [11 0 R 14 0 R] >>",
+        11: "<< /Type /StructElem /S /P /P 10 0 R /Pg 3 0 R /K 0 >>",
+        12: f"<< /FT /Tx /T (name) /TU (Your name) {widget(3, 140, 700)} /StructParent 1 >>",
+        13: "<< /Nums [0 [11 0 R] 1 14 0 R] >>",
+        14: ("<< /Type /StructElem /S /Form /P 10 0 R /Pg 3 0 R "
+             "/K << /Type /OBJR /Obj 12 0 R /Pg 3 0 R >> >>"),
+    }
+    write("tagged-form.pdf", objects, streams, version="1.7", trailer_id=True)
+
+
 def js(code):
     """A JavaScript action whose /JS is `code` as a literal string."""
     escaped = code.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
@@ -514,6 +630,70 @@ def invoice():
     write("invoice.pdf", objects, streams, trailer_id=True)
 
 
+def actions():
+    """Push buttons with every action the reader runs or names, and the text fields they act on."""
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>",
+        6: HELVETICA,
+        8: "<< /Type /Annot /Subtype /Link /Rect [50 20 150 40] /P 3 0 R /Border [0 0 0] /A << /S /URI /URI (https://example.com/) >> >>",
+    }
+    texts = [("name", 700, "/Ff 2 /V (Ada Lovelace)"), ("email", 670, "/V (ada@example.com)"), ("notes", 640, "/V (Hello)"),
+             ("secret", 610, "/Ff 4 /V (hush)"), ("empty", 580, "/Ff 2")]
+    num, fields, annots = 20, [], [8]
+    for name, y, extra in texts:
+        objects[num] = (f"<< /FT /Tx /T ({name}) {extra} /DA {DA} /MK << /BC [0.6 0.6 0.6] >> "
+                        f"{widget(3, 100, y, w=250)} >>")
+        fields.append(num)
+        annots.append(num)
+        num += 1
+    form_ref = {name: 20 + i for i, (name, _, _) in enumerate(texts)}
+    submit = "https://forms.example.com/submit"
+    buttons = [
+        ("next", "Next", "<< /S /GoTo /D [7 0 R /Fit] >>"),
+        ("nextpage", "Named", "<< /S /Named /N /NextPage >>"),
+        ("web", "Help", "<< /S /URI /URI (https://example.com/help) >>"),
+        ("reset", "Reset", "<< /S /ResetForm >>"),
+        ("resetname", "Reset name", "<< /S /ResetForm /Fields [(name)] >>"),
+        ("resetrest", "Reset rest", f"<< /S /ResetForm /Fields [{form_ref['name']} 0 R] /Flags 1 >>"),
+        ("hide", "Hide", f"<< /S /Hide /T [{form_ref['notes']} 0 R 8 0 R] /H true >>"),
+        ("send", "Send FDF", f"<< /S /SubmitForm /F ({submit}) /Flags 0 >>"),
+        ("sendxfdf", "Send XFDF", f"<< /S /SubmitForm /F << /FS /URL /F ({submit}) >> /Flags 32 >>"),
+        ("sendhtml", "Send HTML", f"<< /S /SubmitForm /F ({submit}) /Flags 4 >>"),
+        ("sendget", "Send GET", f"<< /S /SubmitForm /F ({submit}) /Flags 12 >>"),
+        ("sendsome", "Send some", f"<< /S /SubmitForm /F ({submit}) /Flags 5 /Fields [(secret) (empty)] >>"),
+        ("sendall", "Send all", f"<< /S /SubmitForm /F ({submit}) /Flags 6 >>"),
+        ("sendpdf", "Send PDF", f"<< /S /SubmitForm /F ({submit}) /Flags 256 >>"),
+        ("sendhttp", "Send http", "<< /S /SubmitForm /F (http://forms.example.com/submit) /Flags 4 >>"),
+        ("sendmail", "Send mail", "<< /S /SubmitForm /F (mailto:forms@example.com) /Flags 4 >>"),
+        ("script", "Script", "<< /S /JavaScript /JS (app.alert\\(1\\)) >>"),
+        ("launch", "Launch", "<< /S /Launch /F (calc.exe) >>"),
+        ("import", "Import", "<< /S /ImportData /F (data.fdf) >>"),
+        ("chain", "Chain", "<< /S /ResetForm /Next << /S /Hide /T (notes) >> >>"),
+    ]
+    streams = {}
+    ap = 100
+    for i, (name, caption, action) in enumerate(buttons):
+        x, y = 380 + (i % 2) * 110, 700 - (i // 2) * 30
+        objects[num] = (f"<< /FT /Btn /Ff 65536 /T ({name}) /A {action} /MK << /CA ({caption}) /BG [0.85 0.85 0.85] >> "
+                        f"/AP << /N {ap} 0 R >> {widget(3, x, y, w=100, h=24)} >>")
+        streams[ap] = ("/Type /XObject /Subtype /Form /BBox [0 0 100 24] /Resources << /Font << /Helv 6 0 R >> >>",
+                       f"0.85 g 0 0 100 24 re f 0 g BT /Helv 10 Tf 6 8 Td ({caption}) Tj ET".encode("latin-1"))
+        fields.append(num)
+        annots.append(num)
+        num += 1
+        ap += 1
+    refs = lambda nums: " ".join(f"{n} 0 R" for n in nums)
+    objects[3] = (f"<< /Type /Page /Parent 2 0 R {LETTER} /Contents 4 0 R "
+                  f"/Resources << /Font << /F1 6 0 R >> >> /Annots [{refs(annots)}] >>")
+    objects[7] = f"<< /Type /Page /Parent 2 0 R {LETTER} /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>"
+    objects[5] = f"<< /Fields [{refs(fields)}] /DA {DA} /DR {DR} >>"
+    streams[4] = ("", b"BT /F1 10 Tf 50 706 Td (Name) Tj 0 -30 Td (Email) Tj 0 -30 Td (Notes) Tj 0 -30 Td (Secret) Tj 0 -30 Td (Empty) Tj ET\n"
+                  b"BT /F1 9 Tf 50 26 Td (A link) Tj ET")
+    streams[9] = ("", b"BT /F1 14 Tf 50 700 Td (Page two) Tj ET")
+    write("actions.pdf", objects, streams)
+
+
 def xfa_static():
     """A static XFA form: one AcroForm text field and an /XFA part with a template and data
     packet, as Adobe's tools write one; a fill changes the field and reports that the XFA part
@@ -573,11 +753,16 @@ def main():
     text_layout()
     need_appearances()
     pdfa_form()
+    blank_page()
+    nested_names()
+    tagged_form()
+    reference_lists()
     tabs()
     scripts()
     invoice()
     xfa_static()
     xfa_dynamic()
+    actions()
 
 
 if __name__ == "__main__":

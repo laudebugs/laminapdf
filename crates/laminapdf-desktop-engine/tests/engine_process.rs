@@ -1195,3 +1195,64 @@ fn a_part_of_a_page_that_does_not_exist_should_be_refused() {
         Err(FailureKind::SaveRefused)
     );
 }
+
+/// The ID of the first file `doc` carries.
+fn first_attachment(engine: &Engine, doc: DocId) -> String {
+    let files = answer(engine, doc, &Query::Attachments);
+    files[0]["id"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn an_attached_file_should_save_out_exactly_as_attached_and_leave_the_document_unchanged() {
+    let engine = Engine::start();
+    let bytes = fixture("attachments/associated.pdf");
+    let (doc, len) = engine.add(1, bytes.clone());
+    engine.open(doc, len);
+    let id = first_attachment(&engine, doc);
+    let saved = written_output(&engine, doc, &SaveCall::Attachment { id: id.clone() });
+    let expected = laminapdf::Document::open_bytes(bytes, laminapdf::OpenOptions::default())
+        .unwrap()
+        .attachment_bytes(&id.parse().unwrap())
+        .unwrap()
+        .bytes;
+    assert_eq!(saved, expected);
+}
+
+#[test]
+fn an_attachment_that_does_not_exist_should_be_refused_to_save_out() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("attachments/associated.pdf"));
+    engine.open(doc, len);
+    let refused = save(&engine, doc, &SaveCall::Attachment { id: "e9999".into() });
+    assert_eq!(
+        refused.map(|_| ()).map_err(|(kind, _)| kind),
+        Err(FailureKind::SaveRefused)
+    );
+}
+
+#[test]
+fn a_file_to_attach_should_get_an_id_an_attach_edit_names_it_by() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/examples/insert_pages.pdf"));
+    engine.open(doc, len);
+    let contents = b"a,b\n1,2\n";
+    let reply = engine
+        .supervisor
+        .request_with_payload(|req| ToEngine::AddBlob { req, doc }, contents)
+        .unwrap()
+        .0;
+    let FromEngine::BlobAdded { blob, .. } = reply else {
+        panic!("expected BlobAdded, got {reply:?}");
+    };
+    let log = format!(
+        r#"{{"v":1,"ops":[{{"op":"attachFile","args":{{"name":"data.csv","file":"{blob}","mime":"text/csv","attachTo":"document","relationship":"unspecified"}}}}]}}"#
+    );
+    edit(&engine, doc, &EditCall::Apply { log });
+    let files = answer(&engine, doc, &Query::Attachments);
+    let id = files[0]["id"].as_str().unwrap().to_owned();
+    let saved = written_output(&engine, doc, &SaveCall::Attachment { id });
+    assert_eq!(
+        (files[0]["name"].as_str(), saved.as_slice()),
+        (Some("data.csv"), &contents[..])
+    );
+}

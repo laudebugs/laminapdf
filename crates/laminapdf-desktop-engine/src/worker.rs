@@ -101,6 +101,7 @@ impl Worker {
                     source,
                     password,
                 } => self.add_source(req, doc, source, password.as_ref()),
+                Job::AddBlob { req, doc, bytes } => self.add_blob(req, doc, bytes),
                 Job::Render(tile) => self.render(&tile, &token),
                 Job::Edit { req, doc, call } => self.edit(req, doc, call),
                 Job::Save { req, doc, call } => self.save(req, doc, call),
@@ -246,6 +247,16 @@ impl Worker {
             }),
             Err((kind, code)) => self.error(req, kind, code),
         }
+    }
+
+    /// Keeps `bytes`, a file to attach, in `doc`'s edit session and answers the ID an `attachFile`
+    /// op names them by. It changes nothing a save or an undo sees.
+    fn add_blob(&mut self, req: ReqId, doc: DocId, bytes: Vec<u8>) {
+        let Some(opened) = opened_in(&mut self.docs, &self.out, req, doc) else {
+            return;
+        };
+        let blob = opened.lamina.add_blob(bytes).to_string();
+        self.send(&FromEngine::BlobAdded { req, doc, blob });
     }
 
     fn edit(&mut self, req: ReqId, doc: DocId, call: EditCall) {

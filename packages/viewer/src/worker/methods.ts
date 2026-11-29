@@ -90,7 +90,18 @@ import {
 } from "./extraction.js";
 import { find, forgetSearch } from "./find.js";
 import { exportFormData, planFormImport } from "./form-data.js";
-import { forgetForm, formFields, tabOrder, xfa } from "./forms.js";
+import {
+  forgetForm,
+  formActions,
+  formBehaviours,
+  formFields,
+  formScripts,
+  formShown,
+  submitRequest,
+  tabOrder,
+  validateField,
+  xfa,
+} from "./forms.js";
 import { inspectionSummary, inspectionTab, objectDetail, objectReferrers, streamRead } from "./inspect.js";
 import { commentSummary, exportComments, previewImport } from "./interchange.js";
 import {
@@ -332,6 +343,12 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   pageAnnotations: { run: ([index], { signal }) => pageAnnotations(index as number, signal) },
   formFields: { run: (_, { signal }) => formFields(signal) },
   xfa: { run: (_, { signal }) => xfa(signal) },
+  formActions: { run: ([id], { signal }) => formActions(id as string, signal) },
+  submitRequest: { run: ([id, index], { signal }) => submitRequest(id as string, index as number, signal) },
+  formBehaviours: { run: (_, { signal }) => formBehaviours(signal) },
+  formShown: { run: (_, { signal }) => formShown(signal) },
+  validateField: { run: ([id, text], { signal }) => validateField(id as string, text as string, signal) },
+  formScripts: { run: (_, { signal }) => formScripts(signal) },
   tabOrder: { run: ([index], { signal }) => tabOrder(index as number, signal) },
   textBox: { run: ([id], { signal }) => textBox(id as string, signal) },
   commentThreads: { run: (_params, { signal }) => commentThreads(signal) },

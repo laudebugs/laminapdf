@@ -444,6 +444,9 @@ fn sample_values() -> (Vec<Error>, Vec<Warning>) {
         Warning::Conformance(laminapdf::ConformanceWarning::AnnotNotTagged {
             annotations: vec!["a12.0".into()],
         }),
+        Warning::Conformance(laminapdf::ConformanceWarning::FieldLabelMissing {
+            fields: vec!["f12.0".into()],
+        }),
         Warning::Conformance(laminapdf::ConformanceWarning::PdfaAnnotFlags {
             annotations: vec!["a12.0".into()],
         }),
@@ -489,6 +492,9 @@ fn sample_values() -> (Vec<Error>, Vec<Warning>) {
         }),
         Warning::Edit(laminapdf::EditWarning::AttachmentStillHeld {
             attachments: vec![("e12.0".into(), "a6.0".into())],
+        }),
+        Warning::Edit(laminapdf::EditWarning::FieldNameStillUsed {
+            names: vec![("email".into(), "a6.0".into())],
         }),
     ];
     (errors, warnings)

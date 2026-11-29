@@ -174,6 +174,12 @@ pub enum ErrorCode {
     FieldIsSignature,
     /// `field-value-invalid`: a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses.
     FieldValueInvalid,
+    /// `field-name-taken`: a form field with this fully qualified name exists already.
+    FieldNameTaken,
+    /// `field-name-invalid`: a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets.
+    FieldNameInvalid,
+    /// `pdfa-field-actions`: a push button's form action is one that PDF/A forbids.
+    PdfaFieldActions,
     /// `content-id-in-use`: an object added to a page has an ID that another object Lamina PDF added to that page already has.
     ContentIdInUse,
     /// `unknown-content-object`: the op names an added object that the page doesn't draw.
@@ -334,6 +340,10 @@ pub enum ErrorCode {
     InterchangeMalformed,
     /// `interchange-dtd`: the XFDF file declares a DTD, which could define entities that expand without end or read other files, so it is refused.
     InterchangeDtd,
+    /// `submit-pdf-refused`: a form action asks to send the whole PDF, which Lamina PDF never does: only field values leave the device.
+    SubmitPdfRefused,
+    /// `submit-url-refused`: a form action's address isn't an https: address, so nothing is sent.
+    SubmitUrlRefused,
     /// `interchange-too-large`: the exchange file is larger than the document's limits allow.
     InterchangeTooLarge,
     /// `cancelled`: a CancelToken stopped the work; the job is finished and returned no partial result.
@@ -446,6 +456,9 @@ impl ErrorCode {
         Self::UnknownField,
         Self::FieldIsSignature,
         Self::FieldValueInvalid,
+        Self::FieldNameTaken,
+        Self::FieldNameInvalid,
+        Self::PdfaFieldActions,
         Self::ContentIdInUse,
         Self::UnknownContentObject,
         Self::UnknownPageMark,
@@ -526,6 +539,8 @@ impl ErrorCode {
         Self::InterchangeUnknownFormat,
         Self::InterchangeMalformed,
         Self::InterchangeDtd,
+        Self::SubmitPdfRefused,
+        Self::SubmitUrlRefused,
         Self::InterchangeTooLarge,
         Self::Cancelled,
         Self::JobFinished,
@@ -634,6 +649,9 @@ impl ErrorCode {
             Self::UnknownField => "unknown-field",
             Self::FieldIsSignature => "field-is-signature",
             Self::FieldValueInvalid => "field-value-invalid",
+            Self::FieldNameTaken => "field-name-taken",
+            Self::FieldNameInvalid => "field-name-invalid",
+            Self::PdfaFieldActions => "pdfa-field-actions",
             Self::ContentIdInUse => "content-id-in-use",
             Self::UnknownContentObject => "unknown-content-object",
             Self::UnknownPageMark => "unknown-page-mark",
@@ -714,6 +732,8 @@ impl ErrorCode {
             Self::InterchangeUnknownFormat => "interchange-unknown-format",
             Self::InterchangeMalformed => "interchange-malformed",
             Self::InterchangeDtd => "interchange-dtd",
+            Self::SubmitPdfRefused => "submit-pdf-refused",
+            Self::SubmitUrlRefused => "submit-url-refused",
             Self::InterchangeTooLarge => "interchange-too-large",
             Self::Cancelled => "cancelled",
             Self::JobFinished => "job-finished",
@@ -808,6 +828,9 @@ impl ErrorCode {
             Self::UnknownField => ErrorKind::Usage,
             Self::FieldIsSignature => ErrorKind::Usage,
             Self::FieldValueInvalid => ErrorKind::Usage,
+            Self::FieldNameTaken => ErrorKind::Usage,
+            Self::FieldNameInvalid => ErrorKind::Usage,
+            Self::PdfaFieldActions => ErrorKind::Usage,
             Self::ContentIdInUse => ErrorKind::Usage,
             Self::UnknownContentObject => ErrorKind::Usage,
             Self::UnknownPageMark => ErrorKind::Usage,
@@ -888,6 +911,8 @@ impl ErrorCode {
             Self::InterchangeUnknownFormat => ErrorKind::Input,
             Self::InterchangeMalformed => ErrorKind::Input,
             Self::InterchangeDtd => ErrorKind::Security,
+            Self::SubmitPdfRefused => ErrorKind::Security,
+            Self::SubmitUrlRefused => ErrorKind::Security,
             Self::InterchangeTooLarge => ErrorKind::Limit,
             Self::Cancelled => ErrorKind::Cancelled,
             Self::JobFinished => ErrorKind::State,
@@ -982,6 +1007,9 @@ impl ErrorCode {
             Self::UnknownField => "a form op names a field the form doesn't have",
             Self::FieldIsSignature => "a form-filling op names a signature field, whose value only signing writes",
             Self::FieldValueInvalid => "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",
+            Self::FieldNameTaken => "a form field with this fully qualified name exists already",
+            Self::FieldNameInvalid => "a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
+            Self::PdfaFieldActions => "a push button's form action is one that PDF/A forbids",
             Self::ContentIdInUse => "an object added to a page has an ID that another object Lamina PDF added to that page already has",
             Self::UnknownContentObject => "the op names an added object that the page doesn't draw",
             Self::UnknownPageMark => "the op names a page mark (a watermark, background, header or footer, or Bates number) that the page doesn't draw",
@@ -1062,6 +1090,8 @@ impl ErrorCode {
             Self::InterchangeUnknownFormat => "the bytes given to import are neither XFDF nor FDF, nor JSON for form data",
             Self::InterchangeMalformed => "the XFDF, FDF or form data JSON file doesn't read; the error names the line where reading stopped",
             Self::InterchangeDtd => "the XFDF file declares a DTD, which could define entities that expand without end or read other files, so it is refused",
+            Self::SubmitPdfRefused => "a form action asks to send the whole PDF, which Lamina PDF never does: only field values leave the device",
+            Self::SubmitUrlRefused => "a form action's address isn't an https: address, so nothing is sent",
             Self::InterchangeTooLarge => "the exchange file is larger than the document's limits allow",
             Self::Cancelled => "a CancelToken stopped the work; the job is finished and returned no partial result",
             Self::JobFinished => "a job was stepped after it had finished, failed or been cancelled",
@@ -1156,6 +1186,9 @@ impl ErrorCode {
             Self::UnknownField => "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
             Self::FieldIsSignature => "leave signature fields out of the values to set; sign the field instead",
             Self::FieldValueInvalid => "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
+            Self::FieldNameTaken => "give the new field another name, or delete or rename the field that holds it",
+            Self::FieldNameInvalid => "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
+            Self::PdfaFieldActions => "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
             Self::ContentIdInUse => "choose an ID no other added object on the page has, or update that object instead",
             Self::UnknownContentObject => "read the page's added objects again and use an ID from that list",
             Self::UnknownPageMark => "read the page's marks again and use an ID from that list",
@@ -1236,6 +1269,8 @@ impl ErrorCode {
             Self::InterchangeUnknownFormat => "pass an .xfdf or .fdf file exported from a PDF app, or form data JSON",
             Self::InterchangeMalformed => "open the file in a text editor at that line, or export the comments again",
             Self::InterchangeDtd => "export the comments again from the app that made the file; XFDF needs no DTD",
+            Self::SubmitPdfRefused => "export the form data and send that file instead",
+            Self::SubmitUrlRefused => "ask the form's sender for an https: address, or export the form data and send that file",
             Self::InterchangeTooLarge => "raise Limits::max_stream_decoded if the file is expected to be this large",
             Self::Cancelled => "nothing to do: this is the outcome the caller asked for; start a new job to try again",
             Self::JobFinished => "stop stepping a job once a step returned its result or an error; create a new job",
@@ -1386,6 +1421,8 @@ pub enum WarningCode {
     AnnotWithoutContents,
     /// `annot-not-tagged`: a new annotation isn't in the structure tree, which breaks the document's PDF/UA claim.
     AnnotNotTagged,
+    /// `field-label-missing`: a new form field has no label for screen readers, which breaks the document's PDF/UA claim.
+    FieldLabelMissing,
     /// `pdfa-annot-flags`: an annotation doesn't print or is hidden, which breaks the document's PDF/A claim.
     PdfaAnnotFlags,
     /// `pdfa-transparency`: an annotation, or an object added to a page, is translucent or blends, or is an image with an alpha channel, which PDF/A-1 forbids.
@@ -1434,6 +1471,8 @@ pub enum WarningCode {
     AttachmentStillHeld,
     /// `xfa-removed`: flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form.
     XfaRemoved,
+    /// `field-name-still-used`: a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it.
+    FieldNameStillUsed,
     /// `summary-page-not-drawn`: a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end.
     SummaryPageNotDrawn,
 }
@@ -1499,6 +1538,7 @@ impl WarningCode {
         Self::ImportedPdfuaUnchecked,
         Self::AnnotWithoutContents,
         Self::AnnotNotTagged,
+        Self::FieldLabelMissing,
         Self::PdfaAnnotFlags,
         Self::PdfaTransparency,
         Self::PdfaFontNotEmbedded,
@@ -1523,6 +1563,7 @@ impl WarningCode {
         Self::FlattenNoAppearance,
         Self::AttachmentStillHeld,
         Self::XfaRemoved,
+        Self::FieldNameStillUsed,
         Self::SummaryPageNotDrawn,
     ];
 
@@ -1603,6 +1644,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => "imported-pdfua-unchecked",
             Self::AnnotWithoutContents => "annot-without-contents",
             Self::AnnotNotTagged => "annot-not-tagged",
+            Self::FieldLabelMissing => "field-label-missing",
             Self::PdfaAnnotFlags => "pdfa-annot-flags",
             Self::PdfaTransparency => "pdfa-transparency",
             Self::PdfaFontNotEmbedded => "pdfa-font-not-embedded",
@@ -1627,6 +1669,7 @@ impl WarningCode {
             Self::FlattenNoAppearance => "flatten-no-appearance",
             Self::AttachmentStillHeld => "attachment-still-held",
             Self::XfaRemoved => "xfa-removed",
+            Self::FieldNameStillUsed => "field-name-still-used",
             Self::SummaryPageNotDrawn => "summary-page-not-drawn",
         }
     }
@@ -1693,6 +1736,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => ErrorKind::Usage,
             Self::AnnotWithoutContents => ErrorKind::Usage,
             Self::AnnotNotTagged => ErrorKind::Usage,
+            Self::FieldLabelMissing => ErrorKind::Usage,
             Self::PdfaAnnotFlags => ErrorKind::Usage,
             Self::PdfaTransparency => ErrorKind::Usage,
             Self::PdfaFontNotEmbedded => ErrorKind::Usage,
@@ -1717,6 +1761,7 @@ impl WarningCode {
             Self::FlattenNoAppearance => ErrorKind::Unsupported,
             Self::AttachmentStillHeld => ErrorKind::Usage,
             Self::XfaRemoved => ErrorKind::Unsupported,
+            Self::FieldNameStillUsed => ErrorKind::Usage,
             Self::SummaryPageNotDrawn => ErrorKind::Unsupported,
         }
     }
@@ -1783,6 +1828,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => "pages copied in from a document that doesn't claim PDF/UA-1 may break the PDF/UA claim of the document's metadata",
             Self::AnnotWithoutContents => "a new or changed annotation has no description, which breaks the document's PDF/UA claim",
             Self::AnnotNotTagged => "a new annotation isn't in the structure tree, which breaks the document's PDF/UA claim",
+            Self::FieldLabelMissing => "a new form field has no label for screen readers, which breaks the document's PDF/UA claim",
             Self::PdfaAnnotFlags => "an annotation doesn't print or is hidden, which breaks the document's PDF/A claim",
             Self::PdfaTransparency => "an annotation, or an object added to a page, is translucent or blends, or is an image with an alpha channel, which PDF/A-1 forbids",
             Self::PdfaFontNotEmbedded => "the file claims PDF/A, and an edited annotation or page uses a font that isn't embedded, such as a text box in a standard 14 font",
@@ -1807,6 +1853,7 @@ impl WarningCode {
             Self::FlattenNoAppearance => "flattening left some annotations in place: they have no appearance, and Lamina PDF can't draw one for their kind",
             Self::AttachmentStillHeld => "a deleted attachment stays in the document because a file attachment annotation still holds it",
             Self::XfaRemoved => "flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form",
+            Self::FieldNameStillUsed => "a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it",
             Self::SummaryPageNotDrawn => "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end",
         }
     }
@@ -1873,6 +1920,7 @@ impl WarningCode {
             Self::ImportedPdfuaUnchecked => "check the saved file's tags, alternate text and reading order with a PDF/UA checker such as veraPDF, or copy pages from a document that claims PDF/UA-1",
             Self::AnnotWithoutContents => "give the annotation a description: the text it marks, or what the mark means",
             Self::AnnotNotTagged => "tag the document first, or add the annotation to a copy that doesn't claim PDF/UA",
+            Self::FieldLabelMissing => "give the field a tooltip: the name a screen reader says",
             Self::PdfaAnnotFlags => "keep the annotation's Print flag and clear Hidden, Invisible, NoView and ToggleNoView",
             Self::PdfaTransparency => "make the mark or object opaque, use an image without transparency, or use an underline instead of a highlight",
             Self::PdfaFontNotEmbedded => "give a text box a font by its bytes (add them with addBlob), which Lamina PDF embeds as a subset; before flattening, embed the font in the annotation's appearance with the app that made it, or flatten a copy",
@@ -1897,6 +1945,7 @@ impl WarningCode {
             Self::FlattenNoAppearance => "nothing to do if they should stay; otherwise give them an appearance in the app that made them, or delete them",
             Self::AttachmentStillHeld => "delete the annotation too to take the file out of the document",
             Self::XfaRemoved => "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
+            Self::FieldNameStillUsed => "change the list or the calculation that still names the field",
             Self::SummaryPageNotDrawn => "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
         }
     }

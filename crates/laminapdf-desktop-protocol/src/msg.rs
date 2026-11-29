@@ -247,6 +247,15 @@ pub enum Query {
     Attachments,
     /// The XMP packet as text, with the edits so far, for the Properties dialog's XMP tab: `XmpTextJs`.
     XmpPacket,
+    /// The largest file, in bytes, the document can read back out and so attach (its
+    /// `maxStreamDecoded` limit), for the Attachments panel: a JSON number.
+    AttachmentLimit,
+    /// How the embedded attachment `id`'s bytes compare with the checksum it states, for the
+    /// Attachments panel's details: `"absent"`, `"matches"` or `"mismatch"`, as a JSON string.
+    AttachmentChecksum {
+        /// The attachment's ID (`a3`).
+        id: String,
+    },
 }
 
 /// What an edit call asks of a document's edit session.
@@ -481,6 +490,15 @@ pub enum ToEngine {
         /// The password, for a source that is encrypted.
         password: Option<Password>,
     },
+    /// Keep the frame's payload, the bytes of a file to attach, for `doc`'s edit session, and
+    /// answer the ID an `attachFile` op names them by. Answered by [`FromEngine::BlobAdded`].
+    /// The bytes change nothing a save or an undo sees; a restarted engine forgets them.
+    AddBlob {
+        /// The request.
+        req: ReqId,
+        /// The document.
+        doc: DocId,
+    },
     /// Render a tile. Answered by [`FromEngine::Tile`].
     RenderTile(TileRequest),
     /// Apply, undo or redo an edit of the document. Answered by [`FromEngine::Edited`], or a
@@ -653,6 +671,15 @@ pub enum FromEngine {
         /// The source's page IDs, in the order of its pages: the `n`-th is the page the source
         /// document shows at index `n`.
         pages: Vec<String>,
+    },
+    /// The bytes of [`ToEngine::AddBlob`] are kept in the document's edit session.
+    BlobAdded {
+        /// The request.
+        req: ReqId,
+        /// The document.
+        doc: DocId,
+        /// The blob's ID, 64 hex digits: what an `attachFile` op names the file by.
+        blob: String,
     },
     /// What an edit call did.
     Edited {

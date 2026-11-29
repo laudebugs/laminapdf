@@ -213,6 +213,11 @@ pub struct Edited {
     ///
     /// Added in 0.6.0.
     pub created_attachments: Vec<laminapdf_model::AttachmentId>,
+    /// The form fields the edit created, in order: their IDs, for the edits that follow (their
+    /// widgets are in `created_annotations`).
+    ///
+    /// Added in 0.7.0.
+    pub created_fields: Vec<laminapdf_model::FieldId>,
     /// The IDs of calculated fields the edit's calculations left as they were, because a
     /// signature's lock covers them (E8 plan §2.3).
     ///
@@ -604,8 +609,10 @@ impl Document {
                 &applied.not_flattened,
                 &applied.attachments_held,
                 applied.xfa_removed,
+                &applied.names_still_used,
             ),
             created_attachments: applied.created_attachments,
+            created_fields: applied.created_fields,
             skipped_calculations: applied.skipped_calculations.iter().map(ToString::to_string).collect(),
             text_edits: applied.text_edits,
         }
@@ -889,6 +896,7 @@ fn edit_warnings(
     not_flattened: &[laminapdf_model::AnnotId],
     held: &[laminapdf_ops::AttachmentHeld],
     xfa_removed: bool,
+    names_still_used: &[(String, String)],
 ) -> Vec<Warning> {
     let ids = |ids: &[laminapdf_model::AnnotId]| ids.iter().map(ToString::to_string).collect();
     let mut out = Vec::new();
@@ -904,6 +912,11 @@ fn edit_warnings(
     }
     if xfa_removed {
         out.push(Warning::Edit(crate::EditWarning::XfaRemoved));
+    }
+    if !names_still_used.is_empty() {
+        out.push(Warning::Edit(crate::EditWarning::FieldNameStillUsed {
+            names: names_still_used.to_vec(),
+        }));
     }
     if !held.is_empty() {
         out.push(Warning::Edit(crate::EditWarning::AttachmentStillHeld {

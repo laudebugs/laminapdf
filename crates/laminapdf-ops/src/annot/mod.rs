@@ -21,7 +21,7 @@ mod redraw;
 mod reply;
 mod spec;
 mod stamp;
-mod tags;
+pub(crate) mod tags;
 
 pub use add::{AddAnnot, AnnotCommon, PopupSpec};
 pub(crate) use appearance::Generator;

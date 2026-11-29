@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E9 plan §2.3](../../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E8f](../done/E8f-declarative-behaviour.md), [E9b](./E9b-field-creation-ops.md) |
+| Depends on | [E8f](../done/E8f-declarative-behaviour.md), [E9b](../done/E9b-field-creation-ops.md) |
 | ADRs | Follows [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0021](../../decisions/0021-pdf-javascript-policy.md) |
 | Branch | `feat/e9g-behaviour-and-order-ops` |
 | PR title | `feat(forms): write field behaviours, calculation and tab order` |

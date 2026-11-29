@@ -391,6 +391,11 @@ pub(crate) struct EditedJs {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[tsify(optional)]
     pub created_attachments: Vec<String>,
+    /// The IDs of the form fields the edit created, in order; their widgets are in
+    /// `createdAnnotations`. Left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[tsify(optional)]
+    pub created_fields: Vec<String>,
     /// The IDs of calculated fields the edit's calculations left as they were because a
     /// signature's lock covers them; left out when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -583,6 +588,7 @@ impl From<laminapdf::Edited> for EditedJs {
             created_outline_items: e.created_outline_items.iter().map(ToString::to_string).collect(),
             created_annotations: e.created_annotations.iter().map(ToString::to_string).collect(),
             created_attachments: e.created_attachments.iter().map(ToString::to_string).collect(),
+            created_fields: e.created_fields.iter().map(ToString::to_string).collect(),
             skipped_calculations: e.skipped_calculations,
             text_edits: e.text_edits,
             outline_repaired: e.outline_repaired,

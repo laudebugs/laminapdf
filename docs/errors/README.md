@@ -139,6 +139,9 @@ A PR that adds a code adds:
 | [`unknown-field`](unknown-field.md) | `usage` | a form op names a field the form doesn't have |
 | [`field-is-signature`](field-is-signature.md) | `usage` | a form-filling op names a signature field, whose value only signing writes |
 | [`field-value-invalid`](field-value-invalid.md) | `usage` | a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses |
+| [`field-name-taken`](field-name-taken.md) | `usage` | a form field with this fully qualified name exists already |
+| [`field-name-invalid`](field-name-invalid.md) | `usage` | a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets |
+| [`pdfa-field-actions`](pdfa-field-actions.md) | `usage` | a push button's form action is one that PDF/A forbids |
 | [`content-id-in-use`](content-id-in-use.md) | `usage` | an object added to a page has an ID that another object Lamina PDF added to that page already has |
 | [`unknown-content-object`](unknown-content-object.md) | `usage` | the op names an added object that the page doesn't draw |
 | [`unknown-page-mark`](unknown-page-mark.md) | `usage` | the op names a page mark (a watermark, background, header or footer, or Bates number) that the page doesn't draw |
@@ -164,6 +167,7 @@ A PR that adds a code adds:
 | [`imported-pdfua-unchecked`](imported-pdfua-unchecked.md) | `usage` | pages copied in from a document that doesn't claim PDF/UA-1 may break the PDF/UA claim of the document's metadata |
 | [`annot-without-contents`](annot-without-contents.md) | `usage` | a new or changed annotation has no description, which breaks the document's PDF/UA claim |
 | [`annot-not-tagged`](annot-not-tagged.md) | `usage` | a new annotation isn't in the structure tree, which breaks the document's PDF/UA claim |
+| [`field-label-missing`](field-label-missing.md) | `usage` | a new form field has no label for screen readers, which breaks the document's PDF/UA claim |
 | [`pdfa-annot-flags`](pdfa-annot-flags.md) | `usage` | an annotation doesn't print or is hidden, which breaks the document's PDF/A claim |
 | [`pdfa-transparency`](pdfa-transparency.md) | `usage` | an annotation, or an object added to a page, is translucent or blends, or is an image with an alpha channel, which PDF/A-1 forbids |
 | [`pdfa-font-not-embedded`](pdfa-font-not-embedded.md) | `usage` | the file claims PDF/A, and an edited annotation or page uses a font that isn't embedded, such as a text box in a standard 14 font |
@@ -288,6 +292,8 @@ A PR that adds a code adds:
 | [`interchange-unknown-format`](interchange-unknown-format.md) | `input` | the bytes given to import are neither XFDF nor FDF, nor JSON for form data |
 | [`interchange-malformed`](interchange-malformed.md) | `input` | the XFDF, FDF or form data JSON file doesn't read; the error names the line where reading stopped |
 | [`interchange-dtd`](interchange-dtd.md) | `security` | the XFDF file declares a DTD, which could define entities that expand without end or read other files, so it is refused |
+| [`submit-pdf-refused`](submit-pdf-refused.md) | `security` | a form action asks to send the whole PDF, which Lamina PDF never does: only field values leave the device |
+| [`submit-url-refused`](submit-url-refused.md) | `security` | a form action's address isn't an https: address, so nothing is sent |
 | [`interchange-too-large`](interchange-too-large.md) | `limit` | the exchange file is larger than the document's limits allow |
 
 ## Interchange warnings (`laminapdf-interchange`)
@@ -319,6 +325,7 @@ A PR that adds a code adds:
 | [`flatten-no-appearance`](flatten-no-appearance.md) | `unsupported` | flattening left some annotations in place: they have no appearance, and Lamina PDF can't draw one for their kind |
 | [`attachment-still-held`](attachment-still-held.md) | `usage` | a deleted attachment stays in the document because a file attachment annotation still holds it |
 | [`xfa-removed`](xfa-removed.md) | `unsupported` | flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form |
+| [`field-name-still-used`](field-name-still-used.md) | `usage` | a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it |
 | [`summary-page-not-drawn`](summary-page-not-drawn.md) | `unsupported` | a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end |
 
 ## Binding errors (`laminapdf-wasm`)

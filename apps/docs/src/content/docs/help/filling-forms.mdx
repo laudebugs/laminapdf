@@ -69,6 +69,32 @@ A form that also has an XFA version has real pages and ordinary fields. Fill it 
 
 A signed file keeps its XFA version, because removing it would change the file after the signature. The notice warns that Adobe's apps may show the old answers. Some forms keep their answers only in the XFA version; their fields look empty once it is removed.
 
+## Dates, amounts and totals
+
+Some fields format what you type. A date, an amount, a percentage or a phone number is written the way the form asks when you leave the field, and it shows its plain value again while you edit it. Fields that take numbers refuse letters as you type.
+
+If an entry isn't one the field takes, a message under the field says what to enter instead, and the field shows a red edge. The form keeps the last valid answer, never the refused text. Press Escape to put that answer back. Saving or closing the file asks first, because refused text is never saved. **Focus next invalid field** in the command palette walks the fields that need attention.
+
+A total that the form works out has a Σ, a dashed edge and a caption naming the fields it adds. It follows its inputs, and one undo takes back both the change and the total.
+
+## Scripts in forms
+
+Lamina PDF never runs a form's scripts. It recognises Acrobat's own helpers for formats, ranges and totals, and does that work itself. When a form has other scripts, a notice names the fields to check by hand. **Details** lists every script and whether it was handled. A script that checks a rule Lamina PDF doesn't know can't refuse an entry, so look over those fields yourself.
+
+## Buttons
+
+A form can have buttons. Press one in Fill & Sign and the reader does what the form asks, if it is safe: go to a page, give some fields their starting answers, or hide and show fields. Undo takes the changes back.
+
+A button that opens a link asks first and shows the address. A button that runs a script, opens another program or another file is not run. The reader says so where you pressed.
+
+## Send a form
+
+A button can send your answers to a website. The reader never sends anything until you choose **Send**. A dialog first shows the button, the address, the format, and every field and value that would leave your device. It also says what is never sent: the PDF itself, your comments and other files. Sending makes one request, which the status bar lists, and the reader asks again each time.
+
+Only `https://` addresses are allowed. A button that would send the whole PDF is refused. If a required field is empty, the dialog lists it and waits until you fill it.
+
+Many form servers don't accept a send from a web page. The dialog then says **Not sent**, and nothing was uploaded. Choose **Export form data…** and send the file yourself. A `mailto:` button opens your mail app with the address and no answers.
+
 ## Save the form
 
 Choose **Download** in the top bar to save the filled form. Your answers are saved into the file's fields, with how each one looks on the page, so other readers show them as you typed them.
