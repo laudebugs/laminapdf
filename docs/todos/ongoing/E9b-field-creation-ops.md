@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9b` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §2.1](../../plans/editor/e9-form-authoring.md#21-field-ops) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E8d](../done/E8d-field-appearances.md), [E9k](../done/E9k-authoring-save-checks.md) |
@@ -40,10 +40,10 @@
 
 **Out of scope** (and which todo covers it)
 
-- Changing, renaming and moving fields, widgets and options → [E9e](E9e-field-configuration-ops.md)
-- Signature fields → [E9f](E9f-signature-fields.md)
-- Behaviours, calculation and tab order → [E9g](E9g-behaviour-and-order-ops.md)
-- The interface → [E9c](E9c-form-design-mode.md)
+- Changing, renaming and moving fields, widgets and options → [E9e](../ready/E9e-field-configuration-ops.md)
+- Signature fields → [E9f](../ready/E9f-signature-fields.md)
+- Behaviours, calculation and tab order → [E9g](../ready/E9g-behaviour-and-order-ops.md)
+- The interface → [E9c](../ready/E9c-form-design-mode.md)
 
 **Editor facts**
 
