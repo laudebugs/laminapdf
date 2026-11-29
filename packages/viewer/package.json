@@ -34,6 +34,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./find": {
+      "types": "./dist/find/search.d.ts",
+      "default": "./dist/find/search.js"
+    },
     "./edit-history": {
       "types": "./dist/worker/session.d.ts",
       "default": "./dist/worker/session.js"

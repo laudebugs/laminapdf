@@ -247,6 +247,12 @@ pub enum Query {
     Attachments,
     /// The XMP packet as text, with the edits so far, for the Properties dialog's XMP tab: `XmpTextJs`.
     XmpPacket,
+    /// Page `index`'s text as the text layer and find read it: `PageGlyphsJs` (its runs, every
+    /// glyph's quad in page space, and every glyph's text).
+    PageText {
+        /// The 0-based page index.
+        index: u32,
+    },
     /// The largest file, in bytes, the document can read back out and so attach (its
     /// `maxStreamDecoded` limit), for the Attachments panel: a JSON number.
     AttachmentLimit,

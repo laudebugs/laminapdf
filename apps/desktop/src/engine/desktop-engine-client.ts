@@ -16,10 +16,14 @@
 // - The Properties dialog's facts, metadata and XMP packet come from the engine in one call
 //   (`properties`), with the edits so far, and so do the Organise mode's reads: what an edit would
 //   break before it applies (`wouldViolate`), a page's boxes and the label ranges.
-// - Text, links and search aren't served by the engine yet: their calls answer as for a document
-//   without them (no text runs, no links, untagged).
-// - Only types come from `@laminapdf/viewer` here, so the app's Node tests run without the
-//   viewer's build (which needs the WebAssembly); the app itself imports `createViewer`.
+// - A page's text (`page_text`: its runs, every glyph's quad and text) comes from the engine, which
+//   reads it as the web reader's document worker does; find searches those pages here with the
+//   viewer's own matcher (`@laminapdf/viewer/find`), so a match lands on the same words in both.
+//   Links, the reading order and the structure tree aren't served yet: their calls answer as for
+//   a document without them.
+// - Only types, and the entry points that need no worker (`edit-history`, `find`), come from
+//   `@laminapdf/viewer` here, so the app's Node tests run without the viewer's build (which needs
+//   the WebAssembly); the app itself imports `createViewer`.
 
 import { DEFAULT_LIMITS, type PixelRect, planTile, type RenderRequest } from "@laminapdf/render";
 import type { DocumentPropertiesData } from "@laminapdf/ui";
@@ -28,6 +32,7 @@ import type {
   EditedCopy,
   EditHistory,
   EditResult,
+  FindOptions,
   FindPageResult,
   OpenedDocument,
   PageTextData,
@@ -53,6 +58,7 @@ import {
   saveCall,
 } from "./desktop-saves.ts";
 import { DesktopSources } from "./desktop-sources.ts";
+import { DesktopText, type PageGlyphsJson } from "./desktop-text.ts";
 import { type TileTransport, tileUrl } from "./tile-url.ts";
 
 /** A page as the main process reports it: its stable ID, displayed size in points and `/Rotate`. */
@@ -197,6 +203,8 @@ export class DesktopEngineClient implements ViewerEngine {
   #cancelled: number[] = [];
   /** Each open document's edit session, by the main process's id, kept while it is in another tab. */
   readonly #edits = new Map<number, DesktopEdits>();
+  /** Each open document's page text and searchable text, kept while it is in another tab. */
+  readonly #text = new Map<number, DesktopText>();
   /** Each edited document's pages as its last edit left them. */
   readonly #pagesNow = new Map<number, readonly DesktopPage[]>();
   /** Where the saves the edit session will run go, in its order. */
@@ -317,6 +325,7 @@ export class DesktopEngineClient implements ViewerEngine {
   #restarted(payload: RestartedPayload): void {
     const doc = this.#current?.doc;
     const state = payload.docs.find((entry) => entry.doc === doc)?.state;
+    for (const text of this.#text.values()) text.forget();
     for (const entry of payload.docs) {
       if (entry.state !== "open") this.dropEdits(entry.doc);
       else if (entry.doc !== doc) void this.#replay(entry.doc);
@@ -459,9 +468,26 @@ export class DesktopEngineClient implements ViewerEngine {
     });
   }
 
-  /** The engine reads no text yet: every page answers as one without text. */
-  pageText(_index: number, _options?: ViewerCallOptions): Promise<PageTextData> {
-    return Promise.resolve({ runs: [], quads: new Float32Array(0) });
+  /** Page `index`'s text runs and glyph quads, read by the engine (a page without text has no runs). */
+  async pageText(index: number, options?: ViewerCallOptions): Promise<PageTextData> {
+    const { runs, quads } = await this.#textOf(this.#shownDoc()).glyphs(index, options?.signal);
+    // Each caller gets its own copy: the cached one stays whole.
+    return { runs, quads: quads.slice() };
+  }
+
+  /** Shown document `doc`'s page text, made when first asked for. */
+  #textOf(doc: number): DesktopText {
+    let text = this.#text.get(doc);
+    if (text === undefined) {
+      text = new DesktopText(async (index) => {
+        const json = await this.#shell.invoke<string>("page_text", { doc, index }).catch((e: unknown) => {
+          throw engineError(e);
+        });
+        return JSON.parse(json) as PageGlyphsJson;
+      });
+      this.#text.set(doc, text);
+    }
+    return text;
   }
 
   readingOrder(_index: number, _options?: ViewerCallOptions): Promise<ReadingBlock[]> {
@@ -480,17 +506,19 @@ export class DesktopEngineClient implements ViewerEngine {
     return Promise.resolve([]);
   }
 
+  /** The matches of `query` on each of `pages`, from the pages' text as the engine reads it. */
   find(
-    _query: string,
-    _find: unknown,
+    query: string,
+    find: FindOptions,
     pages: readonly number[],
-    _options?: ViewerCallOptions,
+    options?: ViewerCallOptions,
   ): Promise<FindPageResult[]> {
-    return Promise.resolve(pages.map((page) => ({ page, matches: [], snippets: [], noText: true as const })));
+    return this.#textOf(this.#shownDoc()).find(query, find, pages, options?.signal);
   }
 
   /** Forgets document `doc`'s edits: it closed, or reloaded as another document. */
   dropEdits(doc: number): void {
+    this.#text.delete(doc);
     this.#edits.delete(doc);
     this.#pagesNow.delete(doc);
     void this.sources.closeAll(doc);
@@ -572,6 +600,7 @@ export class DesktopEngineClient implements ViewerEngine {
     // Another document shows now: its pages and events are its own.
     if (this.#current?.doc !== doc) return result;
     this.#keepPages(doc);
+    this.#text.get(doc)?.forget();
     this.#emit("edit", result);
     return result;
   }

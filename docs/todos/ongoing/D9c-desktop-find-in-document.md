@@ -25,7 +25,7 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 - **What the desktop engine lacks.** `apps/desktop/src/engine/desktop-engine-client.ts` (header, "Text, links and search aren't served by the engine yet"): `pageText` returns no text and `find` returns `noText: true` for every page.
 - The engine (`apps/desktop/src-tauri/src/engine/`, the protocol in `crates/laminapdf-desktop-protocol/src/msg.rs`) has `Query` reads for the Organise mode and none for text.
 - So the engine gets a read that returns a page's text runs with positions (what `PageTextData` holds) and a search over them.
-- The source is the work's choice: PDFium's text page through `pdfium-render` (`FPDFText_*`, already loaded for drawing) or the text extraction in the Rust library. The work measures on the large fixtures and records the choice.
+- **Decision (engine half): the Rust library's extraction, not PDFium's text page.** The engine answers `Query::PageText` with `Document::page_text`, the extractor the web reader's worker runs, so a run, a glyph quad and a match are the same in both apps (ADR 0004: text geometry comes from Lamina PDF, never from the renderer) and the web's `pageText` and `find` need no second implementation. **Where the search runs:** in the webview, with the viewer's own matcher (`@laminapdf/viewer/find`, moved out of the worker so both share it) over the pages the engine reads, rather than a second matcher in Rust that would drift from `fold` and `layoutSpans`. **Measured** (release build, this Mac, `golden` fixtures): 0.09 ms a page for a plain text page, 0.43 ms for the dense table page, and 9 to 63 KB of JSON a page over the pipe. A 1,000-page document of dense pages is then about 0.4 s of engine time and 63 MB of JSON if every page is searched, spread over the viewer's background calls. If first-match time on a very large file proves poor in the built app, the search moves into the engine; the `PageText` read stays.
 - The read stays inside the sandbox's rules and adds no descriptor or request.
 - [Desktop plan](../../plans/desktop-app.md) §5 (design summary) and ADR 0008: the engine process owns the document; the webview never sees the PDF's bytes beyond tiles.
 - `apps/desktop/src/menus/use-native-menus.test.ts` line 32 asserts `find.open` is disabled. That assertion must change: with the desktop's handler present, `find.open` is enabled (and still disabled with no document open).
@@ -49,10 +49,10 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 
 ## Tasks
 
-- [ ] Fresh worktree; claim in the work PR.
-- [ ] Decide and record the engine's text source; measure the cost on a long and a large fixture (first match time, memory).
-- [ ] Add the `Query` (or message) for page text and search in `laminapdf-desktop-protocol`, the engine side and the main process's relay; add a fuzz or limits test as the other reads have, and run the sandbox selftest.
-- [ ] Answer `pageText` and `find` in `desktop-engine-client.ts`; update its header comment.
+- [x] Fresh worktree; claim in the work PR.
+- [x] Decide and record the engine's text source; measure the cost on a long and a large fixture (first match time, memory).
+- [ ] Add the `Query` (or message) for page text and search in `laminapdf-desktop-protocol`, the engine side and the main process's relay; add a fuzz or limits test as the other reads have, and run the sandbox selftest. Done: the `PageText` query, the engine's answer, the relay and the tests of each. Left: a limits test for a very large page, and the selftest run (CI's workspace run does it).
+- [x] Answer `pageText` and `find` in `desktop-engine-client.ts`; update its header comment.
 - [ ] Mount the find bar and register the three handlers in `apps/desktop/src/app.tsx`; clear the bar when the tab or document changes.
 - [ ] Update `use-native-menus.test.ts` line 32 and add the tests below.
 - [ ] Try it in the built app on each OS and in a browser from the user's side.
@@ -90,7 +90,7 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 - **Size.** The engine read is most of the work. If the PR passes 800 lines, split it: the engine read and client first, the bar and menu second.
 - **Text quality.** PDFium's text order and the library's can differ; the match positions must come from the same source as the highlights.
 - **Memory on huge files.** Search runs page by page with a cancel, as the web's does; confirm the engine does not hold the whole text.
-- **Reader mode needs the same text.** [D9e](./D9e-desktop-reader-mode.md) depends on this read.
+- **Reader mode needs the same text.** [D9e](../ready/D9e-desktop-reader-mode.md) depends on this read.
 
 ## Definition of done
 

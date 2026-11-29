@@ -6,7 +6,8 @@
 // read again only where it has matches.
 
 import type { FindOptions } from "../find/fold.js";
-import { matchRanges, quadsOfMatches, type SearchText, searchText, snippetOf } from "../find/page.js";
+import type { SearchText } from "../find/page.js";
+import { findPages, searchTextBytes } from "../find/search.js";
 import type { FindPageResult } from "../protocol.js";
 import { RecentPages } from "./recent-pages.js";
 import { pageGlyphs } from "./text.js";
@@ -14,43 +15,19 @@ import { pageGlyphs } from "./text.js";
 /** The cache's budget, in bytes of UTF-16 text and glyph maps. */
 const SEARCH_CACHE_BYTES = 32 * 1024 * 1024;
 
-const bytesOf = (s: SearchText) => s.text.length * 2 + s.lo.byteLength + s.hi.byteLength + s.runOf.byteLength;
+const cache = new RecentPages<SearchText>(SEARCH_CACHE_BYTES, searchTextBytes);
 
-const cache = new RecentPages<SearchText>(SEARCH_CACHE_BYTES, bytesOf);
-
-/** Page `index`'s searchable text, cached by document and page. */
-async function searchable(index: number, signal: AbortSignal): Promise<SearchText> {
-  const hit = cache.get(index);
-  if (hit !== undefined) return hit;
-  const search = searchText(await pageGlyphs(index, signal, false));
-  cache.set(index, search);
-  return search;
-}
+/** A search's pages: their glyphs read without keeping them, and the cache of searchable text. */
+const source = { glyphs: (index: number, signal: AbortSignal) => pageGlyphs(index, signal, false), cache };
 
 /** The matches of `query` on each of `pages`, in that order. */
-export async function find(
+export function find(
   query: string,
   options: FindOptions,
   pages: readonly number[],
   signal: AbortSignal,
 ): Promise<FindPageResult[]> {
-  const out: FindPageResult[] = [];
-  for (const page of pages) {
-    signal.throwIfAborted();
-    const search = await searchable(page, signal);
-    const empty = search.text.trim() === "";
-    // Most pages have no match: the glyphs are read again only for a page that has one.
-    const { folded, ranges } = matchRanges(search, query, options);
-    const quads =
-      ranges.length === 0 ? [] : quadsOfMatches(await pageGlyphs(page, signal, false), search, folded, ranges);
-    out.push({
-      page,
-      matches: quads.map((q) => [...q]),
-      snippets: ranges.map((r) => snippetOf(search, folded, r)),
-      ...(empty ? { noText: true } : {}),
-    });
-  }
-  return out;
+  return findPages(query, options, pages, signal, source);
 }
 
 /** Forgets `pages`' searchable text (an edit changed them), or every page's (the document closed). */

@@ -317,6 +317,18 @@ pub(crate) async fn xmp_packet(
     query(window, &engines, doc, Query::XmpPacket).await
 }
 
+/// Page `index`'s text as the text layer and find read it, with the document's edits: the engine's
+/// `PageGlyphsJs` JSON (runs, every glyph's quad and text).
+#[tauri::command]
+pub(crate) async fn page_text(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    index: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::PageText { index }).await
+}
+
 /// The largest attached file the document can read back out, in bytes: a JSON number.
 #[tauri::command]
 pub(crate) async fn attachment_limit(

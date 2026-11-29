@@ -609,6 +609,56 @@ describe("the navigation reads", () => {
     ]);
   });
 
+  /** The engine's JSON for a page spelling `text`, one glyph a character, 10 wide, on a baseline at y 20. */
+  function spelling(text: string) {
+    const chars = [...text];
+    return {
+      runs: [{ text, size: 10, vertical: false, actualText: false, invisible: false, glyphRange: [0, chars.length] }],
+      quads: chars.flatMap((_, i) => [i * 10, 20, i * 10 + 10, 20, i * 10 + 10, 10, i * 10, 10]),
+      glyphText: text,
+      glyphOffsets: chars.map((_, i) => i).concat(chars.length),
+    };
+  }
+
+  it("reads a page's text from the engine, and searches it with the viewer's matcher", async () => {
+    answers({ page_text: spelling("Hello world") });
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    const text = await engine.pageText(0);
+    const found = await engine.find("world", {}, [0, 1]);
+    expect([
+      text.runs.map((r) => r.text),
+      text.quads.length,
+      found.map((p) => [p.page, p.matches.length, p.matches[0]?.slice(0, 2)]),
+      // Each page is read once: page 0 was kept by `pageText`, and page 1's read serves its match.
+      commands.map((c) => [c.command, c.args]),
+    ]).toEqual([
+      ["Hello world"],
+      88,
+      [
+        [0, 1, [60, 20]],
+        [1, 1, [60, 20]],
+      ],
+      [
+        ["page_text", { doc: 4, index: 0 }],
+        ["page_text", { doc: 4, index: 1 }],
+      ],
+    ]);
+  });
+
+  it("reads a page's text again after an edit changed the document", async () => {
+    answers({ page_text: spelling("Hello") });
+    const engine = client();
+    engine.show(PLAIN);
+    await engine.pageText(0);
+    await engine.pageText(0);
+    const before = commands.filter((c) => c.command === "page_text").length;
+    engine.dropEdits(PLAIN.doc);
+    await engine.pageText(0);
+    expect([before, commands.filter((c) => c.command === "page_text").length]).toEqual([1, 2]);
+  });
+
   it("gives a named destination its target, or undefined when there is none", async () => {
     const target = { page: 1, view: { kind: "fit" } };
     answers({ named_destination: target });

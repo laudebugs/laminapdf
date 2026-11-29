@@ -33,7 +33,7 @@ seccomp-trap = ["laminapdf-desktop-sandbox/seccomp-trap"]
 e2e = ["laminapdf-desktop-protocol/debug-crash", "laminapdf-desktop-crash/debug-crash"]
 
 [dependencies]
-laminapdf = { workspace = true, features = ["saslprep", "page-checks"] }
+laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract"] }
 # Native crash capture, and the minidump reader for its `--summarize-dump` mode (ADR 0014 §10): the
 # engine, not the main process, links the minidump parser.
 laminapdf-desktop-crash = { workspace = true, features = ["summary"] }
