@@ -77,7 +77,10 @@ describe("field authoring", () => {
     using doc = open("blank-page.pdf");
     const options = [{ export: "uk", display: "United Kingdom" }, { export: "fr" }];
     doc.apply([
-      { op: "createField", args: { name: "country", kind: { type: "comboBox", options }, widgets: [widget(doc, 500)] } },
+      {
+        op: "createField",
+        args: { name: "country", kind: { type: "comboBox", options }, widgets: [widget(doc, 500)] },
+      },
       {
         op: "createField",
         args: { name: "langs", kind: { type: "listBox", options, multiSelect: true }, widgets: [widget(doc, 460)] },
