@@ -21,4 +21,24 @@ describe("checks in flight", () => {
     checks.track(Promise.reject(new Error("x"))).catch(() => undefined);
     await expect(checks.settled()).resolves.toBeUndefined();
   });
+
+  it("waits for the edit a check leads to, which is tracked only once the check has ended", async () => {
+    const checks = new Checks();
+    const events: string[] = [];
+    const check = checks.track(Promise.resolve("valid"));
+    void check.then(() => {
+      // The layer hands the value over after the check, and the host tracks that edit.
+      void checks.track(
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            events.push("edit");
+            resolve();
+          }, 5),
+        ),
+      );
+    });
+    await checks.settled();
+    events.push("settled");
+    expect(events).toEqual(["edit", "settled"]);
+  });
 });

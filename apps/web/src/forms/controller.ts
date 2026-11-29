@@ -358,7 +358,7 @@ export class FormController {
       },
       check: (field, text) => this.#check(field, text),
       onProblem: (field, message) => this.#problem(field, message),
-      onCommit: (field, value) => void this.#commit(field, value).catch(reportError),
+      onCommit: (field, value) => void this.#checking.track(this.#commit(field, value).catch(reportError)),
       guard: (field) => this.#guard(field),
       onFocus: (field, widget) => {
         this.#focusedWidget = widget.id;
@@ -1036,6 +1036,9 @@ export class FormController {
     const client = this.#client;
     if (client === undefined) return false;
     const button = field.tooltip ?? field.name;
+    // The click on Send ended a visit: its check, and the edit that follows, finish before the request is built.
+    await this.#checking.settled();
+    if (!this.#presses.isCurrent(mine)) return false;
     let request: SubmitRequest | undefined;
     let plan: SubmitPlan;
     let problem: SubmitProblem | undefined;
@@ -1049,8 +1052,6 @@ export class FormController {
     }
     // A later press came while the request was built: its dialog is not this one's to close.
     if (!this.#presses.isCurrent(mine)) return false;
-    // A refusal still being worked out counts: Send is never enabled with one pending.
-    await this.#checking.settled();
     plan = { ...plan, invalid: this.#state.invalid.map((i) => plain(i.label)) };
     if (request?.target === "mail") {
       const link = externalLink(request.url);

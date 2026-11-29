@@ -190,16 +190,31 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     await clean(watched);
   });
 
-  it("[cap E.07 web read] announces each new refusal, and says a price's range", async () => {
+  it("[cap E.07 web read] announces each new refusal as an alert, even one worded like the last", async () => {
     const watched = await fill();
     const { page } = watched;
+    // A screen reader says an element that comes into the page with role="alert": count them.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Reflect.set(window, "__alerts", seen);
+      const alertsIn = (node: Node): string[] =>
+        node instanceof HTMLElement && node.getAttribute("role") === "alert" ? [node.textContent ?? ""] : [];
+      new MutationObserver((records) => {
+        seen.push(...records.flatMap((r) => [...r.addedNodes].flatMap(alertsIn)));
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const alerts = () => page.evaluate(() => (Reflect.get(window, "__alerts") as string[]).length);
     await enter(page, "due", "nonsense");
-    await message(page).waitFor();
-    expect(await alerted(page)).toBe("alert");
-    // A second, different refusal is announced again.
+    await expect.poll(alerts).toBe(1);
+    // A second refusal of the same field, with the same words, is a new alert.
     await enter(page, "due", "99/99/9999");
-    await expect.poll(() => message(page).count()).toBe(1);
-    await expect.poll(alerted.bind(null, page)).toBe("alert");
+    await expect.poll(alerts).toBe(2);
+    await clean(watched);
+  });
+
+  it("[cap E.07 web read] says a price's range", async () => {
+    const watched = await fill();
+    const { page } = watched;
     await enter(page, "price", "20000");
     await expect.poll(() => message(page).allTextContents()).toContain("Enter a number from 0 to 10000.");
     await clean(watched);
@@ -252,6 +267,14 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     await page.getByRole("button", { name: "Close scripts.pdf" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Close without it" }).click();
     await page.getByRole("button", { name: "Choose a file" }).waitFor();
+    // Nothing of the refused answer was kept: the file, opened again, has the date it had.
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Choose a file" }).click();
+    await (await chooser).setFiles(SCRIPTS.pathname);
+    await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Fill & Sign", exact: true }).click();
+    await expect.poll(() => field(page, "due").inputValue()).toBe("November 18, 2026");
+    expect(await message(page).count()).toBe(0);
     await clean(watched);
   });
 

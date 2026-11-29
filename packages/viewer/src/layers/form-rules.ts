@@ -86,18 +86,29 @@ function withoutMark(text: string, mark: string, first: boolean): string {
   return text;
 }
 
-/** Whether `next` can still become a number in the style: digits, one point, a sign, grouping and the mark. */
-function acceptsNumber(
-  next: string,
-  style: keyof typeof SEPARATORS | string,
-  mark: string,
-  markFirst: boolean,
-): boolean {
+/** `text` without one leading sign, and which it was ("" for none). */
+function withoutSign(text: string): [string, string] {
+  const sign = text.startsWith("-") || text.startsWith("(") ? text.charAt(0) : "";
+  return [sign === "" ? text : text.slice(1), sign];
+}
+
+/** `chars` as a regular expression class, or one that matches nothing when there are none. */
+function classOf(chars: string): string {
+  return chars === "" ? "(?!)" : `[${chars.replace(/[\\\]^-]/g, "\\$&")}]`;
+}
+
+/**
+ * Whether `next` can still become a number in the style: one sign (before or after the mark), digits,
+ * grouping only between digits, one point, and the mark typed so far.
+ */
+function acceptsNumber(next: string, style: string, mark: string, markFirst: boolean): boolean {
   const { point, group } = SEPARATORS[style as keyof typeof SEPARATORS] ?? SEPARATORS.commaDot;
-  let core = withoutMark(next, mark, markFirst).replace(/\s/g, "");
-  for (const g of group) core = core.split(g).join("");
-  const dot = point.replace(/[.\\]/g, "\\$&");
-  return new RegExp(`^\\(?-?\\(?\\d*(?:${dot}\\d*)?\\)?$`).test(core);
+  let [rest, sign] = withoutSign(next);
+  rest = withoutMark(rest, mark, markFirst);
+  if (sign === "") [rest, sign] = withoutSign(rest);
+  if (sign === "(" && rest.endsWith(")")) rest = rest.slice(0, -1);
+  const [g, p] = [classOf(group), classOf(point)];
+  return new RegExp(`^(?:\\d+(?:${g}\\d+)*(?:${g}|${p}\\d*)?|${p}\\d*)?$`).test(rest);
 }
 
 /** Whether `next`, the field's text with a keystroke in it, can still become a value its keystroke check takes. */

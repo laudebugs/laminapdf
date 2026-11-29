@@ -41,8 +41,16 @@ describe("a field's helper calls and its controls", () => {
   });
 
   it("refuses letters, symbols, a second point and a stray currency in a number", () => {
-    const refused = ["12a", "1#", "1!", "1*", "1😀", "1.2.3", "12$4"];
+    const refused = ["12a", "1#", "1!", "1*", "1😀", "1.2.3", "12$4", ",", "1,,,2", "1 2", "(-(", "--1", "1,.5"];
     expect(refused.map((text) => acceptsTyping(number(), text))).toEqual(refused.map(() => false));
+  });
+
+  it("takes the minus before or after the currency, and a number written with parentheses", () => {
+    expect([typed(number(), "-$12.5"), typed(number(), "$-12.5"), typed(number(), "($12.5)")]).toEqual([
+      true,
+      true,
+      true,
+    ]);
   });
 
   it("takes a currency written after the number a key at a time, like ' EUR'", () => {
@@ -97,15 +105,27 @@ function rustNames(fn: string): string[] {
   const source = readFileSync(path, "utf8");
   const start = source.indexOf(`const fn ${fn}(`);
   const body = source.slice(start, source.indexOf("\n}\n", start));
-  return [...body.matchAll(/=> "(\w+)"/g)].map((m) => m[1] ?? "");
+  return [...body.matchAll(/=> "(\w+)"/g)].map((m) => m[1] ?? "").filter((name) => name !== "unknown");
+}
+
+/** Whether `fn`'s match ends in a wildcard that says "unknown", so a variant added later isn't sent as another's name. */
+function rustSaysUnknown(fn: string): boolean {
+  const path = new URL("../../../crates/laminapdf-wasm/src/form_behaviour.rs", import.meta.url);
+  const source = readFileSync(path, "utf8");
+  const start = source.indexOf(`const fn ${fn}(`);
+  return source.slice(start, source.indexOf("\n}\n", start)).includes('_ => "unknown"');
 }
 
 describe("the names the library sends as strings", () => {
-  it("are the ones the viewer lists: a new Rust variant fails here until the lists know it", () => {
+  it('are the ones the viewer lists, as far as Rust names them; a variant Rust sends as "unknown" is the reader\'s fallback', () => {
     expect([Object.keys(SEPARATORS).sort(), [...SPECIAL_KINDS].sort(), [...CALC_FUNCTIONS].sort()]).toEqual([
       rustNames("separator").sort(),
       rustNames("special").sort(),
       rustNames("function").sort(),
     ]);
+  });
+
+  it("end each Rust match in an unknown arm, so a variant added later isn't sent as the last name", () => {
+    expect(["separator", "special", "function"].map(rustSaysUnknown)).toEqual([true, true, true]);
   });
 });

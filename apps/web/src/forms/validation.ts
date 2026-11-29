@@ -1,10 +1,10 @@
 // What a refused entry says (Paper P02): which kind of answer the field takes, with an example in its
 // own format, and the word the Fields tab shows beside it. The format comes from the field's helper
-// calls; nothing here runs a script. No package value is imported, so the tests run in Node.
+// calls; nothing here runs a script. The viewer's name tables are the only package value, so the tests run in Node.
 
 import type { FieldBehaviour } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
-import type { Helper, SEPARATORS, SPECIAL_KINDS } from "@laminapdf/viewer";
+import { type Helper, SEPARATORS, type SPECIAL_KINDS } from "@laminapdf/viewer";
 
 /** A field's entry that was refused: the message under the field, and the Fields tab's word for it. */
 export interface EntryProblem {
@@ -66,19 +66,10 @@ export function exampleOfPattern(pattern: string): string {
 
 /** A number with `decimals` places as the helper's separators write it: `1234.56`, `1.234,56`. */
 function exampleOfNumber(whole: string, decimals: number, separator: string): string {
-  const point = POINTS[separator as SeparatorName] ?? ".";
+  const point = SEPARATORS[separator as SeparatorName]?.point ?? ".";
   const digits = "5678".slice(0, Math.min(decimals, 4));
   return `${whole}${digits === "" ? "" : point + digits}`;
 }
-
-/** Where each separator style puts its decimal point. */
-const POINTS = {
-  commaDot: ".",
-  dot: ".",
-  dotComma: ",",
-  comma: ",",
-  apostropheDot: ".",
-} as const satisfies Record<SeparatorName, string>;
 
 const SPECIAL = {
   zip: { id: "form.check.zip", example: "12345" },

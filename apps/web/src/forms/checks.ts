@@ -14,8 +14,15 @@ export class Checks {
     return check;
   }
 
-  /** Resolves once every check that was in flight when this was called has settled. */
+  /**
+   * Resolves once nothing is in flight: the checks, and the edits they lead to, which start only when a
+   * check ends and so are tracked after this was called.
+   */
   async settled(): Promise<void> {
-    await Promise.allSettled([...this.#flying]);
+    while (this.#flying.size > 0) {
+      await Promise.allSettled([...this.#flying]);
+      // A check's end starts its edit a moment later: look again after it has.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
 }
