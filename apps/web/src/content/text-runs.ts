@@ -33,7 +33,7 @@ export function isEditable(run: ContentTextRun): boolean {
 }
 
 /** Whether `a` and `b` are the same run: the same text object and the same glyphs. */
-export function sameRun(a: ContentTextRun, b: ContentTextRun): boolean {
+function sameRun(a: ContentTextRun, b: ContentTextRun): boolean {
   return (
     a.run.object.ordinal === b.run.object.ordinal &&
     a.run.object.hash === b.run.object.hash &&
@@ -309,7 +309,7 @@ export interface PlanHost {
 }
 
 /** The code of an error: its own, or the one its message names. */
-export function errorCode(error: unknown): string {
+function errorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   if (typeof code === "string") return code;
   const found = error instanceof Error ? /(missing-glyph|content-[a-z-]+)/.exec(error.message) : null;
@@ -340,7 +340,7 @@ export function reasonOf(error: unknown): string {
 }
 
 /** The character a `missing-glyph` error names ("U+00E8"), if its message does. */
-export function missingOf(error: unknown): string | undefined {
+function missingOf(error: unknown): string | undefined {
   const found = error instanceof Error ? /U\+([0-9A-F]{4,6})/i.exec(error.message) : null;
   return found?.[1] === undefined ? undefined : String.fromCodePoint(Number.parseInt(found[1], 16));
 }

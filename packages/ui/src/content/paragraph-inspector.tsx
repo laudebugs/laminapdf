@@ -8,12 +8,12 @@ import type { ReactNode } from "react";
 import { Button } from "../components/button.js";
 import { Select } from "../components/field.js";
 import { Notice, type NoticeTone } from "../components/notice.js";
-import { chooseOnPress, PressedGroup } from "../components/pressed-group.js";
+import { PressedGroup } from "../components/pressed-group.js";
 import { type Swatch, SwatchGroup } from "../components/swatches.js";
 import { ToggleButton } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
 import { CONTENT_COLOURS, CONTENT_TEXT_SIZES, type ContentColour } from "./commands.js";
-import type { ContentFontOption } from "./inspector.js";
+import { AlignmentField, type ContentFontOption } from "./inspector.js";
 
 /** What a notice at the top of the inspector says. */
 export interface ParagraphNotice {
@@ -141,23 +141,7 @@ function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disa
         </PressedGroup>
         <p className="paper-comment-text-note">{laterMessage("content.text.underline.help")}</p>
       </div>
-      <div className="paper-field">
-        <span className="paper-field-label" aria-hidden="true">
-          {laterMessage("content.alignment")}
-        </span>
-        <PressedGroup label={laterMessage("content.alignment")} className="paper-comment-text-toggles">
-          {(["left", "center", "right"] as const).map((a) => (
-            <ToggleButton
-              key={a}
-              icon={a === "left" ? "align-left" : a === "center" ? "align-centre" : "align-right"}
-              aria-label={laterMessage(`inspector.align.${a}`)}
-              isSelected={false}
-              isDisabled={disabled}
-              onChange={chooseOnPress(a, props.onAlign)}
-            />
-          ))}
-        </PressedGroup>
-      </div>
+      <AlignmentField selected={null} isDisabled={disabled} onChange={props.onAlign} />
       <SwatchGroup<ContentColour | "file">
         label={laterMessage("content.colour")}
         size={28}

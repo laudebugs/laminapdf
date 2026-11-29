@@ -515,7 +515,7 @@ export class TextEditor {
 }
 
 /** The words that name a substitution already made: "“č” drawn in Helvetica". */
-export function substitutedMessage(plan: Extract<TextPlan, { kind: "substituted" }>): string {
+function substitutedMessage(plan: Extract<TextPlan, { kind: "substituted" }>): string {
   const characters = [...new Set(plan.substitutions.flatMap((s) => [...s.text].filter((c) => c.trim() !== "")))]
     .map((c) => `“${c}”`)
     .join(" ");

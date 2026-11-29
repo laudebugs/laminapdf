@@ -28,7 +28,7 @@ export interface TextInspectorOptions {
 const EXCERPT = 80;
 
 /** The words that say why text can't be edited in place: the engine's reason, in the catalogue's sentence. */
-export function refusalBody(reason: string): string {
+function refusalBody(reason: string): string {
   const known = (REASONS as readonly string[]).includes(reason);
   return known
     ? laterMessage(`content.text.refused.${reason as "type3-font"}`)
@@ -36,7 +36,7 @@ export function refusalBody(reason: string): string {
 }
 
 /** The notice for what the engine said of the text being typed: a substitution or a character no font has. */
-export function noticeOf(plan: TextPlan | undefined, shown: boolean): ParagraphNotice | undefined {
+function noticeOf(plan: TextPlan | undefined, shown: boolean): ParagraphNotice | undefined {
   if (plan?.kind === "substituted") {
     const characters = substitutedCharacters(plan.substitutions);
     const quoted = laterList(characters.map((c) => `“${c}”`));
