@@ -179,11 +179,11 @@ export interface PropertiesEditorProps {
   form: MetadataForm;
   onForm: (form: MetadataForm) => void;
   /** Whether Apply removes a value a save keeps in the file's earlier versions. */
-  removalStays: boolean;
+  removalRewrites: boolean;
 }
 
 /** The Description tab's form. */
-export function PropertiesEditor({ metadata, form, onForm, removalStays }: PropertiesEditorProps): ReactNode {
+export function PropertiesEditor({ metadata, form, onForm, removalRewrites }: PropertiesEditorProps): ReactNode {
   const warnings = fieldWarnings(metadata, form);
   const set = (patch: Partial<MetadataForm>) => onForm({ ...form, ...patch });
   const keep = (field: EditableField) => set({ removed: form.removed.filter((f) => f !== field) });
@@ -256,9 +256,9 @@ export function PropertiesEditor({ metadata, form, onForm, removalStays }: Prope
         <span className="paper-field-help">{laterMessage("properties.edit.modified.help")}</span>
       </div>
       {AFTER_MODIFIED.map(field)}
-      {removalStays ? (
-        <Notice tone="warning" title={laterMessage("properties.edit.notice.earlier")}>
-          {laterMessage("properties.edit.notice.earlier.body")}
+      {removalRewrites ? (
+        <Notice title={laterMessage("properties.edit.notice.rewrite")}>
+          {laterMessage("properties.edit.notice.rewrite.body")}
         </Notice>
       ) : null}
       {metadata.pdfa === undefined ? null : (

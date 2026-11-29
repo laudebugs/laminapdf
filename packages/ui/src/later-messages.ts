@@ -678,9 +678,9 @@ const EN = {
   "properties.edit.cancel": "Cancel",
   "properties.edit.apply": "Apply",
   "properties.edit.failed": "Lamina PDF couldn't change the properties.",
-  "properties.edit.notice.earlier": "Removed values stay in earlier versions.",
-  "properties.edit.notice.earlier.body":
-    "Save adds your changes after the original, so the old values can still be read from the file. Save as optimised drops them.",
+  "properties.edit.notice.rewrite": "Saving rewrites the whole file.",
+  "properties.edit.notice.rewrite.body":
+    "The removed values are dropped from the file itself, not only from its newest version, so a large file takes a little longer to save. A signed file loses its signatures, and you are asked first.",
   "properties.edit.notice.pdfa": "{level} file.",
   "properties.edit.notice.pdfa.body":
     "Lamina PDF writes these values to both the Info dictionary and XMP, and keeps the PDF/A identification.",

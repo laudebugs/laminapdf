@@ -21,7 +21,7 @@ interface EditablePropertiesDialogProps extends Omit<PropertiesDialogProps, "edi
 /** The properties dialog, with the form when the open document can be edited. */
 export function EditablePropertiesDialog({ engine, ...props }: EditablePropertiesDialogProps): ReactNode {
   // Undefined until the session says whether the document can be edited, and when it can't.
-  const [editing, setEditing] = useState<Pick<PropertiesEditing, "metadata" | "rewritesWhole" | "xmp">>();
+  const [editing, setEditing] = useState<Pick<PropertiesEditing, "metadata" | "xmp">>();
   useEffect(() => {
     if (!props.isOpen) return;
     let current = true;
@@ -30,7 +30,6 @@ export function EditablePropertiesDialog({ engine, ...props }: EditablePropertie
       setEditing({
         metadata: { status: "ready", metadata: editable.metadata },
         xmp: editable.xmp,
-        rewritesWhole: editable.rewritesWhole,
       });
     }, reportError);
     // Closing forgets the form's data, so the next open starts from what the session reads then.
