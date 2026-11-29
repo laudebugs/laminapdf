@@ -87,12 +87,19 @@ impl SavePlanner {
         let pending = doc.pending_changes();
         // A field the changes deleted can't show it was signed: its signature is found in the
         // base the changes started from, which holds every signature the file has.
-        let signatures = if cos.is_dirty()
-            && pending
-                .authored_fields()
-                .iter()
-                .any(AuthoredField::names_existing_field)
-        {
+        // A field the session made isn't in the base, and a file with no base has none: neither
+        // needs the base read again.
+        let floor = cos.size_floor();
+        let from_base = cos.is_dirty()
+            && !cos.source().is_empty()
+            && pending.authored_fields().iter().any(|a| {
+                a.names_existing_field()
+                    && a.field
+                        .as_ref()
+                        .and_then(|f| f.as_lamina_id().obj_ref())
+                        .is_none_or(|r| i64::from(r.num) < floor)
+            });
+        let signatures = if from_base {
             detect::signatures(&base_of(cos)?)?
         } else {
             detect::signatures(cos)?
@@ -392,11 +399,13 @@ fn pending_violations(
     violations
 }
 
-/// The document as its base was before the session's changes: the same bytes opened again.
+/// The document as its base was before the session's changes: the same bytes opened again, with
+/// the options it was opened with. Read once per planner, and only when a change names a field the
+/// base had.
 fn base_of(cos: &laminapdf_cos::Document) -> Result<laminapdf_cos::Document> {
     Ok(laminapdf_cos::Document::open(
         laminapdf_cos::Source::from(cos.source().clone()),
-        laminapdf_cos::OpenOptions::default(),
+        cos.reopen_options(),
     )?)
 }
 

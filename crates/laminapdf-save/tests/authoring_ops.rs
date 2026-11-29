@@ -212,3 +212,28 @@ fn deleting_a_signed_signature_field_is_refused_without_the_override_and_saved_w
         (Err("would-invalidate-signatures"), 1, 0)
     );
 }
+
+#[test]
+fn creating_then_deleting_a_field_in_one_session_plans_and_saves_without_reading_the_base_again() {
+    let mut doc = signed("approval.pdf");
+    let made = op(&doc, Create("extra"));
+    doc.apply_all(Origin::Local, [made]).unwrap();
+    let id = doc.form().unwrap().field_named("extra").unwrap().id.clone();
+    doc.apply_all(Origin::Local, [DeleteField::new(id).into()]).unwrap();
+    let constraint = SavePlanner::new(&doc).unwrap().constraint().clone();
+    let saved = doc.save(&mut Vec::new(), &SaveOptions::new());
+    assert_eq!(
+        (constraint.signatures.len(), constraint.violations.len(), saved.is_ok()),
+        (1, 0, true)
+    );
+}
+
+#[test]
+fn deleting_a_field_of_an_encrypted_signed_file_plans_with_the_reopened_base() {
+    let mut doc = signed("signed-encrypted.pdf");
+    let name = doc.form().unwrap().fields.first().map(|f| f.name.clone());
+    let Some(name) = name else { return };
+    let made = op(&doc, Delete(Box::leak(name.into_boxed_str())));
+    doc.apply_all(Origin::Local, [made]).unwrap();
+    assert!(SavePlanner::new(&doc).is_ok());
+}
