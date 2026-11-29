@@ -1,10 +1,10 @@
 // What a refused entry says (Paper P02): which kind of answer the field takes, with an example in its
 // own format, and the word the Fields tab shows beside it. The format comes from the field's helper
-// calls; nothing here runs a script. The viewer's name tables are the only package value, so the tests run in Node.
+// calls; nothing here runs a script. No package value is imported (the caller passes the viewer's separator table in), so the tests run in Node.
 
 import type { FieldBehaviour } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
-import { type Helper, SEPARATORS, type SPECIAL_KINDS } from "@laminapdf/viewer";
+import type { Helper, SPECIAL_KINDS } from "@laminapdf/viewer";
 
 /** A field's entry that was refused: the message under the field, and the Fields tab's word for it. */
 export interface EntryProblem {
@@ -12,8 +12,10 @@ export interface EntryProblem {
   readonly state: string;
 }
 
+/** Where each separator style puts its decimal point: the viewer's `SEPARATORS`, which the caller passes in. */
+export type Separators = Readonly<Record<string, { readonly point: string }>>;
+
 /** The names the library gives a number's separator style and a special format; the viewer lists each once. */
-type SeparatorName = keyof typeof SEPARATORS;
 type SpecialName = (typeof SPECIAL_KINDS)[number];
 
 /** The date the examples show: 3 November 2026, a Tuesday. */
@@ -65,8 +67,7 @@ export function exampleOfPattern(pattern: string): string {
 }
 
 /** A number with `decimals` places as the helper's separators write it: `1234.56`, `1.234,56`. */
-function exampleOfNumber(whole: string, decimals: number, separator: string): string {
-  const point = SEPARATORS[separator as SeparatorName]?.point ?? ".";
+function exampleOfNumber(whole: string, decimals: number, point: string): string {
   const digits = "5678".slice(0, Math.min(decimals, 4));
   return `${whole}${digits === "" ? "" : point + digits}`;
 }
@@ -79,19 +80,20 @@ const SPECIAL = {
 } as const satisfies Record<SpecialName, { id: string; example: string }>;
 
 /** The message for a text its field's `helper` refused. */
-function formatMessage(helper: Helper | undefined): EntryProblem {
+function formatMessage(helper: Helper | undefined, separators: Separators): EntryProblem {
+  const point = (name: string) => separators[name]?.point ?? ".";
   switch (helper?.type) {
     case "date":
       return problem("form.check.date", "date", exampleOfPattern(helper.pattern));
     case "time":
       return problem("form.check.time", "time", exampleOfPattern(helper.pattern));
     case "number":
-      return problem("form.check.number", "number", exampleOfNumber("1234", helper.decimals, helper.separator));
+      return problem("form.check.number", "number", exampleOfNumber("1234", helper.decimals, point(helper.separator)));
     case "percent":
       return problem(
         "form.check.percent",
         "number",
-        exampleOfNumber("12", Math.max(helper.decimals, 1), helper.separator),
+        exampleOfNumber("12", Math.max(helper.decimals, 1), point(helper.separator)),
       );
     case "special": {
       const special = SPECIAL[helper.kind as SpecialName] ?? SPECIAL.zip;
@@ -136,8 +138,12 @@ function rangeMessage(helper: Helper | undefined): EntryProblem {
 }
 
 /** What a refusal (`format` or `range`) of an entry in a field with `behaviour` says. */
-export function entryProblem(behaviour: FieldBehaviour | undefined, refused: "format" | "range"): EntryProblem {
+export function entryProblem(
+  behaviour: FieldBehaviour | undefined,
+  refused: "format" | "range",
+  separators: Separators,
+): EntryProblem {
   return refused === "range"
     ? rangeMessage(behaviour?.validate)
-    : formatMessage(behaviour?.keystroke ?? behaviour?.format);
+    : formatMessage(behaviour?.keystroke ?? behaviour?.format, separators);
 }

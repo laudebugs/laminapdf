@@ -1,7 +1,11 @@
 import type { FieldBehaviour } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
 import { countScripts, reportOf } from "./scripts.ts";
-import { entryProblem, exampleOfPattern } from "./validation.ts";
+import { exampleOfPattern, entryProblem as problemOf, type Separators } from "./validation.ts";
+
+/** The separator table the viewer passes, as far as these tests need it. */
+const SEPARATORS: Separators = { commaDot: { point: "." }, dotComma: { point: "," } };
+const entryProblem = (b: FieldBehaviour | undefined, refused: "format" | "range") => problemOf(b, refused, SEPARATORS);
 
 const none = { notHandled: [] as string[] };
 

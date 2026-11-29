@@ -33,6 +33,7 @@ import {
   FormLayer,
   type PageFrame,
   pageToUser,
+  SEPARATORS,
   type Viewer,
   type ViewerClient,
 } from "@laminapdf/viewer";
@@ -676,7 +677,7 @@ export class FormController {
     const done = client.validateField(field.id, text).then((check): EntryVerdict => {
       // A value that isn't refused comes without `refused` (absent, or null from the worker).
       if (!check.refused) return { ok: true, value: check.value ?? text, shown: check.shown };
-      const said = entryProblem(this.#behaviours[field.id], check.refused === "range" ? "range" : "format");
+      const said = entryProblem(this.#behaviours[field.id], check.refused === "range" ? "range" : "format", SEPARATORS);
       this.#words.set(field.id, said.state);
       return { ok: false, message: said.message };
     });
