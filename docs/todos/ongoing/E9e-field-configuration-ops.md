@@ -11,7 +11,7 @@
 | Branch | `feat/e9e-field-configuration-ops` |
 | PR title | `feat(ops): change, rename and move form fields` |
 | Size | L (400–800 of code) |
-| PR | [#PRNUM](https://github.com/laudebugs/laminapdf/pull/PRNUM) |
+| PR | [#879](https://github.com/laudebugs/laminapdf/pull/879) |
 
 ## Goal
 
