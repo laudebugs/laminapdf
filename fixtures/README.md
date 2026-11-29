@@ -322,6 +322,24 @@ python3 tools/fixtures/forms.py
 
 `examples/fill_form.txt` is the `fill_form` example's report on `fields.pdf`, and `examples/fill_form_from_json.txt` the `fill_form_from_json` example's on `invoice.pdf`; `crates/laminapdf/tests/examples.rs` rewrites both with `UPDATE_GOLDEN=1`. `golden/forms/` holds what filling them saves: `text-layout-filled.pdf` (every field filled) and `pdfa-form-filled.pdf` (the PDF/A form filled in Noto Sans, which `cargo xtask verapdf` validates), written by `crates/laminapdf/tests/form_fill.rs` with `UPDATE_GOLDEN=1`.
 
+### `forms/flat/`
+
+The labelled set for field detection (todo E9d, `laminapdf-extract`'s `suggest_fields`): flat forms, each beside a `.labels.json` that lists the original form's fields, their kind and their rectangle in top-left page points (ADR 0027), so the labels come from the real fields. [`tools/fixtures/flat_forms.py`](../tools/fixtures/flat_forms.py) writes them: it flattens each fillable form with `FlattenForm` (through `crates/laminapdf/tests/flat_forms_write.rs`), keeps the flat file and reads the labels from the fillable one. Signature fields stay in a flattened file, so they aren't labelled. `crates/laminapdf-extract/tests/field_suggest.rs` measures precision and recall on the set.
+
+```sh
+python3 tools/fixtures/flat_forms.py
+```
+
+| File | What it is |
+| --- | --- |
+| `application.pdf`, `underlined.pdf`, `grid.pdf`, `typed.pdf` | Forms Lamina PDF's own script draws ([`flat_forms_own.py`](../tools/fixtures/flat_forms_own.py), `MIT OR Apache-2.0`): boxed fields, ruled lines with labels, printed-form cells with captions and a comb, and underscores, each with text that is not a field (headings, a table, a table of contents) |
+| `sba-413.pdf` | [`forms/sba-413.pdf`](#forms), flattened |
+| `irs-fw9.pdf` | The IRS Form W-9, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/fw9.pdf> (SHA-256 `2d420cbb4123dcf1fb82595b2359cfbb5d81f00b9df9d359fcc7af361d093f53`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
+| `irs-fw4.pdf` | The IRS Form W-4, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/fw4.pdf> (SHA-256 `92444d8856ce55d9e25dca8b6d1420634fc68b11e1ab1f760916ea29ddd312b2`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
+| `irs-f8821.pdf` | The IRS Form 8821, Tax Information Authorization, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/f8821.pdf> (SHA-256 `8c9561c2059c30866d8e80e8db85e3847d68e6fa74cebf4062d6dadca372799c`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
+| `irs-f9465.pdf` | The IRS Form 9465, Installment Agreement Request, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/f9465.pdf> (SHA-256 `2c1253f4902d2ae20a3041d04b64e206f618cbd9d4500ae0aa3d859fc063191a`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
+| `irs-f8822.pdf` | The IRS Form 8822, Change of Address, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/f8822.pdf> (SHA-256 `200ec0db82a1f8ea0c37f5ffdad562926dfe26c1d537ff701755989ce4197be6`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
+
 ### `pages/`
 
 Page-organisation fixtures for the page-tree editor, the tree writers, `PageLabels::remap` and `PageReferences` (and the page ops built on them), written for Lamina PDF by [`pages/make.py`](pages/make.py) (no dependencies) and licensed `MIT OR Apache-2.0`. The script writes the same bytes on every run: every value, the trailer `/ID` included, is fixed. Every page draws its marker, `Page N` in Helvetica, so tests can tell pages apart by their text after they move. `qpdf --check` is clean on each, except `unbalanced.pdf`, where qpdf warns about the page listed twice and copies it, as Lamina PDF's editor does.

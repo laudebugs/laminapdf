@@ -1,6 +1,14 @@
 //! `suggest_fields` on pages drawn for the purpose (todo E9d): each rule alone, what must not be
 //! suggested, and a page of hostile size.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, reason = "test code")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation,
+    reason = "test code"
+)]
+
+use std::fmt::Write as _;
 
 use laminapdf_extract::{ExtractError, FieldSuggestion, SuggestedKind, SuggestionReason, suggest_fields};
 use laminapdf_model::{Document, OpenOptions};
@@ -46,7 +54,6 @@ fn suggest(doc: &Document) -> Vec<FieldSuggestion> {
 }
 
 fn rect_of(s: &FieldSuggestion) -> [i64; 4] {
-    #[allow(clippy::cast_possible_truncation, reason = "rounded for comparison")]
     [s.rect.x0.get(), s.rect.y0.get(), s.rect.x1.get(), s.rect.y1.get()].map(|v| v.round() as i64)
 }
 
@@ -105,7 +112,7 @@ fn a_small_square_with_text_after_it_is_a_check_box() {
 fn three_squares_under_a_question_are_one_radio_group() {
     let mut content = text(72.0, 90.0, "Which plan?");
     for (i, option) in ["Basic", "Plus", "Pro"].iter().enumerate() {
-        let x = 72.0 + 90.0 * i as f64;
+        let x = 72.0 + 90.0 * f64::from(u8::try_from(i).unwrap());
         content += &stroked(x, 100.0, 10.0, 10.0);
         content += &text(x + 16.0, 109.0, option);
     }
@@ -175,7 +182,7 @@ fn a_line_with_no_text_near_it_or_under_a_heading_or_a_phrase_is_not_a_field() {
     let bare = line(100.0, 300.0, 400.0);
     let heading = text(72.0, 100.0, "Heading of a section") + &line(72.0, 300.0, 103.0);
     let phrase = text(72.0, 150.0, "underlined phrase here") + &line(72.0, 160.0, 152.0);
-    assert!(suggest(&page(&(bare + &heading + &phrase), "", &[])).is_empty());
+    assert_eq!(suggest(&page(&(bare + &heading + &phrase), "", &[])), []);
 }
 
 #[test]
@@ -199,7 +206,7 @@ fn dots_that_lead_to_a_page_number_are_not_a_field() {
         "",
         &[],
     );
-    assert!(suggest(&doc).is_empty());
+    assert_eq!(suggest(&doc), []);
 }
 
 #[test]
@@ -217,7 +224,7 @@ fn a_label_can_make_a_text_box_a_date_or_a_signature() {
 #[test]
 fn a_box_holding_text_is_not_a_field_and_a_caption_leaves_the_rest() {
     let held = stroked(72.0, 100.0, 200.0, 20.0) + &text(78.0, 114.0, "Total amount due this month");
-    assert!(suggest(&page(&held, "", &[])).is_empty());
+    assert_eq!(suggest(&page(&held, "", &[])), []);
     let captioned = stroked(72.0, 200.0, 200.0, 36.0) + "BT /F1 7 Tf 75 592 Td (Owner name) Tj ET\n";
     let found = suggest(&page(&captioned, "", &[]));
     assert_eq!(found.len(), 1);
@@ -264,7 +271,13 @@ fn thousands_of_rules_cost_bounded_work_and_give_a_bounded_list() {
     for i in 0..4000 {
         let x = f64::from(i % 400) * 1.4 + 5.0;
         let y = f64::from(i / 400) * 70.0 + 5.0;
-        content += &format!("0.5 w {x} {y} m {x} {} l S {y} {x} m {} {x} l S\n", y + 40.0, y + 40.0);
+        writeln!(
+            content,
+            "0.5 w {x} {y} m {x} {} l S {y} {x} m {} {x} l S",
+            y + 40.0,
+            y + 40.0
+        )
+        .unwrap();
     }
     for i in 0..3000 {
         content += &stroked(f64::from(i % 60) * 9.0 + 5.0, f64::from(i / 60) * 14.0 + 5.0, 8.0, 12.0);
@@ -276,6 +289,9 @@ fn thousands_of_rules_cost_bounded_work_and_give_a_bounded_list() {
 
 #[test]
 fn text_only_pages_and_empty_pages_give_nothing() {
-    assert!(suggest(&page("", "", &[])).is_empty());
-    assert!(suggest(&page(&text(72.0, 100.0, "Just a paragraph of prose."), "", &[])).is_empty());
+    assert_eq!(suggest(&page("", "", &[])), []);
+    assert_eq!(
+        suggest(&page(&text(72.0, 100.0, "Just a paragraph of prose."), "", &[])),
+        []
+    );
 }

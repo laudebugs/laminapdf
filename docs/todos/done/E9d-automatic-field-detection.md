@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9d` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [E9 plan §2.5](../../plans/editor/e9-form-authoring.md#25-automatic-field-detection) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E7c](../done/E7c-content-ir.md), [E8g](../done/E8g-form-data-and-flatten.md), [E9a](../done/E9a-form-authoring-feature-plan.md) |
+| Depends on | [E7c](./E7c-content-ir.md), [E8g](./E8g-form-data-and-flatten.md), [E9a](./E9a-form-authoring-feature-plan.md) |
 | ADRs | Follows [0030](../../decisions/0030-extraction-output-and-model-plugins.md) |
 | Branch | `feat/e9d-automatic-field-detection` |
 | PR title | `feat(extract): suggest fields on flat forms` |
@@ -34,7 +34,7 @@
 
 **Out of scope** (and which todo covers it)
 
-- The review interface → [E9i](E9i-field-detection-review-ui.md)
+- The review interface → [E9i](../ready/E9i-field-detection-review-ui.md)
 - A model → an ADR 0030 amendment, only if the rules fall short (E9 plan §10, question 1)
 
 **Editor facts**
@@ -49,15 +49,15 @@
 
 ## Tasks
 
-- [ ] Detector
-- [ ] Labelled set
-- [ ] Metrics test
-- [ ] Façade and SDK (`suggest_fields`, `suggestFields`)
+- [x] Detector
+- [x] Labelled set
+- [x] Metrics test
+- [x] Façade and SDK (`suggest_fields`, `suggestFields`)
 
 ## Acceptance criteria
 
-- [ ] Precision ≥ 0.85 and recall ≥ 0.70 on `fixtures/forms/flat/`, a suggestion counting as right when its kind matches and its box overlaps the original field's with an intersection over union ≥ 0.5
-- [ ] Areas existing widgets cover get no suggestion
+- [x] Precision ≥ 0.85 and recall ≥ 0.70 on `fixtures/forms/flat/`, a suggestion counting as right when its kind matches and its box overlaps the original field's with an intersection over union ≥ 0.5
+- [x] Areas existing widgets cover get no suggestion
 - [ ] The extract module stays within its ADR 0016 §6 budget
 
 ## Post-merge checks
@@ -81,8 +81,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

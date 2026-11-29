@@ -23,7 +23,13 @@ fn flatten_every_form() {
     for path in names {
         let mut doc = Document::open_bytes(std::fs::read(&path).unwrap(), OpenOptions::default()).unwrap();
         doc.flatten_form(None, FlattenIntent::Print).unwrap();
-        let saved = doc.save(&SaveOptions::default().with_invalidate_signatures(true)).unwrap();
-        std::fs::write(std::path::Path::new(&output).join(path.file_name().unwrap()), saved.bytes).unwrap();
+        let saved = doc
+            .save(&SaveOptions::default().with_invalidate_signatures(true))
+            .unwrap();
+        std::fs::write(
+            std::path::Path::new(&output).join(path.file_name().unwrap()),
+            saved.bytes,
+        )
+        .unwrap();
     }
 }
