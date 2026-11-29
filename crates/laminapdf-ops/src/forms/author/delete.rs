@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use super::build::edit_list;
 use crate::annot::{every_annotation, object_dict, remove_annotations};
 use crate::class::ModificationClass;
-use crate::widgets::AuthoredField;
 use crate::error::{Error, Result};
 use crate::op::Effect;
+use crate::widgets::AuthoredField;
 use crate::wire;
 
 /// Deletes a form field: its widgets come off their pages' `/Annots`, its `/CO` entry goes, its
@@ -55,7 +55,11 @@ impl DeleteField {
             .collect();
         let widgets: Vec<_> = field.widgets.iter().map(|w| w.id.clone()).collect();
         // The planner reads the field's name from the document, which no longer has it after.
-        let authored = AuthoredField::new(Some(field.id.clone()), vec![field.name.clone()], ModificationClass::Document);
+        let authored = AuthoredField::new(
+            Some(field.id.clone()),
+            vec![field.name.clone()],
+            ModificationClass::Document,
+        );
         // Where each field object hangs, read before anything goes.
         let mut parents = Vec::new();
         for r in &objects {

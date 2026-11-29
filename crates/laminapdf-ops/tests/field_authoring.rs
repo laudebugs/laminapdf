@@ -11,8 +11,8 @@ use laminapdf_build::AnnotationAppearances;
 use laminapdf_cos::Object;
 use laminapdf_model::{FieldKind, FieldValue, PageId, TerminalField, UserSpaceRect};
 use laminapdf_ops::{
-    ButtonAction, CreateField, DeleteField, Document, Error, FieldOption, FieldSpec, FormRight, ModificationClass,
-    Op, Origin, SubmitFormat, TextStyle, UndoOutcome, WidgetSpec,
+    ButtonAction, CreateField, DeleteField, Document, Error, FieldOption, FieldSpec, FormRight, ModificationClass, Op,
+    Origin, SubmitEncoding, TextStyle, UndoOutcome, WidgetSpec,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -68,8 +68,20 @@ fn the_first_field_creates_the_form_with_a_default_da_and_dr_and_never_need_appe
     let mut doc = blank();
     create(&mut doc, CreateField::new("name", FieldSpec::text(), vec![at(700.0)])).unwrap();
     let acro = acro(&doc);
-    let fonts = doc.cos().deref(acro.get("DR").unwrap()).unwrap().as_dict().unwrap().clone();
-    let fonts = doc.cos().deref(fonts.get("Font").unwrap()).unwrap().as_dict().unwrap().clone();
+    let fonts = doc
+        .cos()
+        .deref(acro.get("DR").unwrap())
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .clone();
+    let fonts = doc
+        .cos()
+        .deref(fonts.get("Font").unwrap())
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .clone();
     assert_eq!(
         (
             acro.get("NeedAppearances").is_none(),
@@ -85,10 +97,17 @@ fn the_first_field_creates_the_form_with_a_default_da_and_dr_and_never_need_appe
 #[test]
 fn a_text_field_is_merged_with_its_widget_and_has_an_appearance_da_and_tooltip() {
     let mut doc = blank();
-    let op = CreateField::new("name", FieldSpec::Text { max_len: Some(20), comb: false }, vec![at(700.0)])
-        .with_tooltip("Your name")
-        .with_value(FieldValue::Text("Ada".into()))
-        .with_style(TextStyle::default());
+    let op = CreateField::new(
+        "name",
+        FieldSpec::Text {
+            max_len: Some(20),
+            comb: false,
+        },
+        vec![at(700.0)],
+    )
+    .with_tooltip("Your name")
+    .with_value(FieldValue::Text("Ada".into()))
+    .with_style(TextStyle::default());
     let applied = create(&mut doc, op).unwrap();
     let f = field(&doc, "name");
     let r = obj(&f.id);
@@ -130,20 +149,30 @@ fn every_kind_of_field_reads_back_with_its_kind_flags_and_options() {
         CreateField::new("check", FieldSpec::CheckBox, vec![square(140.0, 600.0)]),
         CreateField::new(
             "combo",
-            FieldSpec::ComboBox { options: colours.clone(), editable: true },
+            FieldSpec::ComboBox {
+                options: colours.clone(),
+                editable: true,
+            },
             vec![at(560.0)],
         ),
         CreateField::new(
             "list",
-            FieldSpec::ListBox { options: colours, multi_select: true },
+            FieldSpec::ListBox {
+                options: colours,
+                multi_select: true,
+            },
             vec![at(520.0)],
         ),
         CreateField::new(
             "push",
-            FieldSpec::PushButton { caption: "Go".into(), action: None },
+            FieldSpec::PushButton {
+                caption: "Go".into(),
+                action: None,
+            },
             vec![at(480.0)],
         ),
-        CreateField::new("multi", FieldSpec::text(), vec![at(440.0)]).with_flags(laminapdf_model::FieldFlags::MULTILINE),
+        CreateField::new("multi", FieldSpec::text(), vec![at(440.0)])
+            .with_flags(laminapdf_model::FieldFlags::MULTILINE),
     ];
     for op in ops {
         create(&mut doc, op).unwrap();
@@ -159,7 +188,10 @@ fn every_kind_of_field_reads_back_with_its_kind_flags_and_options() {
             kinds,
             combo.flags.has(laminapdf_model::FieldFlags::EDIT),
             list.flags.has(laminapdf_model::FieldFlags::MULTI_SELECT),
-            list.options.iter().map(|o| (o.export.as_str(), o.display.as_str())).collect::<Vec<_>>(),
+            list.options
+                .iter()
+                .map(|o| (o.export.as_str(), o.display.as_str()))
+                .collect::<Vec<_>>(),
             field(&doc, "multi").flags.has(laminapdf_model::FieldFlags::MULTILINE),
         ),
         (
@@ -181,13 +213,21 @@ fn every_kind_of_field_reads_back_with_its_kind_flags_and_options() {
 #[test]
 fn a_check_box_has_both_states_and_its_value_is_the_export() {
     let mut doc = blank();
-    let op = CreateField::new("agree", FieldSpec::CheckBox, vec![square(140.0, 600.0).exporting("Agreed")])
-        .with_value(FieldValue::Button(Some("Agreed".into())));
+    let op = CreateField::new(
+        "agree",
+        FieldSpec::CheckBox,
+        vec![square(140.0, 600.0).exporting("Agreed")],
+    )
+    .with_value(FieldValue::Button(Some("Agreed".into())));
     create(&mut doc, op).unwrap();
     let f = field(&doc, "agree");
     assert_eq!(
         (f.value, f.widgets[0].on_state.clone(), f.widgets[0].state.clone()),
-        (Some(FieldValue::Button(Some("Agreed".into()))), Some("Agreed".into()), Some("Agreed".into()))
+        (
+            Some(FieldValue::Button(Some("Agreed".into()))),
+            Some("Agreed".into()),
+            Some("Agreed".into())
+        )
     );
 }
 
@@ -209,7 +249,10 @@ fn a_radio_group_is_a_parent_with_a_kid_per_option_and_an_opt_for_exports_that_a
         (
             f.kind,
             f.widgets.len(),
-            f.widgets.iter().map(|w| w.on_state.clone().unwrap()).collect::<Vec<_>>(),
+            f.widgets
+                .iter()
+                .map(|w| w.on_state.clone().unwrap())
+                .collect::<Vec<_>>(),
             f.options.iter().map(|o| o.export.clone()).collect::<Vec<_>>(),
             f.value,
             f.widgets.iter().map(|w| w.state.clone().unwrap()).collect::<Vec<_>>(),
@@ -218,7 +261,7 @@ fn a_radio_group_is_a_parent_with_a_kid_per_option_and_an_opt_for_exports_that_a
         (
             FieldKind::RadioGroup,
             2,
-            vec!["uk".to_owned(), "1".to_owned()],
+            vec!["0".to_owned(), "1".to_owned()],
             vec!["uk".to_owned(), "United States".to_owned()],
             Some(FieldValue::Button(Some("1".into()))),
             vec!["Off".to_owned(), "1".to_owned()],
@@ -235,7 +278,10 @@ fn radio_buttons_with_one_export_value_are_refused() {
         FieldSpec::RadioGroup,
         vec![square(140.0, 600.0).exporting("a"), square(180.0, 600.0).exporting("a")],
     );
-    assert_eq!((error_code(create(&mut doc, op)), doc.overlay().is_empty()), ("invalid-op", true));
+    assert_eq!(
+        (error_code(create(&mut doc, op)), doc.overlay().is_empty()),
+        ("invalid-op", true)
+    );
 }
 
 #[test]
@@ -243,13 +289,16 @@ fn a_push_button_gets_its_caption_and_a_submit_action() {
     let mut doc = blank();
     let action = ButtonAction::SubmitForm {
         url: "https://example.org/form".into(),
-        format: SubmitFormat::Xfdf,
+        format: SubmitEncoding::Xfdf,
         fields: vec![],
         include: true,
     };
     let op = CreateField::new(
         "send",
-        FieldSpec::PushButton { caption: "Send".into(), action: Some(action) },
+        FieldSpec::PushButton {
+            caption: "Send".into(),
+            action: Some(action),
+        },
         vec![at(480.0)],
     );
     create(&mut doc, op).unwrap();
@@ -273,12 +322,20 @@ fn a_push_button_gets_its_caption_and_a_submit_action() {
 fn a_reset_button_is_refused_on_a_pdfa_file_and_a_submit_button_is_not() {
     let mut doc = open(&fixture("forms/pdfa-form.pdf")).with_appearances(AnnotationAppearances);
     let pdfa_page: PageId = "p3.0".parse().unwrap();
-    let w = || WidgetSpec::new(pdfa_page.clone(), UserSpaceRect::from_corners(50.0, 600.0, 120.0, 620.0));
+    let w = || {
+        WidgetSpec::new(
+            pdfa_page.clone(),
+            UserSpaceRect::from_corners(50.0, 600.0, 120.0, 620.0),
+        )
+    };
     let reset = CreateField::new(
         "reset",
         FieldSpec::PushButton {
             caption: "Reset".into(),
-            action: Some(ButtonAction::ResetForm { fields: vec![], include: true }),
+            action: Some(ButtonAction::ResetForm {
+                fields: vec![],
+                include: true,
+            }),
         },
         vec![w()],
     );
@@ -289,7 +346,7 @@ fn a_reset_button_is_refused_on_a_pdfa_file_and_a_submit_button_is_not() {
             caption: "Send".into(),
             action: Some(ButtonAction::SubmitForm {
                 url: "https://example.org".into(),
-                format: SubmitFormat::Fdf,
+                format: SubmitEncoding::Fdf,
                 fields: vec![],
                 include: true,
             }),
@@ -300,7 +357,10 @@ fn a_reset_button_is_refused_on_a_pdfa_file_and_a_submit_button_is_not() {
     let font = doc.add_blob(fixture("fonts/NotoSans-Regular.ttf"));
     let mut submit = submit;
     submit.fonts = vec![font];
-    assert_eq!((refused, create(&mut doc, submit).is_ok()), (("pdfa-field-actions", true), true));
+    assert_eq!(
+        (refused, create(&mut doc, submit).is_ok()),
+        (("pdfa-field-actions", true), true)
+    );
 }
 
 #[test]
@@ -312,7 +372,7 @@ fn a_submit_address_that_is_not_http_is_refused() {
             caption: "Send".into(),
             action: Some(ButtonAction::SubmitForm {
                 url: "mailto:a@example.org".into(),
-                format: SubmitFormat::Fdf,
+                format: SubmitEncoding::Fdf,
                 fields: vec![],
                 include: true,
             }),
@@ -327,12 +387,12 @@ fn a_name_a_field_holds_is_taken_and_nothing_is_written() {
     let mut doc = open(&fixture("forms/nested-names.pdf")).with_appearances(AnnotationAppearances);
     let w = WidgetSpec::new(page(), UserSpaceRect::from_corners(50.0, 400.0, 200.0, 420.0));
     let results = ["notes", "address.street", "address", "address.geo"].map(|name| {
-        error_code(create(&mut doc, CreateField::new(name, FieldSpec::text(), vec![w.clone()])))
+        error_code(create(
+            &mut doc,
+            CreateField::new(name, FieldSpec::text(), vec![w.clone()]),
+        ))
     });
-    assert_eq!(
-        (results, doc.overlay().is_empty()),
-        (["field-name-taken"; 4], true)
-    );
+    assert_eq!((results, doc.overlay().is_empty()), (["field-name-taken"; 4], true));
 }
 
 #[test]
@@ -340,7 +400,10 @@ fn an_empty_partial_or_a_name_below_a_terminal_field_is_invalid() {
     let mut doc = open(&fixture("forms/nested-names.pdf")).with_appearances(AnnotationAppearances);
     let w = WidgetSpec::new(page(), UserSpaceRect::from_corners(50.0, 400.0, 200.0, 420.0));
     let results = ["", ".a", "a.", "a..b", "notes.extra", "address.street.more"].map(|name| {
-        error_code(create(&mut doc, CreateField::new(name, FieldSpec::text(), vec![w.clone()])))
+        error_code(create(
+            &mut doc,
+            CreateField::new(name, FieldSpec::text(), vec![w.clone()]),
+        ))
     });
     assert_eq!((results, doc.overlay().is_empty()), (["field-name-invalid"; 6], true));
 }
@@ -349,8 +412,16 @@ fn an_empty_partial_or_a_name_below_a_terminal_field_is_invalid() {
 fn a_name_reuses_the_non_terminal_fields_on_its_path_and_creates_the_missing_ones() {
     let mut doc = open(&fixture("forms/nested-names.pdf")).with_appearances(AnnotationAppearances);
     let w = WidgetSpec::new(page(), UserSpaceRect::from_corners(50.0, 400.0, 200.0, 420.0));
-    create(&mut doc, CreateField::new("address.geo.alt", FieldSpec::text(), vec![w.clone()])).unwrap();
-    create(&mut doc, CreateField::new("billing.contact.phone", FieldSpec::text(), vec![w])).unwrap();
+    create(
+        &mut doc,
+        CreateField::new("address.geo.alt", FieldSpec::text(), vec![w.clone()]),
+    )
+    .unwrap();
+    create(
+        &mut doc,
+        CreateField::new("billing.contact.phone", FieldSpec::text(), vec![w]),
+    )
+    .unwrap();
     let form = doc.form().unwrap();
     let names: Vec<&str> = form.fields.iter().map(|f| f.name.as_str()).collect();
     let alt = obj(&form.field_named("address.geo.alt").unwrap().id);
@@ -358,7 +429,13 @@ fn a_name_reuses_the_non_terminal_fields_on_its_path_and_creates_the_missing_one
     // `geo` is the field the fixture has, not a new one.
     let geo_name = entry(&doc, geo, "T");
     let root = acro(&doc);
-    let roots = doc.cos().deref(root.get("Fields").unwrap()).unwrap().as_array().unwrap().len();
+    let roots = doc
+        .cos()
+        .deref(root.get("Fields").unwrap())
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .len();
     assert_eq!(
         (
             names.contains(&"address.geo.alt"),
@@ -374,13 +451,21 @@ fn a_name_reuses_the_non_terminal_fields_on_its_path_and_creates_the_missing_one
 #[test]
 fn creating_a_field_without_a_generator_or_over_a_missing_page_is_refused() {
     let mut plain = open(&fixture("forms/blank-page.pdf"));
-    let no_generator = error_code(create(&mut plain, CreateField::new("a", FieldSpec::text(), vec![at(700.0)])));
+    let no_generator = error_code(create(
+        &mut plain,
+        CreateField::new("a", FieldSpec::text(), vec![at(700.0)]),
+    ));
     let mut doc = blank();
     let other: PageId = "p99.0".parse().unwrap();
     let w = WidgetSpec::new(other, UserSpaceRect::from_corners(0.0, 0.0, 10.0, 10.0));
     let no_page = error_code(create(&mut doc, CreateField::new("a", FieldSpec::text(), vec![w])));
     assert_eq!(
-        (no_generator, no_page, plain.overlay().is_empty(), doc.overlay().is_empty()),
+        (
+            no_generator,
+            no_page,
+            plain.overlay().is_empty(),
+            doc.overlay().is_empty()
+        ),
         ("appearance-unavailable", "unknown-page", true, true)
     );
 }
@@ -389,13 +474,16 @@ fn creating_a_field_without_a_generator_or_over_a_missing_page_is_refused() {
 fn values_that_do_not_fit_the_kind_are_refused_before_anything_is_written() {
     let mut doc = blank();
     let bad = |value| CreateField::new("v", FieldSpec::text(), vec![at(700.0)]).with_value(value);
-    let long = CreateField::new("v", FieldSpec::Text { max_len: Some(2), comb: false }, vec![at(700.0)])
-        .with_value(FieldValue::Text("abc".into()));
-    let reasons = [
-        create(&mut doc, bad(FieldValue::Button(None))),
-        create(&mut doc, long),
-    ]
-    .map(|r| match r {
+    let long = CreateField::new(
+        "v",
+        FieldSpec::Text {
+            max_len: Some(2),
+            comb: false,
+        },
+        vec![at(700.0)],
+    )
+    .with_value(FieldValue::Text("abc".into()));
+    let reasons = [create(&mut doc, bad(FieldValue::Button(None))), create(&mut doc, long)].map(|r| match r {
         Err(Error::FieldValueInvalid { reason }) => reason,
         _ => "ok",
     });
@@ -405,7 +493,14 @@ fn values_that_do_not_fit_the_kind_are_refused_before_anything_is_written() {
 #[test]
 fn a_comb_field_needs_a_maximum_length() {
     let mut doc = blank();
-    let op = CreateField::new("code", FieldSpec::Text { max_len: None, comb: true }, vec![at(700.0)]);
+    let op = CreateField::new(
+        "code",
+        FieldSpec::Text {
+            max_len: None,
+            comb: true,
+        },
+        vec![at(700.0)],
+    );
     assert_eq!(error_code(create(&mut doc, op)), "invalid-op");
 }
 
@@ -416,12 +511,18 @@ fn undo_leaves_the_overlay_empty_and_redo_makes_the_same_bytes() {
     let op = CreateField::new(
         "country",
         FieldSpec::RadioGroup,
-        vec![square(140.0, 600.0).exporting("uk"), square(180.0, 600.0).exporting("us")],
+        vec![
+            square(140.0, 600.0).exporting("uk"),
+            square(180.0, 600.0).exporting("us"),
+        ],
     )
     .tagged();
     create(&mut doc, op).unwrap();
     let after = snapshot(&doc);
-    assert!(matches!(doc.undo().unwrap().map(|r| r.outcome), Some(UndoOutcome::Applied)));
+    assert!(matches!(
+        doc.undo().unwrap().map(|r| r.outcome),
+        Some(UndoOutcome::Applied)
+    ));
     let undone = snapshot(&doc);
     doc.redo().unwrap();
     assert_eq!((undone, snapshot(&doc)), (before, after));
@@ -443,7 +544,8 @@ fn a_tagged_file_gets_a_form_element_per_widget_and_deleting_removes_them() {
             .map_or(0, |tree| tree.elements().iter().filter(|e| e.kind == b"Form").count())
     };
     let with = forms(&doc);
-    doc.apply_all(Origin::Local, [Op::from(DeleteField::new(f.id.clone()))]).unwrap();
+    doc.apply_all(Origin::Local, [Op::from(DeleteField::new(f.id))])
+        .unwrap();
     assert_eq!((key >= 2, with, forms(&doc)), (true, 2, 1));
 }
 
@@ -458,8 +560,18 @@ fn an_untagged_request_leaves_the_structure_tree_alone() {
 #[test]
 fn a_new_field_without_a_tooltip_in_a_pdfua_file_warns() {
     let mut doc = open(&fixture("forms/tagged-form.pdf")).with_appearances(AnnotationAppearances);
-    create(&mut doc, CreateField::new("a", FieldSpec::text(), vec![at(650.0)]).tagged()).unwrap();
-    create(&mut doc, CreateField::new("b", FieldSpec::text(), vec![at(620.0)]).with_tooltip("B").tagged()).unwrap();
+    create(
+        &mut doc,
+        CreateField::new("a", FieldSpec::text(), vec![at(650.0)]).tagged(),
+    )
+    .unwrap();
+    create(
+        &mut doc,
+        CreateField::new("b", FieldSpec::text(), vec![at(620.0)])
+            .with_tooltip("B")
+            .tagged(),
+    )
+    .unwrap();
     let codes: Vec<&str> = laminapdf_ops::pending_conformance_warnings(&doc, doc.pending_changes())
         .unwrap()
         .iter()
@@ -474,12 +586,20 @@ fn deleting_a_field_removes_its_widgets_and_the_parents_it_leaves_empty() {
     let lat = field(&doc, "address.geo.lat").id;
     let lng = field(&doc, "address.geo.lng").id;
     let applied = doc
-        .apply_all(Origin::Local, [Op::from(DeleteField::new(lat)), Op::from(DeleteField::new(lng))])
+        .apply_all(
+            Origin::Local,
+            [Op::from(DeleteField::new(lat)), Op::from(DeleteField::new(lng))],
+        )
         .unwrap();
     let names: Vec<String> = doc.form().unwrap().fields.iter().map(|f| f.name.clone()).collect();
     let annots = doc.pages().unwrap().iter().next().unwrap().annots().unwrap().len();
     assert_eq!(
-        (names, applied.still_in_earlier_revisions, annots, entry(&doc, laminapdf_cos::ObjRef::new(11, 0), "T").is_none()),
+        (
+            names,
+            applied.still_in_earlier_revisions,
+            annots,
+            entry(&doc, laminapdf_cos::ObjRef::new(11, 0), "T").is_none()
+        ),
         (vec!["address.street".to_owned(), "notes".to_owned()], true, 2, true)
     );
 }
@@ -489,7 +609,8 @@ fn deleting_a_calculated_field_removes_it_from_the_calculation_order() {
     let mut doc = open(&fixture("forms/scripts.pdf")).with_appearances(AnnotationAppearances);
     let sum = field(&doc, "sum");
     let r = obj(&sum.id);
-    doc.apply_all(Origin::Local, [Op::from(DeleteField::new(sum.id))]).unwrap();
+    doc.apply_all(Origin::Local, [Op::from(DeleteField::new(sum.id))])
+        .unwrap();
     let co = acro(&doc).get("CO").cloned().unwrap();
     let co = doc.cos().deref(&co).unwrap().as_array().unwrap().to_vec();
     assert!(!co.iter().any(|i| i.as_ref() == Some(r)));
@@ -500,7 +621,9 @@ fn deleting_an_unknown_field_is_refused() {
     let mut doc = blank();
     let id = "f99.0".parse().unwrap();
     assert_eq!(
-        doc.apply_all(Origin::Local, [Op::from(DeleteField::new(id))]).unwrap_err().code(),
+        doc.apply_all(Origin::Local, [Op::from(DeleteField::new(id))])
+            .unwrap_err()
+            .code(),
         "unknown-field"
     );
 }
@@ -517,8 +640,16 @@ fn both_ops_are_class_document_judged_by_the_form_rights_and_need_no_rewrite() {
             delete.requires_rewrite(),
             create.form_right(),
             delete.form_right(),
-            create.authored_fields().iter().map(|a| a.names.clone()).collect::<Vec<_>>(),
-            delete.authored_fields().iter().map(|a| a.field.is_some()).collect::<Vec<_>>(),
+            create
+                .authored_fields()
+                .iter()
+                .map(|a| a.names.clone())
+                .collect::<Vec<_>>(),
+            delete
+                .authored_fields()
+                .iter()
+                .map(|a| a.field.is_some())
+                .collect::<Vec<_>>(),
             create.judged_by_own_right(),
         ),
         (
@@ -547,7 +678,10 @@ fn the_frozen_samples_apply() {
     nested.apply_all(Origin::Local, [sample("delete-field")]).unwrap();
     assert_eq!(
         (names, nested.form().unwrap().field_named("address.geo.lat").is_none()),
-        (vec!["contact.email".to_owned(), "country".to_owned(), "send".to_owned()], true)
+        (
+            vec!["contact.email".to_owned(), "country".to_owned(), "send".to_owned()],
+            true
+        )
     );
 }
 
@@ -574,11 +708,48 @@ fn the_appearances_draw_the_value_and_the_caption() {
         &mut doc,
         CreateField::new(
             "send",
-            FieldSpec::PushButton { caption: "Send".into(), action: None },
+            FieldSpec::PushButton {
+                caption: "Send".into(),
+                action: None,
+            },
             vec![at(660.0)],
         ),
     )
     .unwrap();
     let (name, send) = (common::drawn(&doc, "name"), common::drawn(&doc, "send"));
-    assert!(name.contains("(Ada) Tj") && send.contains("(Send) Tj"), "{name}\n{send}");
+    assert!(
+        name.contains("(Ada) Tj") && send.contains("(Send) Tj"),
+        "{name}\n{send}"
+    );
+}
+
+#[test]
+fn radio_buttons_with_plain_exports_are_named_for_them_and_need_no_opt() {
+    let mut doc = blank();
+    let op = CreateField::new(
+        "size",
+        FieldSpec::RadioGroup,
+        vec![
+            square(140.0, 600.0).exporting("small"),
+            square(180.0, 600.0).exporting("large"),
+        ],
+    )
+    .with_value(FieldValue::Button(Some("large".into())));
+    create(&mut doc, op).unwrap();
+    let f = field(&doc, "size");
+    assert_eq!(
+        (
+            f.widgets
+                .iter()
+                .map(|w| w.on_state.clone().unwrap())
+                .collect::<Vec<_>>(),
+            f.value,
+            entry(&doc, obj(&f.id), "Opt").is_none()
+        ),
+        (
+            vec!["small".to_owned(), "large".to_owned()],
+            Some(FieldValue::Button(Some("large".into()))),
+            true
+        )
+    );
 }

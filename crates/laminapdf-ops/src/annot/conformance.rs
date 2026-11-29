@@ -25,15 +25,7 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
     if pdfa_part.is_none() && !claims_ua {
         return Ok(Vec::new());
     }
-    let [
-        mut untitled,
-        mut untagged,
-        mut flags,
-        mut transparent,
-        mut unembedded,
-        mut off_intent,
-        mut unlabelled,
-    ] = [(); 7].map(|()| Vec::new());
+    let mut found = Found::default();
     let rules = match pdfa_part {
         Some(part) => ColorRules::of(output_intent(doc)?, part),
         None => None,
@@ -56,26 +48,21 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
             if let Some(rules) = rules
                 && !new_appearance_fits(doc, &dict, rules)?
             {
-                off_intent.push(annot.id.to_string());
+                found.off_intent.push(annot.id.to_string());
             }
-            // A widget a fill drew again in a standard 14 face, given no font to embed; its other
-            // checks are the form's own.
             if annot.subtype == AnnotSubtype::Widget {
-                let drawn_now = new_normal_appearance(doc, &dict)?.is_some();
-                if pdfa_part.is_some() && drawn_now && !fonts_embedded(doc, &dict)? {
-                    unembedded.push(annot.id.to_string());
+                let faults = widget_faults(doc, r, &dict, claims_ua, pdfa_part.is_some())?;
+                let id = annot.id.to_string();
+                if faults.unembedded {
+                    found.unembedded.push(id.clone());
                 }
-                // A widget a creation made: it joins the structure tree and its field has a
-                // label (ISO 14289-1 §7.18.1, §7.18.4).
-                if claims_ua && i64::from(r.num) >= doc.size_floor() {
-                    if dict.get("StructParent").is_none() {
-                        untagged.push(annot.id.to_string());
-                    }
-                    if let Some(field) = unlabelled_field(doc, r, &dict)?
-                        && !unlabelled.contains(&field)
-                    {
-                        unlabelled.push(field);
-                    }
+                if faults.untagged {
+                    found.untagged.push(id);
+                }
+                if let Some(field) = faults.unlabelled
+                    && !found.unlabelled.contains(&field)
+                {
+                    found.unlabelled.push(field);
                 }
                 continue;
             }
@@ -86,17 +73,17 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
                     _ => true,
                 };
                 if empty {
-                    untitled.push(id.clone());
+                    found.untitled.push(id.clone());
                 }
                 // Only a new annotation is the edit's to place: one the file already had and an
                 // edit changed is as tagged as the file left it.
                 let new = i64::from(r.num) >= doc.size_floor();
                 if new && dict.get("StructParent").is_none() {
-                    untagged.push(id.clone());
+                    found.untagged.push(id.clone());
                 }
             }
             if pdfa_part.is_some() && (!annot.flags.has(AnnotFlags::PRINT) || annot.flags.0 & PDFA_FORBIDDEN != 0) {
-                flags.push(id.clone());
+                found.flags.push(id.clone());
             }
             // A text box or a dynamic stamp whose drawing uses a font that isn't embedded, as a
             // standard 14 font isn't; one given by its bytes is embedded as a subset, a standard
@@ -106,45 +93,101 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
                 && matches!(annot.subtype, AnnotSubtype::FreeText | AnnotSubtype::Stamp)
                 && !fonts_embedded(doc, &dict)?
             {
-                unembedded.push(id.clone());
+                found.unembedded.push(id.clone());
             }
             if pdfa_part == Some(1) && is_transparent(doc, &dict)? {
-                transparent.push(id);
+                found.transparent.push(id);
             }
         }
     }
-    let mut out = Vec::new();
-    if !untitled.is_empty() {
-        out.push(ConformanceWarning::AnnotWithoutContents { annotations: untitled });
+    Ok(found.into_warnings())
+}
+
+/// What the annotations broke, each fault by the IDs it names, in page order.
+#[derive(Default)]
+struct Found {
+    untitled: Vec<String>,
+    untagged: Vec<String>,
+    flags: Vec<String>,
+    transparent: Vec<String>,
+    unembedded: Vec<String>,
+    off_intent: Vec<String>,
+    unlabelled: Vec<String>,
+}
+
+impl Found {
+    /// One warning per kind of fault, in the order the codes list them.
+    fn into_warnings(self) -> Vec<ConformanceWarning> {
+        let mut out = Vec::new();
+        if !self.untitled.is_empty() {
+            out.push(ConformanceWarning::AnnotWithoutContents {
+                annotations: self.untitled,
+            });
+        }
+        if !self.untagged.is_empty() {
+            out.push(ConformanceWarning::AnnotNotTagged {
+                annotations: self.untagged,
+            });
+        }
+        if !self.unlabelled.is_empty() {
+            out.push(ConformanceWarning::FieldLabelMissing {
+                fields: self.unlabelled,
+            });
+        }
+        if !self.flags.is_empty() {
+            out.push(ConformanceWarning::PdfaAnnotFlags {
+                annotations: self.flags,
+            });
+        }
+        if !self.transparent.is_empty() {
+            out.push(ConformanceWarning::PdfaTransparency {
+                annotations: self.transparent,
+                pages: Vec::new(),
+            });
+        }
+        if !self.unembedded.is_empty() {
+            out.push(ConformanceWarning::PdfaFontNotEmbedded {
+                annotations: self.unembedded,
+                pages: Vec::new(),
+            });
+        }
+        if !self.off_intent.is_empty() {
+            out.push(ConformanceWarning::PdfaColorSpace {
+                annotations: self.off_intent,
+                pages: Vec::new(),
+            });
+        }
+        out
     }
-    if !untagged.is_empty() {
-        out.push(ConformanceWarning::AnnotNotTagged { annotations: untagged });
-    }
-    if !unlabelled.is_empty() {
-        out.push(ConformanceWarning::FieldLabelMissing { fields: unlabelled });
-    }
-    if !flags.is_empty() {
-        out.push(ConformanceWarning::PdfaAnnotFlags { annotations: flags });
-    }
-    if !transparent.is_empty() {
-        out.push(ConformanceWarning::PdfaTransparency {
-            annotations: transparent,
-            pages: Vec::new(),
-        });
-    }
-    if !unembedded.is_empty() {
-        out.push(ConformanceWarning::PdfaFontNotEmbedded {
-            annotations: unembedded,
-            pages: Vec::new(),
-        });
-    }
-    if !off_intent.is_empty() {
-        out.push(ConformanceWarning::PdfaColorSpace {
-            annotations: off_intent,
-            pages: Vec::new(),
-        });
-    }
-    Ok(out)
+}
+
+/// What an edit broke of the claims in a widget.
+struct WidgetFaults {
+    /// A fill drew it again in a standard 14 face, given no font to embed (PDF/A).
+    unembedded: bool,
+    /// A new widget has no place in the structure tree (PDF/UA-1).
+    untagged: bool,
+    /// The ID of the new widget's field when it has no label (PDF/UA-1).
+    unlabelled: Option<String>,
+}
+
+/// The faults of widget `r` (dictionary `dict`): the form's other checks are the form's own. A
+/// widget a creation made joins the structure tree and its field has a label (ISO 14289-1
+/// §7.18.1, §7.18.4).
+fn widget_faults(
+    doc: &laminapdf_model::Document,
+    r: ObjRef,
+    dict: &laminapdf_cos::Dict,
+    claims_ua: bool,
+    claims_pdfa: bool,
+) -> Result<WidgetFaults> {
+    let drawn_now = new_normal_appearance(doc, dict)?.is_some();
+    let created = claims_ua && i64::from(r.num) >= doc.size_floor();
+    Ok(WidgetFaults {
+        unembedded: claims_pdfa && drawn_now && !fonts_embedded(doc, dict)?,
+        untagged: created && dict.get("StructParent").is_none(),
+        unlabelled: if created { unlabelled_field(doc, r, dict)? } else { None },
+    })
 }
 
 /// The ID of the field `widget` belongs to when neither it nor a field above it has a `/TU`.
@@ -167,7 +210,9 @@ fn unlabelled_field(
         let Some(next) = object_dict(doc, parent)? else { break };
         (at, dict) = (parent, next);
     }
-    Ok(Some(laminapdf_model::FieldId::object(field.unwrap_or(widget)).to_string()))
+    Ok(Some(
+        laminapdf_model::FieldId::object(field.unwrap_or(widget)).to_string(),
+    ))
 }
 
 /// Whether the normal appearances an edit wrote paint only in the colour spaces `rules` allow: the

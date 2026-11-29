@@ -5,7 +5,7 @@ use laminapdf_cos::{Dict, Name, ObjRef, Object};
 use laminapdf_model::{FieldFlags, FieldKind};
 
 use super::build::Plan;
-use super::spec::FieldSpec;
+use super::spec::{FieldSpec, WidgetSpec};
 use crate::annot::{AnnotColor, Appearances, FieldAppearanceRequest, FieldContent, TextAlign};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
@@ -25,11 +25,7 @@ impl Drawing {
     ///
     /// # Errors
     /// `appearance-unavailable` without a generator, and the generator's refusal.
-    pub(super) fn check(
-        plan: &Plan<'_>,
-        appearances: Option<&dyn Appearances>,
-        blobs: &BlobStore,
-    ) -> Result<Self> {
+    pub(super) fn check(plan: &Plan<'_>, appearances: Option<&dyn Appearances>, blobs: &BlobStore) -> Result<Self> {
         let drawing = Self {
             text: match &plan.op.kind {
                 FieldSpec::PushButton { caption, .. } => caption.clone(),
@@ -39,33 +35,23 @@ impl Drawing {
             selected: plan.selected.clone(),
         };
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
-        for i in 0..plan.op.widgets.len() {
-            for on in drawing.states(plan) {
-                generator.check_field(&drawing.request(plan, i, on, Some(blobs)))?;
+        for w in &plan.op.widgets {
+            for on in states(plan) {
+                generator.check_field(&drawing.request(plan, w, on, Some(blobs)))?;
             }
         }
         Ok(drawing)
     }
 
-    /// The states a widget draws: on and off for a button, one drawing for anything else.
-    fn states(&self, plan: &Plan<'_>) -> Vec<Option<bool>> {
-        if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
-            vec![Some(true), Some(false)]
-        } else {
-            vec![None]
-        }
-    }
-
-    /// The request for widget `i`; `on` is the state of a button.
+    /// The request for widget `w`; `on` is the state of a button.
     fn request<'a>(
         &'a self,
         plan: &'a Plan<'_>,
-        i: usize,
+        w: &WidgetSpec,
         on: Option<bool>,
         blobs: Option<&'a BlobStore>,
     ) -> FieldAppearanceRequest<'a> {
-        let w = &plan.op.widgets[i];
-        let look = plan.look(i);
+        let look = plan.look(w);
         let content = match (plan.kind, on) {
             (_, Some(on)) => FieldContent::Button {
                 caption: if plan.kind == FieldKind::RadioGroup { 'l' } else { '4' },
@@ -113,7 +99,8 @@ impl Drawing {
         }
     }
 
-    /// Draws widget `i`; returns its `/AP` and the fonts given by their bytes it embeds.
+    /// Draws widget `w`, whose button on-state is `state`; returns its `/AP` and the fonts given
+    /// by their bytes it embeds.
     ///
     /// # Errors
     /// The generator's errors and the overlay's.
@@ -123,22 +110,23 @@ impl Drawing {
         doc: &mut laminapdf_model::Document,
         appearances: Option<&dyn Appearances>,
         blobs: &BlobStore,
-        i: usize,
+        w: &WidgetSpec,
+        state: Option<&str>,
     ) -> Result<(Object, Vec<ObjRef>)> {
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
         let mut embedded = Vec::new();
         if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
             // A button gains both states: its on-state and `Off`.
             let mut states = Dict::new();
-            for (name, on) in [(plan.states[i].as_str(), true), ("Off", false)] {
-                let request = self.request(plan, i, Some(on), Some(blobs));
+            for (name, on) in [(state.unwrap_or("Yes"), true), ("Off", false)] {
+                let request = self.request(plan, w, Some(on), Some(blobs));
                 let drawn = generator.field(&mut doc.cos_mut().edit(), &request)?;
                 states.insert(Name::from(name), Object::Ref(drawn.normal));
             }
             let ap: Dict = [("N", Object::Dict(states))].into_iter().collect();
             return Ok((Object::Dict(ap), embedded));
         }
-        let request = self.request(plan, i, None, Some(blobs));
+        let request = self.request(plan, w, None, Some(blobs));
         let drawn = generator.field(&mut doc.cos_mut().edit(), &request)?;
         for (_, font) in drawn.fonts {
             if !embedded.contains(&font) {
@@ -147,5 +135,14 @@ impl Drawing {
         }
         let ap: Dict = [("N", Object::Ref(drawn.normal))].into_iter().collect();
         Ok((Object::Dict(ap), embedded))
+    }
+}
+
+/// The states a widget draws: on and off for a button, one drawing for anything else.
+fn states(plan: &Plan<'_>) -> Vec<Option<bool>> {
+    if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
+        vec![Some(true), Some(false)]
+    } else {
+        vec![None]
     }
 }

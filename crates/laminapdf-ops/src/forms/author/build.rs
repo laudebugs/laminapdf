@@ -8,7 +8,7 @@ use laminapdf_model::{FieldKind, FieldValue};
 use super::create::{CreateField, Made, dict_of, text_object};
 use super::draw::Drawing;
 use super::names::Place;
-use super::spec::{ButtonAction, FieldSpec, SubmitFormat};
+use super::spec::{ButtonAction, FieldSpec, SubmitEncoding, WidgetSpec};
 use crate::annot::add::intent_space;
 use crate::annot::{AnnotColor, Appearances, BorderStyle, IntentSpace, StandardFamily, TextAlign, object_dict};
 use crate::blob::BlobStore;
@@ -110,8 +110,7 @@ impl<'a> Plan<'a> {
     }
 
     /// The look of widget `i`: its own, with a push button's raised defaults.
-    pub(super) fn look(&self, i: usize) -> Look {
-        let w = &self.op.widgets[i];
+    pub(super) fn look(&self, w: &WidgetSpec) -> Look {
         let push = self.kind == FieldKind::PushButton;
         Look {
             background: w.background.or_else(|| push.then_some(AnnotColor::Gray(0.75))),
@@ -147,7 +146,7 @@ impl<'a> Plan<'a> {
                         .iter()
                         .position(|w| w.export.as_deref() == Some(s.as_str()))
                 });
-                let Some(state) = at.map(|i| self.states[i].clone()) else {
+                let Some(state) = at.and_then(|i| self.states.get(i).cloned()) else {
                     return bad("state");
                 };
                 Resolved {
@@ -177,18 +176,24 @@ impl<'a> Plan<'a> {
                         None => return bad("option"),
                     }
                 }
+                let first = chosen.first().cloned().unwrap_or_default();
                 let shown = selected
                     .first()
-                    .map_or_else(|| chosen[0].clone(), |&i| self.options[i].1.clone());
+                    .and_then(|&i| self.options.get(i))
+                    .map_or(first.clone(), |o| o.1.clone());
                 let object = if multi {
                     Object::Array(chosen.iter().map(|c| text_object(c)).collect())
                 } else {
-                    text_object(&chosen[0])
+                    text_object(&first)
                 };
                 Resolved {
                     object,
                     shown,
-                    selected: if self.kind == FieldKind::ListBox { selected } else { Vec::new() },
+                    selected: if self.kind == FieldKind::ListBox {
+                        selected
+                    } else {
+                        Vec::new()
+                    },
                     on: None,
                 }
             }
@@ -200,7 +205,11 @@ impl<'a> Plan<'a> {
     fn default_appearance(&self) -> String {
         let button = matches!(self.kind, FieldKind::CheckBox | FieldKind::RadioGroup);
         let font = if button { "ZaDb" } else { font_resource(self.family) };
-        let color = self.op.appearance.color.map_or_else(|| "0 g".to_owned(), colour_operator);
+        let color = self
+            .op
+            .appearance
+            .color
+            .map_or_else(|| "0 g".to_owned(), colour_operator);
         format!("/{font} {} Tf {color}", self.op.appearance.size)
     }
 
@@ -215,7 +224,8 @@ impl<'a> Plan<'a> {
 }
 
 /// The on-state of each widget of a check box or radio group, and `/Opt` when an export value
-/// isn't a plain name (§12.7.5.2.4).
+/// isn't a plain name (§12.7.5.2.4). With `/Opt` every on-state is the widget's place, as
+/// viewers read it; without, each is its export value.
 fn buttons(op: &CreateField, _options: &[(String, String)]) -> Result<(Vec<String>, Option<Vec<Object>>)> {
     let plain = |s: &str| {
         !s.is_empty()
@@ -223,48 +233,43 @@ fn buttons(op: &CreateField, _options: &[(String, String)]) -> Result<(Vec<Strin
             && s != "Off"
             && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     };
-    let state_of = |export: Option<&str>, i: usize| match export {
-        Some(e) if plain(e) => e.to_owned(),
-        _ => i.to_string(),
-    };
-    match op.field_kind() {
+    let exports: Vec<Option<&str>> = match op.field_kind() {
         FieldKind::CheckBox => {
-            let first = op.widgets[0].export.as_deref().or(Some("Yes"));
-            let state = state_of(first, 0);
-            let opt = first
-                .filter(|e| !plain(e))
-                .map(|e| vec![text_object(e)]);
-            Ok((vec![state; op.widgets.len()], opt))
+            let first = op.widgets.first().and_then(|w| w.export.as_deref()).unwrap_or("Yes");
+            vec![Some(first); op.widgets.len()]
         }
-        FieldKind::RadioGroup => {
-            let states: Vec<String> = op
-                .widgets
-                .iter()
-                .enumerate()
-                .map(|(i, w)| state_of(w.export.as_deref(), i))
-                .collect();
-            if states
-                .iter()
-                .enumerate()
-                .any(|(i, s)| states[..i].contains(s))
-            {
-                return Err(Error::InvalidOp("a radio group's buttons need export values that differ"));
-            }
-            let opt = op
-                .widgets
-                .iter()
-                .any(|w| w.export.as_deref().is_some_and(|e| !plain(e)))
-                .then(|| {
-                    op.widgets
-                        .iter()
-                        .zip(&states)
-                        .map(|(w, s)| text_object(w.export.as_deref().unwrap_or(s)))
-                        .collect()
-                });
-            Ok((states, opt))
-        }
-        _ => Ok((Vec::new(), None)),
+        FieldKind::RadioGroup => op.widgets.iter().map(|w| w.export.as_deref()).collect(),
+        _ => return Ok((Vec::new(), None)),
+    };
+    let named = exports.iter().all(|e| e.is_none_or(plain));
+    let states: Vec<String> = if named {
+        exports
+            .iter()
+            .enumerate()
+            .map(|(i, e)| e.map_or_else(|| i.to_string(), str::to_owned))
+            .collect()
+    } else {
+        (0..exports.len()).map(|i| i.to_string()).collect()
+    };
+    let repeats = states
+        .iter()
+        .enumerate()
+        .any(|(i, s)| states.iter().take(i).any(|earlier| earlier == s));
+    if op.field_kind() == FieldKind::RadioGroup && repeats {
+        return Err(Error::InvalidOp(
+            "a radio group's buttons need export values that differ",
+        ));
     }
+    let opt = (!named).then(|| {
+        let first = (op.field_kind() == FieldKind::CheckBox).then_some(1);
+        exports
+            .iter()
+            .zip(&states)
+            .take(first.unwrap_or(usize::MAX))
+            .map(|(e, s)| text_object(e.unwrap_or(s)))
+            .collect()
+    });
+    Ok((states, opt))
 }
 
 /// `/DA`'s resource name for a standard family, as Acrobat names them.
@@ -351,27 +356,26 @@ fn update_form(doc: &mut laminapdf_model::Document, root: Option<ObjRef>, fonts:
         fields_ref = Some(*r);
     }
     if let Some(root) = root {
-        match fields_ref {
-            Some(array) => push_to_array(doc, array, Object::Ref(root))?,
-            None => {
-                let mut list = match acro.get("Fields") {
-                    Some(Object::Array(items)) => items.clone(),
-                    _ => Vec::new(),
-                };
-                list.push(Object::Ref(root));
-                acro.insert("Fields", Object::Array(list));
-            }
+        if let Some(array) = fields_ref {
+            push_to_array(doc, array, Object::Ref(root))?;
+        } else {
+            let mut list = match acro.get("Fields") {
+                Some(Object::Array(items)) => items.clone(),
+                _ => Vec::new(),
+            };
+            list.push(Object::Ref(root));
+            acro.insert("Fields", Object::Array(list));
         }
     }
     if added {
-        match font_value {
-            Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(font_dict))?,
-            _ => {
-                dr.insert("Font", Object::Dict(font_dict));
-                match dr_value {
-                    Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(dr))?,
-                    _ => acro.insert("DR", Object::Dict(dr)),
-                }
+        if let Some(Object::Ref(r)) = font_value {
+            doc.cos_mut().edit().set(r, Object::Dict(font_dict))?;
+        } else {
+            dr.insert("Font", Object::Dict(font_dict));
+            if let Some(Object::Ref(r)) = dr_value {
+                doc.cos_mut().edit().set(r, Object::Dict(dr))?;
+            } else {
+                acro.insert("DR", Object::Dict(dr));
             }
         }
     }
@@ -435,16 +439,24 @@ pub(super) fn write(
         link(doc, parent, made)?;
         parent = Some(made);
     }
-    let mut aps = Vec::new();
+    let mut drawn = Vec::new();
     let mut embedded: Vec<ObjRef> = Vec::new();
-    for i in 0..plan.op.widgets.len() {
-        let (ap, fonts) = drawing.write(plan, doc, appearances, blobs, i)?;
-        aps.push(ap);
+    for (w, state) in plan
+        .op
+        .widgets
+        .iter()
+        .zip(plan.states.iter().map(Some).chain(std::iter::repeat(None)))
+    {
+        let (ap, fonts) = drawing.write(plan, doc, appearances, blobs, w, state.map(String::as_str))?;
+        drawn.push((w, state.map(String::as_str), ap));
         embedded.extend(fonts);
     }
     let mut field = field_dict(plan, &place.leaf, parent);
     let made = if plan.merged() {
-        for (key, value) in widget_dict(plan, 0, pages[0], aps.remove(0)).iter() {
+        let (Some((w, state, ap)), Some(page)) = (drawn.pop(), pages.first()) else {
+            return Err(Error::InvalidOp("a field needs a widget"));
+        };
+        for (key, value) in widget_dict(plan, w, state, *page, ap).iter() {
             field.insert(key.clone(), value.clone());
         }
         let r = doc.cos_mut().edit().create(Object::Dict(field))?;
@@ -457,14 +469,17 @@ pub(super) fn write(
         let r = doc.cos_mut().edit().create(Object::Dict(field.clone()))?;
         link(doc, parent, r)?;
         let mut kids = Vec::new();
-        for (i, ap) in aps.into_iter().enumerate() {
-            let mut widget = widget_dict(plan, i, pages[i], ap);
+        for ((w, state, ap), page) in drawn.into_iter().zip(pages) {
+            let mut widget = widget_dict(plan, w, state, *page, ap);
             widget.insert("Parent", Object::Ref(r));
             kids.push(doc.cos_mut().edit().create(Object::Dict(widget))?);
         }
         field.insert("Kids", Object::Array(kids.iter().copied().map(Object::Ref).collect()));
         doc.cos_mut().edit().set(r, Object::Dict(field))?;
-        Made { field: r, widgets: kids }
+        Made {
+            field: r,
+            widgets: kids,
+        }
     };
     for (w, page) in made.widgets.iter().zip(pages) {
         append_annot(doc, *page, *w)?;
@@ -530,16 +545,20 @@ fn field_dict(plan: &Plan<'_>, leaf: &str, parent: Option<ObjRef>) -> Dict {
         chosen.sort_unstable();
         d.insert(
             "I",
-            Object::Array(chosen.into_iter().map(|i| Object::Integer(i as i64)).collect()),
+            Object::Array(
+                chosen
+                    .into_iter()
+                    .filter_map(|i| i64::try_from(i).ok().map(Object::Integer))
+                    .collect(),
+            ),
         );
     }
     d
 }
 
 /// The entries of widget `i`.
-fn widget_dict(plan: &Plan<'_>, i: usize, page: ObjRef, ap: Object) -> Dict {
-    let w = &plan.op.widgets[i];
-    let look = plan.look(i);
+fn widget_dict(plan: &Plan<'_>, w: &WidgetSpec, state: Option<&str>, page: ObjRef, ap: Object) -> Dict {
+    let look = plan.look(w);
     let mut d = dict_of([
         ("Type", Object::name("Annot")),
         ("Subtype", Object::name("Widget")),
@@ -573,7 +592,10 @@ fn widget_dict(plan: &Plan<'_>, i: usize, page: ObjRef, ap: Object) -> Dict {
         match &border.style {
             BorderStyle::Dashed { pattern } => {
                 bs.insert("S", Object::name("D"));
-                bs.insert("D", Object::Array(pattern.iter().copied().map(Object::number).collect()));
+                bs.insert(
+                    "D",
+                    Object::Array(pattern.iter().copied().map(Object::number).collect()),
+                );
             }
             _ => bs.insert("S", Object::name("S")),
         }
@@ -581,10 +603,13 @@ fn widget_dict(plan: &Plan<'_>, i: usize, page: ObjRef, ap: Object) -> Dict {
     }
     d.insert("AP", ap);
     if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
-        let on = plan.on.as_deref().filter(|s| *s == plan.states[i]);
+        let on = plan.on.as_deref().filter(|s| Some(*s) == state);
         d.insert("AS", Object::name(on.unwrap_or("Off")));
     }
-    if let FieldSpec::PushButton { action: Some(action), .. } = &plan.op.kind {
+    if let FieldSpec::PushButton {
+        action: Some(action), ..
+    } = &plan.op.kind
+    {
         d.insert("A", Object::Dict(action_dict(action)));
     }
     d
@@ -599,7 +624,10 @@ fn action_dict(action: &ButtonAction) -> Dict {
             if !fields.is_empty() {
                 a.insert("Fields", names(fields));
                 if !include {
-                    a.insert("Flags", Object::Integer(i64::from(laminapdf_model::SubmitFlags::EXCLUDE)));
+                    a.insert(
+                        "Flags",
+                        Object::Integer(i64::from(laminapdf_model::SubmitFlags::EXCLUDE)),
+                    );
                 }
             }
             a
@@ -614,13 +642,16 @@ fn action_dict(action: &ButtonAction) -> Dict {
             let file = dict_of([
                 ("Type", Object::name("Filespec")),
                 ("FS", Object::name("URL")),
-                ("F", Object::String(laminapdf_cos::PdfString::literal(url.as_bytes().to_vec()))),
+                (
+                    "F",
+                    Object::String(laminapdf_cos::PdfString::literal(url.as_bytes().to_vec())),
+                ),
             ]);
             let mut flags = match format {
-                SubmitFormat::Fdf => 0,
-                SubmitFormat::Xfdf => F::XFDF,
-                SubmitFormat::Html => F::EXPORT_FORMAT,
-                SubmitFormat::Pdf => F::SUBMIT_PDF,
+                SubmitEncoding::Fdf => 0,
+                SubmitEncoding::Xfdf => F::XFDF,
+                SubmitEncoding::Html => F::EXPORT_FORMAT,
+                SubmitEncoding::Pdf => F::SUBMIT_PDF,
             };
             let mut a = dict_of([("S", Object::name("SubmitForm")), ("F", Object::Dict(file))]);
             if !fields.is_empty() {
@@ -693,7 +724,9 @@ pub(super) fn edit_list(
     match (holder, acro_value) {
         (Some(h), _) => doc.cos_mut().edit().set(h, Object::Dict(dict))?,
         (None, Some(Object::Ref(r))) => doc.cos_mut().edit().set(r, Object::Dict(dict))?,
-        (None, _) => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(dict)))?,
+        (None, _) => {
+            laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(dict)))?;
+        }
     }
     Ok(())
 }

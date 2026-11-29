@@ -551,7 +551,11 @@ impl Op {
     #[must_use]
     pub fn authored_fields(&self) -> Vec<AuthoredField> {
         match self {
-            Self::CreateField(op) => vec![AuthoredField::new(None, vec![op.name.clone()], ModificationClass::Document)],
+            Self::CreateField(op) => vec![AuthoredField::new(
+                None,
+                vec![op.name.clone()],
+                ModificationClass::Document,
+            )],
             Self::DeleteField(op) => vec![AuthoredField::new(
                 Some(op.field.clone()),
                 Vec::new(),

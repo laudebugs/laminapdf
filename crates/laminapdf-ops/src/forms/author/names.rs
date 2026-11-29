@@ -31,7 +31,7 @@ impl Place {
         }
         // A name below a field that has widgets: that field is a leaf.
         let mut prefix = String::new();
-        for part in &parts[..parts.len() - 1] {
+        for part in parts.iter().take(parts.len().saturating_sub(1)) {
             if !prefix.is_empty() {
                 prefix.push('.');
             }
@@ -50,7 +50,9 @@ impl Place {
         let mut level = root_fields(doc)?;
         let mut rest = parts.as_slice();
         while let Some((part, below)) = rest.split_first() {
-            let Some(found) = find_named(doc, &level, part)? else { break };
+            let Some(found) = find_named(doc, &level, part)? else {
+                break;
+            };
             if below.is_empty() || terminal.contains(&found) {
                 // The last partial name is held by a non-terminal field, or an earlier one by a
                 // terminal field the form's view didn't name.

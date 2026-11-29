@@ -428,6 +428,7 @@ mod conformance {
             ConformanceWarning::AnnotNotTagged {
                 annotations: Vec::new(),
             },
+            ConformanceWarning::FieldLabelMissing { fields: Vec::new() },
             ConformanceWarning::PdfaAnnotFlags {
                 annotations: Vec::new(),
             },

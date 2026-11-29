@@ -159,7 +159,7 @@ pub enum ButtonAction {
         /// How the values are sent.
         #[serde(default)]
         #[cfg_attr(feature = "tsify", tsify(optional))]
-        format: SubmitFormat,
+        format: SubmitEncoding,
         /// Fully qualified names; every field when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(feature = "tsify", tsify(optional))]
@@ -177,7 +177,7 @@ pub enum ButtonAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
-pub enum SubmitFormat {
+pub enum SubmitEncoding {
     /// Forms Data Format (the default).
     #[default]
     Fdf,
@@ -235,7 +235,10 @@ pub struct WidgetSpec {
     pub page: PageId,
     /// Its `/Rect` in the page's default user space.
     #[serde(with = "wire::user_space_rect")]
-    #[cfg_attr(feature = "tsify", tsify(type = "{ x0: number; y0: number; x1: number; y1: number }"))]
+    #[cfg_attr(
+        feature = "tsify",
+        tsify(type = "{ x0: number; y0: number; x1: number; y1: number }")
+    )]
     pub rect: UserSpaceRect,
     /// For a check box or a radio button, the value it exports: its on-state is named for it
     /// when it is a plain name, else for the widget's place. A check box exports `Yes` and a
@@ -302,7 +305,7 @@ impl WidgetSpec {
         finite
             && r.x1 > r.x0
             && r.y1 > r.y0
-            && self.rotation % 90 == 0
+            && self.rotation.is_multiple_of(90)
             && self.rotation < 360
             && self
                 .border
@@ -322,7 +325,10 @@ const fn yes() -> bool {
     true
 }
 
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
 const fn is_zero(v: &u16) -> bool {
     *v == 0
 }

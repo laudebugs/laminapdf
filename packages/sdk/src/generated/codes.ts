@@ -88,6 +88,9 @@ export type ErrorCode =
   | "unknown-field"
   | "field-is-signature"
   | "field-value-invalid"
+  | "field-name-taken"
+  | "field-name-invalid"
+  | "pdfa-field-actions"
   | "content-id-in-use"
   | "unknown-content-object"
   | "unknown-page-mark"
@@ -260,6 +263,7 @@ export type WarningCode =
   | "imported-pdfua-unchecked"
   | "annot-without-contents"
   | "annot-not-tagged"
+  | "field-label-missing"
   | "pdfa-annot-flags"
   | "pdfa-transparency"
   | "pdfa-font-not-embedded"
@@ -376,6 +380,9 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "unknown-field",
   "field-is-signature",
   "field-value-invalid",
+  "field-name-taken",
+  "field-name-invalid",
+  "pdfa-field-actions",
   "content-id-in-use",
   "unknown-content-object",
   "unknown-page-mark",
@@ -549,6 +556,7 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "imported-pdfua-unchecked",
   "annot-without-contents",
   "annot-not-tagged",
+  "field-label-missing",
   "pdfa-annot-flags",
   "pdfa-transparency",
   "pdfa-font-not-embedded",
@@ -694,6 +702,9 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "unknown-field": "usage",
   "field-is-signature": "usage",
   "field-value-invalid": "usage",
+  "field-name-taken": "usage",
+  "field-name-invalid": "usage",
+  "pdfa-field-actions": "usage",
   "content-id-in-use": "usage",
   "unknown-content-object": "usage",
   "unknown-page-mark": "usage",
@@ -711,6 +722,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "imported-pdfua-unchecked": "usage",
   "annot-without-contents": "usage",
   "annot-not-tagged": "usage",
+  "field-label-missing": "usage",
   "pdfa-annot-flags": "usage",
   "pdfa-transparency": "usage",
   "pdfa-font-not-embedded": "usage",
@@ -957,6 +969,9 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "unknown-field": "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
   "field-is-signature": "leave signature fields out of the values to set; sign the field instead",
   "field-value-invalid": "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
+  "field-name-taken": "give the new field another name, or delete or rename the field that holds it",
+  "field-name-invalid": "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
+  "pdfa-field-actions": "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
   "content-id-in-use": "choose an ID no other added object on the page has, or update that object instead",
   "unknown-content-object": "read the page's added objects again and use an ID from that list",
   "unknown-page-mark": "read the page's marks again and use an ID from that list",
@@ -974,6 +989,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "imported-pdfua-unchecked": "check the saved file's tags, alternate text and reading order with a PDF/UA checker such as veraPDF, or copy pages from a document that claims PDF/UA-1",
   "annot-without-contents": "give the annotation a description: the text it marks, or what the mark means",
   "annot-not-tagged": "tag the document first, or add the annotation to a copy that doesn't claim PDF/UA",
+  "field-label-missing": "give the field a tooltip: the name a screen reader says",
   "pdfa-annot-flags": "keep the annotation's Print flag and clear Hidden, Invisible, NoView and ToggleNoView",
   "pdfa-transparency": "make the mark or object opaque, use an image without transparency, or use an underline instead of a highlight",
   "pdfa-font-not-embedded": "give a text box a font by its bytes (add them with addBlob), which Lamina PDF embeds as a subset; before flattening, embed the font in the annotation's appearance with the app that made it, or flatten a copy",

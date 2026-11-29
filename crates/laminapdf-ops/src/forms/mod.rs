@@ -17,7 +17,7 @@ mod xfa;
 
 use appearance::Redraw;
 pub use author::{
-    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, SubmitFormat, TextStyle, WidgetSpec,
+    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, SubmitEncoding, TextStyle, WidgetSpec,
 };
 pub use calculate::FieldLocks;
 pub(crate) use calculate::Locks;

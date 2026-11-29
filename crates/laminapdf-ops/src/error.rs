@@ -263,7 +263,7 @@ pub enum Error {
     #[error("the form field's name is not valid ({0})")]
     FieldNameInvalid(&'static str),
     /// A push button's form action is one that a file claiming PDF/A forbids: ISO 19005-2
-    /// §6.6.1 bars ResetForm.
+    /// §6.6.1 bars `ResetForm`.
     ///
     /// Added in 0.7.0.
     #[error("the file claims PDF/A, which forbids this form action")]

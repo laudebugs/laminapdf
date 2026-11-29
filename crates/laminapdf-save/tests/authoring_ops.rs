@@ -25,12 +25,12 @@ enum Real {
 
 fn op(doc: &Document, real: Real) -> Op {
     match real {
-        Real::Create(name) => {
+        Create(name) => {
             let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
             let rect = UserSpaceRect::from_corners(50.0, 40.0, 200.0, 60.0);
             CreateField::new(name, FieldSpec::text(), vec![WidgetSpec::new(page, rect)]).into()
         }
-        Real::Delete(name) => {
+        Delete(name) => {
             let id = doc.form().unwrap().field_named(name).unwrap().id.clone();
             DeleteField::new(id).into()
         }

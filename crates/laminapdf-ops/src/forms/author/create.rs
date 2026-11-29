@@ -32,7 +32,7 @@ use crate::wire;
 /// the document's [`Appearances`], the push button's caption and a choice field's value too: a
 /// document without a generator fails with `appearance-unavailable`, and one opened in the base
 /// WebAssembly module with `appearance-needs-text` where the text needs layout. A push button's
-/// ResetForm action on a file that claims PDF/A fails with `pdfa-field-actions` (ISO 19005-2
+/// `ResetForm` action on a file that claims PDF/A fails with `pdfa-field-actions` (ISO 19005-2
 /// §6.6.1).
 ///
 /// The new field's ID is in [`Applied::created_fields`](crate::Applied::created_fields), its
@@ -89,7 +89,10 @@ pub struct CreateField {
     pub fonts: Vec<BlobId>,
 }
 
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
 const fn is_zero(v: &u32) -> bool {
     *v == 0
 }
@@ -188,9 +191,7 @@ impl CreateField {
             }
             FieldSpec::CheckBox => 0,
             FieldSpec::RadioGroup => FieldFlags::RADIO,
-            FieldSpec::ComboBox { editable, .. } => {
-                FieldFlags::COMBO | if *editable { FieldFlags::EDIT } else { 0 }
-            }
+            FieldSpec::ComboBox { editable, .. } => FieldFlags::COMBO | if *editable { FieldFlags::EDIT } else { 0 },
             FieldSpec::ListBox { multi_select, .. } => {
                 if *multi_select {
                     FieldFlags::MULTI_SELECT
@@ -213,7 +214,10 @@ impl CreateField {
         if !self.widgets.iter().all(WidgetSpec::is_valid) || !self.appearance.is_valid() {
             return invalid("a widget's rectangle, border or turn, or the text size, is out of range");
         }
-        if matches!(self.kind, FieldSpec::CheckBox) && self.widgets.len() > 1 && self.widgets.iter().skip(1).any(|w| w.export.is_some()) {
+        if matches!(self.kind, FieldSpec::CheckBox)
+            && self.widgets.len() > 1
+            && self.widgets.iter().skip(1).any(|w| w.export.is_some())
+        {
             return invalid("a check box's widgets share one export value: give it to the first");
         }
         if let FieldSpec::Text { max_len, comb } = &self.kind
@@ -233,7 +237,9 @@ impl CreateField {
             crate::outline::target::checked_uri(url)
                 .ok()
                 .filter(|u| u.starts_with("http"))
-                .ok_or(Error::InvalidOp("a submit button's address must be an absolute http or https URL"))?;
+                .ok_or(Error::InvalidOp(
+                    "a submit button's address must be an absolute http or https URL",
+                ))?;
         }
         Ok(())
     }

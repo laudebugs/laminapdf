@@ -253,9 +253,9 @@ pub use laminapdf_model::{
 };
 pub use laminapdf_model::{AnnotDetails, SoundEncoding, SoundFormat};
 pub use laminapdf_model::{
-    AnnotId, AnnotState, BrokenThread, ChoiceOption, FieldId, FieldKind, FieldValue, LabelStyle, Matrix, PageId,
-    PageLayout, PageMode, PagePosition, PageSize, PdfDate, PointPt, Pt, RectPt, Rotation, SiblingPosition, StateModel,
-    UserSpaceRect, WindowPreferences,
+    AnnotId, AnnotState, BrokenThread, ChoiceOption, FieldFlags, FieldId, FieldKind, FieldValue, LabelStyle, Matrix,
+    PageId, PageLayout, PageMode, PagePosition, PageSize, PdfDate, PointPt, Pt, RectPt, Rotation, SiblingPosition,
+    StateModel, UserSpaceRect, WindowPreferences,
 };
 pub use laminapdf_model::{
     Behaviour, CalculateFunction, DatePattern, FieldBehaviour, FieldTrigger, FormScript, InvalidValue, NegativeStyle,
@@ -302,6 +302,9 @@ pub use laminapdf_ops::{
 pub use laminapdf_ops::{
     Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, SetAlt, SetTextStyle, StackPosition,
     TextRunRef,
+};
+pub use laminapdf_ops::{
+    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, SubmitEncoding, TextStyle, WidgetSpec,
 };
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};
 pub use laminapdf_save::{
