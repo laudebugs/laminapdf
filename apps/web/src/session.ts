@@ -570,15 +570,16 @@ export class Engine implements ExternalStore<EngineState> {
   }
 
   /**
-   * What the properties dialog edits (O04): the open document's metadata as its edits leave it,
-   * and whether a save rewrites the whole file (so a removed value keeps no earlier version).
-   * Undefined when the document can't be edited (encrypted, or its edits diverged).
+   * What the properties dialog edits (O04): the open document's metadata as its edits leave it.
+   * Undefined when the document can't be edited (encrypted, or its edits diverged). A removal the
+   * dialog applies makes the next save rewrite the whole file (the edit session sees to it), so no
+   * earlier version keeps the removed value.
    */
-  async editableMetadata(): Promise<{ metadata: DocumentMetadata; xmp: XmpText; rewritesWhole: boolean } | undefined> {
+  async editableMetadata(): Promise<{ metadata: DocumentMetadata; xmp: XmpText } | undefined> {
     const { client, viewer } = await this.#session;
     if (viewer.edits.getState().blocked !== undefined) return undefined;
-    const [metadata, xmp, plan] = await Promise.all([client.metadata(), client.xmpPacket(), viewer.edits.plan({})]);
-    return { metadata, xmp, rewritesWhole: plan.mode === "fullRewrite" || plan.constraint === "requiresRewrite" };
+    const [metadata, xmp] = await Promise.all([client.metadata(), client.xmpPacket()]);
+    return { metadata, xmp };
   }
 
   /**

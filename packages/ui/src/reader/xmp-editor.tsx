@@ -53,7 +53,7 @@ export interface XmpEditorProps {
   /** A property the Description tab edits was chosen: open that tab. */
   readonly onDescription: (field: MetadataField) => void;
   /** Whether a removal or a replaced packet will leave the old values in the file's earlier versions. */
-  readonly removalStays?: boolean;
+  readonly removalRewrites?: boolean;
 }
 
 const TYPES: readonly XmpType[] = ["text", "uri", "integer", "real", "boolean", "date", "seq", "bag", "langAlt"];
@@ -462,7 +462,13 @@ function Panes({
 }
 
 /** The XMP tab. */
-export function XmpEditor({ packet, edits, onEdits, onDescription, removalStays = false }: XmpEditorProps): ReactNode {
+export function XmpEditor({
+  packet,
+  edits,
+  onEdits,
+  onDescription,
+  removalRewrites = false,
+}: XmpEditorProps): ReactNode {
   const [view, setView] = useState<"properties" | "raw">(() =>
     edits.changes.some((c) => c.kind === "replace") || packet.status === "malformed" ? "raw" : "properties",
   );
@@ -482,9 +488,9 @@ export function XmpEditor({ packet, edits, onEdits, onDescription, removalStays 
         canAdd={!replacing}
         onAdd={() => setAdding(true)}
       />
-      {removalStays ? (
-        <Notice tone="warning" title={laterMessage("properties.edit.notice.earlier")}>
-          {laterMessage("properties.edit.notice.earlier.body")}
+      {removalRewrites ? (
+        <Notice title={laterMessage("properties.edit.notice.rewrite")}>
+          {laterMessage("properties.edit.notice.rewrite.body")}
         </Notice>
       ) : null}
       {packet.pdfa === undefined ? null : (

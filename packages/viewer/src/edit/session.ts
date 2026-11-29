@@ -87,6 +87,20 @@ export interface EditFailure {
 /** Called when a call failed, so the interface can say so: nothing else reports it. */
 export type FailureListener = (failure: EditFailure) => void;
 
+/**
+ * The ops that take values out of the file (the Properties dialog's removals and replaced XMP
+ * packets). An incremental save leaves the old values readable in the file's earlier revisions, so
+ * a save with one of these done rewrites the whole file ([ADR 0007] §1; issue #795).
+ *
+ * [ADR 0007]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0007-save-planner.md
+ */
+const REMOVING_OPS: ReadonlySet<string> = new Set(["removeMetadata", "removeXmpProperty", "replaceXmpPacket"]);
+
+/** Whether any of `ops` is one of {@link REMOVING_OPS}. */
+function removes(ops: readonly Op[]): boolean {
+  return ops.some((op) => REMOVING_OPS.has((op as { readonly op?: string }).op ?? ""));
+}
+
 const CLOSED: EditSessionState = {
   history: EMPTY_HISTORY,
   busy: false,
@@ -128,6 +142,10 @@ export class EditSession {
   #waiting = 0;
   /** Counts documents, so an answer for one since replaced changes nothing. */
   #turn = 0;
+  /** The ids of the steps that removed values from the file and are not saved yet. */
+  readonly #removals = new Set<number>();
+  /** A removal whose step the history no longer lists: assumed done until a rewrite saves it. */
+  #lostRemoval = false;
   readonly #now: () => number;
 
   constructor(host: EditSessionHost, now: () => number = () => performance.now()) {
@@ -162,6 +180,8 @@ export class EditSession {
   /** Starts over for `document` (undefined: none is open). */
   reset(document: OpenedDocument | undefined): void {
     this.#turn += 1;
+    this.#removals.clear();
+    this.#lostRemoval = false;
     this.#set({
       history: EMPTY_HISTORY,
       blocked: document === undefined ? "no-document" : document.encrypted ? "encrypted" : undefined,
@@ -176,6 +196,9 @@ export class EditSession {
    * or an empty one when the edits were lost.
    */
   follow(history: EditHistory): void {
+    // A replay may number its steps afresh: a removal it no longer names is assumed still done.
+    const listed = new Set(history.steps.map((step) => step.id));
+    if ([...this.#removals].some((id) => !listed.has(id))) this.#lostRemoval = true;
     this.#set({ history, ...(history.diverged ? { blocked: "diverged" as const } : {}) });
   }
 
@@ -184,7 +207,7 @@ export class EditSession {
    * and the conformance warnings. Read after the calls before it.
    */
   plan(options: SaveOptions): Promise<PlannedSave> {
-    return this.#queued(() => this.#host.planSave(options));
+    return this.#queued(() => this.#host.planSave(this.#rewriting(options)));
   }
 
   /**
@@ -198,10 +221,14 @@ export class EditSession {
     return this.#queued(async () => {
       this.#set({ saving: true });
       try {
-        const copy = await this.#host.copyEdits(options);
+        const rewrites = this.#rewriting(options);
+        const copy = await this.#host.copyEdits(rewrites);
         await write(copy);
         const history = await this.#host.adoptEdits(copy.token);
-        if (turn === this.#turn) this.#set({ history });
+        if (turn === this.#turn) {
+          if (rewrites.mode === "fullRewrite") this.#saved(history);
+          this.#set({ history });
+        }
         return copy;
       } finally {
         if (turn === this.#turn) this.#set({ saving: false });
@@ -211,7 +238,7 @@ export class EditSession {
 
   /** A copy of the document as a save with `options` writes it, which leaves it unsaved (Save a copy). */
   copy(options: SaveOptions): Promise<SavedCopy> {
-    return this.#queued(() => this.#host.copyEdits(options));
+    return this.#queued(() => this.#host.copyEdits(this.#rewriting(options)));
   }
 
   /**
@@ -220,7 +247,7 @@ export class EditSession {
    * history follows through the viewer's `edit` event.
    */
   copyWith(ops: readonly Op[], options: SaveOptions): Promise<EditedCopy> {
-    return this.#queued(() => this.#host.copyWithEdit(ops, options));
+    return this.#queued(() => this.#host.copyWithEdit(ops, this.#rewriting(options, removes(ops))));
   }
 
   /** Runs `call` after the calls before it, for this document only, unless editing is blocked by then. */
@@ -238,7 +265,53 @@ export class EditSession {
 
   /** Applies `ops` as one step named `label` ("Rotate page 5"). Rejects as the edit failed. */
   apply(ops: readonly Op[], label: string): Promise<EditResult> {
-    return this.#run(() => this.#host.applyEdit(ops, { label }), true, { call: "apply", label });
+    return this.#run(
+      async () => {
+        const result = await this.#host.applyEdit(ops, { label });
+        if (removes(ops)) this.#noteRemoval(result.history);
+        return result;
+      },
+      true,
+      { call: "apply", label },
+    );
+  }
+
+  /**
+   * `options`, with the mode a full rewrite when a removal is done and not saved yet and the caller
+   * left the mode to the planner: the old values then leave the file, not only its newest revision.
+   * An explicit mode is the caller's; `force` rewrites whatever `ops` the call applies.
+   */
+  #rewriting(options: SaveOptions, force = false): SaveOptions {
+    const open = options.mode === undefined || options.mode === "auto";
+    return open && (force || this.#rewrites()) ? { ...options, mode: "fullRewrite" } : options;
+  }
+
+  /** Whether a removal that no save has rewritten is done: its step is before the history's position. */
+  #rewrites(): boolean {
+    if (this.#lostRemoval) return true;
+    const { steps, position } = this.#state.history;
+    const oldest = steps[0]?.id;
+    return (
+      steps.slice(0, position).some((step) => this.#removals.has(step.id)) ||
+      (oldest !== undefined && [...this.#removals].some((id) => id < oldest))
+    );
+  }
+
+  /** Remembers the step an edit that removed values just made (the newest one done). */
+  #noteRemoval(history: EditHistory): void {
+    const step = history.steps[history.position - 1];
+    if (step !== undefined) this.#removals.add(step.id);
+  }
+
+  /**
+   * After a full rewrite saved: the removals done are rewritten; one undone and waiting to be
+   * redone still counts.
+   */
+  #saved(history: EditHistory): void {
+    this.#lostRemoval = false;
+    for (const step of history.steps.slice(0, history.position)) this.#removals.delete(step.id);
+    const oldest = history.steps[0]?.id;
+    for (const id of [...this.#removals]) if (oldest === undefined || id < oldest) this.#removals.delete(id);
   }
 
   /**

@@ -282,9 +282,9 @@ export function fieldWarnings(
 }
 
 /**
- * Whether Apply removes a value that a save keeps in the file's earlier versions: a removal, saved
- * incrementally (anything but a save that rewrites the whole file).
+ * Whether Apply removes a value, which makes the next save rewrite the whole file: an incremental
+ * save would keep the value in the file's earlier versions.
  */
-export function removalStaysInEarlierVersions(change: MetadataChange | undefined, rewritesWhole: boolean): boolean {
-  return change !== undefined && change.remove.length > 0 && !rewritesWhole;
+export function removalRewritesFile(change: MetadataChange | undefined): boolean {
+  return change !== undefined && change.remove.length > 0;
 }

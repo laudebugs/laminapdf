@@ -29,10 +29,7 @@ const META: DocumentMetadataData = {
 };
 
 /** The dialog over `metadata`, recording each Apply (its XMP changes in `xmp`) and close. */
-function dialog(
-  metadata: DocumentMetadataData,
-  options: { rewritesWhole?: boolean; fail?: boolean; xmp?: XmpPacketData } = {},
-) {
+function dialog(metadata: DocumentMetadataData, options: { fail?: boolean; xmp?: XmpPacketData } = {}) {
   const applied: MetadataChange[] = [];
   const xmp: XmpChange[][] = [];
   const onClose = vi.fn();
@@ -46,7 +43,6 @@ function dialog(
       onClose={onClose}
       editing={{
         metadata: { status: "ready", metadata },
-        rewritesWhole: options.rewritesWhole ?? false,
         xmp: options.xmp ?? { status: "absent" },
         onApply: async (change, changes) => {
           if (change !== undefined) applied.push(change);
@@ -85,17 +81,17 @@ describe("the editable properties dialog", () => {
     await userEvent.click(page.getByText("Report template 2.3"));
     await userEvent.click(button("Mark for removal"));
     await expect.element(page.getByText("Will be removed")).toBeVisible();
-    await expect.element(page.getByText("Removed values stay in earlier versions.")).toBeVisible();
+    await expect.element(page.getByText("Saving rewrites the whole file.")).toBeVisible();
     await userEvent.click(button("Keep Creator"));
     await expect.element(page.getByLabelText("Creator")).toHaveValue("Report template 2.3");
     await expect.element(button("Apply")).toBeDisabled();
   });
 
-  it("says nothing about earlier versions when the save rewrites the file", async () => {
-    dialog(META, { rewritesWhole: true });
-    await userEvent.fill(page.getByLabelText("Title"), "");
+  it("says nothing about a rewrite when nothing is removed", async () => {
+    dialog(META);
+    await userEvent.fill(page.getByLabelText("Title"), "Changed");
     await expect.element(button("Apply")).toBeEnabled();
-    expect(page.getByText("Removed values stay in earlier versions.").elements()).toEqual([]);
+    expect(page.getByText("Saving rewrites the whole file.").elements()).toEqual([]);
   });
 
   it("names a PDF/A file's level and the fields where Info and XMP disagree", async () => {
@@ -188,7 +184,7 @@ describe("the XMP tab", () => {
     await userEvent.click(item("reviewers"));
     await userEvent.click(button("Remove property"));
     await expect.element(page.getByText("Will be removed")).toBeVisible();
-    await expect.element(page.getByText("Removed values stay in earlier versions.")).toBeVisible();
+    await expect.element(page.getByText("Saving rewrites the whole file.")).toBeVisible();
     await userEvent.click(button("Keep"));
     await expect.element(button("Apply")).toBeDisabled();
   });

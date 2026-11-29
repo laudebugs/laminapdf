@@ -1,4 +1,4 @@
-import type { PlannedSave } from "@laminapdf/sdk";
+import type { PlannedSave, SaveOptions } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
 import {
   type EditedCopy,
@@ -21,26 +21,31 @@ class FakeWorker implements EditSessionHost {
   /** The position the last adopted save wrote. */
   saved = 0;
   copies = 0;
+  /** The mode each plan, copy and save asked for, in order. */
+  readonly modes: (SaveOptions["mode"] | "none")[] = [];
 
   history(): EditHistory {
     const steps = this.labels.map((label, i) => ({ id: i + 1, label, pages: [0], pageIds: ["p1.0"], at: 0 }));
     return { ...EMPTY_HISTORY, steps, position: this.position, unsaved: Math.abs(this.position - this.saved) };
   }
 
-  async planSave(): Promise<PlannedSave> {
+  async planSave(options: SaveOptions = {}): Promise<PlannedSave> {
     this.calls.push("plan");
+    this.modes.push(options.mode ?? "none");
     return { constraint: "free" } as PlannedSave;
   }
 
-  async copyEdits(): Promise<SavedCopy> {
+  async copyEdits(options: SaveOptions = {}): Promise<SavedCopy> {
     this.calls.push("copy");
+    this.modes.push(options.mode ?? "none");
     await Promise.resolve();
     this.copies += 1;
     return { token: this.copies, bytes: new Uint8Array([this.position]), report: {} as SavedCopy["report"] };
   }
 
-  async copyWithEdit(): Promise<EditedCopy> {
+  async copyWithEdit(_ops: unknown, options: SaveOptions = {}): Promise<EditedCopy> {
     this.calls.push("copyWith");
+    this.modes.push(options.mode ?? "none");
     return { bytes: new Uint8Array([this.position]), report: {} as EditedCopy["report"], history: this.history() };
   }
 
@@ -277,6 +282,69 @@ describe("the edit session store", () => {
       await session.apply([], "Rotate page 1");
       await session.copy({});
       expect([worker.calls.at(-1), session.getState().history.unsaved]).toEqual(["copy", 1]);
+    });
+    describe("a removal of values from the file", () => {
+      const REMOVE = [{ op: "removeMetadata", args: { keys: ["authors"] } }] as never;
+      const SET = [{ op: "setMetadata", args: { patch: { title: "T" } } }] as never;
+
+      it("rewrites the whole file, so no earlier revision keeps the values (#795)", async () => {
+        const { session, worker } = open();
+        await session.apply(SET, "Set title");
+        await session.plan({});
+        await session.apply(REMOVE, "Remove author");
+        await session.plan({});
+        await session.plan({ mode: "auto" });
+        await session.save({}, async () => undefined);
+        await session.plan({});
+        expect(worker.modes).toEqual(["none", "fullRewrite", "fullRewrite", "fullRewrite", "none"]);
+      });
+
+      it("keeps an explicit mode", async () => {
+        const { session, worker } = open();
+        await session.apply(REMOVE, "Remove author");
+        await session.plan({ mode: "incremental" });
+        await session.plan({ mode: "fullRewrite" });
+        expect(worker.modes).toEqual(["incremental", "fullRewrite"]);
+      });
+
+      it("stops once it is undone, and starts again when it is redone", async () => {
+        const { session, worker } = open();
+        await session.apply(SET, "Set title");
+        await session.apply(REMOVE, "Remove author");
+        await session.undo();
+        await session.plan({});
+        await session.redo();
+        await session.plan({});
+        expect(worker.modes).toEqual(["none", "fullRewrite"]);
+      });
+
+      it("counts for Save a copy and the copy of a change a signature refused", async () => {
+        const { session, worker } = open();
+        await session.apply(REMOVE, "Remove author");
+        await session.copy({});
+        const other = open();
+        await other.session.copyWith(REMOVE, {});
+        await other.session.copyWith(SET, {});
+        expect([worker.modes, other.worker.modes]).toEqual([["fullRewrite"], ["fullRewrite", "none"]]);
+      });
+
+      it("is done with once a rewrite saved it, even when it was undone and is redone", async () => {
+        const { session, worker } = open();
+        await session.apply(REMOVE, "Remove author");
+        await session.undo();
+        await session.save({}, async () => undefined);
+        await session.redo();
+        await session.plan({});
+        expect(worker.modes).toEqual(["none", "fullRewrite"]);
+      });
+
+      it("starts over for another document", async () => {
+        const { session, worker } = open();
+        await session.apply(REMOVE, "Remove author");
+        session.reset(DOCUMENT);
+        await session.plan({});
+        expect(worker.modes).toEqual(["none"]);
+      });
     });
   });
 });

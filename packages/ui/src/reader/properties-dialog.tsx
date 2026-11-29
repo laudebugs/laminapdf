@@ -28,10 +28,10 @@ import {
   hasValue,
   type MetadataChange,
   type MetadataForm,
-  removalStaysInEarlierVersions,
+  removalRewritesFile,
 } from "./properties-form.js";
 import { XmpEditor, type XmpEdits, type XmpPacketData } from "./xmp-editor.js";
-import { type XmpChange, xmpRemovalStays } from "./xmp-model.js";
+import { type XmpChange, xmpRemovalRewritesFile } from "./xmp-model.js";
 
 /** What the dialog shows: the properties once read, or that they are being read or couldn't be. */
 export type PropertiesState =
@@ -49,8 +49,6 @@ export type MetadataState =
 export interface PropertiesEditing {
   /** The metadata as the edits so far leave it. */
   readonly metadata: MetadataState;
-  /** Whether a save rewrites the whole file, so a removed value leaves no earlier version behind. */
-  readonly rewritesWhole: boolean;
   /** The XMP metadata as text, for the XMP tab; the tab waits while it is undefined. */
   readonly xmp?: XmpPacketData | undefined;
   /**
@@ -326,7 +324,7 @@ function EditableDialog(props: PropertiesDialogProps & { editing: PropertiesEdit
               metadata={metadata}
               form={form}
               onForm={edit.setForm}
-              removalStays={removalStaysInEarlierVersions(edit.change, editing.rewritesWhole)}
+              removalRewrites={removalRewritesFile(edit.change)}
             />
           ) : (
             <p className="paper-properties-empty">
@@ -340,7 +338,7 @@ function EditableDialog(props: PropertiesDialogProps & { editing: PropertiesEdit
             <p className="paper-properties-empty">{laterMessage("properties.loading")}</p>
           ) : (
             <XmpEditor
-              removalStays={xmpRemovalStays(edit.xmp.changes, editing.rewritesWhole)}
+              removalRewrites={xmpRemovalRewritesFile(edit.xmp.changes)}
               packet={editing.xmp}
               edits={edit.xmp}
               onEdits={edit.setXmp}
