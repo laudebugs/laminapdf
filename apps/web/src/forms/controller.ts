@@ -160,7 +160,7 @@ export interface InvalidEntry {
 }
 
 /** The form's scripts as the notice, its panel and the status bar tell them. */
-export interface ScriptState {
+interface ScriptState {
   readonly counts: { readonly handled: number; readonly skipped: number };
   /** The notice's report; undefined when every script is handled, which has no notice. */
   readonly report: ScriptReport | undefined;
