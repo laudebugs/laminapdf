@@ -75,6 +75,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "would-invalidate-signatures":
     case "path-outside-roots":
     case "interchange-dtd":
+    case "encryption-incomplete":
     case "submit-pdf-refused":
     case "submit-url-refused":
       return "security";
@@ -167,6 +168,9 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "unknown-field":
     case "field-is-signature":
     case "field-value-invalid":
+    case "encryption-no-password":
+    case "encryption-no-entropy":
+    case "secret-missing":
     case "field-name-taken":
     case "field-name-invalid":
     case "pdfa-field-actions":
@@ -179,6 +183,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "no-pending-save":
     case "annotation-locked":
     case "content-object-stale":
+    case "encryption-pdfa-conflict":
     case "not-rebased":
     case "requires-rewrite":
     case "job-finished":
