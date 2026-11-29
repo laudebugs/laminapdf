@@ -5,7 +5,7 @@
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
 use laminapdf_cos::{Dict, Object};
-use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, PageId, TerminalField};
+use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, TerminalField};
 use serde::{Deserialize, Serialize};
 
 use super::build::{action_dict, da_string, font_resource, opt_items, pdfa_claimed};
@@ -13,7 +13,7 @@ use super::create::text_object;
 use super::edit::{edit_dict, field_object, inherited, set_mk, value_object, widget_objects};
 use super::form_tree::ensure_form;
 use super::spec::{ButtonAction, FieldOption, FieldTextStyle};
-use crate::annot::{Appearances, StandardFamily, TextAlign};
+use crate::annot::{Appearances, StandardFamily};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
 use crate::forms::appearance::Redraw;
@@ -37,7 +37,7 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 ///   (multi-line, password, comb and the like for text, edit for a combo box, multi-select for a
 ///   list box, no-toggle-to-off for radio buttons). A bit the kind doesn't have, or a comb with a
 ///   multi-line, password or file-select flag or no maximum length, fails `invalid-op`.
-/// - `appearance` is `/DA`'s font, size and colour, and `/Q`; text, choice and push button fields
+/// - `text_style` is `/DA`'s font, size and colour, and `/Q`; text, choice and push button fields
 ///   only.
 /// - `options` is a combo box's or list box's `/Opt`. A value or default that names an option
 ///   the new list lacks fails `field-value-invalid`, except for an editable combo box.
@@ -76,7 +76,7 @@ pub struct UpdateFieldDef {
     /// `/DA` and `/Q`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
-    pub appearance: Option<FieldTextStyle>,
+    pub text_style: Option<FieldTextStyle>,
     /// A choice field's `/Opt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
@@ -93,10 +93,14 @@ pub struct UpdateFieldDef {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "wire::field_value::double")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "FieldValue | null"))]
     pub default_value: Option<Option<FieldValue>>,
-    /// A push button's text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "tsify", tsify(optional))]
-    pub caption: Option<String>,
+    /// A push button's text; `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "wire::double_option::deserialize"
+    )]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "string | null"))]
+    pub caption: Option<Option<String>>,
     /// A push button's `/A`; `null` removes it.
     #[serde(
         default,
@@ -117,7 +121,7 @@ impl UpdateFieldDef {
             field,
             tooltip: None,
             flags: None,
-            appearance: None,
+            text_style: None,
             options: None,
             max_len: None,
             default_value: None,
@@ -149,7 +153,7 @@ impl UpdateFieldDef {
     /// Added in 0.7.0.
     #[must_use]
     pub fn with_style(mut self, style: FieldTextStyle) -> Self {
-        self.appearance = Some(style);
+        self.text_style = Some(style);
         self
     }
 
@@ -185,7 +189,7 @@ impl UpdateFieldDef {
     /// Added in 0.7.0.
     #[must_use]
     pub fn with_caption(mut self, caption: impl Into<String>) -> Self {
-        self.caption = Some(caption.into());
+        self.caption = Some(Some(caption.into()));
         self
     }
 
@@ -201,7 +205,7 @@ impl UpdateFieldDef {
     /// Whether any entry but the tooltip is set.
     const fn changes_more_than_the_tooltip(&self) -> bool {
         self.flags.is_some()
-            || self.appearance.is_some()
+            || self.text_style.is_some()
             || self.options.is_some()
             || self.max_len.is_some()
             || self.default_value.is_some()
@@ -212,7 +216,7 @@ impl UpdateFieldDef {
     /// Whether what the widgets show changes.
     const fn redraws(&self) -> bool {
         self.flags.is_some()
-            || self.appearance.is_some()
+            || self.text_style.is_some()
             || self.options.is_some()
             || self.max_len.is_some()
             || self.caption.is_some()
@@ -266,7 +270,7 @@ impl UpdateFieldDef {
         if self.default_value.is_some() && !field.takes_value() {
             return invalid("a push button has no value");
         }
-        if let Some(style) = &self.appearance {
+        if let Some(style) = &self.text_style {
             if !style.is_valid() {
                 return invalid("the text size is out of range");
             }
@@ -333,7 +337,7 @@ impl UpdateFieldDef {
         let mut effective = field.clone();
         effective.flags = FieldFlags(new_flags.unwrap_or(field.flags.0));
         // Everything the new entries must agree with is checked before anything is written.
-        if self.options.is_some() || self.max_len.is_some() {
+        if self.options.is_some() || self.max_len.is_some() || self.flags.is_some() {
             for value in [&field.value, &field.default_value].into_iter().flatten() {
                 value_object(&effective, &options, max_len, value)?;
             }
@@ -350,11 +354,12 @@ impl UpdateFieldDef {
                 "a field above this one sets the entry, which the field would inherit: set it here instead",
             ));
         }
-        if let Some(style) = &self.appearance {
+        if let Some(style) = &self.text_style {
             ensure_form(doc, &[font_resource(style.family.unwrap_or(StandardFamily::Helvetica))])?;
         }
-        let selected = match (&self.options, &field.value) {
-            (Some(_), Some(value)) if field.kind == FieldKind::ListBox => {
+        let reselects = self.options.is_some() || self.flags.is_some();
+        let selected = match &field.value {
+            Some(value) if field.kind == FieldKind::ListBox && reselects => {
                 value_object(&effective, &options, max_len, value)?.map(|(_, selected)| selected)
             }
             _ => None,
@@ -362,7 +367,7 @@ impl UpdateFieldDef {
         edit_dict(doc, at, |d| {
             self.write_field(d, field.kind, new_flags, &options, default, selected);
         })?;
-        if self.appearance.is_some() {
+        if self.text_style.is_some() {
             // A kid widget's own `/DA` would keep the old style.
             for w in widgets.iter().filter(|w| **w != at) {
                 edit_dict(doc, *w, |d| {
@@ -372,7 +377,7 @@ impl UpdateFieldDef {
         }
         for w in &widgets {
             if let Some(caption) = &self.caption {
-                set_mk(doc, *w, "CA", Some(&text_object(caption)))?;
+                set_mk(doc, *w, "CA", caption.as_deref().map(text_object).as_ref())?;
             }
             if let Some(action) = &self.action {
                 edit_dict(doc, *w, |d| match action {
@@ -394,12 +399,7 @@ impl UpdateFieldDef {
                 }
             }
         }
-        let mut pages: Vec<PageId> = Vec::new();
-        for page in field.widgets.iter().filter_map(|w| w.page.as_ref()) {
-            if !pages.contains(page) {
-                pages.push(page.clone());
-            }
-        }
+        let pages = field.pages();
         Ok(Effect {
             pages,
             ..Effect::default()
@@ -430,19 +430,16 @@ impl UpdateFieldDef {
         if let Some(flags) = flags {
             d.insert("Ff", Object::Integer(i64::from(flags)));
         }
-        if let Some(style) = &self.appearance {
+        if let Some(style) = &self.text_style {
             d.insert("DA", text_object(&da_string(false, style)));
             if kind != FieldKind::PushButton {
-                let q = match style.align {
-                    TextAlign::Left => 0,
-                    TextAlign::Center => 1,
-                    TextAlign::Right => 2,
-                };
-                d.insert("Q", Object::Integer(q));
+                d.insert("Q", Object::Integer(style.quadding()));
             }
         }
         if self.options.is_some() {
             d.insert("Opt", Object::Array(opt_items(options)));
+        }
+        if kind == FieldKind::ListBox && (self.options.is_some() || flags.is_some()) {
             let mut chosen = selected.unwrap_or_default();
             chosen.sort_unstable();
             if chosen.is_empty() {

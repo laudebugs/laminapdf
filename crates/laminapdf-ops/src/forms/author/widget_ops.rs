@@ -12,7 +12,7 @@ use super::create::text_object;
 use super::edit::{edit_dict, field_object, mk_caption};
 use super::form_tree::{edit_list, link, parent_of};
 use super::mentions::{Rewrite, clean};
-use super::spec::WidgetSpec;
+use super::spec::{WidgetSpec, rect_is_valid};
 use crate::annot::add::rect_object;
 use crate::annot::{Appearances, every_annotation, object_dict, remove_annotations};
 use crate::blob::BlobStore;
@@ -30,17 +30,6 @@ fn field_of<'a>(form: &'a Form, widget: &AnnotId) -> Result<&'a TerminalField> {
         .iter()
         .find(|f| f.widgets.iter().any(|w| w.id == *widget))
         .ok_or_else(|| Error::UnknownAnnotation(widget.clone()))
-}
-
-/// The pages of `field`'s widgets, each once.
-fn pages_of(field: &TerminalField) -> Vec<PageId> {
-    let mut pages: Vec<PageId> = Vec::new();
-    for page in field.widgets.iter().filter_map(|w| w.page.as_ref()) {
-        if !pages.contains(page) {
-            pages.push(page.clone());
-        }
-    }
-    pages
 }
 
 /// Draws `field`'s `only` widget (or every one) afresh from the document as it is now.
@@ -109,7 +98,7 @@ impl MoveWidget {
         appearances: Option<&dyn Appearances>,
         blobs: &BlobStore,
     ) -> Result<Effect> {
-        if !WidgetSpec::new(PageId::object(ObjRef::new(0, 0)), self.rect).is_valid() {
+        if !rect_is_valid(&self.rect) {
             return Err(Error::InvalidOp("a widget's rectangle is out of range"));
         }
         let form = doc.form()?;
@@ -205,9 +194,15 @@ impl RemoveWidget {
         if by_place {
             drop_option(doc, at, index)?;
         }
-        if field.kind == FieldKind::RadioGroup {
+        if matches!(field.kind, FieldKind::RadioGroup | FieldKind::CheckBox) {
             let gone = field.widgets.get(index).and_then(|w| w.on_state.clone());
-            if gone.is_some() && field.value == Some(FieldValue::Button(gone)) {
+            // A state another widget shares (a check box's one on-state) stays the value.
+            let shared = field
+                .widgets
+                .iter()
+                .enumerate()
+                .any(|(j, w)| j != index && w.on_state.is_some() && w.on_state == gone);
+            if gone.is_some() && !shared && field.value == Some(FieldValue::Button(gone)) {
                 edit_dict(doc, at, |d| {
                     d.insert("V", Object::name("Off"));
                 })?;
@@ -405,15 +400,12 @@ impl AddWidget {
         let at = field_object(field)?;
         let page = crate::outline::target::page_ref(doc, &self.widget.page)?;
         let (state, opt) = self.button(field)?;
-        let merged = field.widgets.len() == 1 && widget_objects_first(field) == Some(at);
+        let merged = field.widgets.len() == 1 && first_widget(field) == Some(at);
         let caption = match field.kind {
-            FieldKind::PushButton => widget_objects_first(field)
-                .map(|w| mk_caption(doc, w))
-                .transpose()?
-                .flatten(),
+            FieldKind::PushButton => first_widget(field).map(|w| mk_caption(doc, w)).transpose()?.flatten(),
             _ => None,
         };
-        let action = match (field.kind, widget_objects_first(field)) {
+        let action = match (field.kind, first_widget(field)) {
             (FieldKind::PushButton, Some(w)) => object_dict(doc, w)?.and_then(|d| d.get("A").cloned()),
             _ => None,
         };
@@ -426,18 +418,18 @@ impl AddWidget {
             _ => None,
         };
         let pages = {
-            let mut pages = pages_of(field);
+            let mut pages = field.pages();
             if !pages.contains(&self.widget.page) {
                 pages.push(self.widget.page.clone());
             }
             pages
         };
         // The field object is the parent from here on; a merged field is split to make it so.
-        let (parent, created) = if merged {
-            let new = split(doc, at)?;
-            (new, vec![FieldId::object(new)])
+        let (parent, created, still_used) = if merged {
+            let (new, left) = split(doc, at)?;
+            (new, vec![FieldId::object(new)], left)
         } else {
-            (at, Vec::new())
+            (at, Vec::new(), Vec::new())
         };
         let mut entries = widget_entries(
             field.kind,
@@ -471,32 +463,44 @@ impl AddWidget {
             on_state: state,
         };
         redraw(doc, &FieldId::object(parent), Some(&only), appearances, blobs)?;
-        let authored = AuthoredField::new(Some(old_id), vec![name], ModificationClass::Document);
+        // A field that kept its ID needs no names; one split from its widget has a new ID.
+        let names = if merged { vec![name] } else { Vec::new() };
+        let authored = AuthoredField::new(Some(old_id), names, ModificationClass::Document);
         Ok(Effect {
             pages,
             created_annotations: vec![AnnotId::object(widget)],
             created_fields: created,
             authored: vec![authored],
+            names_still_used: still_used,
             ..Effect::default()
         })
     }
 }
 
 /// The first widget's object.
-fn widget_objects_first(field: &TerminalField) -> Option<ObjRef> {
+fn first_widget(field: &TerminalField) -> Option<ObjRef> {
     field.widgets.first().and_then(|w| w.id.as_lamina_id().obj_ref())
 }
 
 /// The entries that belong to a field and not to its widget.
 const FIELD_KEYS: [&str; 17] = [
-    "FT", "T", "TU", "TM", "Ff", "V", "DV", "DA", "Q", "MaxLen", "Opt", "I", "TI", "Lock", "SV", "AA", "RV",
+    "FT", "T", "TU", "TM", "Ff", "V", "DV", "DA", "DS", "Q", "MaxLen", "Opt", "I", "TI", "Lock", "SV", "RV",
 ];
+
+/// The triggers of a field's `/AA` (ISO 32000-2 Table 199): keystroke, format, validate and
+/// calculate. The others (Table 197) are the widget's own.
+const FIELD_TRIGGERS: [&str; 4] = ["K", "F", "V", "C"];
 
 /// Splits the field written as one object with its widget: the field's entries go to a new
 /// parent that takes the object's place in the form (`/Fields` or its parent's `/Kids`, `/CO`
-/// and the action lists that named it); the object stays a widget under it.
-fn split(doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<ObjRef> {
+/// and the action lists that named it); the object stays a widget under it. The field's triggers
+/// go with the field, the widget's stay on it. Returns the parent and what still names the object
+/// after its lists were rewritten.
+fn split(doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<(ObjRef, Vec<(String, String)>)> {
     let old_parent = parent_of(doc, at)?;
+    let new = doc.cos_mut().edit().create(Object::Dict(Dict::new()))?;
+    // The lists that named the object by reference are rewritten first: they may include its own.
+    let left = clean(doc, "", &[at], Rewrite::Ref(new))?;
     let mut widget = object_dict(doc, at)?.ok_or(Error::InvalidOp("the field has no dictionary"))?;
     let mut parent = Dict::new();
     for key in FIELD_KEYS {
@@ -507,11 +511,26 @@ fn split(doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<ObjRef> {
     if let Some(p) = widget.remove("Parent") {
         parent.insert("Parent", p);
     }
+    let triggers = match widget.remove("AA") {
+        Some(Object::Dict(d)) => d,
+        Some(Object::Ref(r)) => object_dict(doc, r)?.unwrap_or_default(),
+        _ => Dict::new(),
+    };
+    let (mut field_aa, mut widget_aa) = (Dict::new(), Dict::new());
+    for (key, value) in triggers.iter() {
+        let own = FIELD_TRIGGERS.iter().any(|t| t.as_bytes() == key.as_bytes());
+        let side = if own { &mut field_aa } else { &mut widget_aa };
+        side.insert(key.clone(), value.clone());
+    }
+    if !field_aa.is_empty() {
+        parent.insert("AA", Object::Dict(field_aa));
+    }
+    if !widget_aa.is_empty() {
+        widget.insert("AA", Object::Dict(widget_aa));
+    }
     parent.insert("Kids", Object::Array(vec![Object::Ref(at)]));
-    let new = doc.cos_mut().edit().create(Object::Dict(parent))?;
+    doc.cos_mut().edit().set(new, Object::Dict(parent))?;
     widget.insert("Parent", Object::Ref(new));
-    // The lists that named the object by reference are rewritten before the tree changes.
-    clean(doc, "", &[at], Rewrite::Ref(new))?;
     doc.cos_mut().edit().set(at, Object::Dict(widget))?;
     let (holder, key) = match old_parent {
         Some(p) => (Some(p), "Kids"),
@@ -527,5 +546,5 @@ fn split(doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<ObjRef> {
             *item = Object::Ref(new);
         }
     })?;
-    Ok(new)
+    Ok((new, left))
 }

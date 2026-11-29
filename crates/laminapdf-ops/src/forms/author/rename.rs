@@ -4,12 +4,13 @@
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
 use laminapdf_cos::Object;
-use laminapdf_model::{FieldId, FieldKind, PageId};
+use laminapdf_model::{FieldId, FieldKind};
 use serde::{Deserialize, Serialize};
 
+use super::build::empty_value;
 use super::build::make_groups;
 use super::create::text_object;
-use super::edit::{blank, field_object, materialize};
+use super::edit::{field_object, materialize};
 use super::form_tree::{drop_from_tree, link, parent_of};
 use super::mentions::{Rewrite, clean};
 use super::names::Place;
@@ -74,12 +75,7 @@ impl RenameField {
             vec![old.clone(), self.name.clone()],
             ModificationClass::Document,
         );
-        let mut pages: Vec<PageId> = Vec::new();
-        for page in field.widgets.iter().filter_map(|w| w.page.as_ref()) {
-            if !pages.contains(page) {
-                pages.push(page.clone());
-            }
-        }
+        let pages = field.pages();
         if old == self.name {
             return Ok(Effect {
                 pages,
@@ -107,20 +103,31 @@ impl RenameField {
                 "a field above the new place sets /MaxLen, which the field would inherit",
             ));
         }
-        let still_used = clean(doc, &old, &[], Rewrite::Name(&self.name))?;
+        let mut still_used = clean(doc, &old, &[], Rewrite::Name(&self.name))?;
+        // A list that names a group the field leaves covered the field; it no longer does.
+        for group in groups_left(&old, &self.name) {
+            still_used.extend(clean(doc, &group, &[], Rewrite::Keep)?);
+        }
         // Read after the lists were rewritten, which may have changed the field's own dictionary.
         let mut dict = object_dict(doc, at)?.ok_or_else(|| Error::UnknownField(self.field.clone()))?;
         dict.insert("T", text_object(&place.leaf));
         if moves {
             materialize(doc, field, &mut dict)?;
-            for key in ["Q", "V", "DV"] {
+            // What the new parents set that the field would take is written into it, with the
+            // value it has now.
+            for key in ["Q", "V", "DV", "Ff", "DA"] {
                 let given = place.inherits.iter().any(|k| k == key);
-                if given && dict.get(key).is_none() && (key == "Q" || field.takes_value()) {
-                    let value = if key == "Q" {
-                        Object::Integer(0)
-                    } else {
-                        blank(field.kind)
-                    };
+                if !given || dict.get(key).is_some() {
+                    continue;
+                }
+                let value = match key {
+                    "Q" => Some(Object::Integer(i64::from(field.quadding))),
+                    "Ff" => Some(Object::Integer(i64::from(field.flags.0))),
+                    "DA" => field.default_appearance.as_deref().map(text_object),
+                    _ if field.takes_value() => Some(empty_value(field.kind)),
+                    _ => None,
+                };
+                if let Some(value) = value {
                     dict.insert(key, value);
                 }
             }
@@ -146,4 +153,17 @@ impl RenameField {
             ..Effect::default()
         })
     }
+}
+
+/// The groups `old` is in that `new` isn't: each proper prefix of `old` (whole partial names) that
+/// doesn't also start `new`.
+fn groups_left(old: &str, new: &str) -> Vec<String> {
+    let parts: Vec<&str> = old.split('.').collect();
+    (1..parts.len())
+        .map(|n| parts.iter().take(n).copied().collect::<Vec<_>>().join("."))
+        .filter(|group| {
+            !new.strip_prefix(group.as_str())
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
+        .collect()
 }

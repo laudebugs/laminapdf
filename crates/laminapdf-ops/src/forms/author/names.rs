@@ -71,7 +71,7 @@ impl Place {
             }
             parent = Some(found);
             let dict = object_dict(doc, found)?.unwrap_or_default();
-            for key in ["Q", "MaxLen", "V", "DV"] {
+            for key in ["Q", "MaxLen", "V", "DV", "Ff", "DA"] {
                 if dict.get(key).is_some() && !inherits.iter().any(|k| k == key) {
                     inherits.push(key.to_owned());
                 }

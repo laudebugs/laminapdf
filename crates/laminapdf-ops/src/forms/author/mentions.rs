@@ -1,5 +1,6 @@
-//! What names a field when it is deleted, renamed or split from its widget: the field lists of `ResetForm` and `SubmitForm`
-//! actions (on a field or widget, in `/A`, in `/AA` and down `/Next` chains) and of an unsigned
+//! What names a field when it is deleted, renamed or split from its widget: the field lists of
+//! `ResetForm` and `SubmitForm` actions (on a field or widget, in `/A`, in `/AA` and down `/Next`
+//! chains) and of an unsigned
 //! signature field's `/Lock`, cleaned where other names are left, since an empty list means every
 //! field; and calculations that read it. A list on a signed field is left alone, since changing
 //! the field would change what was signed. Scripts that name it in other ways are left to the
@@ -24,6 +25,9 @@ pub(super) enum Rewrite<'a> {
     Ref(ObjRef),
     /// The field's name, written as text, is now this one (the field is renamed).
     Name(&'a str),
+    /// Nothing changes: the lists that name the field are only reported (a field moves out of the
+    /// group the lists name).
+    Keep,
 }
 
 /// The field being deleted, renamed or split.
@@ -80,7 +84,11 @@ pub(super) fn clean(
         }
     }
     // A calculation names fields, not objects: it breaks when the name goes, not when the object does.
-    for field in form.fields.iter().filter(|_| !matches!(rewrite, Rewrite::Ref(_))) {
+    for field in form
+        .fields
+        .iter()
+        .filter(|_| !matches!(rewrite, Rewrite::Ref(_) | Rewrite::Keep))
+    {
         let calculate = doc.field_behaviour(field)?.calculate;
         if calculate.is_some_and(|c| c.fields.iter().any(|f| f == name)) && !objects.contains(&obj_of(field)) {
             left.push((name.to_owned(), field.id.to_string()));
@@ -328,12 +336,16 @@ fn prune_list(
                 Rewrite::Remove => {}
                 Rewrite::Ref(now) => kept.push(Object::Ref(now)),
                 Rewrite::Name(to) => kept.push(super::create::text_object(to)),
+                Rewrite::Keep => {
+                    found.mentioned = true;
+                    kept.push(item);
+                }
             }
         } else {
             kept.push(item);
         }
     }
-    if !any {
+    if !any || matches!(target.rewrite, Rewrite::Keep) {
         return Ok(Some(false));
     }
     if kept.is_empty() {
