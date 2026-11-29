@@ -42,7 +42,7 @@ describe("extractImages", () => {
 });
 
 describe("suggestFields", () => {
-  it("E.01 (pdf, read): suggests a field for each blank of a flat form, with its label and kind", () => {
+  it("suggests a field for each blank of a flat form, with its label and kind", () => {
     using doc = Document.open(read("fixtures/forms/flat/typed.pdf"));
     const found = doc.suggestFields(0);
     const name = found.find((s) => s.label === "Name");

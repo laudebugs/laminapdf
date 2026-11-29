@@ -333,12 +333,14 @@ python3 tools/fixtures/flat_forms.py
 | File | What it is |
 | --- | --- |
 | `application.pdf`, `underlined.pdf`, `grid.pdf`, `typed.pdf` | Forms Lamina PDF's own script draws ([`flat_forms_own.py`](../tools/fixtures/flat_forms_own.py), `MIT OR Apache-2.0`): boxed fields, ruled lines with labels, printed-form cells with captions and a comb, and underscores, each with text that is not a field (headings, a table, a table of contents) |
-| `sba-413.pdf` | [`forms/sba-413.pdf`](#forms), flattened |
+| `sba-413.pdf` | [`forms/sba-413.pdf`](#forms), flattened: a different file from the fillable one (its fields are drawn into the pages and gone), so it can't be that file; kept whole because the labelled set must be what a flat form is |
 | `irs-fw9.pdf` | The IRS Form W-9, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/fw9.pdf> (SHA-256 `2d420cbb4123dcf1fb82595b2359cfbb5d81f00b9df9d359fcc7af361d093f53`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
 | `irs-fw4.pdf` | The IRS Form W-4, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/fw4.pdf> (SHA-256 `92444d8856ce55d9e25dca8b6d1420634fc68b11e1ab1f760916ea29ddd312b2`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
 | `irs-f8821.pdf` | The IRS Form 8821, Tax Information Authorization, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/f8821.pdf> (SHA-256 `8c9561c2059c30866d8e80e8db85e3847d68e6fa74cebf4062d6dadca372799c`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
 | `irs-f9465.pdf` | The IRS Form 9465, Installment Agreement Request, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/f9465.pdf> (SHA-256 `2c1253f4902d2ae20a3041d04b64e206f618cbd9d4500ae0aa3d859fc063191a`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
 | `irs-f8822.pdf` | The IRS Form 8822, Change of Address, flattened; downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/f8822.pdf> (SHA-256 `200ec0db82a1f8ea0c37f5ffdad562926dfe26c1d537ff701755989ce4197be6`). A work of the US federal government, so in the public domain (17 U.S.C. §105). The download holds an XFA part beside its AcroForm fields, which flattening removes |
+
+The fillable originals aren't kept (about 700 KB more): the script downloads them again by URL and checks each against its SHA-256, and says what to do when the IRS has revised a form. [`held-out/`](forms/flat/held-out) holds `irs-fss4.pdf` (Form SS-4, downloaded 2026-11-29 from <https://www.irs.gov/pub/irs-pdf/fss4.pdf>, SHA-256 `23d295529950b05979596cf58d559db6c433a4ec852407b1820265c117cb3ca2`, public domain as above) and its labels: no rule was tuned on it, and the test reports its score apart.
 
 ### `pages/`
 

@@ -709,7 +709,7 @@ export type FieldEdit = FieldEditJs;
 
 /**
  * A field a flat page seems to ask for, from {@link Document.suggestFields}: its `kind` (`"text"`,
- * `"date"`, `"checkBox"`, `"radio"` or `"signature"`), its `bbox` `[x, y, width, height]` in
+ * `"date"`, `"checkBox"`, `"radio"` or `"signature"`; `"unknown"` for a kind a newer module adds), its `bbox` `[x, y, width, height]` in
  * top-left page points, the `label` beside it when there is one, what made it (`reason`), whether it
  * is tall enough for `multiline` text, and for a radio button its `group` (the same number on every
  * button of one group) and the `question` over the group. A suggestion is data: accept it by making

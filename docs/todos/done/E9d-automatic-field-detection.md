@@ -79,6 +79,8 @@ None.
 
 - If the rules measure below the targets, record the numbers and the failing cases in the E9 plan §10 before deciding on a model
 
+**Outcome.** The targets hold as written on `fixtures/forms/flat/` (precision 0.865, recall 0.861), but only with the four forms the script drew, which score 1.00. Third-party forms alone score 0.845 and 0.840 (the IRS forms 0.76 and 0.73), and the held-out IRS form SS-4 scores 0.73 and 0.75, so the precision target isn't met on forms the rules weren't fitted to. The numbers, the failing cases and the follow-up (round radio buttons, half-height cell widgets, cells open at the margin, instruction-page tables, a real-label set for date, signature and radio) are in the E9 plan §10.
+
 ## Definition of done
 
 - [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work

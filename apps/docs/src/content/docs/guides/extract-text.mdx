@@ -62,11 +62,11 @@ Each image carries its page, its size, its colour space and its file's `extensio
 
 ## Find the fields of a flat form
 
-A printed form that was scanned or saved flat has no fields, only boxes, lines and labels. `suggestFields(page)` (`suggest_fields` in Rust) reads one page and lists the fields it seems to ask for. Each suggestion has a kind (`"text"`, `"date"`, `"checkBox"`, `"radio"` or `"signature"`), a box in points from the page's top-left, and the label beside it. It also says why it was suggested: a closed box, a ruled line, a run of underscores or a small square. The buttons of one radio group share a `group`.
+A form saved flat as a vector PDF has no fields, only boxes, lines and labels. `suggestFields(page)` (`suggest_fields` in Rust) reads one page and lists the fields it seems to ask for. Each suggestion has a kind (`"text"`, `"date"`, `"checkBox"`, `"radio"` or `"signature"`), a box in points from the page's top-left, and the label beside it. It also says why it was suggested: a closed box, a ruled line, a run of underscores or a small square. The buttons of one radio group share a `group`.
 
 A suggestion changes nothing in the document. To accept one, create the field with a `createField` edit at its box. Areas an existing field covers get no suggestion.
 
-The rules are fixed, so a page always gives the same list. They don't see round radio buttons, and they can mistake a table of text for fields. On the forms in Lamina PDF's test set, 86% of the real fields are found and 86% of the suggestions are right, so expect to reject some.
+The rules are fixed, so a page always gives the same list. They don't see round radio buttons, and they can mistake a table of text for fields. A scanned page has no lines or text to read, so it gets no suggestions. On the third-party forms in Lamina PDF's test set, about 84% of the real fields are found and 84% of the suggestions are right; on IRS forms alone, about 75%. Expect to reject some.
 
 ## Reading order
 

@@ -92,7 +92,7 @@ The rules check their own column order on every page they order by layout, and r
 
 ## Suggesting fields on a flat form
 
-`suggest_fields(doc, page, cancel)` reads one page's ruling lines, boxes, runs of underscores or dots and small squares, and the text beside each, and returns a `FieldSuggestion` for each place the page asks you to write: its kind (text, date, check box, radio or signature), its box in top-left points, its label and why it was suggested. It uses rules only, never a model, and a page with thousands of lines costs bounded time. Areas an existing widget covers get no suggestion. On `fixtures/forms/flat/` (four forms Lamina PDF drew, SBA Form 413 and five IRS forms, each flattened) it finds 86% of the original fields and 86% of its suggestions are right; `tests/field_suggest.rs` measures both.
+`suggest_fields(doc, page, cancel)` reads a vector page's ruling lines, boxes, runs of underscores or dots and small squares, and the text beside each. It returns a `FieldSuggestion` for each place to write: kind (text, date, check box, radio or signature), box, label and reason. It uses rules only; areas an existing widget covers get none. A scanned page has no vector rules to read. On third-party forms (SBA 413 and five IRS forms) precision is 0.845 and recall 0.840; on the IRS forms alone 0.76 and 0.73, and 0.73 and 0.75 on a held-out IRS form. `tests/field_suggest.rs` measures them.
 
 ## How it scores on a public benchmark
 
