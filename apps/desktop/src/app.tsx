@@ -108,6 +108,7 @@ type CommandActions = NonNullable<CommandContext["actions"]>;
 
 /** The window's command handlers in one object, the same object while each part is. */
 function useMergedActions(
+  sidebar: CommandActions,
   home: CommandActions,
   tabs: CommandActions,
   print: CommandActions,
@@ -119,8 +120,8 @@ function useMergedActions(
 ): CommandActions {
   // Organise's page commands come last: while it is the mode, they act on the grid's selection.
   return useMemo(
-    () => ({ ...home, ...tabs, ...print, ...edits, ...saves, ...network, ...history, ...organise }),
-    [home, tabs, print, edits, saves, network, history, organise],
+    () => ({ ...sidebar, ...home, ...tabs, ...print, ...edits, ...saves, ...network, ...history, ...organise }),
+    [sidebar, home, tabs, print, edits, saves, network, history, organise],
   );
 }
 
