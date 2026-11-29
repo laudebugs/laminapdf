@@ -51,6 +51,7 @@ fn every_saved_image_crash_input_and_fixture_keeps_the_image_invariants() {
 fn every_flat_form_and_corpus_file_keeps_the_field_suggestion_invariants() {
     replay_with("regressions/field_suggest", field_suggest);
     replay_with("forms/flat", field_suggest);
+    replay_with("forms/flat/held-out", field_suggest);
     replay_with("corpus", field_suggest);
 }
 

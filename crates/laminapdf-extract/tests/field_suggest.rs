@@ -7,6 +7,12 @@
 //! A date or signature suggestion is a text field with a refinement, and a combo or list box is
 //! drawn as a text box, so each counts as right for a text field: the kinds the labels can say
 //! are the original field types, which has no date or signature text field.
+//!
+//! The scores are reported and asserted for each source apart, because the whole set flatters
+//! them: the four forms Lamina PDF drew (and tuned the rules on) score 1.00, so third-party forms
+//! are what says how well the rules do. The thresholds in `src/forms/` were tuned on every form
+//! but the one in `held-out/`, which no rule was fitted to; its score is the honest one for a form
+//! the rules haven't seen. Each floor below is the measured number, rounded down.
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "test code")]
 
 use std::path::Path;
@@ -162,29 +168,90 @@ fn evaluate(name: &str, dir: &Path) -> Tally {
         if std::env::var_os("FIELD_SUGGEST_VERBOSE").is_some() {
             eprintln!("  {name} p{page}: {t:?}");
         }
-        total.suggested += t.suggested;
-        total.labelled += t.labelled;
-        total.matched += t.matched;
+        add(&mut total, t);
     }
     total
 }
 
+/// Which source a flat form is from.
+fn source(name: &str) -> &'static str {
+    match name {
+        "sba-413" => "sba",
+        n if n.starts_with("irs-") => "irs",
+        _ => "own",
+    }
+}
+
+fn add(total: &mut Tally, t: Tally) {
+    total.suggested += t.suggested;
+    total.labelled += t.labelled;
+    total.matched += t.matched;
+}
+
+fn report(group: &str, t: Tally) {
+    eprintln!(
+        "== {group}: precision {:.3}, recall {:.3} {t:?}",
+        t.precision(),
+        t.recall()
+    );
+}
+
+/// A source's floors: the measured precision and recall, rounded down to two places.
+fn at_least(group: &str, t: Tally, precision: f64, recall: f64) {
+    assert!(
+        t.precision() >= precision,
+        "{group}: precision {:.3} < {precision}",
+        t.precision()
+    );
+    assert!(t.recall() >= recall, "{group}: recall {:.3} < {recall}", t.recall());
+}
+
 #[test]
-fn the_rules_meet_the_precision_and_recall_targets_on_the_labelled_set() {
+fn the_rules_meet_the_targets_on_the_labelled_set_and_each_source_keeps_its_floor() {
     let dir = fixtures_dir().join("forms/flat");
-    let mut all = Tally::default();
+    let (mut all, mut own, mut sba, mut irs) = (Tally::default(), Tally::default(), Tally::default(), Tally::default());
     for name in forms(&dir) {
         let t = evaluate(&name, &dir);
         eprintln!("{name}: precision {:.2}, recall {:.2} {t:?}", t.precision(), t.recall());
-        all.suggested += t.suggested;
-        all.labelled += t.labelled;
-        all.matched += t.matched;
+        add(&mut all, t);
+        match source(&name) {
+            "sba" => add(&mut sba, t),
+            "irs" => add(&mut irs, t),
+            _ => add(&mut own, t),
+        }
     }
-    eprintln!(
-        "all: precision {:.3}, recall {:.3} {all:?}",
-        all.precision(),
-        all.recall()
-    );
+    let mut third = sba;
+    add(&mut third, irs);
+    for (group, t) in [
+        ("all", all),
+        ("own", own),
+        ("third-party", third),
+        ("sba", sba),
+        ("irs", irs),
+    ] {
+        report(group, t);
+    }
+    // The targets as the plan states them, on the whole set.
     assert!(all.precision() >= MIN_PRECISION, "precision {:.3}", all.precision());
     assert!(all.recall() >= MIN_RECALL, "recall {:.3}", all.recall());
+    // Each source's own floor.
+    at_least("own", own, 1.0, 1.0);
+    at_least("sba", sba, 0.93, 0.95);
+    at_least("irs", irs, 0.76, 0.73);
+    at_least("third-party", third, 0.84, 0.84);
+}
+
+/// A form no rule was tuned on: reported, with a floor at what it measured, so a change that
+/// makes unseen forms worse is seen.
+#[test]
+fn a_form_the_rules_were_not_tuned_on_keeps_its_measured_score() {
+    let dir = fixtures_dir().join("forms/flat/held-out");
+    let mut held = Tally::default();
+    for name in forms(&dir) {
+        let t = evaluate(&name, &dir);
+        eprintln!("{name}: precision {:.2}, recall {:.2} {t:?}", t.precision(), t.recall());
+        add(&mut held, t);
+    }
+    report("held-out", held);
+    at_least("held-out", held, 0.72, 0.75);
 }
