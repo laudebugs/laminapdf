@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9e` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §2.1](../../plans/editor/e9-form-authoring.md#21-field-ops) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9b](../done/E9b-field-creation-ops.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e9e-field-configuration-ops` |
 | PR title | `feat(ops): change, rename and move form fields` |
 | Size | L (400–800 of code) |
-| PR | — |
+| PR | [#PRNUM](https://github.com/laudebugs/laminapdf/pull/PRNUM) |
 
 ## Goal
 
