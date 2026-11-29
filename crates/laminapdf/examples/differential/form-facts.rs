@@ -14,7 +14,8 @@
 //! differential tell those differences from a misread form: a button's `/Opt` export values
 //! (`options`), the on-states its widgets show (`shown`), the options a choice's `/I` indices
 //! select (`indices`), a text value read from a stream (`stream`), the text values its widgets
-//! hold themselves (`widget_values`), whether it has a mapping name (`mapping_name`, `/TM`), the name
+//! hold themselves (`widget_values`), whether it has a mapping name (`mapping_name`, `/TM`), whether its value comes from an
+//! ancestor, its own dictionary having no `/V` (`inherited_value`), the name
 //! a reader that climbs `/Parent` gives it below a node whose `/Parent` names another node
 //! (`parent_name`), whether it is the node such a `/Parent` names (`parent_target`), whether it
 //! is below a node of the tree without a name (`unnamed_ancestor`), and whether none of its widgets is on a page
@@ -134,6 +135,12 @@ fn field_record(doc: &Document, field: &FieldInfo, tree: &Tree) -> Value {
     }
     if chain.first().is_some_and(|node| entry(node, "TM").is_some()) {
         out.insert("mapping_name".to_owned(), json!(true));
+    }
+    if field.value.is_some()
+        && chain.first().is_some_and(|node| entry(node, "V").is_none())
+        && inherited(&chain, "V").is_some()
+    {
+        out.insert("inherited_value".to_owned(), json!(true));
     }
     if num_of(&field.id).is_some_and(|n| tree.unnamed.contains(&n)) {
         out.insert("unnamed_ancestor".to_owned(), json!(true));
