@@ -9,7 +9,7 @@ mod stream;
 
 use laminapdf_model::RectPt;
 
-pub(crate) use edges::{AXIS_TOLERANCE, Edges};
+pub(crate) use edges::{AXIS_TOLERANCE, Edges, Rule};
 
 use crate::lines::{SPACE, mostly_rtl};
 use crate::model::{Cell, TableDetector};
