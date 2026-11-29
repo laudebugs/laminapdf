@@ -42,6 +42,11 @@ pub(crate) enum Job {
         source: DocId,
         password: Option<Password>,
     },
+    AddBlob {
+        req: ReqId,
+        doc: DocId,
+        bytes: Vec<u8>,
+    },
     Render(TileRequest),
     Edit {
         req: ReqId,
@@ -69,6 +74,7 @@ impl Job {
             | Self::Properties { req, .. }
             | Self::Query { req, .. }
             | Self::AddSource { req, .. }
+            | Self::AddBlob { req, .. }
             | Self::Edit { req, .. }
             | Self::Save { req, .. } => Some(*req),
             Self::Render(tile) => Some(tile.req),

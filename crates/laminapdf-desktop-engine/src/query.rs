@@ -59,6 +59,16 @@ pub(crate) fn answer(doc: &Document, query: &Query) -> Result<String, String> {
                     .collect::<Vec<_>>(),
             )
         }
+        Query::AttachmentLimit => serde_json::to_string(&doc.attachment_limit()),
+        Query::AttachmentChecksum { id } => {
+            let id = id.parse().map_err(|_| "invalid-argument".to_owned())?;
+            let file = doc.attachment_bytes(&id).map_err(code)?;
+            serde_json::to_string(match file.checksum {
+                laminapdf::Checksum::Matches => "matches",
+                laminapdf::Checksum::Mismatch => "mismatch",
+                _ => "absent",
+            })
+        }
         Query::XmpPacket => serde_json::to_string(&XmpData::from(doc.xmp_packet().map_err(code)?)),
     };
     json.map_err(|_| "internal".to_owned())
@@ -333,6 +343,38 @@ mod tests {
                 file["holders"][0]["kind"].is_string(),
             ),
             (Some(true), true, true, true)
+        );
+    }
+
+    #[test]
+    fn the_attachment_limit_should_answer_a_number_of_bytes() {
+        let limit = json(&open("attachments/associated.pdf"), &Query::AttachmentLimit);
+        assert!(limit.as_u64().is_some_and(|bytes| bytes > 0), "{limit}");
+    }
+
+    #[test]
+    fn an_embedded_files_checksum_should_answer_its_verdict() {
+        let doc = open("attachments/associated.pdf");
+        let files = json(&doc, &Query::Attachments);
+        let id = files[0]["id"].as_str().expect("has an ID").to_owned();
+        let verdict = json(&doc, &Query::AttachmentChecksum { id });
+        let expected = if files[0]["hasChecksum"] == true {
+            "matches"
+        } else {
+            "absent"
+        };
+        assert_eq!(verdict.as_str(), Some(expected), "{verdict}");
+    }
+
+    #[test]
+    fn a_checksum_of_something_that_is_not_an_attachment_should_be_refused() {
+        let doc = open("attachments/associated.pdf");
+        assert_eq!(
+            (
+                answer(&doc, &Query::AttachmentChecksum { id: "nonsense".into() }),
+                answer(&doc, &Query::AttachmentChecksum { id: "e9999".into() }).is_err()
+            ),
+            (Err("invalid-argument".to_owned()), true)
         );
     }
 

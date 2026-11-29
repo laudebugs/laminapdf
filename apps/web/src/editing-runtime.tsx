@@ -27,6 +27,7 @@ import {
   useMediaQuery,
   useStoreState,
 } from "@laminapdf/ui";
+import { InitialViewEditing, showInitialView } from "@laminapdf/ui/dialogs";
 import {
   attachTools,
   ClaimBadges,
@@ -48,7 +49,6 @@ import { toolsOf } from "./edit-tools.tsx";
 import { type EditActions, HISTORY_TAB } from "./editing.tsx";
 import { FormMode } from "./forms/mode.tsx";
 import { confirmEntries } from "./forms/pending.ts";
-import { InitialViewEditing, showInitialView } from "./initial-view-editing.tsx";
 import { LinkEditing } from "./links.tsx";
 import { type OrganiseController, OrganiseMode } from "./organise.tsx";
 import type { PageInfo } from "./outline.ts";
@@ -323,7 +323,7 @@ export function EditingRuntime({
         saving={asking?.kind === "conformance" && asking.saving}
         onAnswer={(answer) => flow.answer(answer)}
       />
-      <InitialViewEditing engine={engine} viewer={viewer} />
+      <InitialViewEditing engine={engine} viewer={viewer} fitWindowHasNoEffect />
       <ContentModes
         engine={engine}
         viewer={viewer}

@@ -83,6 +83,7 @@ export const config: WebdriverIO.Config = {
     "tab-drag",
     "menus",
     "sidebar",
+    "navigation",
     "settings",
     "print",
     "edit-session",
