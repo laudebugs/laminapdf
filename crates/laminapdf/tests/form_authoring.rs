@@ -1,11 +1,7 @@
 //! Creating form fields through the façade (todo E9b): each kind of field on
 //! `fixtures/forms/blank-page.pdf` saved into a byte golden in `fixtures/golden/forms/authoring/`,
 //! and the same state saved to the same bytes twice. `UPDATE_GOLDEN=1` rewrites the goldens.
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "tests: a panic is a test failure"
-)]
+#![expect(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
 
 use laminapdf::{
     ButtonAction, CreateField, DeleteField, Document, FieldFlags, FieldOption, FieldSpec, FieldValue, Op, OpenOptions,

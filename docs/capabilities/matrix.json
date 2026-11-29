@@ -744,7 +744,7 @@
           "target": "round-trip",
           "surfaces": {
             "core": "write",
-            "pdf": "read",
+            "pdf": "write",
             "web": "read",
             "desktop": null
           }
@@ -1878,7 +1878,7 @@
           "target": "round-trip",
           "surfaces": {
             "core": "write",
-            "pdf": null,
+            "pdf": "write",
             "web": null,
             "desktop": null
           }
