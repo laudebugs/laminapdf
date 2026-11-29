@@ -387,7 +387,7 @@ export class ContentController {
     void this.#flushNudge();
     // Text typed into on the page is saved before what was read of it is forgotten.
     const unsaved = this.#text.editor.typing?.text;
-    void this.#text.editor.commit("away").then((ended) => {
+    void this.#text.editor.finish().then((ended) => {
       if (!ended && unsaved !== undefined) {
         const text = unsaved.length > 80 ? `${unsaved.slice(0, 80)}…` : unsaved;
         this.#host.toasts.add({ message: laterMessage("content.text.leftUnsaved", { text }) });
