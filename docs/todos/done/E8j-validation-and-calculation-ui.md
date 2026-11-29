@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E8j` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [E8 plan §2.3](../../plans/editor/e8-form-filling.md#23-behaviour-actions-and-submit) ([full-editor §E8](../../plans/full-editor.md#e8-form-filling-and-data)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E8e](../done/E8e-field-widgets-ui.md), [E8f](../done/E8f-declarative-behaviour.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e8j-validation-calculation-ui` |
 | PR title | `feat(ui): formatted input, validation and calculated fields` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#870](https://github.com/laudebugs/laminapdf/pull/870) |
 
 ## Goal
 

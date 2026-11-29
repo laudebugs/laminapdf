@@ -131,7 +131,13 @@ function FormDataMenu({ hasFields }: { hasFields: boolean }): ReactNode {
 }
 
 /** Fill & Sign's toolbar. */
-export function FormToolbar({ highlight, tool, required, hasFields = true, attention = 0 }: FormToolbarProps): ReactNode {
+export function FormToolbar({
+  highlight,
+  tool,
+  required,
+  hasFields = true,
+  attention = 0,
+}: FormToolbarProps): ReactNode {
   const previous = useCommand("form.focus-previous-field");
   const next = useCommand("form.focus-next-field");
   const tint = useCommand("form.toggle-field-highlight");

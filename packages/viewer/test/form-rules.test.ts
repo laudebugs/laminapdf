@@ -19,25 +19,32 @@ describe("a field's helper calls and its controls", () => {
   });
 
   it("lets a number take digits and its separators, and refuses letters", () => {
-    expect([acceptsTyping(number(), "12."), acceptsTyping(number(), "$1,234.5"), acceptsTyping(number(), "12a")]).toEqual(
-      [true, true, false],
-    );
+    expect([
+      acceptsTyping(number(), "12."),
+      acceptsTyping(number(), "$1,234.5"),
+      acceptsTyping(number(), "12a"),
+    ]).toEqual([true, true, false]);
   });
 
   it("lets a currency with letters in it through", () => {
     const euros = number({
-      keystroke: { type: "number", decimals: 2, separator: "comma", negative: "minus", currency: " EUR", prepend: false },
+      keystroke: {
+        type: "number",
+        decimals: 2,
+        separator: "comma",
+        negative: "minus",
+        currency: " EUR",
+        prepend: false,
+      },
     });
     expect([acceptsTyping(euros, "12,50 EUR"), acceptsTyping(euros, "12,50 USD")]).toEqual([true, false]);
   });
 
   it("lets a date take month names and separators only", () => {
     const date: FieldBehaviour = { ...none, keystroke: { type: "date", pattern: "mmmm d, yyyy" } };
-    expect([acceptsTyping(date, "March 3, 2026"), acceptsTyping(date, "3/3/2026"), acceptsTyping(date, "3#3")]).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    expect([acceptsTyping(date, "March 3, 2026"), acceptsTyping(date, "3/3/2026"), acceptsTyping(date, "3#3")]).toEqual(
+      [true, true, false],
+    );
   });
 
   it("keeps each special format to its own characters", () => {

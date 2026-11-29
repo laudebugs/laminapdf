@@ -498,6 +498,13 @@ export class FormLayer implements PageLayer {
     }
   }
 
+  /** A read-only or calculated field is plain white with a dashed edge, said again in words under it. */
+  #plain(field: FormField, control: HTMLElement): void {
+    if (field.kind === "pushButton" || (!field.readOnly && this.#behaviours[field.id]?.calculate === undefined)) return;
+    control.classList.add("lamina-form-plain");
+    Object.assign(control.style, { background: "#fff", borderStyle: "dashed" });
+  }
+
   /** The control for one widget, placed over its rectangle; undefined for what can't be filled. */
   #make(field: FormField, widget: FormWidget): HTMLElement | undefined {
     const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = widget.rect ?? [];
@@ -531,11 +538,7 @@ export class FormLayer implements PageLayer {
     if (field.kind === "pushButton") {
       Object.assign(control.style, { background: "transparent", border: "0" });
     }
-    // A read-only or calculated field is plain white with a dashed edge, said again in words under it.
-    if (field.kind !== "pushButton" && (field.readOnly || this.#behaviours[field.id]?.calculate !== undefined)) {
-      control.classList.add("lamina-form-plain");
-      Object.assign(control.style, { background: "#fff", borderStyle: "dashed" });
-    }
+    this.#plain(field, control);
     // A required field's end edge in the danger colour; a locked field's edge dashed.
     if (field.required) control.style.borderInlineEndColor = "var(--paper-danger, #b3261e)";
     if (access.kind === "locked") control.style.borderStyle = "dashed";
@@ -759,7 +762,9 @@ export class FormLayer implements PageLayer {
       if (behaviour?.calculate?.type === "calculate") {
         const { calculate: how } = behaviour;
         const names = how.fields.map((name) => this.#labelOf(name));
-        notes.push(this.#note(widget, "calc", this.#options.words.calculated({ function: how.function, fields: names })));
+        notes.push(
+          this.#note(widget, "calc", this.#options.words.calculated({ function: how.function, fields: names })),
+        );
       } else if (field.readOnly) {
         notes.push(this.#note(widget, "ro", this.#options.words.readOnly));
       }

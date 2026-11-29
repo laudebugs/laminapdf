@@ -136,6 +136,14 @@ E8f implements ADR 0021 §2. Its recogniser reads each field's `/AA` `K`, `F`, `
 - Follow-ups: [#862](https://github.com/laudebugs/laminapdf/issues/862) (the desktop send, E8m) and [#863](https://github.com/laudebugs/laminapdf/issues/863) (the phone sheet, the network panel's wording).
 - Decisions: the ADR 0010 and 0011 amendment is its own pull request, #864, which merges first. A password field's value is never sent, as ISO 32000-2 §12.7.5.3 asks. The first widget's and the field's actions are read together, as a merged field and widget are one object.
 
+**As built (E8j).**
+
+- The viewer's worker reads `formBehaviours` (each text or combo field's helper calls, once per edit), `formShown` (what each formatted field shows), `validateField` and `formScripts`; no new op, error code or WASM export.
+- The form layer shows a formatted field as its format writes it and as the stored text while it is edited. The visit's end asks the host (`check`); a refused text is never handed over, and the control keeps it with `aria-invalid` and a message (`role="alert"` the first time). Escape puts the stored value back. A calculated field is an `<output>` whose `for` lists the inputs it reads; the engine's own recalculation in `setFieldValue` keeps the total in the change's undo step.
+- Keystroke filtering is local and conservative (`acceptsTyping`: letters refused in a number, digits only in a ZIP code); the library's `validateField` is the authority when the visit ends.
+- A refused entry is not an edit, so saving, copying and closing ask about it (`confirmEntries`, `InvalidEntriesDialog`); Go to field cancels, the other answer drops the text. The submit dialog lists the fields and disables Send.
+- The script notice shows only when a script was skipped. The status bar counts handled scripts otherwise.
+
 ### 2.4 XFA
 
 E8h's `doc.xfa()` returns `None` or the form's XFA part: its packets (`template`, `datasets`, `config` and the rest) as bytes, and its kind. ISO 32000-2 deprecates XFA (the `XFA` entry, §12.7.3), and Lamina PDF builds no XFA layout engine (04 §3.4). The kind decides what the reader can offer:
@@ -231,7 +239,7 @@ Each todo is one reviewable pull request on the [todo template](../../todos/TEMP
 | [E8p](../../todos/done/E8p-flatten-form.md) | `FlattenForm`, split from E8g | E2e, E5e, E8d, E8g |
 | [E8h](../../todos/done/E8h-xfa-detection-and-notice.md) | `xfa()`, the static and dynamic kinds, `RemoveXfa`, the reader's XFA notice | E8c, E8e |
 | [E8i](../../todos/done/E8i-form-actions-and-submit.md) | `form_actions`, the action runner, `submit_request`, `Platform.submitForm` and the submit dialog | E8e, E8f, E8g |
-| [E8j](../../todos/ongoing/E8j-validation-and-calculation-ui.md) | P02 in the reader: formatted input, validation messages, calculated fields, the script notice | E8e, E8f |
+| [E8j](../../todos/done/E8j-validation-and-calculation-ui.md) | P02 in the reader: formatted input, validation messages, calculated fields, the script notice | E8e, E8f |
 | [E8k](../../todos/done/E8k-form-data-ui.md) | P03 in the reader: the Form data menu, import, export, reset and flatten dialogs | E8e, E8g, E8p |
 | [E8l](../../todos/ready/E8l-phone-form-filling.md) | P04: the phone's form bar and choice sheet | E8e, E8j |
 | [E8n](../../todos/done/E8n-flat-form-tools.md) | Flat forms: Fill & Sign's Text, Check and Date tools as presets of the text box | E4j, E8e |

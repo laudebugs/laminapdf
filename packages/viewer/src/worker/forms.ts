@@ -67,15 +67,18 @@ export async function formBehaviours(signal: AbortSignal): Promise<Record<string
   if (behaviours !== undefined) return behaviours;
   const form = await formFields(signal);
   const model = await textModel(signal);
-  const read = await model.ensure(() => {
-    const found: Record<string, FieldBehaviour> = {};
-    for (const field of form.fields) {
-      if (field.kind !== "text" && field.kind !== "comboBox") continue;
-      const b = model.fieldBehaviour(field.id);
-      if (b.keystroke || b.format || b.validate || b.calculate || b.notHandled.length > 0) found[field.id] = b;
-    }
-    return found;
-  }, { signal });
+  const read = await model.ensure(
+    () => {
+      const found: Record<string, FieldBehaviour> = {};
+      for (const field of form.fields) {
+        if (field.kind !== "text" && field.kind !== "comboBox") continue;
+        const b = model.fieldBehaviour(field.id);
+        if (b.keystroke || b.format || b.validate || b.calculate || b.notHandled.length > 0) found[field.id] = b;
+      }
+      return found;
+    },
+    { signal },
+  );
   behaviours = read;
   return read;
 }
@@ -89,16 +92,19 @@ export async function formShown(signal: AbortSignal): Promise<Record<string, { s
   const form = await formFields(signal);
   const found = await formBehaviours(signal);
   const model = await textModel(signal);
-  const read = await model.ensure(() => {
-    const out: Record<string, { shown: string; red: boolean }> = {};
-    for (const field of form.fields) {
-      const text = field.value?.type === "text" ? field.value.value : "";
-      if (found[field.id]?.format === undefined || text === "") continue;
-      const check = model.validateField(field.id, text);
-      if (check.refused === undefined) out[field.id] = { shown: check.shown, red: check.red };
-    }
-    return out;
-  }, { signal });
+  const read = await model.ensure(
+    () => {
+      const out: Record<string, { shown: string; red: boolean }> = {};
+      for (const field of form.fields) {
+        const text = field.value?.type === "text" ? field.value.value : "";
+        if (found[field.id]?.format === undefined || text === "") continue;
+        const check = model.validateField(field.id, text);
+        if (check.refused === undefined) out[field.id] = { shown: check.shown, red: check.red };
+      }
+      return out;
+    },
+    { signal },
+  );
   shown = read;
   return read;
 }

@@ -103,7 +103,14 @@ function formatMessage(helper: Helper | undefined): EntryProblem {
 
 /** A message for `id` with `example`, and the Fields tab's word for `state`. */
 function problem(
-  id: "form.check.date" | "form.check.time" | "form.check.number" | "form.check.percent" | "form.check.zip" | "form.check.phone" | "form.check.ssn",
+  id:
+    | "form.check.date"
+    | "form.check.time"
+    | "form.check.number"
+    | "form.check.percent"
+    | "form.check.zip"
+    | "form.check.phone"
+    | "form.check.ssn",
   state: "date" | "time" | "number" | "value",
   example: string,
 ): EntryProblem {

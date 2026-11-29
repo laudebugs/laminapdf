@@ -98,7 +98,15 @@ export function ScriptDetails({ open, rows, onClose }: ScriptDetailsProps): Reac
             <tr key={i} data-state={row.state}>
               <th scope="row">{row.where}</th>
               <td>{row.what}</td>
-              <td>{laterMessage(row.state === "handled" ? "form.scripts.state.handled" : row.state === "xfa" ? "form.scripts.state.xfa" : "form.scripts.state.skipped")}</td>
+              <td>
+                {laterMessage(
+                  row.state === "handled"
+                    ? "form.scripts.state.handled"
+                    : row.state === "xfa"
+                      ? "form.scripts.state.xfa"
+                      : "form.scripts.state.skipped",
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -65,10 +65,8 @@ import {
   planReset,
   type ResetPlan,
 } from "./data-rules.ts";
-import { type EntryPurpose, setEntryGate } from "./pending.ts";
-import { countScripts, reportOf } from "./scripts.ts";
-import { entryProblem } from "./validation.ts";
 import { flatStampOp, flatTextEdit, flatTextFinished, localeDate, needsGlyphFallback } from "./flat-tools.ts";
+import { type EntryPurpose, setEntryGate } from "./pending.ts";
 import {
   accessFrom,
   type FormBanner,
@@ -80,6 +78,8 @@ import {
   tabStops,
   xfaNotice,
 } from "./rules.ts";
+import { countScripts, reportOf } from "./scripts.ts";
+import { entryProblem } from "./validation.ts";
 
 /** A change waiting for the person's answer: the conflict dialog. */
 interface FormQuestion {
@@ -314,7 +314,14 @@ export class FormController {
     // The entries the form refused were in the layer's controls, which are gone with it.
     this.#problems.clear();
     this.#answerEntries?.(true);
-    this.#set({ tool: undefined, focused: undefined, question: undefined, dialog: undefined, invalid: [], asking: undefined });
+    this.#set({
+      tool: undefined,
+      focused: undefined,
+      question: undefined,
+      dialog: undefined,
+      invalid: [],
+      asking: undefined,
+    });
   }
 
   /** The text-laying copy every value is drawn in, started once; a copy that fails is tried again. */

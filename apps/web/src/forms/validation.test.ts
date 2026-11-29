@@ -66,7 +66,12 @@ describe("the script report", () => {
       script("not handled", "ref", "K"),
       { owner: "document", trigger: "named:hello", bytes: 5, state: "not handled" } as never,
     ]);
-    expect([report?.handled, report?.skipped, report?.fields, report?.rows.map((r) => [r.where, r.what, r.state])]).toEqual([
+    expect([
+      report?.handled,
+      report?.skipped,
+      report?.fields,
+      report?.rows.map((r) => [r.where, r.what, r.state]),
+    ]).toEqual([
       1,
       3,
       ["ref"],

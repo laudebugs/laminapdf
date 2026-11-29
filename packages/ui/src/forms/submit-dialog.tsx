@@ -117,11 +117,16 @@ function words(problem: SubmitProblem, host: string): { readonly title: string; 
   }
 }
 
+/** Whether the form still needs answers before it can be sent: required fields empty, or entries refused. */
+function needsAnswers(plan: SubmitPlan): boolean {
+  return plan.emptyRequired.length > 0 || (plan.invalid?.length ?? 0) > 0;
+}
+
 /** "Send this form to another computer?": the one confirmation before a form's answers leave. */
 export function SubmitFormDialog(props: SubmitFormDialogProps): ReactNode {
   const { plan, problem, sending = false, onSend, onCancel, onExport } = props;
   const notSendable = problem?.kind === "insecure" || problem?.kind === "pdf";
-  const waiting = plan !== undefined && (plan.emptyRequired.length > 0 || (plan.invalid?.length ?? 0) > 0);
+  const waiting = plan !== undefined && needsAnswers(plan);
   const again = mayHaveSent(problem);
   return (
     <Dialog

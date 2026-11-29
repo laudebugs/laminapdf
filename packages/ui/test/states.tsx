@@ -33,6 +33,7 @@ import {
   FormToolbar,
   HistoryPanel,
   ImportErrorDialog,
+  InvalidEntriesDialog,
   LINE_COLOURS,
   LinkEditor,
   ManagePageMarksDialog,
@@ -44,6 +45,8 @@ import {
   ResetFormDialog,
   type SavePlanSlice,
   SaveStrip,
+  ScriptDetails,
+  ScriptNotice,
   SubmitFormDialog,
   type SubmitPlan,
   SymbolPicker,
@@ -2039,6 +2042,72 @@ const forms: Example[] = [
         certified={{ copyTitle: "Save a copy…" }}
         onCopy={noop}
         onAnswer={noop}
+      />
+    ),
+  },
+  {
+    component: "FormToolbar",
+    state: "two fields need attention",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} form actions={FORM_ACTIONS}>
+        <FormToolbar highlight required={{ filled: 8, total: 9 }} attention={2} />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "FieldsPanel",
+    state: "a field whose entry was refused",
+    element: () => (
+      <FieldsPanel
+        rows={[...FIELD_ROWS.slice(0, 3), { ...FIELD_ROWS[3]!, problem: "Check date" }]}
+        current="f4"
+        page={0}
+        pageName={(i) => String(i + 1)}
+        onFocus={noop}
+      />
+    ),
+  },
+  {
+    component: "ScriptNotice",
+    state: "scripts skipped, fields to check",
+    element: () => (
+      <ScriptNotice
+        report={{ handled: 3, skipped: 1, fields: ["Visit reference"], rows: [] }}
+        onDetails={noop}
+        onDismiss={noop}
+      />
+    ),
+  },
+  {
+    component: "ScriptDetails",
+    state: "open, a skipped script and a handled one",
+    element: () => (
+      <ScriptDetails
+        open
+        rows={[
+          { where: "Visit reference", what: "Format", state: "skipped" },
+          { where: "Total", what: "Calculation", state: "handled" },
+        ]}
+        onClose={noop}
+      />
+    ),
+  },
+  {
+    component: "InvalidEntriesDialog",
+    state: "saving with one refused answer",
+    element: () => (
+      <InvalidEntriesDialog question={{ names: ["Earliest visit date"], purpose: "save" }} onAnswer={noop} />
+    ),
+  },
+  {
+    component: "SubmitFormDialog",
+    state: "an answer the form refused",
+    element: () => (
+      <SubmitFormDialog
+        plan={{ ...SUBMIT, invalid: ["Earliest visit date"] }}
+        onSend={noop}
+        onCancel={noop}
+        onExport={noop}
       />
     ),
   },

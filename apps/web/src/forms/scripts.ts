@@ -47,7 +47,9 @@ export function reportOf(scripts: readonly FormScript[]): ScriptReport | undefin
   const skipped = rows.filter((r) => r.row.state !== "handled");
   if (skipped.length === 0) return undefined;
   const fields = [
-    ...new Set(skipped.flatMap(({ script }) => (script.owner === "field" && script.name !== undefined ? [script.name] : []))),
+    ...new Set(
+      skipped.flatMap(({ script }) => (script.owner === "field" && script.name !== undefined ? [script.name] : [])),
+    ),
   ];
   return {
     handled: rows.length - skipped.length,
