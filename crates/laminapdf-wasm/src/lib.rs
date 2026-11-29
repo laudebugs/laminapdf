@@ -69,6 +69,8 @@ mod pages;
 mod plan;
 #[cfg(feature = "extract")]
 mod properties;
+#[cfg(feature = "extract")]
+mod suggest;
 // Reader mode is for the reader, which loads the extract module: the text module (for builders)
 // leaves it out and keeps its size budget.
 #[cfg(feature = "reflow")]

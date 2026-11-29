@@ -52,6 +52,13 @@ impl<'f> Marks<'f> {
         }
     }
 
+    /// [`Marks::new`] with the table rules and each stroked rectangle kept whole, for field detection.
+    pub(crate) fn for_fields(frame: &'f PageFrame) -> Self {
+        let mut marks = Self::new(frame, true);
+        marks.paint.keep_boxes();
+        marks
+    }
+
     /// Records `bbox` for the innermost marked content with an MCID, if any.
     #[cfg(feature = "reflow")]
     fn mark(&mut self, bbox: RectPt) {

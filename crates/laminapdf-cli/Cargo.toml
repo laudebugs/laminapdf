@@ -63,6 +63,10 @@ serde_json = { workspace = true }
 # four examples called `golden` would all link to `target/debug/examples/golden(.exe)`, which
 # collides on Windows when two link at once (LNK1104).
 [[example]]
+name = "flatten-forms"
+path = "examples/flatten_forms.rs"
+
+[[example]]
 name = "golden-cli"
 path = "examples/golden.rs"
 

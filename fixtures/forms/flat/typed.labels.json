@@ -1,0 +1,78 @@
+{
+ "pages": [
+  {
+   "fields": [
+    {
+     "name": "name",
+     "kind": "text",
+     "rect": [
+      132.0,
+      138.0,
+      421.12,
+      151.0
+     ]
+    },
+    {
+     "name": "address",
+     "kind": "text",
+     "rect": [
+      132.0,
+      168.0,
+      421.12,
+      181.0
+     ]
+    },
+    {
+     "name": "phone",
+     "kind": "text",
+     "rect": [
+      132.0,
+      198.0,
+      243.2,
+      211.0
+     ]
+    },
+    {
+     "name": "signature",
+     "kind": "text",
+     "rect": [
+      132.0,
+      228.0,
+      354.4,
+      241.0
+     ]
+    },
+    {
+     "name": "date",
+     "kind": "text",
+     "rect": [
+      132.0,
+      258.0,
+      265.44,
+      271.0
+     ]
+    },
+    {
+     "name": "certified_yes",
+     "kind": "checkbox",
+     "rect": [
+      250.0,
+      301.0,
+      260.0,
+      311.0
+     ]
+    },
+    {
+     "name": "certified_no",
+     "kind": "checkbox",
+     "rect": [
+      300.0,
+      301.0,
+      310.0,
+      311.0
+     ]
+    }
+   ]
+  }
+ ]
+}

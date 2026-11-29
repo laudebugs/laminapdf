@@ -90,6 +90,10 @@ The rules check their own column order on every page they order by layout, and r
 
 `hidden_text(doc, options, cancel)` runs the first step alone and returns the hidden runs' `dropped` entries, without lines, blocks or tables: `laminapdf check` counts covered text with it.
 
+## Suggesting fields on a flat form
+
+`suggest_fields(doc, page, cancel)` reads a vector page's ruling lines, boxes, runs of underscores or dots and small squares, and the text beside each. It returns a `FieldSuggestion` for each place to write: kind (text, date, check box, radio or signature), box, label and reason. It uses rules only; areas an existing widget covers get none. A scanned page has no vector rules to read. On third-party forms (SBA 413 and five IRS forms) precision is 0.845 and recall 0.840; on the IRS forms alone 0.76 and 0.74, and 0.73 and 0.75 on a held-out IRS form. `tests/field_suggest.rs` measures them.
+
 ## How it scores on a public benchmark
 
 The docs site's [Benchmarks](https://docs.laminapdf.com/reference/benchmarks/) page has the scores on [olmOCR-bench](https://huggingface.co/datasets/allenai/olmOCR-bench), by the Allen Institute for AI: each subset's tests and passes, and the pages a second, with the version, date and machine of the run. `cargo xtask benchmarks` copies them from `cargo xtask extract-bench`'s results, so no figure is typed by hand; [`tools/bench/`](../../tools/bench/) says how to rerun them, and why the other datasets weren't used.

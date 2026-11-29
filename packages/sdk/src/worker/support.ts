@@ -166,6 +166,7 @@ export const DOCUMENT_METHODS = {
   stampAt: 3,
   streamBytes: 3,
   structureTree: 0,
+  suggestFields: 1,
   textBox: 1,
   textBoxAt: 3,
   tabOrder: 1,

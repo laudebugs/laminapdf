@@ -1,0 +1,191 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R] /DA (/Helv 10 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Annots [11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R] >>
+endobj
+4 0 obj
+<<  /Length 1370 >>
+stream
+BT 0 g /F2 14 Tf 72 720 Td (REQUEST FOR RECORDS) Tj ET
+BT 0 g /F1 10 Tf 72 696 Td (Send the completed request to the registrar. Typed or printed entries only.) Tj ET
+BT 0 g /F1 10 Tf 72 642 Td (Name:) Tj ET
+BT 0 g /F1 10 Tf 132 642 Td (____________________________________________________) Tj ET
+BT 0 g /F1 10 Tf 72 612 Td (Address:) Tj ET
+BT 0 g /F1 10 Tf 132 612 Td (____________________________________________________) Tj ET
+BT 0 g /F1 10 Tf 72 582 Td (Phone:) Tj ET
+BT 0 g /F1 10 Tf 132 582 Td (____________________) Tj ET
+BT 0 g /F1 10 Tf 72 552 Td (Signature:) Tj ET
+BT 0 g /F1 10 Tf 132 552 Td (________________________________________) Tj ET
+BT 0 g /F1 10 Tf 72 522 Td (Date:) Tj ET
+BT 0 g /F1 10 Tf 132 522 Td (________________________) Tj ET
+BT 0 g /F1 10 Tf 72 482 Td (Do you need a certified copy?) Tj ET
+BT 0 g /F1 10 Tf 265 482 Td (Yes) Tj ET
+BT 0 g /F1 10 Tf 315 482 Td (No) Tj ET
+BT 0 g /F2 12 Tf 72 432 Td (Contents) Tj ET
+BT 0 g /F1 10 Tf 72 410 Td (Introduction ............................................................ 1) Tj ET
+BT 0 g /F1 10 Tf 72 394 Td (Procedures ............................................................ 4) Tj ET
+BT 0 g /F1 10 Tf 72 378 Td (Fees ............................................................ 9) Tj ET
+BT 0 g /F1 10 Tf 72 362 Td (Appeals ............................................................ 12) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+10 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 289.12 13] /Length 0 >>
+stream
+
+endstream
+endobj
+11 0 obj
+<< /FT /Tx /T (name) /Ff 0  /Type /Annot /Subtype /Widget /Rect [132 641 421.12 654] /P 3 0 R /F 4 /AP << /N 10 0 R >>  /DA (/Helv 10 Tf 0 g) >>
+endobj
+12 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 289.12 13] /Length 0 >>
+stream
+
+endstream
+endobj
+13 0 obj
+<< /FT /Tx /T (address) /Ff 0  /Type /Annot /Subtype /Widget /Rect [132 611 421.12 624] /P 3 0 R /F 4 /AP << /N 12 0 R >>  /DA (/Helv 10 Tf 0 g) >>
+endobj
+14 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 111.19999999999999 13] /Length 0 >>
+stream
+
+endstream
+endobj
+15 0 obj
+<< /FT /Tx /T (phone) /Ff 0  /Type /Annot /Subtype /Widget /Rect [132 581 243.2 594] /P 3 0 R /F 4 /AP << /N 14 0 R >>  /DA (/Helv 10 Tf 0 g) >>
+endobj
+16 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 222.39999999999998 13] /Length 0 >>
+stream
+
+endstream
+endobj
+17 0 obj
+<< /FT /Tx /T (signature) /Ff 0  /Type /Annot /Subtype /Widget /Rect [132 551 354.4 564] /P 3 0 R /F 4 /AP << /N 16 0 R >>  /DA (/Helv 10 Tf 0 g) >>
+endobj
+18 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 133.44 13] /Length 0 >>
+stream
+
+endstream
+endobj
+19 0 obj
+<< /FT /Tx /T (date) /Ff 0  /Type /Annot /Subtype /Widget /Rect [132 521 265.44 534] /P 3 0 R /F 4 /AP << /N 18 0 R >>  /DA (/Helv 10 Tf 0 g) >>
+endobj
+20 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 27 >>
+stream
+0.75 w 0.4 0.4 9.2 9.2 re S
+endstream
+endobj
+21 0 obj
+<< /FT /Btn /T (certified_yes) /V /Off  /Type /Annot /Subtype /Widget /Rect [250 481 260 491] /P 3 0 R /F 4 /AP << /N << /Yes 20 0 R /Off 20 0 R >> >> /AS /Off  /DA (/Helv 10 Tf 0 g) >>
+endobj
+22 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 27 >>
+stream
+0.75 w 0.4 0.4 9.2 9.2 re S
+endstream
+endobj
+23 0 obj
+<< /FT /Btn /T (certified_no) /V /Off  /Type /Annot /Subtype /Widget /Rect [300 481 310 491] /P 3 0 R /F 4 /AP << /N << /Yes 22 0 R /Off 22 0 R >> >> /AS /Off  /DA (/Helv 10 Tf 0 g) >>
+endobj
+xref
+0 24
+0000000000 65535 f
+0000000015 00000 n
+0000000195 00000 n
+0000000252 00000 n
+0000000447 00000 n
+0000001870 00000 n
+0000001967 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000002069 00000 n
+0000002171 00000 n
+0000002332 00000 n
+0000002434 00000 n
+0000002598 00000 n
+0000002712 00000 n
+0000002873 00000 n
+0000002987 00000 n
+0000003152 00000 n
+0000003254 00000 n
+0000003415 00000 n
+0000003541 00000 n
+0000003743 00000 n
+0000003869 00000 n
+trailer
+<< /Size 24 /Root 1 0 R >>
+startxref
+4070
+%%EOF
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /DA (/Helv 10 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents [24 0 R 4 0 R 25 0 R 26 0 R] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /Fm1 10 0 R /Fm2 12 0 R /Fm3 14 0 R /Fm4 16 0 R /Fm5 18 0 R /Fm6 20 0 R /Fm7 22 0 R >> >> /Annots [] >>
+endobj
+24 0 obj
+<< /Length 2 >>
+stream
+q
+
+endstream
+endobj
+25 0 obj
+<< /Length 3 >>
+stream
+
+Q
+
+endstream
+endobj
+26 0 obj
+<< /Filter /FlateDecode /Length 84 >>
+stream
+xúmÃª	Ä@E—|™ò‹7ü’ƒ‹åŸ˛—e∏·Å€	\Ó¿P·j‡£—¥5z“N˝œñå}	÷î=ÿRñ`Yº∞ΩÛ:≤ñ/œ”Ï1,d
+endstream
+endobj
+xref
+0 2
+0000000011 65535 f
+0000004616 00000 n
+3 1
+0000004748 00000 n
+11 1
+0000000013 00001 f
+13 1
+0000000015 00001 f
+15 1
+0000000017 00001 f
+17 1
+0000000019 00001 f
+19 1
+0000000021 00001 f
+21 1
+0000000023 00001 f
+23 4
+0000000000 00001 f
+0000005017 00000 n
+0000005069 00000 n
+0000005122 00000 n
+trailer
+<< /Size 27 /Root 1 0 R /ID [<12A5AE4EEF6F761525C71996A3962388> <12A5AE4EEF6F761525C71996A3962388>] /Prev 4070 >>
+startxref
+5278
+%%EOF
