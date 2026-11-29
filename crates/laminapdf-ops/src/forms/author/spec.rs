@@ -212,7 +212,7 @@ pub enum SubmitEncoding {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
 #[non_exhaustive]
-pub struct TextStyle {
+pub struct FieldTextStyle {
     /// A standard 14 family (Helvetica when absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
@@ -231,7 +231,7 @@ pub struct TextStyle {
     pub align: TextAlign,
 }
 
-impl Eq for TextStyle {}
+impl Eq for FieldTextStyle {}
 
 /// One widget of a new field: where it is and how it looks ([E9 plan §2.1]).
 ///
@@ -328,7 +328,7 @@ impl WidgetSpec {
     }
 }
 
-impl TextStyle {
+impl FieldTextStyle {
     /// Whether the size is a finite, non-negative number of points.
     pub(crate) fn is_valid(&self) -> bool {
         self.size.is_finite() && self.size >= 0.0

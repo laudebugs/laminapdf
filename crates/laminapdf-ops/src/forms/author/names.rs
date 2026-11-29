@@ -51,6 +51,10 @@ impl Place {
         let mut parent: Option<ObjRef> = None;
         let mut level = root_fields(doc)?;
         let mut inherits: Vec<String> = Vec::new();
+        // The form's own `/Q` is what a field without one takes.
+        if super::super::appearance::acro_form(doc)?.is_some_and(|a| a.get_int("Q").is_some_and(|q| q != 0)) {
+            inherits.push("Q".to_owned());
+        }
         let mut rest = parts.as_slice();
         while let Some((part, below)) = rest.split_first() {
             let Some(found) = find_named(doc, &level, part)? else {

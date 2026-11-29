@@ -11,8 +11,8 @@ use laminapdf_build::AnnotationAppearances;
 use laminapdf_cos::Object;
 use laminapdf_model::{FieldKind, FieldValue, PageId, TerminalField, UserSpaceRect};
 use laminapdf_ops::{
-    ButtonAction, CreateField, DeleteField, Document, Error, FieldOption, FieldSpec, FormRight, ModificationClass, Op,
-    Origin, SubmitEncoding, TextStyle, UndoOutcome, WidgetSpec,
+    ButtonAction, CreateField, DeleteField, Document, Error, FieldOption, FieldSpec, FieldTextStyle, FormRight,
+    ModificationClass, Op, Origin, SubmitEncoding, UndoOutcome, WidgetSpec,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -107,7 +107,7 @@ fn a_text_field_is_merged_with_its_widget_and_has_an_appearance_da_and_tooltip()
     )
     .with_tooltip("Your name")
     .with_value(FieldValue::Text("Ada".into()))
-    .with_style(TextStyle::default());
+    .with_style(FieldTextStyle::default());
     let applied = create(&mut doc, op).unwrap();
     let f = field(&doc, "name");
     let r = obj(&f.id);
@@ -820,7 +820,7 @@ fn a_radio_group_keeps_its_chosen_button_on_unless_it_allows_turning_it_off() {
 }
 
 #[test]
-fn the_widgets_of_a_check_box_share_one_on_state_and_one_opt_entry() {
+fn the_widgets_of_a_check_box_share_one_on_state_and_opt_holds_its_export_for_each() {
     let mut doc = blank();
     let op = CreateField::new(
         "agree",
@@ -837,7 +837,7 @@ fn the_widgets_of_a_check_box_share_one_on_state_and_one_opt_entry() {
             opt.as_array().map(<[Object]>::len),
             f.widgets.iter().map(|w| w.state.clone()).collect::<Vec<_>>(),
         ),
-        (vec![Some("0".to_owned()); 2], Some(1), vec![Some("0".to_owned()); 2])
+        (vec![Some("0".to_owned()); 2], Some(2), vec![Some("0".to_owned()); 2])
     );
 }
 
@@ -880,4 +880,139 @@ fn deleting_a_field_prunes_the_lists_that_name_it_and_reports_the_ones_it_cant()
         ),
         (0, vec!["name", "name"])
     );
+}
+
+#[test]
+fn a_parents_max_len_is_refused_unless_the_field_has_its_own_and_a_forms_q_is_overridden() {
+    let mut doc = open(&fixture("forms/nested-names.pdf")).with_appearances(AnnotationAppearances);
+    let w = WidgetSpec::new(page(), UserSpaceRect::from_corners(50.0, 400.0, 200.0, 420.0));
+    // `address` has /Q 2 and, as the fixture grows, no /MaxLen: a field under it takes none.
+    create(&mut doc, CreateField::new("address.zip", FieldSpec::text(), vec![w])).unwrap();
+    assert_eq!(field(&doc, "address.zip").max_len, None);
+    let mut capped = open(&fixture("forms/reference-lists.pdf")).with_appearances(AnnotationAppearances);
+    let w = WidgetSpec::new(page(), UserSpaceRect::from_corners(50.0, 400.0, 200.0, 420.0));
+    let refused = error_code(create(
+        &mut capped,
+        CreateField::new("capped.new", FieldSpec::text(), vec![w.clone()]),
+    ));
+    let own = CreateField::new(
+        "capped.own",
+        FieldSpec::Text {
+            max_len: Some(3),
+            comb: false,
+        },
+        vec![w],
+    );
+    create(&mut capped, own).unwrap();
+    assert_eq!((refused, field(&capped, "capped.own").max_len), ("invalid-op", Some(3)));
+}
+
+#[test]
+fn toggle_off_and_the_no_toggle_flag_cannot_both_be_asked() {
+    let mut doc = blank();
+    let both = CreateField::new(
+        "r",
+        FieldSpec::RadioGroup { toggle_off: true },
+        vec![square(140.0, 600.0)],
+    )
+    .with_flags(laminapdf_model::FieldFlags::NO_TOGGLE_TO_OFF);
+    let stray = CreateField::new("t", FieldSpec::text(), vec![at(700.0)])
+        .with_flags(laminapdf_model::FieldFlags::NO_TOGGLE_TO_OFF);
+    assert_eq!(
+        (
+            error_code(create(&mut doc, both)),
+            error_code(create(&mut doc, stray)),
+            doc.overlay().is_empty()
+        ),
+        ("invalid-op", "invalid-op", true)
+    );
+}
+
+/// The strings of the array `value` (resolved), as text.
+fn strings(doc: &Document, value: &Object) -> Vec<String> {
+    let array = doc.cos().deref(value).unwrap().into_owned();
+    array
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| match o {
+            Object::String(s) => String::from_utf8_lossy(&s.bytes).into_owned(),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+fn dict_at(doc: &Document, num: u32) -> laminapdf_cos::Dict {
+    let reference = Object::Ref(laminapdf_cos::ObjRef::new(num, 0));
+    doc.cos().deref(&reference).unwrap().as_dict().unwrap().clone()
+}
+
+fn delete(doc: &mut Document, name: &str) -> laminapdf_ops::Applied {
+    let id = field(doc, name).id;
+    doc.apply_all(Origin::Local, [Op::from(DeleteField::new(id))]).unwrap()
+}
+
+#[test]
+fn deleting_a_field_prunes_indirect_lists_chains_and_unsigned_locks_and_leaves_a_signed_one() {
+    let mut doc = open(&fixture("forms/reference-lists.pdf")).with_appearances(AnnotationAppearances);
+    let applied = delete(&mut doc, "a");
+    // Object 21 is the first action's indirect list, 22 the chained action (which loops back),
+    // 23 the unsigned field's indirect lock, 19 the signed field with its own.
+    let first = strings(&doc, &Object::Ref(laminapdf_cos::ObjRef::new(21, 0)));
+    let chained = strings(&doc, dict_at(&doc, 22).get("Fields").unwrap());
+    let lock = strings(&doc, dict_at(&doc, 23).get("Fields").unwrap());
+    let signed_lock = {
+        let d = dict_at(&doc, 19);
+        let lock = doc.cos().deref(d.get("Lock").unwrap()).unwrap().into_owned();
+        strings(&doc, lock.as_dict().unwrap().get("Fields").unwrap())
+    };
+    let alone = strings(
+        &doc,
+        dict_at(&doc, 16)
+            .get("AA")
+            .and_then(|aa| aa.as_dict())
+            .unwrap()
+            .get("U")
+            .and_then(|u| u.as_dict())
+            .unwrap()
+            .get("Fields")
+            .unwrap(),
+    );
+    let holders: Vec<String> = applied.names_still_used.iter().map(|(_, h)| h.clone()).collect();
+    assert_eq!(
+        (first, chained, lock, signed_lock, alone, holders),
+        (
+            vec!["b".to_owned()],
+            vec!["b".to_owned()],
+            vec!["c".to_owned()],
+            vec!["c".to_owned()],
+            vec!["a".to_owned()],
+            vec!["f16.0".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn a_lock_on_a_signed_field_is_left_as_it_is_and_reported() {
+    let mut doc = open(&fixture("forms/reference-lists.pdf")).with_appearances(AnnotationAppearances);
+    let applied = delete(&mut doc, "c");
+    let signed = dict_at(&doc, 19);
+    let lock = signed.get("Lock").and_then(|l| l.as_dict()).unwrap();
+    let still = strings(&doc, lock.get("Fields").unwrap());
+    let holders: Vec<String> = applied.names_still_used.iter().map(|(_, h)| h.clone()).collect();
+    // The unsigned lock lost `c`; the signed field's names only it and stays.
+    let unsigned = strings(&doc, dict_at(&doc, 23).get("Fields").unwrap());
+    assert_eq!(
+        (still, holders, unsigned),
+        (vec!["c".to_owned()], vec!["f19.0".to_owned()], vec!["a".to_owned()])
+    );
+}
+
+#[test]
+fn a_forms_default_q_does_not_reach_a_field_that_asks_for_left_alignment() {
+    let mut doc = open(&fixture("forms/fields.pdf")).with_appearances(AnnotationAppearances);
+    let first = doc.pages().unwrap().iter().next().unwrap().id().clone();
+    let w = WidgetSpec::new(first, UserSpaceRect::from_corners(50.0, 40.0, 200.0, 60.0));
+    create(&mut doc, CreateField::new("extra", FieldSpec::text(), vec![w])).unwrap();
+    assert_eq!(field(&doc, "extra").quadding, 0);
 }

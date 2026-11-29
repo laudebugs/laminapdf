@@ -304,7 +304,7 @@ pub use laminapdf_ops::{
     TextRunRef,
 };
 pub use laminapdf_ops::{
-    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, SubmitEncoding, TextStyle, WidgetSpec,
+    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec,
 };
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};
 pub use laminapdf_save::{

@@ -234,7 +234,7 @@ fn plain(s: &str) -> bool {
 
 /// The on-state of each widget of a check box or radio group, and `/Opt` when an export value
 /// isn't a plain name (§12.7.5.2.4). The widgets of a check box share one on-state, and `/Opt`
-/// holds its one export value. A radio group's on-states are its export values; when any isn't
+/// holds its export value once for each widget (Table 227). A radio group's on-states are its export values; when any isn't
 /// a plain name they are all the widget's place, as viewers read them, and `/Opt` holds one
 /// export value per widget.
 fn buttons(op: &CreateField) -> Result<(Vec<String>, Option<Vec<Object>>)> {
@@ -242,7 +242,7 @@ fn buttons(op: &CreateField) -> Result<(Vec<String>, Option<Vec<Object>>)> {
     if kind == FieldKind::CheckBox {
         let first = op.widgets.first().and_then(|w| w.export.as_deref()).unwrap_or("Yes");
         let state = if plain(first) { first } else { "0" };
-        let opt = (!plain(first)).then(|| vec![text_object(first)]);
+        let opt = (!plain(first)).then(|| vec![text_object(first); op.widgets.len()]);
         return Ok((vec![state.to_owned(); op.widgets.len()], opt));
     }
     if kind != FieldKind::RadioGroup {

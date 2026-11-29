@@ -51,7 +51,7 @@ Ops name fields by `FieldId` and widgets by `AnnotId`, take geometry in page spa
 
 | Op | Payload | Todo |
 | --- | --- | --- |
-| `CreateField` | `{ name: String, kind: FieldSpec, widgets: Vec<WidgetSpec>, tooltip: Option<String>, flags: FieldFlags, appearance: TextStyle, default_value: Option<FieldValue>, value: Option<FieldValue>, tagged: bool, fonts: Vec<BlobId> }` | E9b (`Signature` in E9f) |
+| `CreateField` | `{ name: String, kind: FieldSpec, widgets: Vec<WidgetSpec>, tooltip: Option<String>, flags: FieldFlags, appearance: FieldTextStyle, default_value: Option<FieldValue>, value: Option<FieldValue>, tagged: bool, fonts: Vec<BlobId> }` | E9b (`Signature` in E9f) |
 | `DeleteField` | `{ field: FieldId }`: removes the field, its widgets from each page's `/Annots`, its `/CO` entry, its `Form` element, and parents left without kids | E9b |
 | `UpdateFieldDef` | `{ field: FieldId, tooltip, flags, appearance, options, max_len, default_value, caption, action, lock, seed }`, each optional; a present `Option` field set to `None` removes the entry | E9e (`lock`, `seed` in E9f) |
 | `RenameField` | `{ field: FieldId, name: String }`: the new fully qualified name, moving the field under other parents when its prefix changes | E9e |
@@ -62,7 +62,7 @@ The payload types:
 
 - `FieldSpec` is `Text { max_len, comb }`, `CheckBox`, `RadioGroup`, `ComboBox { options, editable }`, `ListBox { options, multi_select }`, `PushButton { caption, action: Option<ButtonAction> }` or `Signature { lock: Option<LockSpec>, seed: Option<SeedValue> }`.
 - `WidgetSpec` is `{ page: PageId, rect: RectPt, export: Option<String>, border: Option<Border>, background: Option<Colour>, rotation: u16, print: bool }`.
-- `TextStyle` is `/DA`'s font (a standard 14 face or a `BlobId`), size (0 for auto) and colour, with `/Q`.
+- `FieldTextStyle` is `/DA`'s font (a standard 14 face or a `BlobId`), size (0 for auto) and colour, with `/Q`.
 
 **Names follow §12.7.4.2.** `name` is a fully qualified name. Its periods separate partial names, so `CreateField` reuses each existing non-terminal field on the path and creates the missing ones. A name that an existing terminal field holds fails with `field-name-taken`, as P05 asks ("Another field is called repair_type"). An empty partial name, or a name under a terminal field, fails with `field-name-invalid`. Both are new codes; E9b adds them to `codes.json` with their `docs/errors` pages. P05's Duplicate gives the copy a new name (`name_2`, `name_3`, …), so it never shares a value by accident.
 
@@ -78,15 +78,15 @@ The payload types:
 
 **Deleting leaves the old field in earlier revisions.** `DeleteField` and `RemoveWidget` set `still_in_earlier_revisions`, as every delete does (§7.5.6).
 
-**As built (E9b).** The spec types (`FieldSpec`, `WidgetSpec`, `TextStyle`, `ButtonAction`) live in `laminapdf-ops`' `forms/author/`, beside the ops, since they carry the colours and borders the annotation ops own; `laminapdf-model`'s `forms/names.rs` holds the name rules. A `WidgetSpec`'s `rect` is in the page's default user space, as `AddAnnot`'s is, and it has a `border_color` beside `border` and `background`, since a border draws only with a colour.
+**As built (E9b).** The spec types (`FieldSpec`, `WidgetSpec`, `FieldTextStyle`, `ButtonAction`) live in `laminapdf-ops`' `forms/author/`, beside the ops, since they carry the colours and borders the annotation ops own; `laminapdf-model`'s `forms/names.rs` holds the name rules. A `WidgetSpec`'s `rect` is in the page's default user space, as `AddAnnot`'s is, and it has a `border_color` beside `border` and `background`, since a border draws only with a colour.
 
-`TextStyle` names a standard 14 family and an optional size and colour; characters those faces lack come from `fonts`, as in `SetFieldValue`. `flags` is the extra `/Ff` bits as a number (`FieldFlags`' constants); the kind sets its own bits, so one that contradicts it, or a comb with a multi-line, password or file-select flag, fails `invalid-op`. A radio group has `NoToggleToOff` unless `toggle_off` says otherwise.
+`FieldTextStyle` names a standard 14 family and an optional size and colour; characters those faces lack come from `fonts`, as in `SetFieldValue`. `flags` is the extra `/Ff` bits as a number (`FieldFlags`' constants); the kind sets its own bits, so one that contradicts it, or a comb with a multi-line, password or file-select flag, fails `invalid-op`. A radio group has `NoToggleToOff` unless `toggle_off` says otherwise, and asking for both fails.
 
-Push button captions go through the text path of the builder, centred, so `laminapdf-build` needed no change. A check box shares one on-state across its widgets. A radio group whose exports aren't all plain names gets `/Opt` and index on-states for every widget, as viewers read them. The submit encoding is `SubmitEncoding`, which also has `Pdf`; its address must be `http` or `https`.
+Push button captions go through the text path of the builder, centred, so `laminapdf-build` needed no change. A check box shares one on-state across its widgets, with `/Opt` holding its export value once for each. A radio group whose exports aren't all plain names gets `/Opt` and index on-states for every widget, as viewers read them. The submit encoding is `SubmitEncoding`, which also has `Pdf`; its address must be `http` or `https`.
 
-A field made under an existing parent writes its own `/Q`, `/V` and `/DV` where the parent has them, so it doesn't inherit them; `/MaxLen` has no value that means none, so a parent's limit still applies. The `Form` element goes after the element that owns the page's last marked content, and `tagged` defaults to tagging whenever the file has a structure tree.
+A field made under an existing parent writes its own `/Q`, `/V` and `/DV` where the parent has them, so it doesn't inherit them, and a `/Q` of its own whenever the form's default isn't left. `/MaxLen` has no value that means none, so a text field under a parent that sets one needs a `max_len` of its own (`invalid-op` otherwise). The `Form` element goes after the element that owns the page's last marked content, and `tagged` defaults to tagging whenever the file has a structure tree.
 
-`DeleteField` reports the field's names through the effect, and the planner finds signatures in the base, opened again with the original options and only when a change names a field the base had (ADR 0007 §13). It takes the field's name out of `ResetForm`, `SubmitForm` and `/Lock` field lists that name others too, and warns `field-name-still-used` for a list that names only it and for a calculation that reads it. Scripts that name the field in other ways wait for E9g.
+`DeleteField` reports the field's names through the effect, and the planner finds signatures in the base, opened again with the original options and only when a change names a field the base had (ADR 0007 §13). It takes the field's name out of `ResetForm` and `SubmitForm` field lists (in `/A`, `/AA` and `/Next` chains, inline or indirect) and out of the `/Lock` of unsigned signature fields, where other names remain; a signed field's lock is left as it is, and warns `field-name-still-used` for a list that names only it, a signed field's lock that names it, and a calculation that reads it. Scripts that name the field in other ways wait for E9g.
 
 ### 2.2 Signature fields
 
@@ -131,7 +131,7 @@ E9d adds `suggest_fields(page)` to `laminapdf-extract`, rules only, as ADR 0030 
 
 ## 4. Crate and package changes
 
-- **`laminapdf-model`**: `FieldSpec`, `WidgetSpec`, `TextStyle`, `ButtonAction`, `LockSpec`, `SeedValue` and the name rules in `forms/` (E9b, E9f); `TerminalField::lock` and `TerminalField::seed` read back (E9f).
+- **`laminapdf-model`**: `FieldSpec`, `WidgetSpec`, `FieldTextStyle`, `ButtonAction`, `LockSpec`, `SeedValue` and the name rules in `forms/` (E9b, E9f); `TerminalField::lock` and `TerminalField::seed` read back (E9f).
 - **`laminapdf-ops`**: the ops of §2.1–§2.3 in `forms/`, a new `forms/tags.rs` for `Form` elements over the shared parent-tree code, `Applied::created_fields`, `Op::authored_fields()` and `Op::form_right()` for the planner (§5, E9k), and the helper-call writer beside E8f's recogniser (E9b, E9e–E9g).
 - **`laminapdf-build`**: push button captions and empty signature boxes in `annot/appearance/field.rs` (E9b, E9f).
 - **`laminapdf-save`**: the field-level checks of authoring ops and the `/Form` usage rights (E9k), recorded as ADR 0007 §13.

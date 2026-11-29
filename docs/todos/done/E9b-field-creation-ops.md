@@ -31,7 +31,7 @@
 **In scope**
 
 - `CreateField` (every `FieldSpec` but `Signature`) and `DeleteField` in `laminapdf-ops`' `forms/`; `Applied::created_fields`
-- `FieldSpec`, `WidgetSpec`, `TextStyle` and `ButtonAction` in `laminapdf-ops`' `forms/author/`, beside the ops, since they carry the annotation ops' colours and borders; the name rules in `laminapdf-model`'s `forms/`; codes `field-name-taken` and `field-name-invalid`
+- `FieldSpec`, `WidgetSpec`, `FieldTextStyle` and `ButtonAction` in `laminapdf-ops`' `forms/author/`, beside the ops, since they carry the annotation ops' colours and borders; the name rules in `laminapdf-model`'s `forms/`; codes `field-name-taken` and `field-name-invalid`
 - Push button captions (drawn through the builder's text path, centred: `laminapdf-build` needed no change)
 - `Form` elements for new fields in tagged files (`forms/tags.rs`, over the shared parent-tree code); `field-label-missing` in the save's PDF/UA-1 check
 - `Op::authored_fields()` and `Op::form_right()` for the two ops, as E9k defines them

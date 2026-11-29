@@ -7,7 +7,7 @@ use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, FieldFlags, FieldId, FieldKind, FieldValue};
 use serde::{Deserialize, Serialize};
 
-use super::spec::{ButtonAction, FieldSpec, TextStyle, WidgetSpec};
+use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, WidgetSpec};
 use super::{build, draw, names};
 use crate::annot::Appearances;
 use crate::blob::{BlobId, BlobStore};
@@ -70,7 +70,7 @@ pub struct CreateField {
     /// `/DA`'s font, size and colour, and `/Q`.
     #[serde(default, skip_serializing_if = "is_default")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
-    pub appearance: TextStyle,
+    pub appearance: FieldTextStyle,
     /// `/DV`: what resetting the form gives the field.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "wire::field_value::opt")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "FieldValue"))]
@@ -90,8 +90,8 @@ pub struct CreateField {
     pub fonts: Vec<BlobId>,
 }
 
-fn is_default(style: &TextStyle) -> bool {
-    *style == TextStyle::default()
+fn is_default(style: &FieldTextStyle) -> bool {
+    *style == FieldTextStyle::default()
 }
 
 impl CreateField {
@@ -107,7 +107,7 @@ impl CreateField {
             widgets,
             tooltip: None,
             flags: 0,
-            appearance: TextStyle::default(),
+            appearance: FieldTextStyle::default(),
             default_value: None,
             value: None,
             tagged: None,
@@ -146,7 +146,7 @@ impl CreateField {
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub fn with_style(mut self, style: TextStyle) -> Self {
+    pub fn with_style(mut self, style: FieldTextStyle) -> Self {
         self.appearance = style;
         self
     }
@@ -233,6 +233,15 @@ impl CreateField {
                 "multi-line, password, file select and do-not-scroll are flags of text fields",
             ));
         }
+        if matches!(self.kind, FieldSpec::RadioGroup { toggle_off: true }) && flags & FieldFlags::NO_TOGGLE_TO_OFF != 0
+        {
+            return Err(Error::InvalidOp(
+                "toggle_off contradicts the NoToggleToOff flag: use one of them",
+            ));
+        }
+        if self.field_kind() != FieldKind::RadioGroup && flags & FieldFlags::NO_TOGGLE_TO_OFF != 0 {
+            return Err(Error::InvalidOp("NoToggleToOff is a flag of radio groups"));
+        }
         let comb = matches!(self.kind, FieldSpec::Text { comb: true, .. });
         if comb && flags & (FieldFlags::MULTILINE | FieldFlags::PASSWORD | FieldFlags::FILE_SELECT) != 0 {
             return Err(Error::InvalidOp(
@@ -307,6 +316,14 @@ impl CreateField {
         }
         let form = doc.form()?;
         let place = names::Place::find(doc, &form, &self.name)?;
+        if self.field_kind() == FieldKind::Text
+            && place.inherits.iter().any(|k| k == "MaxLen")
+            && !matches!(self.kind, FieldSpec::Text { max_len: Some(_), .. })
+        {
+            return Err(Error::InvalidOp(
+                "a field above this one sets /MaxLen, which the new field would inherit: give it a max_len of its own",
+            ));
+        }
         let mut pages = Vec::with_capacity(self.widgets.len());
         let mut touched = Vec::new();
         for w in &self.widgets {

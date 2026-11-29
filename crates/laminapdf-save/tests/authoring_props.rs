@@ -130,7 +130,7 @@ fn check(name: &str, steps: &[Step]) -> Result<(), TestCaseError> {
 
 #[test]
 fn undo_leaves_the_overlay_empty_and_redo_saves_the_same_bytes() {
-    for name in ["blank-page.pdf", "nested-names.pdf", "fields.pdf"] {
+    for name in ["blank-page.pdf", "nested-names.pdf", "fields.pdf", "actions.pdf"] {
         eprintln!("proptest seed: {SEED:#x}");
         let mut runner = TestRunner::new(Config {
             cases: 24,

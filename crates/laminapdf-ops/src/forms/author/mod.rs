@@ -17,4 +17,4 @@ mod spec;
 
 pub use create::CreateField;
 pub use delete::DeleteField;
-pub use spec::{ButtonAction, FieldOption, FieldSpec, SubmitEncoding, TextStyle, WidgetSpec};
+pub use spec::{ButtonAction, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};

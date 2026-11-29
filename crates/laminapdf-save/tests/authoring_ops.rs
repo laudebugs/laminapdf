@@ -9,7 +9,7 @@ mod common;
 use common::fixture;
 use common::save::editable;
 use laminapdf_build::AnnotationAppearances;
-use laminapdf_model::UserSpaceRect;
+use laminapdf_model::{FieldKind, UserSpaceRect};
 use laminapdf_ops::{CreateField, DeleteField, Document, FieldSpec, ModificationClass, Op, Origin, WidgetSpec};
 use laminapdf_save::{ConstraintKind, DocMdpPermission, Restriction, Save, SaveOptions, SavePlanner};
 
@@ -214,7 +214,7 @@ fn deleting_a_signed_signature_field_is_refused_without_the_override_and_saved_w
 }
 
 #[test]
-fn creating_then_deleting_a_field_in_one_session_plans_and_saves_without_reading_the_base_again() {
+fn creating_then_deleting_a_field_in_one_session_plans_and_saves() {
     let mut doc = signed("approval.pdf");
     let made = op(&doc, Create("extra"));
     doc.apply_all(Origin::Local, [made]).unwrap();
@@ -229,11 +229,54 @@ fn creating_then_deleting_a_field_in_one_session_plans_and_saves_without_reading
 }
 
 #[test]
-fn deleting_a_field_of_an_encrypted_signed_file_plans_with_the_reopened_base() {
+fn deleting_a_signed_field_of_an_encrypted_file_is_judged_with_the_reopened_base() {
     let mut doc = signed("signed-encrypted.pdf");
-    let name = doc.form().unwrap().fields.first().map(|f| f.name.clone());
-    let Some(name) = name else { return };
+    let name = doc
+        .form()
+        .unwrap()
+        .fields
+        .iter()
+        .find(|f| f.kind == FieldKind::Signature)
+        .map(|f| f.name.clone());
+    let name = name.expect("the fixture has a signature field");
     let made = op(&doc, Delete(Box::leak(name.into_boxed_str())));
     doc.apply_all(Origin::Local, [made]).unwrap();
-    assert!(SavePlanner::new(&doc).is_ok());
+    let constraint = SavePlanner::new(&doc).unwrap().constraint().clone();
+    let restrictions: Vec<_> = constraint.violations.iter().map(|v| v.restriction).collect();
+    assert!(restrictions.contains(&SignedWidget), "{restrictions:?}");
+}
+
+#[test]
+fn deleting_a_field_of_a_password_file_opens_the_base_again_with_the_password() {
+    let bytes = fixture("forms/encrypted-form.pdf");
+    let options = laminapdf_cos::OpenOptions::default().with_password("user-pw");
+    let mut doc = Document::open(bytes, options)
+        .unwrap()
+        .with_appearances(AnnotationAppearances);
+    let id = doc.form().unwrap().field_named("address").unwrap().id.clone();
+    doc.apply_all(Origin::Local, [DeleteField::new(id).into()]).unwrap();
+    let planner = SavePlanner::new(&doc).unwrap();
+    let reasons = planner.constraint().rewrite_reasons.clone();
+    assert!(
+        reasons.contains(&laminapdf_save::RewriteReason::EncryptedBase),
+        "{reasons:?}"
+    );
+}
+
+#[test]
+fn pruning_leaves_a_signed_fields_lock_alone_and_the_planner_judges_the_deletion_by_it() {
+    let bytes = fixture("forms/reference-lists.pdf");
+    let mut doc = editable(&bytes).with_appearances(AnnotationAppearances);
+    let id = doc.form().unwrap().field_named("c").unwrap().id.clone();
+    let before = SavePlanner::new(&doc)
+        .unwrap()
+        .would_violate(&DeleteField::new(id.clone()).into());
+    doc.apply_all(Origin::Local, [DeleteField::new(id).into()]).unwrap();
+    let after = SavePlanner::new(&doc).unwrap().constraint().violations.clone();
+    let signed_lock_kept = doc.overlay().get(19).is_none();
+    let restrictions = |v: &[laminapdf_save::Violation]| v.iter().map(|v| v.restriction).collect::<Vec<_>>();
+    assert_eq!(
+        (restrictions(&before), restrictions(&after), signed_lock_kept),
+        (restrictions(&after), restrictions(&before), true)
+    );
 }

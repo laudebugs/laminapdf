@@ -7565,7 +7565,7 @@ The decisions and todos behind this code:
 
 ## What happened
 
-A `DeleteField` op deleted a form field, and something in the file still names it: a button's reset or submit action, or a signature field's lock, lists only that field, or another field's calculation reads it. The field is deleted all the same.
+A `DeleteField` op deleted a form field, and something in the file still names it. A button's reset or submit action lists only that field, or a signature field's lock lists it, or another field's calculation reads it. The lock of a signed field is never changed. The field is deleted all the same.
 
 ## Why
 
