@@ -190,6 +190,7 @@ mod tests {
             Query::InitialView,
             Query::Attachments,
             Query::XmpPacket,
+            Query::PageText { index: 3 },
             Query::AttachmentLimit,
             Query::AttachmentChecksum { id: "a3".into() },
         ];

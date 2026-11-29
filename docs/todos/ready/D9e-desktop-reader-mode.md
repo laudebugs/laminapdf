@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Desktop app §6 D9](../../plans/desktop-app.md#d9-reader-parity-with-the-web-app) |
 | Round / milestone | Round D (desktop): reader parity, after M3 |
-| Depends on | [D9c](./D9c-desktop-find-in-document.md) |
+| Depends on | [D9c](../ongoing/D9c-desktop-find-in-document.md) |
 | ADRs | Follows [ADR 0008](../../decisions/0008-desktop-shell.md) |
 | Branch | `feat/d9e-desktop-reader-mode` |
 | PR title | `feat(desktop): reader mode` |
@@ -22,7 +22,7 @@ Bring reader mode to the desktop: View ▸ Reader mode turns a document's text i
 - [#793](https://github.com/laudebugs/laminapdf/issues/793) and its root-cause comment.
 - `packages/ui/src/commands/reader-commands.ts` (`readerModeCommands`): `view.reader-mode`, `view.reader-settings`, text smaller and larger, line spacing, line length and reset, all `delegated()`.
 - `apps/web/src/reader-mode.tsx` (`useReaderMode`, the web's handlers) is not shared: it sits in the web app beside `reader-crop.ts` and `reader-start.ts`, while `packages/ui/src/reader-mode.ts` and `packages/ui/src/reader/` hold only the parts already shared.
-- Reader mode reflows the document's text, so it needs the page text the desktop engine does not serve yet (`desktop-engine-client.ts` header). [D9c](./D9c-desktop-find-in-document.md) adds that read; this todo reuses it and adds structure (reading order, headings) only if the web's reader mode needs more than runs and positions.
+- Reader mode reflows the document's text, so it needs the page text the desktop engine does not serve yet (`desktop-engine-client.ts` header). [D9c](../ongoing/D9c-desktop-find-in-document.md) adds that read; this todo reuses it and adds structure (reading order, headings) only if the web's reader mode needs more than runs and positions.
 - The reader-mode settings may share D9a's persistence; the todo reuses it, not a second store.
 
 ## Scope
@@ -35,7 +35,7 @@ Bring reader mode to the desktop: View ▸ Reader mode turns a document's text i
 
 **Out of scope**
 
-- Engine-side text extraction: [D9c](./D9c-desktop-find-in-document.md).
+- Engine-side text extraction: [D9c](../ongoing/D9c-desktop-find-in-document.md).
 - Reading aloud or any new feature the web's reader mode lacks.
 
 ## Tasks
