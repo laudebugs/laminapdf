@@ -3,6 +3,12 @@
 // confirms that one send: no request leaves before Send, the request carries exactly the fields the
 // dialog lists, and a send of the whole PDF or to an http: address is refused. The form's server is
 // played by a route for https://forms.example.com, so nothing leaves the test.
+//
+// The pages run without the reader's service worker. Once it controls a page, WebKit hands the
+// page's cross-origin requests to it, and when it lets them through to the network Playwright
+// neither routes nor reports them: the send went to the real forms.example.com and failed, and a
+// request before Send would have gone unseen. Blocked, every engine shows every request to the
+// route and to `page.on("request")`.
 
 import { readFileSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -29,7 +35,7 @@ async function fill(): Promise<Watched> {
       },
       arg: undefined,
     } as never,
-    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true },
+    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true, serviceWorkers: "block" },
   );
   const { page } = watched;
   const chooser = page.waitForEvent("filechooser");
@@ -56,6 +62,17 @@ async function serve(page: Page, seen: Request[], status = 200): Promise<void> {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     return route.fulfill({ status, headers, body: "ok" });
   });
+}
+
+/** Answers the required `empty` field, then presses `sendhtml` and waits for its dialog. */
+async function answered(page: Page): Promise<ReturnType<typeof dialog>> {
+  const empty = page.getByLabel("empty", { exact: true });
+  await empty.fill("yes please");
+  await empty.press("Tab");
+  await button(page, "sendhtml").click();
+  const box = dialog(page);
+  await box.waitFor();
+  return box;
 }
 
 /** Saves the document (a download, with no pickers) and returns the bytes. */
@@ -139,7 +156,7 @@ describe(`push buttons and form submit (${BROWSER})`, () => {
     await clean(watched);
   });
 
-  it("[cap E.16 web write] sends nothing before Send, then exactly the fields the dialog lists, with no cookies or referrer", async () => {
+  it("sends nothing while a required field is empty: the dialog says so and Send waits", async () => {
     const watched = await fill();
     const { page } = watched;
     const seen: Request[] = [];
@@ -147,40 +164,65 @@ describe(`push buttons and form submit (${BROWSER})`, () => {
     await button(page, "sendhtml").click();
     const box = dialog(page);
     await box.waitFor();
-    // `empty` is required and still empty: the dialog says so and Send waits.
     expect(await box.textContent()).toContain("Fill the required fields first.");
     expect(await box.getByRole("button", { name: "Send", exact: true }).isDisabled()).toBe(true);
     await box.getByRole("button", { name: /Don.t send/ }).click();
     await box.waitFor({ state: "hidden" });
+    expect(seen).toEqual([]);
     expect(watched.foreign).toEqual([]);
-    // Answered, the form can go; still nothing leaves until Send.
-    const empty = page.getByLabel("empty", { exact: true });
-    await empty.fill("yes please");
-    await empty.press("Tab");
-    await button(page, "sendhtml").click();
-    await box.waitFor();
+    await clean(watched);
+  });
+
+  it("lists exactly the host and the fields it would send, and sends nothing before Send", async () => {
+    const watched = await fill();
+    const { page } = watched;
+    const seen: Request[] = [];
+    await serve(page, seen);
+    const box = await answered(page);
     expect(await box.textContent()).toContain("forms.example.com");
     await box.getByText(/Show all 4 fields and values/).click();
     const rows = await box.locator(".paper-form-submit-fields tr").allTextContents();
     expect(rows).toEqual(["nameAda Lovelace", "emailada@example.com", "notesHello", "emptyyes please"]);
     expect(await box.locator("[role=alert]").count()).toBe(0);
+    expect(await box.getByRole("button", { name: "Send", exact: true }).isEnabled()).toBe(true);
     expect(await serious(page)).toEqual([]);
-    expect(watched.foreign).toEqual([]);
     expect(seen).toEqual([]);
-    await box.getByRole("button", { name: "Send", exact: true }).click();
+    expect(watched.foreign).toEqual([]);
+    await box.getByRole("button", { name: /Don.t send/ }).click();
     await box.waitFor({ state: "hidden" });
+    expect(seen).toEqual([]);
+    await clean(watched);
+  });
+
+  it("[cap E.16 web write] on Send, makes one POST of exactly the listed fields, with no cookies or referrer, to the named host only", async () => {
+    const watched = await fill();
+    const { page } = watched;
+    const seen: Request[] = [];
+    await serve(page, seen);
+    // A cookie the server set earlier: the send must not carry it.
+    await page
+      .context()
+      .addCookies([
+        { name: "session", value: "secret", domain: "forms.example.com", path: "/", secure: true, sameSite: "None" },
+      ]);
+    const box = await answered(page);
+    await box.getByRole("button", { name: "Send", exact: true }).click();
     await expect.poll(() => seen.filter((r) => r.method() === "POST").length).toBe(1);
     const post = seen.find((r) => r.method() === "POST");
+    const headers = (await post?.allHeaders()) ?? {};
+    expect(post?.url()).toMatch(/^https:\/\/forms\.example\.com\//);
     expect(post?.postData()).toBe("name=Ada+Lovelace&email=ada%40example.com&notes=Hello&empty=yes+please");
-    expect(post?.headers()["content-type"]).toContain("application/x-www-form-urlencoded");
-    expect(post?.headers().referer).toBeUndefined();
-    expect(post?.headers().cookie).toBeUndefined();
+    expect(headers["content-type"]).toContain("application/x-www-form-urlencoded");
+    expect(headers.referer).toBeUndefined();
+    expect(headers.cookie).toBeUndefined();
     // The secret field, a NoExport one, never left.
     expect(post?.postData()).not.toContain("hush");
     await expect
       .poll(() => page.locator(".paper-toast").allTextContents())
       .toEqual(expect.arrayContaining([expect.stringContaining("Sent to forms.example.com")]));
-    // The one request went to the host the dialog named, and to no other.
+    // Sent, the dialog has closed, and the one request went to the host it named and to no other.
+    await expect.poll(() => box.count()).toBe(0);
+    expect(seen.filter((r) => r.method() === "POST")).toHaveLength(1);
     expect([...new Set(watched.foreign.map((u) => new URL(u).host))]).toEqual(["forms.example.com"]);
     watched.foreign.length = 0;
     await clean(watched);
