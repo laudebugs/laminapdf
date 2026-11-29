@@ -4428,7 +4428,7 @@ A text field created with no tooltip in a file whose XMP metadata has `pdfuaid:p
 
 The decisions and todos behind this code:
 
-- [E9b](../todos/ongoing/E9b-field-creation-ops.md): create and delete form fields
+- [E9b](../todos/done/E9b-field-creation-ops.md): create and delete form fields
 - [E9 plan §2.4](../plans/editor/e9-form-authoring.md#24-accessible-labels-and-tagging): accessible labels and tagging
 "#,
         "pdfa-annot-flags" => r#"# `pdfa-annot-flags`
