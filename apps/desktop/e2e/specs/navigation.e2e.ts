@@ -75,7 +75,9 @@ async function deleteAndReopen(path: string): Promise<unknown> {
   await saveInPlace();
   await closeAll();
   await openAndWait(path);
-  return invoke("attachments", { doc: await browser.execute(() => globalThis.__laminaE2e?.doc()) });
+  const listed = await invoke("attachments", { doc: await browser.execute(() => globalThis.__laminaE2e?.doc()) });
+  // The commands answer the engine's JSON as text.
+  return JSON.parse(listed as string);
 }
 
 describe("attached files", () => {
@@ -156,9 +158,9 @@ describe("the initial view", () => {
     // The engine reads the layout back from the saved file, however the save wrote it.
     await closeAll();
     await openAndWait(path);
-    const opening = (await invoke("initial_view", {
-      doc: await browser.execute(() => globalThis.__laminaE2e?.doc()),
-    })) as { pageLayout?: string };
+    const opening = JSON.parse(
+      (await invoke("initial_view", { doc: await browser.execute(() => globalThis.__laminaE2e?.doc()) })) as string,
+    ) as { pageLayout?: string };
     expect(opening.pageLayout).toBe("twoPageLeft");
     await focusWindow();
     await menuClick("cmd:organise.initial-view");

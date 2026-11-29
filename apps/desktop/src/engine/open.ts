@@ -240,11 +240,13 @@ async function openRestored(
  * has since moved, wins. The web's reader does the same.
  */
 export async function applyInitialView(
-  client: Pick<DesktopEngineClient, "initialView">,
+  client: Pick<DesktopEngineClient, "initialView" | "current">,
   viewer: Pick<Viewer, "getState" | "goToDestination">,
 ): Promise<void> {
+  const shown = client.current?.doc;
   const opening = await client.initialView().catch(() => undefined);
-  if (opening?.open.kind !== "page") return;
+  // The person may have switched documents while the file answered: its view isn't this one's.
+  if (opening?.open.kind !== "page" || client.current?.doc !== shown) return;
   const state = viewer.getState();
   if (state.currentPage === 0 && state.scrollTop === 0) viewer.goToDestination(opening.open.target);
 }

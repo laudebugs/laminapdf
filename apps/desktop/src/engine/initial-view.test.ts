@@ -9,6 +9,7 @@ const TARGET = { page: 2, kind: "fit" };
 function parts(opening: unknown, state = { currentPage: 0, scrollTop: 0 }) {
   const viewer = { getState: () => state, goToDestination: vi.fn() };
   const client = {
+    current: { doc: 1 },
     initialView: vi.fn(() => (opening instanceof Error ? Promise.reject(opening) : Promise.resolve(opening))),
   };
   return { viewer, client };
@@ -23,6 +24,16 @@ describe("the initial view when a file opens", () => {
 
   it("should leave the view alone once the reader has moved", async () => {
     const { viewer, client } = parts({ open: { kind: "page", target: TARGET } }, { currentPage: 3, scrollTop: 0 });
+    await applyInitialView(client as never, viewer as never);
+    expect(viewer.goToDestination).not.toHaveBeenCalled();
+  });
+
+  it("should leave the view alone when another document shows by the time the file answers", async () => {
+    const { viewer, client } = parts({ open: { kind: "page", target: TARGET } });
+    client.initialView.mockImplementation(() => {
+      client.current = { doc: 2 };
+      return Promise.resolve({ open: { kind: "page", target: TARGET } });
+    });
     await applyInitialView(client as never, viewer as never);
     expect(viewer.goToDestination).not.toHaveBeenCalled();
   });

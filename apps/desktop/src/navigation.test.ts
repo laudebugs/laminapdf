@@ -64,6 +64,34 @@ describe("the desktop's attachments reader", () => {
     expect([client.attachments.mock.calls.length, navigation.getState().attachments]).toEqual([0, [FILE]]);
   });
 
+  it("should use the last good answer when the read after it failed", async () => {
+    const { navigation, client, edited } = reader();
+    await settle();
+    let answerFirst: (files: unknown[]) => void = () => undefined;
+    client.attachments.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+    edited();
+    client.attachments.mockRejectedValueOnce(new Error("lost"));
+    edited();
+    await settle();
+    answerFirst([]);
+    await settle();
+    expect(navigation.getState().attachments).toEqual([]);
+  });
+
+  it("should drop an answer older than one already used", async () => {
+    const { navigation, client, edited } = reader();
+    await settle();
+    let answerFirst: (files: unknown[]) => void = () => undefined;
+    client.attachments.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+    edited();
+    client.attachments.mockResolvedValueOnce([{ ...FILE, id: "a2" }]);
+    edited();
+    await settle();
+    answerFirst([]);
+    await settle();
+    expect(navigation.getState().attachments).toEqual([{ ...FILE, id: "a2" }]);
+  });
+
   it("should apply edits as steps of the edit session, and undo through it", async () => {
     const { navigation, edits } = reader();
     await navigation.applyEdits([{ op: "deleteAttachment", args: { attachment: "a1" } }], "Delete data.csv");

@@ -48,8 +48,9 @@ export class DesktopNavigation implements AttachmentsEngine, InitialViewEngine {
   readonly #onReadFailed: () => void;
   #state: NavigationState;
   #live = true;
-  /** The read that asked last: an answer to an earlier one is stale, and is dropped. */
+  /** The reads asked so far, and the latest of them whose answer was used: an answer older than that is stale. */
   #reads = 0;
+  #applied = 0;
 
   /**
    * @param onReadFailed - Says the files couldn't be read; the list then stays as it was.
@@ -118,9 +119,12 @@ export class DesktopNavigation implements AttachmentsEngine, InitialViewEngine {
       orNothing(this.#client.attachments()),
       orNothing(this.#client.attachmentLimit()),
     ]);
-    // Another read began since, or the window shows another document: this answer is out of date.
-    if (!this.#live || read !== this.#reads) return;
+    if (!this.#live) return;
     if (failed) this.#onReadFailed();
+    // A newer read's answer was used already: this one is out of date. (An older answer that comes
+    // after a newer read failed is the last good one, and is used.)
+    if (read < this.#applied) return;
+    if (!failed) this.#applied = read;
     this.#set({
       ...(attachments === undefined ? {} : { attachments }),
       ...(attachmentLimit === undefined ? {} : { attachmentLimit }),
