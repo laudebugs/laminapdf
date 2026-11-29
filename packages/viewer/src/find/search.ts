@@ -15,10 +15,15 @@ export interface PageSource {
   /** Page `index`'s runs and glyphs. `signal` stops a read that is pending. */
   glyphs(index: number, signal: AbortSignal): Promise<PageGlyphs>;
   /** The searchable text of the pages kept, by page index. */
-  readonly cache: {
-    get(index: number): SearchText | undefined;
-    set(index: number, text: SearchText): void;
-  };
+  readonly cache: SearchCache;
+}
+
+/** The searchable text a search keeps for the pages it read, so a longer query doesn't read them again. */
+export interface SearchCache {
+  /** Page `index`'s searchable text, or `undefined` when it isn't kept. */
+  get(index: number): SearchText | undefined;
+  /** Keeps `text` for page `index`, letting the oldest go when the cache is over its budget. */
+  set(index: number, text: SearchText): void;
 }
 
 /** The bytes a page's searchable text weighs in a cache. */
