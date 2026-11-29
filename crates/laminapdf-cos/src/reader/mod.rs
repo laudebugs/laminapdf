@@ -125,6 +125,8 @@ pub struct Document {
     security: Option<Security>,
     /// What this session changed (ADR 0005 §3); resolution reads it before the base.
     overlay: Overlay,
+    /// The password the document was opened with, to open the same bytes again.
+    open_password: Option<Vec<u8>>,
 }
 
 // ADR 0005 §7: `Document` (and what it hands out) can move between threads.
@@ -376,7 +378,10 @@ impl Document {
                     .any(|w| matches!(w, Warning::DictionaryKeySkipped { object: Some(_) }))
             };
             match checked {
-                Ok(_) if !damaged() => return Ok(doc),
+                Ok(_) if !damaged() => {
+                    doc.open_password = options.password().map(<[u8]>::to_vec);
+                    return Ok(doc);
+                }
                 // A cycle is a broken catalog like any other: repair may still find one.
                 // Strict refusals, missing data and source failures are never repaired around.
                 Err(e) if e.must_propagate() || e.is_security_refusal() => return Err(e),
@@ -406,7 +411,21 @@ impl Document {
             doc.warn(Warning::AesPaddingInvalid { object })?;
         }
         doc.repaired = true;
+        doc.open_password = options.password().map(<[u8]>::to_vec);
         Ok(doc)
+    }
+
+    /// The options that open this document's base bytes again as they were opened: the same
+    /// limits, strictness and password.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn reopen_options(&self) -> OpenOptions {
+        let options = OpenOptions::new().with_limits(self.limits).with_strict(self.strict);
+        match &self.open_password {
+            Some(password) => options.with_password(password.clone()),
+            None => options,
+        }
     }
 
     /// A document with no base bytes: no objects, an empty trailer and the header version
@@ -494,6 +513,7 @@ impl Document {
             objstm_cache: RefCell::new(BTreeMap::new()),
             object_cache: RefCell::new(BTreeMap::new()),
             overlay: Overlay::default(),
+            open_password: None,
             security: None,
         }
     }

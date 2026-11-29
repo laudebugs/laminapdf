@@ -58,6 +58,21 @@ view and laminapdf-ops' SetFieldValue (todo E8c).
                 its kid widget, a push button whose click is a script, and a document-level and
                 a page script.
                 tools/differential/forms.mjs records what pdf.js shows for it.
+    blank-page.pdf  one US Letter page with printed labels (Name, Email, Country, Agree) and no
+                 form, for creating fields (todo E9b)
+    nested-names.pdf  one page whose field tree is three deep (todo E9b): address, a non-terminal,
+                 holds street (merged with its widget), geo (non-terminal) with lat (merged) and
+                 lng (a field with a separate kid widget), and gives its fields /Q 2 and /V, and notes is a terminal field, so a
+                 name below it is invalid
+    reference-lists.pdf  fields that other things name (todo E9b): text fields a, b and c; a push button
+                 whose /A is an indirect ResetForm with an indirect /Fields array and a /Next chain
+                 that loops back; a button whose /AA action lists only a; an unsigned signature field
+                 apart from its widget with an indirect /Lock over a and c; a signed one with /Lock
+                 over c; and a group `capped` whose /MaxLen 5 its field capped.x inherits
+    tagged-form.pdf  PDF/UA-1 (XMP with pdfuaid:part 1 and a title, /MarkInfo, /Lang, /Tabs /S),
+                 one page with a labelled paragraph in the structure tree (marked content 0) and
+                 a text field that has its Form element and /TU; a created field joins the tree
+                 (todo E9b)
 
     python3 tools/fixtures/forms.py
     invoice.pdf  an invoice to fill from JSON (todo E8g): a number, a date, customer.name and
@@ -371,6 +386,100 @@ def tabs():
     write("tabs.pdf", objects, {}, version="2.0")
 
 
+PAGE_LABELS = (
+    b"BT /F1 12 Tf 72 706 Td (Name) Tj 0 -40 Td (Email) Tj 0 -40 Td (Country) Tj 0 -40 Td (Agree) Tj ET"
+)
+
+
+def blank_page():
+    streams = {5: ("", PAGE_LABELS)}
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << /Font << /F1 6 0 R >> >> /Contents 5 0 R >>",
+        6: HELVETICA,
+    }
+    write("blank-page.pdf", objects, streams)
+
+
+def nested_names():
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: (f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << >> "
+            "/Annots [10 0 R 12 0 R 13 0 R 14 0 R] >>"),
+        5: f"<< /Fields [9 0 R 14 0 R] /DA {DA} /DR {DR} >>",
+        6: HELVETICA,
+        9: "<< /T (address) /Q 2 /V (inherited) /Kids [10 0 R 11 0 R] >>",
+        10: f"<< /FT /Tx /T (street) /Parent 9 0 R {widget(3, 50, 700)} >>",
+        11: "<< /T (geo) /Parent 9 0 R /Kids [12 0 R 15 0 R] >>",
+        12: f"<< /FT /Tx /T (lat) /Parent 11 0 R {widget(3, 50, 660)} >>",
+        13: f"<< /Parent 15 0 R {widget(3, 50, 620)} >>",
+        14: f"<< /FT /Tx /T (notes) {widget(3, 50, 580)} >>",
+        15: "<< /FT /Tx /T (lng) /Parent 11 0 R /Kids [13 0 R] >>",
+    }
+    write("nested-names.pdf", objects, {})
+
+
+def reference_lists():
+    sig = ("<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached "
+           "/ByteRange [0 0 0 0] /Contents <00> >>")
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: (f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << >> "
+            "/Annots [10 0 R 11 0 R 12 0 R 14 0 R 15 0 R 16 0 R 18 0 R 19 0 R] >>"),
+        5: f"<< /Fields [10 0 R 11 0 R 12 0 R 13 0 R 15 0 R 16 0 R 17 0 R 19 0 R] /DA {DA} /DR {DR} >>",
+        6: HELVETICA,
+        10: f"<< /FT /Tx /T (a) {widget(3, 50, 700)} >>",
+        11: f"<< /FT /Tx /T (b) {widget(3, 50, 660)} >>",
+        12: f"<< /FT /Tx /T (c) {widget(3, 50, 620)} >>",
+        13: "<< /T (capped) /MaxLen 5 /Kids [14 0 R] >>",
+        14: f"<< /FT /Tx /T (x) /Parent 13 0 R {widget(3, 50, 580)} >>",
+        15: f"<< /FT /Btn /Ff 65536 /T (btn1) /A 20 0 R {widget(3, 50, 540)} >>",
+        16: (f"<< /FT /Btn /Ff 65536 /T (btn2) /AA << /U << /S /ResetForm /Fields [(a)] >> >> "
+             f"{widget(3, 50, 500)} >>"),
+        17: "<< /FT /Sig /T (sigf) /Lock 23 0 R /Kids [18 0 R] >>",
+        18: f"<< /Parent 17 0 R {widget(3, 50, 460)} >>",
+        19: f"<< /FT /Sig /T (sig2) /V 24 0 R /Lock << /Action /Include /Fields [(c)] >> {widget(3, 50, 420)} >>",
+        20: "<< /S /ResetForm /Fields 21 0 R /Next 22 0 R >>",
+        21: "[(a) (b)]",
+        22: "<< /S /SubmitForm /F (https://example.org) /Fields [(b) (a)] /Next 20 0 R >>",
+        23: "<< /Type /SigFieldLock /Action /Include /Fields [(a) (c)] >>",
+        24: sig,
+    }
+    write("reference-lists.pdf", objects, {})
+
+
+XMP_UA = b"""<?xpacket begin="\xef\xbb\xbf" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/"><pdfuaid:part>1</pdfuaid:part><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Tagged form</rdf:li></rdf:Alt></dc:title></rdf:Description>
+</rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>"""
+
+
+def tagged_form():
+    content = b"/P << /MCID 0 >> BDC BT /F1 12 Tf 72 706 Td (Name) Tj ET EMC"
+    streams = {5: ("", content), 8: ("/Type /Metadata /Subtype /XML", XMP_UA)}
+    objects = {
+        1: ("<< /Type /Catalog /Pages 2 0 R /AcroForm 7 0 R /Metadata 8 0 R /StructTreeRoot 9 0 R "
+            "/MarkInfo << /Marked true >> /Lang (en-US) /ViewerPreferences << /DisplayDocTitle true >> >>"),
+        2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: (f"<< /Type /Page /Parent 2 0 R {LETTER} /Resources << /Font << /F1 6 0 R >> >> /Contents 5 0 R "
+            "/StructParents 0 /Tabs /S /Annots [12 0 R] >>"),
+        6: HELVETICA,
+        7: f"<< /Fields [12 0 R] /DA {DA} /DR {DR} >>",
+        9: "<< /Type /StructTreeRoot /K 10 0 R /ParentTree 13 0 R /ParentTreeNextKey 2 >>",
+        10: "<< /Type /StructElem /S /Document /P 9 0 R /K [11 0 R 14 0 R] >>",
+        11: "<< /Type /StructElem /S /P /P 10 0 R /Pg 3 0 R /K 0 >>",
+        12: f"<< /FT /Tx /T (name) /TU (Your name) {widget(3, 140, 700)} /StructParent 1 >>",
+        13: "<< /Nums [0 [11 0 R] 1 14 0 R] >>",
+        14: ("<< /Type /StructElem /S /Form /P 10 0 R /Pg 3 0 R "
+             "/K << /Type /OBJR /Obj 12 0 R /Pg 3 0 R >> >>"),
+    }
+    write("tagged-form.pdf", objects, streams, version="1.7", trailer_id=True)
+
+
 def js(code):
     """A JavaScript action whose /JS is `code` as a literal string."""
     escaped = code.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
@@ -644,6 +753,10 @@ def main():
     text_layout()
     need_appearances()
     pdfa_form()
+    blank_page()
+    nested_names()
+    tagged_form()
+    reference_lists()
     tabs()
     scripts()
     invoice()

@@ -22,6 +22,9 @@ mod add_text_box;
 #[path = "../examples/attach_factur_x.rs"]
 mod attach_factur_x;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/author_form.rs"]
+mod author_form;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/check_what_a_file_hides.rs"]
 mod check_what_a_file_hides;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
@@ -587,7 +590,8 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 10] = [
+const READERS: [&str; 11] = [
+    "author_form",
     "check_what_a_file_hides",
     "exchange_comments",
     "extract_blocks",
@@ -649,6 +653,15 @@ fn fill_form_prints_every_field_with_its_new_value_and_saves_after_the_original(
     // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
     check_text_golden("forms/examples/fill_form.txt", &report);
     assert!(filled.starts_with(&form));
+}
+
+#[test]
+fn author_form_adds_every_kind_of_field_to_a_page_and_saves_after_the_original() {
+    let page = fixture("forms/blank-page.pdf");
+    let (report, form) = author_form::author(page.clone()).unwrap_or_else(|e| panic!("{e}"));
+    // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
+    check_text_golden("forms/examples/author_form.txt", &report);
+    assert!(form.starts_with(&page));
 }
 
 #[test]

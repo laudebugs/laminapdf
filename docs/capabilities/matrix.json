@@ -743,8 +743,8 @@
           "round": "E9",
           "target": "round-trip",
           "surfaces": {
-            "core": "read",
-            "pdf": "read",
+            "core": "write",
+            "pdf": "write",
             "web": "read",
             "desktop": null
           }
@@ -1877,8 +1877,8 @@
           "round": "E15",
           "target": "round-trip",
           "surfaces": {
-            "core": null,
-            "pdf": null,
+            "core": "write",
+            "pdf": "write",
             "web": null,
             "desktop": null
           }

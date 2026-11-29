@@ -114,6 +114,9 @@ name = "element_flow"
 required-features = ["text"]
 
 [[example]]
+name = "author_form"
+
+[[example]]
 name = "fill_form"
 
 [[example]]

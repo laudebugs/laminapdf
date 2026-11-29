@@ -397,7 +397,12 @@ impl PendingChanges {
         self.annot_rights.extend(op.annot_right());
         self.embedded_file_rights.extend(op.embedded_file_right());
         self.form_rights.extend(op.form_right());
-        self.authored.extend(op.authored_fields());
+        // A deletion names its field's names from before the deletion, which the op alone can't.
+        if effect.authored.is_empty() {
+            self.authored.extend(op.authored_fields());
+        } else {
+            self.authored.extend(effect.authored.iter().cloned());
+        }
         // A deletion that rewrote a page's or an annotation's `/AF` changed that dictionary too:
         // held to the same rule as attaching to it (no usage right covers a page; an annotation
         // needs `/Annots /Modify`). Undoing it rewrites the same dictionaries, and keeps these.

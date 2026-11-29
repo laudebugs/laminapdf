@@ -6,6 +6,7 @@
 
 mod actions;
 mod behaviour;
+mod names;
 mod read;
 mod tabs;
 mod xfa;
@@ -23,6 +24,7 @@ pub use behaviour::{
     NegativeStyle, NumberFormat, PercentFormat, RangeValidate, ScriptLocation, ScriptState, SeparatorStyle, ShownValue,
     SimpleCalculate, SpecialFormat,
 };
+pub use names::{NameFault, partial_names};
 pub use tabs::{TabOrder, Tabs};
 pub use xfa::{XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal};
 

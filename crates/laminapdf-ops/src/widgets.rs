@@ -112,6 +112,15 @@ pub struct AuthoredField {
 }
 
 impl AuthoredField {
+    /// Whether the op names a field that existed, with the names it has: a deletion or a
+    /// rename, after which the document may no longer show the field.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn names_existing_field(&self) -> bool {
+        self.field.is_some() && !self.names.is_empty()
+    }
+
     /// `field` (when it exists), given or losing `names`, by an op of `class`.
     ///
     /// Added in 0.7.0.

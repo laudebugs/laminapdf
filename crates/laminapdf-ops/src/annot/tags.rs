@@ -24,6 +24,18 @@ use crate::parent_tree::ParentTree;
 /// §7.18.3). An untagged document is left alone: on one that claims PDF/UA-1 the conformance
 /// check reports `annot-not-tagged`.
 pub(super) fn tag(doc: &mut laminapdf_model::Document, page: ObjRef, annots: &[ObjRef], marked: &[u32]) -> Result<()> {
+    tag_as(doc, page, annots, marked, "Annot")
+}
+
+/// [`tag`] with the structure type `role` for the new elements: `Annot`, or `Form` for the
+/// widgets of a new field (ISO 14289-1 §7.18.4).
+pub(crate) fn tag_as(
+    doc: &mut laminapdf_model::Document,
+    page: ObjRef,
+    annots: &[ObjRef],
+    marked: &[u32],
+    role: &str,
+) -> Result<()> {
     let Some(mut tree) = ParentTree::read(doc)? else {
         return Ok(());
     };
@@ -46,7 +58,7 @@ pub(super) fn tag(doc: &mut laminapdf_model::Document, page: ObjRef, annots: &[O
     };
     let mut after = after;
     for &annot in annots {
-        let elem = annot_element(doc, parent, page, annot)?;
+        let elem = annot_element(doc, parent, page, annot, role)?;
         insert_kid(doc, parent, elem, after)?;
         let key = tree.add(Object::Ref(elem));
         edit_dict(doc, annot, |d| {
@@ -63,7 +75,13 @@ pub(super) fn tag(doc: &mut laminapdf_model::Document, page: ObjRef, annots: &[O
 }
 
 /// A new `Annot` element under `parent` holding an object reference to `annot`.
-fn annot_element(doc: &mut laminapdf_model::Document, parent: ObjRef, page: ObjRef, annot: ObjRef) -> Result<ObjRef> {
+fn annot_element(
+    doc: &mut laminapdf_model::Document,
+    parent: ObjRef,
+    page: ObjRef,
+    annot: ObjRef,
+    role: &str,
+) -> Result<ObjRef> {
     let objr: Dict = [
         ("Type", Object::name("OBJR")),
         ("Obj", Object::Ref(annot)),
@@ -73,7 +91,7 @@ fn annot_element(doc: &mut laminapdf_model::Document, parent: ObjRef, page: ObjR
     .collect();
     let elem: Dict = [
         ("Type", Object::name("StructElem")),
-        ("S", Object::name("Annot")),
+        ("S", Object::name(role)),
         ("P", Object::Ref(parent)),
         ("Pg", Object::Ref(page)),
         ("K", Object::Dict(objr)),

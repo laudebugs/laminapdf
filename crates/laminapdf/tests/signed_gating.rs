@@ -20,11 +20,12 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use laminapdf::{
-    AddAnnot, AnnotId, AnnotSpec, ConstraintKind, CropMargins, CropPages, DeleteAnnot, DeletePages, DocMdpPermission,
-    Document, DuplicatePages, InsertBlankPages, InsertPagesFrom, LabelStyle, MergeDocuments, MergeSource, MovePages,
-    Note, NoteIcon, Op, OpenOptions, OrientationMethod, PageBoxes, PageId, PageLabelRange, PageOrientation,
-    PagePosition, PageSize, ReplacePages, ResizePages, Restriction, ReversePages, RotatePages, Rotation, SaveMode,
-    SaveOptions, SetOrientation, SetPageBoxes, SetPageLabels, UpdateAnnot, UserSpaceRect, Violation,
+    AddAnnot, AnnotId, AnnotSpec, ConstraintKind, CreateField, CropMargins, CropPages, DeleteAnnot, DeleteField,
+    DeletePages, DocMdpPermission, Document, DuplicatePages, FieldSpec, InsertBlankPages, InsertPagesFrom, LabelStyle,
+    MergeDocuments, MergeSource, MovePages, Note, NoteIcon, Op, OpenOptions, OrientationMethod, PageBoxes, PageId,
+    PageLabelRange, PageOrientation, PagePosition, PageSize, ReplacePages, ResizePages, Restriction, ReversePages,
+    RotatePages, Rotation, SaveMode, SaveOptions, SetOrientation, SetPageBoxes, SetPageLabels, UpdateAnnot,
+    UserSpaceRect, Violation, WidgetSpec,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -516,5 +517,52 @@ fn flattening_an_approval_signed_form_leaves_the_signature_and_the_locked_fields
         let dir = std::path::Path::new(&dir).join("allowed");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("form-locked-include-FlattenForm.pdf"), &saved.bytes).unwrap();
+    }
+}
+
+/// Creating a field on the approval-signed file, and deleting one on the form locked by an
+/// `/Include` lock outside it (todo E9b, E9 plan §10, question 2): each appends after the signed
+/// bytes, for `check_saved.py` to validate in pyHanko. pyHanko 0.38.0 finds both signatures intact
+/// and valid over their whole revision, and reports the later revision as `OTHER`: a change no
+/// permission level covers, which is what the plan's status note ("Some apps may report that the
+/// file changed after signing") is for.
+#[test]
+fn creating_and_deleting_a_field_on_an_approval_signed_file_saves_after_the_signed_bytes() {
+    for (name, make) in [
+        ("approval.pdf", "CreateField"),
+        ("form-locked-include.pdf", "DeleteField"),
+    ] {
+        let bytes = fixture(&format!("signed/{name}"));
+        let mut doc = Document::open_bytes(bytes.clone(), OpenOptions::default()).unwrap();
+        let op: Op = if make == "CreateField" {
+            let page = doc.page_info(0).unwrap().id;
+            let widget = WidgetSpec::new(page, UserSpaceRect::from_corners(50.0, 40.0, 200.0, 60.0));
+            CreateField::new("extra", FieldSpec::text(), vec![widget]).into()
+        } else {
+            let field = doc
+                .form()
+                .unwrap()
+                .fields
+                .into_iter()
+                .find(|f| f.name == "address")
+                .unwrap();
+            DeleteField::new(field.id.parse().unwrap()).into()
+        };
+        doc.apply(vec![op]).unwrap();
+        let saved = doc.save(&SaveOptions::new()).unwrap();
+        assert_eq!(
+            (
+                saved.report.mode(),
+                saved.report.invalidated().len(),
+                saved.bytes.starts_with(&bytes)
+            ),
+            (SaveMode::Incremental, 0, true),
+            "{make} on {name}"
+        );
+        if let Some(dir) = std::env::var_os("LAMINA_SIGNED_GATING_OUT") {
+            let dir = std::path::Path::new(&dir).join("allowed");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("{name}-{make}.pdf")), &saved.bytes).unwrap();
+        }
     }
 }

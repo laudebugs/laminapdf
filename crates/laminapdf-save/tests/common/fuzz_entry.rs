@@ -29,10 +29,13 @@ const COPY_TARGETS: [&[u8]; 1] = [include_bytes!("../../../../fixtures/corpus/ou
 const COPY_PAGES: usize = 8;
 
 /// The files `ops_json` applies its op log to: the pages and Info the samples in
-/// `fixtures/ops/v1/` name (`p3.0` in `hello.pdf`, `p4.0` in `outline.pdf`).
-const OPS_FIXTURES: [&[u8]; 2] = [
+/// `fixtures/ops/v1/` name (`p3.0` in `hello.pdf` and `blank-page.pdf`, `p4.0` in `outline.pdf`),
+/// and the fields `delete-field.json` names (`f12.0` in `nested-names.pdf`).
+const OPS_FIXTURES: [&[u8]; 4] = [
     include_bytes!("../../../../fixtures/corpus/hello.pdf"),
     include_bytes!("../../../../fixtures/corpus/outline.pdf"),
+    include_bytes!("../../../../fixtures/forms/blank-page.pdf"),
+    include_bytes!("../../../../fixtures/forms/nested-names.pdf"),
 ];
 
 /// The control bytes `save_roundtrip` reads before the PDF (see [`save_roundtrip`]).
