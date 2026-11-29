@@ -11,7 +11,7 @@
 | Branch | `feat/e9d-automatic-field-detection` |
 | PR title | `feat(extract): suggest fields on flat forms` |
 | Size | M (200–400 of code; the labelled set beyond) |
-| PR | — |
+| PR | [#872](https://github.com/laudebugs/laminapdf/pull/872) |
 
 ## Goal
 
