@@ -297,6 +297,15 @@ pub(crate) fn of_warning(warning: &Warning) -> Data {
             | crate::EditWarning::FlattenNoAppearance { annotations },
         ) => data([("annotations", json!(annotations))]),
         Warning::Edit(crate::EditWarning::XfaRemoved) => Data::new(),
+        Warning::Edit(crate::EditWarning::FieldNameStillUsed { names }) => data([(
+            "names",
+            json!(
+                names
+                    .iter()
+                    .map(|(name, holder)| json!({ "name": name, "holder": holder }))
+                    .collect::<Vec<_>>()
+            ),
+        )]),
         Warning::Edit(crate::EditWarning::AttachmentStillHeld { attachments }) => data([(
             "attachments",
             json!(

@@ -493,6 +493,9 @@ fn sample_values() -> (Vec<Error>, Vec<Warning>) {
         Warning::Edit(laminapdf::EditWarning::AttachmentStillHeld {
             attachments: vec![("e12.0".into(), "a6.0".into())],
         }),
+        Warning::Edit(laminapdf::EditWarning::FieldNameStillUsed {
+            names: vec![("email".into(), "a6.0".into())],
+        }),
     ];
     (errors, warnings)
 }

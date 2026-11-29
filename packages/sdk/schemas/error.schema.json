@@ -362,6 +362,7 @@
             "flatten-no-appearance",
             "attachment-still-held",
             "xfa-removed",
+            "field-name-still-used",
             "summary-page-not-drawn"
           ]
         },

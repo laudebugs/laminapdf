@@ -288,6 +288,7 @@ export type WarningCode =
   | "flatten-no-appearance"
   | "attachment-still-held"
   | "xfa-removed"
+  | "field-name-still-used"
   | "summary-page-not-drawn";
 
 /**
@@ -581,6 +582,7 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "flatten-no-appearance",
   "attachment-still-held",
   "xfa-removed",
+  "field-name-still-used",
   "summary-page-not-drawn",
 ];
 
@@ -823,6 +825,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "flatten-no-appearance": "unsupported",
   "attachment-still-held": "usage",
   "xfa-removed": "unsupported",
+  "field-name-still-used": "usage",
   "summary-page-not-drawn": "unsupported",
   "builder-finished": "state",
   "disposed": "state",
@@ -1090,6 +1093,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "flatten-no-appearance": "nothing to do if they should stay; otherwise give them an appearance in the app that made them, or delete them",
   "attachment-still-held": "delete the annotation too to take the file out of the document",
   "xfa-removed": "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
+  "field-name-still-used": "change the list or the calculation that still names the field",
   "summary-page-not-drawn": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
   "builder-finished": "create a new builder or page: a finished one takes no more drawing, pages, fonts or settings",
   "disposed": "free a handle only after its last use; to keep working, open the document again or create a new builder",

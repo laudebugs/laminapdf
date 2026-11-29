@@ -107,7 +107,8 @@ describe("field authoring", () => {
       },
     ]);
     using again = Document.open(doc.save({ mode: "incremental" }));
-    expect(field(again, "send").kind).toEqual("pushButton");
+    const send = field(again, "send");
+    expect([send.kind, again.formActions(send.id).length]).toEqual(["pushButton", 1]);
   });
 
   it("[cap L.06 pdf write] writes the tooltip a screen reader says", () => {
@@ -118,7 +119,8 @@ describe("field authoring", () => {
         args: { name: "name", kind: { type: "text" }, widgets: [widget(doc, 700)], tooltip: "Your full name" },
       },
     ]);
-    expect(field(doc, "name").tooltip).toEqual("Your full name");
+    using again = Document.open(doc.save({ mode: "incremental" }));
+    expect(field(again, "name").tooltip).toEqual("Your full name");
   });
 
   it("refuses a name a field holds, and a name below a field that has widgets", () => {
