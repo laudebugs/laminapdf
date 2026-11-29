@@ -8,6 +8,7 @@
 import {
   Button,
   type CommandId,
+  type Find,
   type KeyPlatform,
   type MoreItems,
   message,
@@ -21,7 +22,6 @@ import {
 } from "@laminapdf/ui";
 import type { TextSelection, Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Find } from "./find.tsx";
 
 /** Where the toolbar setting is kept. */
 const TOOLBAR_KEY = "selection.toolbar";

@@ -388,6 +388,7 @@ const fn fake_answer(query: &Query) -> &'static str {
             r#""hideWindowUi":false,"fitWindow":false,"centerWindow":false,"displayDocTitle":false}}"#
         ),
         Query::XmpPacket => r#"{"status":"absent"}"#,
+        Query::PageText { .. } => r#"{"runs":[],"quads":[],"glyphText":"","glyphOffsets":[0]}"#,
         Query::AttachmentLimit => "268435456",
         Query::AttachmentChecksum { .. } => r#""absent""#,
         Query::PageBoxes { .. } => concat!(

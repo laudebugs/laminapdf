@@ -1,0 +1,253 @@
+{
+ "pages": [
+  {
+   "fields": [
+    {
+     "name": "topmostSubform[0].Page1[0].f1_01[0]",
+     "kind": "text",
+     "rect": [
+      58.6,
+      118.0,
+      576.0,
+      132.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_02[0]",
+     "kind": "text",
+     "rect": [
+      58.6,
+      142.0,
+      576.0,
+      156.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[0]",
+     "kind": "checkbox",
+     "rect": [
+      73.0,
+      180.25,
+      81.0,
+      188.25
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[1]",
+     "kind": "checkbox",
+     "rect": [
+      180.0,
+      180.25,
+      188.0,
+      188.25
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[2]",
+     "kind": "checkbox",
+     "rect": [
+      252.0,
+      180.25,
+      260.0,
+      188.25
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[3]",
+     "kind": "checkbox",
+     "rect": [
+      324.0,
+      180.25,
+      332.0,
+      188.25
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[4]",
+     "kind": "checkbox",
+     "rect": [
+      388.8,
+      180.25,
+      396.8,
+      188.25
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].f1_03[0]",
+     "kind": "text",
+     "rect": [
+      417.6,
+      192.0,
+      446.4,
+      203.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_05[0]",
+     "kind": "text",
+     "rect": [
+      543.6,
+      192.0,
+      576.0,
+      204.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[5]",
+     "kind": "checkbox",
+     "rect": [
+      73.0,
+      193.5,
+      81.0,
+      201.5
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].f1_04[0]",
+     "kind": "text",
+     "rect": [
+      162.4,
+      228.0,
+      446.4,
+      240.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_06[0]",
+     "kind": "text",
+     "rect": [
+      500.6,
+      228.0,
+      576.0,
+      240.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_1[6]",
+     "kind": "checkbox",
+     "rect": [
+      73.0,
+      230.0,
+      81.0,
+      238.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Boxes3a-b_ReadOrder[0].c1_2[0]",
+     "kind": "checkbox",
+     "rect": [
+      440.6,
+      263.0,
+      448.6,
+      271.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_07[0]",
+     "kind": "text",
+     "rect": [
+      58.6,
+      286.0,
+      388.05,
+      300.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_09[0]",
+     "kind": "text",
+     "rect": [
+      389.8,
+      286.0,
+      576.0,
+      324.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_08[0]",
+     "kind": "text",
+     "rect": [
+      58.6,
+      310.0,
+      388.05,
+      324.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_10[0]",
+     "kind": "text",
+     "rect": [
+      58.6,
+      334.0,
+      576.0,
+      348.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_11[0]",
+     "kind": "text",
+     "rect": [
+      417.6,
+      372.0,
+      460.8,
+      396.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_12[0]",
+     "kind": "text",
+     "rect": [
+      475.2,
+      372.0,
+      504.0,
+      396.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_13[0]",
+     "kind": "text",
+     "rect": [
+      518.4,
+      372.0,
+      576.0,
+      396.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_14[0]",
+     "kind": "text",
+     "rect": [
+      417.6,
+      420.0,
+      446.4,
+      444.0
+     ]
+    },
+    {
+     "name": "topmostSubform[0].Page1[0].f1_15[0]",
+     "kind": "text",
+     "rect": [
+      460.8,
+      420.0,
+      561.6,
+      444.0
+     ]
+    }
+   ]
+  },
+  {
+   "fields": []
+  },
+  {
+   "fields": []
+  },
+  {
+   "fields": []
+  },
+  {
+   "fields": []
+  },
+  {
+   "fields": []
+  }
+ ]
+}

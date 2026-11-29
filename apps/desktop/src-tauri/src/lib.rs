@@ -315,6 +315,7 @@ macro_rules! app_commands {
             commands::initial_view,
             commands::attachments,
             commands::xmp_packet,
+            commands::page_text,
             commands::attachment_limit,
             commands::attachment_checksum,
             attachments::pick_attachments,

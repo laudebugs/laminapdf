@@ -408,6 +408,7 @@ export { ReaderShell, type ReaderShellProps } from "./reader/shell.js";
 export { ShortcutsDialog, type ShortcutsDialogProps } from "./reader/shortcuts-dialog.js";
 export { stepThreadPart, type ThreadData, type ThreadPartRef } from "./reader/threads.js";
 export { ReaderTopBar, type ReaderTopBarProps } from "./reader/top-bar.js";
+export { type Find, type FindActions, type FindSession, useFind } from "./reader/use-find.js";
 export {
   MAX_ZOOM,
   MIN_ZOOM,

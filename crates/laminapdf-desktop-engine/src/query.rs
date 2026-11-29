@@ -4,6 +4,7 @@
 //! `PageBoxesRead`, `PageLabelRange[]`), which the webview reads as it is, so the web reader's
 //! dialogs run unchanged over it.
 
+use laminapdf::extract::{PageText, TextOptions};
 use laminapdf::{
     Document, ModificationClass, OpLog, PageGeometry, Restriction, SignatureInfo, UserSpaceRect, Violation,
 };
@@ -70,8 +71,98 @@ pub(crate) fn answer(doc: &Document, query: &Query) -> Result<String, String> {
             })
         }
         Query::XmpPacket => serde_json::to_string(&XmpData::from(doc.xmp_packet().map_err(code)?)),
+        Query::PageText { index } => serde_json::to_string(&PageGlyphsData::from(
+            &doc.page_text(*index, &TextOptions::new()).map_err(code)?,
+        )),
     };
     json.map_err(|_| "internal".to_owned())
+}
+
+/// A page's text as `@laminapdf/viewer` reads it (`PageGlyphs`): the runs, every glyph's quad in
+/// page space (8 numbers each) and every glyph's text, as one string with the UTF-16 offset of
+/// each glyph in it. It crosses as JSON, so the numbers are plain arrays; the webview copies them
+/// into typed arrays.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PageGlyphsData {
+    runs: Vec<RunData>,
+    quads: Vec<f32>,
+    glyph_text: String,
+    glyph_offsets: Vec<u32>,
+}
+
+/// One text run: glyphs of one font and size on one baseline, in logical order (`TextRunData`).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunData {
+    text: String,
+    size: f64,
+    vertical: bool,
+    actual_text: bool,
+    invisible: bool,
+    /// `[start, end)` into the page's glyphs.
+    glyph_range: [u32; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcid: Option<u32>,
+}
+
+/// A number JavaScript can use: a malformed file's huge or non-finite value becomes 0.
+fn finite(x: f64) -> f64 {
+    if x.is_finite() { x } else { 0.0 }
+}
+
+/// A coordinate as `f32`, clamped to its range (a finite `f64` past `f32::MAX` would otherwise
+/// become an infinity, which JSON writes as `null`) and 0 when not finite.
+fn coordinate(x: f64) -> f32 {
+    #[expect(clippy::cast_possible_truncation, reason = "clamped to the f32 range first")]
+    let v = finite(x).clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32;
+    v
+}
+
+fn index(i: usize) -> u32 {
+    u32::try_from(i).unwrap_or(u32::MAX)
+}
+
+impl From<&PageText> for PageGlyphsData {
+    fn from(text: &PageText) -> Self {
+        let runs = text
+            .runs
+            .iter()
+            .map(|r| RunData {
+                text: r.text.clone(),
+                size: finite(r.font_size),
+                vertical: r.vertical,
+                actual_text: r.actual_text,
+                invisible: r.invisible,
+                glyph_range: [index(r.glyphs.start), index(r.glyphs.end)],
+                mcid: r.mcid.and_then(|m| u32::try_from(m).ok()),
+            })
+            .collect();
+        let quads = text
+            .glyphs
+            .iter()
+            .flat_map(|g| {
+                g.quad
+                    .iter()
+                    .flat_map(|p| [coordinate(p.x.get()), coordinate(p.y.get())])
+            })
+            .collect();
+        let mut glyph_text = String::new();
+        let mut glyph_offsets = Vec::with_capacity(text.glyphs.len() + 1);
+        let mut utf16 = 0_usize;
+        glyph_offsets.push(0);
+        for g in &text.glyphs {
+            glyph_text.push_str(&g.text);
+            utf16 += g.text.encode_utf16().count();
+            glyph_offsets.push(index(utf16));
+        }
+        Self {
+            runs,
+            quads,
+            glyph_text,
+            glyph_offsets,
+        }
+    }
 }
 
 /// `@laminapdf/sdk`'s `Violation`: a change a signature's restriction forbids.
@@ -196,6 +287,27 @@ mod tests {
                 r#"{{"v":1,"ops":[{{"op":"deletePages","args":{{"pages":["{id}"],"references":"retarget"}}}}]}}"#
             ),
         }
+    }
+
+    #[test]
+    fn page_text_should_answer_the_runs_and_every_glyphs_quad_and_text() {
+        let page = json(&open("golden/hello.pdf"), &Query::PageText { index: 0 });
+        let runs = page["runs"].as_array().expect("has runs");
+        let glyphs = page["glyphOffsets"].as_array().expect("has offsets").len() - 1;
+        let spelled: String = runs.iter().filter_map(|r| r["text"].as_str()).collect();
+        assert!(!spelled.is_empty(), "no text read");
+        // One quad of 8 numbers per glyph, and glyph text that spells the runs' text.
+        assert_eq!(page["quads"].as_array().map(Vec::len), Some(glyphs * 8));
+        assert_eq!(page["glyphText"].as_str().map(str::to_owned), Some(spelled));
+        assert_eq!(runs[0]["glyphRange"], serde_json::json!([0, glyphs]));
+    }
+
+    #[test]
+    fn page_text_past_the_end_should_answer_its_code() {
+        assert_eq!(
+            answer(&open("golden/hello.pdf"), &Query::PageText { index: 99 }),
+            Err("page-index-out-of-range".to_owned())
+        );
     }
 
     #[test]

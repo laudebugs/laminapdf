@@ -202,6 +202,7 @@ export type {
   FieldCheck,
   FieldEdit,
   FieldHelper,
+  FieldSuggestion,
   FieldValue,
   FileAttachment,
   FileToAttach,

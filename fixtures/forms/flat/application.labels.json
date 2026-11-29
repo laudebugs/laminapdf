@@ -1,0 +1,178 @@
+{
+ "pages": [
+  {
+   "fields": [
+    {
+     "name": "name",
+     "kind": "text",
+     "rect": [
+      170.0,
+      152.0,
+      540.0,
+      170.0
+     ]
+    },
+    {
+     "name": "street",
+     "kind": "text",
+     "rect": [
+      170.0,
+      178.0,
+      540.0,
+      196.0
+     ]
+    },
+    {
+     "name": "city",
+     "kind": "text",
+     "rect": [
+      72.0,
+      222.0,
+      242.0,
+      240.0
+     ]
+    },
+    {
+     "name": "state",
+     "kind": "text",
+     "rect": [
+      260.0,
+      222.0,
+      360.0,
+      240.0
+     ]
+    },
+    {
+     "name": "postcode",
+     "kind": "text",
+     "rect": [
+      380.0,
+      222.0,
+      540.0,
+      240.0
+     ]
+    },
+    {
+     "name": "phone",
+     "kind": "text",
+     "rect": [
+      170.0,
+      252.0,
+      350.0,
+      270.0
+     ]
+    },
+    {
+     "name": "email",
+     "kind": "text",
+     "rect": [
+      170.0,
+      278.0,
+      540.0,
+      296.0
+     ]
+    },
+    {
+     "name": "dob",
+     "kind": "text",
+     "rect": [
+      250.0,
+      304.0,
+      360.0,
+      322.0
+     ]
+    },
+    {
+     "name": "membership",
+     "kind": "radio",
+     "rect": [
+      72.0,
+      391.0,
+      82.0,
+      401.0
+     ]
+    },
+    {
+     "name": "membership",
+     "kind": "radio",
+     "rect": [
+      170.0,
+      391.0,
+      180.0,
+      401.0
+     ]
+    },
+    {
+     "name": "membership",
+     "kind": "radio",
+     "rect": [
+      250.0,
+      391.0,
+      260.0,
+      401.0
+     ]
+    },
+    {
+     "name": "mail0",
+     "kind": "checkbox",
+     "rect": [
+      130.0,
+      415.0,
+      140.0,
+      425.0
+     ]
+    },
+    {
+     "name": "mail1",
+     "kind": "checkbox",
+     "rect": [
+      230.0,
+      415.0,
+      240.0,
+      425.0
+     ]
+    },
+    {
+     "name": "mail2",
+     "kind": "checkbox",
+     "rect": [
+      310.0,
+      415.0,
+      320.0,
+      425.0
+     ]
+    },
+    {
+     "name": "comments",
+     "kind": "text",
+     "rect": [
+      72.0,
+      458.0,
+      540.0,
+      538.0
+     ]
+    },
+    {
+     "name": "signature",
+     "kind": "text",
+     "rect": [
+      150.0,
+      648.0,
+      380.0,
+      664.0
+     ]
+    },
+    {
+     "name": "signed_on",
+     "kind": "text",
+     "rect": [
+      430.0,
+      648.0,
+      540.0,
+      664.0
+     ]
+    }
+   ]
+  }
+ ]
+}

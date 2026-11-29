@@ -1,0 +1,1486 @@
+{
+ "pages": [
+  {
+   "fields": [
+    {
+     "name": "7(a) loan/04 loan/Surety Bonds",
+     "kind": "checkbox",
+     "rect": [
+      32.6,
+      283.35,
+      43.4,
+      294.15
+     ]
+    },
+    {
+     "name": "Disaster Business Loan Appliction (Excluding Sole Proprietorships)",
+     "kind": "checkbox",
+     "rect": [
+      32.6,
+      380.73,
+      43.4,
+      391.53
+     ]
+    },
+    {
+     "name": "Women Owned Small Business (WOSB) Federal Contracting Program",
+     "kind": "checkbox",
+     "rect": [
+      32.24,
+      460.54,
+      43.04,
+      471.34
+     ]
+    },
+    {
+     "name": "8(a) Business Development Program",
+     "kind": "checkbox",
+     "rect": [
+      32.24,
+      583.96,
+      43.04,
+      594.76
+     ]
+    }
+   ]
+  },
+  {
+   "fields": [
+    {
+     "name": "Name",
+     "kind": "text",
+     "rect": [
+      68.78,
+      59.95,
+      346.36,
+      84.94
+     ]
+    },
+    {
+     "name": "Business Phone xxx-xxx-xxxx",
+     "kind": "text",
+     "rect": [
+      480.55,
+      59.95,
+      592.0,
+      84.94
+     ]
+    },
+    {
+     "name": "Home Address",
+     "kind": "text",
+     "rect": [
+      106.24,
+      85.79,
+      346.21,
+      108.13
+     ]
+    },
+    {
+     "name": "Home Phone xxx-xxx-xxxx",
+     "kind": "text",
+     "rect": [
+      475.61,
+      85.79,
+      592.0,
+      108.13
+     ]
+    },
+    {
+     "name": "City, State, & Zip Code",
+     "kind": "text",
+     "rect": [
+      142.74,
+      108.68,
+      592.0,
+      133.87
+     ]
+    },
+    {
+     "name": "Business Name of Applicant/Borrower",
+     "kind": "text",
+     "rect": [
+      212.86,
+      134.52,
+      592.0,
+      159.54
+     ]
+    },
+    {
+     "name": "Business Address (if different than home address)",
+     "kind": "text",
+     "rect": [
+      248.08,
+      160.23,
+      592.0,
+      184.82
+     ]
+    },
+    {
+     "name": "Business Type: LLC",
+     "kind": "checkbox",
+     "rect": [
+      240.99,
+      189.06,
+      258.06,
+      203.7
+     ]
+    },
+    {
+     "name": "Business Type: Partnership",
+     "kind": "checkbox",
+     "rect": [
+      280.5,
+      189.06,
+      297.58,
+      203.7
+     ]
+    },
+    {
+     "name": "Business Type: Corporation",
+     "kind": "checkbox",
+     "rect": [
+      109.76,
+      189.3,
+      126.84,
+      203.94
+     ]
+    },
+    {
+     "name": "Business Type: S-Corp",
+     "kind": "checkbox",
+     "rect": [
+      185.38,
+      189.93,
+      202.45,
+      204.57
+     ]
+    },
+    {
+     "name": "Business Type: Sole Proprietor",
+     "kind": "checkbox",
+     "rect": [
+      354.07,
+      189.94,
+      371.14,
+      204.57
+     ]
+    },
+    {
+     "name": "This information is current as of month/day/year",
+     "kind": "text",
+     "rect": [
+      246.2,
+      213.18,
+      343.77,
+      225.38
+     ]
+    },
+    {
+     "name": "WOSB Applicant Married Yes",
+     "kind": "checkbox",
+     "rect": [
+      177.57,
+      238.06,
+      195.57,
+      256.06
+     ]
+    },
+    {
+     "name": "WOSB Applicant Married No",
+     "kind": "checkbox",
+     "rect": [
+      215.62,
+      238.06,
+      233.62,
+      256.06
+     ]
+    },
+    {
+     "name": "Cash on Hand & in banks",
+     "kind": "text",
+     "rect": [
+      224.86,
+      290.82,
+      307.43,
+      302.1
+     ]
+    },
+    {
+     "name": "Accounts Payable",
+     "kind": "text",
+     "rect": [
+      499.44,
+      291.44,
+      570.15,
+      302.72
+     ]
+    },
+    {
+     "name": "Savings Accounts",
+     "kind": "text",
+     "rect": [
+      224.86,
+      302.78,
+      307.43,
+      312.5
+     ]
+    },
+    {
+     "name": "Notes Payable to Banks and Others",
+     "kind": "text",
+     "rect": [
+      499.44,
+      303.2,
+      570.15,
+      312.92
+     ]
+    },
+    {
+     "name": "IRA or Other Retirement Account",
+     "kind": "text",
+     "rect": [
+      224.86,
+      313.51,
+      307.43,
+      323.59
+     ]
+    },
+    {
+     "name": "Installment Account (Auto)",
+     "kind": "text",
+     "rect": [
+      499.44,
+      321.4,
+      570.15,
+      332.68
+     ]
+    },
+    {
+     "name": "Accounts and Notes Receivable",
+     "kind": "text",
+     "rect": [
+      224.86,
+      331.95,
+      307.43,
+      343.23
+     ]
+    },
+    {
+     "name": "Installment Account - Monthly Payments (Auto)",
+     "kind": "text",
+     "rect": [
+      434.4,
+      333.91,
+      491.98,
+      344.76
+     ]
+    },
+    {
+     "name": "Installment Account (Other)",
+     "kind": "text",
+     "rect": [
+      499.44,
+      342.68,
+      570.15,
+      354.45
+     ]
+    },
+    {
+     "name": "Life Insurance - Cash Surrender Value Only",
+     "kind": "text",
+     "rect": [
+      224.86,
+      353.47,
+      307.43,
+      364.75
+     ]
+    },
+    {
+     "name": "Installment Account - Monthly Payments (Other)",
+     "kind": "text",
+     "rect": [
+      434.56,
+      354.97,
+      491.98,
+      365.28
+     ]
+    },
+    {
+     "name": "Loan(s) Against Life Insurance",
+     "kind": "text",
+     "rect": [
+      499.44,
+      364.44,
+      570.15,
+      375.72
+     ]
+    },
+    {
+     "name": "Stocks and Bonds",
+     "kind": "text",
+     "rect": [
+      224.86,
+      374.23,
+      307.43,
+      385.51
+     ]
+    },
+    {
+     "name": "Mortgages on Real Estate",
+     "kind": "text",
+     "rect": [
+      499.44,
+      376.42,
+      570.15,
+      386.14
+     ]
+    },
+    {
+     "name": "Unpaid Taxes",
+     "kind": "text",
+     "rect": [
+      499.44,
+      393.83,
+      570.15,
+      405.11
+     ]
+    },
+    {
+     "name": "Real Estate",
+     "kind": "text",
+     "rect": [
+      224.86,
+      394.99,
+      307.43,
+      406.27
+     ]
+    },
+    {
+     "name": "Other Liabilities",
+     "kind": "text",
+     "rect": [
+      499.44,
+      414.54,
+      570.15,
+      425.81
+     ]
+    },
+    {
+     "name": "Automobiles",
+     "kind": "text",
+     "rect": [
+      224.86,
+      415.28,
+      307.43,
+      426.56
+     ]
+    },
+    {
+     "name": "TotalLiabilities",
+     "kind": "text",
+     "rect": [
+      499.44,
+      435.4,
+      570.15,
+      446.68
+     ]
+    },
+    {
+     "name": "Other Personal Property",
+     "kind": "text",
+     "rect": [
+      224.86,
+      446.36,
+      307.43,
+      457.64
+     ]
+    },
+    {
+     "name": "Net Worth",
+     "kind": "text",
+     "rect": [
+      499.44,
+      448.16,
+      570.15,
+      458.0
+     ]
+    },
+    {
+     "name": "TotalAssets",
+     "kind": "text",
+     "rect": [
+      499.44,
+      466.48,
+      570.15,
+      481.44
+     ]
+    },
+    {
+     "name": "Other Assets",
+     "kind": "text",
+     "rect": [
+      224.86,
+      467.12,
+      307.43,
+      478.4
+     ]
+    },
+    {
+     "name": "TotalAssets",
+     "kind": "text",
+     "rect": [
+      225.46,
+      487.24,
+      305.8,
+      498.52
+     ]
+    },
+    {
+     "name": "As Endorser or Co-Maker",
+     "kind": "text",
+     "rect": [
+      510.13,
+      523.63,
+      576.5,
+      534.91
+     ]
+    },
+    {
+     "name": "Salary",
+     "kind": "text",
+     "rect": [
+      232.46,
+      523.88,
+      316.14,
+      535.16
+     ]
+    },
+    {
+     "name": "Legal Claims and Judgements",
+     "kind": "text",
+     "rect": [
+      510.13,
+      536.32,
+      576.5,
+      547.6
+     ]
+    },
+    {
+     "name": "Net Investment Income",
+     "kind": "text",
+     "rect": [
+      232.46,
+      536.6,
+      316.14,
+      547.88
+     ]
+    },
+    {
+     "name": "Provision for Federal Income Tax",
+     "kind": "text",
+     "rect": [
+      510.13,
+      549.0,
+      576.5,
+      560.28
+     ]
+    },
+    {
+     "name": "Real Estate Income",
+     "kind": "text",
+     "rect": [
+      232.46,
+      549.08,
+      316.14,
+      560.36
+     ]
+    },
+    {
+     "name": "Other Special Debt",
+     "kind": "text",
+     "rect": [
+      510.13,
+      561.68,
+      576.5,
+      572.96
+     ]
+    },
+    {
+     "name": "Other Income",
+     "kind": "text",
+     "rect": [
+      232.46,
+      561.8,
+      316.14,
+      573.08
+     ]
+    },
+    {
+     "name": "Description of Other Income in Section 1: Alimony or child support payments should not be disclosed in Other Income unless it is desired to have such payments counted toward total incomeRow1",
+     "kind": "text",
+     "rect": [
+      32.99,
+      605.96,
+      592.28,
+      752.32
+     ]
+    }
+   ]
+  },
+  {
+   "fields": [
+    {
+     "name": "Current BalanceRow1",
+     "kind": "text",
+     "rect": [
+      247.16,
+      115.88,
+      299.54,
+      132.24
+     ]
+    },
+    {
+     "name": "Names and Addresses of NoteholdersRow1",
+     "kind": "text",
+     "rect": [
+      33.05,
+      115.97,
+      194.57,
+      132.24
+     ]
+    },
+    {
+     "name": "How Secured or Endorsed Type of CollateralRow1",
+     "kind": "text",
+     "rect": [
+      456.56,
+      115.97,
+      591.23,
+      132.24
+     ]
+    },
+    {
+     "name": "Original BalanceRow1",
+     "kind": "text",
+     "rect": [
+      194.72,
+      116.06,
+      246.83,
+      132.24
+     ]
+    },
+    {
+     "name": "Payment AmountRow1",
+     "kind": "text",
+     "rect": [
+      299.96,
+      116.06,
+      363.11,
+      132.24
+     ]
+    },
+    {
+     "name": "Frequency monthly etcRow1",
+     "kind": "text",
+     "rect": [
+      363.44,
+      116.06,
+      456.05,
+      132.24
+     ]
+    },
+    {
+     "name": "Current BalanceRow2",
+     "kind": "text",
+     "rect": [
+      247.16,
+      132.6,
+      299.54,
+      150.15
+     ]
+    },
+    {
+     "name": "Payment AmountRow2",
+     "kind": "text",
+     "rect": [
+      300.05,
+      132.6,
+      363.19,
+      150.33
+     ]
+    },
+    {
+     "name": "Frequency monthly etcRow2",
+     "kind": "text",
+     "rect": [
+      363.44,
+      132.6,
+      456.05,
+      150.15
+     ]
+    },
+    {
+     "name": "Names and Addresses of NoteholdersRow2",
+     "kind": "text",
+     "rect": [
+      33.05,
+      132.69,
+      194.57,
+      150.36
+     ]
+    },
+    {
+     "name": "Original BalanceRow2",
+     "kind": "text",
+     "rect": [
+      194.72,
+      132.69,
+      246.91,
+      150.15
+     ]
+    },
+    {
+     "name": "How Secured or Endorsed Type of CollateralRow2",
+     "kind": "text",
+     "rect": [
+      456.56,
+      132.69,
+      591.14,
+      150.15
+     ]
+    },
+    {
+     "name": "Names and Addresses of NoteholdersRow3",
+     "kind": "text",
+     "rect": [
+      33.05,
+      150.51,
+      194.57,
+      168.27
+     ]
+    },
+    {
+     "name": "Payment AmountRow3",
+     "kind": "text",
+     "rect": [
+      299.96,
+      150.6,
+      363.11,
+      168.24
+     ]
+    },
+    {
+     "name": "Original BalanceRow3",
+     "kind": "text",
+     "rect": [
+      194.72,
+      150.62,
+      247.0,
+      168.24
+     ]
+    },
+    {
+     "name": "Frequency monthly etcRow3",
+     "kind": "text",
+     "rect": [
+      363.44,
+      150.68,
+      456.14,
+      168.24
+     ]
+    },
+    {
+     "name": "How Secured or Endorsed Type of CollateralRow3",
+     "kind": "text",
+     "rect": [
+      456.56,
+      150.68,
+      591.05,
+      168.24
+     ]
+    },
+    {
+     "name": "Current BalanceRow3",
+     "kind": "text",
+     "rect": [
+      247.16,
+      150.77,
+      299.45,
+      168.24
+     ]
+    },
+    {
+     "name": "Original BalanceRow4",
+     "kind": "text",
+     "rect": [
+      194.72,
+      168.57,
+      246.83,
+      186.24
+     ]
+    },
+    {
+     "name": "Names and Addresses of NoteholdersRow4",
+     "kind": "text",
+     "rect": [
+      33.05,
+      168.77,
+      194.57,
+      186.35
+     ]
+    },
+    {
+     "name": "Current BalanceRow4",
+     "kind": "text",
+     "rect": [
+      247.16,
+      168.77,
+      299.63,
+      186.24
+     ]
+    },
+    {
+     "name": "Payment AmountRow4",
+     "kind": "text",
+     "rect": [
+      299.96,
+      168.77,
+      363.28,
+      186.24
+     ]
+    },
+    {
+     "name": "How Secured or Endorsed Type of CollateralRow4",
+     "kind": "text",
+     "rect": [
+      456.56,
+      168.77,
+      591.05,
+      186.24
+     ]
+    },
+    {
+     "name": "Frequency monthly etcRow4",
+     "kind": "text",
+     "rect": [
+      363.44,
+      168.86,
+      456.14,
+      186.24
+     ]
+    },
+    {
+     "name": "Original BalanceRow5",
+     "kind": "text",
+     "rect": [
+      194.72,
+      186.68,
+      246.91,
+      204.36
+     ]
+    },
+    {
+     "name": "How Secured or Endorsed Type of CollateralRow5",
+     "kind": "text",
+     "rect": [
+      456.56,
+      186.68,
+      591.14,
+      204.36
+     ]
+    },
+    {
+     "name": "Names and Addresses of NoteholdersRow5",
+     "kind": "text",
+     "rect": [
+      33.05,
+      186.77,
+      194.57,
+      204.53
+     ]
+    },
+    {
+     "name": "Payment AmountRow5",
+     "kind": "text",
+     "rect": [
+      299.96,
+      186.77,
+      363.02,
+      204.36
+     ]
+    },
+    {
+     "name": "Frequency monthly etcRow5",
+     "kind": "text",
+     "rect": [
+      363.44,
+      186.77,
+      456.05,
+      204.36
+     ]
+    },
+    {
+     "name": "Current BalanceRow5",
+     "kind": "text",
+     "rect": [
+      247.16,
+      186.86,
+      299.54,
+      204.36
+     ]
+    },
+    {
+     "name": "Total ValueRow1",
+     "kind": "text",
+     "rect": [
+      510.68,
+      252.02,
+      591.3,
+      267.18
+     ]
+    },
+    {
+     "name": "Number of SharesRow1",
+     "kind": "text",
+     "rect": [
+      33.19,
+      252.09,
+      129.77,
+      267.65
+     ]
+    },
+    {
+     "name": "Name of SecuritiesRow1",
+     "kind": "text",
+     "rect": [
+      129.9,
+      252.09,
+      251.04,
+      267.26
+     ]
+    },
+    {
+     "name": "CostRow1",
+     "kind": "text",
+     "rect": [
+      251.57,
+      252.09,
+      313.32,
+      267.65
+     ]
+    },
+    {
+     "name": "Market Value QuotationExchangeRow1",
+     "kind": "text",
+     "rect": [
+      313.98,
+      252.09,
+      411.84,
+      267.26
+     ]
+    },
+    {
+     "name": "Date of QuotationExchangeRow1",
+     "kind": "text",
+     "rect": [
+      412.11,
+      252.28,
+      510.36,
+      267.45
+     ]
+    },
+    {
+     "name": "Number of SharesRow2",
+     "kind": "text",
+     "rect": [
+      33.19,
+      267.77,
+      129.77,
+      283.07
+     ]
+    },
+    {
+     "name": "Total ValueRow2",
+     "kind": "text",
+     "rect": [
+      510.68,
+      267.77,
+      591.3,
+      283.33
+     ]
+    },
+    {
+     "name": "Name of SecuritiesRow2",
+     "kind": "text",
+     "rect": [
+      129.9,
+      267.82,
+      251.04,
+      282.98
+     ]
+    },
+    {
+     "name": "CostRow2",
+     "kind": "text",
+     "rect": [
+      251.57,
+      267.9,
+      313.32,
+      283.2
+     ]
+    },
+    {
+     "name": "Date of QuotationExchangeRow2",
+     "kind": "text",
+     "rect": [
+      412.11,
+      268.03,
+      510.36,
+      283.2
+     ]
+    },
+    {
+     "name": "Market Value QuotationExchangeRow2",
+     "kind": "text",
+     "rect": [
+      313.84,
+      268.12,
+      411.98,
+      283.17
+     ]
+    },
+    {
+     "name": "Number of SharesRow3",
+     "kind": "text",
+     "rect": [
+      33.19,
+      283.67,
+      129.77,
+      299.36
+     ]
+    },
+    {
+     "name": "Total ValueRow3",
+     "kind": "text",
+     "rect": [
+      510.68,
+      283.67,
+      591.3,
+      298.96
+     ]
+    },
+    {
+     "name": "Name of SecuritiesRow3",
+     "kind": "text",
+     "rect": [
+      129.9,
+      283.8,
+      251.04,
+      298.96
+     ]
+    },
+    {
+     "name": "CostRow3",
+     "kind": "text",
+     "rect": [
+      251.57,
+      283.8,
+      313.32,
+      299.36
+     ]
+    },
+    {
+     "name": "Market Value QuotationExchangeRow3",
+     "kind": "text",
+     "rect": [
+      313.84,
+      283.8,
+      411.72,
+      299.02
+     ]
+    },
+    {
+     "name": "Date of QuotationExchangeRow3",
+     "kind": "text",
+     "rect": [
+      412.11,
+      283.8,
+      510.36,
+      298.97
+     ]
+    },
+    {
+     "name": "Market Value QuotationExchangeRow4",
+     "kind": "text",
+     "rect": [
+      313.98,
+      299.45,
+      411.84,
+      314.79
+     ]
+    },
+    {
+     "name": "Date of QuotationExchangeRow4",
+     "kind": "text",
+     "rect": [
+      412.24,
+      299.45,
+      510.49,
+      314.88
+     ]
+    },
+    {
+     "name": "Number of SharesRow4",
+     "kind": "text",
+     "rect": [
+      33.19,
+      299.55,
+      129.77,
+      314.71
+     ]
+    },
+    {
+     "name": "Name of SecuritiesRow4",
+     "kind": "text",
+     "rect": [
+      129.9,
+      299.58,
+      251.04,
+      314.74
+     ]
+    },
+    {
+     "name": "CostRow4",
+     "kind": "text",
+     "rect": [
+      251.57,
+      299.58,
+      313.32,
+      314.74
+     ]
+    },
+    {
+     "name": "Total ValueRow4",
+     "kind": "text",
+     "rect": [
+      510.68,
+      299.58,
+      591.3,
+      314.74
+     ]
+    },
+    {
+     "name": "Property BType of Real Estate eg Primary Residence Other Residence Rental Property Land etc",
+     "kind": "text",
+     "rect": [
+      307.97,
+      360.2,
+      455.98,
+      401.58
+     ]
+    },
+    {
+     "name": "Property CType of Real Estate eg Primary Residence Other Residence Rental Property Land etc",
+     "kind": "text",
+     "rect": [
+      456.59,
+      360.2,
+      591.19,
+      401.98
+     ]
+    },
+    {
+     "name": "Property AType of Real Estate eg Primary Residence Other Residence Rental Property Land etc",
+     "kind": "text",
+     "rect": [
+      157.52,
+      360.46,
+      307.31,
+      401.71
+     ]
+    },
+    {
+     "name": "Property AAddress",
+     "kind": "text",
+     "rect": [
+      157.79,
+      402.1,
+      307.31,
+      427.68
+     ]
+    },
+    {
+     "name": "Property BAddress",
+     "kind": "text",
+     "rect": [
+      308.04,
+      402.23,
+      455.85,
+      427.29
+     ]
+    },
+    {
+     "name": "Property CAddress",
+     "kind": "text",
+     "rect": [
+      456.79,
+      402.37,
+      591.33,
+      427.55
+     ]
+    },
+    {
+     "name": "Property ADate Purchased_es_:date",
+     "kind": "text",
+     "rect": [
+      157.52,
+      427.95,
+      307.31,
+      448.86
+     ]
+    },
+    {
+     "name": "Property CDate Purchased_es_:date",
+     "kind": "text",
+     "rect": [
+      456.42,
+      427.95,
+      591.19,
+      448.99
+     ]
+    },
+    {
+     "name": "Property BDate Purchased_es_:date",
+     "kind": "text",
+     "rect": [
+      308.06,
+      428.08,
+      455.98,
+      448.93
+     ]
+    },
+    {
+     "name": "Property COriginal Cost",
+     "kind": "text",
+     "rect": [
+      456.44,
+      449.41,
+      591.19,
+      467.82
+     ]
+    },
+    {
+     "name": "Property AOriginal Cost",
+     "kind": "text",
+     "rect": [
+      157.52,
+      449.67,
+      307.31,
+      467.82
+     ]
+    },
+    {
+     "name": "Property BOriginal Cost",
+     "kind": "text",
+     "rect": [
+      307.56,
+      449.67,
+      456.38,
+      467.82
+     ]
+    },
+    {
+     "name": "Property CPresent Market Value",
+     "kind": "text",
+     "rect": [
+      456.81,
+      468.43,
+      591.33,
+      489.65
+     ]
+    },
+    {
+     "name": "Property APresent Market Value",
+     "kind": "text",
+     "rect": [
+      157.52,
+      468.7,
+      307.31,
+      489.78
+     ]
+    },
+    {
+     "name": "Property BPresent Market Value",
+     "kind": "text",
+     "rect": [
+      307.8,
+      468.7,
+      456.11,
+      489.51
+     ]
+    },
+    {
+     "name": "Property AName  Address of Mortgage Holder",
+     "kind": "text",
+     "rect": [
+      157.52,
+      490.1,
+      307.31,
+      522.64
+     ]
+    },
+    {
+     "name": "Property BName  Address of Mortgage Holder",
+     "kind": "text",
+     "rect": [
+      308.28,
+      490.23,
+      456.11,
+      522.25
+     ]
+    },
+    {
+     "name": "Property CName  Address of Mortgage Holder",
+     "kind": "text",
+     "rect": [
+      456.63,
+      490.23,
+      591.19,
+      521.98
+     ]
+    },
+    {
+     "name": "Property AMortgage Account Number",
+     "kind": "text",
+     "rect": [
+      157.52,
+      521.96,
+      307.31,
+      543.81
+     ]
+    },
+    {
+     "name": "Property BMortgage Account Number",
+     "kind": "text",
+     "rect": [
+      307.8,
+      522.62,
+      456.25,
+      543.81
+     ]
+    },
+    {
+     "name": "Property CMortgage Account Number",
+     "kind": "text",
+     "rect": [
+      456.55,
+      522.62,
+      591.33,
+      544.07
+     ]
+    },
+    {
+     "name": "Property AMortgage Balance",
+     "kind": "text",
+     "rect": [
+      157.52,
+      544.34,
+      307.31,
+      562.75
+     ]
+    },
+    {
+     "name": "Property CMortgage Balance",
+     "kind": "text",
+     "rect": [
+      456.7,
+      544.34,
+      591.06,
+      562.75
+     ]
+    },
+    {
+     "name": "Property BMortgage Balance",
+     "kind": "text",
+     "rect": [
+      307.82,
+      544.47,
+      455.85,
+      562.49
+     ]
+    },
+    {
+     "name": "Property AAmount of Payment per MonthYear",
+     "kind": "text",
+     "rect": [
+      157.52,
+      562.88,
+      307.31,
+      588.67
+     ]
+    },
+    {
+     "name": "Property BAmount of Payment per MonthYear",
+     "kind": "text",
+     "rect": [
+      307.78,
+      562.88,
+      455.98,
+      588.81
+     ]
+    },
+    {
+     "name": "Property CAmount of Payment per MonthYear",
+     "kind": "text",
+     "rect": [
+      456.66,
+      563.41,
+      590.8,
+      588.81
+     ]
+    },
+    {
+     "name": "Property BStatus of Mortgage",
+     "kind": "text",
+     "rect": [
+      307.56,
+      589.03,
+      455.98,
+      607.75
+     ]
+    },
+    {
+     "name": "Property CStatus of Mortgage",
+     "kind": "text",
+     "rect": [
+      456.44,
+      589.21,
+      590.8,
+      607.75
+     ]
+    },
+    {
+     "name": "Property AStatus of Mortgage",
+     "kind": "text",
+     "rect": [
+      157.52,
+      589.34,
+      307.31,
+      607.88
+     ]
+    },
+    {
+     "name": "Section 5  Other Personal Property and Other Assets: Describe and if any is pledged as security state name and address of lien holder amount of lien terms of payment and if delinquent describe delinquencyRow1",
+     "kind": "text",
+     "rect": [
+      33.93,
+      629.48,
+      589.89,
+      748.76
+     ]
+    }
+   ]
+  },
+  {
+   "fields": [
+    {
+     "name": "Section 6 Unpaid Taxes Describe in detail as to type to whom payable when due amount and to what property if any a tax lien attachesRow1",
+     "kind": "text",
+     "rect": [
+      33.39,
+      72.05,
+      591.1,
+      192.73
+     ]
+    },
+    {
+     "name": "Section 7 Other Liabilities Describe in detailRow1",
+     "kind": "text",
+     "rect": [
+      33.74,
+      206.98,
+      591.45,
+      292.5
+     ]
+    },
+    {
+     "name": "Section 8 Life Insurance Held Give face amount and cash surrender value of policies  name of insurance company and BeneficiariesRow1",
+     "kind": "text",
+     "rect": [
+      33.74,
+      322.29,
+      591.1,
+      404.82
+     ]
+    },
+    {
+     "name": "Date",
+     "kind": "text",
+     "rect": [
+      429.13,
+      554.26,
+      534.37,
+      583.06
+     ]
+    },
+    {
+     "name": "Print Name",
+     "kind": "text",
+     "rect": [
+      80.35,
+      590.86,
+      286.27,
+      619.66
+     ]
+    },
+    {
+     "name": "Social Security No",
+     "kind": "text",
+     "rect": [
+      429.13,
+      590.86,
+      534.37,
+      619.66
+     ]
+    },
+    {
+     "name": "Date2",
+     "kind": "text",
+     "rect": [
+      430.03,
+      628.83,
+      535.27,
+      657.63
+     ]
+    },
+    {
+     "name": "Print Name_2",
+     "kind": "text",
+     "rect": [
+      80.35,
+      667.06,
+      286.27,
+      695.86
+     ]
+    },
+    {
+     "name": "Social Security No_2",
+     "kind": "text",
+     "rect": [
+      429.13,
+      667.06,
+      534.37,
+      695.86
+     ]
+    }
+   ]
+  },
+  {
+   "fields": []
+  },
+  {
+   "fields": []
+  }
+ ]
+}

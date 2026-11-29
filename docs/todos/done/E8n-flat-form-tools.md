@@ -32,7 +32,7 @@ People fill a form that has no fields, the scanned or printed kind they get most
 
 **Out of scope** (and which todo covers it)
 
-- Detecting fields on a flat form → [E9d](../ready/E9d-automatic-field-detection.md)
+- Detecting fields on a flat form → [E9d](../done/E9d-automatic-field-detection.md)
 
 **Editor facts**
 

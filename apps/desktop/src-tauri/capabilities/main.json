@@ -19,6 +19,7 @@
     "allow-initial-view",
     "allow-attachments",
     "allow-xmp-packet",
+    "allow-page-text",
     "allow-attachment-limit",
     "allow-attachment-checksum",
     "allow-pick-attachments",

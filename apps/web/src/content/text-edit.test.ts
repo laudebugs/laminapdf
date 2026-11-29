@@ -13,6 +13,8 @@ function argsOf(step: { ops: Op[] } | undefined): Record<string, unknown> {
 }
 
 interface Line {
+  /** The text object that draws it; lines of one object touch, each its own show operator. Default: its own. */
+  object?: number;
   text: string;
   box: [number, number, number, number];
   readOnly?: string;
@@ -27,18 +29,32 @@ function world(lines: Line[] = []) {
           { text: "Hello, world!", box: [72, 100, 200, 112] },
           { text: "A second line", box: [72, 130, 190, 142] },
         ];
+  /** Bumped by an Undo: renames every object. */
   let version = 0;
+  /** Bumped by an edit to an object: renames it, as the engine's content hash does. */
+  const edited = new Map<number, number>();
+  const objectOf = (line: Line, at: number) => line.object ?? at;
+  const hashOf = (ordinal: number) => `v${version}.${edited.get(ordinal) ?? 0}`;
+  /** Where a line's glyphs begin in its object. */
+  const startOf = (at: number) => {
+    const ordinal = objectOf(page[at] as Line, at);
+    return page.slice(0, at).reduce((n, line, i) => (objectOf(line, i) === ordinal ? n + line.text.length : n), 0);
+  };
   const steps: { label: string; ops: Op[] }[] = [];
   const runs = (): ContentTextRun[] =>
     page.map(
-      (line, ordinal) =>
+      (line, at) =>
         ({
-          run: { object: { ordinal, hash: `v${version}` } as unknown as ObjectRef, start: 0, end: line.text.length },
+          run: {
+            object: { ordinal: objectOf(line, at), hash: hashOf(objectOf(line, at)) } as unknown as ObjectRef,
+            start: startOf(at),
+            end: startOf(at) + line.text.length,
+          },
           text: line.text,
           bounds: line.box,
           fontName: "Helvetica",
           fontSize: 12,
-          line: ordinal,
+          line: at,
           readOnly: line.readOnly,
         }) as unknown as ContentTextRun,
     );
@@ -49,17 +65,28 @@ function world(lines: Line[] = []) {
       substitutions,
       grewBy: 0,
     }) as unknown as TextEditReport;
+  /** One `editText` as the engine takes it: by the object's name, and over the glyphs of one show operator. */
+  const editText = (args: { run: { object: ObjectRef; start: number; end: number }; text?: string }) => {
+    const { ordinal, hash } = args.run.object;
+    if (hash !== hashOf(ordinal)) throw errorOf("content-object-stale");
+    const inside = page
+      .map((line, at) => ({ line, at }))
+      .filter(
+        ({ line, at }) =>
+          objectOf(line, at) === ordinal &&
+          startOf(at) < args.run.end &&
+          startOf(at) + line.text.length > args.run.start,
+      );
+    if (inside.length > 1) throw errorOf("invalid-op", "the run's glyphs aren't drawn by one show operator");
+    const [hit] = inside;
+    if (hit !== undefined) hit.line.text = args.text ?? "";
+    edited.set(ordinal, (edited.get(ordinal) ?? 0) + 1);
+  };
   const apply = async (ops: readonly Op[], label: string, pages: readonly number[]) => {
     for (const op of ops) {
-      const args = (op as unknown as { args: { run: { object: ObjectRef }; text?: string } }).args;
-      if (op.op === "editText") {
-        if (args.run.object.hash !== `v${version}`) throw errorOf("content-object-stale");
-        const line = page[args.run.object.ordinal];
-        if (line !== undefined) line.text = args.text ?? "";
-      }
+      if (op.op === "editText") editText((op as unknown as { args: Parameters<typeof editText>[0] }).args);
     }
     steps.push({ label, ops: [...ops] });
-    version += 1;
     await editor.read(pages);
     return true;
   };
@@ -204,6 +231,27 @@ describe("a substitution is shown before it is saved", () => {
     expect(steps).toHaveLength(1);
   });
 
+  it("is one commit for a click away that is both a press and a blur, so the notice is seen before the text is saved", async () => {
+    const { editor, steps } = world();
+    await editor.press(0, { x: 100, y: 106 }, false);
+    editor.typed("č");
+    const press = editor.press(0, { x: 100, y: 136 }, false);
+    const blur = editor.commit("away");
+    expect(await blur).toBe(false);
+    await press;
+    expect(steps).toHaveLength(0);
+    expect(editor.typing?.shown).toBe("č");
+  });
+
+  it("is saved, with its substitution told, when Edit mode is left before the notice was shown", async () => {
+    const { editor, steps, said } = world();
+    await editor.press(0, { x: 100, y: 106 }, false);
+    editor.typed("č");
+    expect(await editor.finish()).toBe(true);
+    expect(steps).toHaveLength(1);
+    expect(said.some((m) => m.includes("č"))).toBe(true);
+  });
+
   it("is not saved at all for a character no font has, and says which", async () => {
     const { editor, steps } = world();
     await editor.press(0, { x: 100, y: 106 }, false);
@@ -234,10 +282,9 @@ describe("Delete on picked text", () => {
     await editor.press(0, { x: 100, y: 136 }, true);
     expect(editor.pick?.runs).toHaveLength(2);
     expect(await editor.deleteText()).toBe(true);
-    expect(steps).toHaveLength(1);
-    expect(steps[0]?.label).toBe("Delete text");
-    const texts = steps[0]?.ops.map(
-      (op) => (op as unknown as { args: { run: { object: ObjectRef } } }).args.run.object.ordinal,
+    expect(steps.map((s) => s.label)).toEqual(["Delete text", "Delete text"]);
+    const texts = steps.map(
+      (s) => (s.ops[0] as unknown as { args: { run: { object: ObjectRef } } }).args.run.object.ordinal,
     );
     expect(texts).toEqual([1, 0]);
     expect(page.map((l) => l.text)).toEqual(["", ""]);
@@ -385,5 +432,52 @@ describe("a line drawn under deleted text", () => {
     editor.cancel();
     expect(await editor.deleteText()).toBe(true);
     expect(said[0]).toContain("separate drawing");
+  });
+});
+
+describe("Delete on runs that touch in one text object", () => {
+  /** What a substitution leaves: "Č" and "ech" drawn by two show operators of one object. */
+  const touching = (): Line[] => [
+    { object: 0, text: "Č", box: [72, 100, 80, 112] },
+    { object: 0, text: "ech", box: [80, 100, 100, 112] },
+    { object: 1, text: "Other", box: [72, 130, 110, 142] },
+  ];
+
+  it("deletes the leftovers of a substitution, one op for each run", async () => {
+    const { editor, steps, page } = world(touching());
+    await editor.press(0, { x: 75, y: 106 }, false);
+    await editor.press(0, { x: 90, y: 106 }, true);
+    expect(editor.pick?.runs).toHaveLength(2);
+    expect(await editor.deleteText()).toBe(true);
+    expect(steps).toHaveLength(2);
+    expect(page.map((l) => l.text)).toEqual(["", "", "Other"]);
+  });
+
+  it("deletes two touching runs picked with Shift, and leaves a run that was not picked", async () => {
+    const { editor, page } = world(touching());
+    await editor.press(0, { x: 90, y: 106 }, false);
+    await editor.press(0, { x: 75, y: 106 }, true);
+    expect(await editor.deleteText()).toBe(true);
+    expect(page.map((l) => l.text)).toEqual(["", "", "Other"]);
+  });
+
+  it("deletes non-touching runs of one object, each from the page as the one before left it", async () => {
+    const { editor, page } = world([
+      { object: 0, text: "one", box: [72, 100, 100, 112] },
+      { object: 0, text: "two", box: [200, 100, 230, 112] },
+    ]);
+    await editor.press(0, { x: 80, y: 106 }, false);
+    await editor.press(0, { x: 210, y: 106 }, true);
+    expect(await editor.deleteText()).toBe(true);
+    expect(page.map((l) => l.text)).toEqual(["", ""]);
+  });
+
+  it("reads the page first, so a Delete right after an Undo names the runs as they are now", async () => {
+    const { editor, page, undo } = world();
+    await editor.press(0, { x: 100, y: 106 }, false);
+    await editor.press(0, { x: 100, y: 136 }, true);
+    undo();
+    expect(await editor.deleteText()).toBe(true);
+    expect(page.map((l) => l.text)).toEqual(["", ""]);
   });
 });
