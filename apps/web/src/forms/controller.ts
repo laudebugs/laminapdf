@@ -300,7 +300,6 @@ export class FormController {
     const { client } = await this.#engine.view();
     this.#client = client;
     await this.#read();
-    void this.#readScripts();
   }
 
   /** Fill & Sign became the mode: the layer, the keys, the form and what the signatures allow. */
@@ -434,7 +433,9 @@ export class FormController {
         signed: fields.some((f) => f.kind === "signature" && f.signed) && banner === undefined,
       });
       await this.#read();
-      void this.#readScripts();
+      // Listing the scripts scans every action in the file, which a remote file must not pay for on opening:
+      // only a form has a notice, and only entering Fill & Sign asks.
+      if (fields.length > 0) void this.#readScripts();
     } catch (error) {
       reportError(error);
     }
