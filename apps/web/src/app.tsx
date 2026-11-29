@@ -13,6 +13,7 @@ import {
   DebugMenu,
   ExternalLinkDialog,
   type ExternalStore,
+  type FindActions,
   FocusModeItem,
   type GatedEntry,
   Inspector,
@@ -44,6 +45,7 @@ import {
   shellActions,
   ToastQueue,
   ToastRegion,
+  useFind,
   useGatedEntries,
   useReaderState,
   useShell,
@@ -56,7 +58,6 @@ import { type CapabilityRoute, useCapabilityRoute } from "./capabilities.tsx";
 import { type Copy, copier } from "./copy.ts";
 import { APP_NAME, repairsText, windowTitle } from "./document.ts";
 import { type AttachmentsContext, type EditActions, type Editing, type EditMenuId, useEditing } from "./editing.tsx";
-import { type FindActions, useFind } from "./find.tsx";
 import { type Inspecting, useInspector } from "./inspecting.tsx";
 import { KEYS } from "./keys.ts";
 import type { NetworkMonitor } from "./network/monitor.ts";
@@ -708,7 +709,7 @@ function useDocumentChrome(options: {
   const { output, appActions } = options.menu;
   const open = state.phase === "open";
   const pages = useStoreState(engine, (s) => s.pages);
-  const find = useFind(shown, open ? state.file : undefined);
+  const find = useFind(shown?.find, open ? state.file : undefined);
   const tabs = useRailTabs(
     engine,
     shell.layout,

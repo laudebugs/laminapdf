@@ -54,9 +54,19 @@ describe("menuState", () => {
     expect(enabled("window.new")).toBe(true);
     expect(enabled("file.open")).toBe(true);
     expect(enabled("privacy.network-activity")).toBe(true);
-    // Print needs a document; Find has no handler in this window.
+    // Print needs a document; Find has no handler in this context.
     expect(enabled("file.print")).toBe(false);
     expect(enabled("find.open")).toBe(false);
+  });
+
+  it("enables Find, Find Next and Find Previous once the window handles them and a document is open", () => {
+    const handlers = { "find.open": () => undefined, "find.next": () => undefined, "find.previous": () => undefined };
+    const ids = ["find.open", "find.next", "find.previous"];
+    const states = (phase: "empty" | "open") =>
+      menuState(desktopRegistry(), context(handlers, { phase })).filter((s) => ids.includes(s.id));
+    expect(states("open").map((s) => [s.id, s.enabled])).toEqual(ids.map((id) => [id, true]));
+    // No document: nothing to search, handled or not.
+    expect(states("empty").map((s) => [s.id, s.enabled])).toEqual(ids.map((id) => [id, false]));
   });
 
   it("enables nav.back and nav.forward only when the viewer's history has an entry on that side", async () => {
