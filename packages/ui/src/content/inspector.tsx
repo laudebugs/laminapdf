@@ -141,6 +141,8 @@ export interface ContentInspectorProps {
   readonly onDelete?: () => void;
   /** Ends typing into the box; present only while it is typed into. */
   readonly onDone?: () => void;
+  /** Opens the text the file already shows, in this block, to type into (A04). */
+  readonly onEditText?: () => void;
 }
 
 /** The content colours as swatches. */
@@ -385,23 +387,7 @@ function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boo
           </ToggleButton>
         </PressedGroup>
       </div>
-      <div className="paper-field">
-        <span className="paper-field-label" aria-hidden="true">
-          {laterMessage("content.alignment")}
-        </span>
-        <PressedGroup label={laterMessage("content.alignment")} className="paper-comment-text-toggles">
-          {(["left", "center", "right"] as const).map((a) => (
-            <ToggleButton
-              key={a}
-              icon={a === "left" ? "align-left" : a === "center" ? "align-centre" : "align-right"}
-              aria-label={laterMessage(`inspector.align.${a}`)}
-              isSelected={text.align.value === a}
-              isDisabled={disabled}
-              onChange={chooseOnPress(a, text.align.onChange)}
-            />
-          ))}
-        </PressedGroup>
-      </div>
+      <AlignmentField selected={text.align.value} isDisabled={disabled} onChange={text.align.onChange} />
       <SwatchGroup
         label={laterMessage("content.colour")}
         size={28}
@@ -515,13 +501,18 @@ function AltBlock({ alt, disabled }: { alt: NonNullable<ContentInspectorProps["a
   );
 }
 
-/** Done, Duplicate and Delete, whichever the inspector has. */
+/** Done, Edit text, Duplicate and Delete, whichever the inspector has. */
 function ActionsBlock({ props, disabled }: { props: ContentInspectorProps; disabled: boolean }): ReactNode {
   return (
     <div className="paper-comment-inspector-actions">
       {props.onDone === undefined ? null : (
         <Button size={30} variant="primary" onPress={props.onDone}>
           {laterMessage("content.done")}
+        </Button>
+      )}
+      {props.onEditText === undefined ? null : (
+        <Button size={30} icon="edit-text" isDisabled={disabled} onPress={props.onEditText}>
+          {laterMessage("content.text.edit")}
         </Button>
       )}
       {props.onDuplicate === undefined ? null : (
@@ -534,6 +525,33 @@ function ActionsBlock({ props, disabled }: { props: ContentInspectorProps; disab
           {props.deleteLabel}
         </Button>
       )}
+    </div>
+  );
+}
+
+/** The "Alignment" field: left, centre and right, with the one in use pressed. */
+export function AlignmentField(props: {
+  readonly selected: "left" | "center" | "right" | null;
+  readonly isDisabled: boolean;
+  readonly onChange: (align: "left" | "center" | "right") => void;
+}): ReactNode {
+  return (
+    <div className="paper-field">
+      <span className="paper-field-label" aria-hidden="true">
+        {laterMessage("content.alignment")}
+      </span>
+      <PressedGroup label={laterMessage("content.alignment")} className="paper-comment-text-toggles">
+        {(["left", "center", "right"] as const).map((a) => (
+          <ToggleButton
+            key={a}
+            icon={a === "left" ? "align-left" : a === "center" ? "align-centre" : "align-right"}
+            aria-label={laterMessage(`inspector.align.${a}`)}
+            isSelected={props.selected === a}
+            isDisabled={props.isDisabled}
+            onChange={chooseOnPress(a, props.onChange)}
+          />
+        ))}
+      </PressedGroup>
     </div>
   );
 }
