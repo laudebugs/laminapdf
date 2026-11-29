@@ -11,7 +11,7 @@
 | Branch | `feat/e9b-field-creation-ops` |
 | PR title | `feat(ops): create and delete form fields` |
 | Size | L (400–800 of code; tests and goldens beyond) |
-| PR | — |
+| PR | [#871](https://github.com/laudebugs/laminapdf/pull/871) |
 
 ## Goal
 
