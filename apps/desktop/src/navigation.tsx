@@ -1,17 +1,18 @@
-// The desktop's navigation and attachment panels (E3k): the shown document's attached files and
+// The desktop's navigation and attachment panels: the shown document's attached files and
 // initial view over the engine, with the panels `@laminapdf/ui` builds for both readers. Attached
 // files go in and out through the main process (`attachments.rs`): Add file… hands the engine each
 // picked file's bytes and the op that attaches it names them by the ID the engine answers, and Save…
 // writes the file where the person chooses; the bytes and the paths never reach the webview. The
 // tab's list is read again after every edit, undo or redo, as the web's is.
 
-import { type CommandContext, formatBytes, message, type ToastQueue } from "@laminapdf/ui";
+import { type CommandContext, formatBytes, type ToastQueue } from "@laminapdf/ui";
 import {
   type AttachmentData,
   type AttachmentsEngine,
   type AttachmentsIo,
   type AttachmentsTabState,
   attachmentName,
+  type ChecksumState,
   InitialViewEditing,
   type InitialViewEngine,
   mimeOf,
@@ -44,12 +45,19 @@ export class DesktopNavigation implements AttachmentsEngine, InitialViewEngine {
   readonly #viewer: Viewer;
   readonly #listeners = new Set<() => void>();
   readonly #stop: () => void;
+  readonly #onReadFailed: () => void;
   #state: NavigationState;
   #live = true;
+  /** The read that asked last: an answer to an earlier one is stale, and is dropped. */
+  #reads = 0;
 
-  constructor(client: DesktopEngineClient, viewer: Viewer) {
+  /**
+   * @param onReadFailed - Says the files couldn't be read; the list then stays as it was.
+   */
+  constructor(client: DesktopEngineClient, viewer: Viewer, onReadFailed: () => void = () => undefined) {
     this.#client = client;
     this.#viewer = viewer;
+    this.#onReadFailed = onReadFailed;
     this.#state = {
       attachments: NO_FILES,
       attachmentLimit: undefined,
@@ -85,7 +93,7 @@ export class DesktopNavigation implements AttachmentsEngine, InitialViewEngine {
     return this.#viewer.edits.apply(ops as Edit[], label).then(() => undefined);
   }
 
-  async checksumOf(id: string): Promise<"absent" | "matches" | "mismatch"> {
+  async checksumOf(id: string): Promise<ChecksumState> {
     return this.#client.attachmentChecksum(id);
   }
 
@@ -99,11 +107,20 @@ export class DesktopNavigation implements AttachmentsEngine, InitialViewEngine {
 
   /** The files and the limit, read as the edits leave them. */
   async #read(): Promise<void> {
+    const read = ++this.#reads;
+    let failed = false;
+    const orNothing = <T,>(answer: Promise<T>): Promise<T | undefined> =>
+      answer.catch(() => {
+        failed = true;
+        return undefined;
+      });
     const [attachments, attachmentLimit] = await Promise.all([
-      this.#client.attachments().catch(() => undefined),
-      this.#client.attachmentLimit().catch(() => undefined),
+      orNothing(this.#client.attachments()),
+      orNothing(this.#client.attachmentLimit()),
     ]);
-    if (!this.#live) return;
+    // Another read began since, or the window shows another document: this answer is out of date.
+    if (!this.#live || read !== this.#reads) return;
+    if (failed) this.#onReadFailed();
     this.#set({
       ...(attachments === undefined ? {} : { attachments }),
       ...(attachmentLimit === undefined ? {} : { attachmentLimit }),
@@ -131,9 +148,10 @@ export function desktopAttachmentsIo(
   toasts: ToastQueue,
 ): AttachmentsIo {
   return {
+    saveLabel: laterMessage("attachments.saveToDisk"),
     save: async (file: AttachmentData) => {
       const saved = await client.saveAttachment(file.id, attachmentName(file));
-      if (saved !== undefined) toasts.add({ message: message("download.done", { name: saved }) });
+      if (saved !== undefined) toasts.add({ message: laterMessage("attachments.saved", { name: saved }) });
     },
     add: async () => {
       for (const picked of await client.pickAttachments()) {
@@ -158,6 +176,8 @@ export function desktopAttachmentsIo(
             relationship: "unspecified",
           },
         } satisfies Edit;
+        // The engine keeps the bytes of a file whose attach is then refused (a signed file's
+        // constraint, say) until the document closes: an undo and redo reuse the ID, so none is dropped.
         await navigation.applyEdits([op], laterMessage("attachments.label.attach", { name: picked.name }));
       }
     },

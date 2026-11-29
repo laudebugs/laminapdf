@@ -74,6 +74,8 @@ export interface AttachmentsEngine extends ExternalStore<AttachmentsTabState> {
 export interface AttachmentsIo {
   /** Saves `file` out, exactly as attached. */
   readonly save: (file: AttachmentData) => Promise<void>;
+  /** What the save button says; "Download" where a save is a download. */
+  readonly saveLabel?: string | undefined;
   /** Add file…: asks for files and attaches them. Absent where Organise can't. */
   readonly add?: (() => Promise<void>) | undefined;
   /** Files dropped on the panel are attached. Absent where a drop gives no file. */
@@ -209,7 +211,7 @@ export function AttachmentsTab(props: AttachmentsTabProps): ReactNode {
         pageName={(index) => pageLabel(pages, index)}
         checksum={checksum}
         tooLarge={shown !== undefined && fileTooLarge(shown, limit) ? formatBytes(limit ?? 0) : undefined}
-        saveLabel={laterMessage("attachments.download")}
+        saveLabel={io.saveLabel ?? laterMessage("attachments.download")}
         columns={columnLines(collection)}
         onSave={save}
         {...editing}

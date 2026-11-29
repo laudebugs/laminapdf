@@ -235,6 +235,21 @@ async function openRestored(
 }
 
 /**
+ * Shows the page the document asks to open at (its initial view's open action), when the reader
+ * is still at the top of the first page: a view kept from an earlier showing, or one the reader
+ * has since moved, wins. The web's reader does the same.
+ */
+export async function applyInitialView(
+  client: Pick<DesktopEngineClient, "initialView">,
+  viewer: Pick<Viewer, "getState" | "goToDestination">,
+): Promise<void> {
+  const opening = await client.initialView().catch(() => undefined);
+  if (opening?.open.kind !== "page") return;
+  const state = viewer.getState();
+  if (state.currentPage === 0 && state.scrollTop === 0) viewer.goToDestination(opening.open.target);
+}
+
+/**
  * The reader's opener: shows the document `file` stands for in `viewer`, unlocking it first with
  * `password`. A locked document without one fails with `password-required` and a refused one with
  * `wrong-password`, which the reader's controller turns into its password prompt. With `tabs`, the
@@ -264,6 +279,8 @@ export function desktopOpener(
     strip?.open(shown);
     if (saved?.view !== undefined) viewer.restore(saved.view, { recordHistory: false });
     if (saved?.history !== undefined) viewer.history.restore(saved.history);
+    // A file opened for the first time shows where it asks to; one shown again keeps its view.
+    if (saved?.view === undefined) void applyInitialView(client, viewer);
     return {
       pageCount: opened.pageCount,
       close: () => {

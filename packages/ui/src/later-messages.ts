@@ -353,6 +353,7 @@ const EN = {
   "attachments.checksum.checking": "Checking…",
   "attachments.download": "Download",
   "attachments.saveToDisk": "Save to disk…",
+  "attachments.saved": "Saved {name}",
   "attachments.delete": "Delete attachment",
   "attachments.deleted": "Attachment deleted",
   "attachments.notEmbedded":

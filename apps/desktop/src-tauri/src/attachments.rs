@@ -5,7 +5,7 @@
 //! Save… asks the engine for the file, exactly as attached, and writes it where the person chooses.
 
 use std::io::Read as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -177,12 +177,14 @@ pub(crate) async fn save_attachment(
     blocking(move || {
         let label = window.label();
         let doc = DocId(doc);
-        let from = engines.path_in(label, doc).ok_or(DesktopError::UnknownDocument)?;
-        let Some(to) = pick_target(&window, &suggested)? else {
+        let from = canonical(&engines.path_in(label, doc).ok_or(DesktopError::UnknownDocument)?);
+        let Some(chosen) = pick_target(&window, &suggested)? else {
             return Ok(None);
         };
+        // Compared as the file system sees them, so a link or a `..` can't name the open file twice.
+        let to = canonical(&chosen);
         // A file open in the app is never replaced behind its document's back.
-        if to == from || engines.open_from(&to).is_some() {
+        if to == from || engines.open_from(&to).is_some() || engines.open_from(&chosen).is_some() {
             return Err(DesktopError::AlreadyOpen);
         }
         let written = engines.write_attachment(label, doc, id)?;
@@ -190,7 +192,74 @@ pub(crate) async fn save_attachment(
         let result = write::create(&to, None, &mut fill);
         engines.drop_save(label, doc);
         result.map_err(DesktopError::Write)?;
-        Ok(Some(crate::opened::file_name(&to)))
+        Ok(Some(crate::opened::file_name(&chosen)))
     })
     .await
+}
+
+/// `path` as the file system names it, links resolved; a file that doesn't exist yet by its folder's
+/// name and its own, so the target of a save compares equal to a file already there.
+fn canonical(path: &Path) -> PathBuf {
+    if let Ok(found) = path.canonicalize() {
+        return found;
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) => folder
+            .canonicalize()
+            .map_or_else(|_| path.to_path_buf(), |folder| folder.join(name)),
+        _ => path.to_path_buf(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder of its own under the system's, removed when the test ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("lamina-attachments-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&path).expect("makes the folder");
+            Self(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_dot_dot_should_name_the_same_file_as_the_plain_path() {
+        let scratch = Scratch::new("dots");
+        let file = scratch.0.join("a.pdf");
+        std::fs::write(&file, b"x").expect("writes");
+        let roundabout = scratch.0.join("sub").join("..").join("a.pdf");
+        std::fs::create_dir_all(scratch.0.join("sub")).expect("makes the folder");
+        assert_eq!(canonical(&roundabout), canonical(&file));
+    }
+
+    #[test]
+    fn a_file_that_does_not_exist_yet_should_be_named_by_its_folder() {
+        let scratch = Scratch::new("new");
+        let target = scratch.0.join("new.bin");
+        assert_eq!(
+            canonical(&target),
+            scratch.0.canonicalize().expect("exists").join("new.bin")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_should_name_the_file_it_points_at() {
+        let scratch = Scratch::new("link");
+        let file = scratch.0.join("open.pdf");
+        std::fs::write(&file, b"x").expect("writes");
+        let link = scratch.0.join("alias.pdf");
+        std::os::unix::fs::symlink(&file, &link).expect("links");
+        assert_eq!(canonical(&link), canonical(&file));
+    }
 }

@@ -1,4 +1,4 @@
-// The desktop's sidebar (D9d): the Pages and Outline tabs `@laminapdf/ui` builds for both readers,
+// The desktop's sidebar: the Pages and Outline tabs `@laminapdf/ui` builds for both readers,
 // over this window's engine. The pages are the viewer's thumbnails strip, drawn from the engine's
 // small renders. The outline is read from the engine the first time its tab shows, once per shown
 // document, and its items go to their page through the viewer. `view.toggle-sidebar` opens and
@@ -19,6 +19,7 @@ import {
   useStoreState,
 } from "@laminapdf/ui";
 import { AttachmentsTab } from "@laminapdf/ui/dialogs";
+import { laterMessage } from "@laminapdf/ui/editing";
 import type { ThumbnailStrip, Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo } from "react";
 import type { DesktopEngineClient } from "./engine/desktop-engine-client.ts";
@@ -125,8 +126,13 @@ export function useDesktopRail(
     [engine, doc],
   );
   const navigation = useMemo(
-    () => (engine === undefined || doc === undefined ? undefined : new DesktopNavigation(engine.client, engine.viewer)),
-    [engine, doc],
+    () =>
+      engine === undefined || doc === undefined
+        ? undefined
+        : new DesktopNavigation(engine.client, engine.viewer, () =>
+            toasts.add({ message: laterMessage("attachments.failed") }),
+          ),
+    [engine, doc, toasts],
   );
   useEffect(() => () => navigation?.dispose(), [navigation]);
   const attached = useStoreState(navigation ?? NO_DOCUMENT, (state) => state.attachments.length > 0);

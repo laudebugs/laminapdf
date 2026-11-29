@@ -23,7 +23,7 @@
 
 import { DEFAULT_LIMITS, type PixelRect, planTile, type RenderRequest } from "@laminapdf/render";
 import type { DocumentPropertiesData } from "@laminapdf/ui";
-import type { DocumentMetadataData, XmpPacketData } from "@laminapdf/ui/dialogs";
+import type { ChecksumState, DocumentMetadataData, XmpPacketData } from "@laminapdf/ui/dialogs";
 import type {
   EditedCopy,
   EditHistory,
@@ -654,7 +654,7 @@ export class DesktopEngineClient implements ViewerEngine {
   }
 
   /** How the embedded attachment `id`'s bytes compare with the checksum it states. */
-  attachmentChecksum(id: string): Promise<"absent" | "matches" | "mismatch"> {
+  attachmentChecksum(id: string): Promise<ChecksumState> {
     return this.#read("attachment_checksum", { id });
   }
 

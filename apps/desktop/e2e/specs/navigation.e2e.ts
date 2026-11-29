@@ -1,6 +1,6 @@
-// The navigation and attachment panels in the desktop app (E3k): a file attached through the
-// Attachments tab in Organise, saved in place, reopened and listed, and saved out to disk byte for
-// byte; the initial view set through File ▸ Initial view…, saved, read back from the file and in the
+// The navigation and attachment panels in the desktop app: a file attached through the
+// Attachments tab in Organise, saved in place, reopened and listed, saved out to disk byte for
+// byte, and deleted again; the initial view set through File ▸ Initial view…, saved, read back from the file and in the
 // dialog after the file is reopened; and a certified file asking before a save that would break its
 // certification. Each test edits a copy of a fixture. An attached file and a save-out go through the
 // main process, which reads and writes them: the e2e build takes the queued path in place of the
@@ -56,6 +56,28 @@ async function saveInPlace(): Promise<void> {
   });
 }
 
+/** Switches to Organise and attaches `attached` through the Attachments tab's Add file…. */
+async function attachInOrganise(): Promise<void> {
+  await $("aria/Organise").click();
+  await showSidebar(true);
+  await tab("Attachments").click();
+  await queuePick(attached);
+  await $("button=Add file…").click();
+  await $("*=exceptions.toml").waitForDisplayed({ timeoutMsg: "the attached file isn't listed" });
+}
+
+/** Deletes `attached` in Organise, saves, and reopens `path`: the attachments the engine then reads. */
+async function deleteAndReopen(path: string): Promise<unknown> {
+  await $("aria/Organise").click();
+  await $("*=exceptions.toml").click();
+  await $("button=Delete attachment").click();
+  await $("*=Attachment deleted").waitForDisplayed({ timeoutMsg: "deleting the attachment said nothing" });
+  await saveInPlace();
+  await closeAll();
+  await openAndWait(path);
+  return invoke("attachments", { doc: await browser.execute(() => globalThis.__laminaE2e?.doc()) });
+}
+
 describe("attached files", () => {
   before(() => {
     mkdirSync(dir, { recursive: true });
@@ -65,16 +87,13 @@ describe("attached files", () => {
     await closeAll();
   });
 
-  it("[cap J.05 desktop round-trip] [cap M.09 desktop round-trip] attaches a file in Organise, saves it in place, lists it once reopened and saves it out byte for byte", async () => {
+  it("[cap J.05 desktop round-trip] [cap M.09 desktop round-trip] attaches a file in Organise, saves it in place, lists it once reopened, saves it out byte for byte and deletes it", async () => {
     const path = copyOf("golden", "metadata.pdf");
     await openAndWait(path);
-    await $("aria/Organise").click();
-    await showSidebar(true);
-    await tab("Attachments").click();
-    await queuePick(attached);
-    await $("button=Add file…").click();
-    await $("*=exceptions.toml").waitForDisplayed({ timeoutMsg: "the attached file isn't listed" });
+    await attachInOrganise();
     await saveInPlace();
+    // The catalog names the file as associated with the document (/AF).
+    expect(readFileSync(path).toString("latin1")).toContain("/AF");
     // Reopened, the file lists it in Read, where the tab shows for a file that has attachments.
     await closeAll();
     await openAndWait(path);
@@ -95,18 +114,18 @@ describe("attached files", () => {
       },
       { timeout: 15_000, timeoutMsg: "the file saved out isn't the file that was attached" },
     );
+    // Deleted in Organise and saved, the file lists no attachment once reopened again.
+    expect(await deleteAndReopen(path)).toEqual([]);
   });
 
+  // Today's behaviour, not the plan's: an attach on a certified file applies and the save asks
+  // (E3 plan §6 wants the banner before the attach applies, as the web should too). When that
+  // changes, this scenario changes with it; what it keeps is that Cancel leaves the file as it was.
   it("asks before a save that would break a certification, and keeps the file as it was when the person cancels", async () => {
     const path = copyOf("signed", "certified-p3.pdf");
     const before = readFileSync(path);
     await openAndWait(path);
-    await $("aria/Organise").click();
-    await showSidebar(true);
-    await tab("Attachments").click();
-    await queuePick(attached);
-    await $("button=Add file…").click();
-    await $("*=exceptions.toml").waitForDisplayed({ timeoutMsg: "the attached file isn't listed" });
+    await attachInOrganise();
     await focusWindow();
     await menuClick("cmd:file.save");
     const ask = $("[role=alertdialog]");
@@ -134,10 +153,13 @@ describe("the initial view", () => {
     await dialog.$("button=Apply").click();
     await dialog.waitForDisplayed({ reverse: true });
     await saveInPlace();
-    // The file states the layout; the app shows it again once reopened.
-    expect(readFileSync(path).toString("latin1")).toMatch(/\/PageLayout\s*\/TwoPageLeft/);
+    // The engine reads the layout back from the saved file, however the save wrote it.
     await closeAll();
     await openAndWait(path);
+    const opening = (await invoke("initial_view", {
+      doc: await browser.execute(() => globalThis.__laminaE2e?.doc()),
+    })) as { pageLayout?: string };
+    expect(opening.pageLayout).toBe("twoPageLeft");
     await focusWindow();
     await menuClick("cmd:organise.initial-view");
     const reopened = $('[role="dialog"]');
