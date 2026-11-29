@@ -4,7 +4,7 @@
     "field": "f10.0",
     "tooltip": "Your full name",
     "flags": 2,
-    "appearance": { "family": "helvetica", "size": 11, "color": [0, 0, 0.4], "align": "center" },
+    "textStyle": { "family": "helvetica", "size": 11, "color": [0, 0, 0.4], "align": "center" },
     "maxLen": 40,
     "defaultValue": { "type": "text", "value": "Ada Lovelace" }
   }

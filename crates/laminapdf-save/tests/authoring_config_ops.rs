@@ -16,8 +16,8 @@ use common::save::editable;
 use laminapdf_build::AnnotationAppearances;
 use laminapdf_model::{FieldKind, UserSpaceRect};
 use laminapdf_ops::{
-    AddWidget, Document, ModificationClass, MoveWidget, Op, Origin, RemoveWidget, RenameField, UpdateFieldDef,
-    WidgetSpec,
+    AddWidget, CreateField, Document, FieldSpec, ModificationClass, MoveWidget, Op, Origin, RemoveWidget, RenameField,
+    UpdateFieldDef, WidgetSpec,
 };
 use laminapdf_save::{DocMdpPermission, Restriction, Save, SaveOptions, SavePlanner};
 
@@ -154,6 +154,74 @@ fn an_exclude_lock_covers_every_field_it_does_not_name() {
             (Move("address"), vec![FieldMdp]),
             (Add("address"), vec![FieldMdp]),
         ],
+    );
+}
+
+#[test]
+fn a_lock_on_all_fields_holds_the_signature_field_too() {
+    let all = vec![SignedWidget, FieldMdp];
+    check(
+        "locked.pdf",
+        &[
+            (Update("Sig1"), all.clone()),
+            (Move("Sig1"), all.clone()),
+            (Rename("Sig1", "Renamed"), all),
+        ],
+    );
+}
+
+#[test]
+fn certification_holds_the_signature_field_at_every_level() {
+    let p = |permission| vec![DocMdp(permission), SignedWidget];
+    check(
+        "certified-p1.pdf",
+        &[(Rename("Sig1", "x"), p(DocMdpPermission::NoChanges))],
+    );
+    check(
+        "certified-p3.pdf",
+        &[
+            (Update("Sig1"), p(DocMdpPermission::Annotate)),
+            (Move("Sig1"), p(DocMdpPermission::Annotate)),
+        ],
+    );
+    check("certified-p2.pdf", &[(Move("Sig1"), p(DocMdpPermission::FormFill))]);
+}
+
+#[test]
+fn a_radio_group_made_into_a_check_box_group_keeps_its_options_aligned() {
+    use common::save::ModeSaves as _;
+    let mut doc = editable(&fixture("forms/blank-page.pdf")).with_appearances(AnnotationAppearances);
+    let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+    let widget = |y: f64, export: &str| {
+        WidgetSpec::new(page.clone(), UserSpaceRect::from_corners(100.0, y, 116.0, y + 16.0)).exporting(export)
+    };
+    let group = CreateField::new(
+        "size",
+        FieldSpec::radio_group(),
+        vec![
+            widget(700.0, "one"),
+            widget(660.0, "two words"),
+            widget(620.0, "three words"),
+        ],
+    );
+    doc.apply_all(Origin::Local, [group.into()]).unwrap();
+    let mut bytes = Vec::new();
+    doc.save_incremental(&mut bytes, &SaveOptions::new()).unwrap();
+    // Radio and NoToggleToOff off: the same buttons are a check box group whose states are places.
+    let text = String::from_utf8_lossy(&bytes).replacen("/Ff 49152", "/Ff 0", 1);
+    let mut doc = editable(text.as_bytes()).with_appearances(AnnotationAppearances);
+    let size = doc.form().unwrap().field_named("size").unwrap().clone();
+    assert_eq!(
+        (size.kind, size.on_states()),
+        (FieldKind::CheckBox, vec!["0", "1", "2"])
+    );
+    doc.apply_all(Origin::Local, [RemoveWidget::new(size.widgets[0].id.clone()).into()])
+        .unwrap();
+    let now = doc.form().unwrap().field_named("size").unwrap().clone();
+    let exports: Vec<&str> = now.options.iter().map(|o| o.export.as_str()).collect();
+    assert_eq!(
+        (exports, now.on_states()),
+        (vec!["two words", "three words"], vec!["0", "1"])
     );
 }
 

@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "ops": [
+    {
+      "op": "createField",
+      "args": {
+        "name": "size",
+        "kind": { "type": "radioGroup" },
+        "widgets": [
+          { "page": "p3.0", "rect": { "x0": 140, "y0": 600, "x1": 156, "y1": 616 }, "export": "small" },
+          { "page": "p3.0", "rect": { "x0": 140, "y0": 560, "x1": 156, "y1": 576 }, "export": "large" }
+        ]
+      }
+    },
+    { "op": "updateFieldDef", "args": { "field": "f15.0", "tooltip": "T-shirt size" } },
+    {
+      "op": "addWidget",
+      "args": {
+        "field": "f15.0",
+        "widget": { "page": "p3.0", "rect": { "x0": 140, "y0": 520, "x1": 156, "y1": 536 }, "export": "medium" }
+      }
+    },
+    { "op": "moveWidget", "args": { "widget": "a17.0", "rect": { "x0": 200, "y0": 560, "x1": 216, "y1": 576 } } },
+    { "op": "removeWidget", "args": { "widget": "a16.0" } },
+    { "op": "renameField", "args": { "field": "f15.0", "name": "order.size" } }
+  ]
+}

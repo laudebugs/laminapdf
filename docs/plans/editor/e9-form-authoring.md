@@ -94,6 +94,8 @@ A field made under an existing parent writes its own `/Q`, `/V` and `/DV` where 
 
 `RenameField` writes the entries a field takes from its parents into it before it moves, so moving it changes none of them. It deletes a parent the move leaves empty, and rewrites the names in the `ResetForm`, `SubmitForm` and `/Lock` lists of unsigned fields; a signed field's lock, and a calculation that reads the old name, are `field-name-still-used` warnings.
 
+The goldens of the configuration ops are on `fields.pdf` and `nested-names.pdf` by what each op needs (renames on `nested-names.pdf`; a radio group, a combo box and a second page need `fields.pdf`), not one set per op on `nested-names.pdf`.
+
 `RemoveWidget` refuses the last widget of a field (delete the field). A radio group whose states are places in `/Opt` loses the entry, and the buttons after it move up with their states. `AddWidget` on a field written as one object with its widget splits it first: the field's entries go to a new parent, and the widget keeps its object and ID, so only the field's ID changes, reported in `created_fields`.
 
 ### 2.2 Signature fields

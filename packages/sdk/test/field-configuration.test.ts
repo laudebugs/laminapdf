@@ -45,7 +45,7 @@ describe("field configuration", () => {
           flags: 2,
           maxLen: 30,
           defaultValue: { type: "text", value: "Ada" },
-          appearance: { size: 12, align: "center" },
+          textStyle: { size: 12, align: "center" },
         },
       },
     ]);
@@ -190,12 +190,14 @@ describe("field configuration", () => {
         args: {
           field: submit.id,
           caption: "Send now",
-          action: { type: "submitForm", url: "https://example.org/form", format: "xfdf" },
+          action: { type: "submitForm", url: "https://example.org/changed", format: "xfdf" },
         },
       },
     ]);
     using again = reopened(doc);
-    expect(again.formActions(field(again, "submit").id).length).toBeGreaterThan(0);
+    // The caption isn't in the field view; the Rust golden and round-trip case read it.
+    const actions = JSON.stringify(again.formActions(field(again, "submit").id));
+    expect(actions).toContain("https://example.org/changed");
   });
 
   it("undoes each configuration edit to the file it started from", () => {

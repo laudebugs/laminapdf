@@ -539,19 +539,6 @@ fn a_merged_field_is_split_to_show_it_twice() {
 }
 
 #[test]
-fn splitting_a_field_keeps_it_in_the_lists_that_name_it() {
-    let mut doc = blank();
-    let a = text(&mut doc, "a", 700.0);
-    let name = text(&mut doc, "go", 650.0);
-    let _ = name;
-    let calc_order_before = doc.catalog().unwrap().get("AcroForm").cloned();
-    assert!(calc_order_before.is_some());
-    apply(&mut doc, AddWidget::new(a.id, at(600.0))).unwrap();
-    let names: Vec<_> = doc.form().unwrap().fields.iter().map(|f| f.name.clone()).collect();
-    assert_eq!(names, ["a", "go"]);
-}
-
-#[test]
 fn a_signature_field_takes_no_widget_here() {
     let mut doc = open(&fixture("forms/reference-lists.pdf")).with_appearances(AnnotationAppearances);
     let sig = field(&doc, "sig2");
@@ -638,4 +625,293 @@ fn unknown_ops_and_fields_are_refused() {
     ] {
         assert!(serde_json::from_str::<Op>(json).is_err(), "{json}");
     }
+}
+
+/// The envelope seed of the `ops_json` fuzz target: every configuration op, on `blank-page.pdf`.
+#[test]
+fn the_configure_log_applies_to_the_blank_page_as_one_step() {
+    let log = laminapdf_ops::OpLog::from_json(&common::fixture_text("ops/v1/configure-log.json")).unwrap();
+    let mut doc = blank();
+    doc.apply_all(Origin::Local, log.into_ops()).unwrap();
+    let f = field(&doc, "order.size");
+    assert_eq!(
+        (f.widgets.len(), f.tooltip.as_deref(), f.on_states()),
+        (2, Some("T-shirt size"), ["large", "medium"].to_vec())
+    );
+}
+
+fn refs(items: &[Object]) -> Vec<ObjRef> {
+    items.iter().filter_map(Object::as_ref).collect()
+}
+
+fn array_entry(doc: &Document, r: ObjRef, key: &str) -> Vec<Object> {
+    match entry(doc, r, key) {
+        Some(Object::Array(a)) => a,
+        Some(other) => doc
+            .cos()
+            .deref(&other)
+            .unwrap()
+            .as_array()
+            .map(<[Object]>::to_vec)
+            .unwrap_or_default(),
+        None => Vec::new(),
+    }
+}
+
+fn acro_ref(doc: &Document) -> ObjRef {
+    doc.catalog().unwrap().get("AcroForm").and_then(Object::as_ref).unwrap()
+}
+
+/// `forms/{name}` with each `(from, to)` written over its text (the fixtures are plain text; the
+/// file's offsets go stale and the reader repairs them, which keeps every object number).
+fn patched(name: &str, edits: &[(&str, &str)]) -> Document {
+    let mut text = String::from_utf8_lossy(&fixture(&format!("forms/{name}"))).into_owned();
+    for (from, to) in edits {
+        assert!(text.contains(from), "{name} has no {from}");
+        text = text.replacen(from, to, 1);
+    }
+    open(text.as_bytes()).with_appearances(AnnotationAppearances)
+}
+
+/// `reference-lists.pdf` with `/CO` naming `a`, a button's list naming `a` by reference, a signed
+/// field's lock naming `c` by reference, and the button's `/AA` holding a validate and a keystroke
+/// trigger beside its mouse-up, and a `/DS`.
+fn lists_by_reference() -> Document {
+    patched(
+        "reference-lists.pdf",
+        &[
+            ("/Fields [10 0 R 11 0 R", "/CO [10 0 R] /Fields [10 0 R 11 0 R"),
+            (
+                "/AA << /U << /S /ResetForm /Fields [(a)] >> >>",
+                "/DS (font: 12pt Helvetica) /AA << /U << /S /ResetForm /Fields [10 0 R (b)] >> \
+                 /V << /S /JavaScript /JS (1) >> /K << /S /JavaScript /JS (2) >> >>",
+            ),
+            (
+                "/Lock << /Action /Include /Fields [(c)] >>",
+                "/Lock << /Action /Include /Fields [(c) 12 0 R] >>",
+            ),
+        ],
+    )
+}
+
+#[test]
+fn splitting_a_field_follows_the_object_through_every_list_that_names_it() {
+    let mut doc = lists_by_reference();
+    let (a, c) = (field(&doc, "a"), field(&doc, "c"));
+    let a_obj = obj(&a);
+    let acro = acro_ref(&doc);
+    let before = snapshot(&doc);
+    let applied = apply(&mut doc, AddWidget::new(a.id, at(300.0))).unwrap();
+    let now = field(&doc, "a");
+    let new = obj(&now);
+    assert_eq!((now.widgets.len(), applied.created_fields.len()), (2, 1));
+    assert_ne!(new, a_obj);
+    assert_eq!(refs(&array_entry(&doc, acro, "CO")), [new]);
+    let fields = refs(&array_entry(&doc, acro, "Fields"));
+    assert!(fields.contains(&new) && !fields.contains(&a_obj));
+    let button = dict_of(&doc, obj(&field(&doc, "btn2")));
+    let up = button
+        .get("AA")
+        .and_then(Object::as_dict)
+        .unwrap()
+        .get("U")
+        .and_then(Object::as_dict)
+        .unwrap()
+        .clone();
+    assert!(matches!(up.get("Fields"), Some(Object::Array(items)) if refs(items) == [new]));
+    // Splitting `c` reports the signed field's lock that names it by reference.
+    let applied = apply(&mut doc, AddWidget::new(c.id, at(260.0))).unwrap();
+    assert!(
+        applied
+            .names_still_used
+            .iter()
+            .any(|(_, holder)| holder.starts_with('f')),
+        "{:?}",
+        applied.names_still_used
+    );
+    doc.undo().unwrap();
+    doc.undo().unwrap();
+    assert_eq!(snapshot(&doc), before);
+}
+
+#[test]
+fn splitting_a_field_under_a_parent_replaces_it_in_the_parents_kids() {
+    let mut doc = nested();
+    let f = field(&doc, "address.street");
+    let old = obj(&f);
+    apply(&mut doc, AddWidget::new(f.id, at(300.0))).unwrap();
+    let now = field(&doc, "address.street");
+    let new = obj(&now);
+    let parent = entry(&doc, new, "Parent").and_then(|p| p.as_ref()).unwrap();
+    let kids = refs(&array_entry(&doc, parent, "Kids"));
+    assert!(kids.contains(&new) && !kids.contains(&old), "{kids:?}");
+    assert_eq!(now.widgets.len(), 2);
+}
+
+#[test]
+fn a_split_leaves_the_widgets_triggers_on_the_widget_and_the_fields_with_the_field() {
+    let mut doc = lists_by_reference();
+    let btn = field(&doc, "btn2");
+    let widget = obj(&btn);
+    apply(&mut doc, AddWidget::new(btn.id, at(300.0))).unwrap();
+    let new = obj(&field(&doc, "btn2"));
+    let keys = |r: ObjRef| -> Vec<String> {
+        let d = dict_of(&doc, r);
+        let aa = d.get("AA").and_then(Object::as_dict).cloned().unwrap_or_default();
+        let mut keys: Vec<String> = aa
+            .iter()
+            .map(|(k, _)| String::from_utf8_lossy(k.as_bytes()).into_owned())
+            .collect();
+        keys.sort();
+        keys
+    };
+    assert_eq!(
+        (keys(new), keys(widget)),
+        (vec!["K".to_owned(), "V".to_owned()], vec!["U".to_owned()])
+    );
+    assert!(entry(&doc, new, "DS").is_some() && entry(&doc, widget, "DS").is_none());
+}
+
+#[test]
+fn a_split_keeps_the_widgets_form_element_in_a_tagged_file() {
+    let mut doc = open(&fixture("forms/tagged-form.pdf")).with_appearances(AnnotationAppearances);
+    let forms = |doc: &Document| {
+        doc.structure()
+            .unwrap()
+            .map_or(0, |tree| tree.elements().iter().filter(|e| e.kind == b"Form").count())
+    };
+    let before = forms(&doc);
+    let f = doc.form().unwrap().fields[0].clone();
+    apply(&mut doc, AddWidget::new(f.id, at(300.0))).unwrap();
+    // The old widget keeps its element (it points at the widget, which stays), and the new one gets its own.
+    assert_eq!(forms(&doc), before + 1);
+}
+
+#[test]
+fn a_value_is_read_again_when_the_flags_change() {
+    let mut doc = blank();
+    let options = vec![FieldOption::new("a"), FieldOption::new("b")];
+    apply(
+        &mut doc,
+        CreateField::new(
+            "langs",
+            FieldSpec::ListBox {
+                options: options.clone(),
+                multi_select: true,
+            },
+            vec![at(700.0)],
+        )
+        .with_value(FieldValue::Choice(vec!["a".into(), "b".into()])),
+    )
+    .unwrap();
+    let langs = field(&doc, "langs");
+    let single = UpdateFieldDef::new(langs.id.clone()).with_flags(0);
+    assert_eq!(code(apply(&mut doc, single)), "field-value-invalid");
+    apply(
+        &mut doc,
+        UpdateFieldDef::new(langs.id).with_flags(FieldFlags::MULTI_SELECT | FieldFlags::SORT),
+    )
+    .unwrap();
+    let selected = array_entry(&doc, obj(&field(&doc, "langs")), "I");
+    assert_eq!(selected.len(), 2);
+    apply(
+        &mut doc,
+        CreateField::new(
+            "pick",
+            FieldSpec::ComboBox {
+                options,
+                editable: true,
+            },
+            vec![at(650.0)],
+        )
+        .with_value(FieldValue::Choice(vec!["typed".into()])),
+    )
+    .unwrap();
+    let pick = field(&doc, "pick");
+    let closed = UpdateFieldDef::new(pick.id).with_flags(0);
+    assert_eq!(code(apply(&mut doc, closed)), "field-value-invalid");
+}
+
+#[test]
+fn a_caption_is_removed_with_null() {
+    let mut doc = blank();
+    apply(
+        &mut doc,
+        CreateField::new(
+            "go",
+            FieldSpec::PushButton {
+                caption: "Go".into(),
+                action: None,
+            },
+            vec![at(700.0)],
+        ),
+    )
+    .unwrap();
+    let f = field(&doc, "go");
+    let mut op = UpdateFieldDef::new(f.id);
+    op.caption = Some(None);
+    apply(&mut doc, op).unwrap();
+    let mk = dict_of(&doc, obj(&field(&doc, "go")));
+    assert!(
+        mk.get("MK")
+            .and_then(Object::as_dict)
+            .is_some_and(|m| m.get("CA").is_none())
+    );
+}
+
+#[test]
+fn a_field_moved_under_a_parent_that_sets_flags_and_a_style_keeps_its_own() {
+    let mut doc = patched(
+        "nested-names.pdf",
+        &[(
+            "/T (address) /Q 2",
+            "/T (address) /Ff 1 /DA (/Cour 20 Tf 1 0 0 rg) /Q 2",
+        )],
+    );
+    let notes = field(&doc, "notes");
+    let (flags, style) = (notes.flags, notes.default_appearance.clone());
+    apply(&mut doc, RenameField::new(notes.id, "address.notes")).unwrap();
+    let moved = field(&doc, "address.notes");
+    assert_eq!((moved.flags, moved.default_appearance), (flags, style));
+}
+
+#[test]
+fn a_list_that_names_the_group_a_field_leaves_is_reported() {
+    let mut doc = patched(
+        "nested-names.pdf",
+        &[(
+            "/FT /Tx /T (notes)",
+            "/FT /Tx /T (notes) /A << /S /ResetForm /Fields [(address) (notes)] >>",
+        )],
+    );
+    let street = field(&doc, "address.street");
+    let applied = apply(&mut doc, RenameField::new(street.id, "street")).unwrap();
+    assert!(
+        applied.names_still_used.iter().any(|(name, _)| name == "address"),
+        "{:?}",
+        applied.names_still_used
+    );
+}
+
+#[test]
+fn the_effect_names_a_field_only_when_its_id_or_name_changes() {
+    let mut doc = blank();
+    let f = text(&mut doc, "name", 700.0);
+    apply(&mut doc, UpdateFieldDef::new(f.id.clone()).with_tooltip("x")).unwrap();
+    apply(&mut doc, MoveWidget::new(widget_of(&f), rect(50.0, 400.0))).unwrap();
+    let names = |doc: &Document| -> Vec<usize> {
+        let mut lens: Vec<usize> = doc
+            .pending_changes()
+            .authored_fields()
+            .iter()
+            .map(|a| a.names.len())
+            .collect();
+        lens.sort_unstable();
+        lens
+    };
+    // The creation names its field; the update and the move name none (and are one entry).
+    assert_eq!(names(&doc), [0, 1]);
+    apply(&mut doc, AddWidget::new(f.id, at(300.0))).unwrap();
+    // The split gave the field a new ID, so the op names the field's name.
+    assert_eq!(names(&doc), [0, 1, 1]);
 }

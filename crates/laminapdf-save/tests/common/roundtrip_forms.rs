@@ -25,8 +25,8 @@
 //! Then configured fields (todo E9e, E.01-E.04): `fields.pdf` with a field renamed under a new
 //! parent and given an option, a tooltip and a required flag set on a text field and a check box, a
 //! push button's caption changed, a widget moved, a text field shown a second time and a radio
-//! option added to one group and removed from another, in one transaction. Lamina reopens each save with the names, the
-//! widgets and the values; the tools read the same values.
+//! option added to one group and removed from another, in one transaction. Lamina reopens each
+//! save with the names, the widgets and the values; the tools read the same values.
 #![allow(
     unreachable_pub,
     reason = "shared by the tests and the `roundtrip` example, as `tests/common` helpers are"

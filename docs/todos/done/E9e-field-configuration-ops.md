@@ -59,8 +59,13 @@ The ops that make a created field configurable: `UpdateFieldDef` (label, flags, 
 - [x] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is on `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc or TSDoc, a runnable example, tsify types and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
 - [x] Property tests: for every new op, apply then undo leaves the overlay empty and the next save is byte-identical (ADR 0006 §3); redo re-applies the same bytes
 - [x] Every new op reports class `Document` and `requires_rewrite` false; a test per op runs `planner.would_violate(&op)` on the signed fixtures (approval, DocMDP P1, P2, P3, `locked.pdf`, `form-locked-include.pdf`, the UR3 files) and asserts [E9 plan §5](../../plans/editor/e9-form-authoring.md#5-saving-and-the-save-constraint)'s verdict, because a misclassified op is a security bug
-- [x] Round-trip: open, op, save, reopen in Lamina PDF, pdf.js and PDFium keeps the change and everything else (pages, outline, annotations, fields, structure facts in `expected.json`); `qpdf --check` is clean (Lamina PDF's reopen runs in the round-trip suite; pdf.js, PDFium and qpdf in the full lane's `cargo xtask roundtrip`)
+- [ ] Round-trip: open, op, save, reopen in Lamina PDF, pdf.js and PDFium keeps the change and everything else (pages, outline, annotations, fields, structure facts in `expected.json`); `qpdf --check` is clean (only Lamina PDF's reopen is checked here, in the round-trip suite; pdf.js, PDFium and qpdf run in the full lane's `cargo xtask roundtrip`, whose manifest compares the values of a few fields, so this box stays open until that lane has run)
 - [x] Renaming a field into or out of a lock's `/Fields` is `Restriction::FieldMdp`; moving a signed signature's widget is `Restriction::SignedWidget`
+
+## Outcome
+
+- The five ops are built and exposed in the library and the SDK. The pdf column's `round-trip` for E.01–E.04 rests on the SDK tests (`packages/sdk/test/field-configuration.test.ts`: each saves, reopens and reads the change back through the field view) and on Lamina PDF's own reopen; the SDK cannot read a push button's caption, so that is checked in the Rust golden and round-trip case.
+- Planner verdicts are asserted on `approval.pdf`, `certified-p1/p2/p3.pdf`, `form-certified-p2.pdf`, `locked.pdf`, `locked-page1.pdf`, `form-locked-include.pdf`, `form-locked-exclude.pdf` and the UR3 files. The certified, `locked.pdf` and `usage-rights*.pdf` files hold no field with two widgets, so `RemoveWidget` and `AddWidget` run on them only where a field allows (`form-certified-p2.pdf`, `form-locked-*.pdf`); on the others they stand on the class rule the other ops show. The `locked.pdf` rows ran on both it and `locked-page1.pdf`.
 
 ## Post-merge checks
 
