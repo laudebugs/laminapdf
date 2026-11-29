@@ -162,23 +162,29 @@ describe("field configuration", () => {
     expect(codes).toEqual(["invalid-op", "invalid-op"]);
   });
 
-  it("[cap E.03 pdf round-trip] replaces a combo box's options and refuses a value they lack", () => {
+  it("[cap E.03 pdf round-trip] replaces a combo box's options and refuses a value they drop", () => {
     using doc = open("fields.pdf");
     const country = field(doc, "country");
     const kept = country.options.map((o) => ({ export: o.export, display: o.display }));
-    const lacking = code(() =>
-      doc.apply([
-        {
-          op: "updateFieldDef",
-          args: { field: country.id, options: [{ export: "XX" }], defaultValue: { type: "choice", value: ["YY"] } },
-        },
-      ]),
+    // The fixture's combo box is editable, so its value (US) is valid whatever the options are.
+    // Without the Edit flag the value must be one of them.
+    doc.apply([{ op: "updateFieldDef", args: { field: country.id, flags: 0 } }]);
+    const dropped = code(() =>
+      doc.apply([{ op: "updateFieldDef", args: { field: country.id, options: [{ export: "XX" }] } }]),
     );
     doc.apply([
       { op: "updateFieldDef", args: { field: country.id, options: [...kept, { export: "DE", display: "Germany" }] } },
     ]);
     using again = reopened(doc);
-    expect([lacking, field(again, "country").options.length]).toEqual(["field-value-invalid", kept.length + 1]);
+    expect([dropped, field(again, "country").options.length]).toEqual(["field-value-invalid", kept.length + 1]);
+  });
+
+  it("[cap E.03 pdf round-trip] lets an editable combo box drop the option its value names", () => {
+    using doc = open("fields.pdf");
+    const country = field(doc, "country");
+    doc.apply([{ op: "updateFieldDef", args: { field: country.id, options: [{ export: "XX" }] } }]);
+    using again = reopened(doc);
+    expect(field(again, "country").options.map((o) => o.export)).toEqual(["XX"]);
   });
 
   it("[cap E.04 pdf round-trip] changes a push button's caption and action", () => {
