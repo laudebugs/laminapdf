@@ -297,6 +297,15 @@ pub(crate) fn of_warning(warning: &Warning) -> Data {
             | crate::EditWarning::FlattenNoAppearance { annotations },
         ) => data([("annotations", json!(annotations))]),
         Warning::Edit(crate::EditWarning::XfaRemoved) => Data::new(),
+        Warning::Edit(crate::EditWarning::FieldNameStillUsed { names }) => data([(
+            "names",
+            json!(
+                names
+                    .iter()
+                    .map(|(name, holder)| json!({ "name": name, "holder": holder }))
+                    .collect::<Vec<_>>()
+            ),
+        )]),
         Warning::Edit(crate::EditWarning::AttachmentStillHeld { attachments }) => data([(
             "attachments",
             json!(
@@ -317,6 +326,7 @@ fn conformance_warning(w: &laminapdf_ops::ConformanceWarning) -> Data {
     use laminapdf_ops::ConformanceWarning as W;
     match w {
         W::PdfaOneAuthor { authors } => data([("authors", json!(authors))]),
+        W::FieldLabelMissing { fields } => data([("fields", json!(fields))]),
         W::PdfaInfoMismatch { keys } => data([("keys", json!(keys))]),
         W::AnnotWithoutContents { annotations }
         | W::AnnotNotTagged { annotations }

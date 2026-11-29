@@ -142,6 +142,14 @@ pub enum EditWarning {
     ///
     /// Added in 0.7.0.
     XfaRemoved,
+    /// A deleted form field is still named: a button's or a lock's field list names only it, or
+    /// a calculation reads it (`field-name-still-used`).
+    ///
+    /// Added in 0.7.0.
+    FieldNameStillUsed {
+        /// Each deleted field's name with the ID of what still names it.
+        names: Vec<(String, String)>,
+    },
 }
 
 impl EditWarning {
@@ -154,6 +162,7 @@ impl EditWarning {
         "flatten-no-appearance",
         "attachment-still-held",
         "xfa-removed",
+        "field-name-still-used",
     ];
 
     /// The stable kebab-case code.
@@ -166,6 +175,7 @@ impl EditWarning {
             Self::FlattenNoAppearance { .. } => "flatten-no-appearance",
             Self::AttachmentStillHeld { .. } => "attachment-still-held",
             Self::XfaRemoved => "xfa-removed",
+            Self::FieldNameStillUsed { .. } => "field-name-still-used",
         }
     }
 

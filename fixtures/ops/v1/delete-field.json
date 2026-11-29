@@ -1,0 +1,4 @@
+{
+  "op": "deleteField",
+  "args": { "field": "f12.0" }
+}

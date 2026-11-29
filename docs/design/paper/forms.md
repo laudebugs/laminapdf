@@ -79,7 +79,7 @@ A redraw after one field's edit keeps the control being filled, with what was ty
 
 ### Submit confirmation
 
-A push button with a SubmitForm action never sends silently; submit is off by default and confirmed per send ([E8i](../../todos/ready/E8i-form-actions-and-submit.md), principle 7). The dialog “Send this form to another computer?” sits over the dimmed shell (page 2, 19 unsaved changes; the signature field holds a **signature image** (G01, `sign.add-signature-image`), not a certificate signature, so the file is unsigned and can carry unsaved changes; its Fields-tab row says “Image added”) and names the button, the destination (scheme muted, host bold, path), the format, how many fields and which (“Show all 19 fields and values”), and what is **not** sent (the PDF, comments, other files). A trust note says sending makes “1 network request” that the status bar will list, and that lamina asks every time. Actions: “Don’t send” (focused by default, so Enter never sends by accident) and “Send”. After sending, a toast “Sent to repairs.northwind-housing.example” and the network indicator counts the request with its host (design language §7.8).
+A push button with a SubmitForm action never sends silently; submit is off by default and confirmed per send ([E8i](../../todos/done/E8i-form-actions-and-submit.md), principle 7). The dialog “Send this form to another computer?” sits over the dimmed shell (page 2, 19 unsaved changes; the signature field holds a **signature image** (G01, `sign.add-signature-image`), not a certificate signature, so the file is unsigned and can carry unsaved changes; its Fields-tab row says “Image added”) and names the button, the destination (scheme muted, host bold, path), the format, how many fields and which (“Show all 19 fields and values”), and what is **not** sent (the PDF, comments, other files). A trust note says sending makes “1 network request” that the status bar will list, and that lamina asks every time. Actions: “Don’t send” (focused by default, so Enter never sends by accident) and “Send”. After sending, a toast “Sent to repairs.northwind-housing.example” and the network indicator counts the request with its host (design language §7.8).
 
 Failures (tweak `sendError`) appear inside the dialog as a `danger` notice with `role="alert"`, and the dialog offers “Export form data…” as the way out:
 
@@ -89,7 +89,9 @@ Failures (tweak `sendError`) appear inside the dialog as a `danger` notice with 
 
 `role="dialog"`, `aria-modal`, labelled by the title, described by the first paragraph; the close button is “Close Send this form”. On the phone it is a bottom sheet at the large detent with full-width buttons.
 
-**Todos:** [E8i](../../todos/ready/E8i-form-actions-and-submit.md) (the dialog), [E8m](../../todos/ready/E8m-desktop-forms.md) (the desktop send).
+**As built (E8i).** The dialog is the shared dialog, so the phone shows it as the app's other dialogs are shown, not as a bottom sheet with full-width buttons; that waits for E8l's phone work. It also opens in two cases the artboards don't draw: a button whose request is refused (the whole PDF, or an address that isn't `https:`) shows the `danger` notice with no Send, and a send with a required field still empty shows a warning notice naming the fields, with Send disabled. A send that the server answers with an error (a 4xx or 5xx) says "Not sent. The server at … answered with an error (503)". The status bar lists the send's host as expected traffic for a minute after Send; the artboard's "1 network request" reads from the same log.
+
+**Todos:** [E8i](../../todos/done/E8i-form-actions-and-submit.md) (the dialog), [E8m](../../todos/ready/E8m-desktop-forms.md) (the desktop send).
 
 ## P02 Validation, formatting and calculated fields
 
@@ -117,7 +119,15 @@ Failures (tweak `sendError`) appear inside the dialog as a `danger` notice with 
 
 **Artboards.** `P02-validation.dc.html` (tweak: script notice on/off).
 
-**Todos:** [E8f](../../todos/done/E8f-declarative-behaviour.md) (the library), [E8j](../../todos/ready/E8j-validation-and-calculation-ui.md) (the reader).
+**As built (E8j).** The messages say what the field takes with an example in its own format (“Enter a date, like November 3, 2026.”) rather than why a date is wrong, because the library says only that a format or a range refused the text.
+
+Notes under a field are drawn in page space, so they scale with the page; the warning glyph, the lock glyph and the 2 px border’s focus ring are not drawn yet (the edge turns `danger` and the message is `danger` 600). “Next field that needs attention” is the palette’s “Focus next invalid field”. The script notice shows only when a script was skipped; Details is a dialog listing every script, skipped ones first.
+
+Calculated fields are always read-only here. Acrobat lets a person type into one until the next recalculation overwrites it; Lamina PDF never accepts text a calculation would replace, so the answer on the page is always the one the file would store.
+
+Saving or closing asks about refused answers, but the browser’s own “leave this page?” prompt (`beforeunload`) does not mention them. The phone’s message waits for E8l.
+
+**Todos:** [E8f](../../todos/done/E8f-declarative-behaviour.md) (the library), [E8j](../../todos/done/E8j-validation-and-calculation-ui.md) (the reader).
 
 ## P03 Form data
 
@@ -201,7 +211,7 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 | Control | Does | Command id |
 | --- | --- | --- |
 | Field tools | Pick a tool, then drag on the page to draw the field, or click to place it at its default size; the new field is selected | `form-design.add-text-field`, `form-design.add-check-box`, `form-design.add-radio-group`, `form-design.add-dropdown`, `form-design.add-list-box`, `form-design.add-button`, `form-design.add-signature-field`, `form-design.add-date-field` |
-| Date | PDF has no date field type: it creates a **text field with a date format** (AFDate), shown as its own tool because people look for it ([E9b](../../todos/ready/E9b-field-creation-ops.md)) | `form-design.add-date-field` |
+| Date | PDF has no date field type: it creates a **text field with a date format** (AFDate), shown as its own tool because people look for it ([E9b](../../todos/done/E9b-field-creation-ops.md)) | `form-design.add-date-field` |
 | Select | Click selects; Shift-click adds; drag moves; 8 handles resize (design language §7.32: 8 px white squares, 1.5 px `accent` border, each in a 24 × 24 hit area); a size chip (“218 × 20 pt”) shows while selected | `tool.select` |
 | Snap to grid | Toggle (`aria-pressed`): snap to the page grid and other fields’ edges | `form-design.toggle-snap` |
 | Inspector: Field name | Unique fully qualified name; a clash shows “Another field is called repair_type” and keeps the old name | `form-design.rename-field` |
@@ -215,7 +225,7 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 | Calculation order… | Palette and `…`: a dialog listing calculated fields with Move up / Move down (the `/CO` order) | `form-design.edit-calculation-order` |
 | Done | Back to Edit’s toolbar (Select · Edit text · Add text · Image · Shape ▾ · Link │ Page marks ▾ · Replace… │ Redact · Protect · Tools ▾) | `form-design.close-tool` |
 
-**States.** No fields yet: the Fields tab empty state offers Detect fields (P07). Several selected: the inspector shows shared properties and “3 fields”. **Signed files** (ADR 0007 §3, cross-area rule): entering Form design changes nothing, so no banner. On a certified file every field definition change is a conflict: the **first field change** opens the conflict alertdialog (signer, “the certification will no longer be valid”, Apply anyway / Cancel); if applied, the constraint banner stays, naming the signature, until save or undo. Certified P1 files show the banner on entering, as in P01. With approval signatures only, saving is append-only and there is no banner; changing a locked field or a signature field is a conflict and goes through the same dialog. This follows [E9c](../../todos/ready/E9c-form-design-mode.md) and [E9b](../../todos/ready/E9b-field-creation-ops.md) (save after the override), as the [E9 plan §5](../../plans/editor/e9-form-authoring.md#5-saving-and-the-save-constraint) and [full-editor §E9](../../plans/full-editor.md#e9-form-authoring) now say.
+**States.** No fields yet: the Fields tab empty state offers Detect fields (P07). Several selected: the inspector shows shared properties and “3 fields”. **Signed files** (ADR 0007 §3, cross-area rule): entering Form design changes nothing, so no banner. On a certified file every field definition change is a conflict: the **first field change** opens the conflict alertdialog (signer, “the certification will no longer be valid”, Apply anyway / Cancel); if applied, the constraint banner stays, naming the signature, until save or undo. Certified P1 files show the banner on entering, as in P01. With approval signatures only, saving is append-only and there is no banner; changing a locked field or a signature field is a conflict and goes through the same dialog. This follows [E9c](../../todos/ready/E9c-form-design-mode.md) and [E9b](../../todos/done/E9b-field-creation-ops.md) (save after the override), as the [E9 plan §5](../../plans/editor/e9-form-authoring.md#5-saving-and-the-save-constraint) and [full-editor §E9](../../plans/full-editor.md#e9-form-authoring) now say.
 
 **Behaviour.** Every change is an op (`CreateField`, `UpdateFieldDef`, `MoveWidget`, `RenameField`, `DeleteField`; class Document) and one undo step; a drag is one step on release. Saving is incremental. Switching to Fill & Sign shows the form as it will behave.
 
@@ -225,7 +235,7 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 
 **Artboards.** `P05-form-design.dc.html`.
 
-**Todos:** [E9c](../../todos/ready/E9c-form-design-mode.md), [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/ready/E9b-field-creation-ops.md), [E9e](../../todos/ready/E9e-field-configuration-ops.md), [E9f](../../todos/ready/E9f-signature-fields.md), [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md).
+**Todos:** [E9c](../../todos/ready/E9c-form-design-mode.md), [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/ready/E9e-field-configuration-ops.md), [E9f](../../todos/ready/E9f-signature-fields.md), [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md).
 
 ## P06 Tab order and accessible labels
 

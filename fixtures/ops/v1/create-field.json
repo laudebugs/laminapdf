@@ -1,0 +1,21 @@
+{
+  "op": "createField",
+  "args": {
+    "name": "contact.email",
+    "kind": { "type": "text", "maxLen": 80 },
+    "widgets": [
+      {
+        "page": "p3.0",
+        "rect": { "x0": 140, "y0": 696, "x1": 400, "y1": 716 },
+        "border": { "width": 1 },
+        "borderColor": [0],
+        "background": [0.95]
+      }
+    ],
+    "tooltip": "Email address",
+    "flags": 2,
+    "appearance": { "family": "helvetica", "size": 11, "color": [0, 0, 0.4], "align": "left" },
+    "value": { "type": "text", "value": "ada@example.org" },
+    "tagged": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "op": "createField",
+  "args": {
+    "name": "country",
+    "kind": { "type": "radioGroup" },
+    "widgets": [
+      { "page": "p3.0", "rect": { "x0": 140, "y0": 616, "x1": 156, "y1": 632 }, "export": "uk" },
+      { "page": "p3.0", "rect": { "x0": 180, "y0": 616, "x1": 196, "y1": 632 }, "export": "United States" }
+    ],
+    "value": { "type": "button", "value": "uk" }
+  }
+}

@@ -8,6 +8,7 @@ use laminapdf_syntax::text::encode_text_string;
 use serde_json::Value;
 
 mod appearance;
+mod author;
 mod calculate;
 mod fill;
 mod flatten;
@@ -15,6 +16,9 @@ mod hidden;
 mod xfa;
 
 use appearance::Redraw;
+pub use author::{
+    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec,
+};
 pub use calculate::FieldLocks;
 pub(crate) use calculate::Locks;
 pub use fill::Filled;

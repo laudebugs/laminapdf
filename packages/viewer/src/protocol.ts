@@ -33,9 +33,13 @@ import type {
   DocumentProperties,
   ExplicitDestination,
   ExportCommentsOptions,
+  FieldAction,
+  FieldBehaviour,
+  FieldCheck,
   FieldEdit,
   FormDataFormat,
   FormFields,
+  FormScript,
   ImportCommentsOptions,
   ImportSummary,
   InitialView,
@@ -62,6 +66,7 @@ import type {
   SaveOptions,
   SaveReport,
   StructureNode,
+  SubmitRequest,
   TabOrder,
   Target,
   TargetView,
@@ -74,6 +79,7 @@ import type {
 } from "@laminapdf/sdk";
 import type { FindOptions } from "./find/fold.js";
 import type { FindSnippet } from "./find/page.js";
+import type { ShownText } from "./layers/form-rules.js";
 
 /** Which engine draws the pages (ADR 0004: PDFium by default, hayro the CI oracle). */
 export type BackendName = "pdfium" | "hayro";
@@ -601,6 +607,18 @@ export interface Methods {
   formFields: { params: []; result: FormFields };
   /** The form's XFA kind and what made it dynamic, or undefined when it has no XFA part. */
   xfa: { params: []; result: XfaFacts | undefined };
+  /** What field `id` does when pressed, as typed data (nothing runs). */
+  formActions: { params: [id: string]; result: readonly FieldAction[] };
+  /** The request submit action `index` of field `id` would make; nothing is sent. */
+  submitRequest: { params: [id: string, index: number]; result: SubmitRequest };
+  /** What each text and combo field's helper calls do, by field ID; only fields that have any. */
+  formBehaviours: { params: []; result: Record<string, FieldBehaviour> };
+  /** What each formatted text field shows for its value, by field ID. */
+  formShown: { params: []; result: Record<string, ShownText> };
+  /** `text` checked as field `id` would commit it, and what it would show; nothing changes. */
+  validateField: { params: [id: string, text: string]; result: FieldCheck };
+  /** Every script of the form with its owner and whether it is handled; never its text. */
+  formScripts: { params: []; result: FormScript[] };
   /** The order Tab visits page `index`'s widgets in. */
   tabOrder: { params: [index: number]; result: TabOrder };
   /** The text box `id` read back, or undefined for an annotation of another kind. */

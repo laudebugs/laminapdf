@@ -1,0 +1,12 @@
+{
+  "op": "createField",
+  "args": {
+    "name": "send",
+    "kind": {
+      "type": "pushButton",
+      "caption": "Send",
+      "action": { "type": "submitForm", "url": "https://example.org/form", "format": "xfdf", "fields": ["contact.email"] }
+    },
+    "widgets": [{ "page": "p3.0", "rect": { "x0": 72, "y0": 560, "x1": 144, "y1": 584 } }]
+  }
+}
