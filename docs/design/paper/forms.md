@@ -119,7 +119,7 @@ Failures (tweak `sendError`) appear inside the dialog as a `danger` notice with 
 
 **Artboards.** `P02-validation.dc.html` (tweak: script notice on/off).
 
-**Todos:** [E8f](../../todos/done/E8f-declarative-behaviour.md) (the library), [E8j](../../todos/ready/E8j-validation-and-calculation-ui.md) (the reader).
+**Todos:** [E8f](../../todos/done/E8f-declarative-behaviour.md) (the library), [E8j](../../todos/ongoing/E8j-validation-and-calculation-ui.md) (the reader).
 
 ## P03 Form data
 
