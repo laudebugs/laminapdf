@@ -7,7 +7,6 @@ import {
   fontFacts,
   hitRun,
   lastFirst,
-  mergedRefs,
   neighbourRun,
   type PlanHost,
   planText,
@@ -275,18 +274,5 @@ describe("the line under a run, and the fonts that stand in", () => {
     expect(neighbourRun([a, b], a, 1)).toBe(b);
     expect(neighbourRun([a, b], b, 1)).toBeUndefined();
     expect(neighbourRun([a, b], a, -1)).toBeUndefined();
-  });
-});
-
-describe("deleting several runs in one step", () => {
-  it("joins runs that touch in one text object, which an edit to either would rename, and goes last first", () => {
-    const a = run(1, [0, 0, 1, 1], "a");
-    const piece = run(2, [0, 0, 1, 1], "Č", {}, 0);
-    const rest = run(2, [0, 0, 1, 1], "ech", {}, 1);
-    const refs = mergedRefs([a, piece, rest]);
-    expect(refs.map((r) => [r.object.ordinal, r.start, r.end])).toEqual([
-      [2, 0, 4],
-      [1, 0, 1],
-    ]);
   });
 });

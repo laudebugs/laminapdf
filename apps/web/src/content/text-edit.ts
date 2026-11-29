@@ -14,7 +14,7 @@ import {
   followRuns,
   hitRun,
   isEditable,
-  mergedRefs,
+  lastFirst,
   neighbourRun,
   type PlanHost,
   planText,
@@ -90,6 +90,7 @@ export class TextEditor {
   #hover: { readonly page: number; readonly run: ContentTextRun } | undefined;
   #typing: TextTyping | undefined;
   /** The text an Escape that couldn't save it was pressed on. */
+  #awaying: { readonly text: string; readonly done: Promise<boolean> } | undefined;
   #escaped: string | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #version = 0;
@@ -347,10 +348,32 @@ export class TextEditor {
    * open with the notice, and the next saves it. Text that can't be saved stays in the box. Whether
    * typing ended.
    */
-  commit(_why: "enter" | "away" | "done"): Promise<boolean> {
-    if (this.#typing === undefined) return Promise.resolve(true);
+  commit(why: "enter" | "away" | "done"): Promise<boolean> {
+    const typing = this.#typing;
+    if (typing === undefined) return Promise.resolve(true);
     if (this.#timer !== undefined) clearTimeout(this.#timer);
-    return this.#host.enqueue(() => this.#commit());
+    if (why !== "away") return this.#host.enqueue(() => this.#commit());
+    // A click away is a press and a blur: whichever comes second joins the commit already queued,
+    // or the first would show the notice and the second save the text before it was seen.
+    if (this.#awaying !== undefined && this.#awaying.text === typing.text) return this.#awaying.done;
+    const done = this.#host
+      .enqueue(() => this.#commit())
+      .finally(() => {
+        if (this.#awaying?.done === done) this.#awaying = undefined;
+      });
+    this.#awaying = { text: typing.text, done };
+    return done;
+  }
+
+  /**
+   * Saves the typing for good, as Edit mode is left: a substitution's notice can't be read by
+   * someone who is leaving, so it is said in a toast as the text is saved. Whether typing ended.
+   */
+  async finish(): Promise<boolean> {
+    if (await this.commit("away")) return true;
+    const typing = this.#typing;
+    if (typing?.plan?.kind === "substituted" && typing.shown === typing.text) return this.commit("done");
+    return false;
   }
 
   async #commit(): Promise<boolean> {
@@ -448,21 +471,41 @@ export class TextEditor {
 
   // Changes to the picked runs.
 
-  /** Removes the picked runs' text as one step: each run's text becomes empty. */
+  /**
+   * Removes the picked runs' text: each run's text becomes empty, last drawn first. An edit renames
+   * the object it touches, so each run is its own op, made after the page is read again; the page
+   * is read first too, so a toolbar Undo before the Delete can't leave the pick naming stale runs.
+   * Each run is a step of its own.
+   */
   async deleteText(): Promise<boolean> {
-    const pick = this.#pick;
-    if (pick === undefined) return false;
-    const runs = pick.runs.filter(isEditable);
-    if (runs.length === 0) return false;
+    const picked = this.#pick;
+    if (picked === undefined || picked.runs.filter(isEditable).length === 0) return false;
     this.#typing = undefined;
-    const stays = await this.#underlineNote(pick.page, runs);
-    const ops = mergedRefs(runs).map((ref) => editTextOp(this.#host.pageId(pick.page), ref, ""));
-    const made = await this.#host.apply(ops, laterMessage("content.text.step.delete"), [pick.page]);
-    if (made) {
-      this.clear();
-      if (stays) this.#host.say(laterMessage("content.text.underlineStays"));
+    return this.#host.enqueue(() => this.#deleteQueued(picked.page));
+  }
+
+  async #deleteQueued(page: number): Promise<boolean> {
+    await this.read([page]);
+    const pick = this.#pick;
+    if (pick === undefined || pick.page !== page) return false;
+    let targets = pick.runs.filter(isEditable);
+    if (targets.length === 0) return false;
+    const stays = await this.#underlineNote(page, targets);
+    const label = laterMessage("content.text.step.delete");
+    while (targets.length > 0) {
+      const [target, ...rest] = lastFirst(targets);
+      if (target === undefined) break;
+      const op = editTextOp(this.#host.pageId(page), target.run, "");
+      if (!(await this.#host.applyNow([op], label, [page]))) return false;
+      await this.read([page]);
+      const fresh = this.on(page);
+      targets = rest
+        .map((run) => fresh.find((f) => sameBox(f, run)) ?? followRuns([run], fresh)[0])
+        .filter((run): run is ContentTextRun => run !== undefined);
     }
-    return made;
+    this.clear();
+    if (stays) this.#host.say(laterMessage("content.text.underlineStays"));
+    return true;
   }
 
   /** Restyles the picked runs as one step. Typing that is still open is saved first, or the change waits and says why. */
@@ -521,4 +564,10 @@ function substitutedMessage(plan: Extract<TextPlan, { kind: "substituted" }>): s
     .join(" ");
   const font = plan.substitutions[0]?.font ?? "";
   return laterMessage("content.text.substituted", { characters, font });
+}
+
+/** Whether two reads of the page show a run in the same place with the same text. */
+function sameBox(a: ContentTextRun, b: ContentTextRun): boolean {
+  const [x, y] = [runBox(a), runBox(b)];
+  return a.text === b.text && x.every((n, i) => n === y[i]);
 }
