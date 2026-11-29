@@ -4,6 +4,7 @@
 //! name, size and date with the ID the engine keeps its bytes by, which an `attachFile` op names;
 //! Save… asks the engine for the file, exactly as attached, and writes it where the person chooses.
 
+use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -38,6 +39,9 @@ pub(crate) struct PickedAttachment {
     blob: Option<String>,
     /// The file is larger than the document can read back out (or a frame can carry): it isn't read.
     too_large: bool,
+    /// The largest file, in bytes, that applied to this pick: the document's limit, or what one
+    /// frame to the engine can carry when that is smaller. It is what a too large file is told.
+    limit: u64,
 }
 
 /// Runs `work` off the async runtime's threads: it reads and writes files, and may wait for a dialog.
@@ -123,16 +127,33 @@ pub(crate) async fn pick_attachments(
                     modified_ms,
                     blob: None,
                     too_large: true,
+                    limit: room,
                 });
                 continue;
             }
-            let blob = engines.add_blob(label, doc, &std::fs::read(&path)?)?;
+            // Read no more than the room allows, plus one byte to see a file that grew since its size
+            // was read: it is then too large, not a frame the engine would refuse.
+            let mut bytes = Vec::new();
+            std::fs::File::open(&path)?.take(room + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > room {
+                picked.push(PickedAttachment {
+                    name,
+                    size: bytes.len() as u64,
+                    modified_ms,
+                    blob: None,
+                    too_large: true,
+                    limit: room,
+                });
+                continue;
+            }
+            let blob = engines.add_blob(label, doc, &bytes)?;
             picked.push(PickedAttachment {
                 name,
                 size,
                 modified_ms,
                 blob: Some(blob),
                 too_large: false,
+                limit: room,
             });
         }
         Ok(picked)

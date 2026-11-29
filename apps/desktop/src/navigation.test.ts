@@ -18,7 +18,9 @@ function reader(files: unknown[] = [FILE]) {
     saveAttachment: vi.fn(),
     on: vi.fn((_event: string, listener: () => void) => {
       edited = listener;
-      return () => undefined;
+      return () => {
+        edited = () => undefined;
+      };
     }),
   };
   const edits = { apply: vi.fn().mockResolvedValue(undefined), undo: vi.fn().mockResolvedValue(undefined) };
@@ -52,12 +54,14 @@ describe("the desktop's attachments reader", () => {
   });
 
   it("should stop reading once another document shows", async () => {
-    const { navigation, client } = reader();
+    const { navigation, client, edited } = reader();
     await settle();
     navigation.dispose();
+    client.attachments.mockClear();
     client.attachments.mockResolvedValue([]);
-    await navigation.applyEdits([], "x");
-    expect(navigation.getState().attachments).toEqual([FILE]);
+    edited();
+    await settle();
+    expect([client.attachments.mock.calls.length, navigation.getState().attachments]).toEqual([0, [FILE]]);
   });
 
   it("should apply edits as steps of the edit session, and undo through it", async () => {
@@ -79,6 +83,7 @@ describe("Add file… on the desktop", () => {
         modifiedMs: Date.UTC(2026, 10, 27, 9, 12, 0),
         blob: "ab".repeat(32),
         tooLarge: false,
+        limit: 1000,
       },
     ]);
     const toasts = { add: vi.fn() };
@@ -97,10 +102,13 @@ describe("Add file… on the desktop", () => {
   it("should say a file too large for the document isn't attached, and attach nothing", async () => {
     const { navigation, client, edits } = reader();
     await settle();
-    client.pickAttachments.mockResolvedValue([{ name: "huge.bin", size: 1e12, tooLarge: true }]);
+    client.pickAttachments.mockResolvedValue([
+      { name: "huge.bin", size: 1e12, tooLarge: true, limit: 64 * 1024 * 1024 },
+    ]);
     const toasts = { add: vi.fn() };
     await desktopAttachmentsIo(client as never, navigation, toasts as never).add?.();
     expect([edits.apply.mock.calls.length, toasts.add.mock.calls.length]).toEqual([0, 1]);
+    expect(JSON.stringify(toasts.add.mock.calls[0])).toContain("64");
   });
 
   it("should say where a saved file went", async () => {

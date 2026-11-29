@@ -170,6 +170,8 @@ export interface PickedAttachment {
   /** The ID the engine keeps the file's bytes by; absent for a file too large to attach. */
   readonly blob?: string;
   readonly tooLarge: boolean;
+  /** The largest file, in bytes, that applied to this pick: the document's limit or one frame's room. */
+  readonly limit: number;
 }
 
 /** A named destination and where it goes, as the engine lists them. */

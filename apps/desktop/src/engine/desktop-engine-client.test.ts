@@ -649,8 +649,15 @@ describe("attached files", () => {
 
   it("gives each picked file with the ID the engine keeps its bytes by, and none when cancelled", async () => {
     const picked = [
-      { name: "data.csv", size: 12, modifiedMs: 1_700_000_000_000, blob: "ab".repeat(32), tooLarge: false },
-      { name: "huge.bin", size: 1e12, tooLarge: true },
+      {
+        name: "data.csv",
+        size: 12,
+        modifiedMs: 1_700_000_000_000,
+        blob: "ab".repeat(32),
+        tooLarge: false,
+        limit: 268435456,
+      },
+      { name: "huge.bin", size: 1e12, tooLarge: true, limit: 64 * 1024 * 1024 },
     ];
     answers({ pick_attachments: picked });
     const engine = client();

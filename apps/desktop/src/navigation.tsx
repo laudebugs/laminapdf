@@ -136,14 +136,13 @@ export function desktopAttachmentsIo(
       if (saved !== undefined) toasts.add({ message: message("download.done", { name: saved }) });
     },
     add: async () => {
-      const limit = navigation.getState().attachmentLimit;
       for (const picked of await client.pickAttachments()) {
         // A file the document could never read back out isn't attached (O14's memory limit).
         if (picked.blob === undefined) {
           toasts.add({
             message: laterMessage("attachments.tooLarge.attach", {
               name: picked.name,
-              limit: formatBytes(limit ?? 0),
+              limit: formatBytes(picked.limit),
             }),
           });
           continue;
