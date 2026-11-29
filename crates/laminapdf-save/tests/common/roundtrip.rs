@@ -1096,6 +1096,7 @@ impl OtherCases {
                 super::roundtrip_forms::from_data(root, suite);
                 super::roundtrip_forms::flattened(root, suite);
                 super::roundtrip_forms::authored(root, suite);
+                super::roundtrip_forms::authored_tagged(root, suite);
             }
             Self::Imported => super::roundtrip_import::imported(root, suite),
         }
