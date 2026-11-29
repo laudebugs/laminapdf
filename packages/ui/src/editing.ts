@@ -197,6 +197,15 @@ export {
 } from "./edit/save-ui.js";
 export { formCommands, registerFormCommands } from "./forms/commands.js";
 export { FieldConflictDialog, type FieldConflictDialogProps } from "./forms/conflict-dialog.js";
+export { InvalidEntriesDialog, type InvalidEntriesDialogProps } from "./forms/invalid-dialog.js";
+export {
+  ScriptDetails,
+  type ScriptDetailsProps,
+  ScriptNotice,
+  type ScriptNoticeProps,
+  type ScriptReport,
+  type ScriptRow,
+} from "./forms/script-notice.js";
 export {
   type ExportChoice,
   ExportFormDataDialog,

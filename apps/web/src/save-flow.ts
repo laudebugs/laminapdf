@@ -21,6 +21,7 @@ import {
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { downloadName } from "./download-name.ts";
+import { confirmEntries } from "./forms/pending.ts";
 import type { Engine } from "./session.ts";
 
 /** Which save: in place (or as the platform can), to a new file, or rewritten whole. */
@@ -361,6 +362,8 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
    * the user cancelled or it failed (the failure shows until dismissed or retried).
    */
   async save(how: SaveHow): Promise<boolean> {
+    // Answers the form refused were never kept: the person says whether to go on without them.
+    if (!(await confirmEntries(this.#viewer, "save"))) return false;
     const name = this.#fileName();
     const rewrite = this.#rewriting();
     let options: SaveOptions = {
@@ -403,6 +406,7 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
    * Resolves true once the copy is written.
    */
   async copy(): Promise<boolean> {
+    if (!(await confirmEntries(this.#viewer, "save"))) return false;
     try {
       const options = { metadataDate: this.#now().toISOString(), instanceId: this.#id() };
       const prepared = await this.#prepare(options, this.#copyKind());

@@ -9,19 +9,22 @@
 // guard every field, so the first change asks; a FieldMDP lock or a signature field's `/Lock`
 // locks the fields it names, which draw read-only and ask before any change.
 
-import type { FieldValue, FormField, Op, SubmitRequest } from "@laminapdf/sdk";
+import type { FieldBehaviour, FieldValue, FormField, FormScript, Op, SubmitRequest } from "@laminapdf/sdk";
 import type { Platform, ToastQueue } from "@laminapdf/ui";
 import {
   type ExportChoice,
   type FieldsNote,
   type FlatFormTool,
   laterCountMessage,
+  laterList,
   laterMessage,
+  type ScriptReport,
   type SubmitPlan,
   type SubmitProblem,
   type XfaNoticeKind,
 } from "@laminapdf/ui/editing";
 import {
+  type EntryVerdict,
   externalLink,
   type FieldAccess,
   type FormImportPlan,
@@ -43,6 +46,7 @@ import {
   hideOps,
   moveTarget,
   PressGate,
+  plain,
   planActions,
   problemOf,
   refusalOf,
@@ -61,6 +65,9 @@ import {
   planReset,
   type ResetPlan,
 } from "./data-rules.ts";
+import { type EntryPurpose, setEntryGate } from "./pending.ts";
+import { countScripts, reportOf } from "./scripts.ts";
+import { entryProblem } from "./validation.ts";
 import { flatStampOp, flatTextEdit, flatTextFinished, localeDate, needsGlyphFallback } from "./flat-tools.ts";
 import {
   accessFrom,
@@ -130,6 +137,33 @@ export interface FormState {
   readonly xfaUndoable: boolean;
   /** The submit confirmation open now: nothing is sent while it is only asking. */
   readonly submit: SubmitState | undefined;
+  /** The fields whose last entry the form refused, in tab order: their answers are not kept. */
+  readonly invalid: readonly InvalidEntry[];
+  /** The question before a save or a close that would drop them. */
+  readonly asking: { readonly names: readonly string[]; readonly purpose: EntryPurpose } | undefined;
+  /** What the form's scripts come to; undefined until they are read. */
+  readonly scripts: ScriptState | undefined;
+}
+
+/** A field whose last entry was refused. */
+export interface InvalidEntry {
+  readonly field: string;
+  readonly label: string;
+  /** What to enter instead, as the message under the field says it. */
+  readonly message: string;
+  /** The Fields tab's word: "Check date". */
+  readonly state: string;
+}
+
+/** The form's scripts as the notice, its panel and the status bar tell them. */
+export interface ScriptState {
+  readonly counts: { readonly handled: number; readonly skipped: number };
+  /** The notice's report; undefined when every script is handled, which has no notice. */
+  readonly report: ScriptReport | undefined;
+  /** The notice was dismissed. */
+  readonly dismissed: boolean;
+  /** The Details panel is open. */
+  readonly details: boolean;
 }
 
 /** The op that takes a form's XFA part out; a first change to a static XFA form carries it. */
@@ -169,7 +203,22 @@ export class FormController {
     xfa: undefined,
     xfaUndoable: false,
     submit: undefined,
+    invalid: [],
+    asking: undefined,
+    scripts: undefined,
   };
+  /** What each text field's helper calls do, as last read. */
+  #behaviours: Record<string, FieldBehaviour> = {};
+  /** The refused entries by field ID, until they are fixed, put back or dropped. */
+  readonly #problems = new Map<string, InvalidEntry>();
+  /** The Fields tab's word for each refusal the layer was told of, by field ID. */
+  readonly #words = new Map<string, string>();
+  /** Checks in flight: a save waits for the ones a click on Save ended. */
+  readonly #checking = new Set<Promise<unknown>>();
+  /** The answer the question about refused entries waits for. */
+  #answerEntries: ((yes: boolean) => void) | undefined;
+  /** The scripts were read: once is enough, they change with no edit. */
+  #scriptsRead: Promise<void> | undefined;
   /** The history the step that removed the XFA part made, while it is the newest. */
   #xfaMade: EditHistory | undefined;
   /** The reader took the XFA part out once: the notice says so while it stays out. */
@@ -237,6 +286,7 @@ export class FormController {
     const { client } = await this.#engine.view();
     this.#client = client;
     await this.#read();
+    void this.#readScripts();
   }
 
   /** Fill & Sign became the mode: the layer, the keys, the form and what the signatures allow. */
@@ -261,7 +311,10 @@ export class FormController {
     this.#answer?.(false);
     this.cancelSubmit();
     this.#answerReset();
-    this.#set({ tool: undefined, focused: undefined, question: undefined, dialog: undefined });
+    // The entries the form refused were in the layer's controls, which are gone with it.
+    this.#problems.clear();
+    this.#answerEntries?.(true);
+    this.#set({ tool: undefined, focused: undefined, question: undefined, dialog: undefined, invalid: [], asking: undefined });
   }
 
   /** The text-laying copy every value is drawn in, started once; a copy that fails is tried again. */
@@ -277,7 +330,14 @@ export class FormController {
 
   #attach(): void {
     const layer = new FormLayer(this.#viewer, {
-      words: { noChoice: laterMessage("form.noChoice") },
+      words: {
+        noChoice: laterMessage("form.noChoice"),
+        readOnly: laterMessage("form.readOnly"),
+        calculated: ({ function: how, fields }) =>
+          laterMessage(`form.calculated.${how}` as "form.calculated.sum", { fields: laterList(fields) }),
+      },
+      check: (field, text) => this.#check(field, text),
+      onProblem: (field, message) => this.#problem(field, message),
       onCommit: (field, value) => void this.#commit(field, value).catch(reportError),
       guard: (field) => this.#guard(field),
       onFocus: (field, widget) => {
@@ -326,6 +386,7 @@ export class FormController {
       this.#viewer.on("invalidate", () => void this.#read()),
       // The notice's Undo takes the removal back only while it is the newest step.
       this.#viewer.edits.subscribe(() => this.#followHistory()),
+      setEntryGate(this.#viewer, (purpose) => this.confirmInvalid(purpose)),
     ];
     void this.#probe();
     // The person reads the form while the copy opens; a copy that fails is tried at the first
@@ -352,9 +413,25 @@ export class FormController {
         signed: fields.some((f) => f.kind === "signature" && f.signed) && banner === undefined,
       });
       await this.#read();
+      void this.#readScripts();
     } catch (error) {
       reportError(error);
     }
+  }
+
+  /** Reads the form's scripts once: the notice, its panel and the status bar tell what they come to. */
+  #readScripts(): Promise<void> {
+    this.#scriptsRead ??= this.#client?.formScripts().then(
+      (scripts: FormScript[]) =>
+        this.#set({
+          scripts: { counts: countScripts(scripts), report: reportOf(scripts), dismissed: false, details: false },
+        }),
+      (error: unknown) => {
+        this.#scriptsRead = undefined;
+        reportError(error);
+      },
+    );
+    return this.#scriptsRead ?? Promise.resolve();
   }
 
   /** Reads the fields as they are now and shows them: after an edit, only the values change. */
@@ -363,8 +440,13 @@ export class FormController {
     if (client === undefined) return;
     const reading = ++this.#reading;
     try {
-      const form = await client.formFields();
+      const [form, behaviours, shown] = await Promise.all([
+        client.formFields(),
+        client.formBehaviours().catch(() => ({})),
+        client.formShown().catch(() => ({})),
+      ]);
       if (reading !== this.#reading) return;
+      this.#behaviours = behaviours;
       const access = new Map(this.#access);
       if (this.#agreedAll) for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
       const part = form.hasXfa ? await client.xfa() : undefined;
@@ -374,7 +456,7 @@ export class FormController {
         part?.kind === "static" &&
         (hasSignedSignature(form.fields) || (await client.wouldViolate([REMOVE_XFA])).length > 0);
       if (reading !== this.#reading) return;
-      this.#layer?.setForm(form.fields, access);
+      this.#layer?.setForm(form.fields, access, { behaviours, shown });
       this.#set({
         fields: form.fields,
         order: tabStops(form.fields, this.#orders.size > 0 ? this.#orders : pagesOf(form.fields)),
@@ -560,6 +642,110 @@ export class FormController {
         return;
       }
     }
+  }
+
+  // Formats, ranges and refused entries (Paper P02).
+
+  /**
+   * Whether `text` is an answer `field` takes, asked of the library when a visit to the field ends:
+   * its format and range decide, and a refusal is worded for the field's own format. Nothing runs.
+   */
+  #check(field: FormField, text: string): Promise<EntryVerdict> {
+    const client = this.#client;
+    if (client === undefined) return Promise.resolve({ ok: true, value: text, shown: text });
+    const done = client.validateField(field.id, text).then((check): EntryVerdict => {
+      if (check.refused === undefined) return { ok: true, value: check.value ?? text, shown: check.shown };
+      const said = entryProblem(this.#behaviours[field.id], check.refused);
+      this.#words.set(field.id, said.state);
+      return { ok: false, message: said.message };
+    });
+    this.#checking.add(done);
+    const forget = () => this.#checking.delete(done);
+    done.then(forget, forget);
+    return done;
+  }
+
+  /** The layer told: `field`'s entry was refused (`message`), or is valid again or was put back. */
+  #problem(field: FormField, message: string | undefined): void {
+    if (message === undefined) this.#problems.delete(field.id);
+    else {
+      const state = this.#words.get(field.id) ?? laterMessage("form.state.check.value");
+      this.#problems.set(field.id, { field: field.id, label: fieldLabel(field), message, state });
+    }
+    this.#showInvalid();
+  }
+
+  /** The refused entries, in the form's tab order, for the toolbar's count and the Fields tab. */
+  #showInvalid(): void {
+    const order = new Map(this.#state.order.map((stop, i) => [stop.field, i]));
+    const invalid = [...this.#problems.values()].sort(
+      (a, b) => (order.get(a.field) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.field) ?? Number.MAX_SAFE_INTEGER),
+    );
+    this.#set({ invalid });
+  }
+
+  /** The next field whose entry was refused after the focused one, round to the start (the palette's walk). */
+  nextInvalid(): void {
+    const { order, invalid, focused } = this.#state;
+    if (invalid.length === 0) {
+      this.#host.toasts.add({ message: laterMessage("form.unavailable.invalid") });
+      return;
+    }
+    const bad = new Set(invalid.map((i) => i.field));
+    const start = focused === undefined ? -1 : this.#indexOf({ widget: this.#focusedWidget, field: focused });
+    for (let i = 1; i <= order.length; i++) {
+      const stop = order[(start + i + order.length) % order.length];
+      if (stop !== undefined && bad.has(stop.field)) {
+        this.#focus(stop);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Before a save, a copy or closing the file: whether to go on without the answers the form refused,
+   * which were never kept. The person is asked; Go to field leaves everything as it is and focuses the
+   * first of them. Resolves true at once when there are none.
+   */
+  async confirmInvalid(purpose: EntryPurpose): Promise<boolean> {
+    // A click on Save ended a visit to a field a moment ago: its check may still be out.
+    await Promise.allSettled([...this.#checking]);
+    const { invalid } = this.#state;
+    if (invalid.length === 0) return true;
+    this.#answerEntries?.(false);
+    this.#set({ asking: { names: invalid.map((i) => i.label), purpose } });
+    return new Promise((resolve) => {
+      this.#answerEntries = resolve;
+    });
+  }
+
+  /** The question's answer: go on without the refused answers (`yes`), or go to the first of them. */
+  answerEntries(yes: boolean): void {
+    const answer = this.#answerEntries;
+    this.#answerEntries = undefined;
+    const first = this.#state.invalid[0];
+    this.#set({ asking: undefined });
+    if (yes) {
+      this.#layer?.discardProblems();
+      this.#problems.clear();
+      this.#showInvalid();
+    } else if (first !== undefined) {
+      const stop = this.#state.order.find((s) => s.field === first.field);
+      if (stop !== undefined) this.#focus(stop);
+    }
+    answer?.(yes);
+  }
+
+  /** The script notice's Dismiss notice. */
+  dismissScripts(): void {
+    const { scripts } = this.#state;
+    if (scripts !== undefined) this.#set({ scripts: { ...scripts, dismissed: true } });
+  }
+
+  /** The script notice's Details: opens or closes the panel. */
+  showScriptDetails(details: boolean): void {
+    const { scripts } = this.#state;
+    if (scripts !== undefined) this.#set({ scripts: { ...scripts, details } });
   }
 
   /** Highlight fields: the tint on or off. */
@@ -830,6 +1016,7 @@ export class FormController {
     }
     // A later press came while the request was built: its dialog is not this one's to close.
     if (!this.#presses.isCurrent(mine)) return false;
+    plan = { ...plan, invalid: this.#state.invalid.map((i) => plain(i.label)) };
     if (request?.target === "mail") {
       const link = externalLink(request.url);
       if (link.kind === "open") this.#engine.confirmExternalLink(link);

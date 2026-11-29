@@ -3,7 +3,16 @@
 // the order Tab visits each page's widgets in, and whether it has an XFA part. All are kept until an edit, since a value set on
 // one field can change any page's widgets (`forgetForm`).
 
-import type { FieldAction, FormFields, SubmitRequest, TabOrder, XfaFacts } from "@laminapdf/sdk";
+import type {
+  FieldAction,
+  FieldBehaviour,
+  FieldCheck,
+  FormFields,
+  FormScript,
+  SubmitRequest,
+  TabOrder,
+  XfaFacts,
+} from "@laminapdf/sdk";
 import { textModel } from "./document.js";
 
 /** The form as last read, until an edit. */
@@ -43,6 +52,72 @@ export async function submitRequest(id: string, index: number, signal: AbortSign
   return model.ensure(() => model.submitRequest(id, index), { signal });
 }
 
+/** What each field's helper calls do, by field ID: only the fields that have any (cached). */
+let behaviours: Record<string, FieldBehaviour> | undefined;
+/** What each formatted field shows, as last read (cached). */
+let shown: Record<string, { shown: string; red: boolean }> | undefined;
+/** The form's scripts as last read (cached). */
+let scripts: FormScript[] | undefined;
+
+/**
+ * What the text and combo fields' keystroke, format, validate and calculate scripts do, as far as
+ * they are helper calls, and which triggers aren't (cached; a field without any isn't listed).
+ */
+export async function formBehaviours(signal: AbortSignal): Promise<Record<string, FieldBehaviour>> {
+  if (behaviours !== undefined) return behaviours;
+  const form = await formFields(signal);
+  const model = await textModel(signal);
+  const read = await model.ensure(() => {
+    const found: Record<string, FieldBehaviour> = {};
+    for (const field of form.fields) {
+      if (field.kind !== "text" && field.kind !== "comboBox") continue;
+      const b = model.fieldBehaviour(field.id);
+      if (b.keystroke || b.format || b.validate || b.calculate || b.notHandled.length > 0) found[field.id] = b;
+    }
+    return found;
+  }, { signal });
+  behaviours = read;
+  return read;
+}
+
+/**
+ * What each text field with a format shows for its value, by field ID: its text as the format
+ * writes it, and whether a negative number's style draws it red (cached).
+ */
+export async function formShown(signal: AbortSignal): Promise<Record<string, { shown: string; red: boolean }>> {
+  if (shown !== undefined) return shown;
+  const form = await formFields(signal);
+  const found = await formBehaviours(signal);
+  const model = await textModel(signal);
+  const read = await model.ensure(() => {
+    const out: Record<string, { shown: string; red: boolean }> = {};
+    for (const field of form.fields) {
+      const text = field.value?.type === "text" ? field.value.value : "";
+      if (found[field.id]?.format === undefined || text === "") continue;
+      const check = model.validateField(field.id, text);
+      if (check.refused === undefined) out[field.id] = { shown: check.shown, red: check.red };
+    }
+    return out;
+  }, { signal });
+  shown = read;
+  return read;
+}
+
+/** `text` checked as field `id` would commit it, and what it would show; nothing changes. */
+export async function validateField(id: string, text: string, signal: AbortSignal): Promise<FieldCheck> {
+  const model = await textModel(signal);
+  return model.ensure(() => model.validateField(id, text), { signal });
+}
+
+/** Every script of the form, with where it is and whether it is handled; never its text (cached). */
+export async function formScripts(signal: AbortSignal): Promise<FormScript[]> {
+  if (scripts !== undefined) return scripts;
+  const model = await textModel(signal);
+  const read = await model.ensure(() => model.formScripts(), { signal });
+  scripts = read;
+  return read;
+}
+
 /** The order Tab visits page `index`'s widgets in (cached). */
 export async function tabOrder(index: number, signal: AbortSignal): Promise<TabOrder> {
   const cached = orders.get(index);
@@ -56,6 +131,9 @@ export async function tabOrder(index: number, signal: AbortSignal): Promise<TabO
 /** Forgets the form as read: an edit changed it, or the document closed. */
 export function forgetForm(): void {
   fields = undefined;
+  behaviours = undefined;
+  shown = undefined;
+  scripts = undefined;
   xfaFacts = undefined;
   orders.clear();
 }

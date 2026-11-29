@@ -1076,6 +1076,33 @@ export class ViewerClient {
     return this.call("submitRequest", [id, index], { priority: "visible", ...options });
   }
 
+  /**
+   * What the text and combo fields' helper calls do (formats, ranges, calculations), by field ID,
+   * and which of a field's scripts aren't helper calls. Nothing runs.
+   */
+  async formBehaviours(options: ViewerCallOptions = {}) {
+    await this.#firstDraw?.wait(options.signal);
+    return this.call("formBehaviours", [], { priority: "background", ...options });
+  }
+
+  /** What each formatted text field shows for its value, by field ID, and whether it draws red. */
+  async formShown(options: ViewerCallOptions = {}) {
+    await this.#firstDraw?.wait(options.signal);
+    return this.call("formShown", [], { priority: "background", ...options });
+  }
+
+  /** `text` checked as field `id` would commit it, and what it would show; nothing changes. */
+  async validateField(id: string, text: string, options: ViewerCallOptions = {}) {
+    await this.#firstDraw?.wait(options.signal);
+    return this.call("validateField", [id, text], { priority: "visible", ...options });
+  }
+
+  /** Every script of the form, with whether Lamina PDF handles it; never its text. */
+  async formScripts(options: ViewerCallOptions = {}) {
+    await this.#firstDraw?.wait(options.signal);
+    return this.call("formScripts", [], { priority: "background", ...options });
+  }
+
   /** The order Tab visits page `index`'s widgets in, as the page asks (`/Tabs`). */
   async tabOrder(index: number, options: ViewerCallOptions = {}) {
     await this.#firstDraw?.wait(options.signal);

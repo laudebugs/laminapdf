@@ -34,9 +34,12 @@ import type {
   ExplicitDestination,
   ExportCommentsOptions,
   FieldAction,
+  FieldBehaviour,
+  FieldCheck,
   FieldEdit,
   FormDataFormat,
   FormFields,
+  FormScript,
   ImportCommentsOptions,
   ImportSummary,
   InitialView,
@@ -607,6 +610,14 @@ export interface Methods {
   formActions: { params: [id: string]; result: readonly FieldAction[] };
   /** The request submit action `index` of field `id` would make; nothing is sent. */
   submitRequest: { params: [id: string, index: number]; result: SubmitRequest };
+  /** What each text and combo field's helper calls do, by field ID; only fields that have any. */
+  formBehaviours: { params: []; result: Record<string, FieldBehaviour> };
+  /** What each formatted text field shows for its value, by field ID. */
+  formShown: { params: []; result: Record<string, { shown: string; red: boolean }> };
+  /** `text` checked as field `id` would commit it, and what it would show; nothing changes. */
+  validateField: { params: [id: string, text: string]; result: FieldCheck };
+  /** Every script of the form with its owner and whether it is handled; never its text. */
+  formScripts: { params: []; result: FormScript[] };
   /** The order Tab visits page `index`'s widgets in. */
   tabOrder: { params: [index: number]; result: TabOrder };
   /** The text box `id` read back, or undefined for an annotation of another kind. */
