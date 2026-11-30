@@ -48,6 +48,7 @@ rsa = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, optional = true }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 laminapdf-save = { path = "../laminapdf-save", features = ["test-support"] }
 # The test helpers every crate shares, by path only so `cargo publish` drops it
 # (code-organization.md §6).

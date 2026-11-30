@@ -446,7 +446,9 @@ fn finish(out: &mut SignatureReport, leaf: usize, at: i64, cx: &Context<'_, '_>)
         trust = SignatureTrust::Revoked;
         out.revocation = worst;
     }
-    out.trust = trust;
+    // Who vouches for the signer says nothing of a signature that is not intact and valid; the
+    // chain is still shown for the viewer.
+    out.trust = if out.is_valid() { trust } else { SignatureTrust::NotChecked };
     let certificate = chain.first().cloned();
     out.signer = certificate.map(|certificate| SignerReport { certificate, chain });
 }
