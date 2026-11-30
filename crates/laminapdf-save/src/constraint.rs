@@ -153,6 +153,29 @@ impl DocMdpPermission {
     }
 }
 
+/// The level a signing request certifies at is the permission the planner then enforces.
+///
+/// Added in 0.7.0.
+impl From<laminapdf_ops::DocMdpLevel> for DocMdpPermission {
+    fn from(level: laminapdf_ops::DocMdpLevel) -> Self {
+        // A level this version doesn't know would be the strictest, as an unreadable `/P` is.
+        Self::from_p(i64::from(level.p())).unwrap_or(Self::NoChanges)
+    }
+}
+
+/// The level of signing request that writes a permission.
+///
+/// Added in 0.7.0.
+impl From<DocMdpPermission> for laminapdf_ops::DocMdpLevel {
+    fn from(permission: DocMdpPermission) -> Self {
+        match permission {
+            DocMdpPermission::NoChanges => Self::NoChanges,
+            DocMdpPermission::FormFill => Self::FormFill,
+            DocMdpPermission::Annotate => Self::Annotate,
+        }
+    }
+}
+
 /// The document's certification (`DocMDP`) restriction.
 ///
 /// Added in 0.2.0.
@@ -382,6 +405,15 @@ mod tests {
             kinds.map(SignatureKind::name),
             ["approval", "certification", "docTimeStamp", "usageRights"]
         );
+    }
+
+    #[test]
+    fn a_level_and_a_permission_should_convert_to_each_other_with_the_same_p() {
+        for level in laminapdf_ops::DocMdpLevel::ALL {
+            let permission = DocMdpPermission::from(level);
+            assert_eq!(permission.p(), level.p());
+            assert_eq!(laminapdf_ops::DocMdpLevel::from(permission), level);
+        }
     }
 
     #[test]

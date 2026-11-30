@@ -22,7 +22,7 @@ pub use author::{
     SetCalculationOrder, SetFieldBehaviour, SetTabOrder, SpecialSpec, SubmitEncoding, TabOrderSpec, UpdateFieldDef,
     ValidateSpec, WidgetSpec,
 };
-pub(crate) use author::{has_signature, or_sig_flags};
+pub(crate) use author::{has_signature, or_sig_flags, write_new_lock};
 pub use calculate::FieldLocks;
 pub(crate) use calculate::Locks;
 pub use fill::Filled;

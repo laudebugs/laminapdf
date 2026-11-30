@@ -746,15 +746,6 @@ fn docmdp_rule(p: Option<i64>) -> Rule {
     }
 }
 
-/// Whether `dict` is a signature dictionary (§12.8.1, Table 255): `/Type /Sig` or
-/// `/DocTimeStamp`, or, since `/Type` is optional, a `/ByteRange` array with a string
-/// `/Contents`.
-fn is_signature(dict: &Dict) -> bool {
-    matches!(dict.get_name("Type"), Some(b"Sig" | b"DocTimeStamp"))
-        || (dict.get("ByteRange").and_then(Object::as_array).is_some()
-            && matches!(dict.get("Contents"), Some(Object::String(_))))
-}
-
 /// Checks every object of a repaired file for a signature dictionary nothing else reached.
 fn scan(doc: &Document, perms: &Perms, found: &mut Signatures, seen: &[Object]) -> Result<()> {
     let numbers: Vec<u32> = doc.object_numbers().collect();
@@ -771,7 +762,7 @@ fn scan(doc: &Document, perms: &Perms, found: &mut Signatures, seen: &[Object]) 
         let Some(dict) = object.as_dict() else {
             continue;
         };
-        if is_signature(dict) {
+        if laminapdf_model::is_signature_dictionary(dict) {
             let value = Object::Ref(reference);
             let (info, rules) = classify(doc, dict, &value, perms)?;
             found.add(Found {
@@ -1039,17 +1030,5 @@ mod tests {
                 }
             )
         );
-    }
-
-    #[test]
-    fn a_signature_dictionary_needs_no_type() {
-        let untyped: Dict = [
-            ("ByteRange", Object::Array(vec![0.into(), 1.into(), 2.into(), 3.into()])),
-            ("Contents", Object::String(laminapdf_cos::PdfString::hex(vec![0]))),
-        ]
-        .into_iter()
-        .collect();
-        let field: Dict = [("FT", Object::name("Sig"))].into_iter().collect();
-        assert_eq!((is_signature(&untyped), is_signature(&field)), (true, false));
     }
 }

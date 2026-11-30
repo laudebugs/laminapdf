@@ -10,7 +10,7 @@
 use laminapdf_cos::{Dict, ObjRef, Object};
 use serde::{Deserialize, Serialize};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 
 /// What a certification signature allows to change afterwards (`DocMDP`'s `/P`, ISO 32000-2
 /// §12.8.2.2, Table 257).
@@ -92,20 +92,26 @@ pub(super) fn field_mdp_reference(params: Dict, catalog: Option<ObjRef>) -> Obje
     reference("FieldMDP", params, catalog)
 }
 
-/// Makes `signature` the catalog's `/Perms /DocMDP`, keeping the other entries of `/Perms`.
+/// Makes `signature` the catalog's `/Perms /DocMDP`, keeping the other entries of `/Perms`. The
+/// entries are copied into a dictionary of the catalog's own, so an object other things refer to
+/// is never edited; a `/Perms` that isn't a dictionary is refused rather than replaced.
 pub(super) fn set_doc_mdp(doc: &mut laminapdf_model::Document, signature: ObjRef) -> Result<()> {
     let held = doc.catalog()?.get("Perms").cloned();
     let mut perms = match &held {
-        Some(value) => laminapdf_cos::tolerant(doc.deref(value))?
-            .and_then(|o| o.as_dict().cloned())
-            .unwrap_or_default(),
         None => Dict::new(),
+        Some(value) => match laminapdf_cos::tolerant(doc.deref(value))? {
+            Some(found) if matches!(*found, Object::Null) => Dict::new(),
+            Some(found) => found.as_dict().cloned().ok_or(Error::InvalidOp(
+                "the catalog's /Perms is not a dictionary, and it is not replaced",
+            ))?,
+            None => {
+                return Err(Error::InvalidOp(
+                    "the catalog's /Perms can't be read, and it is not replaced",
+                ));
+            }
+        },
     };
     perms.insert("DocMDP", Object::Ref(signature));
-    if let Some(Object::Ref(at)) = held {
-        doc.cos_mut().edit().set(at, Object::Dict(perms))?;
-        return Ok(());
-    }
     Ok(laminapdf_model::set_catalog_entry(
         &mut doc.cos_mut().edit(),
         "Perms",
@@ -128,5 +134,57 @@ mod tests {
     fn the_wire_names_should_be_the_names_the_bindings_list() {
         let names = DocMdpLevel::ALL.map(|l| serde_json::to_string(&l).expect("a level serialises"));
         assert_eq!(names, [r#""noChanges""#, r#""formFill""#, r#""annotate""#]);
+    }
+
+    fn doc(perms: &str) -> laminapdf_model::Document {
+        let catalog = format!("<< /Type /Catalog /Pages 2 0 R /Perms {perms} /Other 4 0 R >>");
+        let objects: [&[u8]; 4] = [
+            catalog.as_bytes(),
+            b"<< /Type /Pages /Kids [] /Count 0 >>",
+            b"<< >>",
+            b"<< /Kept true >>",
+        ];
+        let bytes = laminapdf_test_fixtures::classic(&objects, "<< /Size 5 /Root 1 0 R >>");
+        laminapdf_model::Document::open(bytes, laminapdf_cos::OpenOptions::default()).unwrap()
+    }
+
+    #[test]
+    fn a_perms_object_other_things_refer_to_should_be_copied_not_edited() {
+        let mut d = doc("4 0 R");
+        set_doc_mdp(&mut d, ObjRef::new(9, 0)).unwrap();
+        let catalog = d.catalog().unwrap();
+        let perms = d
+            .deref(catalog.get("Perms").unwrap())
+            .unwrap()
+            .as_dict()
+            .cloned()
+            .unwrap();
+        let other = d
+            .deref(catalog.get("Other").unwrap())
+            .unwrap()
+            .as_dict()
+            .cloned()
+            .unwrap();
+        assert!(perms.contains_key("DocMDP") && perms.contains_key("Kept"));
+        assert!(other.contains_key("Kept") && !other.contains_key("DocMDP"));
+    }
+
+    #[test]
+    fn a_perms_that_is_not_a_dictionary_should_be_refused_and_left_as_it_was() {
+        for held in ["7", "(text)", "[ 1 ]"] {
+            let mut d = doc(held);
+            let error = set_doc_mdp(&mut d, ObjRef::new(9, 0)).unwrap_err();
+            assert_eq!(error.code(), "invalid-op", "{held}");
+            assert!(
+                d.catalog()
+                    .unwrap()
+                    .get("Perms")
+                    .is_some_and(|p| !matches!(p, Object::Dict(_)))
+            );
+        }
+        // An absent or null one is made.
+        let mut d = doc("null");
+        set_doc_mdp(&mut d, ObjRef::new(9, 0)).unwrap();
+        assert!(matches!(d.catalog().unwrap().get("Perms"), Some(Object::Dict(p)) if p.contains_key("DocMDP")));
     }
 }

@@ -455,6 +455,12 @@ pub(super) fn write_lock(doc: &mut laminapdf_model::Document, owned: &Owned, loc
     write_entry(doc, owned, Entry::Lock, lock.dict())
 }
 
+/// Writes the `/Lock` of a field that has none, as an object of its own (the signing flow's way
+/// into this writer).
+pub(crate) fn write_new_lock(doc: &mut laminapdf_model::Document, lock: &LockSpec) -> Result<Object> {
+    write_lock(doc, &Owned::default(), lock)
+}
+
 /// Writes `/SV`; `owned` is empty for a field being made.
 pub(super) fn write_seed(doc: &mut laminapdf_model::Document, owned: &Owned, seed: &SeedValue) -> Result<Object> {
     write_entry(doc, owned, Entry::Seed, seed.dict())
@@ -546,7 +552,22 @@ pub(crate) fn has_signature(doc: &laminapdf_model::Document, form: &laminapdf_mo
         .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
         .and_then(|p| p.as_dict().cloned());
     let in_perms = perms.is_some_and(|p| ["DocMDP", "UR3", "UR"].iter().any(|k| p.contains_key(k)));
-    Ok(in_perms || form.fields.iter().any(|f| f.signed))
+    if in_perms || form.fields.iter().any(|f| f.signed) {
+        return Ok(true);
+    }
+    // A repaired file's planner finds every signature dictionary by scanning, with or without a
+    // field: so does this, so that one check serves the request and the planner alike.
+    if !doc.was_repaired() {
+        return Ok(false);
+    }
+    let cos = doc.cos();
+    for num in cos.object_numbers() {
+        let found = laminapdf_cos::tolerant(cos.object(num))?;
+        if found.is_some_and(|o| o.as_dict().is_some_and(laminapdf_model::is_signature_dictionary)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

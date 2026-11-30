@@ -26,7 +26,7 @@ pub use behaviour::{
     SeparatorStyle, ShownValue, SimpleCalculate, SpecialFormat,
 };
 pub use names::{NameFault, partial_names};
-pub use signature::{LockAction, SeedEntry, SignatureLock, SignatureSeed};
+pub use signature::{LockAction, SeedEntry, SignatureLock, SignatureSeed, is_signature_dictionary};
 pub use tabs::{TabOrder, Tabs};
 pub use xfa::{XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal};
 

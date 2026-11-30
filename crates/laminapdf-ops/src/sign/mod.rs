@@ -15,7 +15,7 @@
 use laminapdf_model::{FieldId, PageId, PdfDate, UserSpaceRect};
 use serde::{Deserialize, Serialize};
 
-use crate::annot::Appearances;
+use crate::annot::{Appearances, object_dict};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
 use crate::forms::{CreateField, FieldSpec, LockSpec, WidgetSpec};
@@ -196,33 +196,30 @@ pub struct SignParams {
     /// Certifies the document (ISO 32000-2 §12.8.2.2): this must be the first signature, and
     /// the level says what a later change may be. The signature is written with a `DocMDP`
     /// transform and the catalog's `/Perms /DocMDP` names it. On a file that holds a signature
-    /// already, applying the op fails with `sign-certify-not-first`.
+    /// already, applying the op fails with `sign-certify-not-first`. A lock's `permission` or
+    /// the field's seed values (`/SV /MDP`) can ask for a stricter level, which wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub certify: Option<DocMdpLevel>,
     /// Locks fields once signed (§12.8.2.4): the signature is written with a `FieldMDP`
     /// transform, and the field gets the `/Lock` when it has none. Left out, a `/Lock` the
-    /// field already holds (E9's signature fields) binds all the same. A lock that carries a
-    /// `permission` must go with `certify`.
+    /// field already holds binds all the same. The lock's `permission` (`/P`, PDF 2.0) stays in
+    /// the field's `/Lock`, where it limits later changes even when the signature doesn't
+    /// certify.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub lock: Option<LockSpec>,
 }
 
 impl SignParams {
-    /// Refuses a reserve above [`MAX_RESERVE`], a lock the standard doesn't describe or whose
-    /// permission isn't the certification's, and a level that doesn't go with the sub-filter.
+    /// Refuses a reserve above [`MAX_RESERVE`], a lock the standard doesn't describe and a level
+    /// that doesn't go with the sub-filter.
     fn check(&self) -> Result<()> {
         if self.reserve.is_some_and(|n| n > MAX_RESERVE) {
             return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
         }
         if let Some(lock) = &self.lock {
             lock.check()?;
-            if lock.permission.is_some() && lock.permission != self.certify.map(DocMdpLevel::p) {
-                return Err(Error::InvalidOp(
-                    "a lock's permission certifies the document: ask for the same level in certify",
-                ));
-            }
         }
         match self.level {
             Some(level) if level != self.level() => Err(Error::InvalidOp(
@@ -232,20 +229,40 @@ impl SignParams {
         }
     }
 
-    /// Refuses a signature that and the `/Lock` its field holds disagree about: a different
-    /// lock, or a lock that certifies at a level other than `certify`.
-    fn check_field_lock(&self, held: Option<&laminapdf_model::SignatureLock>) -> Result<()> {
-        let Some(held) = held else { return Ok(()) };
-        let held = LockSpec::from(held);
-        if self.lock.as_ref().is_some_and(|given| *given != held) {
-            return Err(Error::InvalidOp("the field already holds a different lock"));
-        }
-        if held.permission != self.certify.map(DocMdpLevel::p) && held.permission.is_some() {
+    /// Refuses a request that disagrees with the signature field it signs: a different lock
+    /// than the one the field holds, a `/Lock` that can't be read (it is never overwritten), or
+    /// seed values (`/SV /MDP`) that ask for a certification, or an approval, the request
+    /// doesn't make.
+    fn check_field(&self, field: &laminapdf_model::TerminalField, unreadable_lock: bool) -> Result<()> {
+        if let Some(held) = &field.lock {
+            if self.lock.as_ref().is_some_and(|given| *given != LockSpec::from(held)) {
+                return Err(Error::InvalidOp("the field already holds a different lock"));
+            }
+        } else if unreadable_lock {
             return Err(Error::InvalidOp(
-                "the field's lock certifies the document: ask for the same level in certify",
+                "the field holds a /Lock that can't be read, and it is not replaced",
             ));
         }
-        Ok(())
+        match field.seed.as_ref().and_then(|seed| seed.mdp) {
+            Some(1..=3) if self.certify.is_none() => Err(Error::InvalidOp(
+                "the field's seed values ask for a certification: give certify",
+            )),
+            Some(0) if self.certify.is_some() => Err(Error::InvalidOp(
+                "the field's seed values ask for an approval signature, not a certification",
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// The level a certifying signature writes: `certify`, or the stricter of it and the
+    /// permission the lock or the seed values ask for (`/P` 1 is the strictest); none without
+    /// `certify`.
+    pub(super) fn certification(&self, lock_permission: Option<u8>, seed_mdp: Option<u8>) -> Option<DocMdpLevel> {
+        let asked = [lock_permission, seed_mdp]
+            .into_iter()
+            .flatten()
+            .filter_map(DocMdpLevel::from_p);
+        self.certify.map(|level| asked.fold(level, DocMdpLevel::min))
     }
 
     /// The level the signature has: the one given, which [`Sign`] checks goes with the
@@ -412,8 +429,8 @@ impl Eq for SignTarget {}
 /// `sign-field-signed`. With [`SignParams::certify`] the signature certifies the document
 /// (it must be the first one, or the op fails with `sign-certify-not-first`), and with
 /// [`SignParams::lock`], or a `/Lock` the field already holds, it locks fields: both are
-/// written into the signature dictionary and the planner holds every later change to them. Undoing a `Sign` that made its field takes the request with it, and
-/// redoing brings the field back but not the request: apply the op again, since signing fails
+/// written into the signature dictionary and the planner holds every later change to them.
+/// Undoing a `Sign` that made its field takes the request with it, and redoing brings the field back but not the request: apply the op again, since signing fails
 /// loudly (`invalid-op`) with nothing pending.
 ///
 /// ```
@@ -507,7 +524,11 @@ impl Sign {
                 if found.signed {
                     return Err(Error::SignFieldSigned(field.clone()));
                 }
-                self.params.check_field_lock(found.lock.as_ref())?;
+                let unreadable = match field.as_lamina_id().obj_ref() {
+                    Some(at) => found.lock.is_none() && object_dict(doc, at)?.is_some_and(|d| d.contains_key("Lock")),
+                    None => false,
+                };
+                self.params.check_field(found, unreadable)?;
                 Effect::default()
             }
             SignTarget::NewField { .. } => self
