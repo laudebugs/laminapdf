@@ -159,16 +159,29 @@ pub enum SignatureCoverage {
     NotChecked,
 }
 
-/// What changed after the signature, classified. Until the revision diff ships, every
-/// signature is `NotChecked`: a validator that compares bytes alone cannot tell a harmless
-/// appended form fill from a change that rewrites what the page shows.
+/// What changed after the signature, classified ([`crate::diff_revisions`] lists each change).
+/// `NotChecked` is for a signature the validator did not read; a signature it read is never
+/// `NotChecked`, and a file it could not bound is `Other`, never `None`.
 ///
 /// Added in 0.7.0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ModificationLevel {
     /// Not analysed.
     NotChecked,
+    /// Nothing changed in what the file shows or holds: no bytes follow the signed ones, or the
+    /// ones that do change nothing.
+    None,
+    /// Only `/DSS` validation data and document timestamps were added: allowed at every
+    /// certification level, `/P 1` included.
+    PermittedLtv,
+    /// Forms were filled in or signed, within what the certification and the locks allow.
+    FormFill,
+    /// Annotations were added, changed or removed, within what the certification allows.
+    Annotations,
+    /// Anything else, or anything the certification or a lock forbids: suspicious. The findings
+    /// say what, by object.
+    Other(Vec<crate::RevisionChange>),
 }
 
 /// When the signature was made.

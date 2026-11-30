@@ -55,8 +55,8 @@ fn a_signature_lamina_made_is_intact_and_valid_and_covers_the_whole_file() {
         assert!(matches!(report.cryptography, CryptoVerdict::Valid { .. }), "{report:?}");
         assert!(report.is_valid());
         assert_eq!(report.coverage, SignatureCoverage::WholeFile);
-        // What changed after it is not analysed yet, and is never reported as `None`.
-        assert_eq!(report.modifications, laminapdf_sign::ModificationLevel::NotChecked);
+        // Nothing follows the signed bytes.
+        assert_eq!(report.modifications, laminapdf_sign::ModificationLevel::None);
         assert_eq!(report.field_name.as_deref(), Some("Signature1"));
         assert_eq!(report.time, SigningTime::Claimed { unix: 1_796_040_000 });
         assert!(report.code().is_none());

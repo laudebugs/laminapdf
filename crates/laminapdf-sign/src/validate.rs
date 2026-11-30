@@ -23,6 +23,8 @@ use crate::report::{
     CryptoVerdict, ModificationLevel, RevocationStatus, SignatureClaims, SignatureCoverage, SignatureFormat,
     SignatureIntegrity, SignatureReport, SignatureTrust, SignerInfo as SignerReport, SigningTime, ValidateOptions,
 };
+use crate::revdiff::RevisionChange;
+use crate::revdiff::analyse;
 use crate::revocation::{Evidence, Sources, embedded_certificates};
 use crate::signed_data::{self, ID_DATA, ID_TST_INFO, SignedData, TIMESTAMP_TOKEN};
 use crate::structure::{self, Structure};
@@ -153,6 +155,7 @@ pub fn validate_signatures(
             },
         ));
     }
+    classify_modifications(&mut reports, cos, &file, &infos, planner.constraint().doc_mdp.as_ref());
     let mut by_position: BTreeMap<usize, SignatureReport> = chosen.into_iter().zip(reports).collect();
     let mut reports: Vec<SignatureReport> = all
         .iter()
@@ -161,6 +164,24 @@ pub fn validate_signatures(
         .collect();
     annotate(&mut reports, &checks, &evidence, repaired);
     Ok(reports)
+}
+
+/// Sets what changed after each signature (`infos`, oldest first, one report each). It is read
+/// from the file alone, never from an answer: the list of checks asked of the verifier does not
+/// depend on it.
+fn classify_modifications(
+    reports: &mut [SignatureReport],
+    cos: &Cos,
+    file: &[u8],
+    infos: &[&SignatureInfo],
+    doc_mdp: Option<&laminapdf_save::DocMdp>,
+) {
+    let analyses = analyse(file, &|| cos.reopen_options(), infos, doc_mdp);
+    for (report, analysis) in reports.iter_mut().zip(analyses) {
+        if report.coverage != SignatureCoverage::NotChecked {
+            report.modifications = analysis.level;
+        }
+    }
 }
 
 /// Says on every report what was left out or doubtful for all of them.
@@ -231,6 +252,68 @@ pub fn signature_signer(
         SignatureIntegrity::Malformed(reason) => SignError::SignatureMalformed(reason),
         _ => SignError::SignatureMalformed("the signature has no readable signer certificate"),
     })
+}
+
+/// What changed after the signature in field `field`, each change classified ([`ChangeClass`](crate::ChangeClass)),
+/// with its reason and, for a known attack, its family: the list [`ModificationLevel`] sums up.
+/// Empty when nothing follows the signed bytes. The analysis is the one [`validate_signatures`]
+/// runs, and reads the file alone: no verifier, no clock.
+///
+/// # Errors
+/// `invalid-op` when the document has no signature in that field; the document's own errors
+/// when the file cannot be read.
+///
+/// Added in 0.7.0.
+pub fn diff_revisions(doc: &Document, field: &FieldId) -> Result<Vec<RevisionChange>> {
+    let cos = doc.cos();
+    let file = cos.whole_input().map_err(laminapdf_ops::Error::from)?;
+    let planner = SavePlanner::new(doc)?;
+    let info = planner
+        .constraint()
+        .signatures
+        .iter()
+        .find(|s| s.field.as_ref() == Some(field))
+        .ok_or(SignError::Ops(laminapdf_ops::Error::InvalidOp(
+            "the document has no signature in that field",
+        )))?;
+    let mut analyses = analyse(
+        &file,
+        &|| cos.reopen_options(),
+        &[info],
+        planner.constraint().doc_mdp.as_ref(),
+    );
+    Ok(analyses.pop().map(|a| a.changes).unwrap_or_default())
+}
+
+/// The file as it stood when the signature in field `field` was made: the bytes the signature
+/// covers, opened as a document of their own, for "Open signed version" and the compare view.
+/// The result is the file's own earlier revision and nothing about it is checked.
+///
+/// # Errors
+/// `invalid-op` when the document has no signature in that field, or the signature has no
+/// byte range to cut the file at; what opening the bytes returns.
+///
+/// Added in 0.7.0.
+pub fn signature_revision(doc: &Document, field: &FieldId, options: laminapdf_cos::OpenOptions) -> Result<Document> {
+    let cos = doc.cos();
+    let file = cos.whole_input().map_err(laminapdf_ops::Error::from)?;
+    let planner = SavePlanner::new(doc)?;
+    let end = planner
+        .constraint()
+        .signatures
+        .iter()
+        .find(|s| s.field.as_ref() == Some(field))
+        .ok_or(SignError::Ops(laminapdf_ops::Error::InvalidOp(
+            "the document has no signature in that field",
+        )))?
+        .covers
+        .and_then(|c| usize::try_from(c).ok())
+        .filter(|end| *end > 0 && *end <= file.len())
+        .ok_or(SignError::Ops(laminapdf_ops::Error::InvalidOp(
+            "the signature has no byte range to cut the file at",
+        )))?;
+    let prefix = file.get(..end).unwrap_or_default().to_vec();
+    Ok(Document::open(prefix, options)?)
 }
 
 /// Where a signature's bytes may end: the ends of the file's revisions, and each

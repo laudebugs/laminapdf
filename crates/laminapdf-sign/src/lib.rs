@@ -54,6 +54,7 @@ pub mod exercise;
 mod inspect;
 mod prepare;
 mod report;
+mod revdiff;
 mod revocation;
 mod scheme;
 mod signed_data;
@@ -79,10 +80,11 @@ pub use report::{
     SignatureCoverage, SignatureFormat, SignatureIntegrity, SignatureReport, SignatureTrust, SignerInfo, SigningTime,
     TrustAnchor, ValidateOptions,
 };
+pub use revdiff::{AttackPattern, ChangeClass, ChangeReason, RevisionChange};
 pub use signer::{Signer, sign_document};
 #[cfg(feature = "software-signer")]
 pub use software::SoftwareSigner;
-pub use validate::{collect_checks, signature_signer, validate_signatures};
+pub use validate::{collect_checks, diff_revisions, signature_revision, signature_signer, validate_signatures};
 #[cfg(feature = "software-verifier")]
 pub use verify::SoftwareVerifier;
 pub use verify::{

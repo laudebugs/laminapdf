@@ -1,0 +1,195 @@
+//! Where an object is reached from, which says what may change in it.
+
+use laminapdf_cos::Dict;
+
+/// The role an object has where it is reached. The same object may be reached in several; each
+/// is judged ([`super::judge`]) and the worst verdict stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) enum Ctx {
+    /// Anything a viewer may show or follow that no rule below names: nothing may change.
+    Free,
+    /// The document information and the XMP metadata.
+    Meta,
+    /// The document catalog.
+    Catalog,
+    /// `/DSS` data.
+    Dss,
+    /// `/Extensions`.
+    Ext,
+    /// The interactive form dictionary.
+    AcroForm,
+    /// An array of fields (`/Fields`, `/Kids` of a field).
+    FieldList,
+    /// A form field, or a widget.
+    Field,
+    /// The form's default resources.
+    FormDr,
+    /// A field's value.
+    Value,
+    /// A signature dictionary.
+    SigValue,
+    /// A page tree node, a page or `/Pages` (told apart by `/Kids`).
+    PageNode,
+    /// The `/Kids` array of a page tree node.
+    PageKids,
+    /// A page's `/Annots` array.
+    AnnotList,
+    /// An annotation in a list, a widget or not.
+    Annot,
+    /// What an annotation points to: its popup, replies, actions, appearance resources.
+    AnnotData,
+    /// A form field's appearance (`/AP`) and what it draws with.
+    ApForm,
+    /// An annotation's appearance and what it draws with.
+    ApAnnot,
+}
+
+/// The annotation subtypes (ISO 32000-2 Table 171): an annotation is a dictionary with one of them.
+const ANNOTATION_SUBTYPES: [&[u8]; 28] = [
+    b"Text",
+    b"Link",
+    b"FreeText",
+    b"Line",
+    b"Square",
+    b"Circle",
+    b"Polygon",
+    b"PolyLine",
+    b"Highlight",
+    b"Underline",
+    b"Squiggly",
+    b"StrikeOut",
+    b"Stamp",
+    b"Caret",
+    b"Ink",
+    b"Popup",
+    b"FileAttachment",
+    b"Sound",
+    b"Movie",
+    b"Widget",
+    b"Screen",
+    b"PrinterMark",
+    b"TrapNet",
+    b"Watermark",
+    b"3D",
+    b"Redact",
+    b"RichMedia",
+    b"Projection",
+];
+
+impl Ctx {
+    /// Whether this is part of the document's structure (the catalog, the form, the page tree and
+    /// the annotations), as against what hangs off it. The same object reached as structure and
+    /// as something else is judged as structure.
+    pub(super) const fn owning(self) -> bool {
+        matches!(
+            self,
+            Self::Catalog
+                | Self::AcroForm
+                | Self::FieldList
+                | Self::Field
+                | Self::PageNode
+                | Self::PageKids
+                | Self::AnnotList
+                | Self::Annot
+        )
+    }
+
+    /// Whether an object reached in this context may be judged by the context it is also
+    /// structure in instead.
+    pub(super) const fn excusable(self) -> bool {
+        matches!(self, Self::Free | Self::AnnotData)
+    }
+
+    /// Whether `object` has the shape the structure's role needs: an annotation is not a stream
+    /// or a font, a page is a page. An object reached as structure that is not shaped for it is
+    /// judged as anything else a viewer might follow: not at all changeable.
+    pub(super) fn fits(self, object: &laminapdf_cos::Object) -> bool {
+        use laminapdf_cos::Object;
+        let dict = match object {
+            Object::Dict(d) => Some(d),
+            _ => None,
+        };
+        match self {
+            Self::Catalog | Self::AcroForm => dict.is_some(),
+            Self::FieldList | Self::PageKids | Self::AnnotList => matches!(object, Object::Array(_)),
+            Self::Field => dict
+                .is_some_and(|d| d.contains_key("FT") || d.contains_key("T") || d.contains_key("Kids") || is_widget(d)),
+            Self::PageNode => {
+                dict.is_some_and(|d| matches!(d.get_name("Type"), Some(b"Page" | b"Pages")) || d.contains_key("Kids"))
+            }
+            Self::Annot => {
+                dict.is_some_and(|d| d.get_name("Subtype").is_some_and(|t| ANNOTATION_SUBTYPES.contains(&t)))
+            }
+            _ => true,
+        }
+    }
+
+    /// Where the value under `key` of the dictionary `parent` (`None` for an array's element) is
+    /// reached from, or `None` for an edge that is only a way back (`/Parent`, `/P`) and is not
+    /// followed: its target is reached the way it belongs to the structure.
+    #[expect(
+        clippy::match_same_arms,
+        reason = "the named arms say where each context's own keys lead; the generic ones keep the context"
+    )]
+    pub(super) fn descend(self, key: Option<&[u8]>, parent: &Dict) -> Option<Self> {
+        let Some(key) = key else {
+            return Some(match self {
+                Self::FieldList => Self::Field,
+                Self::PageKids => Self::PageNode,
+                Self::AnnotList => Self::Annot,
+                other => other,
+            });
+        };
+        if matches!(key, b"Parent" | b"P") && matches!(self, Self::Field | Self::PageNode | Self::Annot) {
+            return None;
+        }
+        if self == Self::SigValue && key == b"Data" {
+            // A `/Reference`'s `/Data` names the document the transform applies to: the catalog.
+            return None;
+        }
+        let widget = is_widget(parent);
+        Some(match (self, key) {
+            (Self::Catalog, b"DSS") => Self::Dss,
+            (Self::Catalog, b"Extensions") => Self::Ext,
+            (Self::Catalog, b"AcroForm") => Self::AcroForm,
+            (Self::Catalog, b"Pages") => Self::PageNode,
+            (Self::Catalog, b"Metadata") => Self::Meta,
+            (Self::AcroForm, b"Fields") => Self::FieldList,
+            (Self::AcroForm, b"DR") => Self::FormDr,
+            (Self::Field, b"Kids") => Self::FieldList,
+            (Self::Field, b"V") => value_of(parent),
+            (Self::Annot, b"V") if widget => value_of(parent),
+            (Self::Field, b"AP") => Self::ApForm,
+            (Self::Annot, b"AP") if widget => Self::ApForm,
+            (Self::Annot, b"AP") => Self::ApAnnot,
+            (Self::PageNode, b"Kids") => Self::PageKids,
+            (Self::PageNode, b"Annots") => Self::AnnotList,
+            (Self::Annot, b"Popup" | b"IRT") if !widget => Self::Annot,
+            (Self::Annot, _) if !widget => Self::AnnotData,
+            (Self::Dss, _) => Self::Dss,
+            (Self::Ext, _) => Self::Ext,
+            (Self::FormDr, _) => Self::FormDr,
+            (Self::Value, _) => Self::Value,
+            (Self::SigValue, _) => Self::SigValue,
+            (Self::ApForm, _) => Self::ApForm,
+            (Self::ApAnnot, _) => Self::ApAnnot,
+            (Self::AnnotData, _) => Self::AnnotData,
+            (Self::Meta, _) => Self::Meta,
+            _ => Self::Free,
+        })
+    }
+}
+
+/// Whether `dict` is a widget annotation.
+pub(super) fn is_widget(dict: &Dict) -> bool {
+    dict.get_name("Subtype") == Some(b"Widget")
+}
+
+/// A signature field's `/V` is a signature dictionary, any other field's a value.
+fn value_of(parent: &Dict) -> Ctx {
+    if parent.get_name("FT") == Some(b"Sig") {
+        Ctx::SigValue
+    } else {
+        Ctx::Value
+    }
+}

@@ -9,8 +9,12 @@ use std::collections::BTreeSet;
 use laminapdf_model::{FieldId, TerminalField};
 use laminapdf_ops::{FieldLocks, ModificationClass};
 
+use laminapdf_cos::Document as Cos;
+
+use crate::constraint::SignatureInfo;
 use crate::detect::signatures;
-use crate::error::SaveError;
+use crate::error::{Result, SaveError};
+use crate::lock::Lock;
 
 /// Reads a document's `FieldMDP` locks and signature fields' `/Lock` (§12.8.2.4, §12.7.5.5):
 /// a field is locked when a change to its value would break one. Set it with
@@ -44,4 +48,32 @@ impl FieldLocks for SignatureLocks {
             .map(|f| f.id.clone())
             .collect())
     }
+}
+
+/// One signature's field lock: a `FieldMDP` transform or the `/Lock` of its field.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SignatureLock {
+    /// The signature that carries the lock.
+    pub signature: SignatureInfo,
+    /// The fields it locks.
+    pub lock: Lock,
+}
+
+/// The field locks of every signature of `doc`, as the planner reads them (ADR 0007 §12): the
+/// revision classifier asks the same table, so what the editor lets through the validator
+/// does not flag.
+///
+/// # Errors
+/// What reading the signatures fails with (unavailable input, hard limits).
+///
+/// Added in 0.7.0.
+pub fn signature_locks(doc: &Cos) -> Result<Vec<SignatureLock>> {
+    Ok(signatures(doc)?
+        .field_locks()
+        .into_iter()
+        .map(|(signature, lock)| SignatureLock { signature, lock })
+        .collect())
 }

@@ -9,9 +9,15 @@ use laminapdf_syntax::text::decode_text_string;
 
 use crate::error::Result;
 
-/// The fields a `FieldMDP` lock covers (§12.8.2.4, Table 258), by fully qualified name.
+/// The fields a `FieldMDP` lock covers (§12.8.2.4, Table 258), by fully qualified name: the one
+/// reading of a lock the planner and the revision classifier share ([ADR 0007] §12).
+///
+/// [ADR 0007]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0007-save-planner.md
+///
+/// Added in 0.7.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Lock {
+#[non_exhaustive]
+pub enum Lock {
     /// `/Action /All`, or an action this reader doesn't know (the strictest reading).
     All,
     /// `/Action /Include`: the fields named in `/Fields`.
@@ -65,7 +71,10 @@ impl Lock {
     /// as any run of whole components of a fully qualified one (`street` covers
     /// `address.street`, and `address` covers `form.address.street`), while an `/Exclude` name
     /// frees only the field with that fully qualified name and those below.
-    pub(crate) fn covers(&self, name: Option<&str>) -> bool {
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn covers(&self, name: Option<&str>) -> bool {
         let Some(name) = name else { return true };
         let qualified = |names: &[String]| names.iter().any(|n| at_or_below(name, n));
         let partial = |names: &[String]| {
