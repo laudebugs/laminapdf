@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E9 plan §2.5](../../plans/editor/e9-form-authoring.md#25-automatic-field-detection) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E9c](./E9c-form-design-mode.md), [E9d](../done/E9d-automatic-field-detection.md) |
+| Depends on | [E9c](../ongoing/E9c-form-design-mode.md), [E9d](../done/E9d-automatic-field-detection.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md), [0030](../../decisions/0030-extraction-output-and-model-plugins.md) |
 | Branch | `feat/e9i-field-detection-review-ui` |
 | PR title | `feat(ui): review suggested fields` |
