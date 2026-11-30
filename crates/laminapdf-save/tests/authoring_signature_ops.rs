@@ -58,7 +58,8 @@ fn op(doc: &Document, real: Real) -> Op {
 fn agreed(name: &str, real: Real) -> Vec<Restriction> {
     let doc = signed(name);
     let made = op(&doc, real);
-    let class = if matches!(real, Invisible(_)) {
+    // A name with a period goes under a parent, so it is no class `Signature` case.
+    let class = if matches!(real, Invisible(name) if !name.contains('.')) {
         ModificationClass::Signature
     } else {
         ModificationClass::Document
@@ -135,6 +136,67 @@ fn certification_at_p2_and_p3_allows_a_new_invisible_signature_field_and_p1_does
 }
 
 #[test]
+fn a_nested_name_is_a_new_field_under_a_parent_not_a_new_signature_field() {
+    // The parent's `/Kids` would change: only a field at the root of the form is the new
+    // signature field a certification allows.
+    let p2 = DocMdp(DocMdpPermission::FormFill);
+    check(
+        "certified-p2.pdf",
+        &[
+            (Invisible("extra"), vec![]),
+            (Invisible("grp.sig"), vec![p2]),
+            (Visible("grp.sig"), vec![p2]),
+        ],
+    );
+    check(
+        "form-certified-p2.pdf",
+        &[(Invisible("person.sig"), vec![p2]), (Invisible("sig_root"), vec![])],
+    );
+    check("approval.pdf", &[(Invisible("grp.sig"), vec![])]);
+}
+
+#[test]
+fn changing_a_lock_or_seed_values_is_held_like_any_change_to_the_field() {
+    let sig = |p| vec![DocMdp(p), SignedWidget];
+    check("approval.pdf", &[(Lock("Sig1"), vec![SignedWidget])]);
+    check("certified-p1.pdf", &[(Lock("Sig1"), sig(DocMdpPermission::NoChanges))]);
+    check("certified-p2.pdf", &[(Lock("Sig1"), sig(DocMdpPermission::FormFill))]);
+    check("certified-p3.pdf", &[(Lock("Sig1"), sig(DocMdpPermission::Annotate))]);
+    check("locked.pdf", &[(Lock("Sig1"), vec![SignedWidget, FieldMdp])]);
+    check(
+        "form-locked-include.pdf",
+        &[(Lock("signature"), vec![]), (Lock("Sig1"), vec![SignedWidget])],
+    );
+    check(
+        "form-certified-p2.pdf",
+        &[(Lock("signature"), vec![DocMdp(DocMdpPermission::FormFill)])],
+    );
+}
+
+#[test]
+fn a_ur3_signature_gives_no_right_to_change_a_lock() {
+    // The usage-rights files hold no signature field to apply the op to, so only the verdict
+    // before the op is asserted, for a field the file doesn't have.
+    for name in [
+        "usage-rights.pdf",
+        "usage-rights-form-add.pdf",
+        "usage-rights-form-delete.pdf",
+    ] {
+        let doc = signed(name);
+        let op: Op = UpdateFieldDef::new("f99.0".parse().unwrap())
+            .with_lock(Some(LockSpec::all()))
+            .into();
+        let verdict: Vec<_> = SavePlanner::new(&doc)
+            .unwrap()
+            .would_violate(&op)
+            .iter()
+            .map(|v| v.restriction)
+            .collect();
+        assert_eq!(verdict, vec![UsageRights], "{name}");
+    }
+}
+
+#[test]
 fn a_field_lock_holds_the_name_of_a_new_signature_field_as_it_holds_any_new_field() {
     check(
         "locked.pdf",
@@ -158,7 +220,13 @@ fn a_field_lock_holds_the_name_of_a_new_signature_field_as_it_holds_any_new_fiel
 fn a_ur3_signature_holds_a_new_signature_field_to_form_add() {
     // `usage-rights.pdf` grants neither /Form /Add nor /Signature /Modify; the two others grant
     // /Signature /Modify, and one of them /Form /Add. A violation is reported once.
-    check("usage-rights.pdf", &[(Visible("extra"), vec![UsageRights])]);
+    check(
+        "usage-rights.pdf",
+        &[
+            (Visible("extra"), vec![UsageRights]),
+            (Invisible("extra"), vec![UsageRights]),
+        ],
+    );
     check(
         "usage-rights-form-add.pdf",
         &[(Visible("extra"), vec![]), (Invisible("extra"), vec![])],

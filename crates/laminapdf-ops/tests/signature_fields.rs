@@ -210,7 +210,7 @@ fn a_lock_and_seed_values_are_objects_of_their_own_and_read_back() {
             Some(2),
             Some(b"SV".as_slice()),
             Some(2 | 8),
-            Some(1),
+            Some(2),
             Some((
                 LockAction::Include,
                 vec!["name".to_owned(), "address.city".to_owned()],
@@ -599,4 +599,190 @@ fn the_signature_log_applies_to_the_blank_page_as_one_step() {
         ),
         (Some("Sign here"), true, true, FieldKind::Signature, 1)
     );
+}
+
+/// Two signature fields, `a` (`f3.0`) and `b` (`f5.0`, signed), that share the seed values
+/// object 6, and `a`'s `/Lock` pointing at the catalog (object 1): what a hostile file does to
+/// make an op overwrite an object it must not.
+fn shared_and_hostile() -> Document {
+    let widget = |extra: &str| {
+        format!("<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /P 4 0 R /SV 6 0 R {extra} >>")
+    };
+    let a = widget("/T (a) /Lock 1 0 R");
+    let b = widget("/T (b) /V << /Type /Sig /Filter /Adobe.PPKLite >>");
+    open(&common::classic_with_root(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [3 0 R 5 0 R] >> >>",
+            "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+            &a,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [3 0 R 5 0 R] >>",
+            &b,
+            "<< /Type /SV /Reasons [(shared)] >>",
+        ],
+        "",
+    ))
+}
+
+fn object(doc: &Document, num: u32) -> Option<Dict> {
+    doc.cos()
+        .deref(&Object::Ref(ObjRef::new(num, 0)))
+        .unwrap()
+        .as_dict()
+        .cloned()
+}
+
+#[test]
+fn an_object_a_field_refers_to_is_overwritten_only_when_it_is_its_own_lock_or_seed() {
+    let mut doc = shared_and_hostile();
+    let (catalog, shared) = (object(&doc, 1), object(&doc, 6));
+    let before = snapshot(&doc);
+    apply(
+        &mut doc,
+        UpdateFieldDef::new("f3.0".parse().unwrap())
+            .with_lock(Some(LockSpec::all()))
+            .with_seed(Some(SeedValue::new().with_reasons(["mine"]))),
+    )
+    .unwrap();
+    let held = object(&doc, 3).unwrap();
+    let refs = (
+        held.get("Lock").and_then(Object::as_ref),
+        held.get("SV").and_then(Object::as_ref),
+    );
+    assert_eq!(
+        (
+            object(&doc, 1) == catalog,
+            object(&doc, 6) == shared,
+            refs.0.is_some_and(|r| r.num != 1),
+            refs.1.is_some_and(|r| r.num != 6),
+            field(&doc, "a").lock.map(|l| l.action),
+        ),
+        (true, true, true, true, Some(LockAction::All))
+    );
+    doc.undo().unwrap();
+    assert_eq!(snapshot(&doc), before);
+}
+
+#[test]
+fn removing_a_lock_or_seed_the_field_does_not_own_leaves_the_object_alone() {
+    let mut doc = shared_and_hostile();
+    let (catalog, shared) = (object(&doc, 1), object(&doc, 6));
+    apply(
+        &mut doc,
+        UpdateFieldDef::new("f3.0".parse().unwrap())
+            .with_lock(None)
+            .with_seed(None),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            object(&doc, 1) == catalog,
+            object(&doc, 6) == shared,
+            field(&doc, "a").lock.is_none()
+        ),
+        (true, true, true)
+    );
+}
+
+#[test]
+fn removing_a_lock_frees_the_object_it_owned() {
+    let mut doc = blank();
+    apply(&mut doc, signature("s", locked_and_seeded(), visible())).unwrap();
+    let held = field_dict(&doc, "s");
+    let (lock, seed) = (
+        held.get("Lock").and_then(Object::as_ref).unwrap(),
+        held.get("SV").and_then(Object::as_ref).unwrap(),
+    );
+    let id = field(&doc, "s").id;
+    apply(&mut doc, UpdateFieldDef::new(id).with_lock(None).with_seed(None)).unwrap();
+    assert_eq!(
+        (
+            dict_at_opt(&doc, lock).is_none(),
+            dict_at_opt(&doc, seed).is_none(),
+            field_dict(&doc, "s").get("Lock").is_none(),
+        ),
+        (true, true, true)
+    );
+}
+
+fn dict_at_opt(doc: &Document, r: ObjRef) -> Option<Dict> {
+    doc.cos().deref(&Object::Ref(r)).unwrap().as_dict().cloned()
+}
+
+#[test]
+fn a_certification_is_refused_in_a_file_that_is_certified_or_signed() {
+    let permission = FieldSpec::Signature {
+        lock: Some(LockSpec::all().certifying(2)),
+        seed: None,
+    };
+    let mdp = FieldSpec::Signature {
+        lock: None,
+        seed: Some(SeedValue::new().with_mdp(1)),
+    };
+    let ordinary = FieldSpec::Signature {
+        lock: None,
+        seed: Some(SeedValue::new().with_mdp(0)),
+    };
+    let code_in = |file: &str, spec: FieldSpec| {
+        let mut doc = open(&fixture(&format!("signed/{file}")));
+        let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let hidden = WidgetSpec::new(page, UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0));
+        apply(&mut doc, signature("extra", spec, hidden))
+            .map(|_| ())
+            .map_err(|e| e.code())
+    };
+    assert_eq!(
+        [
+            code_in("certified-p2.pdf", permission.clone()),
+            code_in("certified-p2.pdf", mdp.clone()),
+            code_in("approval.pdf", permission),
+            code_in("approval.pdf", mdp),
+            code_in("approval.pdf", ordinary),
+            code_in("certified-p2.pdf", FieldSpec::signature()),
+        ],
+        [
+            Err("invalid-op"),
+            Err("invalid-op"),
+            Err("invalid-op"),
+            Err("invalid-op"),
+            Ok(()),
+            Ok(())
+        ]
+    );
+    // An unsigned file takes one.
+    let mut doc = blank();
+    apply(&mut doc, signature("s", locked_and_seeded(), visible())).unwrap();
+}
+
+#[test]
+fn seed_values_are_version_two_with_an_mdp_and_version_one_without() {
+    let mut doc = blank();
+    apply(
+        &mut doc,
+        signature(
+            "a",
+            FieldSpec::Signature {
+                lock: None,
+                seed: Some(SeedValue::new().with_mdp(2)),
+            },
+            visible(),
+        ),
+    )
+    .unwrap();
+    apply(
+        &mut doc,
+        signature(
+            "b",
+            FieldSpec::Signature {
+                lock: None,
+                seed: Some(SeedValue::new().with_reasons(["r"])),
+            },
+            invisible(),
+        ),
+    )
+    .unwrap();
+    let version = |name: &str| {
+        let sv = field_dict(&doc, name).get("SV").and_then(Object::as_ref).unwrap();
+        dict_at(&doc, sv).get_int("V")
+    };
+    assert_eq!((version("a"), version("b")), (Some(2), Some(1)));
 }

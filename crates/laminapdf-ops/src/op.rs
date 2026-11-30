@@ -236,7 +236,7 @@ impl Op {
     ///
     /// Added in 0.2.0.
     #[must_use]
-    pub const fn class(&self) -> ModificationClass {
+    pub fn class(&self) -> ModificationClass {
         match self {
             Self::SetInfo(_)
             | Self::SetMetadata(_)

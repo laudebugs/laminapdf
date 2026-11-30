@@ -4,9 +4,11 @@
 //! it adds, and on a PDF/A file the value drawn in the embedded font given.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
+#[path = "common/golden.rs"]
+mod golden;
 use laminapdf::{BlobId, Document, FieldValue, Op, OpenOptions, SaveMode, SaveOptions, SetFieldValue, Warning};
 use laminapdf_cos::{ObjRef, Object};
-use laminapdf_test_fixtures::{fixture, fixtures_dir};
+use laminapdf_test_fixtures::fixture;
 
 fn open(name: &str) -> Document {
     Document::open_bytes(fixture(&format!("forms/{name}")), OpenOptions::new()).unwrap()
@@ -160,16 +162,7 @@ fn a_fill_draws_only_its_field_and_leaves_need_appearances_set() {
 /// Compares `bytes` with the golden `name` in `fixtures/golden/forms/`; `UPDATE_GOLDEN=1` rewrites
 /// it.
 fn check_golden(name: &str, bytes: &[u8]) {
-    let golden = fixtures_dir().join("golden/forms").join(name);
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::create_dir_all(golden.parent().unwrap()).unwrap();
-        std::fs::write(&golden, bytes).unwrap();
-    }
-    assert!(
-        std::fs::read(&golden).unwrap() == bytes,
-        "{} is stale: run with UPDATE_GOLDEN=1",
-        golden.display()
-    );
+    golden::check("golden/forms", name, bytes);
 }
 
 /// The PDF/A form filled in Noto Sans: a golden that veraPDF checks (`cargo xtask verapdf --dir

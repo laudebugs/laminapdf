@@ -26,15 +26,31 @@ fn standard_font(resource: &str) -> Dict {
     font
 }
 
+/// The form dictionary as the catalog holds it (a reference or direct) and read: `None` for either
+/// when the file has no form.
+fn read_form(doc: &laminapdf_model::Document) -> Result<(Option<Object>, Option<Dict>)> {
+    let held = doc.catalog()?.get("AcroForm").cloned();
+    let form = match &held {
+        Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_dict().cloned()),
+        None => None,
+    };
+    Ok((held, form))
+}
+
+/// Writes the form dictionary `acro` back where `held` (what the catalog has) had it.
+fn write_form(doc: &mut laminapdf_model::Document, held: Option<Object>, acro: Dict) -> Result<()> {
+    match held {
+        Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(acro))?,
+        _ => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(acro)))?,
+    }
+    Ok(())
+}
+
 /// Makes sure the form exists and its `/DR` has the fonts named in `fonts` (and the defaults, in
 /// a form made here). A form made here has `/Fields`, a default `/DA` and a `/DR` of Helvetica
 /// and `ZapfDingbats`; it never sets `/NeedAppearances`.
 pub(super) fn ensure_form(doc: &mut laminapdf_model::Document, fonts: &[&str]) -> Result<()> {
-    let acro_value = doc.catalog()?.get("AcroForm").cloned();
-    let existing = match &acro_value {
-        Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_dict().cloned()),
-        None => None,
-    };
+    let (acro_value, existing) = read_form(doc)?;
     let created = existing.is_none();
     let mut acro = existing.unwrap_or_default();
     let mut needed: Vec<&str> = fonts.to_vec();
@@ -78,24 +94,15 @@ pub(super) fn ensure_form(doc: &mut laminapdf_model::Document, fonts: &[&str]) -
     if !added && !created {
         return Ok(());
     }
-    match acro_value {
-        Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(acro))?,
-        _ => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(acro)))?,
-    }
-    Ok(())
+    write_form(doc, acro_value, acro)
 }
 
 /// Sets bit 1 of the form's `/SigFlags`, `SignaturesExist` (§12.7.3): the file has a signature
 /// field. Bit 2, `AppendOnly`, is the signer's to set. The form must exist.
 pub(super) fn signatures_exist(doc: &mut laminapdf_model::Document) -> Result<()> {
     const SIGNATURES_EXIST: i64 = 1;
-    let acro_value = doc.catalog()?.get("AcroForm").cloned();
-    let Some(mut acro) = (match &acro_value {
-        Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_dict().cloned()),
-        None => None,
-    }) else {
-        return Ok(());
-    };
+    let (held, form) = read_form(doc)?;
+    let Some(mut acro) = form else { return Ok(()) };
     let flags = match acro.get("SigFlags") {
         Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_int()).unwrap_or(0),
         None => 0,
@@ -104,11 +111,7 @@ pub(super) fn signatures_exist(doc: &mut laminapdf_model::Document) -> Result<()
         return Ok(());
     }
     acro.insert("SigFlags", Object::Integer(flags | SIGNATURES_EXIST));
-    match acro_value {
-        Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(acro))?,
-        _ => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(acro)))?,
-    }
-    Ok(())
+    write_form(doc, held, acro)
 }
 
 /// Lists `child` under `parent`'s `/Kids`, or in the form's `/Fields` for a root field.

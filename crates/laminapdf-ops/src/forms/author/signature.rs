@@ -8,6 +8,7 @@ use laminapdf_model::{LockAction, SeedEntry, SignatureLock, SignatureSeed, parti
 use serde::{Deserialize, Serialize};
 
 use super::create::{dict_of, text_object};
+use crate::annot::object_dict;
 use crate::error::{Error, Result};
 
 /// The fields signing a signature field locks (`/Lock`, ISO 32000-2 §12.7.5.5, Table 236). The
@@ -244,7 +245,8 @@ impl SeedValue {
                 SeedEntry::Filter => self.filter.is_some(),
                 SeedEntry::SubFilter => !self.sub_filters.is_empty(),
                 SeedEntry::Reasons => !self.reasons.is_empty(),
-                _ => true,
+                // An entry this version doesn't know can't be checked: refuse it.
+                _ => false,
             };
             if !given {
                 return invalid("a required seed value needs a value to require");
@@ -255,8 +257,11 @@ impl SeedValue {
 
     /// The `/SV` dictionary.
     fn dict(&self) -> Dict {
-        // `/V` 1: a reader must know the PDF 1.5 entries, which all of these are.
-        let mut d = dict_of([("Type", Object::name("SV")), ("V", Object::Integer(1))]);
+        // `/V` is the least version of the seed value parser the entries need (§12.7.5.5,
+        // Table 234): 1 for the PDF 1.5 entries, 2 once `/MDP` (PDF 1.6) is there. It only binds
+        // the signer when `/Ff` bit 3 asks for it, which isn't set here.
+        let version = if self.mdp.is_some() { 2 } else { 1 };
+        let mut d = dict_of([("Type", Object::name("SV")), ("V", Object::Integer(version))]);
         if let Some(filter) = &self.filter {
             d.insert("Filter", Object::name(filter));
         }
@@ -295,34 +300,154 @@ impl From<&SignatureSeed> for SeedValue {
     }
 }
 
-/// Writes `/Lock` as an object of its own (§12.7.5.5 asks for an indirect reference): in place
-/// of the object `existing` names, else as a new one. Returns the reference the field holds.
-pub(super) fn write_lock(
-    doc: &mut laminapdf_model::Document,
-    existing: Option<&Object>,
-    lock: &LockSpec,
-) -> Result<Object> {
-    write_indirect(doc, existing, lock.dict())
+/// The two entries of a signature field that are objects of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Entry {
+    /// `/Lock`.
+    Lock,
+    /// `/SV`.
+    Seed,
 }
 
-/// Writes `/SV` as an object of its own, as [`write_lock`] writes `/Lock`.
-pub(super) fn write_seed(
-    doc: &mut laminapdf_model::Document,
-    existing: Option<&Object>,
-    seed: &SeedValue,
-) -> Result<Object> {
-    write_indirect(doc, existing, seed.dict())
-}
-
-fn write_indirect(doc: &mut laminapdf_model::Document, existing: Option<&Object>, dict: Dict) -> Result<Object> {
-    let at: ObjRef = match existing {
-        Some(Object::Ref(r)) => {
-            doc.cos_mut().edit().set(*r, Object::Dict(dict))?;
-            *r
+impl Entry {
+    /// The key in the field's dictionary.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Lock => "Lock",
+            Self::Seed => "SV",
         }
-        _ => doc.cos_mut().edit().create(Object::Dict(dict))?,
+    }
+
+    /// The `/Type` the dictionary has, and the keys it may have without one.
+    const fn shape(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Self::Lock => ("SigFieldLock", &["Type", "Action", "Fields", "P"]),
+            Self::Seed => (
+                "SV",
+                &[
+                    "Type",
+                    "Ff",
+                    "Filter",
+                    "SubFilter",
+                    "DigestMethod",
+                    "V",
+                    "Cert",
+                    "Reasons",
+                    "MDP",
+                    "TimeStamp",
+                    "LegalAttestation",
+                    "AddRevInfo",
+                    "LockDocument",
+                    "AppearanceFilter",
+                ],
+            ),
+        }
+    }
+}
+
+/// The object `field`'s entry names when this field may overwrite it: it resolves to a
+/// dictionary that is the entry's kind (by its `/Type`, or by its keys when it has none), and no
+/// other field of the form refers to it. A file can point `/Lock` at any object, such as the
+/// catalog or a page, or share one lock or seed dictionary between fields, so anything else is
+/// left alone and written beside.
+fn owned(doc: &laminapdf_model::Document, field: Option<ObjRef>, entry: Entry) -> Result<Option<ObjRef>> {
+    let Some(field) = field else { return Ok(None) };
+    let Some(Object::Ref(held)) = object_dict(doc, field)?.and_then(|d| d.get(entry.key()).cloned()) else {
+        return Ok(None);
+    };
+    let Some(target) = object_dict(doc, held)? else {
+        return Ok(None);
+    };
+    let (kind, keys) = entry.shape();
+    let of_kind = match target.get_name("Type") {
+        Some(t) => t == kind.as_bytes(),
+        None => target
+            .iter()
+            .all(|(k, _)| keys.iter().any(|allowed| k.as_bytes() == allowed.as_bytes())),
+    };
+    if !of_kind {
+        return Ok(None);
+    }
+    for other in doc.form()?.fields {
+        for id in std::iter::once(&other.id).chain(&other.shared) {
+            let Some(at) = id.as_lamina_id().obj_ref().filter(|at| *at != field) else {
+                continue;
+            };
+            let shares =
+                object_dict(doc, at)?.is_some_and(|d| d.iter().any(|(_, v)| matches!(v, Object::Ref(r) if *r == held)));
+            if shares {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(held))
+}
+
+/// Writes `dict` as an object of its own (§12.7.5.5 asks for an indirect reference): over the
+/// object `field`'s entry names when [`owned`] allows, else as a new one. Returns the reference
+/// the field holds.
+fn write_entry(doc: &mut laminapdf_model::Document, field: Option<ObjRef>, entry: Entry, dict: Dict) -> Result<Object> {
+    let at: ObjRef = match owned(doc, field, entry)? {
+        Some(r) => {
+            doc.cos_mut().edit().set(r, Object::Dict(dict))?;
+            r
+        }
+        None => doc.cos_mut().edit().create(Object::Dict(dict))?,
     };
     Ok(Object::Ref(at))
+}
+
+/// Writes `/Lock` for `field` (`None` for a field being made).
+pub(super) fn write_lock(
+    doc: &mut laminapdf_model::Document,
+    field: Option<ObjRef>,
+    lock: &LockSpec,
+) -> Result<Object> {
+    write_entry(doc, field, Entry::Lock, lock.dict())
+}
+
+/// Writes `/SV` for `field` (`None` for a field being made).
+pub(super) fn write_seed(
+    doc: &mut laminapdf_model::Document,
+    field: Option<ObjRef>,
+    seed: &SeedValue,
+) -> Result<Object> {
+    write_entry(doc, field, Entry::Seed, seed.dict())
+}
+
+/// Frees the object `field`'s `entry` names, when [`owned`] allows, before the entry is removed:
+/// nothing else refers to it, so the save wouldn't otherwise drop it from an incremental update.
+pub(super) fn release(doc: &mut laminapdf_model::Document, field: ObjRef, entry: Entry) -> Result<()> {
+    if let Some(r) = owned(doc, Some(field), entry)? {
+        doc.cos_mut().edit().delete(r)?;
+    }
+    Ok(())
+}
+
+/// Refuses a certification (`/Lock /P`, a seed value's `/MDP /P` of 1 to 3) in a file that is
+/// certified already or holds any signature: a certification signature is the first and the only
+/// one (ISO 32000-2 §12.8.2.2).
+pub(super) fn check_certification(
+    doc: &laminapdf_model::Document,
+    lock: Option<&LockSpec>,
+    seed: Option<&SeedValue>,
+) -> Result<()> {
+    let certifies = lock.is_some_and(|l| l.permission.is_some()) || seed.is_some_and(|s| s.mdp.is_some_and(|p| p > 0));
+    if !certifies {
+        return Ok(());
+    }
+    let certified = doc
+        .catalog()?
+        .get("Perms")
+        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
+        .and_then(|p| p.as_dict().map(|d| d.contains_key("DocMDP")))
+        .unwrap_or(false);
+    if certified || doc.form()?.fields.iter().any(|f| f.signed) {
+        return Err(Error::InvalidOp(
+            "a certification signature is the first and only one: this file is certified or signed already",
+        ));
+    }
+    Ok(())
 }
 
 /// `/Lock`'s action on the wire: its binding name.
@@ -337,8 +462,10 @@ mod action {
 
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<LockAction, D::Error> {
         let name = String::deserialize(d)?;
-        LockAction::from_name(&name)
-            .ok_or_else(|| serde::de::Error::unknown_variant(&name, &["all", "include", "exclude"]))
+        LockAction::from_name(&name).ok_or_else(|| {
+            let listed = LockAction::ALL.map(LockAction::as_str).join(", ");
+            serde::de::Error::custom(format!("unknown lock action `{name}`, expected one of {listed}"))
+        })
     }
 }
 
@@ -360,8 +487,10 @@ mod entries {
         names
             .iter()
             .map(|name| {
-                SeedEntry::from_name(name)
-                    .ok_or_else(|| serde::de::Error::unknown_variant(name, &["filter", "subFilter", "reasons"]))
+                SeedEntry::from_name(name).ok_or_else(|| {
+                    let listed = SeedEntry::ALL.map(SeedEntry::as_str).join(", ");
+                    serde::de::Error::custom(format!("unknown seed entry `{name}`, expected one of {listed}"))
+                })
             })
             .collect()
     }

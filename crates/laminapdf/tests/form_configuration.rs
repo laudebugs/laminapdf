@@ -4,11 +4,13 @@
 //! file read again. `UPDATE_GOLDEN=1` rewrites the goldens.
 #![expect(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
 
+#[path = "common/golden.rs"]
+mod golden;
 use laminapdf::{
     AddWidget, Document, FieldFlags, FieldId, FieldOption, FieldTextStyle, MoveWidget, Op, OpenOptions, RemoveWidget,
     RenameField, SaveMode, SaveOptions, UpdateFieldDef, UserSpaceRect, WidgetSpec,
 };
-use laminapdf_test_fixtures::{fixture, fixtures_dir};
+use laminapdf_test_fixtures::fixture;
 
 fn open(name: &str) -> Document {
     Document::open_bytes(fixture(&format!("forms/{name}")), OpenOptions::new()).unwrap()
@@ -100,16 +102,7 @@ fn changed(name: &str) -> Vec<u8> {
 /// Compares `bytes` with the golden `name` in `fixtures/golden/forms/authoring/`;
 /// `UPDATE_GOLDEN=1` rewrites it.
 fn check_golden(name: &str, bytes: &[u8]) {
-    let golden = fixtures_dir().join("golden/forms/authoring").join(name);
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::create_dir_all(golden.parent().unwrap()).unwrap();
-        std::fs::write(&golden, bytes).unwrap();
-    }
-    assert!(
-        std::fs::read(&golden).unwrap() == bytes,
-        "{} is stale: run with UPDATE_GOLDEN=1",
-        golden.display()
-    );
+    golden::check("golden/forms/authoring", name, bytes);
 }
 
 #[test]

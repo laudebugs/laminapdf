@@ -367,7 +367,7 @@ impl WidgetSpec {
     /// [`WidgetSpec::is_valid`], except that a rectangle of no size is well formed when `hidden`
     /// allows it: an invisible signature field's.
     pub(super) fn is_valid_where(&self, hidden: bool) -> bool {
-        (rect_is_valid(&self.rect) || (hidden && self.is_hidden()))
+        (rect_is_valid(&self.rect) || (hidden && self.is_zero_size()))
             && self.rotation.is_multiple_of(90)
             && self.rotation < 360
             && self
@@ -379,8 +379,9 @@ impl WidgetSpec {
 
 impl WidgetSpec {
     /// Whether the rectangle has no size at all: how an invisible signature is written.
-    pub(super) const fn is_hidden(&self) -> bool {
+    pub(super) const fn is_zero_size(&self) -> bool {
         let r = &self.rect;
+        // Two comparisons each, since `==` on floats is a lint here: equal when neither is less.
         r.x0.is_finite()
             && r.y0.is_finite()
             && r.x1.is_finite()

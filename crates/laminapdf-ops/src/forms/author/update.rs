@@ -12,9 +12,9 @@ use super::build::{action_dict, da_string, font_resource, opt_items, pdfa_claime
 use super::create::text_object;
 use super::edit::{edit_dict, field_object, inherited, set_mk, value_object, widget_objects};
 use super::form_tree::ensure_form;
-use super::signature::{LockSpec, SeedValue, write_lock, write_seed};
+use super::signature::{Entry, LockSpec, SeedValue, check_certification, release, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldOption, FieldTextStyle};
-use crate::annot::{Appearances, StandardFamily, object_dict};
+use crate::annot::{Appearances, StandardFamily};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
 use crate::forms::appearance::Redraw;
@@ -286,7 +286,7 @@ impl UpdateFieldDef {
     }
 
     /// Refuses what doesn't fit the field's kind, before anything is written.
-    fn check(&self, field: &TerminalField, pdfa: bool) -> Result<()> {
+    fn check(&self, doc: &laminapdf_model::Document, field: &TerminalField, pdfa: bool) -> Result<()> {
         let invalid = |why: &'static str| Err(Error::InvalidOp(why));
         let kind = field.kind;
         if kind == FieldKind::Signature {
@@ -294,7 +294,12 @@ impl UpdateFieldDef {
                 return Err(Error::FieldIsSignature(field.id.clone()));
             }
             self.lock.iter().flatten().try_for_each(LockSpec::check)?;
-            return self.seed.iter().flatten().try_for_each(SeedValue::check);
+            self.seed.iter().flatten().try_for_each(SeedValue::check)?;
+            return check_certification(
+                doc,
+                self.lock.as_ref().and_then(Option::as_ref),
+                self.seed.as_ref().and_then(Option::as_ref),
+            );
         }
         if self.lock.is_some() || self.seed.is_some() {
             return invalid("only signature fields have a lock and seed values");
@@ -360,7 +365,7 @@ impl UpdateFieldDef {
         let field = form
             .field(&self.field)
             .ok_or_else(|| Error::UnknownField(self.field.clone()))?;
-        self.check(field, pdfa_claimed(doc)?)?;
+        self.check(doc, field, pdfa_claimed(doc)?)?;
         let at = field_object(field)?;
         let widgets = widget_objects(field);
         let options: Vec<(String, String)> = match &self.options {
@@ -470,23 +475,23 @@ impl UpdateFieldDef {
         Ok(())
     }
 
-    /// Writes `/Lock` and `/SV`, which are objects of their own: an existing one is written over.
+    /// Writes `/Lock` and `/SV`, which are objects of their own: an object the field owns is
+    /// written over (or freed, for a removal), any other is left alone.
     fn write_lock_and_seed(&self, doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<()> {
-        if self.lock.is_none() && self.seed.is_none() {
-            return Ok(());
-        }
-        let held = object_dict(doc, at)?.unwrap_or_default();
         // Each entry is set to an object, or removed for `None`.
         let mut entries: Vec<(&str, Option<Object>)> = Vec::new();
         if let Some(lock) = &self.lock {
-            let written = lock
-                .as_ref()
-                .map(|l| write_lock(doc, held.get("Lock"), l))
-                .transpose()?;
+            let written = match lock {
+                Some(l) => Some(write_lock(doc, Some(at), l)?),
+                None => release(doc, at, Entry::Lock).map(|()| None)?,
+            };
             entries.push(("Lock", written));
         }
         if let Some(seed) = &self.seed {
-            let written = seed.as_ref().map(|s| write_seed(doc, held.get("SV"), s)).transpose()?;
+            let written = match seed {
+                Some(sv) => Some(write_seed(doc, Some(at), sv)?),
+                None => release(doc, at, Entry::Seed).map(|()| None)?,
+            };
             entries.push(("SV", written));
         }
         edit_dict(doc, at, |d| {

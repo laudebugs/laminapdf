@@ -3,7 +3,7 @@
 //! same bytes.
 
 use laminapdf_cos::{Dict, ObjRef, Object};
-use laminapdf_model::{FieldKind, FieldValue};
+use laminapdf_model::{AnnotFlags, FieldKind, FieldValue};
 
 use super::create::{CreateField, Made, dict_of, text_object};
 use super::draw::Drawing;
@@ -573,7 +573,13 @@ pub(super) fn widget_entries(
 /// A widget's `/F`: `Print` when it prints, and `Locked` (bit 8) for a signature, as Acrobat and
 /// pyHanko write one, so a viewer doesn't let the user delete or move it by hand.
 fn widget_flags(kind: FieldKind, w: &WidgetSpec) -> i64 {
-    (if w.print { 4 } else { 0 }) | (if kind == FieldKind::Signature { 128 } else { 0 })
+    let print = if w.print { AnnotFlags::PRINT } else { 0 };
+    let locked = if kind == FieldKind::Signature {
+        AnnotFlags::LOCKED
+    } else {
+        0
+    };
+    i64::from(print | locked)
 }
 
 /// A push button's `/A`.

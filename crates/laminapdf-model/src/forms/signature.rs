@@ -49,6 +49,14 @@ impl LockAction {
         Self::ALL.into_iter().find(|a| a.as_str() == name)
     }
 
+    /// The action a `/Action` name (`All`, `Include` or `Exclude`) is.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn from_pdf_name(name: &[u8]) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.pdf_name().as_bytes() == name)
+    }
+
     /// The PDF name the dictionary holds (`All`, `Include` or `Exclude`).
     ///
     /// Added in 0.7.0.
@@ -158,11 +166,9 @@ pub(super) fn read_lock(doc: &Document, value: Option<&Object>) -> Result<Option
     let Some(dict) = dict_of(doc, value)? else {
         return Ok(None);
     };
-    let action = match read_name(doc, dict.get("Action"))?.as_deref() {
-        Some(b"Include") => LockAction::Include,
-        Some(b"Exclude") => LockAction::Exclude,
-        _ => LockAction::All,
-    };
+    let action = read_name(doc, dict.get("Action"))?
+        .and_then(|name| LockAction::from_pdf_name(&name))
+        .unwrap_or(LockAction::All);
     let listed = if action == LockAction::All {
         Some(Vec::new())
     } else {
@@ -172,14 +178,7 @@ pub(super) fn read_lock(doc: &Document, value: Option<&Object>) -> Result<Option
         Some(fields) => (action, fields),
         None => (LockAction::All, Vec::new()),
     };
-    let permission = match dict.get("P") {
-        Some(p) => doc
-            .read(p)?
-            .and_then(|o| o.as_int())
-            .and_then(|n| u8::try_from(n).ok())
-            .filter(|n| (1..=3).contains(n)),
-        None => None,
-    };
+    let permission = small_number(doc, dict.get("P"), 1..=3)?;
     Ok(Some(SignatureLock {
         action,
         fields,
@@ -206,14 +205,7 @@ pub(super) fn read_seed(doc: &Document, value: Option<&Object>) -> Result<Option
         }
     }
     let mdp = match dict_of(doc, dict.get("MDP"))? {
-        Some(mdp) => match mdp.get("P") {
-            Some(p) => doc
-                .read(p)?
-                .and_then(|o| o.as_int())
-                .and_then(|n| u8::try_from(n).ok())
-                .filter(|n| *n <= 3),
-            None => None,
-        },
+        Some(mdp) => small_number(doc, mdp.get("P"), 0..=3)?,
         None => None,
     };
     let ff = match dict.get("Ff") {
@@ -231,6 +223,16 @@ pub(super) fn read_seed(doc: &Document, value: Option<&Object>) -> Result<Option
         mdp,
         required,
     }))
+}
+
+/// The integer `value` resolves to when it is in `range` (a `/P`, a `/MDP /P`).
+fn small_number(doc: &Document, value: Option<&Object>, range: std::ops::RangeInclusive<u8>) -> Result<Option<u8>> {
+    let Some(value) = value else { return Ok(None) };
+    Ok(doc
+        .read(value)?
+        .and_then(|o| o.as_int())
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|n| range.contains(n)))
 }
 
 /// The dictionary `value` resolves to.
@@ -257,4 +259,38 @@ fn names(doc: &Document, value: Option<&Object>) -> Result<Option<Vec<String>>> 
         }
     }
     Ok(Some(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The matches are exhaustive, so a new variant fails to build here first: give it the next
+    /// index and add it to `ALL` there, which these tests then check.
+    #[test]
+    fn all_should_list_every_lock_action_once_in_declaration_order() {
+        let index = |v: LockAction| match v {
+            LockAction::All => 0,
+            LockAction::Include => 1,
+            LockAction::Exclude => 2,
+        };
+        assert_eq!(LockAction::ALL.map(index), [0, 1, 2]);
+    }
+
+    #[test]
+    fn all_should_list_every_seed_entry_once_in_declaration_order() {
+        let index = |v: SeedEntry| match v {
+            SeedEntry::Filter => 0,
+            SeedEntry::SubFilter => 1,
+            SeedEntry::Reasons => 2,
+        };
+        assert_eq!(SeedEntry::ALL.map(index), [0, 1, 2]);
+    }
+
+    #[test]
+    fn from_pdf_name_should_read_every_action_and_nothing_else() {
+        let read = LockAction::ALL.map(|a| LockAction::from_pdf_name(a.pdf_name().as_bytes()));
+        assert_eq!(read, LockAction::ALL.map(Some));
+        assert_eq!(LockAction::from_pdf_name(b"Some"), None);
+    }
 }

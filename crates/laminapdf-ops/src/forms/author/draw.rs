@@ -35,7 +35,7 @@ impl Drawing {
             selected: plan.selected.clone(),
         };
         // An invisible signature draws nothing, so needs no generator.
-        if plan.kind == FieldKind::Signature && plan.op.widgets.iter().all(WidgetSpec::is_hidden) {
+        if plan.kind == FieldKind::Signature && plan.op.widgets.iter().all(WidgetSpec::is_zero_size) {
             return Ok(drawing);
         }
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
@@ -117,7 +117,7 @@ impl Drawing {
         w: &WidgetSpec,
         state: Option<&str>,
     ) -> Result<(Object, Vec<ObjRef>)> {
-        if plan.kind == FieldKind::Signature && w.is_hidden() {
+        if plan.kind == FieldKind::Signature && w.is_zero_size() {
             return Ok((Object::Null, Vec::new()));
         }
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;

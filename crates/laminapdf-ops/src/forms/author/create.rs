@@ -7,7 +7,7 @@ use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, FieldFlags, FieldId, FieldKind, FieldValue};
 use serde::{Deserialize, Serialize};
 
-use super::signature::{LockSpec, SeedValue};
+use super::signature::{LockSpec, SeedValue, check_certification};
 use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, WidgetSpec};
 use super::{build, draw, names};
 use crate::annot::Appearances;
@@ -194,10 +194,13 @@ impl CreateField {
         matches!(self.kind, FieldSpec::Signature { .. })
     }
 
-    /// Whether the spec makes a signature field whose widget has no size: an invisible
-    /// signature, which a certification that allows signing lets through.
-    pub(crate) const fn is_invisible_signature(&self) -> bool {
-        self.is_signature() && matches!(self.widgets.as_slice(), [w] if w.is_hidden())
+    /// Whether the spec makes a signature field whose widget has no size, at the root of the
+    /// form: an invisible signature, which a certification that allows signing lets through.
+    /// A name with a period goes under a parent, which may be an existing field whose `/Kids` the
+    /// op would change, so it counts as any other new field (pyHanko's rule is a field at the
+    /// root of the form hierarchy).
+    pub(crate) fn is_invisible_signature(&self) -> bool {
+        self.is_signature() && !self.name.contains('.') && matches!(self.widgets.as_slice(), [w] if w.is_zero_size())
     }
 
     /// The `/Ff` bits: the kind's and the extra ones.
@@ -322,6 +325,9 @@ impl CreateField {
         blobs: &BlobStore,
     ) -> Result<Effect> {
         self.check(blobs)?;
+        if let FieldSpec::Signature { lock, seed } = &self.kind {
+            check_certification(doc, lock.as_ref(), seed.as_ref())?;
+        }
         let pdfa = build::pdfa_claimed(doc)?;
         if pdfa
             && matches!(
