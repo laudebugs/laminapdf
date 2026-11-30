@@ -12,7 +12,8 @@ mod common;
 
 use common::fixtures_dir;
 use common::fuzz_entry::{
-    FLATE_SEED_PARAMS, TARGETS, af_script, flate, form_tree, page_tree, wrap_page_tree, xfa_packets, xmp_parse,
+    FLATE_SEED_PARAMS, TARGETS, af_script, af_write, flate, form_tree, page_tree, wrap_page_tree, xfa_packets,
+    xmp_parse,
 };
 
 #[test]
@@ -116,6 +117,19 @@ fn af_script_reads_its_seeds() {
         seeds += 1;
     }
     assert!(seeds > 20, "{seeds} seeds");
+}
+
+/// The `af_write` entry reads its own seeds and writes each behaviour back unchanged.
+#[test]
+fn af_write_writes_back_what_it_reads_from_its_seeds() {
+    let mut seeds = 0;
+    for dir in ["af_script", "af_write"] {
+        for entry in std::fs::read_dir(fixtures_dir().join("../fuzz/seeds").join(dir)).unwrap() {
+            af_write(&std::fs::read(entry.unwrap().path()).unwrap());
+            seeds += 1;
+        }
+    }
+    assert!(seeds > 30, "{seeds} seeds");
 }
 
 /// The `xfa_packets` entry's checks hold on both XFA fixtures and on every one of its seeds.

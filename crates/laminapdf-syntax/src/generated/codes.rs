@@ -178,8 +178,12 @@ pub enum ErrorCode {
     FieldNameTaken,
     /// `field-name-invalid`: a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets.
     FieldNameInvalid,
-    /// `pdfa-field-actions`: a push button's form action is one that PDF/A forbids.
+    /// `pdfa-field-actions`: a push button's form action, or a field's format, validation or calculation script, is one that PDF/A forbids.
     PdfaFieldActions,
+    /// `tab-order-needs-structure`: a tab order needs the document's structure: Structure on a file that isn't tagged, or a custom order on a file that claims PDF/UA-1.
+    TabOrderNeedsStructure,
+    /// `tab-order-invalid`: a custom tab order doesn't list every widget of the page exactly once.
+    TabOrderInvalid,
     /// `content-id-in-use`: an object added to a page has an ID that another object Lamina PDF added to that page already has.
     ContentIdInUse,
     /// `unknown-content-object`: the op names an added object that the page doesn't draw.
@@ -459,6 +463,8 @@ impl ErrorCode {
         Self::FieldNameTaken,
         Self::FieldNameInvalid,
         Self::PdfaFieldActions,
+        Self::TabOrderNeedsStructure,
+        Self::TabOrderInvalid,
         Self::ContentIdInUse,
         Self::UnknownContentObject,
         Self::UnknownPageMark,
@@ -652,6 +658,8 @@ impl ErrorCode {
             Self::FieldNameTaken => "field-name-taken",
             Self::FieldNameInvalid => "field-name-invalid",
             Self::PdfaFieldActions => "pdfa-field-actions",
+            Self::TabOrderNeedsStructure => "tab-order-needs-structure",
+            Self::TabOrderInvalid => "tab-order-invalid",
             Self::ContentIdInUse => "content-id-in-use",
             Self::UnknownContentObject => "unknown-content-object",
             Self::UnknownPageMark => "unknown-page-mark",
@@ -831,6 +839,8 @@ impl ErrorCode {
             Self::FieldNameTaken => ErrorKind::Usage,
             Self::FieldNameInvalid => ErrorKind::Usage,
             Self::PdfaFieldActions => ErrorKind::Usage,
+            Self::TabOrderNeedsStructure => ErrorKind::Usage,
+            Self::TabOrderInvalid => ErrorKind::Usage,
             Self::ContentIdInUse => ErrorKind::Usage,
             Self::UnknownContentObject => ErrorKind::Usage,
             Self::UnknownPageMark => ErrorKind::Usage,
@@ -1009,7 +1019,9 @@ impl ErrorCode {
             Self::FieldValueInvalid => "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",
             Self::FieldNameTaken => "a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to)",
             Self::FieldNameInvalid => "a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
-            Self::PdfaFieldActions => "a push button's form action is one that PDF/A forbids",
+            Self::PdfaFieldActions => "a push button's form action, or a field's format, validation or calculation script, is one that PDF/A forbids",
+            Self::TabOrderNeedsStructure => "a tab order needs the document's structure: Structure on a file that isn't tagged, or a custom order on a file that claims PDF/UA-1",
+            Self::TabOrderInvalid => "a custom tab order doesn't list every widget of the page exactly once",
             Self::ContentIdInUse => "an object added to a page has an ID that another object Lamina PDF added to that page already has",
             Self::UnknownContentObject => "the op names an added object that the page doesn't draw",
             Self::UnknownPageMark => "the op names a page mark (a watermark, background, header or footer, or Bates number) that the page doesn't draw",
@@ -1188,7 +1200,9 @@ impl ErrorCode {
             Self::FieldValueInvalid => "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
             Self::FieldNameTaken => "give the field another name, or delete or rename the field that holds it",
             Self::FieldNameInvalid => "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
-            Self::PdfaFieldActions => "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
+            Self::PdfaFieldActions => "leave the ResetForm action or the helper scripts off a file that claims PDF/A; a SubmitForm button is allowed",
+            Self::TabOrderNeedsStructure => "use row or column order, tag the document first, or remove the PDF/UA-1 claim; a file that claims PDF/UA-1 keeps structure order until the structure tree can be edited",
+            Self::TabOrderInvalid => "list each widget annotation of the page once, no more and no fewer, and none from another page",
             Self::ContentIdInUse => "choose an ID no other added object on the page has, or update that object instead",
             Self::UnknownContentObject => "read the page's added objects again and use an ID from that list",
             Self::UnknownPageMark => "read the page's marks again and use an ID from that list",
@@ -1473,6 +1487,8 @@ pub enum WarningCode {
     XfaRemoved,
     /// `field-name-still-used`: a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left.
     FieldNameStillUsed,
+    /// `field-script-replaced`: a field's format, validation or calculation script that isn't one of Acrobat's helper calls was replaced by the helper call written.
+    FieldScriptReplaced,
     /// `summary-page-not-drawn`: a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end.
     SummaryPageNotDrawn,
 }
@@ -1564,6 +1580,7 @@ impl WarningCode {
         Self::AttachmentStillHeld,
         Self::XfaRemoved,
         Self::FieldNameStillUsed,
+        Self::FieldScriptReplaced,
         Self::SummaryPageNotDrawn,
     ];
 
@@ -1670,6 +1687,7 @@ impl WarningCode {
             Self::AttachmentStillHeld => "attachment-still-held",
             Self::XfaRemoved => "xfa-removed",
             Self::FieldNameStillUsed => "field-name-still-used",
+            Self::FieldScriptReplaced => "field-script-replaced",
             Self::SummaryPageNotDrawn => "summary-page-not-drawn",
         }
     }
@@ -1762,6 +1780,7 @@ impl WarningCode {
             Self::AttachmentStillHeld => ErrorKind::Usage,
             Self::XfaRemoved => ErrorKind::Unsupported,
             Self::FieldNameStillUsed => ErrorKind::Usage,
+            Self::FieldScriptReplaced => ErrorKind::Usage,
             Self::SummaryPageNotDrawn => ErrorKind::Unsupported,
         }
     }
@@ -1854,6 +1873,7 @@ impl WarningCode {
             Self::AttachmentStillHeld => "a deleted attachment stays in the document because a file attachment annotation still holds it",
             Self::XfaRemoved => "flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form",
             Self::FieldNameStillUsed => "a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
+            Self::FieldScriptReplaced => "a field's format, validation or calculation script that isn't one of Acrobat's helper calls was replaced by the helper call written",
             Self::SummaryPageNotDrawn => "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end",
         }
     }
@@ -1946,6 +1966,7 @@ impl WarningCode {
             Self::AttachmentStillHeld => "delete the annotation too to take the file out of the document",
             Self::XfaRemoved => "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
             Self::FieldNameStillUsed => "change the list or the calculation that still names the field or the group",
+            Self::FieldScriptReplaced => "nothing to do if the helper call is what you meant; undo the change to keep the script",
             Self::SummaryPageNotDrawn => "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
         }
     }

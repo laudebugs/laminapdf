@@ -610,6 +610,7 @@ impl Document {
                 &applied.attachments_held,
                 applied.xfa_removed,
                 &applied.names_still_used,
+                &applied.scripts_replaced,
             ),
             created_attachments: applied.created_attachments,
             created_fields: applied.created_fields,
@@ -897,6 +898,7 @@ fn edit_warnings(
     held: &[laminapdf_ops::AttachmentHeld],
     xfa_removed: bool,
     names_still_used: &[(String, String)],
+    scripts_replaced: &[(String, String)],
 ) -> Vec<Warning> {
     let ids = |ids: &[laminapdf_model::AnnotId]| ids.iter().map(ToString::to_string).collect();
     let mut out = Vec::new();
@@ -916,6 +918,11 @@ fn edit_warnings(
     if !names_still_used.is_empty() {
         out.push(Warning::Edit(crate::EditWarning::FieldNameStillUsed {
             names: names_still_used.to_vec(),
+        }));
+    }
+    if !scripts_replaced.is_empty() {
+        out.push(Warning::Edit(crate::EditWarning::FieldScriptReplaced {
+            scripts: scripts_replaced.to_vec(),
         }));
     }
     if !held.is_empty() {

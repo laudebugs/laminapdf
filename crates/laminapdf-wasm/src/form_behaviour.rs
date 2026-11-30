@@ -27,8 +27,10 @@ pub(crate) enum FieldBehaviourJs {
         decimals: u8,
         /// `commaDot` (1,234.56), `dot` (1234.56), `dotComma` (1.234,56), `comma` (1234,56) or
         /// `apostropheDot` (1'234.56).
+        #[tsify(type = "\"commaDot\" | \"dot\" | \"dotComma\" | \"comma\" | \"apostropheDot\" | \"unknown\"")]
         separator: &'static str,
         /// `minus`, `red`, `parentheses` or `redParentheses`.
+        #[tsify(type = "\"minus\" | \"red\" | \"parentheses\" | \"redParentheses\" | \"unknown\"")]
         negative: &'static str,
         /// The currency symbol, empty for none.
         currency: String,
@@ -40,6 +42,7 @@ pub(crate) enum FieldBehaviourJs {
         /// Digits after the point.
         decimals: u8,
         /// As a number's.
+        #[tsify(type = "\"commaDot\" | \"dot\" | \"dotComma\" | \"comma\" | \"apostropheDot\" | \"unknown\"")]
         separator: &'static str,
         /// Whether the `%` comes first.
         prepend: bool,
@@ -57,6 +60,7 @@ pub(crate) enum FieldBehaviourJs {
     /// `AFSpecial_Format`: `zip`, `zipPlus4`, `phone` or `ssn`.
     Special {
         /// The kind.
+        #[tsify(type = "\"zip\" | \"zipPlus4\" | \"phone\" | \"ssn\" | \"unknown\"")]
         kind: &'static str,
     },
     /// `AFRange_Validate`.
@@ -73,6 +77,7 @@ pub(crate) enum FieldBehaviourJs {
     /// `AFSimple_Calculate`.
     Calculate {
         /// `sum`, `average`, `product`, `minimum` or `maximum`.
+        #[tsify(type = "\"sum\" | \"average\" | \"product\" | \"minimum\" | \"maximum\" | \"unknown\"")]
         function: &'static str,
         /// The fields it reads, by full name.
         fields: Vec<String>,
@@ -351,5 +356,62 @@ impl WasmDocument {
         let scripts = self.shared().borrow().form_scripts().map_err(|e| lamina_error(&e))?;
         let scripts: Vec<FormScriptJs> = scripts.into_iter().map(Into::into).collect();
         Ok(to_js(&scripts))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laminapdf::{FunctionSpec, NegativeSpec, SeparatorSpec, SpecialSpec};
+
+    use super::*;
+
+    fn wire<T: Serialize>(value: &T) -> String {
+        serde_json::to_value(value).unwrap().as_str().unwrap().to_owned()
+    }
+
+    /// What `fieldBehaviour` says is what `setFieldBehaviour` takes: each name the reader gives a
+    /// separator, negative style, special format and function is the name the op's enum writes.
+    #[test]
+    fn the_names_fieldbehaviour_reads_are_the_names_setfieldbehaviour_writes() {
+        let separators = [
+            SeparatorStyle::CommaDot,
+            SeparatorStyle::Dot,
+            SeparatorStyle::DotComma,
+            SeparatorStyle::Comma,
+            SeparatorStyle::ApostropheDot,
+        ];
+        let negatives = [
+            NegativeStyle::Minus,
+            NegativeStyle::Red,
+            NegativeStyle::Parentheses,
+            NegativeStyle::RedParentheses,
+        ];
+        let specials = [
+            SpecialFormat::Zip,
+            SpecialFormat::ZipPlus4,
+            SpecialFormat::Phone,
+            SpecialFormat::Ssn,
+        ];
+        let functions = [
+            CalculateFunction::Sum,
+            CalculateFunction::Average,
+            CalculateFunction::Product,
+            CalculateFunction::Minimum,
+            CalculateFunction::Maximum,
+        ];
+        assert_eq!(
+            [
+                separators.map(separator).to_vec(),
+                negatives.map(negative).to_vec(),
+                specials.map(special).to_vec(),
+                functions.map(function).to_vec(),
+            ],
+            [
+                SeparatorSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+                NegativeSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+                SpecialSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+                FunctionSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+            ]
+        );
     }
 }

@@ -1,7 +1,7 @@
 //! Where a new field goes in the field tree: the existing non-terminal fields its name's path
 //! reuses, the ones it creates, and the names it may not take (ISO 32000-2 §12.7.4.2).
 
-use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
+use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{Form, partial_names};
 
 use crate::annot::object_dict;
@@ -97,19 +97,12 @@ fn root_fields(doc: &laminapdf_model::Document) -> Result<Vec<Object>> {
     let Some(acro) = super::super::appearance::acro_form(doc)? else {
         return Ok(Vec::new());
     };
-    array_of(doc, acro.get("Fields"))
+    super::edit::array_items(doc, acro.get("Fields"))
 }
 
 /// The entries of `dict`'s `/Kids`.
 fn kids(doc: &laminapdf_model::Document, dict: &Dict) -> Result<Vec<Object>> {
-    array_of(doc, dict.get("Kids"))
-}
-
-fn array_of(doc: &laminapdf_model::Document, value: Option<&Object>) -> Result<Vec<Object>> {
-    let Some(value) = value else { return Ok(Vec::new()) };
-    Ok(tolerant(doc.deref(value))?
-        .and_then(|o| o.as_array().map(<[Object]>::to_vec))
-        .unwrap_or_default())
+    super::edit::array_items(doc, dict.get("Kids"))
 }
 
 /// The field among `level` whose `/T` is `name`.

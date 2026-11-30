@@ -306,6 +306,15 @@ pub(crate) fn of_warning(warning: &Warning) -> Data {
                     .collect::<Vec<_>>()
             ),
         )]),
+        Warning::Edit(crate::EditWarning::FieldScriptReplaced { scripts }) => data([(
+            "scripts",
+            json!(
+                scripts
+                    .iter()
+                    .map(|(field, trigger)| json!({ "field": field, "trigger": trigger }))
+                    .collect::<Vec<_>>()
+            ),
+        )]),
         Warning::Edit(crate::EditWarning::AttachmentStillHeld { attachments }) => data([(
             "attachments",
             json!(

@@ -803,8 +803,8 @@
           "round": "E9",
           "target": "round-trip",
           "surfaces": {
-            "core": "read",
-            "pdf": "read",
+            "core": "round-trip",
+            "pdf": "round-trip",
             "web": "read",
             "desktop": null
           }

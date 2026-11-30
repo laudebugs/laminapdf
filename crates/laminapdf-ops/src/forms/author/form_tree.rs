@@ -28,7 +28,7 @@ fn standard_font(resource: &str) -> Dict {
 
 /// The form dictionary as the catalog holds it (a reference or direct) and read: `None` for either
 /// when the file has no form.
-fn read_form(doc: &laminapdf_model::Document) -> Result<(Option<Object>, Option<Dict>)> {
+pub(super) fn read_form(doc: &laminapdf_model::Document) -> Result<(Option<Object>, Option<Dict>)> {
     let held = doc.catalog()?.get("AcroForm").cloned();
     let form = match &held {
         Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_dict().cloned()),
@@ -38,7 +38,7 @@ fn read_form(doc: &laminapdf_model::Document) -> Result<(Option<Object>, Option<
 }
 
 /// Writes the form dictionary `acro` back where `held` (what the catalog has) had it.
-fn write_form(doc: &mut laminapdf_model::Document, held: Option<&Object>, acro: Dict) -> Result<()> {
+pub(super) fn write_form(doc: &mut laminapdf_model::Document, held: Option<&Object>, acro: Dict) -> Result<()> {
     match held {
         Some(Object::Ref(r)) => doc.cos_mut().edit().set(*r, Object::Dict(acro))?,
         _ => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(acro)))?,

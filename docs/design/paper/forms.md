@@ -235,7 +235,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 
 **Artboards.** `P05-form-design.dc.html`.
 
-**Todos:** [E9c](../../todos/ready/E9c-form-design-mode.md), [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md).
+**Todos:** [E9c](../../todos/ready/E9c-form-design-mode.md), [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/ongoing/E9g-behaviour-and-order-ops.md).
 
 ## P06 Tab order and accessible labels
 
@@ -262,7 +262,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 
 **Artboards.** `P06-tab-order.dc.html`.
 
-**Todos:** [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md), [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md).
+**Todos:** [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md), [E9g](../../todos/ongoing/E9g-behaviour-and-order-ops.md).
 
 ## P07 Automatic field detection review
 

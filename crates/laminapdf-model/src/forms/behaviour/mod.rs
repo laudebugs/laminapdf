@@ -10,8 +10,10 @@ mod recognise;
 mod scripts;
 mod special;
 mod tokens;
+mod write;
 
 pub use scripts::{FormScript, ScriptLocation, ScriptState};
+pub use write::MAX_WRITTEN_SCRIPT;
 
 pub(crate) use recognise::recognise;
 
@@ -280,6 +282,77 @@ impl ShownValue {
     #[must_use]
     pub const fn plain(text: String) -> Self {
         Self { text, red: false }
+    }
+}
+
+impl NumberFormat {
+    /// A number format.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new(
+        decimals: u8,
+        separator: SeparatorStyle,
+        negative: NegativeStyle,
+        currency: impl Into<String>,
+        prepend: bool,
+    ) -> Self {
+        Self {
+            decimals,
+            separator,
+            negative,
+            currency: currency.into(),
+            prepend,
+        }
+    }
+}
+
+impl PercentFormat {
+    /// A percent format.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn new(decimals: u8, separator: SeparatorStyle, prepend: bool) -> Self {
+        Self {
+            decimals,
+            separator,
+            prepend,
+        }
+    }
+}
+
+impl DatePattern {
+    /// The pattern `pattern`, as `util.printd` writes it.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new(pattern: impl Into<String>) -> Self {
+        Self {
+            pattern: pattern.into(),
+        }
+    }
+}
+
+impl RangeValidate {
+    /// Bounds a number must keep, each inclusive and optional.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn new(min: Option<f64>, max: Option<f64>) -> Self {
+        Self { min, max }
+    }
+}
+
+impl SimpleCalculate {
+    /// `function` over the fields `fields` names (fully qualified).
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new(function: CalculateFunction, fields: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            function,
+            fields: fields.into_iter().map(Into::into).collect(),
+        }
     }
 }
 

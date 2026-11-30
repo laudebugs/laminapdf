@@ -18,8 +18,8 @@ use crate::class::{AnnotRight, FormRight, ModificationClass};
 use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
 use crate::error::{Error, Result};
 use crate::forms::{
-    AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField, SetFieldHidden,
-    SetFieldValue, UpdateFieldDef,
+    AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField,
+    SetCalculationOrder, SetFieldBehaviour, SetFieldHidden, SetFieldValue, SetTabOrder, UpdateFieldDef,
 };
 use crate::images::ImageXObjects;
 use crate::info::SetInfo;
@@ -177,6 +177,12 @@ pub enum Op {
     AddWidget(AddWidget),
     /// Take a widget off its form field.
     RemoveWidget(RemoveWidget),
+    /// Set a form field's format, validation and calculation, written as Acrobat's helper calls.
+    SetFieldBehaviour(SetFieldBehaviour),
+    /// Set the order the form's calculations run in.
+    SetCalculationOrder(SetCalculationOrder),
+    /// Set the order Tab visits a page's widgets in.
+    SetTabOrder(SetTabOrder),
     /// Draw form fields into their pages and remove them.
     FlattenForm(FlattenForm),
     /// Remove the form's XFA part, so every viewer shows its `AcroForm` fields.
@@ -288,7 +294,10 @@ impl Op {
             | Self::RenameField(_)
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
-            | Self::RemoveWidget(_) => ModificationClass::Document,
+            | Self::RemoveWidget(_)
+            | Self::SetFieldBehaviour(_)
+            | Self::SetCalculationOrder(_)
+            | Self::SetTabOrder(_) => ModificationClass::Document,
             // A new invisible signature field is what a later signer signs into: ISO 32000-2
             // Table 257 lets P2 and P3 allow signing. A visible one is a change pyHanko refuses
             // after a certification, so stays `Document` (E9 plan §2.2 and §10).
@@ -373,6 +382,9 @@ impl Op {
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_)
+            | Self::SetFieldBehaviour(_)
+            | Self::SetCalculationOrder(_)
+            | Self::SetTabOrder(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -497,6 +509,9 @@ impl Op {
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_)
+            | Self::SetFieldBehaviour(_)
+            | Self::SetCalculationOrder(_)
+            | Self::SetTabOrder(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -622,6 +637,11 @@ impl Op {
                 Vec::new(),
                 ModificationClass::Document,
             )],
+            Self::SetFieldBehaviour(op) => vec![AuthoredField::new(
+                Some(op.field.clone()),
+                Vec::new(),
+                ModificationClass::Document,
+            )],
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.authored.clone(),
             _ => Vec::new(),
@@ -738,6 +758,9 @@ impl Op {
             Self::MoveWidget(op) => op.apply_to(doc, appearances, content.0),
             Self::AddWidget(op) => op.apply_to(doc, appearances, content.0),
             Self::RemoveWidget(op) => op.apply_to(doc),
+            Self::SetFieldBehaviour(op) => op.apply_to(doc, appearances, content.0),
+            Self::SetCalculationOrder(op) => op.apply_to(doc),
+            Self::SetTabOrder(op) => op.apply_to(doc),
             Self::AttachFile(op) => op.apply_to(doc, content.0),
             Self::UpdateAttachment(op) => op.apply_to(doc),
             Self::DeleteAttachment(op) => op.apply_to(doc),
@@ -793,6 +816,9 @@ pub(crate) struct Effect {
     pub(crate) declared: Vec<laminapdf_model::xmp::ExtensionProperty>,
     /// Annotations it deleted besides the one it names (Popups, replies, a group).
     pub(crate) also_deleted: Vec<laminapdf_model::AnnotId>,
+    /// The scripts that weren't helper calls and that it replaced, each with the fully qualified
+    /// name of the field and the `/AA` key.
+    pub(crate) scripts_replaced: Vec<(String, String)>,
     /// The form fields whose widgets it deleted, reshowed or moved.
     pub(crate) widgets: Vec<TouchedWidget>,
     /// The bookmarks it created.
@@ -866,152 +892,6 @@ pub(crate) struct Effect {
     pub(crate) rewrote_af: AfOwners,
     /// The files it deleted that `FileAttachment` annotations still hold.
     pub(crate) attachments_held: Vec<crate::AttachmentHeld>,
-}
-
-impl From<SetInfo> for Op {
-    fn from(op: SetInfo) -> Self {
-        Self::SetInfo(op)
-    }
-}
-
-impl From<SetMetadata> for Op {
-    fn from(op: SetMetadata) -> Self {
-        Self::SetMetadata(op)
-    }
-}
-
-impl From<SetEncryption> for Op {
-    fn from(op: SetEncryption) -> Self {
-        Self::SetEncryption(op)
-    }
-}
-
-impl From<RemoveMetadata> for Op {
-    fn from(op: RemoveMetadata) -> Self {
-        Self::RemoveMetadata(op)
-    }
-}
-
-impl From<RemoveConformanceClaims> for Op {
-    fn from(op: RemoveConformanceClaims) -> Self {
-        Self::RemoveConformanceClaims(op)
-    }
-}
-
-impl From<UpdateSaveMetadata> for Op {
-    fn from(op: UpdateSaveMetadata) -> Self {
-        Self::UpdateSaveMetadata(op)
-    }
-}
-
-macro_rules! op_from {
-    ($($name:ident),*) => {
-        $(impl From<$name> for Op {
-            fn from(op: $name) -> Self {
-                Self::$name(op)
-            }
-        })*
-    };
-}
-
-op_from!(
-    SetFieldValue,
-    SetFieldHidden,
-    CreateField,
-    DeleteField,
-    UpdateFieldDef,
-    RenameField,
-    MoveWidget,
-    AddWidget,
-    RemoveWidget,
-    FlattenForm,
-    RemoveXfa,
-    SetInitialView,
-    AddOutlineItem,
-    UpdateOutlineItem,
-    MoveOutlineItem,
-    DeleteOutlineItem,
-    SetNamedDestination,
-    RenameNamedDestination,
-    DeleteNamedDestination,
-    SetXmpProperty,
-    RemoveXmpProperty,
-    ReplaceXmpPacket,
-    InsertBlankPages,
-    DeletePages,
-    MovePages,
-    RotatePages,
-    ReversePages,
-    DuplicatePages,
-    AddAnnot,
-    InsertPagesFrom,
-    ReplacePages,
-    MergeDocuments,
-    SetPageBoxes,
-    CropPages,
-    ResizePages,
-    SetOrientation,
-    UpdateAnnot,
-    DeleteAnnot,
-    AddReply,
-    SetReviewState,
-    FlattenAnnots,
-    AddLink,
-    UpdateLink,
-    DeleteLink,
-    AttachFile,
-    UpdateAttachment,
-    DeleteAttachment,
-    AddContentObject,
-    UpdateContentObject,
-    DeleteContentObject,
-    AddText,
-    AddWatermark,
-    AddBackground,
-    SetHeaderFooter,
-    ApplyBates,
-    UpdatePageMark,
-    DeletePageMark
-);
-
-#[cfg(feature = "content-edit")]
-impl From<EditContent> for Op {
-    fn from(op: EditContent) -> Self {
-        Self::EditContent(op)
-    }
-}
-
-#[cfg(feature = "content-edit")]
-impl From<EditText> for Op {
-    fn from(op: EditText) -> Self {
-        Self::EditText(op)
-    }
-}
-
-#[cfg(feature = "content-edit")]
-impl From<SetTextStyle> for Op {
-    fn from(op: SetTextStyle) -> Self {
-        Self::SetTextStyle(op)
-    }
-}
-
-#[cfg(feature = "content-edit")]
-impl From<SetAlt> for Op {
-    fn from(op: SetAlt) -> Self {
-        Self::SetAlt(op)
-    }
-}
-
-impl From<SetPageLabels> for Op {
-    fn from(op: SetPageLabels) -> Self {
-        Self::SetPageLabels(op)
-    }
-}
-
-impl From<RotatePage> for Op {
-    fn from(op: RotatePage) -> Self {
-        Self::RotatePage(op)
-    }
 }
 
 /// A list of ops with its schema version ([ADR 0006] §6): `{ "v": 1, "ops": [ … ] }`, used
