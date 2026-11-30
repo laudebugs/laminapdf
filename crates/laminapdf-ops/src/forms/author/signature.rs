@@ -345,49 +345,84 @@ impl Entry {
     }
 }
 
-/// The object `field`'s entry names when this field may overwrite it: it resolves to a
-/// dictionary that is the entry's kind (by its `/Type`, or by its keys when it has none), and no
-/// other field of the form refers to it. A file can point `/Lock` at any object, such as the
-/// catalog or a page, or share one lock or seed dictionary between fields, so anything else is
-/// left alone and written beside.
-fn owned(doc: &laminapdf_model::Document, field: Option<ObjRef>, entry: Entry) -> Result<Option<ObjRef>> {
-    let Some(field) = field else { return Ok(None) };
-    let Some(Object::Ref(held)) = object_dict(doc, field)?.and_then(|d| d.get(entry.key()).cloned()) else {
-        return Ok(None);
-    };
-    let Some(target) = object_dict(doc, held)? else {
-        return Ok(None);
+/// The `/Lock` and `/SV` objects of a field that it may overwrite or free: found once per op.
+///
+/// An object is the field's own when it is that kind of dictionary (by its `/Type`, or by its
+/// keys when it has none) and the field's entry is the only reference to it anywhere in the file:
+/// not another field, a parent, a widget, a signature dictionary, an array, the trailer or the
+/// field's other entry. A file can point `/Lock` at any object, such as the catalog or a page, or
+/// share one dictionary, so anything else is left alone and the op writes a new object beside it.
+/// When the references can't be listed, nothing is owned.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Owned {
+    lock: Option<ObjRef>,
+    seed: Option<ObjRef>,
+}
+
+impl Owned {
+    /// What `field` owns. The references are listed once, by reading every object, and only when
+    /// the field has an entry that may qualify.
+    pub(super) fn of(doc: &laminapdf_model::Document, field: ObjRef) -> Result<Self> {
+        let held = object_dict(doc, field)?.unwrap_or_default();
+        let mut candidates: Vec<(Entry, ObjRef)> = Vec::new();
+        for entry in [Entry::Lock, Entry::Seed] {
+            if let Some(Object::Ref(r)) = held.get(entry.key())
+                && is_kind(doc, *r, entry)?
+            {
+                candidates.push((entry, *r));
+            }
+        }
+        if candidates.is_empty() {
+            return Ok(Self::default());
+        }
+        let Ok(index) = doc.reference_index() else {
+            return Ok(Self::default());
+        };
+        let mut owned = Self::default();
+        for (entry, r) in candidates {
+            let Ok(referrers) = doc.referrers(&index, r.num) else {
+                continue;
+            };
+            let only_here = matches!(
+                referrers.as_slice(),
+                [one] if one.from.is_some_and(|f| f.num == field.num) && one.path == format!("/{}", entry.key())
+            );
+            if only_here {
+                match entry {
+                    Entry::Lock => owned.lock = Some(r),
+                    Entry::Seed => owned.seed = Some(r),
+                }
+            }
+        }
+        Ok(owned)
+    }
+
+    const fn get(&self, entry: Entry) -> Option<ObjRef> {
+        match entry {
+            Entry::Lock => self.lock,
+            Entry::Seed => self.seed,
+        }
+    }
+}
+
+/// Whether object `r` is a dictionary of `entry`'s kind.
+fn is_kind(doc: &laminapdf_model::Document, r: ObjRef, entry: Entry) -> Result<bool> {
+    let Some(target) = object_dict(doc, r)? else {
+        return Ok(false);
     };
     let (kind, keys) = entry.shape();
-    let of_kind = match target.get_name("Type") {
+    Ok(match target.get_name("Type") {
         Some(t) => t == kind.as_bytes(),
         None => target
             .iter()
             .all(|(k, _)| keys.iter().any(|allowed| k.as_bytes() == allowed.as_bytes())),
-    };
-    if !of_kind {
-        return Ok(None);
-    }
-    for other in doc.form()?.fields {
-        for id in std::iter::once(&other.id).chain(&other.shared) {
-            let Some(at) = id.as_lamina_id().obj_ref().filter(|at| *at != field) else {
-                continue;
-            };
-            let shares =
-                object_dict(doc, at)?.is_some_and(|d| d.iter().any(|(_, v)| matches!(v, Object::Ref(r) if *r == held)));
-            if shares {
-                return Ok(None);
-            }
-        }
-    }
-    Ok(Some(held))
+    })
 }
 
 /// Writes `dict` as an object of its own (§12.7.5.5 asks for an indirect reference): over the
-/// object `field`'s entry names when [`owned`] allows, else as a new one. Returns the reference
-/// the field holds.
-fn write_entry(doc: &mut laminapdf_model::Document, field: Option<ObjRef>, entry: Entry, dict: Dict) -> Result<Object> {
-    let at: ObjRef = match owned(doc, field, entry)? {
+/// object `owned` has for `entry`, else as a new one. Returns the reference the field holds.
+fn write_entry(doc: &mut laminapdf_model::Document, owned: &Owned, entry: Entry, dict: Dict) -> Result<Object> {
+    let at: ObjRef = match owned.get(entry) {
         Some(r) => {
             doc.cos_mut().edit().set(r, Object::Dict(dict))?;
             r
@@ -397,28 +432,21 @@ fn write_entry(doc: &mut laminapdf_model::Document, field: Option<ObjRef>, entry
     Ok(Object::Ref(at))
 }
 
-/// Writes `/Lock` for `field` (`None` for a field being made).
-pub(super) fn write_lock(
-    doc: &mut laminapdf_model::Document,
-    field: Option<ObjRef>,
-    lock: &LockSpec,
-) -> Result<Object> {
-    write_entry(doc, field, Entry::Lock, lock.dict())
+/// Writes `/Lock`; `owned` is empty for a field being made.
+pub(super) fn write_lock(doc: &mut laminapdf_model::Document, owned: &Owned, lock: &LockSpec) -> Result<Object> {
+    write_entry(doc, owned, Entry::Lock, lock.dict())
 }
 
-/// Writes `/SV` for `field` (`None` for a field being made).
-pub(super) fn write_seed(
-    doc: &mut laminapdf_model::Document,
-    field: Option<ObjRef>,
-    seed: &SeedValue,
-) -> Result<Object> {
-    write_entry(doc, field, Entry::Seed, seed.dict())
+/// Writes `/SV`; `owned` is empty for a field being made.
+pub(super) fn write_seed(doc: &mut laminapdf_model::Document, owned: &Owned, seed: &SeedValue) -> Result<Object> {
+    write_entry(doc, owned, Entry::Seed, seed.dict())
 }
 
-/// Frees the object `field`'s `entry` names, when [`owned`] allows, before the entry is removed:
-/// nothing else refers to it, so the save wouldn't otherwise drop it from an incremental update.
-pub(super) fn release(doc: &mut laminapdf_model::Document, field: ObjRef, entry: Entry) -> Result<()> {
-    if let Some(r) = owned(doc, Some(field), entry)? {
+/// Frees the object `owned` has for `entry`, before the entry is removed: nothing else refers to
+/// it, so the save wouldn't otherwise drop it from an incremental update. An object that isn't
+/// proven unreferenced is never deleted.
+pub(super) fn release(doc: &mut laminapdf_model::Document, owned: &Owned, entry: Entry) -> Result<()> {
+    if let Some(r) = owned.get(entry) {
         doc.cos_mut().edit().delete(r)?;
     }
     Ok(())
@@ -429,6 +457,7 @@ pub(super) fn release(doc: &mut laminapdf_model::Document, field: ObjRef, entry:
 /// one (ISO 32000-2 §12.8.2.2).
 pub(super) fn check_certification(
     doc: &laminapdf_model::Document,
+    form: &laminapdf_model::Form,
     lock: Option<&LockSpec>,
     seed: Option<&SeedValue>,
 ) -> Result<()> {
@@ -442,7 +471,7 @@ pub(super) fn check_certification(
         .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
         .and_then(|p| p.as_dict().map(|d| d.contains_key("DocMDP")))
         .unwrap_or(false);
-    if already || doc.form()?.fields.iter().any(|f| f.signed) {
+    if already || form.fields.iter().any(|f| f.signed) {
         return Err(Error::InvalidOp(
             "a certification signature is the first and only one: this file is certified or signed already",
         ));

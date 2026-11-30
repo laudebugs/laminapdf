@@ -786,3 +786,111 @@ fn seed_values_are_version_two_with_an_mdp_and_version_one_without() {
     };
     assert_eq!((version("a"), version("b")), (Some(2), Some(1)));
 }
+
+/// A signature field `f3.0` named `a` whose `/Lock` and `/SV` both name object 6 (`<< >>`, which
+/// passes both kinds' key checks), so freeing it for one entry would leave the other dangling.
+fn one_object_for_both() -> Document {
+    open(&common::classic_with_root(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [3 0 R] >> >>",
+            "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (a) /Rect [0 0 0 0] /P 4 0 R /Lock 6 0 R /SV 6 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [3 0 R] >>",
+            "<< >>",
+            "<< >>",
+        ],
+        "",
+    ))
+}
+
+#[test]
+fn an_object_that_is_both_the_lock_and_the_seed_values_is_never_freed_or_overwritten() {
+    let mut doc = one_object_for_both();
+    apply(&mut doc, UpdateFieldDef::new("f3.0".parse().unwrap()).with_lock(None)).unwrap();
+    let after_removal = (
+        object(&doc, 6).is_some(),
+        object(&doc, 3).unwrap().get("SV").and_then(Object::as_ref),
+    );
+    // Set together, both entries get objects of their own and object 6 stays as it was.
+    let mut doc = one_object_for_both();
+    apply(
+        &mut doc,
+        UpdateFieldDef::new("f3.0".parse().unwrap())
+            .with_lock(Some(LockSpec::all()))
+            .with_seed(Some(SeedValue::new().with_reasons(["r"]))),
+    )
+    .unwrap();
+    let held = object(&doc, 3).unwrap();
+    let moved = |key: &str| held.get(key).and_then(Object::as_ref).is_some_and(|r| r.num != 6);
+    assert_eq!(
+        (
+            after_removal,
+            object(&doc, 6) == Some(Dict::default()),
+            moved("Lock"),
+            moved("SV")
+        ),
+        ((true, Some(ObjRef::new(6, 0))), true, true, true)
+    );
+}
+
+#[test]
+fn a_lock_a_parent_also_refers_to_is_not_overwritten_or_freed() {
+    // `g` (object 7) is the field's parent and holds the same `/Lock` as its kid `a` (object 3).
+    let mut doc = open(&common::classic_with_root(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R] >> >>",
+            "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (a) /Parent 7 0 R /Rect [0 0 0 0] /P 4 0 R /Lock 6 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [3 0 R] >>",
+            "<< >>",
+            "<< /Type /SigFieldLock /Action /All >>",
+            "<< /T (g) /Kids [3 0 R] /Lock 6 0 R >>",
+        ],
+        "",
+    ));
+    let lock = object(&doc, 6);
+    let before = snapshot(&doc);
+    apply(
+        &mut doc,
+        UpdateFieldDef::new("f3.0".parse().unwrap()).with_lock(Some(LockSpec::include(["x"]))),
+    )
+    .unwrap();
+    let moved = object(&doc, 3)
+        .unwrap()
+        .get("Lock")
+        .and_then(Object::as_ref)
+        .is_some_and(|r| r.num != 6);
+    doc.undo().unwrap();
+    assert_eq!(
+        (object(&doc, 6) == lock, moved, snapshot(&doc) == before),
+        (true, true, true)
+    );
+    apply(&mut doc, UpdateFieldDef::new("f3.0".parse().unwrap()).with_lock(None)).unwrap();
+    assert_eq!(object(&doc, 6), lock);
+}
+
+#[test]
+fn a_lock_only_its_field_refers_to_is_overwritten_in_place_and_freed() {
+    let mut doc = open(&fixture("signed/signature-field-locked.pdf")).with_appearances(AnnotationAppearances);
+    let id = field(&doc, "Sig1").id;
+    let held = field_dict(&doc, "Sig1");
+    let (lock, seed) = (
+        held.get("Lock").and_then(Object::as_ref).unwrap(),
+        held.get("SV").and_then(Object::as_ref).unwrap(),
+    );
+    apply(
+        &mut doc,
+        UpdateFieldDef::new(id.clone()).with_lock(Some(LockSpec::all())),
+    )
+    .unwrap();
+    let in_place = field_dict(&doc, "Sig1").get("Lock").and_then(Object::as_ref) == Some(lock);
+    apply(&mut doc, UpdateFieldDef::new(id).with_lock(None).with_seed(None)).unwrap();
+    assert_eq!(
+        (
+            in_place,
+            dict_at_opt(&doc, lock).is_none(),
+            dict_at_opt(&doc, seed).is_none()
+        ),
+        (true, true, true)
+    );
+}

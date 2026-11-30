@@ -9,7 +9,7 @@ use super::create::{CreateField, Made, dict_of, text_object};
 use super::draw::Drawing;
 use super::form_tree::{ensure_form, link, signatures_exist};
 use super::names::Place;
-use super::signature::{write_lock, write_seed};
+use super::signature::{Owned, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
 use crate::annot::add::intent_space;
 use crate::annot::{AnnotColor, Appearances, BorderStyle, IntentSpace, StandardFamily};
@@ -373,10 +373,10 @@ pub(super) fn write(
     let mut field = field_dict(plan, place, parent);
     if let FieldSpec::Signature { lock, seed } = &plan.op.kind {
         if let Some(lock) = lock {
-            field.insert("Lock", write_lock(doc, None, lock)?);
+            field.insert("Lock", write_lock(doc, &Owned::default(), lock)?);
         }
         if let Some(seed) = seed {
-            field.insert("SV", write_seed(doc, None, seed)?);
+            field.insert("SV", write_seed(doc, &Owned::default(), seed)?);
         }
         signatures_exist(doc)?;
     }

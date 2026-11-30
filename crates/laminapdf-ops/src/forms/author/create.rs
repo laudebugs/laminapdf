@@ -329,9 +329,6 @@ impl CreateField {
         blobs: &BlobStore,
     ) -> Result<Effect> {
         self.check(blobs)?;
-        if let FieldSpec::Signature { lock, seed } = &self.kind {
-            check_certification(doc, lock.as_ref(), seed.as_ref())?;
-        }
         let pdfa = build::pdfa_claimed(doc)?;
         if pdfa
             && matches!(
@@ -345,6 +342,9 @@ impl CreateField {
             return Err(Error::PdfaFieldActions);
         }
         let form = doc.form()?;
+        if let FieldSpec::Signature { lock, seed } = &self.kind {
+            check_certification(doc, &form, lock.as_ref(), seed.as_ref())?;
+        }
         let place = names::Place::find(doc, &form, &self.name)?;
         if self.field_kind() == FieldKind::Text
             && place.inherits.iter().any(|k| k == "MaxLen")

@@ -81,7 +81,7 @@ fn op(doc: &Document, step: Step, n: usize) -> Option<Op> {
 }
 
 fn open(name: &str) -> Document {
-    editable(&fixture(&format!("forms/{name}"))).with_appearances(AnnotationAppearances)
+    editable(&fixture(name)).with_appearances(AnnotationAppearances)
 }
 
 fn saved(doc: &mut Document) -> Vec<u8> {
@@ -104,7 +104,7 @@ fn run(doc: &mut Document, steps: &[Step]) -> usize {
 }
 
 fn check(name: &str, steps: &[Step]) -> Result<(), TestCaseError> {
-    let base = fixture(&format!("forms/{name}"));
+    let base = fixture(name);
     let mut doc = open(name);
     let applied = run(&mut doc, steps);
     // The same steps in a second document, saved: what the first must save again after undoing
@@ -126,7 +126,14 @@ fn check(name: &str, steps: &[Step]) -> Result<(), TestCaseError> {
 
 #[test]
 fn undo_leaves_the_overlay_empty_and_redo_saves_the_same_bytes() {
-    for name in ["blank-page.pdf", "fields.pdf", "nested-names.pdf"] {
+    // `signature-field-locked.pdf` holds a signature field whose lock and seed values come from
+    // the file: steps on them overwrite in place (and free, for a removal) objects of the base.
+    for name in [
+        "forms/blank-page.pdf",
+        "forms/fields.pdf",
+        "forms/nested-names.pdf",
+        "signed/signature-field-locked.pdf",
+    ] {
         eprintln!("proptest seed: {SEED:#x}");
         let mut runner = TestRunner::new(Config {
             cases: 24,
@@ -137,5 +144,40 @@ fn undo_leaves_the_overlay_empty_and_redo_saves_the_same_bytes() {
         let steps = proptest::collection::vec(step(), 1..7);
         let result = runner.run(&steps, |steps| check(name, &steps));
         assert!(result.is_ok(), "{name}: {result:?}");
+    }
+}
+
+/// The lock and seed values of the file's own `Sig1`: changed (overwritten in place) and removed
+/// (freed), each undone to the base's bytes and redone to the same bytes.
+#[test]
+fn a_lock_and_seed_values_from_the_file_undo_and_redo_to_the_same_bytes() {
+    let name = "signed/signature-field-locked.pdf";
+    let base = fixture(name);
+    let edits: [fn(UpdateFieldDef) -> UpdateFieldDef; 3] = [
+        |op| {
+            op.with_lock(Some(LockSpec::all()))
+                .with_seed(Some(SeedValue::new().with_reasons(["new"])))
+        },
+        |op| op.with_lock(None).with_seed(None),
+        |op| op.with_lock(None),
+    ];
+    for edit in edits {
+        let make = |doc: &Document| -> Op {
+            let id = doc.form().unwrap().field_named("Sig1").unwrap().id.clone();
+            edit(UpdateFieldDef::new(id)).into()
+        };
+        let mut doc = open(name);
+        let op = make(&doc);
+        doc.apply_all(Origin::Local, [op]).unwrap();
+        let mut twin = open(name);
+        let op = make(&twin);
+        twin.apply_all(Origin::Local, [op]).unwrap();
+        let after = saved(&mut twin);
+        assert_ne!(after, base);
+        doc.undo().unwrap();
+        assert!(doc.overlay().is_empty());
+        assert_eq!(saved(&mut doc), base);
+        doc.redo().unwrap();
+        assert_eq!(saved(&mut doc), after);
     }
 }

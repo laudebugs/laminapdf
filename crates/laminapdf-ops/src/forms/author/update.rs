@@ -5,14 +5,14 @@
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
 use laminapdf_cos::{Dict, ObjRef, Object};
-use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, TerminalField};
+use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, Form, TerminalField};
 use serde::{Deserialize, Serialize};
 
 use super::build::{action_dict, da_string, font_resource, opt_items, pdfa_claimed};
 use super::create::text_object;
 use super::edit::{edit_dict, field_object, inherited, set_mk, value_object, widget_objects};
 use super::form_tree::ensure_form;
-use super::signature::{Entry, LockSpec, SeedValue, check_certification, release, write_lock, write_seed};
+use super::signature::{Entry, LockSpec, Owned, SeedValue, check_certification, release, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldOption, FieldTextStyle};
 use crate::annot::{Appearances, StandardFamily};
 use crate::blob::BlobStore;
@@ -286,7 +286,7 @@ impl UpdateFieldDef {
     }
 
     /// Refuses what doesn't fit the field's kind, before anything is written.
-    fn check(&self, doc: &laminapdf_model::Document, field: &TerminalField, pdfa: bool) -> Result<()> {
+    fn check(&self, doc: &laminapdf_model::Document, form: &Form, field: &TerminalField, pdfa: bool) -> Result<()> {
         let invalid = |why: &'static str| Err(Error::InvalidOp(why));
         let kind = field.kind;
         if kind == FieldKind::Signature {
@@ -297,6 +297,7 @@ impl UpdateFieldDef {
             self.seed.iter().flatten().try_for_each(SeedValue::check)?;
             return check_certification(
                 doc,
+                form,
                 self.lock.as_ref().and_then(Option::as_ref),
                 self.seed.as_ref().and_then(Option::as_ref),
             );
@@ -365,7 +366,7 @@ impl UpdateFieldDef {
         let field = form
             .field(&self.field)
             .ok_or_else(|| Error::UnknownField(self.field.clone()))?;
-        self.check(doc, field, pdfa_claimed(doc)?)?;
+        self.check(doc, &form, field, pdfa_claimed(doc)?)?;
         let at = field_object(field)?;
         let widgets = widget_objects(field);
         let options: Vec<(String, String)> = match &self.options {
@@ -478,19 +479,24 @@ impl UpdateFieldDef {
     /// Writes `/Lock` and `/SV`, which are objects of their own: an object the field owns is
     /// written over (or freed, for a removal), any other is left alone.
     fn write_lock_and_seed(&self, doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<()> {
+        if self.lock.is_none() && self.seed.is_none() {
+            return Ok(());
+        }
+        // What the field owns is found once, before anything is written or freed.
+        let owned = Owned::of(doc, at)?;
         // Each entry is set to an object, or removed for `None`.
         let mut entries: Vec<(&str, Option<Object>)> = Vec::new();
         if let Some(lock) = &self.lock {
             let written = match lock {
-                Some(l) => Some(write_lock(doc, Some(at), l)?),
-                None => release(doc, at, Entry::Lock).map(|()| None)?,
+                Some(l) => Some(write_lock(doc, &owned, l)?),
+                None => release(doc, &owned, Entry::Lock).map(|()| None)?,
             };
             entries.push(("Lock", written));
         }
         if let Some(seed) = &self.seed {
             let written = match seed {
-                Some(sv) => Some(write_seed(doc, Some(at), sv)?),
-                None => release(doc, at, Entry::Seed).map(|()| None)?,
+                Some(sv) => Some(write_seed(doc, &owned, sv)?),
+                None => release(doc, &owned, Entry::Seed).map(|()| None)?,
             };
             entries.push(("SV", written));
         }

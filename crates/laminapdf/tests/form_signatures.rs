@@ -151,17 +151,45 @@ fn a_lock_made_and_removed_in_one_session_is_not_in_the_saved_file() {
     );
 }
 
+/// The lock and seed objects the field of `bytes` refers to, and what object `num` resolves to.
+fn lock_and_seed_objects(bytes: &[u8]) -> (laminapdf_cos::ObjRef, laminapdf_cos::ObjRef) {
+    let doc = laminapdf_model::Document::open(bytes.to_vec(), OpenOptions::default()).unwrap();
+    let form = doc.form().unwrap();
+    let at = form.fields.first().unwrap().id.as_lamina_id().obj_ref().unwrap();
+    let target = laminapdf_cos::Object::Ref(at);
+    let field = doc.deref(&target).unwrap();
+    let dict = field.as_dict().unwrap();
+    let held = |key: &str| dict.get(key).and_then(laminapdf_cos::Object::as_ref).unwrap();
+    (held("Lock"), held("SV"))
+}
+
+fn exists(bytes: &[u8], r: laminapdf_cos::ObjRef) -> bool {
+    let doc = laminapdf_model::Document::open(bytes.to_vec(), OpenOptions::default()).unwrap();
+    let target = laminapdf_cos::Object::Ref(r);
+    let found = doc.deref(&target).unwrap();
+    found.as_dict().is_some()
+}
+
 #[test]
-fn a_saved_lock_removed_in_a_later_save_is_freed_and_the_field_has_no_lock() {
-    let mut doc = Document::open_bytes(made("locked"), OpenOptions::new()).unwrap();
+fn a_saved_lock_removed_in_a_later_save_is_freed_in_the_new_revision() {
+    let first = made("locked");
+    let (lock, seed) = lock_and_seed_objects(&first);
+    let mut doc = Document::open_bytes(first.clone(), OpenOptions::new()).unwrap();
     let id = doc.form().unwrap().fields[0].id.parse().unwrap();
     doc.apply(vec![UpdateFieldDef::new(id).with_lock(None).with_seed(None).into()])
         .unwrap();
     let saved = doc.save(&SaveOptions::new().with_mode(SaveMode::Incremental)).unwrap();
-    let again = Document::open_bytes(saved.bytes, OpenOptions::new()).unwrap();
+    let again = Document::open_bytes(saved.bytes.clone(), OpenOptions::new()).unwrap();
     let form = again.form().unwrap();
     assert_eq!(
-        (form.fields[0].lock.is_none(), form.fields[0].seed.is_none()),
-        (true, true)
+        (
+            exists(&first, lock),
+            exists(&first, seed),
+            exists(&saved.bytes, lock),
+            exists(&saved.bytes, seed),
+            form.fields[0].lock.is_none(),
+            form.fields[0].seed.is_none(),
+        ),
+        (true, true, false, false, true, true)
     );
 }

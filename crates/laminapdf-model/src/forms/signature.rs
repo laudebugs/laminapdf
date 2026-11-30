@@ -265,26 +265,36 @@ fn names(doc: &Document, value: Option<&Object>) -> Result<Option<Vec<String>>> 
 mod tests {
     use super::*;
 
-    /// The matches are exhaustive, so a new variant fails to build here first: give it the next
-    /// index and add it to `ALL` there, which these tests then check.
+    /// What `next` knows is every variant: its match is exhaustive, so a new variant fails to
+    /// build here until it is given its place in the chain, and the chain from the first variant
+    /// must then be exactly `ALL`, in order. A variant left out of `ALL` fails this test.
     #[test]
     fn all_should_list_every_lock_action_once_in_declaration_order() {
-        let index = |v: LockAction| match v {
-            LockAction::All => 0,
-            LockAction::Include => 1,
-            LockAction::Exclude => 2,
+        let next = |v: LockAction| match v {
+            LockAction::All => Some(LockAction::Include),
+            LockAction::Include => Some(LockAction::Exclude),
+            LockAction::Exclude => None,
         };
-        assert_eq!(LockAction::ALL.map(index), [0, 1, 2]);
+        let mut chain = vec![LockAction::All];
+        while let Some(more) = chain.last().and_then(|v| next(*v)) {
+            chain.push(more);
+        }
+        assert_eq!(chain, LockAction::ALL);
     }
 
+    /// As for the lock actions: the chain is exhaustive, and must equal `ALL`.
     #[test]
     fn all_should_list_every_seed_entry_once_in_declaration_order() {
-        let index = |v: SeedEntry| match v {
-            SeedEntry::Filter => 0,
-            SeedEntry::SubFilter => 1,
-            SeedEntry::Reasons => 2,
+        let next = |v: SeedEntry| match v {
+            SeedEntry::Filter => Some(SeedEntry::SubFilter),
+            SeedEntry::SubFilter => Some(SeedEntry::Reasons),
+            SeedEntry::Reasons => None,
         };
-        assert_eq!(SeedEntry::ALL.map(index), [0, 1, 2]);
+        let mut chain = vec![SeedEntry::Filter];
+        while let Some(more) = chain.last().and_then(|v| next(*v)) {
+            chain.push(more);
+        }
+        assert_eq!(chain, SeedEntry::ALL);
     }
 
     #[test]
