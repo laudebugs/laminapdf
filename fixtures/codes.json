@@ -1148,6 +1148,20 @@
       "summary": "the document changed after the signature was prepared, or isn't the document it was prepared for",
       "hint": "prepare the signature again after the last edit, and finish it on the same document before editing more",
       "since": "0.7.0"
+    },
+    {
+      "code": "signature-malformed",
+      "kind": "security",
+      "summary": "a signature's dictionary, /ByteRange or /Contents breaks a structural rule, so the signature is never valid",
+      "hint": "treat the signature as invalid and ask the signer for the original file: the report names the rule, such as a /ByteRange that does not leave out exactly the /Contents hex string",
+      "since": "0.7.0"
+    },
+    {
+      "code": "signature-algorithm-unsupported",
+      "kind": "unsupported",
+      "summary": "a signature uses an algorithm, curve, key size or sub-filter the validator does not accept, so it is neither valid nor invalid",
+      "hint": "validate the file with another tool, or ask the signer for a signature with SHA-256, SHA-384 or SHA-512 and RSA, ECDSA P-256, ECDSA P-384 or Ed25519",
+      "since": "0.7.0"
     }
   ],
   "textErrors": [

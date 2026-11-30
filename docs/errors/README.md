@@ -202,6 +202,8 @@ A PR that adds a code adds:
 | [`sign-key-unsupported`](sign-key-unsupported.md) | `unsupported` | the signing certificate or its key isn't one lamina signs with |
 | [`sign-signer-failed`](sign-signer-failed.md) | `io` | the signer couldn't sign, or what it returned isn't a signature of its key's algorithm |
 | [`sign-document-changed`](sign-document-changed.md) | `state` | the document changed after the signature was prepared, or isn't the document it was prepared for |
+| [`signature-malformed`](signature-malformed.md) | `security` | a signature's dictionary, /ByteRange or /Contents breaks a structural rule, so the signature is never valid |
+| [`signature-algorithm-unsupported`](signature-algorithm-unsupported.md) | `unsupported` | a signature uses an algorithm, curve, key size or sub-filter the validator does not accept, so it is neither valid nor invalid |
 
 ## Text errors (`laminapdf-text`)
 

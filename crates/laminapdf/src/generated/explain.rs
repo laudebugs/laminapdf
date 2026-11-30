@@ -5320,6 +5320,70 @@ The decisions and todos behind this code:
 - [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
 - [ADR 0007 §4](../decisions/0007-save-planner.md#4-canonical-order): signing is two-phase
 ",
+        "signature-malformed" => r"# `signature-malformed`
+
+- Type: error (`laminapdf_sign::SignError::SignatureMalformed`), and the reason of a `Malformed` integrity in a signature report
+- Kind: `security` (signatures look tampered with)
+
+## What happened
+
+A signature in the file breaks a structural rule, so validation reports it as malformed and never as valid. The report names the rule that failed.
+
+## Why
+
+A signature covers the file except for its own `/Contents` string. A validator that checks only the cryptography can be fooled by a file that arranges the pieces differently: a `/ByteRange` that leaves out more than the string, a `/Contents` that is empty, not hex, or not the string the range leaves out, or a range that ends in the middle of a revision. lamina checks that `/Contents` is non-empty hex, that `/ByteRange` is `[0 b c d]` with `b` at the `<` of this signature's `/Contents`, that the gap is exactly that hex string, and that `c + d` ends a revision. Any other shape fails, however good the CMS inside it is.
+
+## How to fix
+
+Treat the signature as invalid. If the file should be signed, ask the signer for the original, or sign it again. Do not repair the dictionary by hand: a repaired signature is a different signature.
+
+## Example
+
+A `/ByteRange` of `[0 100 250 400]` whose first gap is 150 bytes wide, while the `/Contents` hex string takes 130.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10g](../todos/ongoing/E10g-signature-validation.md): signature validation
+- [ADR 0020 §8](../decisions/0020-signatures-and-crypto-backends.md#8-validation-result-model): the validation result model and the structural checklist
+",
+        "signature-algorithm-unsupported" => r"# `signature-algorithm-unsupported`
+
+- Type: error (`laminapdf_sign::SignError::SignatureAlgorithmUnsupported`), and the code of a signature report whose integrity or cryptography is not decided
+- Kind: `unsupported` (valid input that lamina doesn't implement)
+
+## What happened
+
+A signature uses an algorithm, a curve, a key size or a sub-filter that lamina's validator does not accept. It cannot say whether the signature holds, so the report says that and never calls the signature valid.
+
+## Why
+
+lamina accepts SHA-1 (reported as weak), SHA-256, SHA-384 and SHA-512 digests, with RSA PKCS#1 v1.5 and RSA-PSS keys of 1024 to 8192 bits, ECDSA over P-256 and P-384, and Ed25519. A signature outside that set, or one whose algorithm does not belong to its signer's key, is reported as unsupported. So are the deprecated sub-filters `adbe.pkcs7.sha1` and `adbe.x509.rsa_sha1`. Guessing would turn a signature lamina cannot check into a green tick.
+
+## How to fix
+
+Check the file with a tool that supports the algorithm, or ask the signer for a signature with one of the algorithms above. The file itself is not damaged.
+
+## Example
+
+A signature whose digest algorithm identifier names MD5, or whose signer's key is on the P-521 curve.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10g](../todos/ongoing/E10g-signature-validation.md): signature validation
+- [ADR 0020 §2](../decisions/0020-signatures-and-crypto-backends.md#2-formats-and-levels): the algorithms the validator accepts
+",
         "invalid-font" => r#"# `invalid-font`
 
 - Type: error

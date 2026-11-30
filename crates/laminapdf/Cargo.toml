@@ -61,6 +61,9 @@ sign = ["dep:laminapdf-sign"]
 # A signer for ECDSA keys held in memory (`SoftwareSigner`). Off by default, so the WASM modules, which sign
 # through the two-phase API, never build the curves.
 software-signer = ["sign", "laminapdf-sign/software-signer"]
+# Checking signature values with RustCrypto (`SoftwareVerifier`: ECDSA, RSA, Ed25519). Off by default, so
+# the WASM modules, which hand each check to WebCrypto, never build the curves or RSA.
+software-verifier = ["sign", "laminapdf-sign/software-verifier"]
 # The JSON Schemas of the links and outline exports (schemars): tests/navigation_export.rs writes
 # and checks schemas/links.schema.json and schemas/outline.schema.json. No shipped surface needs it.
 schema = ["dep:schemars"]

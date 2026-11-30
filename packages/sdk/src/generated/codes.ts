@@ -116,6 +116,8 @@ export type ErrorCode =
   | "sign-key-unsupported"
   | "sign-signer-failed"
   | "sign-document-changed"
+  | "signature-malformed"
+  | "signature-algorithm-unsupported"
   | "invalid-font"
   | "collection-index"
   | "unknown-axis"
@@ -422,6 +424,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "sign-key-unsupported",
   "sign-signer-failed",
   "sign-document-changed",
+  "signature-malformed",
+  "signature-algorithm-unsupported",
   "invalid-font",
   "collection-index",
   "unknown-axis",
@@ -778,6 +782,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "sign-key-unsupported": "unsupported",
   "sign-signer-failed": "io",
   "sign-document-changed": "state",
+  "signature-malformed": "security",
+  "signature-algorithm-unsupported": "unsupported",
   "invalid-font": "input",
   "collection-index": "usage",
   "unknown-axis": "usage",
@@ -1059,6 +1065,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "sign-key-unsupported": "use an X.509 certificate with an ECDSA P-256, ECDSA P-384 or RSA key, the signer's own first",
   "sign-signer-failed": "try again, or check the signer: a cancelled PIN or a refusing card fails this way; give ECDSA values as DER or raw r and s, and RSA values as long as the modulus",
   "sign-document-changed": "prepare the signature again after the last edit, and finish it on the same document before editing more",
+  "signature-malformed": "treat the signature as invalid and ask the signer for the original file: the report names the rule, such as a /ByteRange that does not leave out exactly the /Contents hex string",
+  "signature-algorithm-unsupported": "validate the file with another tool, or ask the signer for a signature with SHA-256, SHA-384 or SHA-512 and RSA, ECDSA P-256, ECDSA P-384 or Ed25519",
   "invalid-font": "pass the complete bytes of a .ttf, .otf, .ttc or .otc file",
   "collection-index": "use an index below Font::collection_len",
   "unknown-axis": "check the font's axes before choosing coordinates, or use a variable font",

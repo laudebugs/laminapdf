@@ -98,6 +98,8 @@
             "sign-key-unsupported",
             "sign-signer-failed",
             "sign-document-changed",
+            "signature-malformed",
+            "signature-algorithm-unsupported",
             "invalid-font",
             "collection-index",
             "unknown-axis",
