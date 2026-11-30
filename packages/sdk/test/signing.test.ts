@@ -181,7 +181,7 @@ describe("two-phase signing", () => {
 
 // ---- certification and locks (E10f) ----
 
-/** The ops that break each level, as the planner names them: `[file, level]`. */
+/** The files certified at each level: `[file, level]`. */
 const CERTIFIED = [
   ["fixtures/signed/certified-p1.pdf", 1],
   ["fixtures/signed/certified-p2.pdf", 2],
@@ -220,23 +220,17 @@ describe("certification and locks", () => {
 
   it("[cap F.09 pdf write] gives each level the verdict ISO 32000-2 gives it", () => {
     const sample = (name: string) => JSON.parse(new TextDecoder().decode(read(`fixtures/ops/v1/${name}.json`)));
-    const allowed = { rotatePage: [], addAnnotNote: [2, 3], setMetadata: [] } as const;
+    // The level each kind of change needs at least: signing 2, a comment 3; the others are never allowed.
+    const needs = { "rotate-page": 4, "add-annot-note": 3, "set-metadata": 4 } as const;
     for (const [file, level] of CERTIFIED) {
       using doc = Document.open(read(file));
-      for (const [name, sampleName, levels] of [
-        ["rotatePage", "rotate-page", allowed.rotatePage],
-        ["addAnnotNote", "add-annot-note", allowed.addAnnotNote],
-        ["setMetadata", "set-metadata", allowed.setMetadata],
-      ] as const) {
-        const found = doc.wouldViolate(sample(sampleName));
-        // Annotations are allowed at level 3 only; every other change at none.
-        const permitted = name === "addAnnotNote" ? level === 3 : (levels as readonly number[]).includes(level);
-        expect(found.length === 0, `${file} ${name}`).toBe(permitted);
-        if (!permitted) {
+      for (const [name, least] of Object.entries(needs)) {
+        const found = doc.wouldViolate(sample(name));
+        expect(found.length === 0, `${file} ${name}`).toBe(level >= least);
+        if (level < least) {
           expect(found.every((v) => v.restriction === "docMdp" && v.permission === level)).toBe(true);
         }
       }
-      // Signing is allowed at levels 2 and 3, and not at 1.
       expect(doc.wouldViolate(signOp(doc)).length === 0).toBe(level >= 2);
     }
   });

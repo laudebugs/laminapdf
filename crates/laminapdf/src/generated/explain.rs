@@ -3755,7 +3755,7 @@ The decisions and todos behind this code:
 
 ## What happened
 
-A `Sign` op asked to certify the document (`certify`, or a field lock that certifies), but the file already holds a signature or a certification, so nothing was changed.
+A `Sign` op asked to certify the document with `certify`, but the file already holds a signature or a certification, so nothing was changed.
 
 ## Why
 

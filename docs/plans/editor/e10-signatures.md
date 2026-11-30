@@ -75,7 +75,7 @@ Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewr
 
 NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
 
-The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function in `laminapdf-sign`, `is_ltv_only`, that decides this. E10f's `allowed_changes` (§5) and E10h's classifier both call it, so signing and validation cannot disagree.
+The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function, `is_ltv_only`, that decides this, beside the table of what each level allows (`DocMdpPermission::allows` in `laminapdf-save`, E10f; ADR 0007 §14). The planner and E10h's classifier both call them, so signing and validation cannot disagree.
 
 ### 2.3 Reading and checking (F.04, F.07, F.10)
 
@@ -144,7 +144,7 @@ Signing makes the document `AppendOnly` from then on. `Sign` runs last in a save
 | `RequiresRewrite`: encrypted base | Password-protected | Refused (`encrypted-base`) until E11b | The warning strip |
 | `Conflict` | Signatures plus a rewrite reason, or ops the constraint forbids | Save is refused; Apply anyway… invalidates the named signatures after a confirmation (ADR 0007 §3) | The danger strip naming each signature, with Save a copy… |
 
-One rule needs the validator's help, so E10f and E10h build it together: the list of changes each certification level allows. The planner checks pending ops against that list before the user saves. The validator checks the same list after the file comes back from someone else. Both call one shared `allowed_changes` function in `laminapdf-sign`, so a change the editor lets through is never one the validator flags.
+One rule needs the validator's help, so E10f and E10h build it together: the list of changes each certification level allows. The planner checks pending ops against that list before the user saves. The validator checks the same list after the file comes back from someone else. Both call the one table in `laminapdf-save` (`laminapdf-sign` sits above the planner, so the table can't live there), so a change the editor lets through is never one the validator flags.
 
 ## 6. Differences between the shells
 

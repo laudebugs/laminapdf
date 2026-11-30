@@ -293,7 +293,10 @@ const RESTRICTION_WORDS: Record<RestrictionKind, RestrictionWords> = {
   fieldMdp: SIGNATURE,
   signedBytes: SIGNATURE,
   signedWidget: SIGNATURE,
-  certifyNotFirst: SIGNATURE,
+  certifyNotFirst: {
+    title: "organise.details.certifyNotFirst",
+    allows: () => "organise.details.certifyNotFirst.allows",
+  },
 };
 
 /**
