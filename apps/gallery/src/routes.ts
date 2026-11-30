@@ -269,6 +269,11 @@ export const ROUTES: readonly Route[] = [
     ],
   },
   {
+    id: "form-design",
+    title: "Form design",
+    components: ["FormDesignToolbar", "DesignFieldsPanel", "DesignInspector"],
+  },
+  {
     id: "edit-content",
     title: "Edit mode: add content",
     components: [

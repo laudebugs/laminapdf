@@ -13,6 +13,7 @@ import type { KeyPlatform } from "../src/components/shortcut-chip.tsx";
 import { registerContentCommands } from "../src/content/commands.ts";
 import type { EditControls } from "../src/edit/edit-controls.ts";
 import { registerFormCommands } from "../src/forms/commands.ts";
+import { registerDesignCommands } from "../src/forms/design-commands.ts";
 import { registerOrganiseCommands } from "../src/organise/commands.ts";
 import type { Platform } from "../src/platform/types.ts";
 import type { ViewerControls } from "../src/reader/viewer-controls.ts";
@@ -38,6 +39,8 @@ export interface CommandsSetup {
   readonly form?: boolean;
   /** Edit mode's content tools join too. */
   readonly content?: boolean;
+  /** Form design's commands join too. */
+  readonly design?: boolean;
 }
 
 /** A registry with the reader's commands, and the context the setup describes. */
@@ -50,6 +53,7 @@ export function readerCommandsFor(setup: CommandsSetup = {}): { registry: Comman
   if (setup.comment === true) registerCommentCommands(registry);
   if (setup.form === true) registerFormCommands(registry);
   if (setup.content === true) registerContentCommands(registry);
+  if (setup.design === true) registerDesignCommands(registry);
   const { reader } = setup;
   const context: CommandContext = {
     platform: setup.platform ?? fakePlatform(),

@@ -28,6 +28,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./comment/inspector-id.ts";
 import { CONTENT_INSPECTOR } from "./content/inspector-id.ts";
 import type { EditMenuId } from "./edit-menu.ts";
+import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
 import type { SaveFlow } from "./save-flow.ts";
 import type { Engine } from "./session.ts";
@@ -105,7 +106,7 @@ export interface Editing {
   readonly notice: ReactNode;
   /** The History tab, once the document has an edit session. */
   readonly tab: RailTab | undefined;
-  /** The Fields tab while Fill & Sign is the mode (P01). */
+  /** The Fields tab while Fill & Sign or Form design is the mode (P01, P05). */
   readonly fields: RailTab | undefined;
   /** The status bar's form note, once later.ts has loaded and the document has a form. */
   readonly formStatus: ReactNode;
@@ -217,6 +218,7 @@ function useCommentInspector(later: Later | undefined, viewer: Viewer | undefine
   if (later === undefined || viewer === undefined) return undefined;
   if (holder === COMMENT_INSPECTOR) return <later.CommentInspector viewer={viewer} layout={layout} />;
   if (holder === CONTENT_INSPECTOR) return <later.ContentInspectorView viewer={viewer} layout={layout} />;
+  if (holder === FORM_DESIGN_INSPECTOR) return <later.FormDesignInspectorView viewer={viewer} layout={layout} />;
   if (holder === COMMENTS_PANEL) return <later.CommentPanel viewer={viewer} layout={layout} />;
   return undefined;
 }
@@ -248,13 +250,12 @@ function useFormParts(
     (listener) => modes.subscribe(listener),
     () => modes.getState().current,
   );
-  const fields = useMemo(
-    () =>
-      later === undefined || viewer === undefined || mode !== later.FILL_SIGN
-        ? undefined
-        : later.fieldsTab(viewer, (index) => pageLabel(pages, index)),
-    [later, viewer, mode, pages],
-  );
+  const fields = useMemo(() => {
+    if (later === undefined || viewer === undefined) return undefined;
+    const name = (index: number) => pageLabel(pages, index);
+    if (mode === later.FILL_SIGN) return later.fieldsTab(viewer, name);
+    return mode === later.FORM_DESIGN ? later.designFieldsTab(viewer, name) : undefined;
+  }, [later, viewer, mode, pages]);
   const formStatus =
     later === undefined || viewer === undefined ? null : <later.FormStatus viewer={viewer} modes={modes} />;
   return { fields, formStatus };
@@ -309,7 +310,7 @@ export function useEditing(options: {
         : {
             ...later.editActions(engine, layout, viewer, flow, { unsaved: unsaved > 0, threads, claimsAtRisk }),
             ...later.commentActions(viewer, modes),
-            ...later.formActions(viewer, modes, layout),
+            ...later.fieldActions(viewer, modes, layout),
             ...later.contentActions(viewer, modes),
             ...(organising && organise !== undefined ? later.organiseActions(organise) : {}),
           },

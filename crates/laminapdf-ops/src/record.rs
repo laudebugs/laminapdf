@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use laminapdf_cos::{CosChange, CosMut, Dict, Name, ObjRef, Object, Stream};
 
+use laminapdf_syntax::format_real;
+
 use crate::error::Result;
 
 /// Something a transaction changed: an indirect object, or the trailer.
@@ -332,9 +334,9 @@ pub(crate) fn revert(cos: &mut CosMut<'_>, record: &UndoRecord) -> Result<(usize
         let mut merged = n.clone();
         let mut new_data = data(now);
         let mut any = false;
-        for key in changed_keys(b, a) {
+        for key in restorable_keys(b, a, matches!(before, Shape::Stream(..))) {
             let tied_to_foreign_data = data_changed && !data_ours && ENCODING_KEYS.contains(&key.as_bytes());
-            if !tied_to_foreign_data && lookup(n, key) == lookup(a, key) {
+            if !tied_to_foreign_data && equivalent_opt(lookup(n, key), lookup(a, key)) {
                 merged = restore_key(&merged, key, lookup(b, key), b);
                 restored += 1;
                 any = true;
@@ -370,10 +372,47 @@ pub(crate) fn revert(cos: &mut CosMut<'_>, record: &UndoRecord) -> Result<(usize
     Ok((restored, skipped))
 }
 
-/// Value equality, shortcut when both share one allocation.
+/// Value equality, shortcut when both share one allocation, and as [`equivalent`] says.
 fn same(a: Option<&Arc<Object>>, b: Option<&Arc<Object>>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || equivalent(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Whether `a` and `b` are the same value once a save has written one and a rebase read it back:
+/// `73` and `73.0` are one number, and a stream's `/Length` (which the writer sets) isn't part of
+/// what the transaction wrote. Without this, an undo after a save finds the values it recorded
+/// "changed since" and leaves them alone.
+fn equivalent(a: &Object, b: &Object) -> bool {
+    match (a, b) {
+        // Numbers as the file holds them: the bytes the writer gives a real (six decimals, a whole
+        // one without a point, `-0` and a non-finite value as `0`) are what a read gives back.
+        (Object::Real(x), Object::Real(y)) => format_real(*x) == format_real(*y),
+        (Object::Integer(i), Object::Real(r)) | (Object::Real(r), Object::Integer(i)) => {
+            format_real(*r) == i.to_string()
+        }
+        (Object::Array(x), Object::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| equivalent(x, y)),
+        (Object::Dict(x), Object::Dict(y)) => equivalent_dicts(x, y, false),
+        (Object::Stream(x), Object::Stream(y)) => equivalent_dicts(&x.dict, &y.dict, true) && x.data == y.data,
+        _ => a == b,
+    }
+}
+
+/// Whether two dictionaries hold the same keys with [`equivalent`] values, leaving `/Length` out when `stream`.
+fn equivalent_dicts(a: &Dict, b: &Dict, stream: bool) -> bool {
+    let keys = |d: &Dict| d.iter().filter(|(k, _)| !(stream && k.as_bytes() == b"Length")).count();
+    keys(a) == keys(b)
+        && a.iter()
+            .filter(|(k, _)| !(stream && k.as_bytes() == b"Length"))
+            .all(|(k, v)| lookup(b, k).is_some_and(|w| equivalent(v, w)))
+}
+
+/// Whether two optional values are [`equivalent`].
+fn equivalent_opt(a: Option<&Object>, b: Option<&Object>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => equivalent(a, b),
         (None, None) => true,
         _ => false,
     }
@@ -413,6 +452,12 @@ fn changed_keys<'d>(before: &'d Dict, after: &'d Dict) -> impl Iterator<Item = &
         .filter(|(k, _)| lookup(before, k).is_none())
         .map(|(k, _)| k);
     removed_or_changed.chain(added)
+}
+
+/// [`changed_keys`], leaving out a stream's `/Length`: the writer sets it, and the data it counts is
+/// restored (or left alone) with the stream, so it is never a change of its own to undo.
+fn restorable_keys<'d>(before: &'d Dict, after: &'d Dict, stream: bool) -> impl Iterator<Item = &'d Name> + 'd {
+    changed_keys(before, after).filter(move |k| !(stream && k.as_bytes() == b"Length"))
 }
 
 /// `dict` with `key` set to `value` (removed for `None`). A key that is not in `dict` goes
@@ -664,5 +709,114 @@ mod tests {
         let after = dict(&[("A", 1), ("C", 4), ("D", 5)]);
         let keys: Vec<_> = changed_keys(&before, &after).cloned().collect();
         assert_eq!(keys, [Name::from("B"), Name::from("C"), Name::from("D")]);
+    }
+
+    fn real(v: f64) -> Object {
+        Object::Real(v)
+    }
+
+    #[test]
+    fn equivalent_reads_numbers_as_the_file_holds_them() {
+        // A whole real is an integer once written; six decimals are all a real keeps.
+        assert!(equivalent(&real(73.0), &Object::Integer(73)));
+        assert!(equivalent(&Object::Integer(73), &real(73.0)));
+        assert!(equivalent(&real(73.123_456_7), &real(73.123_457)));
+        assert!(equivalent(&real(1e-7), &Object::Integer(0)));
+        assert!(equivalent(&real(1e15), &Object::Integer(1_000_000_000_000_000)));
+        // A non-finite value and a negative zero are written as 0.
+        assert!(equivalent(&real(f64::NAN), &Object::Integer(0)));
+        assert!(equivalent(&real(f64::INFINITY), &real(0.0)));
+        assert!(equivalent(&real(-0.0), &Object::Integer(0)));
+    }
+
+    #[test]
+    fn equivalent_keeps_different_numbers_apart() {
+        assert!(!equivalent(&real(73.5), &Object::Integer(73)));
+        assert!(!equivalent(&real(73.000_001), &real(73.000_002)));
+        assert!(!equivalent(&Object::Integer(1), &Object::Integer(2)));
+        assert!(!equivalent(&Object::Integer(1), &Object::Bool(true)));
+    }
+
+    #[test]
+    fn equivalent_looks_inside_arrays_and_dictionaries() {
+        let a = Object::Array(vec![real(1.0), real(2.5)]);
+        let b = Object::Array(vec![Object::Integer(1), real(2.5)]);
+        assert!(equivalent(&a, &b));
+        assert!(!equivalent(&a, &Object::Array(vec![Object::Integer(1)])));
+        let mut x = Dict::new();
+        x.insert("Rect", a);
+        let mut y = Dict::new();
+        y.insert("Rect", b);
+        assert!(equivalent(&Object::Dict(x.clone()), &Object::Dict(y)));
+        y = Dict::new();
+        y.insert("Rect", Object::Integer(3));
+        assert!(!equivalent(&Object::Dict(x), &Object::Dict(y)));
+    }
+
+    #[test]
+    fn equivalent_leaves_a_streams_length_out_and_nothing_else() {
+        let stream = |length: Option<i64>, filter: bool, data: &[u8]| {
+            let mut d = Dict::new();
+            if let Some(n) = length {
+                d.insert("Length", n);
+            }
+            if filter {
+                d.insert("Filter", Name::from("FlateDecode"));
+            }
+            Object::Stream(Stream::new(d, data.to_vec()))
+        };
+        assert!(equivalent(
+            &stream(None, false, b"abc"),
+            &stream(Some(3), false, b"abc")
+        ));
+        assert!(!equivalent(
+            &stream(None, false, b"abc"),
+            &stream(Some(3), false, b"abd")
+        ));
+        assert!(!equivalent(
+            &stream(None, false, b"abc"),
+            &stream(Some(3), true, b"abc")
+        ));
+        // A dictionary that is not a stream keeps /Length as a key of its own.
+        let mut with = Dict::new();
+        with.insert("Length", 3);
+        assert!(!equivalent(&Object::Dict(with), &Object::Dict(Dict::new())));
+    }
+
+    #[test]
+    fn a_real_edit_since_is_still_changed() {
+        let mut d = doc();
+        let mut written = dict(&[("A", 5)]);
+        written.insert("B", real(2.0));
+        let record = change(&mut d, Object::Dict(written));
+        // Another change makes /B 2.5, which is not what was written: equivalence hides no real edit.
+        let mut other = dict(&[("A", 5)]);
+        other.insert("B", real(2.5));
+        d.edit().set(OBJ, Object::Dict(other)).unwrap();
+        let (restored, skipped) = revert(&mut d.edit(), &record).unwrap();
+        assert_eq!(restored, 1);
+        assert_eq!(
+            skipped.iter().map(|s| (s.field.clone(), s.reason)).collect::<Vec<_>>(),
+            vec![(Field::Key(Name::from("B")), SkipReason::Changed)]
+        );
+    }
+
+    #[test]
+    fn a_streams_length_is_never_a_key_to_undo() {
+        let mut d = doc();
+        let mut written = dict(&[("A", 5)]);
+        written.insert("Length", 3);
+        let record = change(&mut d, Object::Stream(Stream::new(written, b"new".to_vec())));
+        // The save wrote another /Length: the data and the other keys are still ours.
+        let mut saved = dict(&[("A", 5)]);
+        saved.insert("Length", 99);
+        d.edit()
+            .set(OBJ, Object::Stream(Stream::new(saved, b"new".to_vec())))
+            .unwrap();
+        let (_, skipped) = revert(&mut d.edit(), &record).unwrap();
+        assert!(
+            skipped.iter().all(|s| s.field != Field::Key(Name::from("Length"))),
+            "{skipped:?}"
+        );
     }
 }

@@ -31,8 +31,6 @@ import {
   type FieldAccess,
   type FormImportPlan,
   FormLayer,
-  type PageFrame,
-  pageToUser,
   SEPARATORS,
   type Viewer,
   type ViewerClient,
@@ -57,6 +55,7 @@ import {
   submitPlan,
 } from "./actions.ts";
 import { Checks } from "./checks.ts";
+import { ConflictGate } from "./conflict.ts";
 import {
   exportCounts,
   type FlattenPlan,
@@ -70,6 +69,7 @@ import {
   type ResetPlan,
 } from "./data-rules.ts";
 import { flatStampOp, flatTextEdit, flatTextFinished, localeDate, needsGlyphFallback } from "./flat-tools.ts";
+import { pageFrame } from "./page-frame.ts";
 import { type EntryPurpose, setEntryGate } from "./pending.ts";
 import {
   accessFrom,
@@ -83,6 +83,7 @@ import {
   xfaNotice,
 } from "./rules.ts";
 import { countScripts, reportOf } from "./scripts.ts";
+import { TextCopy } from "./text-copy.ts";
 import { entryProblem } from "./validation.ts";
 
 /** A change waiting for the person's answer: the conflict dialog. */
@@ -244,10 +245,13 @@ export class FormController {
   readonly #listeners = new Set<() => void>();
   #stops: (() => void)[] = [];
   #current = false;
-  /** The answer the open question waits for. */
-  #answer: ((yes: boolean) => void) | undefined;
-  /** The person agreed to change the certified file: no field asks again. */
-  #agreedAll = false;
+  /** What changes to a signed file ask, and what the person agreed. */
+  readonly #conflicts = new ConflictGate({
+    planner: () => this.#client,
+    onQuestion: (question) => this.#set({ question }),
+    onBanner: (banner) => this.#set({ banner }),
+    hasBanner: () => this.#state.banner !== undefined,
+  });
   /** What each field may do, from the probe made on entering the mode. */
   #access = new Map<string, FieldAccess>();
   /** Each page's tab order, read on entering the mode: filling a field doesn't change it. */
@@ -260,7 +264,7 @@ export class FormController {
    * The document moved into a copy that lays out text: a field's new appearance draws its value
    * in the field's font, which the base module leaves out. Started on entering the mode.
    */
-  #textCopy: Promise<void> | undefined;
+  readonly #textCopy = new TextCopy(() => this.#client, true);
 
   /** The send the open submit dialog asks about; its request is what Send makes. */
   #sending:
@@ -321,7 +325,7 @@ export class FormController {
     this.#layer = undefined;
     this.#editor = undefined;
     this.#viewer.element.classList.remove("lamina-form-placing");
-    this.#answer?.(false);
+    this.#conflicts.cancel();
     this.cancelSubmit();
     this.#answerReset();
     // The entries the form refused were in the layer's controls, which are gone with it.
@@ -339,13 +343,7 @@ export class FormController {
 
   /** The text-laying copy every value is drawn in, started once; a copy that fails is tried again. */
   #prepare(): Promise<void> {
-    const client = this.#client;
-    if (client === undefined) return Promise.reject(new Error("Fill & Sign has no document"));
-    this.#textCopy ??= client.editInTextCopy({ text: true }).catch((e: unknown) => {
-      this.#textCopy = undefined;
-      throw e;
-    });
-    return this.#textCopy;
+    return this.#textCopy.ready();
   }
 
   #attach(): void {
@@ -470,7 +468,8 @@ export class FormController {
       if (reading !== this.#reading) return;
       this.#behaviours = behaviours;
       const access = new Map(this.#access);
-      if (this.#agreedAll) for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
+      if (this.#conflicts.agreed)
+        for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
       const part = form.hasXfa ? await client.xfa() : undefined;
       // A signature holds the XFA part: a signed field, or the save planner's word that removing
       // it (a document change) would break one, as a certification or usage rights do.
@@ -556,28 +555,14 @@ export class FormController {
    * certification the changes break.
    */
   #guard(field: FormField): Promise<boolean> {
-    if (this.#agreedAll && !this.#state.locks.has(field.id)) return Promise.resolve(true);
+    if (this.#conflicts.agreed && !this.#state.locks.has(field.id)) return Promise.resolve(true);
     const kind = this.#state.locks.has(field.id) ? "locked" : "certified";
-    return this.#askConflict(fieldLabel(field), kind);
-  }
-
-  /** Opens the conflict dialog for `label` and resolves to the person's answer. */
-  #askConflict(label: string, kind: "certified" | "locked"): Promise<boolean> {
-    this.#answer?.(false);
-    this.#set({ question: { label, kind } });
-    return new Promise((resolve) => {
-      this.#answer = (yes) => {
-        this.#answer = undefined;
-        this.#set({ question: undefined });
-        if (yes && kind === "certified") this.#agreedAll = true;
-        resolve(yes);
-      };
-    });
+    return this.#conflicts.ask(fieldLabel(field), kind);
   }
 
   /** The conflict dialog's answer: Apply anyway (`yes`) or Cancel. */
   answer(yes: boolean): void {
-    this.#answer?.(yes);
+    this.#conflicts.answer(yes);
   }
 
   /**
@@ -873,25 +858,9 @@ export class FormController {
     return true;
   }
 
-  /**
-   * Whether `ops` may go ahead: when saving would break a signature, the banner says so and the
-   * conflict dialog asks (once the person agreed to change a certified file, it doesn't ask again).
-   */
-  async #confirmOps(ops: Op[], label: string): Promise<boolean> {
-    const client = this.#client;
-    if (client === undefined || this.#agreedAll) return true;
-    const violations = await client.wouldViolate(ops);
-    if (violations.length === 0) return true;
-    const yes = await this.#askConflict(label, "certified");
-    if (yes) this.#showBanner(violations);
-    return yes;
-  }
-
-  /** The banner for what `violations` break, unless one shows already. */
-  #showBanner(violations: Awaited<ReturnType<ViewerClient["wouldViolate"]>>): void {
-    if (this.#state.banner !== undefined) return;
-    const kind = violations.some((v) => v.restriction === "usageRights") ? "usage-rights" : "certified";
-    this.#set({ banner: { kind, violations } });
+  /** Whether `ops` may go ahead: asks when saving them would break a signature (see `ConflictGate`). */
+  #confirmOps(ops: Op[], label: string): Promise<boolean> {
+    return this.#conflicts.confirm(ops, label);
   }
 
   /** Page frame, page ID and (when needed) bundled fallback font for a flat-form placement. */
@@ -900,18 +869,10 @@ export class FormController {
     needFallback: boolean,
     created: Date = new Date(),
   ): Promise<TextContext | undefined> {
-    const info = this.#engine.getState().pages[page];
-    if (info === undefined) return undefined;
-    const boxes = await this.#engine.pageBoxes(page);
-    const frame: PageFrame = { crop: boxes.crop, rotate: info.rotation, unit: boxes.userUnit };
+    const at = await pageFrame(this.#engine, page);
+    if (at === undefined) return undefined;
     const fallback = needFallback ? await laminaSansBlob(this.#viewer, this.#engine) : undefined;
-    return {
-      pageId: info.id,
-      toUser: (pt) => pageToUser(frame, pt),
-      rotation: frame.rotate,
-      fallback,
-      created,
-    };
+    return { pageId: at.id, toUser: (pt) => at.toUser(pt), rotation: at.rotation, fallback, created };
   }
 
   // Form data: import, export, reset and flatten.
@@ -1224,7 +1185,7 @@ export class FormController {
       this.#host.toasts.add({ message: laterMessage("form.flatten.allLocked") });
       return;
     }
-    const violations = this.#agreedAll ? [] : await client.wouldViolate([plan.op]);
+    const violations = this.#conflicts.agreed ? [] : await client.wouldViolate([plan.op]);
     this.#set({ dialog: { kind: "flatten", plan, certified: violations.length > 0 } });
     this.#flattenViolations = violations;
   }
@@ -1249,7 +1210,7 @@ export class FormController {
         this.#host.toasts.add({ message: laterMessage("form.reset.done") });
       } else if (dialog.kind === "flatten" && dialog.plan.op !== undefined) {
         // The person agreed: the banner names what saving now breaks.
-        if (dialog.certified) this.#showBanner(this.#flattenViolations);
+        if (dialog.certified) this.#conflicts.showBanner(this.#flattenViolations);
         await this.#viewer.edits.apply([dialog.plan.op], laterMessage("form.flatten.step"));
         this.#host.toasts.add({
           message: laterCountMessage(dialog.plan.ids.length, {

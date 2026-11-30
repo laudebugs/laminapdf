@@ -61,6 +61,8 @@ export type CommandHome =
   | "content-toolbar"
   /** Fill & Sign's toolbar: moving between fields, the field tint and the Form data menu. */
   | "form-toolbar"
+  /** Form design's toolbar: the field tools, Select, the snap toggle and Done. */
+  | "form-design-toolbar"
   /** The Comments panel's More menu: export, import, flatten and the summary. */
   | "comments-panel"
   /** The docked inspector, for the selection it shows. */

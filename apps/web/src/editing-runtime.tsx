@@ -47,6 +47,7 @@ import { ContentMode } from "./content/mode.tsx";
 import { showEditToasts } from "./edit-toasts.ts";
 import { toolsOf } from "./edit-tools.tsx";
 import { type EditActions, HISTORY_TAB } from "./editing.tsx";
+import { FormDesignMode } from "./forms/design/mode.tsx";
 import { FormMode } from "./forms/mode.tsx";
 import { confirmEntries } from "./forms/pending.ts";
 import { LinkEditing } from "./links.tsx";
@@ -254,7 +255,7 @@ function useBeforeUnload(unsaved: boolean): void {
   }, [unsaved]);
 }
 
-/** The modes that edit what the pages hold, each registered while a document is open: Comment, Fill & Sign and Edit. */
+/** The modes that edit what the pages hold, each registered while a document is open: Comment, Fill & Sign, Edit and Form design. */
 function ContentModes(props: {
   readonly engine: Engine;
   readonly viewer: Viewer;
@@ -272,6 +273,7 @@ function ContentModes(props: {
       <CommentMode {...{ engine, viewer, modes, registry, layout, flow, platform, toasts, fileName }} />
       <FormMode {...{ engine, viewer, modes, registry, flow, platform, toasts, fileName }} />
       <ContentMode {...{ engine, viewer, modes, registry, layout, flow, platform, toasts }} />
+      <FormDesignMode {...{ engine, viewer, modes, registry, layout, flow }} />
     </>
   );
 }

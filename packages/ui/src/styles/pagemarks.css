@@ -108,7 +108,8 @@
     font: var(--paper-type-control);
   }
 
-  .paper-marks-menu-button {
+  .paper-marks-menu-button,
+  .paper-tools-menu-button {
     display: inline-flex;
     align-items: center;
     gap: var(--paper-space-6);
