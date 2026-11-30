@@ -1,7 +1,7 @@
 // Verifying the signature values `Document.signatureChecks` lists, with WebCrypto: the WebAssembly
 // modules carry no curve and no RSA code (ADR 0020 §7, ADR 0016), and WebCrypto answers
 // asynchronously, which a WebAssembly call cannot wait for.
-import type { SignatureCheck } from "./types.js";
+import type { SignatureAnswer, SignatureCheck } from "./types.js";
 
 const HASHES = { sha1: "SHA-1", sha256: "SHA-256", sha384: "SHA-384", sha512: "SHA-512" } as const;
 /** `namedCurve` OIDs (content octets) with the byte length of one coordinate. */
@@ -9,12 +9,37 @@ const CURVES = [
   { name: "P-256", oid: [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07], size: 32 },
   { name: "P-384", oid: [0x2b, 0x81, 0x04, 0x00, 0x22], size: 48 },
 ] as const;
+const EC_PUBLIC_KEY = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 
-function contains(haystack: Uint8Array, needle: readonly number[]): boolean {
-  for (let at = 0; at + needle.length <= haystack.length; at++) {
-    if (needle.every((byte, i) => haystack[at + i] === byte)) return true;
+/** One DER element at `at`: its tag, content and end; `undefined` when it doesn't fit `der`. */
+function element(der: Uint8Array, at: number): { tag: number; content: Uint8Array; end: number } | undefined {
+  const tag = der[at];
+  const first = der[at + 1];
+  if (tag === undefined || first === undefined) return undefined;
+  let length = first;
+  let start = at + 2;
+  if (first >= 0x80) {
+    const count = first & 0x7f;
+    if (count === 0 || count > 3) return undefined;
+    length = 0;
+    for (let i = 0; i < count; i++) length = length * 256 + (der[at + 2 + i] ?? 0);
+    start = at + 2 + count;
   }
-  return false;
+  const end = start + length;
+  return end > der.length ? undefined : { tag, content: der.subarray(start, end), end };
+}
+
+/** The curve of an `id-ecPublicKey` `SubjectPublicKeyInfo`, read from its algorithm parameters. */
+function curveOf(spki: Uint8Array): (typeof CURVES)[number] | undefined {
+  const outer = element(spki, 0);
+  const algorithm = outer?.tag === 0x30 ? element(outer.content, 0) : undefined;
+  if (algorithm?.tag !== 0x30) return undefined;
+  const kind = element(algorithm.content, 0);
+  const curve = kind ? element(algorithm.content, kind.end) : undefined;
+  const same = (a: Uint8Array | undefined, b: readonly number[]) =>
+    a !== undefined && a.length === b.length && b.every((byte, i) => a[i] === byte);
+  if (kind?.tag !== 0x06 || !same(kind.content, EC_PUBLIC_KEY) || curve?.tag !== 0x06) return undefined;
+  return CURVES.find((c) => same(curve.content, c.oid));
 }
 
 /** One DER INTEGER at `at` of `der` as `size` unsigned bytes, and where it ends; `undefined` if it doesn't fit. */
@@ -50,7 +75,7 @@ async function verifyOne(subtle: SubtleCrypto, check: SignatureCheck): Promise<b
   const hash = HASHES[check.digest];
   switch (check.scheme) {
     case "ecdsa": {
-      const curve = CURVES.find((c) => contains(check.spki, c.oid));
+      const curve = curveOf(check.spki);
       if (curve === undefined) return null;
       const key = await subtle.importKey("spki", check.spki, { name: "ECDSA", namedCurve: curve.name }, false, [
         "verify",
@@ -64,13 +89,15 @@ async function verifyOne(subtle: SubtleCrypto, check: SignatureCheck): Promise<b
       return subtle.verify("RSASSA-PKCS1-v1_5", key, check.signature, check.message);
     }
     case "rsaPss": {
+      // The salt length comes from the signature's own parameters: without it, nothing is verified.
+      if (check.saltLength === undefined) return null;
       const key = await subtle.importKey("spki", check.spki, { name: "RSA-PSS", hash }, false, ["verify"]);
-      return subtle.verify({ name: "RSA-PSS", saltLength: check.saltLength ?? 0 }, key, check.signature, check.message);
+      return subtle.verify({ name: "RSA-PSS", saltLength: check.saltLength }, key, check.signature, check.message);
     }
-    case "ed25519": {
-      const key = await subtle.importKey("spki", check.spki, "Ed25519", false, ["verify"]);
-      return subtle.verify("Ed25519", key, check.signature, check.message);
-    }
+    case "ed25519":
+      // WebCrypto's Ed25519 is not the strict verification the native verifier does (it accepts
+      // some non-canonical signatures), so a browser leaves it unchecked rather than disagree.
+      return null;
     default:
       return null;
   }
@@ -78,10 +105,12 @@ async function verifyOne(subtle: SubtleCrypto, check: SignatureCheck): Promise<b
 
 /**
  * Verifies the signature values {@link Document.signatureChecks} lists with WebCrypto, in order:
- * `true` for one that verified, `false` for one that did not, `null` for one this runtime
- * cannot check (a curve or algorithm WebCrypto lacks, a key it refuses). Hand the answers to
- * {@link Document.validateSignatures}; a `null` makes that signature unsupported, never valid.
- * Nothing leaves the device.
+ * each answer holds the check's `fingerprint` and `verified`: `true` for a value that verified,
+ * `false` for one that did not, `null` for one this runtime cannot check (a curve or algorithm
+ * WebCrypto lacks, a key it refuses; Ed25519 is always left unchecked here). Hand the answers to
+ * {@link Document.validateSignatures}, which refuses any list that is not exactly the one for its
+ * checks; a `null` makes that signature unsupported, never valid. Nothing leaves the device. The
+ * answers are your own word: a page that lies about them can make any signature valid.
  *
  * @example
  * ```ts
@@ -98,29 +127,11 @@ async function verifyOne(subtle: SubtleCrypto, check: SignatureCheck): Promise<b
 export async function verifySignatureChecks(
   checks: readonly SignatureCheck[],
   subtle: SubtleCrypto = globalThis.crypto.subtle,
-): Promise<(boolean | null)[]> {
-  const answers: (boolean | null)[] = [];
-  const seen = new Map<string, Promise<boolean | null>>();
+): Promise<SignatureAnswer[]> {
+  const answers: SignatureAnswer[] = [];
   for (const check of checks) {
-    // A chain's links repeat across signatures: each distinct check is verified once.
-    const key = [
-      check.scheme,
-      check.saltLength,
-      check.digest,
-      ...[check.spki, check.signature, check.message].map(hex),
-    ].join("|");
-    let pending = seen.get(key);
-    if (pending === undefined) {
-      pending = verifyOne(subtle, check).catch(() => null);
-      seen.set(key, pending);
-    }
-    answers.push(await pending);
+    const verified = await verifyOne(subtle, check).catch(() => null);
+    answers.push({ fingerprint: check.fingerprint, verified });
   }
   return answers;
-}
-
-function hex(bytes: Uint8Array): string {
-  let out = "";
-  for (const byte of bytes) out += byte.toString(16).padStart(2, "0");
-  return out;
 }

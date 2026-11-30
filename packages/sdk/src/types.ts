@@ -137,6 +137,7 @@ import type {
   SetInitialView as SetInitialViewJs,
   SetTextStyle as SetTextStyleJs,
   ShapeKind as ShapeKindJs,
+  SignatureAnswer as SignatureAnswerJs,
   SignatureCheck as SignatureCheckJs,
   SignatureReportJs,
   SignerJs,
@@ -1509,6 +1510,14 @@ export type ValidateOptions = ValidateOptionsJs;
  * @since 0.7.0
  */
 export type SignatureCheck = SignatureCheckJs;
+/**
+ * The answer to one {@link SignatureCheck}: its `fingerprint` and `verified` (`true`, `false`, or
+ * `null` when it could not be checked). {@link Document.validateSignatures} refuses answers that
+ * are not exactly those of {@link Document.signatureChecks}.
+ *
+ * @since 0.7.0
+ */
+export type SignatureAnswer = SignatureAnswerJs;
 /**
  * A verdict with its name in `status` and, for some, a `reason`, a `source`, a time (`at`), a
  * `digest`, `uncoveredBytes` or an `authority`: the answers of a {@link SignatureReport}.

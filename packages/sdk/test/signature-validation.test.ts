@@ -5,6 +5,7 @@
 import { Document, init, isLaminaPdfError, type SignatureReport, verifySignatureChecks } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { read, thrown } from "./helpers.js";
+import { blank, identity, sign, signOp } from "./sign-helpers.js";
 
 beforeAll(() => init({ extract: true }));
 
@@ -97,15 +98,48 @@ describe("signature validation", () => {
     expect(timestamp?.valid).toBe(true);
   });
 
+  it("[cap F.04 pdf read] validates a signature made with WebCrypto, whose ECDSA value is DER or raw r and s", async () => {
+    const { key, certificate } = await identity();
+    using doc = blank();
+    doc.apply([signOp(doc)]);
+    const prepared = doc.prepareSignature([certificate]);
+    const signed = doc.finishSignature(await sign(key, prepared.toBeSigned));
+    using reopened = Document.open(signed);
+    const options = { now: 1_796_083_200, anchors: [{ source: "the test", certificate }] };
+    const [report] = await validate(reopened, options);
+    expect(report?.valid).toBe(true);
+    expect(report?.cryptography.digest).toBe("sha256");
+    // Self-signed and named as the anchor: trusted, and by that anchor only.
+    expect(report?.trust).toMatchObject({ status: "trusted", source: "the test" });
+    const [bare] = await validate(reopened, { now: 1_796_083_200 });
+    expect(bare?.trust.status).toBe("untrusted");
+  });
+
   it("[cap F.04 pdf read] never counts a signature the page could not check as valid", () => {
     using doc = open("approval.pdf");
     const options = { now: NOW };
-    const unanswered = doc.signatureChecks(options).map(() => null);
+    const unanswered = doc.signatureChecks(options).map((c) => ({ fingerprint: c.fingerprint, verified: null }));
     const [report] = doc.validateSignatures(options, unanswered);
     expect(report?.valid).toBe(false);
     expect(report?.code).toBe("signature-algorithm-unsupported");
-    // No answers at all is the same.
-    expect(doc.validateSignatures(options, [])[0]?.valid).toBe(false);
+  });
+
+  it("[cap F.04 pdf read] refuses answers that are not those of the checks listed, never matching them by position", async () => {
+    using doc = open("approval.pdf");
+    const options = { now: NOW };
+    const answers = await verifySignatureChecks(doc.signatureChecks(options));
+    expect(answers.length).toBeGreaterThan(1);
+    const refused = (list: Parameters<Document["validateSignatures"]>[1], opts = options) =>
+      code(() => doc.validateSignatures(opts, list));
+    expect(refused([])).toBe("invalid-argument");
+    expect(refused(answers.slice(1))).toBe("invalid-argument");
+    expect(refused([...answers].reverse())).toBe("invalid-argument");
+    expect(refused([...answers, ...answers.slice(0, 1)])).toBe("invalid-argument");
+    // Answers for other options (another anchor list changes the checks) do not fit either.
+    const root = (await validate(doc, options))[0]?.signer?.chain[1]?.der ?? new Uint8Array();
+    const anchored = { now: NOW, anchors: [{ source: "x", certificate: root }] };
+    expect(refused(answers, anchored)).toBe("invalid-argument");
+    expect(doc.validateSignatures(options, answers)[0]?.valid).toBe(true);
   });
 
   it("[cap F.04 pdf read] refuses options and answers that are not what the types say", () => {
@@ -114,7 +148,9 @@ describe("signature validation", () => {
     expect(code(() => doc.validateSignatures({ now: NOW, anchors: [{ source: "x" } as never] }, []))).toBe(
       "invalid-argument",
     );
-    expect(code(() => doc.validateSignatures({ now: NOW }, ["yes"] as never))).toBe("invalid-argument");
+    expect(code(() => doc.validateSignatures({ now: NOW }, [{ fingerprint: "00", verified: true }]))).toBe(
+      "invalid-argument",
+    );
     expect(code(() => doc.signatureSigner("not-a-field", { now: NOW }, []))).toBe("invalid-argument");
   });
 });

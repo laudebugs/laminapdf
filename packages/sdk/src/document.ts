@@ -143,6 +143,7 @@ import type {
   SaveOptions,
   SaveReport,
   ShapeKind,
+  SignatureAnswer,
   SignatureCheck,
   SignatureReport,
   SignatureSigner,
@@ -2395,8 +2396,11 @@ export class Document extends Handle<BaseGlue> {
    * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
    * changed after a signature is not analysed yet (`modifications` is `notChecked`).
    *
-   * `verified` holds the answers to {@link Document.signatureChecks} for the same `options`.
-   * Nothing is fetched and no clock is read.
+   * `verified` holds the answers to {@link Document.signatureChecks} for the same `options`, each
+   * with its check's fingerprint ({@link verifySignatureChecks} makes them); answers that are not
+   * exactly those of the checks listed are refused with `invalid-argument`. They are your own
+   * word: a page that lies about them can make any signature valid. Nothing is fetched and no
+   * clock is read.
    *
    * @example
    * ```ts
@@ -2407,13 +2411,13 @@ export class Document extends Handle<BaseGlue> {
    * }
    * ```
    *
-   * @param verified - `true`, `false` or `null` (could not be checked) for each check, in order.
+   * @param verified - one answer per check, in order.
    * @throws {@link LaminaPdfError} `invalid-argument` for malformed options or answers, and as
    *   {@link Document.outline}.
    *
    * @since 0.7.0
    */
-  validateSignatures(options: ValidateOptions, verified: readonly (boolean | null)[]): SignatureReport[] {
+  validateSignatures(options: ValidateOptions, verified: readonly SignatureAnswer[]): SignatureReport[] {
     const reports = this.call(() =>
       this.#extracting("doc.validateSignatures()").validateSignatures(options, [...verified]),
     );
@@ -2430,7 +2434,7 @@ export class Document extends Handle<BaseGlue> {
    *
    * @since 0.7.0
    */
-  signatureSigner(field: string, options: ValidateOptions, verified: readonly (boolean | null)[]): SignatureSigner {
+  signatureSigner(field: string, options: ValidateOptions, verified: readonly SignatureAnswer[]): SignatureSigner {
     return withBytes(
       this.call(() => this.#extracting("doc.signatureSigner()").signatureSigner(field, options, [...verified])),
     );

@@ -288,6 +288,7 @@ export type {
   SaveOptions,
   SaveReport,
   ShapeKind,
+  SignatureAnswer,
   SignatureCertificate,
   SignatureCheck,
   SignatureClaims,
