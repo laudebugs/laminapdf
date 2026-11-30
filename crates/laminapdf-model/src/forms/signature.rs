@@ -80,8 +80,8 @@ pub struct SignatureLock {
     pub action: LockAction,
     /// `/Fields`: fully qualified names; empty for [`LockAction::All`].
     pub fields: Vec<String>,
-    /// `/P` (PDF 2.0): the access permission signing the field certifies the document with, 1 to
-    /// 3 (the `DocMDP` values).
+    /// `/P` (PDF 2.0): the changes a later revision may make once the field is signed, 1 to 3
+    /// (the `DocMDP` values). It limits an approval signature too.
     pub permission: Option<u8>,
 }
 
@@ -261,6 +261,18 @@ fn names(doc: &Document, value: Option<&Object>) -> Result<Option<Vec<String>>> 
     Ok(Some(out))
 }
 
+/// Whether `dict` is a signature dictionary (ISO 32000-2 §12.8.1, Table 255): `/Type /Sig` or
+/// `/DocTimeStamp`, or, since `/Type` is optional, a `/ByteRange` array with a string
+/// `/Contents`.
+///
+/// Added in 0.7.0.
+#[must_use]
+pub fn is_signature_dictionary(dict: &Dict) -> bool {
+    matches!(dict.get_name("Type"), Some(b"Sig" | b"DocTimeStamp"))
+        || (dict.get("ByteRange").and_then(Object::as_array).is_some()
+            && matches!(dict.get("Contents"), Some(Object::String(_))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,5 +314,20 @@ mod tests {
         let read = LockAction::ALL.map(|a| LockAction::from_pdf_name(a.pdf_name().as_bytes()));
         assert_eq!(read, LockAction::ALL.map(Some));
         assert_eq!(LockAction::from_pdf_name(b"Some"), None);
+    }
+
+    #[test]
+    fn a_signature_dictionary_needs_no_type() {
+        let untyped: Dict = [
+            ("ByteRange", Object::Array(vec![0.into(), 1.into(), 2.into(), 3.into()])),
+            ("Contents", Object::String(laminapdf_cos::PdfString::hex(vec![0]))),
+        ]
+        .into_iter()
+        .collect();
+        let field: Dict = [("FT", Object::name("Sig"))].into_iter().collect();
+        assert_eq!(
+            (is_signature_dictionary(&untyped), is_signature_dictionary(&field)),
+            (true, false)
+        );
     }
 }

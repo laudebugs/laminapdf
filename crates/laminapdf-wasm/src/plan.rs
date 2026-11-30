@@ -44,7 +44,7 @@ impl From<&SignatureInfo> for SignatureJs {
 pub(crate) struct ViolationJs {
     /// The kind of change.
     pub class: ModificationClass,
-    /// `docMdp`, `fieldMdp`, `usageRights`, `signedBytes` or `signedWidget`.
+    /// `docMdp`, `fieldMdp`, `usageRights`, `signedBytes`, `signedWidget` or `certifyNotFirst`.
     pub restriction: &'static str,
     /// The certification's `/P` (1, 2 or 3), for a `docMdp` restriction.
     #[serde(skip_serializing_if = "Option::is_none")]

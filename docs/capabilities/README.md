@@ -14,8 +14,8 @@ Rows per surface by best proven status (of the rows that target the surface).
 
 | Surface | Rows | 🟢 round-trip | 🔵 write | 🟡 read | 🔴 unsupported | — none | At target |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| core | 169 | 81 | 8 | 22 | 0 | 58 | 104 |
-| pdf | 169 | 59 | 10 | 12 | 0 | 88 | 75 |
+| core | 169 | 83 | 9 | 19 | 0 | 58 | 106 |
+| pdf | 169 | 61 | 11 | 12 | 0 | 85 | 77 |
 | web | 167 | 68 | 5 | 18 | 0 | 76 | 88 |
 | desktop | 167 | 20 | 3 | 1 | 0 | 143 | 23 |
 
@@ -125,11 +125,11 @@ Rows per surface by best proven status (of the rows that target the surface).
 | F.02 | Draw/type e-signature | 🟢 round-trip | 🟢 round-trip | 🟢 round-trip | — | E10 round-trip | [`visual_signatures_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[draws a signature, places it as a stamp in one undo step, and pdf.js reads it back](../../apps/web/e2e/signatures.e2e.test.ts) web round-trip<br>[types a name in each style and places it as a stamp](../../apps/web/e2e/signatures.e2e.test.ts) web round-trip<br>[places a drawn signature as ink strokes that reopen as an ink annotation with an appearance](../../packages/sdk/test/visual-signatures.test.ts) pdf round-trip |
 | F.03 | Certificate-based digital signatures | 🔵 write | 🔵 write | — | — | E10 round-trip | [`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core write<br>[refuses to sign into a signed field, and a certified file's signature at P1](../../packages/sdk/test/signing.test.ts) pdf write<br>[signs with a key outside the library and writes a file that reopens signed](../../packages/sdk/test/signing.test.ts) pdf write |
 | F.04 | Verify signatures | — | — | — | — | E10 read |  |
-| F.05 | Certify a document | 🟡 read | — | — | — | E10 round-trip | [`certified_files_report_their_docmdp_permission`](../../crates/laminapdf-save/tests/constraint.rs) core read |
+| F.05 | Certify a document | 🟢 round-trip | 🟢 round-trip | — | — | E10 round-trip | [`certified_files_report_their_docmdp_permission`](../../crates/laminapdf-save/tests/constraint.rs) core read<br>[`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[certifies a form with a lock, then allows a fill the level and the lock allow after a save and reopen](../../packages/sdk/test/signing.test.ts) pdf round-trip<br>[only the first signature can certify](../../packages/sdk/test/signing.test.ts) pdf write |
 | F.06 | Trusted timestamps | — | — | — | — | E10 round-trip |  |
 | F.07 | Inspect signer identity & certificates | — | — | — | — | E10 read |  |
-| F.08 | Lock fields after signing | 🟡 read | — | — | — | E10 round-trip | [`a_field_lock_restricts_form_changes_only`](../../crates/laminapdf-save/tests/constraint.rs) core read |
-| F.09 | Allowed changes after certification | 🟡 read | — | — | — | E10 round-trip | [`docmdp_p3_allows_annotations_and_p2_does_not`](../../crates/laminapdf-save/tests/constraint.rs) core read |
+| F.08 | Lock fields after signing | 🟢 round-trip | 🟢 round-trip | — | — | E10 round-trip | [`a_field_lock_restricts_form_changes_only`](../../crates/laminapdf-save/tests/constraint.rs) core read<br>[`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[certifies a form with a lock, then allows a fill the level and the lock allow after a save and reopen](../../packages/sdk/test/signing.test.ts) pdf round-trip |
+| F.09 | Allowed changes after certification | 🔵 write | 🔵 write | — | — | E10 round-trip | [`docmdp_p3_allows_annotations_and_p2_does_not`](../../crates/laminapdf-save/tests/constraint.rs) core read<br>[`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core write<br>[certifies a form with a lock, then allows a fill the level and the lock allow after a save and reopen](../../packages/sdk/test/signing.test.ts) pdf write<br>[gives each level the verdict ISO 32000-2 gives it](../../packages/sdk/test/signing.test.ts) pdf write |
 | F.10 | Signature status & modification warnings | — | — | — | — | E10 read |  |
 | F.11 | Signing workflows via external services | 🔵 write | 🔵 write | n/a | n/a | E10 write | [`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core write<br>[asks for a bigger placeholder when the signature does not fit, then fits](../../packages/sdk/test/signing.test.ts) pdf write<br>[refuses a certificate that is not a key it signs with, a value of the wrong shape and a finish with nothing prepared](../../packages/sdk/test/signing.test.ts) pdf write<br>[refuses to finish a signature after the document was edited, and leaves it as it was](../../packages/sdk/test/signing.test.ts) pdf write<br>[signs with a key outside the library and writes a file that reopens signed](../../packages/sdk/test/signing.test.ts) pdf write |
 

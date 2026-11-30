@@ -322,6 +322,9 @@ fn imported_comments_save_and_reopen_in_lamina() {
 /// capability: E.15 core round-trip
 /// capability: F.03 core write
 /// capability: F.11 core write
+/// capability: F.05 core round-trip
+/// capability: F.08 core round-trip
+/// capability: F.09 core write
 /// capability: L.06 core write
 /// capability: E.06 core round-trip
 /// capability: E.05 core round-trip

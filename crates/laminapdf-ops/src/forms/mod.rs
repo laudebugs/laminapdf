@@ -16,13 +16,13 @@ mod hidden;
 mod xfa;
 
 use appearance::Redraw;
-pub(crate) use author::or_sig_flags;
 pub use author::{
     AddWidget, ButtonAction, CalculateSpec, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle,
     FormatSpec, FunctionSpec, LockSpec, MoveWidget, NegativeSpec, RemoveWidget, RenameField, SeedValue, SeparatorSpec,
     SetCalculationOrder, SetFieldBehaviour, SetTabOrder, SpecialSpec, SubmitEncoding, TabOrderSpec, UpdateFieldDef,
     ValidateSpec, WidgetSpec,
 };
+pub(crate) use author::{has_signature, or_sig_flags, write_new_lock};
 pub use calculate::FieldLocks;
 pub(crate) use calculate::Locks;
 pub use fill::Filled;

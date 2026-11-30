@@ -88,6 +88,7 @@ export type ErrorCode =
   | "unknown-field"
   | "field-is-signature"
   | "sign-field-signed"
+  | "sign-certify-not-first"
   | "field-value-invalid"
   | "field-name-taken"
   | "field-name-invalid"
@@ -394,6 +395,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "unknown-field",
   "field-is-signature",
   "sign-field-signed",
+  "sign-certify-not-first",
   "field-value-invalid",
   "field-name-taken",
   "field-name-invalid",
@@ -730,6 +732,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "unknown-field": "usage",
   "field-is-signature": "usage",
   "sign-field-signed": "usage",
+  "sign-certify-not-first": "usage",
   "field-value-invalid": "usage",
   "field-name-taken": "usage",
   "field-name-invalid": "usage",
@@ -1011,6 +1014,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "unknown-field": "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
   "field-is-signature": "leave signature fields out of the values to set; sign the field instead",
   "sign-field-signed": "sign another signature field, or a new one; a field is signed once",
+  "sign-certify-not-first": "sign it without certify, or certify a copy that has no signature yet; a certification must be the first signature",
   "field-value-invalid": "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
   "field-name-taken": "give the field another name, or delete or rename the field that holds it",
   "field-name-invalid": "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",

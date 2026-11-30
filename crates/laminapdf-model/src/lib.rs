@@ -143,7 +143,7 @@ pub use forms::{
     InvalidValue, LockAction, MAX_ADDRESS_LEN, MAX_WRITTEN_SCRIPT, NameFault, NamedAction, NegativeStyle, NumberFormat,
     OrphanWidget, PercentFormat, RangeValidate, ScriptLocation, ScriptState, SeedEntry, SeparatorStyle, ShownValue,
     SignatureLock, SignatureSeed, SimpleCalculate, SpecialFormat, SubmitFlags, SubmitForm, TabOrder, Tabs,
-    TerminalField, Widget, XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal, partial_names,
+    TerminalField, Widget, XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal, is_signature_dictionary, partial_names,
 };
 pub use geometry::{LETTER, PageFrame, PageSize, PointPt, Pt, RectPt, UserSpacePoint, UserSpaceRect};
 pub use graphics::{BlendMode, Dash, FillRule, Matrix};

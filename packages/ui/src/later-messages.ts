@@ -266,6 +266,9 @@ const EN = {
   "organise.details.p3": "Allows form filling, signing and comments only.",
   "organise.details.usageRights.allows":
     "Lets Adobe Reader fill in or comment on this file. Changing pages invalidates these rights.",
+  "organise.details.certifyNotFirst": "Already signed",
+  "organise.details.certifyNotFirst.allows":
+    "A certification must be the first signature, and this file has one already.",
   "organise.details.signature.allows": "Covers what the signer saw on the page. Changing the page breaks it.",
   "organise.details.revision": "Signed in version {revision} of the file.",
   "save.copy.title": "Save a copy without the {kind}?",
