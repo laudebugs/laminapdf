@@ -334,7 +334,7 @@ pub(crate) fn revert(cos: &mut CosMut<'_>, record: &UndoRecord) -> Result<(usize
         let mut any = false;
         for key in changed_keys(b, a) {
             let tied_to_foreign_data = data_changed && !data_ours && ENCODING_KEYS.contains(&key.as_bytes());
-            if !tied_to_foreign_data && lookup(n, key) == lookup(a, key) {
+            if !tied_to_foreign_data && equivalent_opt(lookup(n, key), lookup(a, key)) {
                 merged = restore_key(&merged, key, lookup(b, key), b);
                 restored += 1;
                 any = true;
@@ -370,10 +370,45 @@ pub(crate) fn revert(cos: &mut CosMut<'_>, record: &UndoRecord) -> Result<(usize
     Ok((restored, skipped))
 }
 
-/// Value equality, shortcut when both share one allocation.
+/// Value equality, shortcut when both share one allocation, and as [`equivalent`] says.
 fn same(a: Option<&Arc<Object>>, b: Option<&Arc<Object>>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || equivalent(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Whether `a` and `b` are the same value once a save has written one and a rebase read it back:
+/// `73` and `73.0` are one number, and a stream's `/Length` (which the writer sets) isn't part of
+/// what the transaction wrote. Without this, an undo after a save finds the values it recorded
+/// "changed since" and leaves them alone.
+fn equivalent(a: &Object, b: &Object) -> bool {
+    match (a, b) {
+        // A whole real is written as an integer, so it reads back as one.
+        (Object::Integer(i), Object::Real(r)) | (Object::Real(r), Object::Integer(i)) => {
+            Object::number(*r) == Object::Integer(*i)
+        }
+        (Object::Array(x), Object::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| equivalent(x, y)),
+        (Object::Dict(x), Object::Dict(y)) => equivalent_dicts(x, y, false),
+        (Object::Stream(x), Object::Stream(y)) => equivalent_dicts(&x.dict, &y.dict, true) && x.data == y.data,
+        _ => a == b,
+    }
+}
+
+/// Whether two dictionaries hold the same keys with [`equivalent`] values, leaving `/Length` out when `stream`.
+fn equivalent_dicts(a: &Dict, b: &Dict, stream: bool) -> bool {
+    let keys = |d: &Dict| d.iter().filter(|(k, _)| !(stream && k.as_bytes() == b"Length")).count();
+    keys(a) == keys(b)
+        && a.iter()
+            .filter(|(k, _)| !(stream && k.as_bytes() == b"Length"))
+            .all(|(k, v)| lookup(b, k).is_some_and(|w| equivalent(v, w)))
+}
+
+/// Whether two optional values are [`equivalent`].
+fn equivalent_opt(a: Option<&Object>, b: Option<&Object>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => equivalent(a, b),
         (None, None) => true,
         _ => false,
     }

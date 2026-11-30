@@ -497,6 +497,33 @@ describe(`Form design (${BROWSER})`, () => {
     await clean(watched);
   });
 
+  it("shows the field where an undo and a redo leave it, after a save in between", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Text field").click();
+    await drag(page, [72, 100], [290, 120]);
+    await widget(page, "text_1").waitFor();
+    const placed = await placeOf(widget(page, "text_1"));
+    const moved = [(placed[0] ?? 0) + 1, ...placed.slice(1)];
+    await widget(page, "text_1").evaluate((el) => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    });
+    // The save settles the move first, and the file holds it.
+    const bytes = await save(page);
+    expect(near((await pdfjsFields(bytes)).text_1?.place ?? [], moved)).toBe(true);
+    await expect.poll(async () => await placeOf(widget(page, "text_1"))).toEqual(moved);
+    // Undo after the save puts the field back, whole (no "undid part of" notice), on the page and in what the form reads; redo moves it again.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => await placeOf(widget(page, "text_1"))).toEqual(placed);
+    expect(await page.getByText(/^Undid part of/).count()).toBe(0);
+    await page.getByRole("button", { name: /^Redo / }).click();
+    await expect.poll(async () => await placeOf(widget(page, "text_1"))).toEqual(moved);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => await placeOf(widget(page, "text_1"))).toEqual(placed);
+    expect(watched.log.filter((line) => line.includes("Form design failed"))).toEqual([]);
+    await clean(watched);
+  });
+
   it("opens no question for key moves still waiting when Done is pressed", async () => {
     const watched = await design(LOCKED);
     const { page } = watched;
