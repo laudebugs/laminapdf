@@ -12,7 +12,7 @@ use laminapdf_model::{FieldId, PdfDate};
 use laminapdf_ops::Document;
 use laminapdf_save::{SavePlanner, SignatureInfo};
 
-use crate::chain::{Entry, Pool};
+use crate::chain::{Entry, Pool, Purpose};
 use crate::check::{SignerCheck, check_signer, may_stamp, tst_info};
 use crate::cms::unix_seconds;
 use crate::error::{Result, SignError};
@@ -186,11 +186,17 @@ pub fn signature_signer(
 }
 
 /// Where a signature's bytes may end: the ends of the file's revisions, and each
-/// `startxref N %%EOF` trailer whose `N` is where a cross-reference section or an object starts
-/// (a file with bytes after the last revision, which are then reported as uncovered). A `%%EOF`
-/// inside a stream or a string is no end: it follows no `startxref` that points at anything.
+/// `startxref N %%EOF` trailer whose `N` is the offset of a section of the file's own
+/// cross-reference chain (a file with bytes after the last revision, which are then reported as
+/// uncovered). A `%%EOF` that follows no such `startxref` is no end.
+///
+/// What this does not stop: bytes inside a stream that quote a real section's offset and a
+/// `%%EOF` look like a trailer. The signer chose where `c + d` falls and the digest covers the
+/// bytes before it, so moving it to such a place changes the digest; the rule keeps a stray
+/// `%%EOF` from being taken for a revision's end, nothing more.
 fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
     let mut ends = cos.revision_ends().map_err(laminapdf_ops::Error::from)?;
+    let sections = cos.xref_section_offsets();
     let mut from = 0usize;
     while let Some(found) = file
         .get(from..)
@@ -198,7 +204,7 @@ fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
     {
         let after = from + found + 9;
         from = after;
-        if let Some(marker) = trailer_end(file, after) {
+        if let Some(marker) = trailer_end(file, after, sections) {
             // The marker itself, or with the end-of-line that follows it.
             for extra in 0..=2usize {
                 if extra > 0 && !file.get(marker + extra - 1).is_some_and(|b| matches!(b, b'\r' | b'\n')) {
@@ -214,9 +220,9 @@ fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
     Ok(ends)
 }
 
-/// The end of `%%EOF` when the bytes from `at` are white space, a number that points at a
-/// cross-reference section or an object, white space and `%%EOF`.
-fn trailer_end(file: &[u8], at: usize) -> Option<usize> {
+/// The end of `%%EOF` when the bytes from `at` are white space, the offset of one of `sections`,
+/// white space and `%%EOF`.
+fn trailer_end(file: &[u8], at: usize, sections: &[usize]) -> Option<usize> {
     let rest = file.get(at..)?;
     let skip = |bytes: &[u8]| bytes.iter().take_while(|b| b.is_ascii_whitespace()).count();
     let lead = skip(rest);
@@ -233,16 +239,7 @@ fn trailer_end(file: &[u8], at: usize) -> Option<usize> {
     if gap == 0 || rest.get(marker..marker + 5)? != b"%%EOF" {
         return None;
     }
-    let target = file.get(offset..)?;
-    let starts_section = target.starts_with(b"xref") || {
-        // An xref stream: `N G obj`.
-        let n = target.iter().take_while(|b| b.is_ascii_digit()).count();
-        n > 0
-            && target
-                .get(n..)
-                .is_some_and(|t| t.starts_with(b" ") && t.windows(3).take(24).any(|w| w == b"obj"))
-    };
-    starts_section.then_some(at + marker + 5)
+    sections.contains(&offset).then_some(at + marker + 5)
 }
 
 /// One signature as read from the document, before any cryptography.
@@ -386,7 +383,7 @@ fn report(
     let Some(leaf) = leaf else {
         return out;
     };
-    finish(&mut out, leaf, at, cx);
+    finish(&mut out, leaf, at, Purpose::Document, cx);
     out
 }
 
@@ -443,7 +440,7 @@ fn timestamp_report(
     let Some(leaf) = leaf else {
         return out;
     };
-    finish(&mut out, leaf, info.gen_time, cx);
+    finish(&mut out, leaf, info.gen_time, Purpose::TimeStamp, cx);
     if out.revocation == RevocationStatus::NotChecked {
         out.warnings
             .push("no revocation data covers the timestamp authority's certificate");
@@ -494,7 +491,7 @@ fn timestamp(
             "the timestamp's certificate is not a timestamp authority's (critical time-stamping key usage, named by the token), so its time is not used",
         );
     }
-    let (_, trust) = cx.pool.judge(leaf, info.gen_time);
+    let (_, trust) = cx.pool.judge(leaf, info.gen_time, Purpose::TimeStamp);
     match trust {
         SignatureTrust::Trusted { .. } => Ok((info.gen_time, crate::x509::name_to_string(entry.cert.subject))),
         _ => Err("no trust anchor vouches for the timestamp's authority, so its time is not used"),
@@ -502,8 +499,8 @@ fn timestamp(
 }
 
 /// Trust, revocation and the signer's data, once the signer's certificate and the time are known.
-fn finish(out: &mut SignatureReport, leaf: usize, at: i64, cx: &Context<'_, '_>) {
-    let (path, mut trust) = cx.pool.judge(leaf, at);
+fn finish(out: &mut SignatureReport, leaf: usize, at: i64, purpose: Purpose, cx: &Context<'_, '_>) {
+    let (path, mut trust) = cx.pool.judge(leaf, at, purpose);
     let mut chain = Vec::new();
     let mut worst = RevocationStatus::NotChecked;
     for (position, index) in path.iter().enumerate() {
@@ -647,16 +644,18 @@ mod tests {
     use super::trailer_end;
 
     #[test]
-    fn a_trailer_is_a_revision_end_only_when_its_offset_points_at_a_section() {
+    fn a_trailer_is_a_revision_end_only_when_its_offset_is_a_section_of_the_chain() {
         let file = b"%PDF-1.7\nxref\n0 1\ntrailer\nstartxref\n9\n%%EOF\n";
         let at = file.windows(9).position(|w| w == b"startxref").unwrap() + 9;
-        assert_eq!(trailer_end(file, at), Some(file.len() - 1));
-        // The same words inside a stream, pointing at nothing, end no revision.
+        assert_eq!(trailer_end(file, at, &[9]), Some(file.len() - 1));
+        // The same words inside a stream, naming an offset that is no section of the chain.
         let decoy = b"%PDF-1.7\n1 0 obj\nstream\nstartxref\n3\n%%EOF\nendstream\nendobj\n";
         let at = decoy.windows(9).position(|w| w == b"startxref").unwrap() + 9;
-        assert_eq!(trailer_end(decoy, at), None);
+        assert_eq!(trailer_end(decoy, at, &[9]), None);
+        // An offset that points at an object, which a stream can easily quote, is no section.
+        assert_eq!(trailer_end(decoy, at, &[]), None);
         // A bare %%EOF, and a number that points past the file.
-        assert_eq!(trailer_end(b"startxref\n99999\n%%EOF", 9), None);
-        assert_eq!(trailer_end(b"startxref %%EOF", 9), None);
+        assert_eq!(trailer_end(b"startxref\n99999\n%%EOF", 9, &[9]), None);
+        assert_eq!(trailer_end(b"startxref %%EOF", 9, &[9]), None);
     }
 }

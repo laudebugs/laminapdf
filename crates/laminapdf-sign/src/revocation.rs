@@ -6,6 +6,7 @@
 //! names fit, not just the ones a chain ends up using (see [`crate::verify`]).
 
 use crate::asn1::{Element, bit_string, parts, time, unsigned_integer, whole};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::chain::{Entry, Pool};
@@ -220,6 +221,18 @@ fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
     })
 }
 
+/// The items once each, in order: the same response given twice (a file's DSS and the caller's)
+/// is read once.
+fn distinct<'a>(items: &[&'a [u8]]) -> Vec<&'a [u8]> {
+    let mut out: Vec<&[u8]> = Vec::new();
+    for item in items {
+        if !out.contains(item) {
+            out.push(item);
+        }
+    }
+    out
+}
+
 /// What the revocation data says of each certificate of the pool.
 #[derive(Debug, Default)]
 pub(crate) struct Evidence {
@@ -231,12 +244,12 @@ impl Evidence {
     /// Checks every OCSP response and CRL against every pool certificate whose issuer name fits.
     pub(crate) fn gather(pool: &Pool<'_>, ocsp: &[&[u8]], crls: &[&[u8]], verifier: &dyn SignatureVerifier) -> Self {
         let mut answers = vec![Vec::new(); pool.entries.len()];
-        for der in ocsp.iter().take(MAX_ITEMS) {
+        for der in distinct(ocsp).iter().take(MAX_ITEMS) {
             if let Some(response) = read_ocsp(der) {
                 check_ocsp(pool, &response, &mut answers, verifier);
             }
         }
-        for der in crls.iter().take(MAX_ITEMS) {
+        for der in distinct(crls).iter().take(MAX_ITEMS) {
             if let Some(list) = read_crl(der).filter(|l| !l.unusable) {
                 check_crl(pool, &list, &mut answers, verifier);
             }
@@ -294,9 +307,22 @@ fn key_bytes<'a>(cert: &Certificate<'a>) -> Option<&'a [u8]> {
 
 fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>], verifier: &dyn SignatureVerifier) {
     let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(response.tbs), Arc::from(response.signature));
+    // Whether the issuer vouches for this response is asked once per issuer, and each responder
+    // candidate once, however many certificates and answers the response covers: pool
+    // certificates need no valid signature, so the work must not grow with their product.
+    let mut vouched: BTreeMap<usize, bool> = BTreeMap::new();
+    let mut checked: BTreeMap<usize, bool> = BTreeMap::new();
     for (subject, entry) in pool.entries.iter().enumerate() {
         // An anchor is trusted as given: what revocation says of it is not asked.
         if entry.anchor.is_some() {
+            continue;
+        }
+        let same_serial: Vec<&Single<'_>> = response
+            .singles
+            .iter()
+            .filter(|s| s.serial == entry.cert.serial)
+            .collect();
+        if same_serial.is_empty() {
             continue;
         }
         for &issuer in pool.with_subject(entry.cert.issuer) {
@@ -306,28 +332,30 @@ fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>],
             let Some(key) = key_bytes(&issuer_entry.cert) else {
                 continue;
             };
-            let Some(single) = response.singles.iter().find(|s| {
-                s.serial == entry.cert.serial
-                    && s.name_hash == s.algorithm.digest(&[entry.cert.issuer])
-                    && s.key_hash == s.algorithm.digest(&[key])
+            let Some(single) = same_serial.iter().find(|s| {
+                s.name_hash == s.algorithm.digest(&[entry.cert.issuer]) && s.key_hash == s.algorithm.digest(&[key])
             }) else {
                 continue;
             };
-            // Every candidate responder is checked whatever the earlier answers, so the checks
-            // asked depend on the data only (see `crate::verify`).
-            let candidates = responders(pool, response, issuer);
-            let checked: Vec<bool> = candidates
-                .iter()
-                .map(|&r| {
-                    pool.entries
-                        .get(r)
-                        .is_some_and(|e| verify_with(e, &response.algorithm, &tbs, &signature, verifier))
-                })
-                .collect();
-            let signed = candidates
-                .iter()
-                .zip(&checked)
-                .any(|(&r, &ok)| ok && (r == issuer || authorised_responder(pool, r, issuer, response.produced_at)));
+            let signed = *vouched.entry(issuer).or_insert_with(|| {
+                // Every candidate responder is checked whatever the earlier answers, so the
+                // checks asked depend on the data only (see `crate::verify`).
+                let candidates = responders(pool, response, issuer);
+                let verdicts: Vec<bool> = candidates
+                    .iter()
+                    .map(|&r| {
+                        *checked.entry(r).or_insert_with(|| {
+                            pool.entries
+                                .get(r)
+                                .is_some_and(|e| verify_with(e, &response.algorithm, &tbs, &signature, verifier))
+                        })
+                    })
+                    .collect();
+                candidates
+                    .iter()
+                    .zip(&verdicts)
+                    .any(|(&r, &ok)| ok && (r == issuer || authorised_responder(pool, r, issuer, response.produced_at)))
+            });
             if signed && let Some(list) = answers.get_mut(subject) {
                 list.push(single.answer);
             }

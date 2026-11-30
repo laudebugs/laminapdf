@@ -179,7 +179,7 @@ fn a_token_from_a_timestamp_authority_the_anchor_vouches_for_gives_the_time() {
     let id = p256_identity();
     let file = signed(&id);
     let tsa_key = SigningKey::generate();
-    let tsa = ca_issued_certificate(&id, &tsa_key, "Lamina test TSA", Some(&time_stamping_usage()));
+    let tsa = ca_issued_certificate(&id, &tsa_key, "Lamina test TSA", Some((&time_stamping_usage(), true)));
     let good = stamped(
         &file,
         &token(&tsa_key, &tsa, &signature_value(&file), "20261130130000Z", true),
@@ -216,4 +216,73 @@ fn a_token_from_a_timestamp_authority_the_anchor_vouches_for_gives_the_time() {
     );
     assert_eq!(validate(&no_usage, &id, AFTER_EXPIRY).trust, SignatureTrust::Expired);
     let _ = NOW;
+}
+
+/// `file` made a document timestamp: its sub-filter `ETSI.RFC3161` and `/Contents` the token that
+/// `make` builds over the two signed ranges, as an authority stamps a document.
+fn document_timestamp(file: &[u8], make: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let (from, to) = (b"/ETSI.CAdES.detached".as_slice(), b"/ETSI.RFC3161       ".as_slice());
+    let at = file
+        .windows(from.len())
+        .position(|w| w == from)
+        .expect("a PAdES sub-filter");
+    let mut out = file.to_vec();
+    out[at..at + from.len()].copy_from_slice(to);
+    let key = out.windows(11).rposition(|w| w == b"/Contents <").unwrap() + 10;
+    let close = key + out[key..].iter().position(|b| *b == b'>').unwrap();
+    let ranges = [&out[..key], &out[close + 1..]].concat();
+    let token = make(&ranges);
+    assert!(token.len() * 2 < close - key, "the placeholder holds the token");
+    let digits: String = token
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .chain(std::iter::repeat_n(
+            "00".to_owned(),
+            (close - key - 1) / 2 - token.len(),
+        ))
+        .collect();
+    out[key + 1..close].copy_from_slice(digits.as_bytes());
+    out
+}
+
+#[test]
+fn a_document_timestamp_needs_a_certificate_that_says_it_stamps_time_and_a_token_that_names_it() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let tsa_key = SigningKey::generate();
+    let stamp = |cert: &[u8], key: &SigningKey, bind: bool| {
+        let stamped = document_timestamp(&file, |ranges| token(key, cert, ranges, "20261130130000Z", bind));
+        validate(&stamped, &id, NOW)
+    };
+    let with = |usage: Option<(&[u8], bool)>| ca_issued_certificate(&id, &tsa_key, "Lamina test TSA", usage);
+
+    let good = stamp(&with(Some((&time_stamping_usage(), true))), &tsa_key, true);
+    assert!(good.is_valid(), "{good:?}");
+    assert!(matches!(good.trust, SignatureTrust::Trusted { .. }), "{:?}", good.trust);
+    assert!(matches!(good.time, SigningTime::Timestamp { .. }), "{:?}", good.time);
+
+    let signer_key = SigningKey::from_pkcs8_der(&id.pkcs8).unwrap();
+    let refused = [
+        (
+            "the signer's own certificate",
+            stamp(&id.certificates[0], &signer_key, true),
+        ),
+        ("no extended key usage", stamp(&with(None), &tsa_key, true)),
+        (
+            "a usage that is not critical",
+            stamp(&with(Some((&time_stamping_usage(), false))), &tsa_key, true),
+        ),
+        (
+            "a token that does not name the certificate",
+            stamp(&with(Some((&time_stamping_usage(), true))), &tsa_key, false),
+        ),
+    ];
+    for (why, report) in refused {
+        assert!(!report.is_valid(), "{why}: {report:?}");
+        assert!(
+            matches!(report.cryptography, crate::CryptoVerdict::Invalid(_)),
+            "{why}: {:?}",
+            report.cryptography
+        );
+    }
 }

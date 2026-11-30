@@ -42,14 +42,20 @@ function curveOf(spki: Uint8Array): (typeof CURVES)[number] | undefined {
   return CURVES.find((c) => same(curve.content, c.oid));
 }
 
-/** One DER INTEGER at `at` of `der` as `size` unsigned bytes, and where it ends; `undefined` if it doesn't fit. */
+/**
+ * One DER INTEGER at `at` of `der` as `size` unsigned bytes, and where it ends. Strict like the
+ * native reader: positive, minimal (a leading zero only where the next byte has its high bit set)
+ * and not zero; anything else is `undefined`, so a malleable encoding is no signature.
+ */
 function integer(der: Uint8Array, at: number, size: number): { value: Uint8Array; end: number } | undefined {
   if (der[at] !== 0x02) return undefined;
   const length = der[at + 1];
   if (length === undefined || length === 0 || length >= 0x80) return undefined;
-  let digits = der.subarray(at + 2, at + 2 + length);
-  if (digits.length !== length) return undefined;
-  while (digits.length > 1 && digits[0] === 0) digits = digits.subarray(1);
+  const raw = der.subarray(at + 2, at + 2 + length);
+  const first = raw[0];
+  if (raw.length !== length || first === undefined || first >= 0x80) return undefined;
+  if (first === 0 && (raw.length === 1 || (raw[1] ?? 0) < 0x80)) return undefined;
+  const digits = first === 0 ? raw.subarray(1) : raw;
   if (digits.length > size) return undefined;
   const value = new Uint8Array(size);
   value.set(digits, size - digits.length);

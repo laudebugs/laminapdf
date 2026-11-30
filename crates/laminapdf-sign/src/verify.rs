@@ -303,6 +303,9 @@ impl SignatureVerifier for ReplayVerifier {
 /// the rest are unsupported and the reports say so.
 pub(crate) const MAX_CHECKS: usize = 4096;
 pub(crate) const MAX_CHECK_BYTES: usize = 64 << 20;
+/// The most calls of any kind one validation makes, repeats included: hashing a check to find
+/// that it repeats costs as much as the bytes it holds, so the calls are bounded too.
+pub(crate) const MAX_CALLS: usize = 1 << 16;
 
 /// Wraps the caller's verifier: each distinct check (by fingerprint) reaches it once, in the order
 /// first asked, within [`MAX_CHECKS`] and [`MAX_CHECK_BYTES`]. Both runs of a browser validation
@@ -311,6 +314,7 @@ pub(crate) struct Checks<'v> {
     inner: &'v dyn SignatureVerifier,
     seen: RefCell<BTreeMap<[u8; 32], VerifyOutcome>>,
     bytes: Cell<usize>,
+    calls: Cell<usize>,
     exceeded: Cell<bool>,
 }
 
@@ -320,6 +324,7 @@ impl<'v> Checks<'v> {
             inner,
             seen: RefCell::new(BTreeMap::new()),
             bytes: Cell::new(0),
+            calls: Cell::new(0),
             exceeded: Cell::new(false),
         }
     }
@@ -332,6 +337,12 @@ impl<'v> Checks<'v> {
 
 impl SignatureVerifier for Checks<'_> {
     fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+        let calls = self.calls.get().saturating_add(1);
+        self.calls.set(calls);
+        if calls > MAX_CALLS {
+            self.exceeded.set(true);
+            return VerifyOutcome::Unsupported;
+        }
         let key = request.fingerprint();
         if let Some(known) = self.seen.borrow().get(&key) {
             return *known;

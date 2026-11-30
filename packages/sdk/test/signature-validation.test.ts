@@ -2,10 +2,17 @@
 // verifies it with WebCrypto, and `validateSignatures` returns one report per signature. The files
 // are the pyHanko-signed fixtures (RSA, so WebCrypto's RSASSA-PKCS1-v1_5 does the work). A test's
 // title starts with the capability it proves (capabilities F.04 and F.07, column pdf).
-import { Document, init, isLaminaPdfError, type SignatureReport, verifySignatureChecks } from "@laminapdf/sdk";
+import {
+  Document,
+  init,
+  isLaminaPdfError,
+  type SignatureCheck,
+  type SignatureReport,
+  verifySignatureChecks,
+} from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { read, thrown } from "./helpers.js";
-import { blank, identity, sign, signOp } from "./sign-helpers.js";
+import { blank, der, ecdsaDer, identity, sign, signOp } from "./sign-helpers.js";
 
 beforeAll(() => init({ extract: true }));
 
@@ -152,5 +159,37 @@ describe("signature validation", () => {
       "invalid-argument",
     );
     expect(code(() => doc.signatureSigner("not-a-field", { now: NOW }, []))).toBe("invalid-argument");
+  });
+
+  it("[cap F.04 pdf read] verifies only the canonical DER of an ECDSA value, as the native reader does", async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+    const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+    const message = new TextEncoder().encode("signed");
+    const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, message));
+    const check = (signature: Uint8Array): SignatureCheck => ({
+      scheme: "ecdsa",
+      digest: "sha256",
+      spki: Uint8Array.from(spki),
+      message: Uint8Array.from(message),
+      signature: Uint8Array.from(signature),
+      fingerprint: "00".repeat(32),
+    });
+    const verdict = async (signature: Uint8Array) => (await verifySignatureChecks([check(signature)]))[0]?.verified;
+    expect(await verdict(ecdsaDer(raw))).toBe(true);
+    // The same r and s with a redundant leading zero, or as a negative number: not canonical DER.
+    const integer = (bytes: Uint8Array) => der(0x02, bytes);
+    const trim = (b: Uint8Array) => {
+      let at = 0;
+      while (at < b.length - 1 && b[at] === 0) at += 1;
+      return b.slice(at);
+    };
+    const [r, s32] = [trim(raw.slice(0, 32)), trim(raw.slice(32))];
+    // A positive INTEGER as DER writes it: a leading zero only when the high bit would be set.
+    const minimal = (b: Uint8Array) => ((b[0] ?? 0) & 0x80 ? Uint8Array.from([0, ...b]) : b);
+    const padded = der(0x30, integer(Uint8Array.from([0, ...minimal(r)])), integer(minimal(s32)));
+    expect(await verdict(padded)).toBe(false);
+    // r with its high bit set and no leading zero reads as a negative number.
+    const negative = der(0x30, integer(Uint8Array.from([0x80 | (r[0] ?? 0), ...r.slice(1)])), integer(minimal(s32)));
+    expect(await verdict(negative)).toBe(false);
   });
 });

@@ -359,13 +359,16 @@ pub fn ca_issued_certificate(
     id: &TestIdentity,
     key: &p256::ecdsa::SigningKey,
     subject: &str,
-    usage: Option<&[u8]>,
+    usage: Option<(&[u8], bool)>,
 ) -> Vec<u8> {
     use p256::pkcs8::DecodePrivateKey as _;
     let Ok(ca_key) = p256::ecdsa::SigningKey::from_pkcs8_der(&id.ca_pkcs8) else {
         return Vec::new();
     };
-    let extra: Vec<Vec<u8>> = usage.iter().map(|u| extension(EXT_KEY_USAGE, true, u)).collect();
+    let extra: Vec<Vec<u8>> = usage
+        .iter()
+        .map(|(u, critical)| extension(EXT_KEY_USAGE, *critical, u))
+        .collect();
     p256_cert(subject, key, "Lamina test CA", &ca_key, 20, false, &extra)
 }
 
@@ -383,4 +386,87 @@ pub fn certificate_with_a_repeated_extension() -> Vec<u8> {
         true,
         &[again],
     )
+}
+
+/// `id-kp-timeStamping`, `id-kp-OCSPSigning`, `id-kp-emailProtection`, `anyExtendedKeyUsage` and
+/// Adobe's document signing, as `extKeyUsage` purposes.
+pub const PURPOSE_TIME_STAMPING: &[u8] = KP_TIME_STAMPING;
+/// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_OCSP_SIGNING: &[u8] = KP_OCSP_SIGNING;
+/// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_EMAIL_PROTECTION: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x04];
+/// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_ADOBE_DOCUMENT_SIGNING: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf6, 0x2f, 0x01, 0x01, 0x05];
+
+/// An end entity under a CA like [`p256_identity`], whose certificate states `purposes` as a
+/// critical `extKeyUsage`.
+#[must_use]
+pub fn p256_identity_with_purposes(purposes: &[&[u8]]) -> TestIdentity {
+    use p256::ecdsa::SigningKey;
+    let (ca, leaf) = (SigningKey::generate(), SigningKey::generate());
+    let list = sequence(
+        purposes
+            .iter()
+            .map(|p| oid(p))
+            .collect::<Vec<_>>()
+            .iter()
+            .map(Vec::as_slice),
+    );
+    let usage = extension(EXT_KEY_USAGE, true, &list);
+    TestIdentity {
+        pkcs8: leaf.to_pkcs8_der().map(|d| d.as_bytes().to_vec()).unwrap_or_default(),
+        ca_pkcs8: ca.to_pkcs8_der().map(|d| d.as_bytes().to_vec()).unwrap_or_default(),
+        certificates: vec![
+            p256_cert("Lamina test signer", &leaf, "Lamina test CA", &ca, 2, false, &[usage]),
+            p256_cert("Lamina test CA", &ca, "Lamina test CA", &ca, 1, true, &[]),
+        ],
+    }
+}
+
+/// What a hostile file can hand a validator: 64 certificates of one key, each named `Lamina flood`
+/// as subject and issuer with serials 1 to 64 (none has a valid issuer's signature to offer), and
+/// one OCSP response from that name with an answer for each serial. Given to validation many
+/// times over, the checks it makes must not multiply.
+#[must_use]
+pub fn fan_out_flood() -> (Vec<Vec<u8>>, Vec<u8>) {
+    use p256::ecdsa::SigningKey;
+    use sha2::{Digest as _, Sha256};
+    let key = SigningKey::generate();
+    let certs: Vec<Vec<u8>> = (1..=64u8)
+        .map(|n| p256_cert("Lamina flood", &key, "Lamina flood", &key, n, true, &[]))
+        .collect();
+    let sha256 = sequence([oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]).as_slice()]);
+    let who = name("Lamina flood");
+    let key_hash = Sha256::digest(key_bits(certs.first().map_or(&[][..], Vec::as_slice)));
+    let singles: Vec<Vec<u8>> = (1..=64u8)
+        .map(|n| {
+            let id = sequence([
+                sha256.as_slice(),
+                octets(&Sha256::digest(&who)).as_slice(),
+                octets(&key_hash).as_slice(),
+                small(n).as_slice(),
+            ]);
+            sequence([
+                id.as_slice(),
+                [0x80, 0x00].as_slice(),
+                tlv(0x18, b"20261120000000Z").as_slice(),
+                tlv(0xa0, &tlv(0x18, b"20270101000000Z")).as_slice(),
+            ])
+        })
+        .collect();
+    let data = sequence([
+        tlv(0xa1, &who).as_slice(),
+        tlv(0x18, b"20261120000000Z").as_slice(),
+        sequence(singles.iter().map(Vec::as_slice)).as_slice(),
+    ]);
+    let signature: p256::ecdsa::Signature = key.sign(&data);
+    let value = tlv(0x03, &[&[0u8][..], signature.to_der().as_bytes()].concat());
+    let basic = sequence([
+        data.as_slice(),
+        sequence([oid(ECDSA_SHA256).as_slice()]).as_slice(),
+        value.as_slice(),
+    ]);
+    let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+    let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));
+    (certs, sequence([tlv(0x0a, &[0]).as_slice(), bytes.as_slice()]))
 }

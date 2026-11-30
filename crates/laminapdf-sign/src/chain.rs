@@ -20,12 +20,30 @@ use crate::x509::{Certificate, KU_DIGITAL_SIGNATURE, KU_NON_REPUDIATION};
 /// have their own room, so a file full of certificates cannot push them out.
 pub(crate) const MAX_POOL: usize = 64;
 pub(crate) const MAX_ANCHORS: usize = 4096;
+/// The most certificates of one subject name taken as candidates for an issuer.
+pub(crate) const MAX_ISSUERS: usize = 16;
 /// The longest certificate taken, in bytes.
 const MAX_CERTIFICATE: usize = 64 << 10;
 /// The longest chain built, certificates counted from the signer's to the anchor's.
 const MAX_DEPTH: usize = 10;
 /// The most candidate chains judged for one signer.
 const MAX_PATHS: usize = 64;
+
+/// What the signer's certificate is used for: a document's signature or a timestamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    Document,
+    TimeStamp,
+}
+
+/// Extended key usages under which a certificate may sign documents: `anyExtendedKeyUsage`,
+/// `emailProtection`, Microsoft's and Adobe's document signing.
+const DOCUMENT_PURPOSES: [&[u8]; 4] = [
+    &[0x55, 0x1d, 0x25, 0x00],
+    &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x04],
+    &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x0a, 0x03, 0x0c],
+    &[0x2a, 0x86, 0x48, 0x86, 0xf6, 0x2f, 0x01, 0x01, 0x05],
+];
 
 /// One certificate of the pool and, when the caller trusts it, whose anchor it is.
 #[derive(Debug, Clone)]
@@ -92,9 +110,12 @@ impl<'a> Pool<'a> {
         }
     }
 
-    /// The entries whose subject name is `name`.
+    /// The entries whose subject name is `name`, at most [`MAX_ISSUERS`] of them: certificates
+    /// of the pool need no valid signature, so a flood of them under one name must not multiply
+    /// the checks.
     pub(crate) fn with_subject(&self, name: &[u8]) -> &[usize] {
-        self.by_subject.get(name).map_or(&[], Vec::as_slice)
+        let all = self.by_subject.get(name).map_or(&[][..], Vec::as_slice);
+        all.get(..MAX_ISSUERS).unwrap_or(all)
     }
 
     /// Checks every issuer link of a certificate that is not an anchor: its issuer name equal to
@@ -111,7 +132,8 @@ impl<'a> Pool<'a> {
             if entry.anchor.is_some() {
                 continue;
             }
-            for &parent in by_subject.get(entry.cert.issuer).map_or(&[][..], Vec::as_slice) {
+            let candidates = by_subject.get(entry.cert.issuer).map_or(&[][..], Vec::as_slice);
+            for &parent in candidates.get(..MAX_ISSUERS).unwrap_or(candidates) {
                 let Some(issuer) = entries.get(parent) else { continue };
                 match verify_issued(entry, issuer, verifier) {
                     VerifyOutcome::Valid => {
@@ -143,12 +165,12 @@ impl<'a> Pool<'a> {
 
     /// Judges the signer `leaf` at time `at`: the chain, in order from the signer, and what to
     /// say of trust.
-    pub(crate) fn judge(&self, leaf: usize, at: i64) -> (Vec<usize>, SignatureTrust) {
+    pub(crate) fn judge(&self, leaf: usize, at: i64, purpose: Purpose) -> (Vec<usize>, SignatureTrust) {
         let paths = self.paths(leaf);
         let mut expired = false;
         let mut refused: Option<&'static str> = None;
         for path in &paths {
-            match self.check(path, at) {
+            match self.check(path, at, purpose) {
                 Ok(()) => {
                     let source = path
                         .last()
@@ -237,7 +259,7 @@ impl<'a> Pool<'a> {
     }
 
     /// Whether a chain from the signer to an anchor is acceptable at `at`.
-    fn check(&self, path: &[usize], at: i64) -> Result<(), Refusal> {
+    fn check(&self, path: &[usize], at: i64, purpose: Purpose) -> Result<(), Refusal> {
         let entries: Vec<&Entry<'_>> = path.iter().filter_map(|i| self.entries.get(*i)).collect();
         let (Some(first), Some(last)) = (entries.first(), entries.last()) else {
             return Err(Refusal::Rule("no chain leads to a trust anchor"));
@@ -247,6 +269,15 @@ impl<'a> Pool<'a> {
         {
             return Err(Refusal::Rule(
                 "the signer's certificate may not sign documents (key usage)",
+            ));
+        }
+        // A certificate that states what it is for must say documents are among it.
+        if purpose == Purpose::Document
+            && !first.cert.ext_key_usage.is_empty()
+            && !first.cert.ext_key_usage.iter().any(|p| DOCUMENT_PURPOSES.contains(p))
+        {
+            return Err(Refusal::Rule(
+                "the signer's certificate is for other purposes than signing documents (extended key usage)",
             ));
         }
         for (position, entry) in entries.iter().enumerate() {
@@ -321,7 +352,7 @@ mod tests {
     fn a_chain_to_an_anchor_is_trusted_with_its_source() {
         let id = p256_identity();
         let pool = pool(&id.certificates, Some("the test"));
-        let (path, trust) = pool.judge(0, 1_800_000_000);
+        let (path, trust) = pool.judge(0, 1_800_000_000, Purpose::Document);
         assert_eq!(path, [0, 1]);
         assert_eq!(
             trust,
@@ -335,7 +366,7 @@ mod tests {
     fn no_anchor_is_never_trusted() {
         let id = p256_identity();
         let pool = pool(&id.certificates, None);
-        let (path, trust) = pool.judge(0, 1_800_000_000);
+        let (path, trust) = pool.judge(0, 1_800_000_000, Purpose::Document);
         assert_eq!(path, [0, 1], "the chain is still shown");
         assert_eq!(trust, SignatureTrust::Untrusted("no trust anchors were given"));
     }
@@ -344,8 +375,14 @@ mod tests {
     fn a_certificate_not_yet_valid_or_past_its_end_is_expired() {
         let id = p256_identity();
         let pool = pool(&id.certificates, Some("the test"));
-        assert_eq!(pool.judge(0, 1_500_000_000).1, SignatureTrust::Expired);
-        assert_eq!(pool.judge(0, 4_000_000_000).1, SignatureTrust::Expired);
+        assert_eq!(
+            pool.judge(0, 1_500_000_000, Purpose::Document).1,
+            SignatureTrust::Expired
+        );
+        assert_eq!(
+            pool.judge(0, 4_000_000_000, Purpose::Document).1,
+            SignatureTrust::Expired
+        );
     }
 
     #[test]
@@ -356,7 +393,7 @@ mod tests {
         Pool::add(&mut entries, &b.certificates[1], Some("other"));
         let pool = Pool::link(entries, &SoftwareVerifier);
         // Same names, other keys: the issuer link fails its signature.
-        let (_, trust) = pool.judge(0, 1_800_000_000);
+        let (_, trust) = pool.judge(0, 1_800_000_000, Purpose::Document);
         assert!(matches!(trust, SignatureTrust::Untrusted(_)));
     }
 
@@ -367,7 +404,7 @@ mod tests {
         Pool::add(&mut entries, &id.certificates[0], Some("pinned"));
         let pool = Pool::link(entries, &SoftwareVerifier);
         assert_eq!(
-            pool.judge(0, 1_800_000_000).1,
+            pool.judge(0, 1_800_000_000, Purpose::Document).1,
             SignatureTrust::Trusted {
                 source: "pinned".into()
             }

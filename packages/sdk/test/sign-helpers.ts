@@ -8,7 +8,7 @@ export const WHEN = "D:20261130120000Z";
 // ---- a self-signed certificate, built by hand (the library holds none of this) ----
 
 /** DER of `content` under `tag`. */
-function der(tag: number, ...content: Uint8Array[]): Uint8Array<ArrayBuffer> {
+export function der(tag: number, ...content: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const length = content.reduce((n, c) => n + c.length, 0);
   const header =
     length < 0x80 ? [tag, length] : length < 0x100 ? [tag, 0x81, length] : [tag, 0x82, length >> 8, length & 0xff];
@@ -24,7 +24,7 @@ function name(common: string): Uint8Array {
 }
 
 /** An ECDSA signature as WebCrypto returns it (`r ‖ s`) in DER. */
-function ecdsaDer(raw: Uint8Array): Uint8Array {
+export function ecdsaDer(raw: Uint8Array): Uint8Array {
   const integer = (bytes: Uint8Array) => {
     let at = 0;
     while (at < bytes.length - 1 && bytes[at] === 0) at += 1;

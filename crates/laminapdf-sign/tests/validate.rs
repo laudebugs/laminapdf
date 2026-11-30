@@ -267,3 +267,94 @@ fn the_checks_the_browser_is_asked_are_the_ones_a_native_verifier_sees_on_every_
     }
     assert!(seen >= 10);
 }
+
+// ---- hostile inputs that would multiply the checks, and certificates for other purposes ----
+
+use laminapdf_sign::test_support::{
+    PURPOSE_ADOBE_DOCUMENT_SIGNING, PURPOSE_EMAIL_PROTECTION, PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING,
+    fan_out_flood, p256_identity_with_purposes,
+};
+use laminapdf_sign::{RevocationData, SignatureVerifier, VerifyOutcome, VerifyRequest};
+
+/// Counts the checks that reach it.
+struct Counting(std::cell::Cell<usize>);
+
+impl SignatureVerifier for Counting {
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+        self.0.set(self.0.get() + 1);
+        SoftwareVerifier.verify(request)
+    }
+}
+
+/// 64 certificates of one key named alike, and a 72 KB OCSP response from that name with an answer
+/// for each, given 32 times: the checks used to be asked once per certificate, per candidate issuer
+/// and per responder (millions, minutes of work). They are asked once per distinct thing.
+#[test]
+fn a_flood_of_certificates_and_responses_does_not_multiply_the_checks() {
+    let id = p256_identity();
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    let (certificates, response) = fan_out_flood();
+    assert!(
+        response.len() > 8_000,
+        "a response with an answer for each of 64 certificates"
+    );
+    let options = anchored(&id)
+        .with_certificates(certificates)
+        .with_revocation(RevocationData::new(vec![response; 32], Vec::new()));
+    let doc = Document::open(file, Default::default()).unwrap();
+    let counting = Counting(std::cell::Cell::new(0));
+    let started = std::time::Instant::now();
+    let reports = validate_signatures(&doc, &options, &counting).unwrap();
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(counting.0.get() <= 1_500, "{} checks", counting.0.get());
+    assert!(reports[0].is_valid(), "the genuine signature is still judged");
+}
+
+fn trust_with(purposes: &[&[u8]]) -> SignatureTrust {
+    let id = p256_identity_with_purposes(purposes);
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    validate(&file, &anchored(&id)).remove(0).trust
+}
+
+#[test]
+fn a_signer_whose_certificate_is_for_other_purposes_is_not_trusted_to_sign_documents() {
+    for other in [&[PURPOSE_TIME_STAMPING][..], &[PURPOSE_OCSP_SIGNING][..]] {
+        assert_eq!(
+            trust_with(other),
+            SignatureTrust::Untrusted(
+                "the signer's certificate is for other purposes than signing documents (extended key usage)"
+            )
+        );
+    }
+    for allowed in [PURPOSE_EMAIL_PROTECTION, PURPOSE_ADOBE_DOCUMENT_SIGNING] {
+        assert!(matches!(
+            trust_with(&[PURPOSE_TIME_STAMPING, allowed]),
+            SignatureTrust::Trusted { .. }
+        ));
+    }
+}
+
+/// A certificate of another key with the signer's issuer and serial, among the anchors, is
+/// listed before the signature's own: the signature's own certificate still decides.
+#[test]
+fn an_anchor_with_the_signers_issuer_and_serial_does_not_unseat_the_signers_own_certificate() {
+    let id = p256_identity();
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    let planted = p256_identity().certificates[0].clone();
+    let options = ValidateOptions::new(NOW).with_anchors(vec![
+        TrustAnchor::new("planted", planted),
+        TrustAnchor::new("the test CA", id.certificates[1].clone()),
+    ]);
+    let report = validate(&file, &options).remove(0);
+    assert!(report.is_valid(), "{report:?}");
+    assert_eq!(
+        report.trust,
+        SignatureTrust::Trusted {
+            source: "the test CA".into()
+        }
+    );
+}
