@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E10g](../ongoing/E10g-signature-validation.md) |
+| Depends on | [E10g](../done/E10g-signature-validation.md) |
 | ADRs | Implements ADR 0020 §5, §9; Follows [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e10k-validation-edges` |
 | PR title | `feat(sign): DSS writer, revocation fetcher interface and trusted-list snapshot` |
@@ -15,7 +15,7 @@
 
 ## Goal
 
-Finish the parts of validation that [E10g](../ongoing/E10g-signature-validation.md) left out: write a `/DSS` into a signed file, give the edge an interface to fetch OCSP responses and CRLs, and bundle a snapshot of the EU Trusted Lists with its size recorded.
+Finish the parts of validation that [E10g](../done/E10g-signature-validation.md) left out: write a `/DSS` into a signed file, give the edge an interface to fetch OCSP responses and CRLs, and bundle a snapshot of the EU Trusted Lists with its size recorded.
 
 ## Context
 

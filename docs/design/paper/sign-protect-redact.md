@@ -163,7 +163,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G04-signatures-panel.dc.html`, `G04-certificate-viewer.dc.html`.
 
-**Todos.** [E10g](../../todos/ongoing/E10g-signature-validation.md).
+**Todos.** [E10g](../../todos/done/E10g-signature-validation.md).
 
 ## G05 Revision diff and attack warnings
 

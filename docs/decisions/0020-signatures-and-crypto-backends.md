@@ -161,7 +161,7 @@ The software signer is the feature `software-signer`, off in the WebAssembly mod
 
 The `Sign` op and the signature dictionary with its placeholders live in `laminapdf-ops`, not `laminapdf-sign`: that crate sits above `laminapdf-save`, which sits above ops, and the dictionary must be written into the overlay. `laminapdf-sign` holds the digest, the CMS and the flow.
 
-**Amendment (2026-11-30, [E10g](../todos/ongoing/E10g-signature-validation.md)): validation. Proposed, pending owner decision ([#889](https://github.com/laudebugs/laminapdf/issues/889)).** The code ships three choices that the owner has yet to confirm, besides those pending in [#885](https://github.com/laudebugs/laminapdf/issues/885). Each can change.
+**Amendment (2026-11-30, [E10g](../todos/done/E10g-signature-validation.md)): validation. Proposed, pending owner decision ([#889](https://github.com/laudebugs/laminapdf/issues/889)).** The code ships three choices that the owner has yet to confirm, besides those pending in [#885](https://github.com/laudebugs/laminapdf/issues/885). Each can change.
 
 **Browser verification by record and replay.** Checking a signature value is the one public-key operation validation makes, so it is a trait the caller supplies (`SignatureVerifier`). Digests, DER and CMS reading, chain building, structure rules and time stay in `laminapdf-sign`. Native callers use `SoftwareVerifier` (feature `software-verifier`, off by default: `p256`, `p384`, `rsa` 0.10, `ed25519-dalek`). The WebAssembly modules carry none of it.
 
