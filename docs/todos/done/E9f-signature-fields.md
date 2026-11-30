@@ -35,7 +35,7 @@ Unsigned signature fields that E10 signs: visible or invisible, with an optional
 
 **Out of scope** (and which todo covers it)
 
-- Signing, FieldMDP transforms and certification → [E10f](../ready/E10f-certification-and-locking.md)
+- Signing, FieldMDP transforms and certification → [E10f](../ongoing/E10f-certification-and-locking.md)
 - The interface → [E9c](../ready/E9c-form-design-mode.md)
 
 **Editor facts**
