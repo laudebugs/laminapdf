@@ -153,7 +153,7 @@ const SWATCHES: readonly Swatch<ContentColour>[] = CONTENT_COLOURS.map((c) => ({
 }));
 
 /** A number committed when the field loses focus or Enter is pressed; the shown value follows the selection. */
-function NumberField({
+export function NumberField({
   label,
   value,
   min,

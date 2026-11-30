@@ -215,6 +215,24 @@ export {
   ResetFormDialog,
   type ResetFormDialogProps,
 } from "./forms/data-dialogs.js";
+export {
+  DESIGN_TOOL_ITEMS,
+  DESIGN_TOOLS,
+  type DesignTool,
+  designCommands,
+  registerDesignCommands,
+} from "./forms/design-commands.js";
+export { DesignFieldsPanel, type DesignFieldsPanelProps, type DesignRow } from "./forms/design-fields-panel.js";
+export {
+  type DesignFieldView,
+  type DesignGeometry,
+  DesignInspector,
+  type DesignInspectorProps,
+  type DesignKind,
+  type DesignLock,
+  type DesignOption,
+} from "./forms/design-inspector.js";
+export { FormDesignToolbar, type FormDesignToolbarProps } from "./forms/design-toolbar.js";
 export { type FieldRow, type FieldsNote, FieldsPanel, type FieldsPanelProps } from "./forms/fields-panel.js";
 export { InvalidEntriesDialog, type InvalidEntriesDialogProps } from "./forms/invalid-dialog.js";
 export {

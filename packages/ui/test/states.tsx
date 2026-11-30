@@ -24,12 +24,17 @@ import {
   ContentInspector,
   type ContentInspectorProps,
   ContentToolbar,
+  DesignFieldsPanel,
+  type DesignFieldView,
+  DesignInspector,
+  type DesignInspectorProps,
   EditArea,
   ExportFormDataDialog,
   FILL_COLOURS,
   FieldConflictDialog,
   FieldsPanel,
   FlattenFormDialog,
+  FormDesignToolbar,
   FormToolbar,
   HistoryPanel,
   ImportErrorDialog,
@@ -2254,6 +2259,185 @@ const PARAGRAPH: ParagraphInspectorProps = {
   notes: ["Changes apply to a whole line of text, not to part of it."],
 };
 
+/** Form design (P05): its toolbar, the Fields tab's design view and the inspector. */
+const DESIGN_ACTIONS = Object.fromEntries(
+  [
+    "form-design.select",
+    "form-design.add-text-field",
+    "form-design.add-check-box",
+    "form-design.add-radio-group",
+    "form-design.add-dropdown",
+    "form-design.add-list-box",
+    "form-design.add-button",
+    "form-design.add-signature-field",
+    "form-design.add-date-field",
+    "form-design.toggle-snap",
+    "form-design.close-tool",
+    "form-design.open",
+  ].map((id) => [id, noop]),
+);
+
+const DESIGN_ROWS = [
+  { field: "f1", widget: "w1", page: 0, name: "full_name", kind: "text", locked: false },
+  { field: "f2", widget: "w2", page: 0, name: "repair_type", kind: "comboBox", locked: false },
+  { field: "f3", widget: "w3", page: 0, name: "contact", kind: "radioGroup", locked: false },
+  { field: "f4", widget: "w4", page: 1, name: "tenant_signature", kind: "signature", locked: true },
+] as const;
+
+const DESIGN_FIELD: DesignFieldView = {
+  kind: "text",
+  name: "full_name",
+  label: "Your full name",
+  options: [],
+  editable: false,
+  multiline: false,
+  required: true,
+  readOnly: false,
+  geometry: { x: 72, y: 140, width: 218, height: 20 },
+  others: ["repair_type", "contact"],
+  page: 0,
+};
+
+const DESIGN_HANDLERS: Omit<DesignInspectorProps, "count"> = {
+  onName: noop,
+  onLabel: noop,
+  onOptions: noop,
+  onEditable: noop,
+  onMultiline: noop,
+  onRequired: noop,
+  onReadOnly: noop,
+  onGeometry: noop,
+  onLock: noop,
+  onDuplicate: noop,
+  onDelete: noop,
+};
+
+const design: Example[] = [
+  {
+    component: "FormDesignToolbar",
+    state: "Select on, snapping on, 27 fields",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} design actions={DESIGN_ACTIONS}>
+        <FormDesignToolbar
+          tool={undefined}
+          snap
+          count={27}
+          hint="Arrow keys move the field 1 pt · Shift adds 10 · Alt resizes"
+        />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "FormDesignToolbar",
+    state: "the dropdown tool in hand, with no field yet",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} design actions={DESIGN_ACTIONS}>
+        <FormDesignToolbar
+          tool="dropdown"
+          snap={false}
+          count={0}
+          hint="Drag on the page to draw the field, or click to place it. Escape puts the tool down."
+        />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "ContentToolbar",
+    state: "Tools menu offering Form design",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} content design actions={{ ...CONTENT_ACTIONS, ...DESIGN_ACTIONS }}>
+        <ContentToolbar tool="select" shape="rect" hint="Click an object you added to select it" />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "DesignFieldsPanel",
+    state: "four fields, one selected and one locked",
+    element: () => (
+      <DesignFieldsPanel
+        rows={DESIGN_ROWS}
+        selected={new Set(["f2"])}
+        pageName={(i) => String(i + 1)}
+        onSelect={noop}
+      />
+    ),
+  },
+  {
+    component: "DesignFieldsPanel",
+    state: "no fields yet",
+    element: () => <DesignFieldsPanel rows={[]} selected={new Set()} pageName={(i) => String(i + 1)} onSelect={noop} />,
+  },
+  {
+    component: "DesignInspector",
+    state: "a text field",
+    element: () => <DesignInspector {...DESIGN_HANDLERS} count={1} field={DESIGN_FIELD} />,
+  },
+  {
+    component: "DesignInspector",
+    state: "a name another field has",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={DESIGN_FIELD}
+        nameError="Another field is called repair_type"
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a dropdown with three options",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={{
+          ...DESIGN_FIELD,
+          kind: "comboBox",
+          name: "repair_type",
+          options: [
+            { export: "Plumbing" },
+            { export: "Heating", display: "Heating and hot water" },
+            { export: "Other" },
+          ],
+        }}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a signature field that locks the fields it names",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={{
+          ...DESIGN_FIELD,
+          kind: "signature",
+          name: "tenant_signature",
+          lock: { action: "include", fields: ["contact"] },
+        }}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a field a signature locks",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={{ ...DESIGN_FIELD, locked: "Locked by the signature in “Sig1”. Changing it asks first." }}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "three fields selected",
+    element: () => <DesignInspector {...DESIGN_HANDLERS} count={3} shared={{ required: true, readOnly: false }} />,
+  },
+];
+
 /** Edit mode (A01, A02): its toolbar, the inspectors of its three kinds, the symbol picker and the refused file. */
 const content: Example[] = [
   {
@@ -2600,6 +2784,7 @@ export const EXAMPLES: readonly Example[] = [
   ...organise,
   ...comment,
   ...forms,
+  ...design,
   ...content,
   ...saveStrip,
   ...claims,

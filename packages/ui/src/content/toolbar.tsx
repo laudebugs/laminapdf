@@ -175,6 +175,35 @@ function PageMarksMenu(): ReactNode {
   );
 }
 
+/** Tools ▾: the tools of other modes that start from Edit; Form design for now. Out of view when none is registered. */
+function ToolsMenu(): ReactNode {
+  const view = useCommand("form-design.open");
+  if (view.availability.state === "hidden") return null;
+  const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
+  return (
+    <MenuTrigger>
+      <AriaButton
+        className="paper-tool-toggle paper-tools-menu-button"
+        isDisabled={reason !== undefined}
+        {...(reason === undefined ? {} : { "aria-description": reason })}
+      >
+        <span>{laterMessage("content.tools")}</span>
+        <Icon name="chevron-down" size={16} />
+      </AriaButton>
+      <AriaPopover className="paper-popover paper-menu-popover" placement="bottom start" style={POPOVER_LAYER}>
+        <AriaMenu className="paper-menu" aria-label={laterMessage("content.tools")} onAction={() => view.run()}>
+          <MenuItem id="form-design" textValue={view.title} className="paper-menu-item">
+            <Icon name="text-field" />
+            <Text slot="label" className="paper-menu-label">
+              {view.title}
+            </Text>
+          </MenuItem>
+        </AriaMenu>
+      </AriaPopover>
+    </MenuTrigger>
+  );
+}
+
 /** Edit mode's toolbar for adding content. */
 export function ContentToolbar({ tool, shape, hint }: ContentToolbarProps): ReactNode {
   return (
@@ -185,6 +214,7 @@ export function ContentToolbar({ tool, shape, hint }: ContentToolbarProps): Reac
       <Tool tool="image" on={tool === "image"} />
       <Shapes on={tool === "shape"} shape={shape} />
       <PageMarksMenu />
+      <ToolsMenu />
       <span className="paper-content-hint" role="status">
         {hint}
       </span>

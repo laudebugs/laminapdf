@@ -43,7 +43,7 @@
 - Changing, renaming and moving fields, widgets and options → [E9e](../done/E9e-field-configuration-ops.md)
 - Signature fields → [E9f](../done/E9f-signature-fields.md)
 - Behaviours, calculation and tab order → [E9g](../ongoing/E9g-behaviour-and-order-ops.md)
-- The interface → [E9c](../ready/E9c-form-design-mode.md)
+- The interface → [E9c](../done/E9c-form-design-mode.md)
 
 **Editor facts**
 
