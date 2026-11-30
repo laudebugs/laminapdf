@@ -150,3 +150,167 @@ fn a_stale_or_future_answer_is_not_in_force() {
     );
     assert_eq!(future.revocation, RevocationStatus::NotChecked);
 }
+
+// ---- a delegated responder, a file's own /DSS, and the browser's two runs ----
+
+use laminapdf_cos::Object;
+use laminapdf_sign::test_support::delegated_ocsp_response;
+use laminapdf_sign::{
+    RecordingVerifier, ReplayVerifier, SignatureVerifier, VerifyOutcome, VerifyRequest, collect_checks,
+};
+use std::cell::RefCell;
+
+/// Appends an incremental update that adds a `/DSS` with `ocsp` responses and `certs` to the
+/// catalog: what a long-term-validation tool does after signing.
+fn with_dss(file: &[u8], ocsp: &[Vec<u8>], certs: &[Vec<u8>]) -> Vec<u8> {
+    let doc = laminapdf_cos::Document::open(file.to_vec(), laminapdf_cos::OpenOptions::default()).unwrap();
+    let root = doc.trailer().get("Root").and_then(Object::as_ref).unwrap();
+    let size = u32::try_from(doc.trailer().get("Size").and_then(Object::as_int).unwrap()).unwrap();
+    let mut catalog = doc.catalog().unwrap();
+    let text = String::from_utf8_lossy(file);
+    let prev: usize = text.rsplit("startxref").next().unwrap().split_whitespace().next().unwrap().parse().unwrap();
+    let mut out = file.to_vec();
+    out.push(b'\n');
+    let mut offsets: Vec<(u32, usize)> = Vec::new();
+    let mut next = size;
+    let mut stream = |out: &mut Vec<u8>, data: &[u8]| {
+        let num = next;
+        next += 1;
+        offsets.push((num, out.len()));
+        out.extend_from_slice(format!("{num} 0 obj\n<< /Length {} >>\nstream\n", data.len()).as_bytes());
+        out.extend_from_slice(data);
+        out.extend_from_slice(b"\nendstream\nendobj\n");
+        num
+    };
+    let ocsp_refs: Vec<u32> = ocsp.iter().map(|d| stream(&mut out, d)).collect();
+    let cert_refs: Vec<u32> = certs.iter().map(|d| stream(&mut out, d)).collect();
+    let list = |refs: &[u32]| refs.iter().map(|n| format!("{n} 0 R")).collect::<Vec<_>>().join(" ");
+    let dss = next;
+    offsets.push((dss, out.len()));
+    out.extend_from_slice(
+        format!("{dss} 0 obj\n<< /OCSPs [{}] /Certs [{}] >>\nendobj\n", list(&ocsp_refs), list(&cert_refs)).as_bytes(),
+    );
+    catalog.insert("DSS", Object::Ref(laminapdf_cos::ObjRef::new(dss, 0)));
+    offsets.push((root.num, out.len()));
+    out.extend_from_slice(format!("{} 0 obj\n", root.num).as_bytes());
+    out.extend_from_slice(&Object::Dict(catalog).to_bytes());
+    out.extend_from_slice(b"\nendobj\n");
+    offsets.sort_unstable();
+    let xref = out.len();
+    out.extend_from_slice(b"xref\n");
+    for (num, at) in &offsets {
+        out.extend_from_slice(format!("{num} 1\n{at:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root {} 0 R /Prev {prev} >>\nstartxref\n{xref}\n%%EOF\n", dss + 1, root.num).as_bytes(),
+    );
+    out
+}
+
+fn report_of(file: &[u8], id: &TestIdentity, options: &ValidateOptions) -> SignatureReport {
+    let _ = id;
+    let doc = Document::open(file.to_vec(), Default::default()).unwrap();
+    validate_signatures(&doc, options, &SoftwareVerifier).unwrap().remove(0)
+}
+
+fn anchored_options(id: &TestIdentity) -> ValidateOptions {
+    ValidateOptions::new(NOW).with_anchors(vec![TrustAnchor::new("test", id.certificates[1].clone())])
+}
+
+#[test]
+fn the_revocation_data_in_a_files_own_dss_counts_and_a_delegated_responders_answer_too() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let good = delegated_ocsp_response(&id, OcspAnswer::Good, FRESH.0, FRESH.1);
+    // In the file's DSS only: no option carries it.
+    let with = with_dss(&file, &[good], &[]);
+    let report = report_of(&with, &id, &anchored_options(&id));
+    assert_eq!(report.revocation, RevocationStatus::Good);
+    assert!(report.is_valid(), "an update that only adds a DSS leaves the signature valid");
+    // The same data given as an option, then a delegated responder that says revoked.
+    let revoked = delegated_ocsp_response(&id, OcspAnswer::Revoked("261125000000Z"), FRESH.0, FRESH.1);
+    let report = report_of(&file, &id, &anchored_options(&id).with_revocation(ocsp(revoked)));
+    assert_eq!(report.trust, SignatureTrust::Revoked);
+    // Without the file's DSS and with nothing given, nothing is known.
+    assert_eq!(report_of(&file, &id, &anchored_options(&id)).revocation, RevocationStatus::NotChecked);
+}
+
+/// Records what the software verifier is asked, in order.
+struct Spy(RefCell<Vec<VerifyRequest>>);
+
+impl SignatureVerifier for Spy {
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+        self.0.borrow_mut().push(request.clone());
+        SoftwareVerifier.verify(request)
+    }
+}
+
+fn answers(checks: &[VerifyRequest]) -> Vec<([u8; 32], Option<bool>)> {
+    checks
+        .iter()
+        .map(|c| {
+            let answer = match SoftwareVerifier.verify(c) {
+                VerifyOutcome::Valid => Some(true),
+                VerifyOutcome::Invalid => Some(false),
+                _ => None,
+            };
+            (c.fingerprint(), answer)
+        })
+        .collect()
+}
+
+/// The checks the page is asked to make are the ones the native run makes, in order, and replaying
+/// the page's answers gives the native reports: with a delegated responder, whose answer for the
+/// issuer is "no", the replay used to ask one check more than was listed and shift every later
+/// answer by one.
+#[test]
+fn the_browsers_checks_are_the_natives_in_order_and_a_delegated_responder_does_not_shift_them() {
+    let id = p256_identity();
+    let delegated = delegated_ocsp_response(&id, OcspAnswer::Good, FRESH.0, FRESH.1);
+    let options = anchored_options(&id).with_revocation(ocsp(delegated));
+    for file in [signed(&id), with_dss(&signed(&id), &[], &[])] {
+        let doc = Document::open(file.clone(), Default::default()).unwrap();
+        let listed = collect_checks(&doc, &options).unwrap();
+        let spy = Spy(RefCell::new(Vec::new()));
+        let native = validate_signatures(&doc, &options, &spy).unwrap();
+        let seen = spy.0.into_inner();
+        assert_eq!(
+            listed.iter().map(VerifyRequest::fingerprint).collect::<Vec<_>>(),
+            seen.iter().map(VerifyRequest::fingerprint).collect::<Vec<_>>()
+        );
+        assert!(listed.len() >= 4, "the signature, the chain link and both responder candidates");
+        let replay = ReplayVerifier::new(answers(&listed));
+        let browser = validate_signatures(&doc, &options, &replay).unwrap();
+        assert!(replay.is_consistent());
+        assert_eq!(browser, native);
+        assert_eq!(browser[0].revocation, RevocationStatus::Good);
+    }
+}
+
+#[test]
+fn answers_for_another_file_or_in_another_order_are_refused_not_matched_by_position() {
+    let id = p256_identity();
+    let other = p256_identity();
+    let (a, b) = (signed(&id), signed(&other));
+    let options = anchored_options(&id);
+    let open = |f: &[u8]| Document::open(f.to_vec(), Default::default()).unwrap();
+    let for_a = answers(&collect_checks(&open(&a), &options).unwrap());
+    // B's checks differ (another signature value): A's answers do not fit.
+    let replay = ReplayVerifier::new(for_a.clone());
+    let _ = validate_signatures(&open(&b), &options, &replay).unwrap();
+    assert!(!replay.is_consistent());
+    // Swapped, shortened and lengthened lists are refused too.
+    let mut swapped = for_a.clone();
+    swapped.swap(0, 1);
+    let mut longer = for_a.clone();
+    longer.push(([0; 32], Some(true)));
+    for list in [swapped, for_a[..for_a.len() - 1].to_vec(), longer] {
+        let replay = ReplayVerifier::new(list);
+        let _ = validate_signatures(&open(&a), &options, &replay).unwrap();
+        assert!(!replay.is_consistent());
+    }
+    // A recorder lists the same checks as the spy saw, and answers "valid" only to record.
+    let recorder = RecordingVerifier::new();
+    let _ = validate_signatures(&open(&a), &options, &recorder).unwrap();
+    assert_eq!(recorder.into_requests().len(), collect_checks(&open(&a), &options).unwrap().len());
+}

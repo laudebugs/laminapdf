@@ -12,9 +12,10 @@ const AUTHORITY_KEY_ID: &[u8] = &[0x55, 0x1d, 0x23];
 const CRL_DISTRIBUTION_POINTS: &[u8] = &[0x55, 0x1d, 0x1f];
 const AUTHORITY_INFO_ACCESS: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x01];
 const ACCESS_OCSP: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01];
-/// The extensions this reader understands: a critical one outside them makes a certificate unfit
-/// to chain through (RFC 5280 §4.2).
-const KNOWN_EXTENSIONS: [&[u8]; 8] = [
+/// The extensions this reader understands: a critical one outside them, `nameConstraints`,
+/// `certificatePolicies`, `policyConstraints` and `inhibitAnyPolicy` among them, which it does not
+/// process, makes a certificate unfit to chain through (RFC 5280 §4.2, §6.1.4).
+const KNOWN_EXTENSIONS: [&[u8]; 7] = [
     BASIC_CONSTRAINTS,
     KEY_USAGE,
     EXT_KEY_USAGE,
@@ -22,13 +23,9 @@ const KNOWN_EXTENSIONS: [&[u8]; 8] = [
     AUTHORITY_KEY_ID,
     CRL_DISTRIBUTION_POINTS,
     AUTHORITY_INFO_ACCESS,
-    // certificatePolicies, subjectAltName, nameConstraints are not enforced, which the chain
-    // check reports apart from critical extensions it can't read at all.
-    &[0x55, 0x1d, 0x20],
 ];
-/// Not enforced, but understood well enough not to refuse (an unenforced constraint is not
-/// reported as one).
-const ACCEPTED_CRITICAL: [&[u8]; 3] = [&[0x55, 0x1d, 0x11], &[0x55, 0x1d, 0x1e], &[0x55, 0x1d, 0x0f]];
+/// `subjectAltName`: only matters to name matching, which a signature validator does not do.
+const SUBJECT_ALT_NAME: &[u8] = &[0x55, 0x1d, 0x11];
 
 /// The kind of public key in a certificate or a `SubjectPublicKeyInfo`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +81,8 @@ pub(crate) struct Certificate<'a> {
     /// first byte (digitalSignature is 0x8000).
     pub(crate) key_usage: Option<u16>,
     pub(crate) ext_key_usage: Vec<&'a [u8]>,
+    /// Whether the `extKeyUsage` extension is critical.
+    pub(crate) ext_key_usage_critical: bool,
     pub(crate) subject_key_id: Option<&'a [u8]>,
     pub(crate) authority_key_id: Option<&'a [u8]>,
     /// A critical extension this reader does not know.
@@ -117,7 +116,11 @@ impl<'a> Certificate<'a> {
             next = fields.next()?;
         }
         let serial = unsigned_integer(&next)?;
-        let _inner_algorithm = fields.next()?;
+        // The algorithm inside the signed part must be the one outside it (RFC 5280 §4.1.1.2).
+        let inner_algorithm = fields.next()?;
+        if inner_algorithm.whole != algorithm.whole {
+            return None;
+        }
         let issuer = fields.next().filter(|e| e.tag == 0x30)?;
         let validity = parts(&fields.next()?, 0x30)?;
         let [from, to] = validity.as_slice() else {
@@ -141,6 +144,7 @@ impl<'a> Certificate<'a> {
             basic_constraints: None,
             key_usage: None,
             ext_key_usage: Vec::new(),
+            ext_key_usage_critical: false,
             subject_key_id: None,
             authority_key_id: None,
             unknown_critical: false,
@@ -158,6 +162,7 @@ impl<'a> Certificate<'a> {
     }
 
     fn extensions(&mut self, list: &Element<'a>) -> Option<()> {
+        let mut seen: Vec<&[u8]> = Vec::new();
         for extension in parts(list, 0x30)? {
             let mut items = parts(&extension, 0x30)?.into_iter();
             let id = items.next().filter(|e| e.tag == 0x06)?;
@@ -173,13 +178,19 @@ impl<'a> Certificate<'a> {
                 return None;
             }
             let value = next.content;
-            if critical && !KNOWN_EXTENSIONS.contains(&id.content) && !ACCEPTED_CRITICAL.contains(&id.content) {
+            // An extension may appear once (RFC 5280 §4.2).
+            if seen.contains(&id.content) {
+                return None;
+            }
+            seen.push(id.content);
+            if critical && !KNOWN_EXTENSIONS.contains(&id.content) && id.content != SUBJECT_ALT_NAME {
                 self.unknown_critical = true;
             }
             match id.content {
                 BASIC_CONSTRAINTS => self.basic_constraints = Some(basic_constraints(value)?),
                 KEY_USAGE => self.key_usage = Some(key_usage(value)?),
                 EXT_KEY_USAGE => {
+                    self.ext_key_usage_critical = critical;
                     let list = asn1::whole(value, false)?;
                     self.ext_key_usage = parts(&list, 0x30)?
                         .into_iter()
@@ -447,6 +458,19 @@ mod tests {
         );
         assert!(leaf.valid_at(1_800_000_000) && !leaf.valid_at(1_500_000_000));
         assert!(!leaf.unknown_critical);
+    }
+
+    #[test]
+    fn a_repeated_extension_and_two_different_algorithms_are_refused() {
+        let repeated = crate::test_support::certificate_with_a_repeated_extension();
+        assert!(Certificate::parse(&repeated).is_none());
+        // The algorithm inside the signed part is the first ecdsa-with-SHA256 in the bytes; make
+        // it ecdsa-with-SHA384 and it no longer equals the one outside.
+        let mut der = p256_identity().certificates[0].clone();
+        let oid = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+        let at = der.windows(oid.len()).position(|w| w == oid).unwrap() + oid.len() - 1;
+        der[at] = 0x03;
+        assert!(Certificate::parse(&der).is_none());
     }
 
     #[test]

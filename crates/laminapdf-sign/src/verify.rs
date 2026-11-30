@@ -6,15 +6,19 @@
 //!
 //! WebCrypto answers asynchronously and a WebAssembly call cannot wait, so a browser validates
 //! in two calls: [`collect_checks`](crate::collect_checks) runs the validation with a
-//! [`RecordingVerifier`] and lists every check it would make, the page verifies them all, and
+//! [`RecordingVerifier`] and lists every distinct check it makes, the page verifies them all, and
 //! [`validate_signatures`](crate::validate_signatures) runs again with a [`ReplayVerifier`] holding
-//! the answers. The checks do not depend on earlier answers, so the two runs list the same ones
-//! in the same order.
+//! the answers. The checks asked depend on the file and the options only, never on an answer, and
+//! each answer is bound to the check it answers by the check's fingerprint: a list that is not the
+//! one the validation asks for is refused, never matched up by position. The answers are input
+//! from the caller's own trust domain: a page that lies about them can make any signature valid.
 //!
 //! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
 //! [ADR 0016]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0016-package-design.md
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// A digest algorithm a signature may use. SHA-1 is read and reported as weak; lamina never
 /// writes it.
@@ -141,12 +145,34 @@ pub struct VerifyRequest {
     /// The digest the scheme hashes the message with.
     pub digest: HashAlgorithm,
     /// The signer's `SubjectPublicKeyInfo`, DER.
-    pub spki: Vec<u8>,
+    pub spki: Arc<[u8]>,
     /// What was signed (the DER of the signed attributes, a certificate's `TBSCertificate`, the
     /// bytes of a signed revision).
-    pub message: Vec<u8>,
+    pub message: Arc<[u8]>,
     /// The signature value as it was found: DER for ECDSA, the bare value for RSA and Ed25519.
-    pub signature: Vec<u8>,
+    pub signature: Arc<[u8]>,
+}
+
+impl VerifyRequest {
+    /// SHA-256 over the scheme, the digest and the length-prefixed key, message and signature:
+    /// what binds an answer to the check it answers.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn fingerprint(&self) -> [u8; 32] {
+        use sha2::Digest as _;
+        let mut hash = sha2::Sha256::new();
+        hash.update(self.scheme.name().as_bytes());
+        if let VerifyScheme::RsaPss { salt_len } = self.scheme {
+            hash.update(salt_len.to_be_bytes());
+        }
+        hash.update(self.digest.name().as_bytes());
+        for part in [&self.spki, &self.message, &self.signature] {
+            hash.update(u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+            hash.update(part);
+        }
+        hash.finalize().into()
+    }
 }
 
 /// What a verifier says of one check.
@@ -209,47 +235,117 @@ impl SignatureVerifier for RecordingVerifier {
 }
 
 /// Answers each check from a list made elsewhere, in the order [`RecordingVerifier`] recorded
-/// them: the second of the two runs in the browser. A check past the end of the list, or one the
-/// list marks unsupported, is [`VerifyOutcome::Unsupported`].
+/// them: the second of the two runs in the browser. Each answer carries the
+/// [`fingerprint`](VerifyRequest::fingerprint) of the check it answers. A check that is not the
+/// one the answer at its position is for, a check past the end of the list, and a check marked
+/// unanswerable are [`VerifyOutcome::Unsupported`], never valid; [`ReplayVerifier::is_consistent`]
+/// says whether the list was the right one, and a caller must refuse the reports when it is not.
 ///
 /// Added in 0.7.0.
 #[derive(Debug)]
 pub struct ReplayVerifier {
-    answers: Vec<Option<bool>>,
+    answers: Vec<([u8; 32], Option<bool>)>,
     next: Cell<usize>,
+    mismatch: Cell<bool>,
 }
 
 impl ReplayVerifier {
-    /// A verifier holding `answers`: `Some(true)` for a signature that verified, `Some(false)`
-    /// for one that did not, `None` for a check the page could not make.
+    /// A verifier holding `answers`: the check's fingerprint and `Some(true)` for a signature
+    /// that verified, `Some(false)` for one that did not, `None` for a check the page could not make.
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub const fn new(answers: Vec<Option<bool>>) -> Self {
+    pub const fn new(answers: Vec<([u8; 32], Option<bool>)>) -> Self {
         Self {
             answers,
             next: Cell::new(0),
+            mismatch: Cell::new(false),
         }
     }
 
-    /// How many checks were asked of it: it equals the list's length when the two runs agree.
+    /// How many checks were asked of it.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub fn asked(&self) -> usize {
         self.next.get()
     }
+
+    /// Whether the checks asked were exactly the ones the answers are for, in order: as many, each
+    /// with its fingerprint. When not, the reports must not be used.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn is_consistent(&self) -> bool {
+        !self.mismatch.get() && self.asked() == self.answers.len()
+    }
 }
 
 impl SignatureVerifier for ReplayVerifier {
-    fn verify(&self, _request: &VerifyRequest) -> VerifyOutcome {
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
         let at = self.next.get();
         self.next.set(at.saturating_add(1));
         match self.answers.get(at) {
-            Some(Some(true)) => VerifyOutcome::Valid,
-            Some(Some(false)) => VerifyOutcome::Invalid,
-            _ => VerifyOutcome::Unsupported,
+            Some((fingerprint, answer)) if *fingerprint == request.fingerprint() => match answer {
+                Some(true) => VerifyOutcome::Valid,
+                Some(false) => VerifyOutcome::Invalid,
+                None => VerifyOutcome::Unsupported,
+            },
+            _ => {
+                self.mismatch.set(true);
+                VerifyOutcome::Unsupported
+            }
         }
+    }
+}
+
+/// The most distinct checks one validation asks for, and the most bytes they hold: past either,
+/// the rest are unsupported and the reports say so.
+pub(crate) const MAX_CHECKS: usize = 4096;
+pub(crate) const MAX_CHECK_BYTES: usize = 64 << 20;
+
+/// Wraps the caller's verifier: each distinct check (by fingerprint) reaches it once, in the order
+/// first asked, within [`MAX_CHECKS`] and [`MAX_CHECK_BYTES`]. Both runs of a browser validation
+/// see the same sequence, so the answers line up.
+pub(crate) struct Checks<'v> {
+    inner: &'v dyn SignatureVerifier,
+    seen: RefCell<BTreeMap<[u8; 32], VerifyOutcome>>,
+    bytes: Cell<usize>,
+    exceeded: Cell<bool>,
+}
+
+impl<'v> Checks<'v> {
+    pub(crate) fn new(inner: &'v dyn SignatureVerifier) -> Self {
+        Self {
+            inner,
+            seen: RefCell::new(BTreeMap::new()),
+            bytes: Cell::new(0),
+            exceeded: Cell::new(false),
+        }
+    }
+
+    /// Whether a check was refused for the size limits.
+    pub(crate) fn exceeded(&self) -> bool {
+        self.exceeded.get()
+    }
+}
+
+impl SignatureVerifier for Checks<'_> {
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+        let key = request.fingerprint();
+        if let Some(known) = self.seen.borrow().get(&key) {
+            return *known;
+        }
+        let size = request.spki.len() + request.message.len() + request.signature.len();
+        let total = self.bytes.get().saturating_add(size);
+        if self.seen.borrow().len() >= MAX_CHECKS || total > MAX_CHECK_BYTES {
+            self.exceeded.set(true);
+            return VerifyOutcome::Unsupported;
+        }
+        self.bytes.set(total);
+        let outcome = self.inner.verify(request);
+        self.seen.borrow_mut().insert(key, outcome);
+        outcome
     }
 }
 
@@ -387,5 +483,62 @@ mod tests {
         for digest in HashAlgorithm::ALL {
             assert_eq!(digest.digest(&[b"abc"]).len(), digest.len());
         }
+    }
+}
+
+#[cfg(all(test, feature = "software-verifier"))]
+mod software_tests {
+    use super::{HashAlgorithm, SignatureVerifier, SoftwareVerifier, VerifyOutcome, VerifyRequest, VerifyScheme};
+    use crate::asn1::{oid, sequence, tlv};
+
+    /// An Ed25519 key from 32 random bytes of the P-256 generator, and a request over `message`.
+    fn ed25519(message: &[u8], tamper: bool) -> VerifyRequest {
+        use p256::elliptic_curve::Generate as _;
+        let seed: [u8; 32] = p256::ecdsa::SigningKey::generate().to_bytes().into();
+        let key = ed25519_dalek::SigningKey::from_bytes(&seed);
+        let mut signature = ed25519_dalek::Signer::sign(&key, message).to_bytes();
+        if tamper {
+            signature[0] ^= 1;
+        }
+        let spki = sequence([
+            sequence([oid(&[0x2b, 0x65, 0x70]).as_slice()]).as_slice(),
+            tlv(0x03, &[&[0u8][..], key.verifying_key().as_bytes()].concat()).as_slice(),
+        ]);
+        VerifyRequest {
+            scheme: VerifyScheme::Ed25519,
+            digest: HashAlgorithm::Sha512,
+            spki: spki.into(),
+            message: message.into(),
+            signature: signature.as_slice().into(),
+        }
+    }
+
+    #[test]
+    fn ed25519_verifies_and_a_changed_signature_or_message_does_not() {
+        assert_eq!(SoftwareVerifier.verify(&ed25519(b"signed", false)), VerifyOutcome::Valid);
+        assert_eq!(SoftwareVerifier.verify(&ed25519(b"signed", true)), VerifyOutcome::Invalid);
+        let mut other = ed25519(b"signed", false);
+        other.message = b"changed".as_slice().into();
+        assert_eq!(SoftwareVerifier.verify(&other), VerifyOutcome::Invalid);
+    }
+
+    #[test]
+    fn a_fingerprint_covers_every_part_of_a_request() {
+        let base = ed25519(b"signed", false);
+        let mut variants = Vec::new();
+        for edit in 0..4 {
+            let mut v = base.clone();
+            match edit {
+                0 => v.message = b"signeD".as_slice().into(),
+                1 => v.signature = base.signature.iter().rev().copied().collect::<Vec<u8>>().into(),
+                2 => v.spki = b"x".as_slice().into(),
+                _ => v.digest = HashAlgorithm::Sha256,
+            }
+            variants.push(v.fingerprint());
+        }
+        variants.push(base.fingerprint());
+        variants.sort_unstable();
+        variants.dedup();
+        assert_eq!(variants.len(), 5);
     }
 }

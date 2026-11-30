@@ -6,7 +6,9 @@
 //! names fit, not just the ones a chain ends up using (see [`crate::verify`]).
 
 use crate::asn1::{Element, bit_string, parts, time, unsigned_integer, whole};
-use crate::chain::Pool;
+use std::sync::Arc;
+
+use crate::chain::{Entry, Pool};
 use crate::report::RevocationStatus;
 use crate::scheme;
 use crate::verify::{HashAlgorithm, SignatureVerifier, VerifyOutcome, VerifyRequest};
@@ -264,22 +266,22 @@ impl Evidence {
 }
 
 fn verify_with(
-    issuer: &Certificate<'_>,
+    issuer: &Entry<'_>,
     algorithm: &AlgorithmId<'_>,
-    message: &[u8],
-    signature: &[u8],
+    message: &Arc<[u8]>,
+    signature: &Arc<[u8]>,
     verifier: &dyn SignatureVerifier,
 ) -> bool {
     let Ok((scheme, digest)) = scheme::scheme(algorithm, HashAlgorithm::Sha256) else {
         return false;
     };
-    scheme::key_fits(issuer.key, scheme).is_ok()
+    scheme::key_fits(issuer.cert.key, scheme).is_ok()
         && verifier.verify(&VerifyRequest {
             scheme,
             digest,
-            spki: issuer.spki.to_vec(),
-            message: message.to_vec(),
-            signature: signature.to_vec(),
+            spki: issuer.spki(),
+            message: Arc::clone(message),
+            signature: Arc::clone(signature),
         }) == VerifyOutcome::Valid
 }
 
@@ -291,14 +293,15 @@ fn key_bytes<'a>(cert: &Certificate<'a>) -> Option<&'a [u8]> {
 }
 
 fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>], verifier: &dyn SignatureVerifier) {
+    let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(response.tbs), Arc::from(response.signature));
     for (subject, entry) in pool.entries.iter().enumerate() {
-        for (issuer, issuer_entry) in pool.entries.iter().enumerate() {
-            if entry.cert.issuer != issuer_entry.cert.subject {
-                continue;
-            }
-            let Some(key) = key_bytes(&issuer_entry.cert) else {
-                continue;
-            };
+        // An anchor is trusted as given: what revocation says of it is not asked.
+        if entry.anchor.is_some() {
+            continue;
+        }
+        for &issuer in pool.with_subject(entry.cert.issuer) {
+            let Some(issuer_entry) = pool.entries.get(issuer) else { continue };
+            let Some(key) = key_bytes(&issuer_entry.cert) else { continue };
             let Some(single) = response.singles.iter().find(|s| {
                 s.serial == entry.cert.serial
                     && s.name_hash == s.algorithm.digest(&[entry.cert.issuer])
@@ -306,11 +309,21 @@ fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>],
             }) else {
                 continue;
             };
-            let signed = responders(pool, response, issuer).into_iter().any(|responder| {
-                pool.entries.get(responder).is_some_and(|r| {
-                    verify_with(&r.cert, &response.algorithm, response.tbs, response.signature, verifier)
-                }) && (responder == issuer || authorised_responder(pool, responder, issuer, response.produced_at))
-            });
+            // Every candidate responder is checked whatever the earlier answers, so the checks
+            // asked depend on the data only (see `crate::verify`).
+            let candidates = responders(pool, response, issuer);
+            let checked: Vec<bool> = candidates
+                .iter()
+                .map(|&r| {
+                    pool.entries
+                        .get(r)
+                        .is_some_and(|e| verify_with(e, &response.algorithm, &tbs, &signature, verifier))
+                })
+                .collect();
+            let signed = candidates
+                .iter()
+                .zip(&checked)
+                .any(|(&r, &ok)| ok && (r == issuer || authorised_responder(pool, r, issuer, response.produced_at)));
             if signed && let Some(list) = answers.get_mut(subject) {
                 list.push(single.answer);
             }
@@ -326,11 +339,14 @@ fn responders(pool: &Pool<'_>, response: &Ocsp<'_>, issuer: usize) -> Vec<usize>
     };
     let mut out = vec![issuer];
     for (at, entry) in pool.entries.iter().enumerate() {
+        if at == issuer || entry.cert.issuer != issuer_name {
+            continue;
+        }
         let by_name = response.responder_name == Some(entry.cert.subject);
         let by_key = response
             .responder_key_hash
             .is_some_and(|hash| key_bytes(&entry.cert).is_some_and(|k| HashAlgorithm::Sha1.digest(&[k]) == hash));
-        if at != issuer && entry.cert.issuer == issuer_name && (by_name || by_key) {
+        if by_name || by_key {
             out.push(at);
         }
     }
@@ -348,22 +364,21 @@ fn authorised_responder(pool: &Pool<'_>, responder: usize, issuer: usize, at: i6
 }
 
 fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verifier: &dyn SignatureVerifier) {
-    for (issuer, issuer_entry) in pool.entries.iter().enumerate() {
-        if issuer_entry.cert.subject != list.issuer || issuer_entry.cert.key_usage.is_some_and(|u| u & KU_CRL_SIGN == 0)
-        {
+    let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(list.tbs), Arc::from(list.signature));
+    for &issuer in pool.with_subject(list.issuer) {
+        let Some(issuer_entry) = pool.entries.get(issuer) else { continue };
+        if issuer_entry.cert.key_usage.is_some_and(|u| u & KU_CRL_SIGN == 0) {
             continue;
         }
-        if !verify_with(&issuer_entry.cert, &list.algorithm, list.tbs, list.signature, verifier) {
+        if !verify_with(issuer_entry, &list.algorithm, &tbs, &signature, verifier) {
             continue;
         }
         for (subject, entry) in pool.entries.iter().enumerate() {
-            if entry.cert.issuer != list.issuer || !pool.issued(subject, issuer) {
+            if entry.anchor.is_some() || entry.cert.issuer != list.issuer || !pool.issued(subject, issuer) {
                 continue;
             }
             let revoked = list.revoked.iter().find(|(serial, _)| *serial == entry.cert.serial);
-            let status = revoked.map_or(RevocationStatus::Good, |(_, when)| RevocationStatus::Revoked {
-                at: *when,
-            });
+            let status = revoked.map_or(RevocationStatus::Good, |(_, when)| RevocationStatus::Revoked { at: *when });
             if let Some(slot) = answers.get_mut(subject) {
                 slot.push(Answer {
                     status,

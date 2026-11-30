@@ -8,13 +8,20 @@
 //!
 //! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use crate::report::SignatureTrust;
 use crate::scheme;
 use crate::verify::{HashAlgorithm, SignatureVerifier, VerifyOutcome, VerifyRequest};
 use crate::x509::{Certificate, KU_DIGITAL_SIGNATURE, KU_NON_REPUDIATION};
 
-/// The most certificates a pool holds: past this, the rest are ignored.
-pub(crate) const MAX_POOL: usize = 48;
+/// The most certificates a pool takes from files and callers, and the most trust anchors: anchors
+/// have their own room, so a file full of certificates cannot push them out.
+pub(crate) const MAX_POOL: usize = 64;
+pub(crate) const MAX_ANCHORS: usize = 4096;
+/// The longest certificate taken, in bytes.
+const MAX_CERTIFICATE: usize = 64 << 10;
 /// The longest chain built, certificates counted from the signer's to the anchor's.
 const MAX_DEPTH: usize = 10;
 /// The most candidate chains judged for one signer.
@@ -25,11 +32,24 @@ const MAX_PATHS: usize = 64;
 pub(crate) struct Entry<'a> {
     pub(crate) cert: Certificate<'a>,
     pub(crate) anchor: Option<&'a str>,
+    /// The parts a check of this certificate's signature holds, shared by every request.
+    tbs: Arc<[u8]>,
+    spki: Arc<[u8]>,
+    signature: Arc<[u8]>,
+}
+
+impl Entry<'_> {
+    /// The public key, shared.
+    pub(crate) fn spki(&self) -> Arc<[u8]> {
+        Arc::clone(&self.spki)
+    }
 }
 
 /// The certificates chains are built from, and which issuer links verified.
 pub(crate) struct Pool<'a> {
     pub(crate) entries: Vec<Entry<'a>>,
+    /// Entries by subject name: the candidates for an issuer.
+    by_subject: HashMap<&'a [u8], Vec<usize>>,
     /// `links[c]` holds each `i` whose key signed certificate `c`.
     links: Vec<Vec<usize>>,
     /// A link whose algorithm or key could not be checked touched this certificate.
@@ -39,7 +59,8 @@ pub(crate) struct Pool<'a> {
 impl<'a> Pool<'a> {
     /// Adds `der` to the pool, as an anchor of `source` when given. A certificate already there
     /// is not added twice; adding it as an anchor makes the one there an anchor. `false` for
-    /// something that is not a certificate, or when the pool is full.
+    /// something that is not a certificate, one over 64 KiB, or when the room is full (anchors
+    /// have their own).
     pub(crate) fn add(entries: &mut Vec<Entry<'a>>, der: &'a [u8], anchor: Option<&'a str>) -> bool {
         if let Some(found) = entries.iter_mut().find(|e| e.cert.der == der) {
             if found.anchor.is_none() {
@@ -47,29 +68,52 @@ impl<'a> Pool<'a> {
             }
             return true;
         }
-        if entries.len() >= MAX_POOL {
+        let anchors = entries.iter().filter(|e| e.anchor.is_some()).count();
+        let room = if anchor.is_some() {
+            anchors < MAX_ANCHORS
+        } else {
+            entries.len() - anchors < MAX_POOL
+        };
+        if !room || der.len() > MAX_CERTIFICATE {
             return false;
         }
         match Certificate::parse(der) {
             Some(cert) => {
-                entries.push(Entry { cert, anchor });
+                entries.push(Entry {
+                    anchor,
+                    tbs: Arc::from(cert.tbs),
+                    spki: Arc::from(cert.spki),
+                    signature: Arc::from(cert.signature),
+                    cert,
+                });
                 true
             }
             None => false,
         }
     }
 
-    /// Checks every issuer link between the entries: a certificate's issuer name equal to
-    /// another's subject name.
+    /// The entries whose subject name is `name`.
+    pub(crate) fn with_subject(&self, name: &[u8]) -> &[usize] {
+        self.by_subject.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Checks every issuer link of a certificate that is not an anchor: its issuer name equal to
+    /// another's subject name. Which checks are asked depends on the names only.
     pub(crate) fn link(entries: Vec<Entry<'a>>, verifier: &dyn SignatureVerifier) -> Self {
+        let mut by_subject: HashMap<&'a [u8], Vec<usize>> = HashMap::new();
+        for (at, entry) in entries.iter().enumerate() {
+            by_subject.entry(entry.cert.subject).or_default().push(at);
+        }
         let mut links = vec![Vec::new(); entries.len()];
         let mut unchecked = vec![false; entries.len()];
         for (child, entry) in entries.iter().enumerate() {
-            for (parent, issuer) in entries.iter().enumerate() {
-                if entry.cert.issuer != issuer.cert.subject {
-                    continue;
-                }
-                match verify_issued(&entry.cert, &issuer.cert, verifier) {
+            // An anchor's own issuer is not asked: chains end at the first anchor they reach.
+            if entry.anchor.is_some() {
+                continue;
+            }
+            for &parent in by_subject.get(entry.cert.issuer).map_or(&[][..], Vec::as_slice) {
+                let Some(issuer) = entries.get(parent) else { continue };
+                match verify_issued(entry, issuer, verifier) {
                     VerifyOutcome::Valid => {
                         if let Some(list) = links.get_mut(child) {
                             list.push(parent);
@@ -86,6 +130,7 @@ impl<'a> Pool<'a> {
         }
         Self {
             entries,
+            by_subject,
             links,
             unchecked,
         }
@@ -242,26 +287,26 @@ enum Refusal {
 }
 
 /// Whether `issuer`'s key signed `child`'s `TBSCertificate`.
-fn verify_issued(child: &Certificate<'_>, issuer: &Certificate<'_>, verifier: &dyn SignatureVerifier) -> VerifyOutcome {
-    let Ok((scheme, digest)) = scheme::scheme(&child.signature_algorithm, HashAlgorithm::Sha256) else {
+fn verify_issued(child: &Entry<'_>, issuer: &Entry<'_>, verifier: &dyn SignatureVerifier) -> VerifyOutcome {
+    let Ok((scheme, digest)) = scheme::scheme(&child.cert.signature_algorithm, HashAlgorithm::Sha256) else {
         return VerifyOutcome::Unsupported;
     };
-    if scheme::key_fits(issuer.key, scheme).is_err() {
+    if scheme::key_fits(issuer.cert.key, scheme).is_err() {
         return VerifyOutcome::Unsupported;
     }
     verifier.verify(&VerifyRequest {
         scheme,
         digest,
-        spki: issuer.spki.to_vec(),
-        message: child.tbs.to_vec(),
-        signature: child.signature.to_vec(),
+        spki: issuer.spki(),
+        message: Arc::clone(&child.tbs),
+        signature: Arc::clone(&child.signature),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::report::SignatureTrust;
+use crate::report::SignatureTrust;
     use crate::test_support::p256_identity;
     use crate::verify::SoftwareVerifier;
 

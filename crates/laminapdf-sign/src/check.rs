@@ -22,14 +22,34 @@ pub(crate) struct SignerCheck {
     pub(crate) warnings: Vec<&'static str>,
     /// The `signingTime` attribute, when there is one.
     pub(crate) signing_time: Option<i64>,
+    /// The `signing-certificate` attribute names the signer's certificate.
+    pub(crate) bound: bool,
 }
 
-/// The pool entry the signer identifier names.
-pub(crate) fn find_signer(info: &CmsSigner<'_>, pool: &Pool<'_>) -> Option<usize> {
-    pool.entries.iter().position(|e| match info.id {
-        SignerId::IssuerSerial { issuer, serial } => e.cert.issuer == issuer && e.cert.serial == serial,
-        SignerId::KeyId(id) => e.cert.subject_key_id == Some(id),
-    })
+/// `id-kp-timeStamping`.
+const KP_TIME_STAMPING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x08];
+
+/// Whether `cert` may sign timestamps: RFC 3161 §2.3 asks for `id-kp-timeStamping`, alone and
+/// critical.
+pub(crate) fn may_stamp(cert: &crate::x509::Certificate<'_>) -> bool {
+    cert.ext_key_usage_critical && cert.ext_key_usage == [KP_TIME_STAMPING]
+}
+
+/// The pool entries the signer identifier names, the signature's own certificates first: a
+/// certificate planted among the others (a file's `/DSS`, the caller's) comes after.
+pub(crate) fn find_signers(info: &CmsSigner<'_>, own: &[&[u8]], pool: &Pool<'_>) -> Vec<usize> {
+    let mut found: Vec<usize> = pool
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| match info.id {
+            SignerId::IssuerSerial { issuer, serial } => e.cert.issuer == issuer && e.cert.serial == serial,
+            SignerId::KeyId(id) => e.cert.subject_key_id == Some(id),
+        })
+        .map(|(at, _)| at)
+        .collect();
+    found.sort_by_key(|at| !pool.entries.get(*at).is_some_and(|e| own.contains(&e.cert.der)));
+    found
 }
 
 /// Checks the signer of `data_parts` hashed as the signed attributes say. `content_type` is what
@@ -50,9 +70,10 @@ pub(crate) fn check_signer(
     let mut out = SignerCheck {
         integrity: SignatureIntegrity::Unchecked("not reached"),
         crypto: CryptoVerdict::NotChecked,
-        leaf: find_signer(info, pool),
+        leaf: None,
         warnings: Vec::new(),
         signing_time: None,
+        bound: false,
     };
     if !shape_ok {
         out.integrity = SignatureIntegrity::Malformed("the CMS content is not what this signature type signs");
@@ -101,37 +122,64 @@ pub(crate) fn check_signer(
         out.integrity = SignatureIntegrity::Malformed("the signed attributes are not readable");
         return out;
     };
-    let Some(entry) = out.leaf.and_then(|i| pool.entries.get(i)) else {
+    let candidates = find_signers(info, &sd.certificates, pool);
+    out.leaf = candidates.first().copied();
+    if candidates.is_empty() {
         out.crypto = CryptoVerdict::Invalid("the signer's certificate is not in the signature");
         if info.signed_attributes.is_none() {
             out.integrity = SignatureIntegrity::Malformed("the signer's certificate is not in the signature");
         }
         return out;
-    };
-    if let Err(reason) = scheme::key_fits(entry.cert.key, signature_scheme) {
-        out.crypto = CryptoVerdict::Unsupported(reason);
-        return out;
     }
-    let verdict = verifier.verify(&VerifyRequest {
-        scheme: signature_scheme,
-        digest: signature_hash,
-        spki: entry.cert.spki.to_vec(),
-        message,
-        signature: info.signature.to_vec(),
-    });
-    out.crypto = match verdict {
-        VerifyOutcome::Valid => CryptoVerdict::Valid { digest },
-        VerifyOutcome::Invalid => CryptoVerdict::Invalid("the signature does not verify under the signer's key"),
-        VerifyOutcome::Unsupported => CryptoVerdict::Unsupported("the signature could not be checked"),
+    let message: std::sync::Arc<[u8]> = std::sync::Arc::from(message);
+    let signature: std::sync::Arc<[u8]> = std::sync::Arc::from(info.signature);
+    // Every certificate that fits the identifier is tried, whatever the earlier answers (see
+    // `crate::verify`), and the first that verifies is the signer's.
+    let mut verdicts: Vec<(usize, VerifyOutcome)> = Vec::new();
+    for &at in &candidates {
+        let Some(entry) = pool.entries.get(at) else { continue };
+        let outcome = if scheme::key_fits(entry.cert.key, signature_scheme).is_ok() {
+            verifier.verify(&VerifyRequest {
+                scheme: signature_scheme,
+                digest: signature_hash,
+                spki: entry.spki(),
+                message: std::sync::Arc::clone(&message),
+                signature: std::sync::Arc::clone(&signature),
+            })
+        } else {
+            VerifyOutcome::Unsupported
+        };
+        verdicts.push((at, outcome));
+    }
+    let (chosen, verdict) = verdicts
+        .iter()
+        .find(|(_, v)| *v == VerifyOutcome::Valid)
+        .or_else(|| verdicts.first())
+        .copied()
+        .unwrap_or((0, VerifyOutcome::Unsupported));
+    out.leaf = Some(chosen);
+    let Some(entry) = pool.entries.get(chosen) else {
+        return out;
+    };
+    out.crypto = match (verdict, scheme::key_fits(entry.cert.key, signature_scheme)) {
+        (_, Err(reason)) => CryptoVerdict::Unsupported(reason),
+        (VerifyOutcome::Valid, Ok(())) => CryptoVerdict::Valid { digest },
+        (VerifyOutcome::Invalid, Ok(())) => CryptoVerdict::Invalid("the signature does not verify under the signer's key"),
+        (VerifyOutcome::Unsupported, Ok(())) => CryptoVerdict::Unsupported("the signature could not be checked"),
     };
     if info.signed_attributes.is_none() {
-        out.integrity = match verdict {
-            VerifyOutcome::Valid => SignatureIntegrity::Intact,
-            VerifyOutcome::Invalid => SignatureIntegrity::Broken("digest mismatch"),
-            VerifyOutcome::Unsupported => SignatureIntegrity::Unchecked("the signature could not be checked"),
+        out.integrity = match (verdict, &out.crypto) {
+            (_, CryptoVerdict::Unsupported(reason)) => SignatureIntegrity::Unchecked(reason),
+            (VerifyOutcome::Valid, _) => SignatureIntegrity::Intact,
+            (VerifyOutcome::Invalid, _) => SignatureIntegrity::Broken("digest mismatch"),
+            (VerifyOutcome::Unsupported, _) => SignatureIntegrity::Unchecked("the signature could not be checked"),
         };
     }
+    if scheme::weak_key(entry.cert.key) {
+        out.warnings.push("the signer's key is shorter than 2048 bits, which is weak");
+    }
     let binding = certificate_binding(info, entry.cert.der);
+    out.bound = matches!(binding, Binding::Matches);
     if matches!(binding, Binding::Differs) {
         out.crypto = CryptoVerdict::Invalid("the signing-certificate attribute names another certificate");
     } else if matches!(binding, Binding::Missing) && needs_certificate_binding {

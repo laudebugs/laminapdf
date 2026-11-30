@@ -13,7 +13,7 @@ use laminapdf_ops::Document;
 use laminapdf_save::{SavePlanner, SignatureInfo};
 
 use crate::chain::{Entry, Pool};
-use crate::check::{SignerCheck, check_signer, tst_info};
+use crate::check::{SignerCheck, check_signer, may_stamp, tst_info};
 use crate::cms::unix_seconds;
 use crate::error::{Result, SignError};
 use crate::inspect::describe;
@@ -24,7 +24,7 @@ use crate::report::{
 use crate::revocation::{Evidence, embedded_certificates};
 use crate::signed_data::{self, ID_DATA, ID_TST_INFO, SignedData, TIMESTAMP_TOKEN};
 use crate::structure::{self, Structure};
-use crate::verify::{RecordingVerifier, SignatureVerifier, VerifyRequest};
+use crate::verify::{Checks, RecordingVerifier, SignatureVerifier, VerifyRequest};
 
 /// The most signatures validated in one call.
 const MAX_SIGNATURES: usize = 512;
@@ -51,6 +51,9 @@ pub fn validate_signatures(
     options: &ValidateOptions,
     verifier: &dyn SignatureVerifier,
 ) -> Result<Vec<SignatureReport>> {
+    // Each distinct check reaches the caller's verifier once, within a bound on how many.
+    let checks = Checks::new(verifier);
+    let verifier: &dyn SignatureVerifier = &checks;
     let cos = doc.cos();
     let file = cos.whole_input().map_err(laminapdf_ops::Error::from)?;
     let ends = revision_ends(cos, &file)?;
@@ -75,6 +78,11 @@ pub fn validate_signatures(
     // Every certificate there is, once: the signatures', their timestamps', the OCSP responders',
     // the file's DSS, the caller's, and the anchors.
     let mut entries: Vec<Entry<'_>> = Vec::new();
+    // The anchors go in first, with room of their own, so a file full of certificates cannot
+    // push them out of the pool.
+    for anchor in &options.anchors {
+        Pool::add(&mut entries, &anchor.certificate, Some(&anchor.source));
+    }
     let tokens: Vec<Option<Vec<u8>>> = parsed.iter().map(|sd| sd.as_ref().and_then(token_of)).collect();
     let token_data: Vec<Option<SignedData<'_>>> = tokens
         .iter()
@@ -106,9 +114,6 @@ pub fn validate_signatures(
     {
         Pool::add(&mut entries, cert, None);
     }
-    for anchor in &options.anchors {
-        Pool::add(&mut entries, &anchor.certificate, Some(&anchor.source));
-    }
     let pool = Pool::link(entries, verifier);
     let evidence = Evidence::gather(&pool, &ocsp, &crls, verifier);
 
@@ -126,6 +131,13 @@ pub fn validate_signatures(
                 verifier,
             },
         ));
+    }
+    if checks.exceeded() {
+        for report in &mut reports {
+            report
+                .warnings
+                .push("the file asks for more signature checks than one validation makes; some were not made");
+        }
     }
     Ok(reports)
 }
@@ -173,29 +185,58 @@ pub fn signature_signer(
     })
 }
 
-/// Where a signature's bytes may end: the ends of the file's revisions, and each `%%EOF` line
-/// (a file with bytes after the last revision, which are then reported as uncovered).
+/// Where a signature's bytes may end: the ends of the file's revisions, and each
+/// `startxref N %%EOF` trailer whose `N` is where a cross-reference section or an object starts
+/// (a file with bytes after the last revision, which are then reported as uncovered). A `%%EOF`
+/// inside a stream or a string is no end: it follows no `startxref` that points at anything.
 fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
     let mut ends = cos.revision_ends().map_err(laminapdf_ops::Error::from)?;
-    let mut at = 0usize;
+    let mut from = 0usize;
     while let Some(found) = file
-        .get(at..)
-        .and_then(|rest| rest.windows(5).position(|w| w == b"%%EOF"))
+        .get(from..)
+        .and_then(|rest| rest.windows(9).position(|w| w == b"startxref"))
     {
-        let marker = at + found + 5;
-        at = marker;
-        // The marker itself, or with the end-of-line that follows it.
-        for extra in 0..=2usize {
-            if extra > 0 && !file.get(marker + extra - 1).is_some_and(|b| matches!(b, b'\r' | b'\n')) {
-                break;
+        let after = from + found + 9;
+        from = after;
+        if let Some(marker) = trailer_end(file, after) {
+            // The marker itself, or with the end-of-line that follows it.
+            for extra in 0..=2usize {
+                if extra > 0 && !file.get(marker + extra - 1).is_some_and(|b| matches!(b, b'\r' | b'\n')) {
+                    break;
+                }
+                ends.push(u64::try_from(marker + extra).unwrap_or(u64::MAX));
             }
-            ends.push(u64::try_from(marker + extra).unwrap_or(u64::MAX));
         }
         if ends.len() > 4096 {
             break;
         }
     }
     Ok(ends)
+}
+
+/// The end of `%%EOF` when the bytes from `at` are white space, a number that points at a
+/// cross-reference section or an object, white space and `%%EOF`.
+fn trailer_end(file: &[u8], at: usize) -> Option<usize> {
+    let rest = file.get(at..)?;
+    let skip = |bytes: &[u8]| bytes.iter().take_while(|b| b.is_ascii_whitespace()).count();
+    let lead = skip(rest);
+    let digits = rest.get(lead..)?.iter().take_while(|b| b.is_ascii_digit()).count();
+    if lead == 0 || digits == 0 || digits > 12 {
+        return None;
+    }
+    let offset: usize = core::str::from_utf8(rest.get(lead..lead + digits)?).ok()?.parse().ok()?;
+    let gap = skip(rest.get(lead + digits..)?);
+    let marker = lead + digits + gap;
+    if gap == 0 || rest.get(marker..marker + 5)? != b"%%EOF" {
+        return None;
+    }
+    let target = file.get(offset..)?;
+    let starts_section = target.starts_with(b"xref") || {
+        // An xref stream: `N G obj`.
+        let n = target.iter().take_while(|b| b.is_ascii_digit()).count();
+        n > 0 && target.get(n..).is_some_and(|t| t.starts_with(b" ") && t.windows(3).take(24).any(|w| w == b"obj"))
+    };
+    starts_section.then_some(at + marker + 5)
 }
 
 /// One signature as read from the document, before any cryptography.
@@ -313,6 +354,7 @@ fn report(
         leaf,
         warnings,
         signing_time,
+        bound: _,
     } = checked;
     out.integrity = integrity;
     out.cryptography = crypto;
@@ -358,6 +400,7 @@ fn timestamp_report(
         crypto,
         leaf,
         warnings,
+        bound,
         ..
     } = check_signer(
         sd,
@@ -369,6 +412,15 @@ fn timestamp_report(
     );
     out.warnings = warnings;
     out.cryptography = crypto;
+    // A timestamp authority's certificate says so (RFC 3161 §2.3) and is the one the token names.
+    let stamps = leaf
+        .and_then(|l| cx.pool.entries.get(l))
+        .is_some_and(|e| may_stamp(&e.cert));
+    if matches!(out.cryptography, CryptoVerdict::Valid { .. }) && !(stamps && bound) {
+        out.cryptography = CryptoVerdict::Invalid(
+            "the token's certificate is not a timestamp authority's: it lacks the critical time-stamping key usage, or the token does not name it",
+        );
+    }
     // The token must be over the file's ranges, as well as being itself intact.
     out.integrity = match integrity {
         SignatureIntegrity::Intact if info.imprint == info.algorithm.digest(ranges) => SignatureIntegrity::Intact,
@@ -379,6 +431,10 @@ fn timestamp_report(
         return out;
     };
     finish(&mut out, leaf, info.gen_time, cx);
+    if out.revocation == RevocationStatus::NotChecked {
+        out.warnings
+            .push("no revocation data covers the timestamp authority's certificate");
+    }
     out.time = match out.trust {
         SignatureTrust::Trusted { .. } => SigningTime::Timestamp {
             unix: info.gen_time,
@@ -413,11 +469,15 @@ fn timestamp(
         return Err("the timestamp token does not verify");
     }
     let leaf = checked.leaf.ok_or("the timestamp's certificate is missing")?;
+    let entry = cx.pool.entries.get(leaf).ok_or("the timestamp's certificate is missing")?;
+    // The authority's certificate must say it stamps time, and the token must name it: a token
+    // signed by the signer's own certificate proves nothing about when.
+    if !may_stamp(&entry.cert) || !checked.bound {
+        return Err("the timestamp's certificate is not a timestamp authority's (critical time-stamping key usage, named by the token), so its time is not used");
+    }
     let (_, trust) = cx.pool.judge(leaf, info.gen_time);
-    match (trust, cx.pool.entries.get(leaf)) {
-        (SignatureTrust::Trusted { .. }, Some(entry)) => {
-            Ok((info.gen_time, crate::x509::name_to_string(entry.cert.subject)))
-        }
+    match trust {
+        SignatureTrust::Trusted { .. } => Ok((info.gen_time, crate::x509::name_to_string(entry.cert.subject))),
         _ => Err("no trust anchor vouches for the timestamp's authority, so its time is not used"),
     }
 }
@@ -547,7 +607,7 @@ fn read_dss(cos: &Cos) -> Dss {
             let Ok(resolved) = cos.deref(&item) else { continue };
             if let Object::Stream(stream) = &*resolved
                 && let Ok(bytes) = cos.decode_stream_prefix(stream, MAX_DSS_BYTES)
-                && !bytes.1
+                && bytes.1
             {
                 into.push(bytes.0);
             }
@@ -561,4 +621,23 @@ fn array(cos: &Cos, dict: &Dict, key: &str) -> Vec<Object> {
         .and_then(|v| cos.deref(v).ok())
         .and_then(|v| v.as_array().map(<[Object]>::to_vec))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trailer_end;
+
+    #[test]
+    fn a_trailer_is_a_revision_end_only_when_its_offset_points_at_a_section() {
+        let file = b"%PDF-1.7\nxref\n0 1\ntrailer\nstartxref\n9\n%%EOF\n";
+        let at = file.windows(9).position(|w| w == b"startxref").unwrap() + 9;
+        assert_eq!(trailer_end(file, at), Some(file.len() - 1));
+        // The same words inside a stream, pointing at nothing, end no revision.
+        let decoy = b"%PDF-1.7\n1 0 obj\nstream\nstartxref\n3\n%%EOF\nendstream\nendobj\n";
+        let at = decoy.windows(9).position(|w| w == b"startxref").unwrap() + 9;
+        assert_eq!(trailer_end(decoy, at), None);
+        // A bare %%EOF, and a number that points past the file.
+        assert_eq!(trailer_end(b"startxref\n99999\n%%EOF", 9), None);
+        assert_eq!(trailer_end(b"startxref %%EOF", 9), None);
+    }
 }

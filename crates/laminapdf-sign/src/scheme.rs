@@ -2,7 +2,6 @@
 //! The one place the validator matches algorithm OIDs, so an unknown one is an error and never a
 //! default (ADR 0020 §2: anything outside the accepted set is `unsupported`, not valid).
 
-use crate::asn1::{parts, small_integer, whole};
 use crate::verify::{HashAlgorithm, VerifyScheme};
 use crate::x509::{AlgorithmId, KeyKind};
 
@@ -10,8 +9,6 @@ const SHA1: &[u8] = &[0x2b, 0x0e, 0x03, 0x02, 0x1a];
 const SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
 const SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02];
 const SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
-const RSA_PSS: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a];
-const MGF1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08];
 const EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 const ED25519: &[u8] = &[0x2b, 0x65, 0x70];
 const UNSUPPORTED: &str = "the signature algorithm is not RSA PKCS#1 v1.5 or RSA-PSS, ECDSA or Ed25519";
@@ -50,7 +47,9 @@ pub(crate) fn scheme(
             0x0b => Ok((VerifyScheme::RsaPkcs1v15, HashAlgorithm::Sha256)),
             0x0c => Ok((VerifyScheme::RsaPkcs1v15, HashAlgorithm::Sha384)),
             0x0d => Ok((VerifyScheme::RsaPkcs1v15, HashAlgorithm::Sha512)),
-            0x0a => pss(algorithm),
+            // RSASSA-PSS is verified by the software verifier, but no signed file has tested it
+            // end to end, so a signature that uses it is reported unsupported.
+            0x0a => Err("RSA-PSS signatures are not accepted yet"),
             _ => Err(UNSUPPORTED),
         },
         EC_PUBLIC_KEY => Ok((VerifyScheme::Ecdsa, digest)),
@@ -64,44 +63,9 @@ pub(crate) fn scheme(
     }
 }
 
-/// `RSASSA-PSS-params` (RFC 4055 §3.1): the hash, MGF1 over the same hash, and the salt length
-/// (20 when absent), with the defaults SHA-1 when the hash is.
-fn pss(algorithm: &AlgorithmId<'_>) -> Result<(VerifyScheme, HashAlgorithm), &'static str> {
-    const REFUSED: &str = "the RSA-PSS parameters are not ones this validator accepts";
-    if algorithm.oid != RSA_PSS {
-        return Err(REFUSED);
-    }
-    let mut hash_algorithm = HashAlgorithm::Sha1;
-    let mut mgf_hash = HashAlgorithm::Sha1;
-    let mut salt_len = 20usize;
-    if let Some(params) = algorithm.parameters {
-        for field in parts(&params, 0x30).ok_or(REFUSED)? {
-            let inner = whole(field.content, false);
-            match (field.tag, inner) {
-                (0xa0, Some(id)) => {
-                    hash_algorithm = crate::x509::algorithm_id(&id).and_then(|a| hash(&a)).ok_or(REFUSED)?;
-                }
-                (0xa1, Some(id)) => {
-                    let mgf = crate::x509::algorithm_id(&id)
-                        .filter(|a| a.oid == MGF1)
-                        .ok_or(REFUSED)?;
-                    let inner = mgf.parameters.ok_or(REFUSED)?;
-                    mgf_hash = crate::x509::algorithm_id(&inner)
-                        .and_then(|a| hash(&a))
-                        .ok_or(REFUSED)?;
-                }
-                (0xa2, Some(n)) => {
-                    salt_len = usize::try_from(small_integer(&n).ok_or(REFUSED)?).map_err(|_| REFUSED)?;
-                }
-                (0xa3, Some(n)) if small_integer(&n) == Some(1) => {}
-                _ => return Err(REFUSED),
-            }
-        }
-    }
-    if hash_algorithm != mgf_hash || salt_len > 1024 {
-        return Err(REFUSED);
-    }
-    Ok((VerifyScheme::RsaPss { salt_len }, hash_algorithm))
+/// Whether `key` is shorter than current guidance for signatures (RSA under 2048 bits).
+pub(crate) const fn weak_key(key: KeyKind) -> bool {
+    matches!(key, KeyKind::Rsa(bits) if bits < 2048)
 }
 
 /// Whether `key` can make a signature of `scheme`, and is one this validator accepts: RSA of
@@ -156,6 +120,20 @@ mod tests {
             "md5WithRSA"
         );
         assert!(check(&[0x2a, 0x03]).is_err());
+    }
+
+    #[test]
+    fn short_rsa_keys_are_weak_and_the_rest_are_not() {
+        assert!(weak_key(KeyKind::Rsa(1024)));
+        assert!(!weak_key(KeyKind::Rsa(2048)));
+        assert!(!weak_key(KeyKind::EcP256));
+    }
+
+    #[test]
+    fn rsa_pss_is_not_accepted_until_a_signed_file_tests_it() {
+        let der = id(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a]);
+        let element = crate::asn1::read(&der).unwrap().0;
+        assert!(scheme(&algorithm_id(&element).unwrap(), HashAlgorithm::Sha256).is_err());
     }
 
     #[test]

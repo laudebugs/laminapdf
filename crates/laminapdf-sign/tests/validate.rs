@@ -47,7 +47,7 @@ fn anchored(id: &TestIdentity) -> ValidateOptions {
 
 /// capability: F.04 core read
 #[test]
-fn a_signature_lamina_made_is_intact_and_valid_whole_file_and_unmodified() {
+fn a_signature_lamina_made_is_intact_and_valid_and_covers_the_whole_file() {
     for id in [p256_identity(), p384_identity()] {
         let file = sign("corpus/hello.pdf", "Signature1", &id);
         let [report] = validate(&file, &ValidateOptions::new(NOW)).try_into().unwrap();
@@ -55,6 +55,8 @@ fn a_signature_lamina_made_is_intact_and_valid_whole_file_and_unmodified() {
         assert!(matches!(report.cryptography, CryptoVerdict::Valid { .. }), "{report:?}");
         assert!(report.is_valid());
         assert_eq!(report.coverage, SignatureCoverage::WholeFile);
+        // What changed after it is not analysed yet, and is never reported as `None`.
+        assert_eq!(report.modifications, laminapdf_sign::ModificationLevel::NotChecked);
         assert_eq!(report.field_name.as_deref(), Some("Signature1"));
         assert_eq!(report.time, SigningTime::Claimed { unix: 1_796_040_000 });
         assert!(report.code().is_none());
@@ -172,4 +174,57 @@ fn the_signer_and_the_chain_behind_them_are_there_for_the_certificate_viewer() {
         id.certificates
     );
     assert!(leaf.not_before < leaf.not_after);
+}
+
+// ---- chains through constraints a validator does not process ----
+
+use laminapdf_sign::test_support::{NAME_CONSTRAINTS, elsewhere_only_constraint, p256_sub_ca_identity};
+
+fn judged(id: &TestIdentity) -> SignatureTrust {
+    let file = sign("corpus/hello.pdf", "Signature1", id);
+    let options = ValidateOptions::new(NOW).with_anchors(vec![TrustAnchor::new("root", id.certificates[2].clone())]);
+    validate(&file, &options).remove(0).trust
+}
+
+/// A critical `nameConstraints` on a sub-CA that permits only `CN=Elsewhere`, which the end
+/// entity is not under: a validator that skips the extension would trust the chain.
+#[test]
+fn a_critical_constraint_the_validator_does_not_process_makes_the_chain_untrusted() {
+    assert_eq!(
+        judged(&p256_sub_ca_identity(None)),
+        SignatureTrust::Trusted { source: "root".into() },
+        "the same chain without the extension is trusted"
+    );
+    let constrained = p256_sub_ca_identity(Some((NAME_CONSTRAINTS, true, elsewhere_only_constraint())));
+    assert_eq!(
+        judged(&constrained),
+        SignatureTrust::Untrusted("a certificate on the chain has a critical extension that is not understood")
+    );
+    // Not critical, a constraint may be ignored (RFC 5280 §4.2).
+    let advisory = p256_sub_ca_identity(Some((NAME_CONSTRAINTS, false, elsewhere_only_constraint())));
+    assert!(matches!(judged(&advisory), SignatureTrust::Trusted { .. }));
+}
+
+/// capability: F.04 core read
+#[test]
+fn a_planted_certificate_with_the_signers_name_and_serial_does_not_unseat_the_signers_own() {
+    let id = p256_identity();
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    // Another key's certificate with the same issuer name and serial, given as extra.
+    let planted = p256_identity().certificates[0].clone();
+    let options = anchored(&id).with_certificates(vec![planted]);
+    let report = validate(&file, &options).remove(0);
+    assert!(report.is_valid(), "{report:?}");
+    assert!(matches!(report.trust, SignatureTrust::Trusted { .. }));
+}
+
+#[test]
+fn the_unsigned_decoy_of_a_file_full_of_certificates_cannot_hide_the_anchors() {
+    let id = p256_identity();
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    // 100 certificates of other keys, given as extra, past the room a pool has for them.
+    let crowd: Vec<Vec<u8>> = (0..100).map(|_| p256_identity().certificates[0].clone()).collect();
+    let options = anchored(&id).with_certificates(crowd);
+    let report = validate(&file, &options).remove(0);
+    assert!(matches!(report.trust, SignatureTrust::Trusted { .. }), "{:?}", report.trust);
 }
