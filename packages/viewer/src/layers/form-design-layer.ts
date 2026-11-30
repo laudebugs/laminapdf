@@ -56,6 +56,12 @@ export interface DesignWords {
   readonly locked: string;
   /** The size chip: "218 × 20 pt". */
   readonly size: (width: number, height: number) => string;
+  /** What a key move says: "repair_type is at 101, 105 pt, 218 × 20 pt". */
+  readonly moved: (name: string, x: number, y: number, width: number, height: number) => string;
+  /** The placement a tool in hand shows for the keyboard, named: "Place the field at 72, 72 pt: …". */
+  readonly ghost: (x: number, y: number) => string;
+  /** What a key move of the placement says: "At 73, 72 pt". */
+  readonly ghostAt: (x: number, y: number) => string;
 }
 
 /** A field's new place, made by a drag or a key. */
@@ -75,8 +81,14 @@ export interface FormDesignOptions {
   readonly words: DesignWords;
   /** The selection changed: these widgets are selected now. */
   readonly onSelect: (widgets: readonly string[]) => void;
-  /** A drag or a key moved or resized these widgets: the host makes one edit. */
-  readonly onChange: (changes: readonly DesignChange[]) => void;
+  /**
+   * A drag or a key moved or resized these widgets: the host makes one edit. Key presses come one
+   * by one, each from where the last left the widget (`source` is "key"), so the host can make a
+   * burst of them one step.
+   */
+  readonly onChange: (changes: readonly DesignChange[], source: "pointer" | "key") => void;
+  /** Something a person who can't see the page should hear (a polite live region says it). */
+  readonly onAnnounce: (text: string) => void;
   /** A tool drew on a page. */
   readonly onDraw: (draw: DesignDraw) => void;
   /** Delete or Backspace on a selected widget. */
@@ -87,10 +99,10 @@ export interface FormDesignOptions {
 
 /** What the layer needs of the viewer it sits in. */
 export interface DesignViewer {
-  /** Each page's size in points as shown, by page index. */
+  /** Each page's size in points as the page is laid out, before the view's turn, by page index. */
   pageSizes(): readonly (PageBox | undefined)[];
-  /** The view now: the pages' rotation, in degrees. */
-  getState(): { readonly rotation: number };
+  /** The view now: the pages' rotation in degrees and, when it knows, the page in view. */
+  getState(): { readonly rotation: number; readonly currentPage?: number };
 }
 
 /** A drag in progress. */
@@ -108,6 +120,8 @@ interface PageView {
   readonly handles: Map<DesignHandle, HTMLElement>;
   readonly chip: HTMLElement;
   readonly marks: HTMLElement;
+  /** The placement a tool in hand shows for the keyboard. */
+  readonly ghost: HTMLButtonElement;
   size: PageBox | undefined;
 }
 
@@ -136,7 +150,11 @@ export class FormDesignLayer implements PageLayer {
   #guides: readonly DesignGuide[] = [];
   #draft: { readonly page: number; readonly rect: DesignRect } | undefined;
   #placing = false;
+  /** Where the keyboard places the tool in hand: its page and rectangle, while one is. */
+  #ghost: { readonly page: number; readonly rect: DesignRect } | undefined;
   #snap = true;
+  /** Ends the drag in progress as a cancel, while one is. */
+  #endDrag: (() => void) | undefined;
   /** The widget that takes the focus once its page is drawn again. */
   #refocus: string | undefined;
 
@@ -162,10 +180,29 @@ export class FormDesignLayer implements PageLayer {
     for (const [page, view] of this.#pages) this.#layout(page, view);
   }
 
-  /** Whether a tool is on: a press on the page draws a field instead of selecting. */
-  setPlacing(on: boolean): void {
+  /**
+   * Whether a tool is on: a press on the page draws a field instead of selecting. A tool in hand
+   * also shows a placement for the keyboard, `size` points across, which takes the focus: the
+   * arrow keys move it and Enter places the field there.
+   */
+  setPlacing(on: boolean, size: readonly [number, number] = [100, 20]): void {
     this.#placing = on;
-    for (const view of this.#pages.values()) view.box.classList.toggle("lamina-design-placing", on);
+    this.#ghost = on ? this.#startGhost(size) : undefined;
+    for (const [page, view] of this.#pages) {
+      view.box.classList.toggle("lamina-design-placing", on);
+      this.#layout(page, view);
+    }
+    if (this.#ghost !== undefined) this.#pages.get(this.#ghost.page)?.ghost.focus({ preventScroll: true });
+  }
+
+  /** The placement's first place: the page in view (else the first mounted), a little in from its corner. */
+  #startGhost(size: readonly [number, number]): { page: number; rect: DesignRect } | undefined {
+    const shown = this.#viewer.getState().currentPage;
+    const page =
+      shown !== undefined && this.#pages.has(shown) ? shown : [...this.#pages.keys()].sort((a, b) => a - b)[0];
+    const points = page === undefined ? undefined : this.#viewer.pageSizes()[page];
+    if (page === undefined || points === undefined) return undefined;
+    return { page, rect: insidePage([72, 72, 72 + size[0], 72 + size[1]], points) };
   }
 
   /** Snapping to the grid and other fields' edges on or off. */
@@ -187,6 +224,7 @@ export class FormDesignLayer implements PageLayer {
 
   /** Clears every page: the layer is going. */
   destroy(): void {
+    this.#endDrag?.();
     for (const [page, view] of [...this.#pages]) this.onUnmount(page, view.slot);
   }
 
@@ -205,6 +243,11 @@ export class FormDesignLayer implements PageLayer {
     surface.className = "lamina-design-surface";
     const marks = document.createElement("div");
     marks.className = "lamina-design-marks";
+    const ghost = document.createElement("button");
+    ghost.type = "button";
+    ghost.className = "lamina-design-ghost";
+    ghost.dataset.ghost = "";
+    ghost.hidden = true;
     const chip = document.createElement("span");
     chip.className = "lamina-design-chip";
     chip.setAttribute("aria-hidden", "true");
@@ -216,9 +259,9 @@ export class FormDesignLayer implements PageLayer {
       el.setAttribute("aria-hidden", "true");
       handles.set(handle, el);
     }
-    box.append(surface, marks, ...handles.values(), chip);
+    box.append(surface, marks, ghost, ...handles.values(), chip);
     slot.append(box);
-    const view: PageView = { slot, box, surface, widgets: new Map(), handles, chip, marks, size: undefined };
+    const view: PageView = { slot, box, surface, widgets: new Map(), handles, chip, marks, ghost, size: undefined };
     box.addEventListener("pointerdown", (event) => this.#down(page, view, event));
     box.addEventListener("keydown", (event) => this.#key(event));
     box.addEventListener("click", (event) => this.#click(event));
@@ -287,6 +330,7 @@ export class FormDesignLayer implements PageLayer {
     }
     this.#layoutHandles(view, rects, scale);
     this.#layoutMarks(page, view);
+    this.#layoutGhost(page, view);
   }
 
   /** The accessible name of `item`: its label, then "selected" and "locked" when they are so. */
@@ -319,6 +363,18 @@ export class FormDesignLayer implements PageLayer {
     const { width, height } = sizeOf(rect);
     view.chip.textContent = this.#options.words.size(Math.round(width), Math.round(height));
     Object.assign(view.chip.style, { left: `${rect[0]}px`, top: `${rect[3] + 4 / scale}px` });
+  }
+
+  /** The keyboard placement, on the page it is on. */
+  #layoutGhost(page: number, view: PageView): void {
+    const ghost = this.#ghost?.page === page ? this.#ghost : undefined;
+    view.ghost.hidden = ghost === undefined;
+    if (ghost === undefined) return;
+    place(view.ghost, ghost.rect);
+    view.ghost.setAttribute(
+      "aria-label",
+      this.#options.words.ghost(Math.round(ghost.rect[0]), Math.round(ghost.rect[1])),
+    );
   }
 
   /** The guides and the draft of `page`. */
@@ -420,10 +476,15 @@ export class FormDesignLayer implements PageLayer {
     this.#track(page, view, event, { kind: "draw", from: this.#snapped(page, at) });
   }
 
-  /** Follows the pointer until it is released, then hands over what it did. */
+  /**
+   * Follows the pointer until it is released, then hands over what it did. It listens on the
+   * document, not on the element pressed, so a page drawn again under the pointer (an edit's
+   * redraw, an undo) can't leave the drag with no end; a cancelled pointer, Escape, the window
+   * losing the focus, and the layer going all end it as a cancel.
+   */
   #track(page: number, view: PageView, down: PointerEvent, drag: Drag): void {
-    const holder = down.target as HTMLElement;
-    holder.setPointerCapture?.(down.pointerId);
+    this.#endDrag?.();
+    (down.target as HTMLElement).setPointerCapture?.(down.pointerId);
     let travelled = false;
     const move = (event: PointerEvent) => {
       const dx = event.clientX - down.clientX;
@@ -432,26 +493,30 @@ export class FormDesignLayer implements PageLayer {
       travelled = true;
       this.#drag(page, view, drag, event, [dx, dy]);
     };
-    const end = (event: PointerEvent, cancelled: boolean) => {
-      holder.removeEventListener("pointermove", move);
-      holder.removeEventListener("pointerup", up);
-      holder.removeEventListener("pointercancel", cancel);
+    const end = (event: PointerEvent | undefined, cancelled: boolean) => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancel);
       document.removeEventListener("keydown", onEscape, true);
-      if (holder.hasPointerCapture?.(down.pointerId)) holder.releasePointerCapture(down.pointerId);
+      window.removeEventListener("blur", lost);
+      this.#endDrag = undefined;
       this.#finish(page, view, drag, event, travelled && !cancelled);
     };
     const up = (event: PointerEvent) => end(event, false);
-    const cancel = (event: PointerEvent) => end(event, true);
+    const cancel = () => end(undefined, true);
+    const lost = () => end(undefined, true);
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       event.preventDefault();
-      end(new PointerEvent("pointercancel"), true);
+      end(undefined, true);
     };
-    holder.addEventListener("pointermove", move);
-    holder.addEventListener("pointerup", up);
-    holder.addEventListener("pointercancel", cancel);
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
     document.addEventListener("keydown", onEscape, true);
+    window.addEventListener("blur", lost);
+    this.#endDrag = () => end(undefined, true);
   }
 
   /** The screen distance (`dx`, `dy` in CSS px) as points in the page's own directions. */
@@ -524,12 +589,14 @@ export class FormDesignLayer implements PageLayer {
     if (points === undefined || bounds.width === 0 || bounds.height === 0) return undefined;
     const fx = (event.clientX - bounds.left) / bounds.width;
     const fy = (event.clientY - bounds.top) / bounds.height;
-    const [x, y] = unturn(fx, fy, this.#viewer.getState().rotation);
+    // The page's centre is the turn's: the vector from it turned back, then out from it again.
+    const [tx, ty] = turnBack(fx - 0.5, fy - 0.5, this.#viewer.getState().rotation);
+    const [x, y] = [tx + 0.5, ty + 0.5];
     return [x * points.width, y * points.height];
   }
 
   /** The pointer was released (or the drag was cancelled): hand over the change, or put everything back. */
-  #finish(page: number, view: PageView, drag: Drag, event: PointerEvent, travelled: boolean): void {
+  #finish(page: number, view: PageView, drag: Drag, event: PointerEvent | undefined, travelled: boolean): void {
     const live = this.#live;
     const draft = this.#draft;
     this.#guides = [];
@@ -537,7 +604,7 @@ export class FormDesignLayer implements PageLayer {
     if (drag.kind === "draw") {
       this.#layout(page, view);
       if (travelled && draft !== undefined) this.#drawn({ kind: "box", page, rect: draft.rect });
-      else if (!travelled && event.type === "pointerup") {
+      else if (!travelled && event?.type === "pointerup") {
         const at = this.#pointOn(view, event);
         if (at !== undefined) this.#drawn({ kind: "point", page, point: this.#snapped(page, at) });
       }
@@ -550,7 +617,10 @@ export class FormDesignLayer implements PageLayer {
     }
     // The rectangles stay where the drag left them until the host shows what the edit made.
     this.#layout(page, view);
-    this.#options.onChange([...live].map(([widget, rect]) => ({ widget, page, rect })));
+    this.#options.onChange(
+      [...live].map(([widget, rect]) => ({ widget, page, rect })),
+      "pointer",
+    );
   }
 
   #drawn(draw: DesignDraw): void {
@@ -559,6 +629,10 @@ export class FormDesignLayer implements PageLayer {
 
   /** Arrow keys move the selection (Shift: 10 points), with Alt resize it; Delete removes it; Escape lets go. */
   #key(event: KeyboardEvent): void {
+    if ((event.target as HTMLElement).closest("[data-ghost]") !== null) {
+      this.#ghostKey(event);
+      return;
+    }
     const arrow = ARROWS[event.key];
     if (arrow === undefined) {
       if (event.key === "Delete" || event.key === "Backspace") {
@@ -569,39 +643,63 @@ export class FormDesignLayer implements PageLayer {
     }
     if (event.ctrlKey || event.metaKey || this.#selected.length === 0) return;
     event.preventDefault();
+    this.#nudge(event, arrow);
+  }
+
+  /** Moves (or with Alt resizes) the selection by one arrow key press, from where the last press left it. */
+  #nudge(event: KeyboardEvent, arrow: readonly [number, number]): void {
     const step = event.shiftKey ? NUDGE_BIG : NUDGE;
     const screen: readonly [number, number] = [arrow[0] * step, arrow[1] * step];
     const rotation = this.#viewer.getState().rotation;
     const changes: DesignChange[] = [];
     for (const item of this.#items) {
       if (!this.#selected.includes(item.widget)) continue;
-      const moved = nudgedRect(item.rect, screen, event.altKey, rotation);
+      // From where the last key press left it: a second press before the edit shows starts there.
+      const now = this.#live.get(item.widget) ?? item.rect;
+      const moved = nudgedRect(now, screen, event.altKey, rotation);
       const size = this.#viewer.pageSizes()[item.page];
-      changes.push({
-        widget: item.widget,
-        page: item.page,
-        rect: size === undefined ? moved : insidePage(moved, size),
-      });
+      const rect = size === undefined ? moved : insidePage(moved, size);
+      this.#live.set(item.widget, rect);
+      changes.push({ widget: item.widget, page: item.page, rect });
     }
-    if (changes.length > 0) this.#options.onChange(changes);
+    if (changes.length === 0) return;
+    for (const [page, view] of this.#pages) this.#layout(page, view);
+    const [first] = changes;
+    const item = this.#items.find((i) => i.widget === first?.widget);
+    if (first !== undefined && item !== undefined) {
+      const [x0, y0, x1, y1] = first.rect;
+      this.#options.onAnnounce(
+        this.#options.words.moved(item.name, Math.round(x0), Math.round(y0), Math.round(x1 - x0), Math.round(y1 - y0)),
+      );
+    }
+    this.#options.onChange(changes, "key");
+  }
+
+  /** The keys of the keyboard placement: arrows move it, Enter or Space places the field there, Escape puts the tool down. */
+  #ghostKey(event: KeyboardEvent): void {
+    const ghost = this.#ghost;
+    if (ghost === undefined) return;
+    const arrow = ARROWS[event.key];
+    if (event.key === "Escape") this.#options.onEscape();
+    else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      this.#options.onDraw({ kind: "point", page: ghost.page, point: [ghost.rect[0], ghost.rect[1]] });
+    } else if (arrow !== undefined && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      const step = event.shiftKey ? NUDGE_BIG : NUDGE;
+      const size = this.#viewer.pageSizes()[ghost.page];
+      const [dx, dy] = turnBack(arrow[0] * step, arrow[1] * step, this.#viewer.getState().rotation);
+      const moved = movedRect(ghost.rect, dx, dy);
+      const rect = size === undefined ? moved : insidePage(moved, size);
+      this.#ghost = { page: ghost.page, rect };
+      const view = this.#pages.get(ghost.page);
+      if (view !== undefined) this.#layout(ghost.page, view);
+      this.#options.onAnnounce(this.#options.words.ghostAt(Math.round(rect[0]), Math.round(rect[1])));
+    }
   }
 }
 
 /** Puts `el` at `rect` in the page's box. */
 function place(el: HTMLElement, [x0, y0, x1, y1]: DesignRect): void {
   Object.assign(el.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
-}
-
-/** A point of the page as shown (fractions 0 to 1) turned back to the page's own orientation. */
-function unturn(x: number, y: number, rotation: number): readonly [number, number] {
-  switch (((rotation % 360) + 360) % 360) {
-    case 90:
-      return [y, 1 - x];
-    case 180:
-      return [1 - x, 1 - y];
-    case 270:
-      return [1 - y, x];
-    default:
-      return [x, y];
-  }
 }
