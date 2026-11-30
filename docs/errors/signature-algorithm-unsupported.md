@@ -27,5 +27,5 @@ None.
 
 The decisions and todos behind this code:
 
-- [E10g](../todos/ongoing/E10g-signature-validation.md): signature validation
+- [E10g](../todos/done/E10g-signature-validation.md): signature validation
 - [ADR 0020 §2](../decisions/0020-signatures-and-crypto-backends.md#2-formats-and-levels): the algorithms the validator accepts
