@@ -51,6 +51,11 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #     conformance warnings), transactions, savepoints, undo/redo, source documents and the blob store
 │   ├── laminapdf-save/  #   core: save planner (SaveConstraint, signatures, mode table), incremental and full writers
 │   │                    #     over the overlay, WriteSink, /ID, rebase; the spike-era Writer (feature `test-support`)
+│   ├── laminapdf-sign/  #   core: PAdES B-B signing in two phases (E10d, ADR 0020): `prepare_signature` (the signing revision
+│   │                    #     in memory, the digest over its byte ranges, the signed attributes to sign), `finish_signature` (the CMS
+│   │                    #     SignedData injected into `/Contents`), `Signer` and `SoftwareSigner` (feature `software-signer`); asn1.rs
+│   │                    #     (a bounded DER writer and reader), cert.rs (the leaf's issuer, serial and key), cms.rs; the `Sign` op and
+│   │                    #     the placeholder dictionary live in laminapdf-ops (sign/), which this crate cannot be below
 │   ├── laminapdf-content/ #   core: content-stream interpreter (tokenizer, graphics/text state, Form XObjects,
 │                        #     marked content) reporting to a Visitor (ADR 0023); write/: the append API (E2e:
 │                        #     PageContentWriter, scan_balance; E6b: insert, remove and move_to of whole streams); edit/: the editable IR (E7c, ADR 0022: ContentOps,

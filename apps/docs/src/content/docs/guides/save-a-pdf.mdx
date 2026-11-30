@@ -46,6 +46,21 @@ Every save makes a plan before it writes. The plan reads the file's save constra
 
 `doc.saveCopy(options)` writes what a save would and leaves the document as it was: its edits stay unsaved, and a later plan still sees them. Use it for Download a copy, and for a save whose write can fail, such as one to the user's disk. Write the copy first, then call `doc.adoptCopy(bytes, report.historyCleared)`, which makes it the document's saved file. If the write fails, don't adopt it: every edit stays unsaved.
 
+## Sign a file
+
+A `sign` edit asks for a digital signature, and two calls make it. The key never reaches Lamina PDF: a WebCrypto key, a smart card or a signing service signs the bytes in between, wherever it runs.
+
+```ts
+doc.apply([{ op: "sign", args: { target: { kind: "newField", page, rect: { x0: 0, y0: 0, x1: 0, y1: 0 }, name: "Signature1" }, params: { claimedTime: "D:20261130120000Z" } } }]); // your clock's time
+const prepared = doc.prepareSignature([certificate]); // DER, the signer's own first
+const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, prepared.toBeSigned);
+const signed = doc.finishSignature(new Uint8Array(raw)); // the file, signed
+```
+
+The signature follows the PAdES B-B profile (pyHanko validates it; the EU DSS validator has not been run on it) and is appended after the original bytes, so earlier signatures stay valid. `claimedTime` is the time your clock gave: Lamina PDF reads no clock. A `rect` with no area makes an invisible field.
+
+Signing clears the undo history, since a signature can't be undone, and a file that a certification forbids changing refuses with `would-invalidate-signatures`. If the signature doesn't fit the room reserved for it, `finishSignature` fails with `sign-placeholder-too-small`: apply the edit again with `reserve` set to the `data.needed` it reports. Don't edit the document between `prepareSignature` and `finishSignature`: `finishSignature` refuses with `sign-document-changed`.
+
 ## Stamp the time of the save
 
 Pass `metadataDate`, the time from your app's clock, and a save that writes changes records it as the modification date and gives the XMP metadata a new instance ID. `instanceId` sets that ID yourself. Lamina PDF never reads the clock, so without either option nothing is stamped. On a certified file whose edits are otherwise allowed, the stamp is left out, and the report's `metadataNotUpdated` says so.

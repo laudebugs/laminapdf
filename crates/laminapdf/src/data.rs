@@ -36,6 +36,8 @@ pub(crate) fn of_error(error: &Error) -> Data {
             Inner::Cos(e) => cos(e),
             Inner::Ops(e) => ops(e),
             Inner::Save(e) => save(e),
+            #[cfg(feature = "sign")]
+            Inner::Sign(e) => sign(e),
             #[cfg(feature = "extract")]
             Inner::Text(e) => text(e),
             #[cfg(feature = "build")]
@@ -103,6 +105,15 @@ fn ops(e: &laminapdf_ops::Error) -> Data {
         E::ContentObjectStale { ordinal } => data([("ordinal", json!(ordinal))]),
         E::ContentNotEditable { reason } => data([("reason", json!(reason.as_str()))]),
         E::AttachmentTooLarge { size, limit } => data([("size", json!(size)), ("limit", json!(limit))]),
+        _ => Data::new(),
+    }
+}
+
+#[cfg(feature = "sign")]
+fn sign(e: &laminapdf_sign::SignError) -> Data {
+    use laminapdf_sign::SignError as E;
+    match e {
+        E::PlaceholderTooSmall { needed, held } => data([("needed", json!(needed)), ("held", json!(held))]),
         _ => Data::new(),
     }
 }

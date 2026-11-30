@@ -1,0 +1,7 @@
+{
+  "op": "sign",
+  "args": {
+    "target": { "kind": "field", "field": "f5.0" },
+    "params": { "claimedTime": "D:20261130120000Z", "subfilter": "pkcs7Detached", "digest": "sha384", "reserve": 16384 }
+  }
+}

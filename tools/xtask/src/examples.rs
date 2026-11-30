@@ -39,7 +39,7 @@ pub(crate) fn names(root: &Path) -> Result<Vec<String>> {
 
 /// The examples that write no PDF golden, each checked by its own test (the same list as
 /// `READERS` in `crates/laminapdf/tests/examples.rs`).
-const READERS: [&str; 14] = [
+const READERS: [&str; 15] = [
     "add_a_total",
     "author_form",
     "configure_form",
@@ -53,6 +53,7 @@ const READERS: [&str; 14] = [
     "fill_form_from_json",
     "prepare_signature",
     "react_to_error_codes",
+    "sign_document",
     "snapshot_test",
 ];
 

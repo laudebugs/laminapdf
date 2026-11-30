@@ -136,6 +136,7 @@ export const ERROR_GROUPS: readonly string[] = [
   "errors",
   "opErrors",
   "saveErrors",
+  "signErrors",
   "textErrors",
   "buildErrors",
   "renderErrors",

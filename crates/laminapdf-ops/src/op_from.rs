@@ -36,6 +36,7 @@ use crate::pages::{
 };
 use crate::rotate::RotatePage;
 use crate::security::SetEncryption;
+use crate::sign::Sign;
 
 impl From<SetInfo> for Op {
     fn from(op: SetInfo) -> Self {
@@ -98,6 +99,7 @@ op_from!(
     SetTabOrder,
     FlattenForm,
     RemoveXfa,
+    Sign,
     SetInitialView,
     AddOutlineItem,
     UpdateOutlineItem,

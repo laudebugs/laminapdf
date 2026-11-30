@@ -52,6 +52,9 @@ laminapdf-ops = { path = "../laminapdf-ops", features = ["test-support", "conten
 # The test helpers every crate shares, by path only so `cargo publish` drops it
 # (code-organization.md §6).
 laminapdf-test-fixtures = { path = "../laminapdf-test-fixtures" }
+# Signing, for the round-trip suite's signed-document case (todo E10d): a throwaway key and
+# certificate, and the software signer (a dev-dependency cycle Cargo accepts for integration tests).
+laminapdf-sign = { path = "../laminapdf-sign", features = ["test-support"] }
 # Images to PDF, for the round-trip suite's image cases (todo E3h).
 laminapdf-build = { path = "../laminapdf-build" }
 # The comment summary, for the round-trip suite's summary cases: a façade function over the

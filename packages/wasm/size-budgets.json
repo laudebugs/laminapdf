@@ -309,12 +309,12 @@
   },
   "budgets": {
     "base": {
-      "glueGzip": 5420,
-      "wasmGzip": 1338000
+      "glueGzip": 6050,
+      "wasmGzip": 1363700
     },
     "extract": {
       "glueGzip": 7160,
-      "wasmGzip": 2220000
+      "wasmGzip": 2245300
     },
     "render_hayro": {
       "glueGzip": 5000,
@@ -325,19 +325,19 @@
       "wasmGzip": 70000
     },
     "text": {
-      "glueGzip": 7200,
-      "wasmGzip": 2671500
+      "glueGzip": 7880,
+      "wasmGzip": 2695800
     }
   },
   "packages": {
     "@laminapdf/sdk": {
-      "jsGzip": 32700
+      "jsGzip": 33800
     },
     "@laminapdf/sdk/worker": {
       "jsGzip": 5750
     },
     "@laminapdf/sdk/worker/entry": {
-      "jsGzip": 30900
+      "jsGzip": 32100
     }
   },
   "thirdParty": {

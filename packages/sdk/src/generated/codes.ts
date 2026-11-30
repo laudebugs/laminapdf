@@ -87,6 +87,7 @@ export type ErrorCode =
   | "attachment-too-large"
   | "unknown-field"
   | "field-is-signature"
+  | "sign-field-signed"
   | "field-value-invalid"
   | "field-name-taken"
   | "field-name-invalid"
@@ -111,6 +112,10 @@ export type ErrorCode =
   | "requires-rewrite"
   | "encryption-incomplete"
   | "encryption-no-entropy"
+  | "sign-placeholder-too-small"
+  | "sign-key-unsupported"
+  | "sign-signer-failed"
+  | "sign-document-changed"
   | "invalid-font"
   | "collection-index"
   | "unknown-axis"
@@ -388,6 +393,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "attachment-too-large",
   "unknown-field",
   "field-is-signature",
+  "sign-field-signed",
   "field-value-invalid",
   "field-name-taken",
   "field-name-invalid",
@@ -412,6 +418,10 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "requires-rewrite",
   "encryption-incomplete",
   "encryption-no-entropy",
+  "sign-placeholder-too-small",
+  "sign-key-unsupported",
+  "sign-signer-failed",
+  "sign-document-changed",
   "invalid-font",
   "collection-index",
   "unknown-axis",
@@ -719,6 +729,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "attachment-too-large": "limit",
   "unknown-field": "usage",
   "field-is-signature": "usage",
+  "sign-field-signed": "usage",
   "field-value-invalid": "usage",
   "field-name-taken": "usage",
   "field-name-invalid": "usage",
@@ -763,6 +774,10 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "requires-rewrite": "state",
   "encryption-incomplete": "security",
   "encryption-no-entropy": "usage",
+  "sign-placeholder-too-small": "limit",
+  "sign-key-unsupported": "unsupported",
+  "sign-signer-failed": "io",
+  "sign-document-changed": "state",
   "invalid-font": "input",
   "collection-index": "usage",
   "unknown-axis": "usage",
@@ -995,6 +1010,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "attachment-too-large": "attach a smaller file, or open the document with a higher maxStreamDecoded limit",
   "unknown-field": "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
   "field-is-signature": "leave signature fields out of the values to set; sign the field instead",
+  "sign-field-signed": "sign another signature field, or a new one; a field is signed once",
   "field-value-invalid": "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
   "field-name-taken": "give the field another name, or delete or rename the field that holds it",
   "field-name-invalid": "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
@@ -1039,6 +1055,10 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "requires-rewrite": "save with SaveMode::Auto or SaveMode::FullRewrite",
   "encryption-incomplete": "report this as a bug with the file that triggers it; a file encrypted in part would leak its plain parts",
   "encryption-no-entropy": "pass an entropy seed of 32 bytes from crypto.getRandomValues or getrandom when you save",
+  "sign-placeholder-too-small": "prepare the signature again with the reserve the error reports; nothing was written",
+  "sign-key-unsupported": "use an X.509 certificate with an ECDSA P-256, ECDSA P-384 or RSA key, the signer's own first",
+  "sign-signer-failed": "try again, or check the signer: a cancelled PIN or a refusing card fails this way; give ECDSA values as DER or raw r and s, and RSA values as long as the modulus",
+  "sign-document-changed": "prepare the signature again after the last edit, and finish it on the same document before editing more",
   "invalid-font": "pass the complete bytes of a .ttf, .otf, .ttc or .otc file",
   "collection-index": "use an index below Font::collection_len",
   "unknown-axis": "check the font's axes before choosing coordinates, or use a variable font",
@@ -1179,6 +1199,7 @@ export const ERROR_GROUPS: readonly string[] = [
   "errors",
   "opErrors",
   "saveErrors",
+  "signErrors",
   "textErrors",
   "buildErrors",
   "renderErrors",

@@ -71,7 +71,9 @@ The payload types:
 - `SignAppearance` is `Invisible` or `Visible { text: TextStyle, image: Option<BlobId>, show: Vec<AppearanceField> }`, drawn in the same op through E9's text builders. A visible signature built in the base WebAssembly module fails with `appearance-needs-text`, as fills do.
 - `LockSpec` is E9f's, the `/Lock` action and field list. `Sign` writes it as the signature's FieldMDP transform (§12.8.2.4) and the planner enforces it from then on.
 
-Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewrite` false). Both are barriers (ADR 0006 §5): before a save they undo like any op, and the save that commits one drops the undo entries from before it. `Sign { target: NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
+Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewrite` false). Both are barriers (ADR 0006 §5): before a save they undo like any op, and the save that commits one drops the undo entries from before it. `Sign` has one asymmetry: undoing a `Sign` that made its field takes the request with it, and redoing brings the field back but not the request, so a signature then fails with `invalid-op` until the op is applied again (E10d). `Sign { target:
+
+NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
 
 The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function in `laminapdf-sign`, `is_ltv_only`, that decides this. E10f's `allowed_changes` (§5) and E10h's classifier both call it, so signing and validation cannot disagree.
 
@@ -94,7 +96,9 @@ Each new error code gets a `docs/errors` page from the todo that adds it:
 | --- | --- | --- |
 | `sign-field-signed` | E10d | The target field already holds a signature |
 | `sign-placeholder-too-small` | E10d | The CMS doesn't fit the `/Contents` placeholder; the error carries the size needed |
-| `sign-key-unsupported` | E10d | The key's algorithm isn't one ADR 0020 §2 allows |
+| `sign-key-unsupported` | E10d | The certificate's key isn't one ADR 0020 §2 allows |
+| `sign-signer-failed` | E10d | The signer failed, or its answer isn't a signature of its key's algorithm |
+| `sign-document-changed` | E10d | The document changed between `prepare_signature` and `finish_signature`, or isn't the one prepared |
 | `sign-certify-not-first` | E10f | A certification was asked for on a file that already has a signature |
 | `timestamp-failed` | E10e | The TSA's answer failed a check (status, imprint, nonce, key usage or signature) |
 | `signature-malformed` | E10g | A signature dictionary, `/ByteRange` or `/Contents` breaks a structural rule |
@@ -162,7 +166,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | ID | Todo | Depends on |
 | --- | --- | --- |
 | [E10c](../../todos/done/E10c-visual-signatures.md) | Capture, library and placement of image, drawn and typed signatures; the labelling copy; flips F.01 and F.02 in all four columns | E4d, E5c, E6b, E10b |
-| [E10d](../../todos/ready/E10d-pades-signing-core.md) | `laminapdf-sign`, the `Sign` op, the planner's signing step, `Signer` and a software signer, the two-phase API; flips F.03 and F.11 `write` (core, `pdf`) | E9f, E10b |
+| [E10d](../../todos/done/E10d-pades-signing-core.md) | `laminapdf-sign`, the `Sign` op, the planner's signing step, `Signer` and a software signer, the two-phase API; flips F.03 and F.11 `write` (core, `pdf`) | E9f, E10b |
 | [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) | RFC 3161, B-T, `AddDocumentTimestamp`, the TSA proxy Worker and its `/revocation` route; flips F.06 (core, `pdf`) | C4a, E10d |
 | [E10f](../../todos/ready/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
 | [E10g](../../todos/ready/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL parsers, the DSS writer, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |

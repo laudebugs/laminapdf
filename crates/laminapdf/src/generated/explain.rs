@@ -3713,6 +3713,41 @@ let signature = doc.form()?.fields.into_iter().find(|f| f.kind == FieldKind::Sig
 
 None. The `location` is the field's `object` and `id`.
 ",
+        "sign-field-signed" => r"# `sign-field-signed`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `Sign` op named a signature field that already holds a signature, so nothing was changed.
+
+## Why
+
+A signature field holds one signature (ISO 32000-2 §12.7.5.5). Writing a second into it would replace the first, and the first signature's bytes would no longer be the file's: it would stop validating, and nothing would say why.
+
+## How to fix
+
+Sign into another signature field, or name a new one (`SignTarget::NewField`). A document can hold any number of signatures, each in its own field, each one appended after the last.
+
+## Example
+
+```rust
+let field = doc.form()?.fields.into_iter().find(|f| f.signed);
+// A Sign op for that field fails with sign-field-signed.
+```
+
+## Data fields
+
+None. The `location` is the field's `object` and `id`.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [E10 plan §2.2](../plans/editor/e10-signatures.md#22-the-signing-op-f03-f05-f06-f08): the signing op
+",
         "field-value-invalid" => r#"# `field-value-invalid`
 
 - Type: error
@@ -5155,6 +5190,135 @@ The decisions and todos behind this code:
 
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan
 - [E11b](../todos/done/E11b-encrypt-on-write.md): encryption on save
+",
+        "sign-placeholder-too-small" => r"# `sign-placeholder-too-small`
+
+- Type: error
+- Kind: `limit` (a size or resource bound was hit)
+
+## What happened
+
+The signature built from the signer's answer is longer than the space reserved for it in the file, so `finish_signature` wrote nothing.
+
+## Why
+
+A signature's `/Contents` is a fixed-length string, and the `/ByteRange` that the signature covers includes everything around it, so the string can't grow once the digest is taken. `prepare_signature` reserves room for the certificates it was given and a signature of the key's size, rounded up to 1 KiB. A signer whose answer carries more than that (a long chain, or a certificate the estimate didn't see) doesn't fit, and lamina refuses to truncate it.
+
+## How to fix
+
+Prepare the signature again with `SignParams::with_reserve` set to the `needed` the error reports. Prepare costs one more digest over the file, not a second save, because nothing has been written yet.
+
+## Example
+
+A signer that sends back a ten-certificate chain after `prepare_signature` reserved room for two.
+
+## Data fields
+
+- `needed`: the bytes to reserve, rounded up to 1 KiB.
+- `held`: the bytes the file reserved.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [ADR 0020 §4](../decisions/0020-signatures-and-crypto-backends.md#4-placeholder-sizing): placeholder sizing
+",
+        "sign-key-unsupported" => r"# `sign-key-unsupported`
+
+- Type: error
+- Kind: `unsupported` (valid input that lamina doesn't implement)
+
+## What happened
+
+The signer's certificate holds a key that lamina doesn't sign with, or isn't an X.509 certificate lamina can read, so nothing was signed.
+
+## Why
+
+lamina builds the signature for ECDSA keys on P-256 and P-384, and for RSA keys with PKCS#1 v1.5. It refuses everything else before anything is written. That means any other key, a certificate that doesn't read as X.509, a signer that holds no certificate and a digest it doesn't know. lamina never writes a signature it can't describe.
+
+## How to fix
+
+Use a certificate with an ECDSA P-256, ECDSA P-384 or RSA key, and give the signer's own certificate first. The software signer reads ECDSA PKCS#8 keys. An RSA key signs through the two-phase API, with the key in the operating system, a card or WebCrypto. A signer that fails or answers wrongly is a different error, `sign-signer-failed`.
+
+## Example
+
+Signing with an Ed25519 certificate fails with `sign-key-unsupported`.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [ADR 0020 §2](../decisions/0020-signatures-and-crypto-backends.md#2-formats-and-levels): the algorithms
+",
+        "sign-signer-failed" => r"# `sign-signer-failed`
+
+- Type: error
+- Kind: `io` (the host failed to supply or take bytes)
+
+## What happened
+
+The signer didn't give a signature, or what it gave isn't one its key's algorithm makes. Nothing was written.
+
+## Why
+
+lamina never holds the private key: a card, a key store, WebCrypto or a service signs the bytes `prepare_signature` returns. That step can fail on its own, such as a PIN that was cancelled or a card that refused. It can also answer with the wrong thing. An ECDSA value must be strict DER or the raw `r` and `s`, each between 1 and the group order. An RSA value must be as long as the key's modulus. lamina checks both before it builds the signature, so a bad answer never reaches the file.
+
+## How to fix
+
+Try again, or check the signer. A cancelled PIN is not a certificate problem. If the signer answers, give ECDSA values as DER or as the raw `r` followed by `s`, and RSA values as the full signature the key made of the bytes to sign.
+
+## Example
+
+A smart card whose PIN prompt is cancelled, or a WebCrypto call that signed the wrong bytes.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [ADR 0020 §3](../decisions/0020-signatures-and-crypto-backends.md#3-signing-is-two-phase-signer-wraps-it-for-local-keys): the two phases
+",
+        "sign-document-changed" => r"# `sign-document-changed`
+
+- Type: error
+- Kind: `state` (the call isn't valid in the object's current state)
+
+## What happened
+
+A signature was finished on a document that isn't the one it was prepared for, or that changed after it was prepared. Nothing was written, and the document is as it was.
+
+## Why
+
+The signature covers the file as it stood when `prepare_signature` hashed it. Finishing makes the signed file the document's new base, which would drop an edit made since, undo a save, or put another document's bytes under this one. lamina compares the document with the prepared revision and refuses a difference.
+
+## How to fix
+
+Prepare the signature again after the last edit, and finish it before editing more. To sign a document that is being edited, apply the edits first.
+
+## Example
+
+An edit applied between `prepareSignature` and `finishSignature`, or a prepared signature finished on a second document.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [ADR 0007 §4](../decisions/0007-save-planner.md#4-canonical-order): signing is two-phase
 ",
         "invalid-font" => r#"# `invalid-font`
 
