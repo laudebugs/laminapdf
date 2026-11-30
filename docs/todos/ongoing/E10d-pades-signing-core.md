@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E10d` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9f](../done/E9f-signature-fields.md), [E10b](../done/E10b-signatures-feature-plan.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e10d-pades-signing-core` |
 | PR title | `feat(sign): PAdES B-B signing with prepare/inject API` |
 | Size | L (600–1,500) |
-| PR | — |
+| PR | pending |
 
 ## Goal
 
@@ -64,7 +64,7 @@ Create `laminapdf-sign`: signature dictionary with `/ByteRange` and fixed-size `
 - [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is exposed in `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc/TSDoc, a runnable example, tsify-generated TS types, and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
 - [ ] Every new op reports exactly one `ModificationClass` and `requires_rewrite` (ADR 0006 §1); a test per op runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts the verdict ([ADR 0007](../../decisions/0007-save-planner.md) §2), because a misclassified op is a security bug. Expected for `Sign`: allowed with no certification, on P2 and P3 and on the FieldMDP-lock fixture; violation on P1
 - [ ] Signed output validates in pyHanko, `pdfsig` (external), Adobe Reader (manual, recorded) and EU DSS validation (B-B)
-- [ ] Signing on a base with a pending rewrite reason that exists already (a repaired base, ADR 0007 §2) produces the full rewrite then the signature as an incremental revision in one save (ADR 0007 §4); the same ordering with a pending redaction is tested in [E12d](E12d-scrub-and-rewrite.md), once `ApplyRedactions` exists
+- [ ] Signing on a base with a pending rewrite reason that exists already (a repaired base, ADR 0007 §2) produces the full rewrite then the signature as an incremental revision in one save (ADR 0007 §4); the same ordering with a pending redaction is tested in [E12d](../ready/E12d-scrub-and-rewrite.md), once `ApplyRedactions` exists
 - [ ] Byte layout satisfies the SWA defences (a=0, exact gap, hex-only)
 
 ## Post-merge checks
