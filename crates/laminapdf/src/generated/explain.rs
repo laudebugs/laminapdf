@@ -3931,7 +3931,7 @@ None.
 
 The decisions and todos behind this code:
 
-- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9g](../todos/done/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
 - [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): tab order
 ",
         "tab-order-invalid" => r"# `tab-order-invalid`
@@ -3963,7 +3963,7 @@ None.
 
 The decisions and todos behind this code:
 
-- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9g](../todos/done/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
 - [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): tab order
 ",
         "content-id-in-use" => r#"# `content-id-in-use`
@@ -5386,7 +5386,7 @@ None.
 
 The decisions and todos behind this code:
 
-- [E10g](../todos/ongoing/E10g-signature-validation.md): signature validation
+- [E10g](../todos/done/E10g-signature-validation.md): signature validation
 - [ADR 0020 §8](../decisions/0020-signatures-and-crypto-backends.md#8-validation-result-model): the validation result model and the structural checklist
 ",
         "signature-algorithm-unsupported" => r"# `signature-algorithm-unsupported`
@@ -5418,7 +5418,7 @@ None.
 
 The decisions and todos behind this code:
 
-- [E10g](../todos/ongoing/E10g-signature-validation.md): signature validation
+- [E10g](../todos/done/E10g-signature-validation.md): signature validation
 - [ADR 0020 §2](../decisions/0020-signatures-and-crypto-backends.md#2-formats-and-levels): the algorithms the validator accepts
 ",
         "invalid-font" => r#"# `invalid-font`
@@ -8109,7 +8109,7 @@ A field whose format script is `event.value = "x";`, given a number format by `S
 
 The decisions and todos behind this code:
 
-- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9g](../todos/done/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
 - [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): behaviours
 - [ADR 0021](../decisions/0021-pdf-javascript-policy.md): the policy on scripts
 "#,
