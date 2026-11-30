@@ -204,6 +204,10 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "overwrite-refused":
     case "sign-document-changed":
       return "state";
+    case "signature-malformed":
+      return "security";
+    case "signature-algorithm-unsupported":
+      return "unsupported";
     case "cancelled":
       return "cancelled";
     case "unset-object":

@@ -18,8 +18,8 @@ use crate::cms::unix_seconds;
 use crate::error::{Result, SignError};
 use crate::inspect::describe;
 use crate::report::{
-    CryptoVerdict, ModificationLevel, RevocationStatus, SignatureCoverage, SignatureFormat, SignatureIntegrity,
-    SignatureReport, SignatureTrust, SignerInfo as SignerReport, SigningTime, ValidateOptions,
+    CryptoVerdict, ModificationLevel, RevocationStatus, SignatureClaims, SignatureCoverage, SignatureFormat,
+    SignatureIntegrity, SignatureReport, SignatureTrust, SignerInfo as SignerReport, SigningTime, ValidateOptions,
 };
 use crate::revocation::{Evidence, embedded_certificates};
 use crate::signed_data::{self, ID_DATA, ID_TST_INFO, SignedData, TIMESTAMP_TOKEN};
@@ -39,7 +39,7 @@ const MAX_FIELD_DEPTH: usize = 32;
 /// checked is reported as that and never as valid; an error is returned only when the document
 /// itself cannot be read.
 ///
-/// `verifier` checks signature values ([`SoftwareVerifier`](crate::SoftwareVerifier) natively;
+/// `verifier` checks signature values (`SoftwareVerifier` natively;
 /// in the browser, [`collect_checks`], WebCrypto and [`ReplayVerifier`](crate::ReplayVerifier)).
 ///
 /// # Errors
@@ -62,7 +62,7 @@ pub fn validate_signatures(
         )));
     }
     let names = field_names(cos);
-    let dss = read_dss(cos)?;
+    let dss = read_dss(cos);
     let reads: Vec<Read> = infos
         .iter()
         .map(|info| Read::new(cos, info, &file, &ends, &names))
@@ -178,7 +178,10 @@ pub fn signature_signer(
 fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
     let mut ends = cos.revision_ends().map_err(laminapdf_ops::Error::from)?;
     let mut at = 0usize;
-    while let Some(found) = file.get(at..).and_then(|rest| rest.windows(5).position(|w| w == b"%%EOF")) {
+    while let Some(found) = file
+        .get(at..)
+        .and_then(|rest| rest.windows(5).position(|w| w == b"%%EOF"))
+    {
         let marker = at + found + 5;
         at = marker;
         // The marker itself, or with the end-of-line that follows it.
@@ -258,7 +261,7 @@ fn base(read: &Read) -> SignatureReport {
         modifications: ModificationLevel::NotChecked,
         time: SigningTime::Unknown,
         signer: None,
-        claims: Default::default(),
+        claims: SignatureClaims::default(),
         warnings: Vec::new(),
     }
 }
@@ -324,7 +327,7 @@ fn report(
     // A timestamp on the signature gives a time the signer cannot choose.
     let mut at = cx.options.now;
     if let Some(token) = token {
-        match timestamp(token, &sd.signer.signature, cx) {
+        match timestamp(token, sd.signer.signature, cx) {
             Ok((unix, authority)) => {
                 at = unix;
                 out.time = SigningTime::Timestamp { unix, authority };
@@ -448,7 +451,11 @@ fn finish(out: &mut SignatureReport, leaf: usize, at: i64, cx: &Context<'_, '_>)
     }
     // Who vouches for the signer says nothing of a signature that is not intact and valid; the
     // chain is still shown for the viewer.
-    out.trust = if out.is_valid() { trust } else { SignatureTrust::NotChecked };
+    out.trust = if out.is_valid() {
+        trust
+    } else {
+        SignatureTrust::NotChecked
+    };
     let certificate = chain.first().cloned();
     out.signer = certificate.map(|certificate| SignerReport { certificate, chain });
 }
@@ -518,17 +525,17 @@ struct Dss {
     crls: Vec<Vec<u8>>,
 }
 
-fn read_dss(cos: &Cos) -> Result<Dss> {
+fn read_dss(cos: &Cos) -> Dss {
     let mut dss = Dss::default();
     let Some(catalog) = cos.catalog().ok() else {
-        return Ok(dss);
+        return dss;
     };
     let Some(dict) = catalog
         .get("DSS")
         .and_then(|d| cos.deref(d).ok())
         .and_then(|d| d.as_dict().cloned())
     else {
-        return Ok(dss);
+        return dss;
     };
     for (key, into) in [
         ("Certs", &mut dss.certificates),
@@ -546,7 +553,7 @@ fn read_dss(cos: &Cos) -> Result<Dss> {
             }
         }
     }
-    Ok(dss)
+    dss
 }
 
 fn array(cos: &Cos, dict: &Dict, key: &str) -> Vec<Object> {

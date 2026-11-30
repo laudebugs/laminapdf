@@ -7,8 +7,8 @@ use crate::chain::Pool;
 use crate::report::{CryptoVerdict, SignatureIntegrity};
 use crate::scheme;
 use crate::signed_data::{
-    CONTENT_TYPE, ID_DATA, MESSAGE_DIGEST, SIGNING_CERTIFICATE, SIGNING_CERTIFICATE_V2, SIGNING_TIME, SignedData,
-    SignerId, SignerInfo,
+    CONTENT_TYPE, CmsSigner, ID_DATA, MESSAGE_DIGEST, SIGNING_CERTIFICATE, SIGNING_CERTIFICATE_V2, SIGNING_TIME,
+    SignedData, SignerId,
 };
 use crate::verify::{HashAlgorithm, SignatureVerifier, VerifyOutcome, VerifyRequest};
 
@@ -25,7 +25,7 @@ pub(crate) struct SignerCheck {
 }
 
 /// The pool entry the signer identifier names.
-pub(crate) fn find_signer(info: &SignerInfo<'_>, pool: &Pool<'_>) -> Option<usize> {
+pub(crate) fn find_signer(info: &CmsSigner<'_>, pool: &Pool<'_>) -> Option<usize> {
     pool.entries.iter().position(|e| match info.id {
         SignerId::IssuerSerial { issuer, serial } => e.cert.issuer == issuer && e.cert.serial == serial,
         SignerId::KeyId(id) => e.cert.subject_key_id == Some(id),
@@ -131,30 +131,26 @@ pub(crate) fn check_signer(
             VerifyOutcome::Unsupported => SignatureIntegrity::Unchecked("the signature could not be checked"),
         };
     }
-    match certificate_binding(info, entry.cert.der) {
-        Binding::Matches => {}
-        Binding::Missing if needs_certificate_binding => {
-            out.warnings
-                .push("the signature has no signing-certificate attribute, which PAdES requires");
-        }
-        Binding::Missing => {}
-        Binding::Differs => {
-            out.crypto = CryptoVerdict::Invalid("the signing-certificate attribute names another certificate");
-        }
+    let binding = certificate_binding(info, entry.cert.der);
+    if matches!(binding, Binding::Differs) {
+        out.crypto = CryptoVerdict::Invalid("the signing-certificate attribute names another certificate");
+    } else if matches!(binding, Binding::Missing) && needs_certificate_binding {
+        out.warnings
+            .push("the signature has no signing-certificate attribute, which PAdES requires");
     }
     out
 }
 
 /// The content-type and message-digest attributes against what the data hashes to.
 fn attributes(
-    info: &SignerInfo<'_>,
+    info: &CmsSigner<'_>,
     content_type: &[u8],
     computed: &[u8],
 ) -> Result<SignatureIntegrity, SignatureIntegrity> {
     const BAD: SignatureIntegrity =
         SignatureIntegrity::Malformed("the signed attributes lack a content type or a message digest");
-    let kind = info.signed_attribute(CONTENT_TYPE).map_err(|_| BAD)?.ok_or(BAD)?;
-    let digest = info.signed_attribute(MESSAGE_DIGEST).map_err(|_| BAD)?.ok_or(BAD)?;
+    let kind = info.signed_attribute(CONTENT_TYPE).map_err(|()| BAD)?.ok_or(BAD)?;
+    let digest = info.signed_attribute(MESSAGE_DIGEST).map_err(|()| BAD)?.ok_or(BAD)?;
     if kind.tag != 0x06 || digest.tag != 0x04 {
         return Err(BAD);
     }
@@ -183,7 +179,7 @@ enum Binding {
 
 /// `signing-certificate` (RFC 2634 §5.4, SHA-1) or `-v2` (RFC 5035: `hashAlgorithm` defaults to
 /// SHA-256): the first certificate it names must be the signer's.
-fn certificate_binding(info: &SignerInfo<'_>, certificate: &[u8]) -> Binding {
+fn certificate_binding(info: &CmsSigner<'_>, certificate: &[u8]) -> Binding {
     let (v2, value) = match (
         info.signed_attribute(SIGNING_CERTIFICATE_V2),
         info.signed_attribute(SIGNING_CERTIFICATE),

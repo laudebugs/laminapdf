@@ -64,8 +64,10 @@ fn text(dict: &Dict, key: &str) -> Option<String> {
     let bytes = &s.bytes;
     let out = if let Some(units) = bytes.strip_prefix(&[0xfe, 0xff]) {
         let units: Vec<u16> = units
-            .chunks_exact(2)
-            .map(|p| u16::from_be_bytes([p[0], p[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u16::from_be_bytes(*p))
             .collect();
         String::from_utf16_lossy(&units)
     } else {
@@ -123,8 +125,10 @@ pub(crate) fn read(dict: &Dict, file: &[u8], revision_ends: &[u64]) -> Result<St
         return Err("/Contents is not an even number of hex digits");
     }
     let decoded: Option<Vec<u8>> = digits
-        .chunks_exact(2)
-        .map(|pair| Some(hex_value(*pair.first()?)? << 4 | hex_value(*pair.get(1)?)?))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[high, low]| Some(hex_value(*high)? << 4 | hex_value(*low)?))
         .collect();
     let decoded = decoded.ok_or("/Contents holds something besides hex digits")?;
     if decoded != value.bytes {
@@ -149,7 +153,6 @@ pub(crate) fn read(dict: &Dict, file: &[u8], revision_ends: &[u64]) -> Result<St
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
     use super::*;
 
     /// A file `head <hex> tail` and its dictionary.

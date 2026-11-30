@@ -11,8 +11,8 @@ use laminapdf_model::{PdfDate, UserSpaceRect};
 use laminapdf_ops::{Document, Origin, Sign, SignParams};
 use laminapdf_sign::test_support::{TestIdentity, p256_identity, p384_identity};
 use laminapdf_sign::{
-    CryptoVerdict, SignatureCoverage, SignatureIntegrity, SignatureReport, SignatureTrust, SigningTime,
-    SoftwareSigner, SoftwareVerifier, TrustAnchor, ValidateOptions, sign_document, validate_signatures,
+    CryptoVerdict, SignatureCoverage, SignatureIntegrity, SignatureReport, SignatureTrust, SigningTime, SoftwareSigner,
+    SoftwareVerifier, TrustAnchor, ValidateOptions, sign_document, validate_signatures,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -27,8 +27,11 @@ fn sign(file: &str, field: &str, id: &TestIdentity) -> Vec<u8> {
     let mut doc = Document::open(fixture(file), Default::default()).unwrap();
     let page = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
     let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
-    doc.apply_all(Origin::Local, [Sign::new_field(page, rect, field, SignParams::new(when())).into()])
-        .unwrap();
+    doc.apply_all(
+        Origin::Local,
+        [Sign::new_field(page, rect, field, SignParams::new(when())).into()],
+    )
+    .unwrap();
     let signer = SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates.clone()).unwrap();
     sign_document(&mut doc, &signer).unwrap()
 }
@@ -42,6 +45,7 @@ fn anchored(id: &TestIdentity) -> ValidateOptions {
     ValidateOptions::new(NOW).with_anchors(vec![TrustAnchor::new("the test CA", id.certificates[1].clone())])
 }
 
+/// capability: F.04 core read
 #[test]
 fn a_signature_lamina_made_is_intact_and_valid_whole_file_and_unmodified() {
     for id in [p256_identity(), p384_identity()] {
@@ -66,7 +70,12 @@ fn trust_is_never_assumed_an_empty_store_is_untrusted_and_the_ca_makes_it_truste
     assert_eq!(none.trust, SignatureTrust::Untrusted("no trust anchors were given"));
     assert!(none.is_valid(), "valid is not trusted");
     let trusted = validate(&file, &anchored(&id)).remove(0);
-    assert_eq!(trusted.trust, SignatureTrust::Trusted { source: "the test CA".into() });
+    assert_eq!(
+        trusted.trust,
+        SignatureTrust::Trusted {
+            source: "the test CA".into()
+        }
+    );
     assert_eq!(trusted.signer.unwrap().chain.len(), 2);
     // Another CA's anchor does not vouch.
     let other = validate(&file, &anchored(&p256_identity())).remove(0);
@@ -83,11 +92,12 @@ fn a_certificate_is_judged_at_the_time_the_caller_gives() {
     assert_eq!(validate(&file, &after).remove(0).trust, SignatureTrust::Expired);
 }
 
+/// capability: F.04 core read
 #[test]
 fn a_changed_byte_inside_the_byte_range_is_a_digest_mismatch() {
     let id = p256_identity();
     let file = sign("corpus/hello.pdf", "Signature1", &id);
-    let mut tampered = file.clone();
+    let mut tampered = file;
     let at = tampered.windows(5).position(|w| w == b"%PDF-").unwrap() + 20;
     tampered[at] ^= 0x01;
     let report = validate(&tampered, &ValidateOptions::new(NOW)).remove(0);
@@ -113,7 +123,9 @@ fn a_truncated_file_is_malformed_never_valid() {
     let id = p256_identity();
     let file = sign("corpus/hello.pdf", "Signature1", &id);
     for cut in [file.len() - 3, file.len() - 200] {
-        let Ok(doc) = Document::open(file[..cut].to_vec(), Default::default()) else { continue };
+        let Ok(doc) = Document::open(file[..cut].to_vec(), Default::default()) else {
+            continue;
+        };
         for report in validate_signatures(&doc, &ValidateOptions::new(NOW), &SoftwareVerifier).unwrap_or_default() {
             assert!(!report.is_valid(), "{report:?}");
         }
@@ -124,7 +136,7 @@ fn a_truncated_file_is_malformed_never_valid() {
 fn a_changed_signature_value_is_not_valid() {
     let id = p256_identity();
     let file = sign("corpus/hello.pdf", "Signature1", &id);
-    let mut tampered = file.clone();
+    let mut tampered = file;
     let start = tampered.windows(11).rposition(|w| w == b"/Contents <").unwrap() + 11;
     let end = start + tampered[start..].iter().position(|b| *b == b'>').unwrap();
     // Walk back over the zero padding to the last real digit: the end of the signature value.
@@ -135,4 +147,29 @@ fn a_changed_signature_value_is_not_valid() {
     tampered[at] = if tampered[at] == b'1' { b'2' } else { b'1' };
     let report = validate(&tampered, &ValidateOptions::new(NOW)).remove(0);
     assert!(!report.is_valid(), "{report:?}");
+}
+
+/// capability: F.07 core read
+#[test]
+fn the_signer_and_the_chain_behind_them_are_there_for_the_certificate_viewer() {
+    let id = p256_identity();
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    let report = validate(&file, &anchored(&id)).remove(0);
+    let signer = report.signer.unwrap();
+    let leaf = &signer.certificate;
+    assert_eq!(
+        (leaf.subject.as_str(), leaf.issuer.as_str()),
+        ("CN=Lamina test signer", "CN=Lamina test CA")
+    );
+    assert_eq!(leaf.serial, "02");
+    assert_eq!(leaf.key, "ECDSA P-256");
+    assert_eq!(leaf.key_usage, ["digitalSignature"]);
+    assert!(!leaf.ca && signer.chain.last().unwrap().ca);
+    assert_eq!(leaf.fingerprint.len(), 64);
+    assert_eq!(leaf.der, id.certificates[0]);
+    assert_eq!(
+        signer.chain.iter().map(|c| c.der.clone()).collect::<Vec<_>>(),
+        id.certificates
+    );
+    assert!(leaf.not_before < leaf.not_after);
 }

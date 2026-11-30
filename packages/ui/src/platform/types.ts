@@ -44,6 +44,13 @@ export interface Capabilities {
    * send no CORS headers, so a send may fail and the dialog says what to do instead.
    */
   readonly canSubmitWithoutCors: boolean;
+  /**
+   * Signature validation can read the operating system's certificate store, so a signer the
+   * computer already trusts is trusted here too. False where there is none to read: validation
+   * then trusts only the bundled EU Trusted Lists snapshot and the anchors the user adds
+   * ([ADR 0020](../../../../docs/decisions/0020-signatures-and-crypto-backends.md) §9).
+   */
+  readonly trustStore: boolean;
 }
 
 /** One of the capability flags. */

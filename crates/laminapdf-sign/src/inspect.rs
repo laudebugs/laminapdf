@@ -42,6 +42,7 @@ pub(crate) fn describe(cert: &Certificate<'_>, revocation: RevocationStatus) -> 
             .unwrap_or_default(),
         extended_key_usage: cert.ext_key_usage.iter().map(|o| dotted(o)).collect(),
         fingerprint: hex(&Sha256::digest(cert.der)),
+        der: cert.der.to_vec(),
         ca: matches!(cert.basic_constraints, Some((true, _))),
         ocsp_urls: cert.ocsp_urls.clone(),
         crl_urls: cert.crl_urls.clone(),

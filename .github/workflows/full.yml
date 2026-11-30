@@ -576,6 +576,14 @@ jobs:
           out="$RUNNER_TEMP/signed-by-lamina"
           LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_signed.py "$out"
+      # Todo E10g: lamina's validation verdicts (crates/laminapdf-sign/tests/cases.rs) agree with
+      # pyHanko's on the signed fixtures, the files lamina signs, and tampered, truncated,
+      # appended-to, re-ranged and unknown-algorithm variants of each, with and without trust
+      # anchors and at other times (fixtures/signed/check_validation.py).
+      - name: Validation verdicts agree with pyHanko
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_validation.py "$RUNNER_TEMP/signed-by-lamina"
       - name: Upload the round-trip outputs
         if: failure()
         uses: actions/upload-artifact@v7.0.2

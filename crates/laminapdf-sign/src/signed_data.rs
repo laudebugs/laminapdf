@@ -32,7 +32,7 @@ pub(crate) enum SignerId<'a> {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct SignerInfo<'a> {
+pub(crate) struct CmsSigner<'a> {
     pub(crate) id: SignerId<'a>,
     pub(crate) digest_algorithm: AlgorithmId<'a>,
     /// The `[0]` signed attributes, whole; what is signed is these bytes with the tag `SET`.
@@ -49,20 +49,20 @@ pub(crate) struct SignedData<'a> {
     /// The encapsulated content type and whether the content is present.
     pub(crate) content_type: &'a [u8],
     pub(crate) content: Option<&'a [u8]>,
-    pub(crate) signer: SignerInfo<'a>,
+    pub(crate) signer: CmsSigner<'a>,
 }
 
 impl SignedData<'_> {
     /// The DER of what the signed attributes were signed as: the `[0]` element with the `SET OF`
     /// tag (RFC 5652 §5.4).
-    pub(crate) fn attributes_to_verify(info: &SignerInfo<'_>) -> Option<Vec<u8>> {
+    pub(crate) fn attributes_to_verify(info: &CmsSigner<'_>) -> Option<Vec<u8>> {
         let mut bytes = info.signed_attributes?.to_vec();
         *bytes.first_mut()? = 0x31;
         Some(bytes)
     }
 }
 
-/// Reads `der` as a `ContentInfo` holding a `SignedData` with exactly one `SignerInfo`.
+/// Reads `der` as a `ContentInfo` holding a `SignedData` with exactly one `CmsSigner`.
 /// `padding` allows the zero bytes that fill a placeholder after the DER.
 pub(crate) fn parse(der: &[u8]) -> Option<SignedData<'_>> {
     let (info, rest) = read(der)?;
@@ -125,7 +125,7 @@ fn encapsulated_content<'a>(element: &Element<'a>) -> Option<(&'a [u8], Option<&
     items.next().is_none().then_some((kind.content, content))
 }
 
-fn signer_info<'a>(element: &Element<'a>) -> Option<SignerInfo<'a>> {
+fn signer_info<'a>(element: &Element<'a>) -> Option<CmsSigner<'a>> {
     let mut fields = parts(element, 0x30)?.into_iter();
     let _version = fields.next().filter(|e| e.tag == 0x02)?;
     let sid = fields.next()?;
@@ -161,7 +161,7 @@ fn signer_info<'a>(element: &Element<'a>) -> Option<SignerInfo<'a>> {
         }
         unsigned_attributes = attribute_list(&unsigned)?;
     }
-    fields.next().is_none().then_some(SignerInfo {
+    fields.next().is_none().then_some(CmsSigner {
         id,
         digest_algorithm,
         signed_attributes,
@@ -190,7 +190,7 @@ fn attribute_list<'a>(set: &Element<'a>) -> Option<Vec<Attribute<'a>>> {
     Some(out)
 }
 
-impl<'a> SignerInfo<'a> {
+impl<'a> CmsSigner<'a> {
     /// The single value of the attribute `kind` among the signed attributes: `Err(())` when it
     /// appears twice or with several values, which RFC 5652 §11 forbids for these.
     pub(crate) fn signed_attribute(&self, kind: &[u8]) -> Result<Option<Element<'a>>, ()> {
@@ -215,7 +215,6 @@ fn single<'a>(attributes: &[Attribute<'a>], kind: &[u8]) -> Result<Option<Elemen
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
     use super::*;
 
     #[test]

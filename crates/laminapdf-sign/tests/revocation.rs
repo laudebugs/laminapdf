@@ -24,8 +24,11 @@ fn signed(id: &TestIdentity) -> Vec<u8> {
     let page = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
     let when: PdfDate = "D:20261130120000Z".parse().unwrap();
     let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
-    doc.apply_all(Origin::Local, [Sign::new_field(page, rect, "Sig", SignParams::new(when)).into()])
-        .unwrap();
+    doc.apply_all(
+        Origin::Local,
+        [Sign::new_field(page, rect, "Sig", SignParams::new(when)).into()],
+    )
+    .unwrap();
     let signer = SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates.clone()).unwrap();
     sign_document(&mut doc, &signer).unwrap()
 }
@@ -35,7 +38,9 @@ fn validate(file: &[u8], id: &TestIdentity, revocation: RevocationData) -> Signa
     let options = ValidateOptions::new(NOW)
         .with_anchors(vec![TrustAnchor::new("test", id.certificates[1].clone())])
         .with_revocation(revocation);
-    validate_signatures(&doc, &options, &SoftwareVerifier).unwrap().remove(0)
+    validate_signatures(&doc, &options, &SoftwareVerifier)
+        .unwrap()
+        .remove(0)
 }
 
 fn crls(list: Vec<u8>) -> RevocationData {
@@ -60,8 +65,17 @@ fn no_revocation_data_is_not_checked_and_never_good() {
 fn a_crl_that_lists_the_signer_revokes_it_and_one_that_does_not_clears_it() {
     let id = p256_identity();
     let file = signed(&id);
-    let listed = validate(&file, &id, crls(crl(&id, &[LEAF_SERIAL], "261125000000Z", FRESH.0, FRESH.1)));
-    assert_eq!(listed.revocation, RevocationStatus::Revoked { at: Some(1_795_564_800) });
+    let listed = validate(
+        &file,
+        &id,
+        crls(crl(&id, &[LEAF_SERIAL], "261125000000Z", FRESH.0, FRESH.1)),
+    );
+    assert_eq!(
+        listed.revocation,
+        RevocationStatus::Revoked {
+            at: Some(1_795_564_800)
+        }
+    );
     assert_eq!(listed.trust, SignatureTrust::Revoked);
     let clear = validate(&file, &id, crls(crl(&id, &[], "261125000000Z", FRESH.0, FRESH.1)));
     assert_eq!(clear.revocation, RevocationStatus::Good);
@@ -77,12 +91,24 @@ fn an_ocsp_response_says_good_revoked_or_unknown() {
     let revoked = validate(
         &file,
         &id,
-        ocsp(ocsp_response(&id, OcspAnswer::Revoked("261125000000Z"), FRESH.0, FRESH.1)),
+        ocsp(ocsp_response(
+            &id,
+            OcspAnswer::Revoked("261125000000Z"),
+            FRESH.0,
+            FRESH.1,
+        )),
     );
     assert_eq!(revoked.trust, SignatureTrust::Revoked);
-    let unknown = validate(&file, &id, ocsp(ocsp_response(&id, OcspAnswer::Unknown, FRESH.0, FRESH.1)));
+    let unknown = validate(
+        &file,
+        &id,
+        ocsp(ocsp_response(&id, OcspAnswer::Unknown, FRESH.0, FRESH.1)),
+    );
     assert_eq!(unknown.revocation, RevocationStatus::Unknown);
-    assert!(matches!(unknown.trust, SignatureTrust::Trusted { .. }), "unknown is not revoked");
+    assert!(
+        matches!(unknown.trust, SignatureTrust::Trusted { .. }),
+        "unknown is not revoked"
+    );
 }
 
 #[test]
@@ -92,9 +118,17 @@ fn a_response_signed_by_another_key_counts_for_nothing() {
     let file = signed(&id);
     // Same names and serials, another CA's key: a forged "good" must not clear anything, and a
     // forged "revoked" must not revoke.
-    let forged = validate(&file, &id, ocsp(ocsp_response(&other, OcspAnswer::Good, FRESH.0, FRESH.1)));
+    let forged = validate(
+        &file,
+        &id,
+        ocsp(ocsp_response(&other, OcspAnswer::Good, FRESH.0, FRESH.1)),
+    );
     assert_eq!(forged.revocation, RevocationStatus::NotChecked);
-    let forged = validate(&file, &id, crls(crl(&other, &[LEAF_SERIAL], "261125000000Z", FRESH.0, FRESH.1)));
+    let forged = validate(
+        &file,
+        &id,
+        crls(crl(&other, &[LEAF_SERIAL], "261125000000Z", FRESH.0, FRESH.1)),
+    );
     assert_eq!(forged.revocation, RevocationStatus::NotChecked);
     assert!(matches!(forged.trust, SignatureTrust::Trusted { .. }));
 }
@@ -103,8 +137,16 @@ fn a_response_signed_by_another_key_counts_for_nothing() {
 fn a_stale_or_future_answer_is_not_in_force() {
     let id = p256_identity();
     let file = signed(&id);
-    let stale = validate(&file, &id, crls(crl(&id, &[], "261125000000Z", "260101000000Z", "260201000000Z")));
+    let stale = validate(
+        &file,
+        &id,
+        crls(crl(&id, &[], "261125000000Z", "260101000000Z", "260201000000Z")),
+    );
     assert_eq!(stale.revocation, RevocationStatus::NotChecked);
-    let future = validate(&file, &id, crls(crl(&id, &[], "261125000000Z", "270101000000Z", "270201000000Z")));
+    let future = validate(
+        &file,
+        &id,
+        crls(crl(&id, &[], "261125000000Z", "270101000000Z", "270201000000Z")),
+    );
     assert_eq!(future.revocation, RevocationStatus::NotChecked);
 }

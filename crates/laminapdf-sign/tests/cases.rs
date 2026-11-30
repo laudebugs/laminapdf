@@ -3,11 +3,7 @@
 //! `{"path", "now", "anchors": [DER file, ...]}`) and `LAMINA_VALIDATE_OUT=<verdicts.json>`, it
 //! writes one entry per file; without them it does nothing, so the ordinary test run is not
 //! slowed by it.
-#![expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "tests: a panic is a test failure"
-)]
+#![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 use laminapdf_ops::Document;
 use laminapdf_sign::{
@@ -25,7 +21,7 @@ fn verdicts(case: &Value) -> Value {
         .map(|a| TrustAnchor::new("the case's root", std::fs::read(a.as_str().unwrap()).unwrap()))
         .collect();
     let options = ValidateOptions::new(case["now"].as_i64().unwrap()).with_anchors(anchors);
-    let Ok(doc) = Document::open(std::fs::read(path).unwrap(), Default::default()) else {
+    let Ok(doc) = Document::open(std::fs::read(path).unwrap(), laminapdf_cos::OpenOptions::default()) else {
         return json!({"path": path, "unreadable": true, "signatures": []});
     };
     let reports = validate_signatures(&doc, &options, &SoftwareVerifier).unwrap_or_default();

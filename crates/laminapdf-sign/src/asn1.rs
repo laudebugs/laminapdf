@@ -222,7 +222,6 @@ pub(crate) const fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
     use super::*;
 
     #[test]
@@ -276,8 +275,8 @@ mod tests {
 
     #[test]
     fn a_constructed_value_holds_a_bounded_number_of_elements() {
-        assert!(children(&vec![5, 0].repeat(MAX_CHILDREN)).is_some());
-        assert!(children(&vec![5, 0].repeat(MAX_CHILDREN + 1)).is_none());
+        assert!(children(&[5, 0].repeat(MAX_CHILDREN)).is_some());
+        assert!(children(&[5, 0].repeat(MAX_CHILDREN + 1)).is_none());
     }
 
     #[test]

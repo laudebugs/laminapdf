@@ -109,6 +109,27 @@ pub enum VerifyScheme {
     Ed25519,
 }
 
+impl VerifyScheme {
+    /// The names the bindings use, one per scheme: `rsaPkcs1v15`, `rsaPss`, `ecdsa`, `ed25519`.
+    ///
+    /// Added in 0.7.0.
+    pub const NAMES: [&'static str; 4] = ["rsaPkcs1v15", "rsaPss", "ecdsa", "ed25519"];
+
+    /// The scheme's name, one of [`VerifyScheme::NAMES`]. The match is exhaustive, so a new
+    /// scheme can't be left without one.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::RsaPkcs1v15 => "rsaPkcs1v15",
+            Self::RsaPss { .. } => "rsaPss",
+            Self::Ecdsa => "ecdsa",
+            Self::Ed25519 => "ed25519",
+        }
+    }
+}
+
 /// One check: whether `signature` is the signature of `message` under the key in `spki`.
 ///
 /// Added in 0.7.0.
@@ -143,11 +164,13 @@ pub enum VerifyOutcome {
     Unsupported,
 }
 
-/// Checks signatures: WebCrypto for the browser, [`SoftwareVerifier`] elsewhere.
+/// Checks signatures: WebCrypto for the browser, `SoftwareVerifier` (feature `software-verifier`) elsewhere.
 ///
 /// Added in 0.7.0.
 pub trait SignatureVerifier {
     /// Whether `request.signature` is a signature of `request.message`.
+    ///
+    /// Added in 0.7.0.
     fn verify(&self, request: &VerifyRequest) -> VerifyOutcome;
 }
 
@@ -300,19 +323,19 @@ mod software {
     fn rsa_pss(request: &VerifyRequest, hashed: &[u8], salt_len: usize) -> Option<VerifyOutcome> {
         let key = rsa_key(request)?;
         match request.digest {
-            HashAlgorithm::Sha1 => pss::<sha1::Sha1>(&key, hashed, request, salt_len),
-            HashAlgorithm::Sha256 => pss::<sha2::Sha256>(&key, hashed, request, salt_len),
-            HashAlgorithm::Sha384 => pss::<sha2::Sha384>(&key, hashed, request, salt_len),
-            HashAlgorithm::Sha512 => pss::<sha2::Sha512>(&key, hashed, request, salt_len),
+            HashAlgorithm::Sha1 => Some(pss::<sha1::Sha1>(&key, hashed, request, salt_len)),
+            HashAlgorithm::Sha256 => Some(pss::<sha2::Sha256>(&key, hashed, request, salt_len)),
+            HashAlgorithm::Sha384 => Some(pss::<sha2::Sha384>(&key, hashed, request, salt_len)),
+            HashAlgorithm::Sha512 => Some(pss::<sha2::Sha512>(&key, hashed, request, salt_len)),
         }
     }
 
-    fn pss<D>(key: &rsa::PublicKey, hashed: &[u8], request: &VerifyRequest, salt_len: usize) -> Option<VerifyOutcome>
+    fn pss<D>(key: &rsa::PublicKey, hashed: &[u8], request: &VerifyRequest, salt_len: usize) -> VerifyOutcome
     where
         D: sha2::Digest + sha2::digest::FixedOutputReset,
     {
         let scheme = rsa::Pss::<D>::new_with_salt(salt_len);
-        Some(verdict(key.verify(scheme, hashed, &request.signature).is_ok()))
+        verdict(key.verify(scheme, hashed, &request.signature).is_ok())
     }
 
     fn ed25519(request: &VerifyRequest) -> Option<VerifyOutcome> {
@@ -326,5 +349,43 @@ mod software {
             return Some(VerifyOutcome::Invalid);
         };
         Some(verdict(key.verify_strict(&request.message, &signature).is_ok()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HashAlgorithm, VerifyScheme};
+
+    /// Every scheme has its place in `NAMES`: the match has no wildcard, so a new variant fails
+    /// to compile here until it is listed.
+    #[test]
+    fn names_lists_the_name_of_every_scheme_in_order() {
+        const fn place(scheme: VerifyScheme) -> usize {
+            match scheme {
+                VerifyScheme::RsaPkcs1v15 => 0,
+                VerifyScheme::RsaPss { .. } => 1,
+                VerifyScheme::Ecdsa => 2,
+                VerifyScheme::Ed25519 => 3,
+            }
+        }
+        let all = [
+            VerifyScheme::RsaPkcs1v15,
+            VerifyScheme::RsaPss { salt_len: 32 },
+            VerifyScheme::Ecdsa,
+            VerifyScheme::Ed25519,
+        ];
+        for scheme in all {
+            assert_eq!(VerifyScheme::NAMES.get(place(scheme)), Some(&scheme.name()));
+        }
+        assert_eq!(all.len(), VerifyScheme::NAMES.len());
+    }
+
+    #[test]
+    fn every_digest_has_its_length_and_a_distinct_name() {
+        let names: Vec<&str> = HashAlgorithm::ALL.iter().map(|d| d.name()).collect();
+        assert_eq!(names, ["sha1", "sha256", "sha384", "sha512"]);
+        for digest in HashAlgorithm::ALL {
+            assert_eq!(digest.digest(&[b"abc"]).len(), digest.len());
+        }
     }
 }

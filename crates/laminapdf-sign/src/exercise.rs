@@ -13,9 +13,9 @@ use crate::report::{RevocationStatus, ValidateOptions};
 use crate::revocation::Evidence;
 use crate::signed_data::{self, ID_DATA};
 use crate::structure;
+use crate::validate::validate_signatures;
 use crate::verify::{RecordingVerifier, ReplayVerifier};
 use crate::x509::{Certificate, name_to_string};
-use crate::validate::validate_signatures;
 
 /// Reads `data` as each kind of input the validator takes from outside.
 ///
@@ -26,7 +26,7 @@ use crate::validate::validate_signatures;
 pub fn signature_parse(data: &[u8]) {
     if let Some(cert) = Certificate::parse(data) {
         let info = describe(&cert, RevocationStatus::NotChecked);
-        assert!(!info.fingerprint.is_empty());
+        assert_eq!(info.fingerprint.len(), 64);
         let _ = name_to_string(cert.subject);
     }
     let verifier = RecordingVerifier::new();
@@ -46,13 +46,19 @@ pub fn signature_parse(data: &[u8]) {
     // A signature dictionary from the first bytes: a `/ByteRange` of four numbers, then the
     // `/Contents` string; the file is the input.
     if let Some((head, rest)) = data.split_at_checked(8) {
-        let number = |i: usize| head.get(i * 2..i * 2 + 2).map_or(0, |p| i64::from(u16::from_be_bytes([p[0], p[1]])));
+        let number = |i: usize| {
+            head.get(i * 2..i * 2 + 2)
+                .map_or(0, |p| i64::from(u16::from_be_bytes(p.try_into().unwrap_or([0, 0]))))
+        };
         let mut dict = Dict::new();
-        dict.insert("ByteRange", Object::Array((0..4).map(|i| Object::Integer(number(i))).collect()));
+        dict.insert(
+            "ByteRange",
+            Object::Array((0..4).map(|i| Object::Integer(number(i))).collect()),
+        );
         dict.insert("Contents", Object::String(PdfString::hex(rest.to_vec())));
         let _ = structure::read(&dict, data, &[u64::try_from(data.len()).unwrap_or(0)]);
     }
-    if let Ok(doc) = Document::open(data.to_vec(), Default::default()) {
+    if let Ok(doc) = Document::open(data.to_vec(), laminapdf_cos::OpenOptions::default()) {
         let options = ValidateOptions::new(1_796_083_200);
         let _ = validate_signatures(&doc, &options, &verifier);
         // With a verifier that vouches for nothing, no signature validates.

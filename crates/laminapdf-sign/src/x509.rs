@@ -284,7 +284,7 @@ fn crl_urls(value: &[u8]) -> Option<Vec<String>> {
     Some(urls)
 }
 
-/// A URL from an IA5String: ASCII, printable and no longer than 2 KiB.
+/// A URL from an `IA5String`: ASCII, printable and no longer than 2 KiB.
 fn url(bytes: &[u8]) -> Option<String> {
     (bytes.len() <= 2048 && bytes.iter().all(|b| (0x21..0x7f).contains(b)))
         .then(|| String::from_utf8_lossy(bytes).into_owned())
@@ -374,8 +374,10 @@ fn attribute_text(attribute: &Element<'_>) -> Option<String> {
         0x1e => {
             let units: Vec<u16> = value
                 .content
-                .chunks_exact(2)
-                .map(|p| u16::from_be_bytes([p[0], p[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| u16::from_be_bytes(*p))
                 .collect();
             String::from_utf16_lossy(&units)
         }
@@ -426,7 +428,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
     use super::*;
     use crate::test_support::p256_identity;
 

@@ -1,0 +1,120 @@
+// Validating signatures (E10g): `signatureChecks` lists what to verify, `verifySignatureChecks`
+// verifies it with WebCrypto, and `validateSignatures` returns one report per signature. The files
+// are the pyHanko-signed fixtures (RSA, so WebCrypto's RSASSA-PKCS1-v1_5 does the work). A test's
+// title starts with the capability it proves (capabilities F.04 and F.07, column pdf).
+import { Document, init, isLaminaPdfError, type SignatureReport, verifySignatureChecks } from "@laminapdf/sdk";
+import { beforeAll, describe, expect, it } from "vitest";
+import { read, thrown } from "./helpers.js";
+
+beforeAll(() => init({ extract: true }));
+
+/** 2026-12-01T00:00:00Z: inside the fixtures' certificates' validity. */
+const NOW = 1_796_083_200;
+
+function open(name: string, edit?: (bytes: Uint8Array) => void): Document {
+  const bytes = Uint8Array.from(read(`fixtures/signed/${name}`));
+  edit?.(bytes);
+  return Document.open(bytes);
+}
+
+async function validate(
+  doc: Document,
+  options: Parameters<Document["validateSignatures"]>[0],
+): Promise<SignatureReport[]> {
+  const answers = await verifySignatureChecks(doc.signatureChecks(options));
+  return doc.validateSignatures(options, answers);
+}
+
+function code(run: () => unknown): string {
+  const e = thrown(run);
+  return isLaminaPdfError(e) ? e.code : "other";
+}
+
+describe("signature validation", () => {
+  it("[cap F.04 pdf read] reports a pyHanko signature intact, valid and untrusted with no anchors", async () => {
+    using doc = open("approval.pdf");
+    const [report] = await validate(doc, { now: NOW });
+    expect(report?.integrity.status).toBe("intact");
+    expect(report?.cryptography.status).toBe("valid");
+    expect(report?.valid).toBe(true);
+    // Trust is never assumed: an empty store is "untrusted", not valid-and-trusted.
+    expect(report?.trust.status).toBe("untrusted");
+    expect(report?.coverage.status).toBe("wholeFile");
+    expect(report?.modifications.status).toBe("notChecked");
+    expect(report?.kind).toBe("approval");
+    expect(report?.format).toBe("pades");
+    expect(report?.fieldName).toBe("Sig1");
+    expect(report?.time.status).toBe("claimed");
+    expect(report?.code).toBeUndefined();
+  });
+
+  it("[cap F.07 pdf read] shows the signer and the chain, and the chain's top as an anchor makes it trusted", async () => {
+    using doc = open("approval.pdf");
+    const [report] = await validate(doc, { now: NOW });
+    const chain = report?.signer?.chain ?? [];
+    expect(report?.signer?.certificate.subject).toBe("CN=lamina test signer");
+    expect(chain.map((c) => c.subject)).toEqual(["CN=lamina test signer", "CN=lamina test CA"]);
+    expect(chain[1]?.ca).toBe(true);
+    expect(report?.signer?.certificate.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    const root = chain[1];
+    expect(root?.der.length).toBeGreaterThan(100);
+    const options = {
+      now: NOW,
+      anchors: [{ source: "added by the user", certificate: root?.der ?? new Uint8Array() }],
+    };
+    const [trusted] = await validate(doc, options);
+    expect(trusted?.trust).toMatchObject({ status: "trusted", source: "added by the user" });
+    // The same signer, judged long after its certificates expired, is expired.
+    const [late] = await validate(doc, { ...options, now: 4_000_000_000 });
+    expect(late?.trust.status).toBe("expired");
+    // The certificate viewer's call.
+    const field = report?.field ?? "";
+    const answers = await verifySignatureChecks(doc.signatureChecks(options));
+    expect(doc.signatureSigner(field, options, answers).certificate.subject).toBe("CN=lamina test signer");
+  });
+
+  it("[cap F.04 pdf read] calls a changed byte a digest mismatch, and never valid", async () => {
+    using doc = open("approval.pdf", (bytes) => {
+      bytes[20] = (bytes[20] ?? 0) ^ 1;
+    });
+    const [report] = await validate(doc, { now: NOW });
+    expect(report?.integrity).toMatchObject({ status: "broken", reason: "digest mismatch" });
+    expect(report?.valid).toBe(false);
+  });
+
+  it("[cap F.04 pdf read] says what an earlier signature leaves uncovered, and a document timestamp is its own kind", async () => {
+    using two = open("two-signatures.pdf");
+    const reports = await validate(two, { now: NOW });
+    expect(reports.map((r) => [r.fieldName, r.valid, r.coverage.status])).toEqual([
+      ["Sig1", true, "earlierRevision"],
+      ["Sig2", true, "wholeFile"],
+    ]);
+    expect(reports[0]?.coverage.uncoveredBytes).toBeGreaterThan(0);
+    using stamp = open("timestamp.pdf");
+    const [timestamp] = await validate(stamp, { now: NOW });
+    expect(timestamp?.kind).toBe("docTimestamp");
+    expect(timestamp?.format).toBe("documentTimestamp");
+    expect(timestamp?.valid).toBe(true);
+  });
+
+  it("[cap F.04 pdf read] never counts a signature the page could not check as valid", () => {
+    using doc = open("approval.pdf");
+    const options = { now: NOW };
+    const unanswered = doc.signatureChecks(options).map(() => null);
+    const [report] = doc.validateSignatures(options, unanswered);
+    expect(report?.valid).toBe(false);
+    expect(report?.code).toBe("signature-algorithm-unsupported");
+    // No answers at all is the same.
+    expect(doc.validateSignatures(options, [])[0]?.valid).toBe(false);
+  });
+
+  it("[cap F.04 pdf read] refuses options and answers that are not what the types say", () => {
+    using doc = open("approval.pdf");
+    expect(code(() => doc.validateSignatures({ now: Number.NaN }, []))).toBe("invalid-argument");
+    expect(code(() => doc.validateSignatures({ now: NOW, anchors: [{ source: "x" } as never] }, []))).toBe(
+      "invalid-argument",
+    );
+    expect(code(() => doc.validateSignatures({ now: NOW }, ["yes"] as never))).toBe("invalid-argument");
+    expect(code(() => doc.signatureSigner("not-a-field", { now: NOW }, []))).toBe("invalid-argument");
+  });
+});

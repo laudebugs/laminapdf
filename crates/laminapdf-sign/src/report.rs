@@ -28,6 +28,34 @@ pub enum SignatureFormat {
     Unknown,
 }
 
+impl SignatureFormat {
+    /// Every format.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 5] = [
+        Self::Pades,
+        Self::Pkcs7Detached,
+        Self::DocumentTimestamp,
+        Self::Deprecated,
+        Self::Unknown,
+    ];
+
+    /// The name the bindings use: `pades`, `pkcs7Detached`, `documentTimestamp`, `deprecated` or
+    /// `unknown`. The match is exhaustive, so a new format can't be left without one.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Pades => "pades",
+            Self::Pkcs7Detached => "pkcs7Detached",
+            Self::DocumentTimestamp => "documentTimestamp",
+            Self::Deprecated => "deprecated",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 /// Whether the file's bytes are the ones the signature covers.
 ///
 /// Added in 0.7.0.
@@ -129,7 +157,7 @@ pub enum SignatureCoverage {
     NotChecked,
 }
 
-/// What changed after the signature, classified. Until the revision diff ships (E10h) every
+/// What changed after the signature, classified. Until the revision diff ships, every
 /// signature is `NotChecked`: a validator that compares bytes alone cannot tell a harmless
 /// appended form fill from a change that rewrites what the page shows.
 ///
@@ -188,6 +216,8 @@ pub struct CertificateInfo {
     pub extended_key_usage: Vec<String>,
     /// SHA-256 of the certificate, hex.
     pub fingerprint: String,
+    /// The certificate, DER: to export it, or to add it to the trust anchors.
+    pub der: Vec<u8>,
     /// Whether the certificate says it is a CA.
     pub ca: bool,
     /// Where the issuer answers OCSP queries, for the edge that fetches them.

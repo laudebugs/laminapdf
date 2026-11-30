@@ -88,11 +88,10 @@ impl SignError {
     pub const fn kind(&self) -> ErrorKind {
         match self {
             Self::PlaceholderTooSmall { .. } => ErrorKind::Limit,
-            Self::KeyUnsupported(_) => ErrorKind::Unsupported,
+            Self::KeyUnsupported(_) | Self::SignatureAlgorithmUnsupported(_) => ErrorKind::Unsupported,
             Self::BadSignature(_) | Self::Signer(_) => ErrorKind::Io,
             Self::DocumentChanged => ErrorKind::State,
             Self::SignatureMalformed(_) => ErrorKind::Security,
-            Self::SignatureAlgorithmUnsupported(_) => ErrorKind::Unsupported,
             Self::Ops(e) => e.kind(),
             Self::Save(e) => e.kind(),
         }

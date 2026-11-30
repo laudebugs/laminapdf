@@ -9,7 +9,9 @@ A signature in the file breaks a structural rule, so validation reports it as ma
 
 ## Why
 
-A signature covers the file except for its own `/Contents` string. A validator that checks only the cryptography can be fooled by a file that arranges the pieces differently: a `/ByteRange` that leaves out more than the string, a `/Contents` that is empty, not hex, or not the string the range leaves out, or a range that ends in the middle of a revision. lamina checks that `/Contents` is non-empty hex, that `/ByteRange` is `[0 b c d]` with `b` at the `<` of this signature's `/Contents`, that the gap is exactly that hex string, and that `c + d` ends a revision. Any other shape fails, however good the CMS inside it is.
+A signature covers the file except for its own `/Contents` string. A validator that checks only the cryptography can be fooled by a file that arranges the pieces differently. The range may leave out more than the string. `/Contents` may be empty, not hex, or not the string the range leaves out. The range may end in the middle of a revision.
+
+lamina checks four things. `/Contents` is non-empty hex. `/ByteRange` is `[0 b c d]` with `b` at the `<` of this signature's `/Contents`. The gap is exactly that hex string. And `c + d` ends a revision. Any other shape fails, however good the CMS inside it is.
 
 ## How to fix
 

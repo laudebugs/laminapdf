@@ -133,7 +133,13 @@ const ECDSA_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
 
 /// A CRL the CA signed, listing `revoked_serials` as revoked at `revoked_at` (`YYMMDDHHMMSSZ`).
 #[must_use]
-pub fn crl(id: &TestIdentity, revoked_serials: &[u8], revoked_at: &str, this_update: &str, next_update: &str) -> Vec<u8> {
+pub fn crl(
+    id: &TestIdentity,
+    revoked_serials: &[u8],
+    revoked_at: &str,
+    this_update: &str,
+    next_update: &str,
+) -> Vec<u8> {
     let algorithm = sequence([oid(ECDSA_SHA256).as_slice()]);
     let revoked: Vec<Vec<u8>> = revoked_serials
         .iter()
@@ -160,7 +166,7 @@ pub fn ocsp_response(id: &TestIdentity, answer: OcspAnswer, this_update: &str, n
     use sha2::{Digest as _, Sha256};
     let sha256 = sequence([oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]).as_slice()]);
     let ca_name = name("Lamina test CA");
-    let ca_spki_bits = key_bits(&id.certificates[1]);
+    let ca_spki_bits = key_bits(id.certificates.get(1).map_or(&[][..], Vec::as_slice));
     let cert_id = sequence([
         sha256.as_slice(),
         octets(&Sha256::digest(&ca_name)).as_slice(),

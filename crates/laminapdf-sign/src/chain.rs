@@ -260,7 +260,6 @@ fn verify_issued(child: &Certificate<'_>, issuer: &Certificate<'_>, verifier: &d
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
     use super::*;
     use crate::report::SignatureTrust;
     use crate::test_support::p256_identity;

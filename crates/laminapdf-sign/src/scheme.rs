@@ -123,7 +123,6 @@ pub(crate) fn key_fits(key: KeyKind, scheme: VerifyScheme) -> Result<(), &'stati
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
     use super::*;
     use crate::asn1::{oid, sequence};
     use crate::x509::algorithm_id;

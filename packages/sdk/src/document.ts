@@ -135,6 +135,7 @@ import type {
   PolyKind,
   PreparedSignature,
   Progress,
+  RawSignatureSigner,
   Referrer,
   Reverted,
   Revision,
@@ -142,6 +143,9 @@ import type {
   SaveOptions,
   SaveReport,
   ShapeKind,
+  SignatureCheck,
+  SignatureReport,
+  SignatureSigner,
   StampKind,
   StreamBytes,
   StructureNode,
@@ -150,6 +154,7 @@ import type {
   Target,
   TargetView,
   TextBox,
+  ValidateOptions,
   Violation,
   Xfa,
   XfaFacts,
@@ -160,6 +165,12 @@ import type {
 /** The `fonts` field of an `editText` op: absent when none are given. */
 function fontsArg(fonts: readonly AnnotFont[] | undefined): { fonts?: AnnotFont[] } {
   return fonts && fonts.length > 0 ? { fonts: [...fonts] } : {};
+}
+
+/** `signer` with each certificate's `der` as bytes: the records carry byte values in an array. */
+function withBytes(signer: RawSignatureSigner): SignatureSigner {
+  const certificate = (c: RawSignatureSigner["certificate"]) => ({ ...c, der: Uint8Array.from(c.der) });
+  return { certificate: certificate(signer.certificate), chain: signer.chain.map(certificate) };
 }
 
 function isThenable(value: unknown): boolean {
@@ -2357,6 +2368,72 @@ export class Document extends Handle<BaseGlue> {
     } finally {
       prepared.free();
     }
+  }
+
+  /**
+   * The signature values {@link Document.validateSignatures} will want checked, in order: each
+   * signature's own and each link of each certificate chain. Verify them (with
+   * {@link verifySignatureChecks}, which uses WebCrypto: the WebAssembly modules carry no curve or RSA
+   * code, and WebCrypto answers asynchronously) and pass the answers to
+   * {@link Document.validateSignatures} with the same `options`. The list depends on the document and
+   * the options, never on an answer. Needs a document opened while the extract or text module was
+   * loaded.
+   *
+   * @throws {@link LaminaPdfError} `invalid-argument` for malformed options, and as {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  signatureChecks(options: ValidateOptions): SignatureCheck[] {
+    return this.call(() => this.#extracting("doc.signatureChecks()").signatureChecks(options));
+  }
+
+  /**
+   * Validates every signature of the file as it was opened or last saved (an edit pending in the
+   * document is not part of what a signature covers): one {@link SignatureReport} per signature, in the order the
+   * document lists them. Intact, valid, trusted, how much of the file it covers and when it was made are
+   * separate answers. A malformed, tampered or unsupported signature is reported as that, never as valid, and
+   * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
+   * changed after a signature is not analysed yet (`modifications` is `notChecked`).
+   *
+   * `verified` holds the answers to {@link Document.signatureChecks} for the same `options`.
+   * Nothing is fetched and no clock is read.
+   *
+   * @example
+   * ```ts
+   * const options = { now: Math.floor(Date.now() / 1000), anchors: [{ source: "added by me", certificate }] };
+   * const verified = await verifySignatureChecks(doc.signatureChecks(options));
+   * for (const report of doc.validateSignatures(options, verified)) {
+   *   console.log(report.fieldName, report.valid, report.trust.status);
+   * }
+   * ```
+   *
+   * @param verified - `true`, `false` or `null` (could not be checked) for each check, in order.
+   * @throws {@link LaminaPdfError} `invalid-argument` for malformed options or answers, and as
+   *   {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  validateSignatures(options: ValidateOptions, verified: readonly (boolean | null)[]): SignatureReport[] {
+    const reports = this.call(() =>
+      this.#extracting("doc.validateSignatures()").validateSignatures(options, [...verified]),
+    );
+    return reports.map(({ signer, ...rest }) => (signer === undefined ? rest : { ...rest, signer: withBytes(signer) }));
+  }
+
+  /**
+   * Who signed the signature in field `field` (`f12.0`, from {@link SignatureReport.field}): the signer's
+   * certificate and the chain behind it, for a certificate viewer. `options` and `verified` are those of
+   * {@link Document.validateSignatures}.
+   *
+   * @throws {@link LaminaPdfError} `invalid-op` for a field with no signature, `signature-malformed`
+   *   when its certificate cannot be read, `invalid-argument`, and as {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  signatureSigner(field: string, options: ValidateOptions, verified: readonly (boolean | null)[]): SignatureSigner {
+    return withBytes(
+      this.call(() => this.#extracting("doc.signatureSigner()").signatureSigner(field, options, [...verified])),
+    );
   }
 
   /**

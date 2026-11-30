@@ -254,7 +254,7 @@ impl Evidence {
                 RevocationStatus::Revoked { at: when } if when.is_none_or(|w| w <= at) => return answer.status,
                 RevocationStatus::Revoked { .. } | RevocationStatus::Good => status = RevocationStatus::Good,
                 RevocationStatus::Unknown if status == RevocationStatus::NotChecked => {
-                    status = RevocationStatus::Unknown
+                    status = RevocationStatus::Unknown;
                 }
                 _ => {}
             }

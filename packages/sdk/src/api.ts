@@ -101,6 +101,7 @@ export type {
   ReflowRefusal,
   ReflowSource,
 } from "./reflow.js";
+export { verifySignatureChecks } from "./signature-checks.js";
 export type { HttpRangeOptions } from "./source/http.js";
 export { httpRangeSource } from "./source/http.js";
 export type { ByteRange, RangeOptions, RangeSource } from "./source/range.js";
@@ -287,6 +288,12 @@ export type {
   SaveOptions,
   SaveReport,
   ShapeKind,
+  SignatureCertificate,
+  SignatureCheck,
+  SignatureClaims,
+  SignatureReport,
+  SignatureSigner,
+  SignatureStatus,
   SignOp,
   SignParams,
   SignTarget,
@@ -321,6 +328,7 @@ export type {
   TextStyle,
   TextSubstitution,
   UndoOutcome,
+  ValidateOptions,
   ViewerPreferences,
   Violation,
   Xfa,
