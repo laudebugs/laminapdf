@@ -1,11 +1,14 @@
 //! The planner's verdicts on a new signature field (E9f, E9 plan §2.2 and §5, ADR 0007 §13) and
 //! on `UpdateFieldDef`'s lock and seed values, on the signed fixtures, before the op applies
-//! (`would_violate`) and at save time. A new invisible signature field is class `Signature`:
-//! certification at P2 and P3 allows it, P1 doesn't, a UR3 signature holds it to `/Form /Add`
-//! besides `/Signature /Modify`, and the field locks hold its name. A visible one is class `Document`, since pyHanko's
-//! difference analysis refuses it after a certification (E9 plan §10). An unsigned signature field
-//! is an ordinary field, whatever its own `/Lock` says. A misclassified op is a security bug, so
-//! each case must agree both ways.
+//! (`would_violate`) and at save time. A misclassified op is a security bug, so each case must
+//! agree both ways.
+//!
+//! A new invisible signature field at the root of the form is class `Signature`: certification at
+//! P2 and P3 allows it, P1 doesn't, a UR3 signature holds it to `/Form /Add` besides
+//! `/Signature /Modify`, and the field locks hold its name. A visible one, or one under a parent
+//! (a name with a period), is class `Document`: pyHanko refuses a visible one after a
+//! certification (E9 plan §10). An unsigned signature field is an ordinary field, whatever its
+//! own `/Lock` says.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 mod common;

@@ -43,9 +43,13 @@ use crate::wire;
 /// `field-label-missing` for a field without a `tooltip`.
 ///
 /// A signature field ([`FieldSpec::Signature`]) has one widget, whose rectangle may have no size
-/// (an invisible signature), no flags and no value. It is written with `/FT /Sig`, an empty box as its appearance when it is visible, `/Lock`
-/// and `/SV` as objects of their own, and sets `/SigFlags` bit 1 in the form. Its class is
-/// `Signature` ([`Op::class`](crate::Op::class)); every other kind is `Document`.
+/// (an invisible signature), no flags and no value. It is written with `/FT /Sig`, an empty box as
+/// its appearance when it is visible, `/Lock` and `/SV` as objects of their own, and sets
+/// `/SigFlags` bit 1 in the form. A certification in its lock or seed values (`/P`, `/MDP`) fails
+/// `invalid-op` in a file that is certified or signed. An invisible one at the root of the form
+/// (a name without a period) is class `Signature` ([`Op::class`](crate::Op::class)), which a
+/// certification at P2 or P3 allows; every other `CreateField` is `Document`, a visible signature
+/// field included, because pyHanko refuses a new visible one after a certification (E9 plan §10).
 ///
 /// On the wire: `{ "op": "createField", "args": { "name": "email", "kind": { "type": "text" },
 /// "widgets": [{ "page": "p3.0", "rect": { "x0": 72, "y0": 600, "x1": 300, "y1": 620 } }],

@@ -81,8 +81,8 @@ pub enum FieldSpec {
     },
     /// An unsigned signature field (`/Sig`) that a signing flow signs later ([E9 plan §2.2]). Its
     /// widget may have a rectangle of no size, which makes it an invisible signature. Creating
-    /// it sets the form's `/SigFlags` bit 1; an invisible one is class `Signature`, a visible one
-    /// `Document`.
+    /// it sets the form's `/SigFlags` bit 1; an invisible one at the root of the form is class
+    /// `Signature`, any other `Document`.
     ///
     /// [E9 plan §2.2]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#22-signature-fields
     Signature {

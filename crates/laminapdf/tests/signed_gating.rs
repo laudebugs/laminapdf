@@ -632,8 +632,8 @@ fn a_visible_signature_field_on_a_file_certified_at_p2_needs_the_override() {
 }
 
 /// Two new signature fields on `forms/blank-page.pdf`, beside a text field and a check box the
-/// visible one locks and with seed values, and an invisible one (todo E9f): with `LAMINA_SIGNED_GATING_OUT` set, the saved file goes to
-/// `created/`, where `check_saved.py` reads the `/Lock` and `/SV` in pyHanko, signs each field
+/// visible one locks and with seed values, and an invisible one (todo E9f): with
+/// `LAMINA_SIGNED_GATING_OUT` set, the saved file goes to `created/`, where `check_saved.py` reads the `/Lock` and `/SV` in pyHanko, signs each field
 /// (following the seed values) and validates the signatures.
 #[test]
 fn a_form_with_new_signature_fields_is_written_for_pyhanko_to_read_and_sign() {

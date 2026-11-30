@@ -432,17 +432,17 @@ pub(super) fn check_certification(
     lock: Option<&LockSpec>,
     seed: Option<&SeedValue>,
 ) -> Result<()> {
-    let certifies = lock.is_some_and(|l| l.permission.is_some()) || seed.is_some_and(|s| s.mdp.is_some_and(|p| p > 0));
-    if !certifies {
+    let asks = lock.is_some_and(|l| l.permission.is_some()) || seed.is_some_and(|s| s.mdp.is_some_and(|p| p > 0));
+    if !asks {
         return Ok(());
     }
-    let certified = doc
+    let already = doc
         .catalog()?
         .get("Perms")
         .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
         .and_then(|p| p.as_dict().map(|d| d.contains_key("DocMDP")))
         .unwrap_or(false);
-    if certified || doc.form()?.fields.iter().any(|f| f.signed) {
+    if already || doc.form()?.fields.iter().any(|f| f.signed) {
         return Err(Error::InvalidOp(
             "a certification signature is the first and only one: this file is certified or signed already",
         ));

@@ -38,9 +38,9 @@ fn read_form(doc: &laminapdf_model::Document) -> Result<(Option<Object>, Option<
 }
 
 /// Writes the form dictionary `acro` back where `held` (what the catalog has) had it.
-fn write_form(doc: &mut laminapdf_model::Document, held: Option<Object>, acro: Dict) -> Result<()> {
+fn write_form(doc: &mut laminapdf_model::Document, held: Option<&Object>, acro: Dict) -> Result<()> {
     match held {
-        Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(acro))?,
+        Some(Object::Ref(r)) => doc.cos_mut().edit().set(*r, Object::Dict(acro))?,
         _ => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(acro)))?,
     }
     Ok(())
@@ -94,7 +94,7 @@ pub(super) fn ensure_form(doc: &mut laminapdf_model::Document, fonts: &[&str]) -
     if !added && !created {
         return Ok(());
     }
-    write_form(doc, acro_value, acro)
+    write_form(doc, acro_value.as_ref(), acro)
 }
 
 /// Sets bit 1 of the form's `/SigFlags`, `SignaturesExist` (§12.7.3): the file has a signature
@@ -111,7 +111,7 @@ pub(super) fn signatures_exist(doc: &mut laminapdf_model::Document) -> Result<()
         return Ok(());
     }
     acro.insert("SigFlags", Object::Integer(flags | SIGNATURES_EXIST));
-    write_form(doc, held, acro)
+    write_form(doc, held.as_ref(), acro)
 }
 
 /// Lists `child` under `parent`'s `/Kids`, or in the form's `/Fields` for a root field.
