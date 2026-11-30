@@ -89,8 +89,11 @@ export async function queuePick(path: string): Promise<void> {
 }
 
 /**
- * Opens `path` as a user does: Choose a file on the home screen, else the open shortcut (⌘O or
- * Ctrl+O). The e2e build opens the queued path instead of showing the dialog.
+ * Opens `path` as a user does: Choose a file on the home screen, else File ▸ Open a file…. The e2e
+ * build opens the queued path instead of showing the dialog. The menu item is chosen through
+ * {@link menuClick}, not by pressing ⌘O or Ctrl+O: on macOS CI a synthetic key press sometimes
+ * never reached the app (the window kept its one tab and nothing was drawn for 15 s; #740), and
+ * nothing in the app told the scenario so. The accelerator itself isn't what these scenarios test.
  * @returns When the open began, on the app's clock.
  */
 export async function open(path: string): Promise<number> {
@@ -98,7 +101,7 @@ export async function open(path: string): Promise<number> {
   const since = await now();
   const choose = $("button=Choose a file");
   if (await choose.isExisting()) await choose.click();
-  else await browser.keys([platform === "darwin" ? Key.Command : Key.Ctrl, "o"]);
+  else await menuClick("cmd:file.open");
   return since;
 }
 
