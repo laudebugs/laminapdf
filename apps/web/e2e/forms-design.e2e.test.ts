@@ -66,10 +66,23 @@ async function scale(page: Page): Promise<{ left: number; top: number; per: numb
   return { left: surface.x, top: surface.y, per: surface.width / points };
 }
 
+/** Fails, saying so, when a point is outside the viewport: Firefox sends the page no pointer events from there. */
+function inView(page: Page, ...points: readonly (readonly [number, number])[]): void {
+  const size = page.viewportSize();
+  for (const [x, y] of points) {
+    if (size !== null && (x < 0 || y < 0 || x > size.width || y > size.height)) {
+      throw new Error(
+        `the point ${Math.round(x)}, ${Math.round(y)} is outside the ${size.width} × ${size.height} viewport`,
+      );
+    }
+  }
+}
+
 /** A drag on page 1 from (`x0`, `y0`) to (`x1`, `y1`) points. */
 async function drag(page: Page, [x0, y0]: [number, number], [x1, y1]: [number, number]): Promise<void> {
   const s = await scale(page);
   const [ax, ay, bx, by] = [s.left + x0 * s.per, s.top + y0 * s.per, s.left + x1 * s.per, s.top + y1 * s.per];
+  inView(page, [ax, ay], [bx, by]);
   await page.mouse.move(ax, ay);
   await page.mouse.down();
   await page.mouse.move((ax + bx) / 2, (ay + by) / 2, { steps: 4 });
@@ -236,7 +249,8 @@ describe(`Form design (${BROWSER})`, () => {
     await click(page, 300, 400);
     await widget(page, "button_1").waitFor();
     await tool(page, "Signature").click();
-    await drag(page, [72, 440], [252, 488]);
+    // Inside the viewport: Firefox sends no pointer events from outside it.
+    await drag(page, [72, 420], [252, 466]);
     await widget(page, "signature_1").waitFor();
     await changes(page, 7);
     await expect.poll(() => toolbar(page).locator(".paper-design-count").textContent()).toBe("7 fields");
