@@ -55,12 +55,7 @@ fn field(doc: &Document, name: &str) -> TerminalField {
 }
 
 fn dict_at(doc: &Document, r: ObjRef) -> Dict {
-    doc.cos()
-        .deref(&Object::Ref(r))
-        .unwrap()
-        .as_dict()
-        .cloned()
-        .expect("a dictionary")
+    doc.cos().deref(&Object::Ref(r)).unwrap().as_dict().cloned().unwrap()
 }
 
 fn field_dict(doc: &Document, name: &str) -> Dict {
@@ -189,11 +184,11 @@ fn a_lock_and_seed_values_are_objects_of_their_own_and_read_back() {
     let mut doc = blank();
     apply(&mut doc, signature("Sig1", locked_and_seeded(), visible())).unwrap();
     let d = field_dict(&doc, "Sig1");
-    let lock = dict_at(&doc, d.get("Lock").and_then(Object::as_ref).expect("an indirect /Lock"));
-    let sv = dict_at(&doc, d.get("SV").and_then(Object::as_ref).expect("an indirect /SV"));
+    let lock = dict_at(&doc, d.get("Lock").and_then(Object::as_ref).unwrap());
+    let sv = dict_at(&doc, d.get("SV").and_then(Object::as_ref).unwrap());
     let f = field(&doc, "Sig1");
     let lock_read = f.lock.as_ref().map(|l| (l.action, l.fields.clone(), l.permission));
-    let seed = f.seed.clone().unwrap();
+    let seed = f.seed.unwrap();
     assert_eq!(
         (
             lock.get_name("Type"),
@@ -511,7 +506,7 @@ fn an_invisible_signature_field_is_class_signature_and_every_other_create_is_doc
             ],
             false,
             [Some(FormRight::Add), Some(FormRight::Add)],
-            [true, true],
+            [false, true],
             (vec![ModificationClass::Signature], vec![ModificationClass::Document]),
             vec![vec!["s".to_owned()]],
         )

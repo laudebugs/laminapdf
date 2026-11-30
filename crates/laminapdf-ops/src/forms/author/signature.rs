@@ -330,6 +330,7 @@ mod action {
     use laminapdf_model::LockAction;
     use serde::{Deserialize, Deserializer, Serializer};
 
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's `with` passes a reference")]
     pub(super) fn serialize<S: Serializer>(action: &LockAction, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(action.as_str())
     }

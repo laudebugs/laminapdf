@@ -4,7 +4,7 @@
 //!
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
-use laminapdf_cos::{Dict, Object};
+use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, TerminalField};
 use serde::{Deserialize, Serialize};
 
@@ -421,35 +421,10 @@ impl UpdateFieldDef {
             }
             _ => None,
         };
-        // `/Lock` and `/SV` are objects of their own: an existing one is written over.
-        let (mut lock, mut seed) = (None, None);
-        if self.lock.is_some() || self.seed.is_some() {
-            let held = object_dict(doc, at)?.unwrap_or_default();
-            lock = match &self.lock {
-                Some(Some(l)) => Some(Some(write_lock(doc, held.get("Lock"), l)?)),
-                Some(None) => Some(None),
-                None => None,
-            };
-            seed = match &self.seed {
-                Some(Some(sv)) => Some(Some(write_seed(doc, held.get("SV"), sv)?)),
-                Some(None) => Some(None),
-                None => None,
-            };
-        }
         edit_dict(doc, at, |d| {
             self.write_field(d, field.kind, new_flags, &options, default, selected);
-            for (key, entry) in [("Lock", &lock), ("SV", &seed)] {
-                match entry {
-                    Some(Some(object)) => {
-                        d.insert(key, object.clone());
-                    }
-                    Some(None) => {
-                        d.remove(key);
-                    }
-                    None => {}
-                }
-            }
         })?;
+        self.write_lock_and_seed(doc, at)?;
         if self.text_style.is_some() {
             // A kid widget's own `/DA` would keep the old style.
             for w in widgets.iter().filter(|w| **w != at) {
@@ -458,7 +433,26 @@ impl UpdateFieldDef {
                 })?;
             }
         }
-        for w in &widgets {
+        self.write_widgets(doc, &widgets)?;
+        if self.redraws() {
+            let form = doc.form()?;
+            if let Some(field) = form.field(&self.field) {
+                let behaviour = doc.field_behaviour(field)?;
+                if let Some(redraw) = Redraw::fresh(doc, field, &behaviour, None, appearances, blobs)? {
+                    redraw.write(doc, &[], appearances, blobs)?;
+                }
+            }
+        }
+        let pages = field.pages();
+        Ok(Effect {
+            pages,
+            ..Effect::default()
+        })
+    }
+
+    /// Writes a push button's caption and action into each of its widgets.
+    fn write_widgets(&self, doc: &mut laminapdf_model::Document, widgets: &[ObjRef]) -> Result<()> {
+        for w in widgets {
             if let Some(caption) = &self.caption {
                 set_mk(doc, *w, "CA", caption.as_deref().map(text_object).as_ref())?;
             }
@@ -473,19 +467,39 @@ impl UpdateFieldDef {
                 })?;
             }
         }
-        if self.redraws() && field.kind != FieldKind::Signature {
-            let form = doc.form()?;
-            if let Some(field) = form.field(&self.field) {
-                let behaviour = doc.field_behaviour(field)?;
-                if let Some(redraw) = Redraw::fresh(doc, field, &behaviour, None, appearances, blobs)? {
-                    redraw.write(doc, &[], appearances, blobs)?;
+        Ok(())
+    }
+
+    /// Writes `/Lock` and `/SV`, which are objects of their own: an existing one is written over.
+    fn write_lock_and_seed(&self, doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<()> {
+        if self.lock.is_none() && self.seed.is_none() {
+            return Ok(());
+        }
+        let held = object_dict(doc, at)?.unwrap_or_default();
+        // Each entry is set to an object, or removed for `None`.
+        let mut entries: Vec<(&str, Option<Object>)> = Vec::new();
+        if let Some(lock) = &self.lock {
+            let written = lock
+                .as_ref()
+                .map(|l| write_lock(doc, held.get("Lock"), l))
+                .transpose()?;
+            entries.push(("Lock", written));
+        }
+        if let Some(seed) = &self.seed {
+            let written = seed.as_ref().map(|s| write_seed(doc, held.get("SV"), s)).transpose()?;
+            entries.push(("SV", written));
+        }
+        edit_dict(doc, at, |d| {
+            for (key, object) in entries {
+                match object {
+                    Some(object) => {
+                        d.insert(key, object);
+                    }
+                    None => {
+                        d.remove(key);
+                    }
                 }
             }
-        }
-        let pages = field.pages();
-        Ok(Effect {
-            pages,
-            ..Effect::default()
         })
     }
 

@@ -191,30 +191,6 @@ impl Signatures {
         })
     }
 
-    /// [`Signatures::violations`] for changes of class `Signature` that are all held to a UR3
-    /// signature's `/Form /Add` right, checked apart ([`Signatures::form_violations`]): a new
-    /// signature field is what a later signer signs into, and Table 260's `/Signature /Modify`
-    /// covers only signing a field that exists. Every other rule judges the class, and the
-    /// field locks are judged field by field.
-    pub(crate) fn signature_creation_violations(
-        &self,
-        class: ModificationClass,
-    ) -> impl Iterator<Item = Violation> + '_ {
-        self.found.iter().flat_map(move |f| {
-            let mut restrictions: Vec<Restriction> = Vec::new();
-            for rule in f.rules.iter().filter(|rule| {
-                !matches!(rule, Rule::UsageRights(_)) && rule.field_lock().is_none() && !rule.allows(class)
-            }) {
-                if !restrictions.contains(&rule.restriction()) {
-                    restrictions.push(rule.restriction());
-                }
-            }
-            restrictions
-                .into_iter()
-                .map(move |restriction| Violation::new(class, restriction, f.info.clone()))
-        })
-    }
-
     /// The field locks a change to the value of `field` breaks ([E8 plan §5]): each signature
     /// whose `FieldMDP` lock or `/Lock` covers it. `name` is the field's fully qualified name,
     /// `None` when it couldn't be read, which every lock covers.

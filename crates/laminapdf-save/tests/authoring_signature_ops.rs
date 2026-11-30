@@ -2,7 +2,7 @@
 //! on `UpdateFieldDef`'s lock and seed values, on the signed fixtures, before the op applies
 //! (`would_violate`) and at save time. A new invisible signature field is class `Signature`:
 //! certification at P2 and P3 allows it, P1 doesn't, a UR3 signature holds it to `/Form /Add`
-//! alone, and the field locks hold its name. A visible one is class `Document`, since pyHanko's
+//! besides `/Signature /Modify`, and the field locks hold its name. A visible one is class `Document`, since pyHanko's
 //! difference analysis refuses it after a certification (E9 plan §10). An unsigned signature field
 //! is an ordinary field, whatever its own `/Lock` says. A misclassified op is a security bug, so
 //! each case must agree both ways.
@@ -155,9 +155,9 @@ fn a_field_lock_holds_the_name_of_a_new_signature_field_as_it_holds_any_new_fiel
 }
 
 #[test]
-fn a_ur3_signature_holds_a_new_signature_field_to_form_add_and_not_to_signature_modify() {
-    // `usage-rights.pdf` grants no /Form /Add; the two others grant /Signature /Modify, and
-    // one of them /Form /Add.
+fn a_ur3_signature_holds_a_new_signature_field_to_form_add() {
+    // `usage-rights.pdf` grants neither /Form /Add nor /Signature /Modify; the two others grant
+    // /Signature /Modify, and one of them /Form /Add. A violation is reported once.
     check("usage-rights.pdf", &[(Visible("extra"), vec![UsageRights])]);
     check(
         "usage-rights-form-add.pdf",

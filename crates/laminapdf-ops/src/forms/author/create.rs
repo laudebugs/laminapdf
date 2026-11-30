@@ -210,7 +210,7 @@ impl CreateField {
                     0
                 }
             }
-            FieldSpec::CheckBox => 0,
+            FieldSpec::CheckBox | FieldSpec::Signature { .. } => 0,
             FieldSpec::RadioGroup { toggle_off } => {
                 FieldFlags::RADIO | if *toggle_off { 0 } else { FieldFlags::NO_TOGGLE_TO_OFF }
             }
@@ -223,7 +223,6 @@ impl CreateField {
                 }
             }
             FieldSpec::PushButton { .. } => FieldFlags::PUSHBUTTON,
-            FieldSpec::Signature { .. } => 0,
         };
         own | self.flags
     }

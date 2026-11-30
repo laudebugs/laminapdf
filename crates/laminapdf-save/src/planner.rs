@@ -279,9 +279,6 @@ impl SavePlanner {
     pub fn would_violate(&self, op: &Op) -> Vec<Violation> {
         let authored = op.authored_fields();
         let mut out = match (op.judged_by_own_right(), op.form_fields()) {
-            (true, _) if op.class() == ModificationClass::Signature => {
-                self.signatures.signature_creation_violations(op.class()).collect()
-            }
             (true, _) => self
                 .signatures
                 .attachment_violations(&op.embedded_file_right().into_iter().collect())
@@ -383,13 +380,6 @@ fn pending_violations(
         // rather than to the class.
         if class == ModificationClass::Document && !pending.document_besides_attachments() {
             violations.extend(signatures.attachment_violations(pending.embedded_file_rights()));
-        } else if class == ModificationClass::Signature
-            && !pending.is_unknown()
-            && !pending.signature_besides_creations()
-        {
-            // New signature fields are held to `/Form /Add` (checked below) and their names to
-            // the field locks, not to a UR3 signature's `/Signature /Modify`.
-            violations.extend(signatures.signature_creation_violations(class));
         } else if class == ModificationClass::FormFill && !pending.is_unknown() && !pending.form_fill_besides_named() {
             // Form ops name their fields: a lock counts only against those it covers.
             violations.extend(signatures.violations_besides_locks(class));

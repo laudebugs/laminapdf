@@ -651,16 +651,14 @@ impl Op {
 
     /// Whether a UR3 signature judges this op by a right of its own instead of by its class:
     /// an attachment op by `/EF` ([`Op::embedded_file_right`]), and a field creation or
-    /// deletion (class `Document`, or `Signature` for a new invisible signature field) by `/Form`
-    /// ([`Op::form_right`]). One rule for the save
+    /// deletion of class `Document` by `/Form` ([`Op::form_right`]). One rule for the save
     /// planner before the op applies and for [`PendingChanges`](crate::PendingChanges) after.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub fn judged_by_own_right(&self) -> bool {
         self.embedded_file_right().is_some()
-            || (self.form_right().is_some()
-                && matches!(self.class(), ModificationClass::Document | ModificationClass::Signature))
+            || (self.form_right().is_some() && self.class() == ModificationClass::Document)
     }
 
     /// Applies the op's writes through the overlay; returns what it did. The caller
