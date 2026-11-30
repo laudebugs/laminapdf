@@ -6,7 +6,7 @@
 //! difference analysis refuses it after a certification (E9 plan §10). An unsigned signature field
 //! is an ordinary field, whatever its own `/Lock` says. A misclassified op is a security bug, so
 //! each case must agree both ways.
-#![allow(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
+#![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 mod common;
 
