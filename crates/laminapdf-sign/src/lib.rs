@@ -48,6 +48,9 @@ mod chain;
 mod check;
 mod cms;
 mod error;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod exercise;
 mod inspect;
 mod prepare;
 mod report;

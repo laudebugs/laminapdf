@@ -262,6 +262,7 @@ jobs:
             fdf,
             form_json,
             sign_cert,
+            signature_parse,
           ]
     env:
       TARGET: ${{ matrix.target }}

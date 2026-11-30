@@ -9,7 +9,7 @@ use laminapdf_sign::{SignatureAlgorithm, certificate_algorithm, ecdsa_signature_
 pub type Entry = fn(&[u8]);
 
 /// The targets, by name.
-pub const TARGETS: [(&str, Entry); 1] = [("sign_cert", sign_cert)];
+pub const TARGETS: [(&str, Entry); 2] = [("sign_cert", sign_cert), ("signature_parse", signature_parse)];
 
 /// Reads `data` as a certificate and as an ECDSA signature for each algorithm. A certificate that
 /// reads names a supported algorithm; a signature that converts is DER that converts to itself.
@@ -25,4 +25,14 @@ pub fn sign_cert(data: &[u8]) {
             assert_eq!(ecdsa_signature_to_der(algorithm, &der).as_deref(), Ok(&der[..]));
         }
     }
+}
+
+/// Reads `data` as every input the validator takes from outside: a certificate, a CMS
+/// `SignedData` or timestamp token, an OCSP response, a CRL, a signature dictionary, and a whole
+/// file. A signature is never valid when no verifier vouches for one.
+///
+/// # Panics
+/// On a violated invariant: that is what the fuzzer looks for.
+pub fn signature_parse(data: &[u8]) {
+    laminapdf_sign::exercise::signature_parse(data);
 }

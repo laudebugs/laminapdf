@@ -18,6 +18,8 @@ const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x13];
 pub struct TestIdentity {
     /// The end entity's PKCS#8 key, DER.
     pub pkcs8: Vec<u8>,
+    /// The CA's PKCS#8 key, DER: for tests that make revocation data the CA signs.
+    pub ca_pkcs8: Vec<u8>,
     /// The certificates, DER: the end entity's, then the CA's.
     pub certificates: Vec<Vec<u8>>,
 }
@@ -86,6 +88,10 @@ macro_rules! curve {
             let ca = cert("Lamina test CA", &ca_key, "Lamina test CA", 1, true);
             let leaf = cert("Lamina test signer", &key, "Lamina test CA", 2, false);
             TestIdentity {
+                ca_pkcs8: ca_key
+                    .to_pkcs8_der()
+                    .map(|d| d.as_bytes().to_vec())
+                    .unwrap_or_default(),
                 pkcs8: key
                     .to_pkcs8_der()
                     .map(|d| d.as_bytes().to_vec())
@@ -98,3 +104,100 @@ macro_rules! curve {
 
 curve!(p256_identity, p256, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]);
 curve!(p384_identity, p384, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]);
+
+/// What an OCSP response says of the end entity.
+#[derive(Debug, Clone, Copy)]
+pub enum OcspAnswer {
+    /// Not revoked.
+    Good,
+    /// Revoked at this time, `YYMMDDHHMMSSZ`.
+    Revoked(&'static str),
+    /// The responder does not know the certificate.
+    Unknown,
+}
+
+/// The end entity's serial number, which the CA's CRLs and OCSP responses name.
+pub const LEAF_SERIAL: u8 = 2;
+
+fn ca_sign(id: &TestIdentity, body: &[u8]) -> Vec<u8> {
+    use p256::pkcs8::DecodePrivateKey as _;
+    p256::ecdsa::SigningKey::from_pkcs8_der(&id.ca_pkcs8)
+        .map(|key| {
+            let signature: p256::ecdsa::Signature = key.sign(body);
+            signature.to_der().as_bytes().to_vec()
+        })
+        .unwrap_or_default()
+}
+
+const ECDSA_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+
+/// A CRL the CA signed, listing `revoked_serials` as revoked at `revoked_at` (`YYMMDDHHMMSSZ`).
+#[must_use]
+pub fn crl(id: &TestIdentity, revoked_serials: &[u8], revoked_at: &str, this_update: &str, next_update: &str) -> Vec<u8> {
+    let algorithm = sequence([oid(ECDSA_SHA256).as_slice()]);
+    let revoked: Vec<Vec<u8>> = revoked_serials
+        .iter()
+        .map(|serial| sequence([small(*serial).as_slice(), tlv(0x17, revoked_at.as_bytes()).as_slice()]))
+        .collect();
+    let mut fields = vec![
+        small(1),
+        algorithm.clone(),
+        name("Lamina test CA"),
+        tlv(0x17, this_update.as_bytes()),
+        tlv(0x17, next_update.as_bytes()),
+    ];
+    if !revoked.is_empty() {
+        fields.push(sequence(revoked.iter().map(Vec::as_slice)));
+    }
+    let tbs = sequence(fields.iter().map(Vec::as_slice));
+    let value = tlv(0x03, &[&[0u8][..], ca_sign(id, &tbs).as_slice()].concat());
+    sequence([tbs.as_slice(), algorithm.as_slice(), value.as_slice()])
+}
+
+/// An OCSP response the CA signed about the end entity.
+#[must_use]
+pub fn ocsp_response(id: &TestIdentity, answer: OcspAnswer, this_update: &str, next_update: &str) -> Vec<u8> {
+    use sha2::{Digest as _, Sha256};
+    let sha256 = sequence([oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]).as_slice()]);
+    let ca_name = name("Lamina test CA");
+    let ca_spki_bits = key_bits(&id.certificates[1]);
+    let cert_id = sequence([
+        sha256.as_slice(),
+        octets(&Sha256::digest(&ca_name)).as_slice(),
+        octets(&Sha256::digest(&ca_spki_bits)).as_slice(),
+        small(LEAF_SERIAL).as_slice(),
+    ]);
+    let status = match answer {
+        OcspAnswer::Good => vec![0x80, 0x00],
+        OcspAnswer::Revoked(at) => tlv(0xa1, &tlv(0x18, format!("20{at}").as_bytes())),
+        OcspAnswer::Unknown => vec![0x82, 0x00],
+    };
+    let single = sequence([
+        cert_id.as_slice(),
+        status.as_slice(),
+        tlv(0x18, format!("20{this_update}").as_bytes()).as_slice(),
+        tlv(0xa0, &tlv(0x18, format!("20{next_update}").as_bytes())).as_slice(),
+    ]);
+    let data = sequence([
+        tlv(0xa1, &ca_name).as_slice(),
+        tlv(0x18, format!("20{this_update}").as_bytes()).as_slice(),
+        sequence([single.as_slice()]).as_slice(),
+    ]);
+    let algorithm = sequence([oid(ECDSA_SHA256).as_slice()]);
+    let value = tlv(0x03, &[&[0u8][..], ca_sign(id, &data).as_slice()].concat());
+    let basic = sequence([data.as_slice(), algorithm.as_slice(), value.as_slice()]);
+    let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+    let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));
+    sequence([tlv(0x0a, &[0]).as_slice(), bytes.as_slice()])
+}
+
+/// The contents of the public key BIT STRING of the certificate `der`.
+fn key_bits(der: &[u8]) -> Vec<u8> {
+    crate::x509::Certificate::parse(der)
+        .and_then(|c| {
+            let spki = crate::asn1::whole(c.spki, false)?;
+            let items = crate::asn1::parts(&spki, 0x30)?;
+            crate::asn1::bit_string(items.get(1)?).map(|(bytes, _)| bytes.to_vec())
+        })
+        .unwrap_or_default()
+}

@@ -22,7 +22,7 @@ laminapdf-content = { path = "../crates/laminapdf-content" }
 laminapdf-ops = { path = "../crates/laminapdf-ops" }
 laminapdf-interchange = { path = "../crates/laminapdf-interchange" }
 laminapdf-save = { path = "../crates/laminapdf-save", features = ["test-support"] }
-laminapdf-sign = { path = "../crates/laminapdf-sign" }
+laminapdf-sign = { path = "../crates/laminapdf-sign", features = ["test-support"] }
 laminapdf-text = { path = "../crates/laminapdf-text" }
 laminapdf-extract = { path = "../crates/laminapdf-extract" }
 laminapdf-build = { path = "../crates/laminapdf-build", features = ["markdown", "serde"] }
@@ -242,6 +242,13 @@ bench = false
 [[bin]]
 name = "sign_cert"
 path = "fuzz_targets/sign_cert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "signature_parse"
+path = "fuzz_targets/signature_parse.rs"
 test = false
 doc = false
 bench = false

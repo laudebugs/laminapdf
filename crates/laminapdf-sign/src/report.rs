@@ -331,6 +331,16 @@ pub struct RevocationData {
     pub crls: Vec<Vec<u8>>,
 }
 
+impl RevocationData {
+    /// Revocation data of these OCSP responses and CRLs, DER.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn new(ocsp: Vec<Vec<u8>>, crls: Vec<Vec<u8>>) -> Self {
+        Self { ocsp, crls }
+    }
+}
+
 /// What validation takes besides the file: the time, the trust anchors and the extra data.
 ///
 /// Added in 0.7.0.
