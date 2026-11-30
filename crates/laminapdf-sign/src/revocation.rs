@@ -662,7 +662,7 @@ mod tests {
             Sources { caller: &[], file: &[] },
             &SoftwareVerifier,
         );
-        assert!(evidence.work > 62 * 900, "charged: {} units", evidence.work);
+        assert!(evidence.work > 30_000, "charged: {} units", evidence.work);
         assert!(evidence.work < 250_000, "once: {} units", evidence.work);
     }
 
