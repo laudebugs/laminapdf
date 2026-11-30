@@ -86,8 +86,9 @@ async function click(page: Page, x: number, y: number): Promise<void> {
 
 /** The count of unsaved changes the top bar says, once it says `count`. */
 async function changes(page: Page, count: number): Promise<void> {
-  const text = count === 0 ? "" : count === 1 ? "1 unsaved change" : `${count} unsaved changes`;
-  await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent(), { timeout: 30_000 }).toBe(text);
+  // Nothing unsaved reads as nothing before a first edit, and as "No unsaved changes" after a save.
+  const text = count === 0 ? /^(No unsaved changes)?$/ : new RegExp(`^${count} unsaved changes?$`);
+  await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent(), { timeout: 30_000 }).toMatch(text);
 }
 
 /** A widget's left, top, width and height in points, as the layer places it. */
@@ -270,10 +271,17 @@ describe(`Form design (${BROWSER})`, () => {
     // burst are one step, from where each left the field.
     await widget(page, "full_name").focus();
     const [, top = 0, width = 0, height = 0] = await placeOf(widget(page, "full_name"));
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Shift+ArrowDown");
-    await page.keyboard.press("Alt+ArrowRight");
+    // Four presses together, so a slow browser can't split the burst.
+    await widget(page, "full_name").evaluate((el) => {
+      for (const init of [
+        { key: "ArrowRight" },
+        { key: "ArrowRight" },
+        { key: "ArrowDown", shiftKey: true },
+        { key: "ArrowRight", altKey: true },
+      ]) {
+        el.dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }));
+      }
+    });
     await expect.poll(async () => await placeOf(widget(page, "full_name"))).toEqual([102, top + 10, width + 1, height]);
     // A person who can't see the page hears where it is now.
     await expect
@@ -313,7 +321,11 @@ describe(`Form design (${BROWSER})`, () => {
 
     expect(await serious(page)).toEqual([]);
 
-    // Duplicate and Delete are one step each, and undoable; after a delete the focus is somewhere.
+    // Duplicate and Delete are one step each, and undoable; after a delete the focus is on the list's next row.
+    if ((await page.getByRole("tab", { name: "Fields" }).count()) === 0) {
+      await page.getByRole("button", { name: "Sidebar" }).click();
+    }
+    await page.getByRole("tab", { name: "Fields" }).click();
     await widget(page, "check_box_1").click();
     await inspector(page).getByRole("button", { name: "Duplicate field" }).click();
     await widget(page, "check_box_2").waitFor();
@@ -321,7 +333,15 @@ describe(`Form design (${BROWSER})`, () => {
     await inspector(page).getByRole("button", { name: "Delete field" }).click();
     await expect.poll(() => page.getByRole("button", { name: /^check_box_2, / }).count()).toBe(0);
     await changes(page, 17);
-    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const row = document.activeElement;
+          return row?.closest(".paper-design-rows") === null ? "" : (row?.textContent ?? "");
+        }),
+      )
+      .not.toMatch(/check_box_2/);
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("option");
 
     // The place of the text field now, in points, and the file saved.
     const placed = await placeOf(widget(page, "full_name"));
@@ -387,6 +407,10 @@ describe(`Form design (${BROWSER})`, () => {
     await widget(page, "text_1").waitFor();
     await changes(page, 1);
     expect((await placeOf(widget(page, "text_1"))).slice(0, 2)).toEqual([73, 82]);
+    // The focus lands on the field made, so the keyboard goes on from there.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""))
+      .toBe("text_1, text field, selected");
     // Escape puts a tool down without making a field.
     await tool(page, "Check box").focus();
     await page.keyboard.press("Enter");
@@ -441,6 +465,52 @@ describe(`Form design (${BROWSER})`, () => {
     await page.mouse.up();
     await changes(page, 2);
     await expect.poll(async () => (await placeOf(widget(page, "text_1")))[0]).toBeGreaterThan((settled[0] ?? 0) + 20);
+    await clean(watched);
+  });
+
+  it("makes key moves not yet made before a save, drops them for an undo, and never asks after Done", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Text field").click();
+    await drag(page, [72, 100], [290, 120]);
+    await widget(page, "text_1").waitFor();
+    await changes(page, 1);
+    const placed = await placeOf(widget(page, "text_1"));
+    const press = () =>
+      widget(page, "text_1").evaluate((el) => {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      });
+    // An undo right after a press takes back the step before it (the field's making), and the
+    // press is dropped, not made on a field that is gone.
+    await press();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => page.getByRole("button", { name: /^text_1, / }).count()).toBe(0);
+    await changes(page, 0);
+    await page.getByRole("button", { name: /^Redo / }).click();
+    await expect.poll(async () => await placeOf(widget(page, "text_1"))).toEqual(placed);
+    // A save right after a press holds the move.
+    await widget(page, "text_1").click();
+    await press();
+    const bytes = await save(page);
+    expect(near((await pdfjsFields(bytes)).text_1?.place ?? [], [(placed[0] ?? 0) + 1, ...placed.slice(1)])).toBe(true);
+    expect(watched.log.filter((line) => line.includes("Form design failed"))).toEqual([]);
+    await clean(watched);
+  });
+
+  it("opens no question for key moves still waiting when Done is pressed", async () => {
+    const watched = await design(LOCKED);
+    const { page } = watched;
+    const locked = page.locator('.lamina-design-widget[data-locked="true"]').first();
+    await locked.waitFor();
+    await locked.focus();
+    await page.keyboard.press("ArrowRight");
+    await toolbar(page).getByRole("button", { name: "Done" }).click();
+    await page.getByRole("toolbar", { name: "Edit tools" }).waitFor();
+    await page.getByRole("button", { name: "Tools", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Form design" }).click();
+    await locked.waitFor();
+    expect(await page.getByRole("alertdialog").count()).toBe(0);
+    await changes(page, 0);
     await clean(watched);
   });
 

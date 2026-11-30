@@ -23,7 +23,11 @@ function gate(answers: Violation[][]) {
   });
   /** Answers the open question, once it is asked. */
   const reply = async (yes: boolean) => {
-    while (seen.question === undefined) await new Promise((r) => setTimeout(r));
+    // A bounded wait: a question that is never asked fails here, saying so, not at the test's timeout.
+    for (let tries = 0; seen.question === undefined; tries++) {
+      if (tries > 200) throw new Error("no question was asked");
+      await new Promise((r) => setTimeout(r));
+    }
     made.answer(yes);
   };
   return { made, asked, banners, reply };
@@ -78,6 +82,16 @@ describe("what a change asks", () => {
     await reply(false);
     expect(await next).toBe(false);
     expect(banners).toEqual([]);
+  });
+});
+
+describe("a change made when nothing may be asked", () => {
+  it("goes through when it breaks nothing, and is refused, with no question, when it would ask", async () => {
+    const free = gate([[]]);
+    expect(await free.made.confirm([op], "name", false)).toBe(true);
+    const locked = gate([[violation("fieldMdp")]]);
+    expect(await locked.made.confirm([op], "name", false)).toBe(false);
+    expect(locked.asked).toEqual([]);
   });
 });
 

@@ -52,14 +52,18 @@ export class ConflictGate {
     return this.#agreed;
   }
 
-  /** Whether `ops` may go in: asks when saving them would break a signature, and shows the banner once agreed. */
-  async confirm(ops: Op[], label: string): Promise<boolean> {
+  /**
+   * Whether `ops` may go in: asks when saving them would break a signature, and shows the banner
+   * once agreed. With `ask` false nothing is asked and a change that needs a question is refused.
+   */
+  async confirm(ops: Op[], label: string, ask = true): Promise<boolean> {
     const planner = this.#host.planner();
     if (planner === undefined) return true;
     const violations = await planner.wouldViolate(ops);
     if (violations.length === 0) return true;
     const locking = isLocking(violations);
     if (!locking && this.#agreed) return true;
+    if (!ask) return false;
     const yes = await this.ask(label, locking ? "locked" : "certified");
     if (yes) this.showBanner(violations);
     return yes;

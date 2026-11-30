@@ -115,8 +115,8 @@ function CommittedText({
   const current = field.shown === value ? field : { shown: value, text: value, handed: undefined };
   if (current !== field) setField(current);
   // Enter commits, and the blur that follows must not commit the same text again: one edit, one step.
-  const commit = () => {
-    if (current.text === value || current.text === current.handed) return;
+  const commit = (again = false) => {
+    if (current.text === value || (!again && current.text === current.handed)) return;
     setField({ ...current, handed: current.text });
     onCommit(current.text);
   };
@@ -125,9 +125,9 @@ function CommittedText({
       label={label}
       value={current.text}
       onChange={(text) => setField({ ...current, text })}
-      onBlur={commit}
+      onBlur={() => commit()}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && area !== true) commit();
+        if (event.key === "Enter" && area !== true) commit(true);
       }}
       {...(description === undefined ? {} : { description })}
       {...(errorMessage === undefined ? {} : { errorMessage })}

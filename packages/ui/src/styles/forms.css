@@ -585,13 +585,13 @@
 @media (forced-colors: active) {
   .lamina-design-widget {
     forced-color-adjust: none;
-    background: Canvas;
+    background: transparent;
     color: CanvasText;
     outline-color: Highlight;
   }
 
   .lamina-design-widget[data-selected="true"] {
-    background: Canvas;
+    background: transparent;
     outline-color: Highlight;
     outline-width: calc(3 * var(--lamina-px));
   }
@@ -626,7 +626,7 @@
   .lamina-design-draft,
   .lamina-design-ghost {
     forced-color-adjust: none;
-    background: Canvas;
+    background: transparent;
     border-color: Highlight;
   }
 

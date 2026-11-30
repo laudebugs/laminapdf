@@ -31,8 +31,10 @@ import {
 import type { Engine } from "../../session.ts";
 import { ConflictGate, type ConflictQuestion } from "../conflict.ts";
 import { pageFrame } from "../page-frame.ts";
+import { setEntryGate } from "../pending.ts";
 import { accessFrom, type FormBanner, probeOps } from "../rules.ts";
 import { TextCopy } from "../text-copy.ts";
+import { Burst } from "./burst.ts";
 import { FORM_DESIGN_INSPECTOR } from "./ids.ts";
 import {
   baseName,
@@ -52,7 +54,6 @@ import {
   inspectorField,
   kindOf,
   lockOp,
-  mergePlaces,
   moveLabel,
   nameProblem,
   optionsOp,
@@ -93,9 +94,6 @@ const WORDS: FieldWords = {
   step: (id, values) => laterMessage(`form.design.step.${id}`, values),
 };
 
-/** How long key presses are a burst: the one step they make waits this long after the last. */
-const KEY_QUIET_MS = 350;
-
 /** The spot in the inspector a command moves the focus to. */
 export type DesignFocus = "name" | "label" | "position";
 
@@ -128,8 +126,13 @@ export class FormDesignController {
     hasBanner: () => this.#state.banner !== undefined,
   });
   /** Key moves not yet made: a burst of presses is one step, made when they stop. */
-  #pending = new Map<string, Place>();
-  #flushTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #burst = new Burst((places, ask) => this.#make(places, ask));
+  /** Edits this controller is applying: a history change while none is, is somebody else's. */
+  #applying = 0;
+  /** The history as last seen, to tell a change made elsewhere. */
+  #seen: unknown;
+  /** The field about to be read was made by a key: it takes the focus once it is there. */
+  #focusNew = false;
   /** The first read of the fields and what signatures allow: a change waits for it. */
   #probing: Promise<void> | undefined;
   /** The newest read, so an older one finishing late is dropped. */
@@ -171,8 +174,10 @@ export class FormDesignController {
     for (const stop of this.#stops.splice(0)) stop();
     this.#layer = undefined;
     this.#viewer.element.classList.remove("lamina-design-placing");
+    // Moves waiting are made if nothing needs asking, and dropped if something does: a question
+    // asked now would have no dialog to show it.
+    void this.#burst.flush(false).catch(reportError);
     this.#conflicts.cancel();
-    void this.#flush().catch(reportError);
     this.#set({ tool: undefined, selected: [], question: undefined, nameError: undefined });
     if (this.#layout.getState().inspector?.id === FORM_DESIGN_INSPECTOR) this.#layout.closeInspector();
   }
@@ -200,14 +205,34 @@ export class FormDesignController {
     this.#layer = layer;
     const onKey = (event: KeyboardEvent) => this.#escapeTool(event);
     document.addEventListener("keydown", onKey);
+    this.#conflicts.cancel();
+    this.#set({ question: undefined });
+    this.#seen = this.#viewer.edits.getState().history;
     this.#stops = [
       this.#viewer.addLayer(layer),
+      // Saving, copying and closing settle the key moves waiting first.
+      setEntryGate(this.#viewer, async () => {
+        await this.#burst.flush();
+        return true;
+      }),
+      // An undo or another edit made elsewhere takes the ground from under moves not yet made.
+      this.#viewer.edits.subscribe(() => this.#historyChanged()),
       () => layer.destroy(),
       () => document.removeEventListener("keydown", onKey),
       // An edit redraws the pages it touched: read the fields again.
       this.#viewer.on("invalidate", () => void this.#read()),
     ];
     this.#probing = this.#probe();
+  }
+
+  /** The history changed: when this controller didn't do it, the key moves waiting are dropped and the page shows the file. */
+  #historyChanged(): void {
+    const history = this.#viewer.edits.getState().history;
+    const foreign = this.#applying === 0 && history !== this.#seen && this.#burst.size > 0;
+    this.#seen = history;
+    if (!foreign) return;
+    this.#burst.drop();
+    void this.#read();
   }
 
   /** What the signatures allow, then the fields: the banner a certification that permits no change calls for. */
@@ -228,7 +253,7 @@ export class FormDesignController {
   async #read(): Promise<void> {
     const client = this.#client;
     // Key moves waiting to be made would be lost under what a read shows: the step reads when it is made.
-    if (client === undefined || this.#pending.size > 0) return;
+    if (client === undefined || this.#burst.size > 0) return;
     const reading = ++this.#reading;
     try {
       const { fields } = await client.formFields();
@@ -241,8 +266,11 @@ export class FormDesignController {
       this.#set({ fields });
       const kept = stillThere(this.#state.selected, fields);
       // A read that leaves the selection as it was changes nothing: a name's error stays up.
-      if (first !== undefined) this.#choose([first]);
-      else if (kept.length !== this.#state.selected.length) this.#choose(kept);
+      if (first !== undefined) {
+        this.#choose([first]);
+        if (this.#focusNew) this.#layer?.focusWidget(first);
+      } else if (kept.length !== this.#state.selected.length) this.#choose(kept);
+      this.#focusNew = false;
     } catch (error) {
       reportError(error);
     }
@@ -321,8 +349,9 @@ export class FormDesignController {
 
   /** Takes `tool` in hand, or Select (undefined); the tool already in hand is put down. */
   useTool(tool: DesignTool | undefined): void {
-    // A date field is a text field with a date format, which nothing writes yet.
-    const next = tool === this.#state.tool || tool === "date" ? undefined : tool;
+    // A date field is a text field with a date format, which nothing writes yet: ignored, whatever is in hand.
+    if (tool === "date") return;
+    const next = tool === this.#state.tool ? undefined : tool;
     this.#layer?.setPlacing(next !== undefined, next === undefined ? undefined : defaultSize(next));
     this.#viewer.element.classList.toggle("lamina-design-placing", next !== undefined);
     if (next !== undefined) this.#choose([]);
@@ -365,30 +394,23 @@ export class FormDesignController {
     const label = WORDS.step("add", { kind: WORDS.kind(kindOf(tool)), name });
     this.useTool(undefined);
     this.#select = name;
-    if (!(await this.#change([createOp(tool, name, widgets, WORDS)], label, name))) this.#select = undefined;
-    else this.#set({ announcement: laterMessage("form.design.step.add", { kind: WORDS.kind(kindOf(tool)), name }) });
+    this.#focusNew = draw.kind === "point" && draw.key === true;
+    if (!(await this.#change([createOp(tool, name, widgets, WORDS)], label, name))) {
+      this.#select = undefined;
+      this.#focusNew = false;
+    } else this.#set({ announcement: laterMessage("form.design.step.add", { kind: WORDS.kind(kindOf(tool)), name }) });
   }
 
   /**
-   * Widgets moved or resized: a drag is made at once, one step; key presses are held until they
-   * stop for a moment, so a burst is one step and asks the save planner once.
+   * Widgets moved or resized: a drag is made at once, one step; key presses wait until they stop
+   * for a moment, so a burst is one step and asks the save planner once.
    */
   async #moved(changes: readonly DesignChange[], source: "pointer" | "key"): Promise<void> {
-    this.#pending = mergePlaces(this.#pending, changes);
-    clearTimeout(this.#flushTimer);
-    if (source === "key") {
-      this.#flushTimer = setTimeout(() => void this.#flush().catch(reportError), KEY_QUIET_MS);
-      return;
-    }
-    await this.#flush();
+    await this.#burst.add(changes, source);
   }
 
   /** Makes the moves waiting as one step. */
-  async #flush(): Promise<void> {
-    clearTimeout(this.#flushTimer);
-    const places = [...this.#pending.values()];
-    this.#pending = new Map();
-    if (places.length === 0) return;
+  async #make(places: readonly Place[], ask: boolean): Promise<void> {
     const ops: Op[] = [];
     for (const place of places) {
       const page = await pageFrame(this.#engine, place.page);
@@ -403,7 +425,7 @@ export class FormDesignController {
       owners.map((f) => f.name),
       resized,
     );
-    if (ops.length > 0) await this.#change(ops, label, owners[0]?.name ?? "");
+    if (ops.length > 0) await this.#change(ops, label, owners[0]?.name ?? "", ask);
   }
 
   /** Whether `place` changed a widget's size, not only its place. */
@@ -425,6 +447,7 @@ export class FormDesignController {
 
   /** Renames the selected field; a name another field has, or that can't be one, is said and the old name kept. */
   async rename(name: string): Promise<void> {
+    await this.#burst.flush();
     const field = this.#only();
     const fields = this.#state.fields;
     if (field === undefined || fields === undefined || name === field.name) return;
@@ -444,6 +467,7 @@ export class FormDesignController {
 
   /** Sets the selected field's accessible label (`/TU`); an empty one removes it. */
   async setLabel(label: string): Promise<void> {
+    await this.#burst.flush();
     const field = this.#only();
     if (field === undefined) return;
     const op = updateOp(field.id, { tooltip: label.trim() === "" ? null : label });
@@ -452,6 +476,7 @@ export class FormDesignController {
 
   /** Replaces the selected choice field's options. */
   async setOptions(options: readonly DesignOption[]): Promise<void> {
+    await this.#burst.flush();
     const field = this.#only();
     if (field === undefined) return;
     const op = updateOp(field.id, optionsOp(options));
@@ -460,6 +485,7 @@ export class FormDesignController {
 
   /** Sets or clears a flag on every selected field, as one step. */
   async setFlag(bit: keyof typeof FLAGS, on: boolean): Promise<void> {
+    await this.#burst.flush();
     const fields = FormDesignController.selectedFields(this.#state);
     const [first] = fields;
     if (first === undefined) return;
@@ -488,6 +514,7 @@ export class FormDesignController {
 
   /** Sets what signing the selected signature field locks. */
   async setLock(lock: DesignLock): Promise<void> {
+    await this.#burst.flush();
     const field = this.#only();
     if (field === undefined) return;
     const op = updateOp(field.id, lockOp(lock));
@@ -496,6 +523,7 @@ export class FormDesignController {
 
   /** Copies the selected field under a new name, beside it. */
   async duplicate(): Promise<void> {
+    await this.#burst.flush();
     const field = this.#only();
     const fields = this.#state.fields;
     if (field === undefined || fields === undefined) return;
@@ -526,10 +554,17 @@ export class FormDesignController {
 
   /** Deletes the selected fields, as one step, and puts the focus back in the list of fields (else on the page). */
   async deleteSelection(): Promise<void> {
+    await this.#burst.flush();
     const fields = FormDesignController.selectedFields(this.#state);
     const [first] = fields;
     if (first === undefined) return;
     const names = fields.map((f) => f.name);
+    const rows = FormDesignController.rows(this.#state);
+    const gone = new Set(fields.map((f) => f.id));
+    const at = Math.max(
+      0,
+      rows.findIndex((r) => gone.has(r.field)),
+    );
     const ops = fields.map((f) => ({ op: "deleteField", args: { field: f.id } }) as Op);
     this.#choose([]);
     if (!(await this.#change(ops, deleteLabel(WORDS, names), first.name))) return;
@@ -539,8 +574,13 @@ export class FormDesignController {
           ? laterMessage("form.design.deletedMany", { count: names.length })
           : laterMessage("form.design.deleted", { name: first.name }),
     });
-    const list = document.querySelector<HTMLElement>('.paper-design-rows [tabindex="0"]');
-    (list ?? this.#viewer.element).focus({ preventScroll: true });
+    // On a later frame, once the list is drawn without the rows deleted: the row now at that place.
+    requestAnimationFrame(() => {
+      const kept = [...document.querySelectorAll<HTMLElement>(".paper-design-rows [data-field]")].filter(
+        (row) => !gone.has(row.dataset.field ?? ""),
+      );
+      (kept[Math.min(at, kept.length - 1)] ?? this.#viewer.element).focus({ preventScroll: true });
+    });
   }
 
   // Applying.
@@ -550,12 +590,17 @@ export class FormDesignController {
    * layer and the fields are read again whether it went in or not, so what is shown is what the
    * file holds. Resolves whether the change was made.
    */
-  async #change(ops: Op[], label: string, name: string): Promise<boolean> {
+  async #change(ops: Op[], label: string, name: string, ask = true): Promise<boolean> {
     await this.#probing;
     try {
-      if (!(await this.#conflicts.confirm(ops, name))) return false;
+      if (!(await this.#conflicts.confirm(ops, name, ask))) return false;
       await this.#textCopy.ready();
-      await this.#viewer.edits.apply(ops, label);
+      this.#applying += 1;
+      try {
+        await this.#viewer.edits.apply(ops, label);
+      } finally {
+        this.#applying -= 1;
+      }
       return true;
     } catch (error) {
       reportError(error);

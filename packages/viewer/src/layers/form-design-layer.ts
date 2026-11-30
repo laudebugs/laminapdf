@@ -74,7 +74,13 @@ export interface DesignChange {
 /** Where a tool drew: a rectangle dragged out, or a click (the tool's own size is the host's). */
 export type DesignDraw =
   | { readonly kind: "box"; readonly page: number; readonly rect: DesignRect }
-  | { readonly kind: "point"; readonly page: number; readonly point: readonly [number, number] };
+  | {
+      readonly kind: "point";
+      readonly page: number;
+      readonly point: readonly [number, number];
+      /** The keyboard placed it: the host puts the focus on the field made. */
+      readonly key?: true;
+    };
 
 /** What the layer asks of its host. */
 export interface FormDesignOptions {
@@ -683,7 +689,7 @@ export class FormDesignLayer implements PageLayer {
     if (event.key === "Escape") this.#options.onEscape();
     else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      this.#options.onDraw({ kind: "point", page: ghost.page, point: [ghost.rect[0], ghost.rect[1]] });
+      this.#options.onDraw({ kind: "point", page: ghost.page, point: [ghost.rect[0], ghost.rect[1]], key: true });
     } else if (arrow !== undefined && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       const step = event.shiftKey ? NUDGE_BIG : NUDGE;
