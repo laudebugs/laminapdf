@@ -85,6 +85,32 @@ pub(super) fn ensure_form(doc: &mut laminapdf_model::Document, fonts: &[&str]) -
     Ok(())
 }
 
+/// Sets bit 1 of the form's `/SigFlags`, `SignaturesExist` (§12.7.3): the file has a signature
+/// field. Bit 2, `AppendOnly`, is the signer's to set. The form must exist.
+pub(super) fn signatures_exist(doc: &mut laminapdf_model::Document) -> Result<()> {
+    const SIGNATURES_EXIST: i64 = 1;
+    let acro_value = doc.catalog()?.get("AcroForm").cloned();
+    let Some(mut acro) = (match &acro_value {
+        Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_dict().cloned()),
+        None => None,
+    }) else {
+        return Ok(());
+    };
+    let flags = match acro.get("SigFlags") {
+        Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_int()).unwrap_or(0),
+        None => 0,
+    };
+    if flags & SIGNATURES_EXIST != 0 {
+        return Ok(());
+    }
+    acro.insert("SigFlags", Object::Integer(flags | SIGNATURES_EXIST));
+    match acro_value {
+        Some(Object::Ref(r)) => doc.cos_mut().edit().set(r, Object::Dict(acro))?,
+        _ => laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "AcroForm", Some(Object::Dict(acro)))?,
+    }
+    Ok(())
+}
+
 /// Lists `child` under `parent`'s `/Kids`, or in the form's `/Fields` for a root field.
 pub(super) fn link(doc: &mut laminapdf_model::Document, parent: Option<ObjRef>, child: ObjRef) -> Result<()> {
     let Some(parent) = parent else {

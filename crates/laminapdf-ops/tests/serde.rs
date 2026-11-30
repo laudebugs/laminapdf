@@ -116,6 +116,8 @@ mod samples {
             "delete-field",
             "update-field-def",
             "update-field-def-remove",
+            "update-field-def-lock",
+            "create-field-signature",
             "rename-field",
             "move-widget",
             "add-widget",

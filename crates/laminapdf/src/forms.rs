@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use laminapdf_model::{ChoiceOption, FieldKind, FieldValue, PageFrame, PageId, Pages, Tabs, Xfa};
+use laminapdf_model::{
+    ChoiceOption, FieldKind, FieldValue, PageFrame, PageId, Pages, SignatureLock, SignatureSeed, Tabs, Xfa,
+};
 
 use crate::document::Document;
 use crate::error::{Error, Result};
@@ -63,6 +65,14 @@ pub struct FieldInfo {
     pub on_states: Vec<String>,
     /// Whether a signature field holds a signature.
     pub signed: bool,
+    /// A signature field's `/Lock`: the fields signing it locks.
+    ///
+    /// Added in 0.7.0.
+    pub lock: Option<SignatureLock>,
+    /// A signature field's `/SV`: what the signer is asked or required to use.
+    ///
+    /// Added in 0.7.0.
+    pub seed: Option<SignatureSeed>,
     /// Its widgets.
     pub widgets: Vec<WidgetInfo>,
 }
@@ -170,6 +180,8 @@ impl Document {
                 on_states: field.on_states().into_iter().map(str::to_owned).collect(),
                 max_len: field.max_len,
                 signed: field.signed,
+                lock: field.lock,
+                seed: field.seed,
                 name: field.name,
                 value: field.value,
                 default_value: field.default_value,

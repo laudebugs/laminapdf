@@ -267,6 +267,7 @@ pub use laminapdf_model::{
 pub use laminapdf_model::{
     ColorProfile, ColorProfiles, ConformanceClaims, IccHeader, ObjectEntry, ObjectKind, OutputIntent, Referrer, Tabs,
 };
+pub use laminapdf_model::{LockAction, SeedEntry, SignatureLock, SignatureSeed};
 pub use laminapdf_model::{XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal};
 #[expect(deprecated, reason = "SetInfo stays public so v1 op logs still apply")]
 pub use laminapdf_ops::{
@@ -294,8 +295,8 @@ pub use laminapdf_ops::{
     UpdateContentObject, UpdatePageMark, WatermarkSpec,
 };
 pub use laminapdf_ops::{
-    AddWidget, ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, MoveWidget,
-    RemoveWidget, RenameField, SubmitEncoding, UpdateFieldDef, WidgetSpec,
+    AddWidget, ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, LockSpec, MoveWidget,
+    RemoveWidget, RenameField, SeedValue, SubmitEncoding, UpdateFieldDef, WidgetSpec,
 };
 pub use laminapdf_ops::{
     AttachFile, AttachTarget, AttachmentHeld, DeleteAttachment, EmbeddedFileRight, UpdateAttachment,

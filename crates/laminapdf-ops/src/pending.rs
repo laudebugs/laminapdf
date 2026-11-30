@@ -62,6 +62,7 @@ pub struct PendingChanges {
     authored: BTreeSet<AuthoredField>,
     form_fill_besides_named: bool,
     document_besides_attachments: bool,
+    signature_besides_creations: bool,
     attached: BTreeSet<AttachmentId>,
     changed_attachments: BTreeSet<AttachmentId>,
 }
@@ -120,6 +121,7 @@ impl PendingChanges {
             authored: BTreeSet::new(),
             form_fill_besides_named: true,
             document_besides_attachments: true,
+            signature_besides_creations: true,
             attached: BTreeSet::new(),
             changed_attachments: BTreeSet::new(),
         }
@@ -362,6 +364,16 @@ impl PendingChanges {
         self.document_besides_attachments
     }
 
+    /// Whether the changes of class `Signature` include any besides the creation of a signature
+    /// field, which a UR3 signature holds to its `/Form /Add` right rather than to the class
+    /// (Table 260's `/Signature /Modify` covers signing a field that exists).
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn signature_besides_creations(&self) -> bool {
+        self.signature_besides_creations
+    }
+
     /// The attachments [`AttachFile`](crate::AttachFile) made, which the save planner checks
     /// against the file's PDF/A claim (`pdfa-attachment-forbidden`, `pdfa-attachment-incomplete`)
     /// while the document still holds them.
@@ -408,6 +420,7 @@ impl PendingChanges {
         // needs `/Annots /Modify`). Undoing it rewrites the same dictionaries, and keeps these.
         self.document_besides_attachments |=
             effect.rewrote_af.page || (op.class() == ModificationClass::Document && !op.judged_by_own_right());
+        self.signature_besides_creations |= op.class() == ModificationClass::Signature && !op.judged_by_own_right();
         self.form_fill_besides_named |=
             op.class() == ModificationClass::FormFill && op.form_field().is_none() && op.authored_fields().is_empty();
         if effect.rewrote_af.annotation {
@@ -469,6 +482,7 @@ impl PendingChanges {
         self.authored.extend(other.authored.iter().cloned());
         self.form_fill_besides_named |= other.form_fill_besides_named;
         self.document_besides_attachments |= other.document_besides_attachments;
+        self.signature_besides_creations |= other.signature_besides_creations;
         self.attached.extend(other.attached.iter().cloned());
         self.changed_attachments
             .extend(other.changed_attachments.iter().cloned());

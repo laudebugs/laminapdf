@@ -12,8 +12,9 @@ use super::build::{action_dict, da_string, font_resource, opt_items, pdfa_claime
 use super::create::text_object;
 use super::edit::{edit_dict, field_object, inherited, set_mk, value_object, widget_objects};
 use super::form_tree::ensure_form;
+use super::signature::{LockSpec, SeedValue, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldOption, FieldTextStyle};
-use crate::annot::{Appearances, StandardFamily};
+use crate::annot::{Appearances, StandardFamily, object_dict};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
 use crate::forms::appearance::Redraw;
@@ -28,8 +29,8 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 /// Changes the definition of a form field ([E9 plan §2.1]): each entry that is present is
 /// written, and `null` removes the entries that can be removed. The widgets are drawn again for
 /// every change that shows (the style, the options, the maximum length, the caption, and the flags
-/// that change how text is drawn). A signature field takes only a `tooltip` here; its lock and
-/// seed are another op's.
+/// that change how text is drawn). A signature field takes only a `tooltip`, `lock` and `seed`
+/// here.
 ///
 /// - `tooltip` is `/TU`.
 /// - `flags` is the field's whole `/Ff` but the bits that make its kind (radio, push button,
@@ -45,6 +46,8 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 ///   `null` can't remove one a field above it sets.
 /// - `default_value` is `/DV`, read against the field as [`CreateField`](crate::CreateField)'s
 ///   values are.
+/// - `lock` and `seed` are a signature field's `/Lock` and `/SV` (a field of another kind fails
+///   `invalid-op`); `null` removes the entry.
 /// - `caption` and `action` are a push button's text (`/MK /CA`) and `/A` (`ResetForm` is refused
 ///   in a file that claims PDF/A, `pdfa-field-actions`).
 ///
@@ -109,6 +112,22 @@ pub struct UpdateFieldDef {
     )]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "ButtonAction | null"))]
     pub action: Option<Option<ButtonAction>>,
+    /// A signature field's `/Lock`; `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "wire::double_option::deserialize"
+    )]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "LockSpec | null"))]
+    pub lock: Option<Option<LockSpec>>,
+    /// A signature field's `/SV`; `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "wire::double_option::deserialize"
+    )]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "SeedValue | null"))]
+    pub seed: Option<Option<SeedValue>>,
 }
 
 impl UpdateFieldDef {
@@ -127,6 +146,8 @@ impl UpdateFieldDef {
             default_value: None,
             caption: None,
             action: None,
+            lock: None,
+            seed: None,
         }
     }
 
@@ -202,8 +223,26 @@ impl UpdateFieldDef {
         self
     }
 
-    /// Whether any entry but the tooltip is set.
-    const fn changes_more_than_the_tooltip(&self) -> bool {
+    /// The same op setting a signature field's `/Lock`, or removing it for `None`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_lock(mut self, lock: Option<LockSpec>) -> Self {
+        self.lock = Some(lock);
+        self
+    }
+
+    /// The same op setting a signature field's `/SV`, or removing it for `None`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_seed(mut self, seed: Option<SeedValue>) -> Self {
+        self.seed = Some(seed);
+        self
+    }
+
+    /// Whether any entry a signature field takes no change of is set.
+    const fn changes_more_than_a_signature_has(&self) -> bool {
         self.flags.is_some()
             || self.text_style.is_some()
             || self.options.is_some()
@@ -251,11 +290,14 @@ impl UpdateFieldDef {
         let invalid = |why: &'static str| Err(Error::InvalidOp(why));
         let kind = field.kind;
         if kind == FieldKind::Signature {
-            return if self.changes_more_than_the_tooltip() {
-                Err(Error::FieldIsSignature(field.id.clone()))
-            } else {
-                Ok(())
-            };
+            if self.changes_more_than_a_signature_has() {
+                return Err(Error::FieldIsSignature(field.id.clone()));
+            }
+            self.lock.iter().flatten().try_for_each(LockSpec::check)?;
+            return self.seed.iter().flatten().try_for_each(SeedValue::check);
+        }
+        if self.lock.is_some() || self.seed.is_some() {
+            return invalid("only signature fields have a lock and seed values");
         }
         let choice = matches!(kind, FieldKind::ComboBox | FieldKind::ListBox);
         if self.options.is_some() && !choice {
@@ -379,8 +421,34 @@ impl UpdateFieldDef {
             }
             _ => None,
         };
+        // `/Lock` and `/SV` are objects of their own: an existing one is written over.
+        let (mut lock, mut seed) = (None, None);
+        if self.lock.is_some() || self.seed.is_some() {
+            let held = object_dict(doc, at)?.unwrap_or_default();
+            lock = match &self.lock {
+                Some(Some(l)) => Some(Some(write_lock(doc, held.get("Lock"), l)?)),
+                Some(None) => Some(None),
+                None => None,
+            };
+            seed = match &self.seed {
+                Some(Some(sv)) => Some(Some(write_seed(doc, held.get("SV"), sv)?)),
+                Some(None) => Some(None),
+                None => None,
+            };
+        }
         edit_dict(doc, at, |d| {
             self.write_field(d, field.kind, new_flags, &options, default, selected);
+            for (key, entry) in [("Lock", &lock), ("SV", &seed)] {
+                match entry {
+                    Some(Some(object)) => {
+                        d.insert(key, object.clone());
+                    }
+                    Some(None) => {
+                        d.remove(key);
+                    }
+                    None => {}
+                }
+            }
         })?;
         if self.text_style.is_some() {
             // A kid widget's own `/DA` would keep the old style.
@@ -405,7 +473,7 @@ impl UpdateFieldDef {
                 })?;
             }
         }
-        if self.redraws() {
+        if self.redraws() && field.kind != FieldKind::Signature {
             let form = doc.form()?;
             if let Some(field) = form.field(&self.field) {
                 let behaviour = doc.field_behaviour(field)?;

@@ -283,13 +283,21 @@ impl Op {
             | Self::SetFieldHidden(_) => ModificationClass::Annotation,
             Self::SetPageLabels(_)
             | Self::RemoveXfa(_)
-            | Self::CreateField(_)
             | Self::DeleteField(_)
             | Self::UpdateFieldDef(_)
             | Self::RenameField(_)
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_) => ModificationClass::Document,
+            // A new signature field is what a later signer signs into: ISO 32000-2 Table 257
+            // lets P2 and P3 allow signing (E9 plan §2.2).
+            Self::CreateField(op) => {
+                if op.is_signature() {
+                    ModificationClass::Signature
+                } else {
+                    ModificationClass::Document
+                }
+            }
             Self::SetFieldValue(_) => ModificationClass::FormFill,
             Self::FlattenAnnots(_)
             | Self::FlattenForm(_)
@@ -587,11 +595,7 @@ impl Op {
     #[must_use]
     pub fn authored_fields(&self) -> Vec<AuthoredField> {
         match self {
-            Self::CreateField(op) => vec![AuthoredField::new(
-                None,
-                vec![op.name.clone()],
-                ModificationClass::Document,
-            )],
+            Self::CreateField(op) => vec![AuthoredField::new(None, vec![op.name.clone()], self.class())],
             Self::DeleteField(op) => vec![AuthoredField::new(
                 Some(op.field.clone()),
                 Vec::new(),
@@ -646,14 +650,16 @@ impl Op {
 
     /// Whether a UR3 signature judges this op by a right of its own instead of by its class:
     /// an attachment op by `/EF` ([`Op::embedded_file_right`]), and a field creation or
-    /// deletion of class `Document` by `/Form` ([`Op::form_right`]). One rule for the save
+    /// deletion (class `Document`, or `Signature` for a new signature field) by `/Form`
+    /// ([`Op::form_right`]). One rule for the save
     /// planner before the op applies and for [`PendingChanges`](crate::PendingChanges) after.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub fn judged_by_own_right(&self) -> bool {
         self.embedded_file_right().is_some()
-            || (self.form_right().is_some() && self.class() == ModificationClass::Document)
+            || (self.form_right().is_some()
+                && matches!(self.class(), ModificationClass::Document | ModificationClass::Signature))
     }
 
     /// Applies the op's writes through the overlay; returns what it did. The caller

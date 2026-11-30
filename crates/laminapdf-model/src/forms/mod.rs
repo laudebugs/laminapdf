@@ -8,6 +8,7 @@ mod actions;
 mod behaviour;
 mod names;
 mod read;
+mod signature;
 mod tabs;
 mod xfa;
 
@@ -25,6 +26,7 @@ pub use behaviour::{
     SimpleCalculate, SpecialFormat,
 };
 pub use names::{NameFault, partial_names};
+pub use signature::{LockAction, SeedEntry, SignatureLock, SignatureSeed};
 pub use tabs::{TabOrder, Tabs};
 pub use xfa::{XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal};
 
@@ -109,6 +111,14 @@ pub struct TerminalField {
     pub options: Vec<ChoiceOption>,
     /// Whether a signature field holds a signature (its `/V` is a dictionary).
     pub signed: bool,
+    /// A signature field's `/Lock`: the fields signing it locks. Not inherited.
+    ///
+    /// Added in 0.7.0.
+    pub lock: Option<SignatureLock>,
+    /// A signature field's `/SV`: what the signer is asked or required to use. Not inherited.
+    ///
+    /// Added in 0.7.0.
+    pub seed: Option<SignatureSeed>,
     /// Its widgets: the field itself when field and widget are merged, else its kids.
     pub widgets: Vec<Widget>,
 }
@@ -445,6 +455,8 @@ mod tests {
                 .map(|e| ChoiceOption::new(e.to_owned(), e.to_owned()))
                 .to_vec(),
             signed: false,
+            lock: None,
+            seed: None,
             widgets: vec![widget(11, "1"), widget(12, "0")],
         }
     }

@@ -1,0 +1,19 @@
+{
+  "op": "createField",
+  "args": {
+    "name": "Sig1",
+    "kind": {
+      "type": "signature",
+      "lock": { "action": "include", "fields": ["name", "address.city"], "permission": 2 },
+      "seed": {
+        "filter": "Adobe.PPKLite",
+        "subFilters": ["ETSI.CAdES.detached"],
+        "reasons": ["I approve"],
+        "mdp": 2,
+        "required": ["subFilter"]
+      }
+    },
+    "widgets": [{ "page": "p3.0", "rect": { "x0": 100, "y0": 100, "x1": 300, "y1": 150 } }],
+    "tooltip": "Sign here"
+  }
+}
