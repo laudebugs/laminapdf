@@ -16,6 +16,8 @@ use crate::prepare::{finish_and_adopt, prepare_signature};
 /// Added in 0.7.0.
 pub trait Signer {
     /// The certificates, DER: the signer's own first, then the chain it holds.
+    ///
+    /// Added in 0.7.0.
     fn certificates(&self) -> &[Vec<u8>];
 
     /// Signs `to_be_signed`, the DER of the signed attributes, hashing it with the digest of
@@ -23,6 +25,8 @@ pub trait Signer {
     ///
     /// # Errors
     /// [`SignError::Signer`](crate::SignError::Signer) when the key can't sign.
+    ///
+    /// Added in 0.7.0.
     fn sign(&self, to_be_signed: &[u8], digest: laminapdf_ops::DigestAlgorithm) -> Result<Vec<u8>>;
 }
 

@@ -103,6 +103,8 @@ impl SignError {
 }
 
 /// `Result` with [`SignError`].
+///
+/// Added in 0.7.0.
 pub type Result<T> = core::result::Result<T, SignError>;
 
 #[cfg(test)]
