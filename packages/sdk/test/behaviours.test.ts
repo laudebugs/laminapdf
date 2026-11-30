@@ -2,7 +2,7 @@
 // setTabOrder through apply over fixtures/forms/blank-page.pdf and scripts.pdf, saved and reopened,
 // and read back by fieldBehaviour. A test's title starts with the capability it proves (its tag:
 // capability E.07, E.08 or E.09, column pdf), which `cargo xtask capabilities` counts.
-import { Document, type FormField, init, isLaminaPdfError } from "@laminapdf/sdk";
+import { Document, type FormField, init, isLaminaPdfError, type Op } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { read, thrown } from "./helpers.js";
 
@@ -37,6 +37,11 @@ function made(): Document {
   });
   doc.apply([create("price", 100), create("qty", 140), create("total", 180)]);
   return doc;
+}
+
+/** The `format` an edit takes, from what `fieldBehaviour` reads: the same shape for a format, so a narrowing of the union. */
+function asFormat(read: unknown): NonNullable<Extract<Op, { op: "setFieldBehaviour" }>["args"]["format"]> {
+  return read as NonNullable<Extract<Op, { op: "setFieldBehaviour" }>["args"]["format"]>;
 }
 
 const dollars = { type: "number" as const, decimals: 2, currency: "$", prepend: true };
@@ -145,7 +150,8 @@ describe("field behaviours", () => {
     doc.apply([{ op: "setTabOrder", args: { page, order: { type: "custom", widgets } } }]);
     using again = reopened(doc);
     const order = again.tabOrder(0);
-    expect([order.tabs, order.widgets.map((w) => w.widget)]).toEqual(["annotations", widgets]);
+    // The file is below PDF 2.0, which has no `/Tabs /A`: the page keeps no `/Tabs`, so its `/Annots` order rules.
+    expect([order.tabs, order.widgets.map((w) => w.widget)]).toEqual([undefined, widgets]);
   });
 
   it("[cap E.09 pdf write] refuses a structure order on an untagged file and a custom order that misses a widget", () => {
@@ -162,9 +168,9 @@ describe("field behaviours", () => {
     using doc = Document.open(read("fixtures/forms/scripts.pdf"));
     const custom = field(doc, "custom");
     const applied = doc.apply([{ op: "setFieldBehaviour", args: { field: custom.id, format: dollars } }]);
-    expect([doc.fieldBehaviour(custom.id).notHandled, applied.warnings?.map((w) => w.code)]).toEqual([
+    expect([doc.fieldBehaviour(custom.id).notHandled, applied.warnings?.map((w) => [w.code, w.data])]).toEqual([
       [],
-      ["field-script-replaced"],
+      [["field-script-replaced", { scripts: [{ field: "custom", trigger: "F" }] }]],
     ]);
   });
 
@@ -182,5 +188,33 @@ describe("field behaviours", () => {
         ]),
       ),
     ]).toEqual(["invalid-op", "invalid-op", "invalid-op"]);
+  });
+
+  it("[cap E.07 pdf write] takes what fieldBehaviour reads back as the edit: a format as it is, the others without their type", () => {
+    using doc = made();
+    const price = field(doc, "price").id;
+    const qty = field(doc, "qty").id;
+    doc.apply([{ op: "setFieldBehaviour", args: { field: price, format: dollars, validate: { min: 0, max: 100 } } }]);
+    const read = doc.fieldBehaviour(price);
+    if (read.format === undefined || read.validate?.type !== "range") throw new Error("nothing read");
+    // The format is the edit's own shape; the validation is `{ min, max }` without its `type`.
+    const { min, max } = read.validate;
+    const validate = { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
+    doc.apply([{ op: "setFieldBehaviour", args: { field: qty, format: asFormat(read.format), validate } }]);
+    expect([doc.fieldBehaviour(qty).format, doc.fieldBehaviour(qty).validate]).toEqual([
+      read.format,
+      { type: "range", min: 0, max: 100 },
+    ]);
+  });
+
+  it("[cap E.08 pdf write] refuses a calculation over its own field, a field above it or a field the form lacks", () => {
+    using doc = made();
+    const total = field(doc, "total").id;
+    const sum = (fields: string[]) => ({ function: "sum" as const, fields });
+    expect(
+      [["total"], ["nothing"], ["price", "nothing"]].map((fields) =>
+        code(() => doc.apply([{ op: "setFieldBehaviour", args: { field: total, calculate: sum(fields) } }])),
+      ),
+    ).toEqual(["invalid-op", "invalid-op", "invalid-op"]);
   });
 });

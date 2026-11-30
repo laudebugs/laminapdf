@@ -188,7 +188,8 @@ import type {
  * `moveWidget`, `addWidget` and `removeWidget` (change a field's definition, give it another name, or move,
  * add and remove its widgets; `createField` and `updateFieldDef` also make and change signature fields, with their lock and
  * seed values), `setFieldBehaviour` (a field's format, validation and calculation, written as Acrobat's helper
- * calls), `setCalculationOrder` and `setTabOrder` (the order calculations run in, and the order Tab visits a
+ * calls; `fieldBehaviour` reads a format in the shape the edit takes, a validation as `{ type: "range", min, max }`
+ * and a calculation as `{ type: "calculate", function, fields }`, which the edit takes without their `type`), `setCalculationOrder` and `setTabOrder` (the order calculations run in, and the order Tab visits a
  * page's widgets in), or the
  * deprecated `setInfo` (use
  * `setMetadata`, which keeps the Info dictionary and the XMP metadata in step).
