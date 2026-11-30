@@ -397,3 +397,67 @@ fn data_left_out_by_the_limit_is_said_so_and_the_callers_comes_first() {
     assert_eq!(report.trust, SignatureTrust::Revoked, "the caller's data is read first");
     assert!(report.warnings.contains(&JUNK_WARNING), "{:?}", report.warnings);
 }
+
+// ---- a file cannot use up what the caller's data needs, and partial evidence clears nothing ----
+
+use laminapdf_sign::test_support::{large_crl, work_flood};
+
+const UNREAD_WARNING: &str =
+    "some revocation data could not be read: it is no OCSP response or CRL this validator accepts";
+
+/// A DSS of 32 responses of 1,024 answers beside 62 certificates with 64 KB keys, which used to spend
+/// the whole work budget while the file's OCSP data was read, before the caller's CRLs.
+fn flooded(file: &[u8], extra: &[Vec<u8>]) -> Vec<u8> {
+    let (certs, mut responses) = work_flood(32, 62, 64_000);
+    responses.extend_from_slice(extra);
+    with_dss(file, &responses, &certs)
+}
+
+#[test]
+fn a_file_that_spends_its_whole_budget_does_not_hide_the_callers_revoking_crl() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let revoking = crl(&id, &[LEAF_SERIAL], "261125000000Z", FRESH.0, FRESH.1);
+    let report = report_of(
+        &flooded(&file, &[]),
+        &id,
+        &anchored_options(&id).with_revocation(crls(revoking)),
+    );
+    assert_eq!(report.trust, SignatureTrust::Revoked, "{:?}", report.warnings);
+}
+
+#[test]
+fn a_good_answer_among_more_data_than_is_read_is_not_good() {
+    let id = p256_identity();
+    let file = signed(&id);
+    // The signer plants its own "good" in the DSS, among the flood.
+    let planted = ocsp_response(&id, OcspAnswer::Good, FRESH.0, FRESH.1);
+    let report = report_of(
+        &flooded(&file, std::slice::from_ref(&planted)),
+        &id,
+        &anchored_options(&id),
+    );
+    assert!(report.warnings.contains(&JUNK_WARNING), "{:?}", report.warnings);
+    assert_eq!(report.revocation, RevocationStatus::NotChecked);
+    // The same answer with nothing wrong is believed.
+    let report = report_of(&with_dss(&file, &[planted], &[]), &id, &anchored_options(&id));
+    assert_eq!(report.revocation, RevocationStatus::Good);
+}
+
+#[test]
+fn a_crl_of_thousands_of_entries_revokes_the_signer_and_a_corrupt_one_is_said_to_be_unread() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let big = large_crl(&id, 5_000);
+    assert!(big.len() > 40_000);
+    let report = report_of(&file, &id, &anchored_options(&id).with_revocation(crls(big)));
+    assert_eq!(report.trust, SignatureTrust::Revoked);
+    // Not a CRL at all: the caller is told, and nothing is cleared.
+    let report = report_of(
+        &file,
+        &id,
+        &anchored_options(&id).with_revocation(crls(vec![0x30, 0x02, 1, 2])),
+    );
+    assert!(report.warnings.contains(&UNREAD_WARNING), "{:?}", report.warnings);
+    assert_eq!(report.revocation, RevocationStatus::NotChecked);
+}

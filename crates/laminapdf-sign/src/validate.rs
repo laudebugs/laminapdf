@@ -7,6 +7,8 @@
 //!
 //! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
 
+use std::collections::BTreeMap;
+
 use laminapdf_cos::{Dict, Document as Cos, ObjRef, Object};
 use laminapdf_model::{FieldId, PdfDate};
 use laminapdf_ops::Document;
@@ -26,6 +28,8 @@ use crate::signed_data::{self, ID_DATA, ID_TST_INFO, SignedData, TIMESTAMP_TOKEN
 use crate::structure::{self, Structure};
 use crate::verify::{Checks, RecordingVerifier, SignatureVerifier, VerifyRequest};
 
+/// Why a signature is listed and not read: the document has more than 512.
+pub(crate) const TOO_MANY_SIGNATURES: &str = "too-many-signatures";
 /// The most signatures validated in one call.
 const MAX_SIGNATURES: usize = 512;
 /// The most entries and bytes read from the `/DSS`.
@@ -42,7 +46,7 @@ const MAX_FIELD_DEPTH: usize = 32;
 /// `verifier` checks signature values (`SoftwareVerifier` natively;
 /// in the browser, [`collect_checks`], WebCrypto and [`ReplayVerifier`](crate::ReplayVerifier)).
 ///
-/// At most 512 signatures are read; the rest are listed with a
+/// At most 512 signatures are read, the first 511 and the newest; the ones between are listed with a
 /// [`NotChecked`](crate::SignatureIntegrity::NotChecked) integrity.
 ///
 /// # Errors
@@ -63,9 +67,11 @@ pub fn validate_signatures(
     let ends = revision_ends(cos, &file, repaired)?;
     let planner = SavePlanner::new(doc)?;
     let all = &planner.constraint().signatures;
-    // Past the limit the rest are listed as not checked, rather than failing the whole call.
-    let infos = all.get(..MAX_SIGNATURES).unwrap_or(all);
-    let skipped = all.get(MAX_SIGNATURES..).unwrap_or_default();
+    // Past the limit the signatures in the middle are listed as not checked, rather than failing
+    // the whole call: the first ones and the newest are read, since the newest is the one that
+    // covers the whole file.
+    let chosen = selected(all.len(), MAX_SIGNATURES);
+    let infos: Vec<&SignatureInfo> = chosen.iter().filter_map(|at| all.get(*at)).collect();
     let names = field_names(cos);
     let dss = read_dss(cos);
     let reads: Vec<Read> = infos
@@ -143,7 +149,12 @@ pub fn validate_signatures(
             },
         ));
     }
-    reports.extend(skipped.iter().map(not_checked));
+    let mut by_position: BTreeMap<usize, SignatureReport> = chosen.into_iter().zip(reports).collect();
+    let mut reports: Vec<SignatureReport> = all
+        .iter()
+        .enumerate()
+        .map(|(at, info)| by_position.remove(&at).unwrap_or_else(|| not_checked(info)))
+        .collect();
     annotate(&mut reports, &checks, &evidence, repaired);
     Ok(reports)
 }
@@ -158,6 +169,10 @@ fn annotate(reports: &mut [SignatureReport], checks: &Checks<'_>, evidence: &Evi
         (
             evidence.incomplete,
             "more revocation data was given than one validation reads, or it took too much work: some was not read",
+        ),
+        (
+            evidence.unreadable,
+            "some revocation data could not be read: it is no OCSP response or CRL this validator accepts",
         ),
         (
             repaired,
@@ -335,6 +350,18 @@ struct Context<'a, 'p> {
     verifier: &'a dyn SignatureVerifier,
 }
 
+/// Which of `count` signatures are read when at most `limit` can be: all of them, or the first
+/// `limit - 1` and the newest, which covers the whole file.
+fn selected(count: usize, limit: usize) -> Vec<usize> {
+    if count <= limit {
+        (0..count).collect()
+    } else {
+        (0..limit.saturating_sub(1))
+            .chain(core::iter::once(count - 1))
+            .collect()
+    }
+}
+
 /// The report of a signature past the limit of one validation: listed, not looked at.
 fn not_checked(info: &SignatureInfo) -> SignatureReport {
     let mut out = base(&Read {
@@ -343,7 +370,7 @@ fn not_checked(info: &SignatureInfo) -> SignatureReport {
         format: SignatureFormat::Unknown,
         structure: Err("not read"),
     });
-    out.integrity = SignatureIntegrity::NotChecked("the document has more signatures than one validation reads");
+    out.integrity = SignatureIntegrity::NotChecked(TOO_MANY_SIGNATURES);
     out
 }
 
@@ -709,7 +736,17 @@ fn array(cos: &Cos, dict: &Dict, key: &str) -> Vec<Object> {
 mod tests {
     use laminapdf_save::{SignatureInfo, SignatureKind};
 
-    use super::{not_checked, trailer_end};
+    use super::{not_checked, selected, trailer_end};
+
+    #[test]
+    fn past_the_limit_the_first_and_the_newest_signatures_are_read() {
+        assert_eq!(selected(3, 512), [0, 1, 2]);
+        let chosen = selected(600, 512);
+        assert_eq!(
+            (chosen.len(), chosen.first(), chosen.get(510), chosen.last()),
+            (512, Some(&0), Some(&510), Some(&599))
+        );
+    }
 
     #[test]
     fn a_signature_past_the_limit_is_listed_as_not_checked_never_as_valid_or_as_an_error() {

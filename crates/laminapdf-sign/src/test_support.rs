@@ -7,7 +7,7 @@ use p256::pkcs8::EncodePrivateKey;
 use p256::pkcs8::EncodePublicKey;
 use signature::Signer as _;
 
-use crate::asn1::{octets, oid, sequence, set_of, small, tlv};
+use crate::asn1::{octets, oid, sequence, set_of, small, tlv, unsigned};
 
 const COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
 const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
@@ -513,6 +513,165 @@ pub fn hash_flood(count: usize) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
                 data.as_slice(),
                 sequence([oid(ECDSA_SHA256).as_slice()]).as_slice(),
                 value.as_slice(),
+            ]);
+            let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+            let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));
+            sequence([tlv(0x0a, &[0]).as_slice(), bytes.as_slice()])
+        })
+        .collect();
+    (certs, responses)
+}
+
+/// A CRL the CA signed that lists `filler` serial numbers other than the end entity's and then the
+/// end entity's, revoked at 2026-11-25: a CA's list can hold many thousands.
+#[must_use]
+pub fn large_crl(id: &TestIdentity, filler: u32) -> Vec<u8> {
+    let algorithm = sequence([oid(ECDSA_SHA256).as_slice()]);
+    let entry = |serial: &[u8]| sequence([unsigned(serial).as_slice(), tlv(0x17, b"261125000000Z").as_slice()]);
+    let mut revoked: Vec<Vec<u8>> = (0..filler).map(|n| entry(&(1000 + n).to_be_bytes())).collect();
+    revoked.push(entry(&[LEAF_SERIAL]));
+    let tbs = sequence([
+        small(1).as_slice(),
+        algorithm.as_slice(),
+        name("Lamina test CA").as_slice(),
+        tlv(0x17, b"261120000000Z").as_slice(),
+        tlv(0x17, b"270101000000Z").as_slice(),
+        sequence(revoked.iter().map(Vec::as_slice)).as_slice(),
+    ]);
+    let value = tlv(0x03, &[&[0u8][..], ca_sign(id, &tbs).as_slice()].concat());
+    sequence([tbs.as_slice(), algorithm.as_slice(), value.as_slice()])
+}
+
+/// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_ANY: &[u8] = &[0x55, 0x1d, 0x25, 0x00];
+/// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_MICROSOFT_DOCUMENT_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x0a, 0x03, 0x0c];
+
+/// A certificate named `F`, serial 1, issued by itself, with a public key of an algorithm nobody
+/// accepts and `key_len` bytes of key: a hostile file's way to make a validator hash.
+fn big_key_certificate(index: u64, key_len: usize) -> (Vec<u8>, Vec<u8>) {
+    let algorithm = sequence([oid(ECDSA_SHA256).as_slice()]);
+    // The BIT STRING's unused-bits byte, the index (so no two keys are alike), then filler.
+    let body: Vec<u8> = index
+        .to_be_bytes()
+        .into_iter()
+        .chain(core::iter::repeat_n(0x5a, key_len.saturating_sub(8)))
+        .collect();
+    let key: Vec<u8> = core::iter::once(0).chain(body.iter().copied()).collect();
+    let spki = sequence([
+        sequence([oid(&[0x2a, 0x03, 0x04]).as_slice()]).as_slice(),
+        tlv(0x03, &key).as_slice(),
+    ]);
+    let body = tbs("F", &spki, "F", &algorithm, 1, true, &[]);
+    let value = tlv(0x03, &[&[0u8][..], &[0x5a; 8][..]].concat());
+    let cert = sequence([body.as_slice(), algorithm.as_slice(), value.as_slice()]);
+    (cert, body)
+}
+
+/// A file's way to spend a validator's work before the caller's data is read: `count` distinct
+/// OCSP responses of 1,024 answers (one per hash algorithm with a wrong key hash, one that names
+/// the real key, filler), and `big` certificates named `F` with `key_len` bytes of key beside the
+/// real one (self-issued, the key signing the responses).
+#[must_use]
+pub fn work_flood(count: usize, big: usize, key_len: usize) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    use p256::ecdsa::SigningKey;
+    use sha2::{Digest as _, Sha256};
+    let key = SigningKey::generate();
+    let real = p256_cert("F", &key, "F", &key, 1, true, &[]);
+    let mut certs = vec![real.clone()];
+    certs.extend((0..big as u64).map(|n| big_key_certificate(n, key_len).0));
+    let who = name("F");
+    let hashes: [&[u8]; 4] = [
+        &[0x2b, 0x0e, 0x03, 0x02, 0x1a],
+        &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01],
+        &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02],
+        &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03],
+    ];
+    let single = |h: &[u8], name_hash: &[u8], key_hash: &[u8], serial: u8| {
+        let id = sequence([
+            sequence([oid(h).as_slice()]).as_slice(),
+            octets(name_hash).as_slice(),
+            octets(key_hash).as_slice(),
+            small(serial).as_slice(),
+        ]);
+        sequence([
+            id.as_slice(),
+            [0x80, 0x00].as_slice(),
+            tlv(0x18, b"20261120000000Z").as_slice(),
+            tlv(0xa0, &tlv(0x18, b"20270101000000Z")).as_slice(),
+        ])
+    };
+    let mut singles: Vec<Vec<u8>> = hashes.iter().map(|h| single(h, &[1u8; 20], &[2u8; 20], 1)).collect();
+    singles.push(single(
+        hashes[1],
+        &Sha256::digest(&who),
+        &Sha256::digest(key_bits(&real)),
+        1,
+    ));
+    while singles.len() < 1024 {
+        singles.push(single(hashes[1], &[3u8; 32], &[4u8; 32], 99));
+    }
+    let responses = (0..count)
+        .map(|i| {
+            let produced = format!("2026112000{:02}{:02}Z", i / 60, i % 60);
+            let data = sequence([
+                tlv(0xa1, &who).as_slice(),
+                tlv(0x18, produced.as_bytes()).as_slice(),
+                sequence(singles.iter().map(Vec::as_slice)).as_slice(),
+            ]);
+            let signature: p256::ecdsa::Signature = key.sign(&data);
+            let value = tlv(0x03, &[&[0u8][..], signature.to_der().as_bytes()].concat());
+            let basic = sequence([
+                data.as_slice(),
+                sequence([oid(ECDSA_SHA256).as_slice()]).as_slice(),
+                value.as_slice(),
+            ]);
+            let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+            let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));
+            sequence([tlv(0x0a, &[0]).as_slice(), bytes.as_slice()])
+        })
+        .collect();
+    (certs, responses)
+}
+
+/// A file's way to make a validator hash every key of the pool again and again: `n` certificates
+/// named `F` with `key_len` bytes of key, and `count` responses that name their responder by key
+/// hash and answer for the first 16 keys, so each of those is "found" as an issuer.
+#[must_use]
+pub fn responder_flood(count: usize, n: usize, key_len: usize) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    use sha2::{Digest as _, Sha256};
+    let (certs, keys): (Vec<_>, Vec<_>) = (0..n as u64).map(|i| big_key_certificate(i, key_len)).unzip();
+    let who = name("F");
+    let sha256 = sequence([oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]).as_slice()]);
+    let singles: Vec<Vec<u8>> = keys
+        .iter()
+        .take(16)
+        .map(|k| {
+            let id = sequence([
+                sha256.as_slice(),
+                octets(&Sha256::digest(&who)).as_slice(),
+                octets(&Sha256::digest(k)).as_slice(),
+                small(1).as_slice(),
+            ]);
+            sequence([
+                id.as_slice(),
+                [0x80, 0x00].as_slice(),
+                tlv(0x18, b"20261120000000Z").as_slice(),
+            ])
+        })
+        .collect();
+    let responses = (0..count)
+        .map(|i| {
+            let produced = format!("2026112000{:02}{:02}Z", i / 60, i % 60);
+            let data = sequence([
+                tlv(0xa2, &octets(&[7u8; 20])).as_slice(),
+                tlv(0x18, produced.as_bytes()).as_slice(),
+                sequence(singles.iter().map(Vec::as_slice)).as_slice(),
+            ]);
+            let basic = sequence([
+                data.as_slice(),
+                sequence([oid(ECDSA_SHA256).as_slice()]).as_slice(),
+                tlv(0x03, &[&[0u8][..], &[0x5a; 8][..]].concat()).as_slice(),
             ]);
             let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
             let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));

@@ -5,8 +5,8 @@
 //! worth nothing; and the checks asked of the verifier cover every pair of certificates whose
 //! names fit, not just the ones a chain ends up using (see [`crate::verify`]).
 
-use crate::asn1::{Element, bit_string, parts, time, unsigned_integer, whole};
-use std::cell::Cell;
+use crate::asn1::{Element, bit_string, parts, read, time, unsigned_integer, whole};
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -164,13 +164,21 @@ struct Crl<'a> {
     issuer: &'a [u8],
     this_update: i64,
     next_update: Option<i64>,
-    /// Serial numbers revoked, with when.
-    revoked: Vec<(&'a [u8], Option<i64>)>,
+    /// Serial numbers revoked, with when (the first entry of a serial wins).
+    revoked: BTreeMap<&'a [u8], Option<i64>>,
     /// A critical extension this reader does not know: the list is not used.
     unusable: bool,
 }
 
+/// A CRL this reader may use: readable, and with no critical extension it does not know.
+fn read_usable_crl(der: &[u8]) -> Option<Crl<'_>> {
+    read_crl(der).filter(|list| !list.unusable)
+}
+
 fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
+    if der.len() > MAX_CRL_BYTES {
+        return None;
+    }
     let list = whole(der, false)?;
     let top = parts(&list, 0x30)?;
     let [tbs, algorithm, value] = top.as_slice() else {
@@ -191,14 +199,26 @@ fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
     if fields.peek().is_some_and(|e| e.tag == 0x17 || e.tag == 0x18) {
         next_update = time(&fields.next()?);
     }
-    let mut revoked = Vec::new();
+    let mut revoked = BTreeMap::new();
     let mut unusable = false;
     for field in fields {
         match field.tag {
             0x30 => {
-                for entry in parts(&field, 0x30)? {
+                // A CA's list holds many thousands of entries: read them one by one, bounded by
+                // the list's size and by `MAX_REVOKED`, not by the low limit on other values.
+                let mut rest = field.content;
+                let mut count = 0usize;
+                while !rest.is_empty() {
+                    count += 1;
+                    if count > MAX_REVOKED {
+                        return None;
+                    }
+                    let (entry, tail) = read(rest)?;
                     let items = parts(&entry, 0x30)?;
-                    revoked.push((unsigned_integer(items.first()?)?, items.get(1).and_then(time)));
+                    revoked
+                        .entry(unsigned_integer(items.first()?)?)
+                        .or_insert_with(|| items.get(1).and_then(time));
+                    rest = tail;
                 }
             }
             0xa0 => {
@@ -241,6 +261,9 @@ fn distinct<'a>(items: &[&'a [u8]]) -> Vec<&'a [u8]> {
 /// The most revocation items of one kind looked at, from the caller and from the file each: junk
 /// that fails to parse is skipped without using the budget of usable ones, but the looking is bounded.
 const MAX_SCAN: usize = 256;
+/// The most entries a CRL may list, and the longest CRL read, in bytes.
+const MAX_REVOKED: usize = 2_000_000;
+const MAX_CRL_BYTES: usize = 64 << 20;
 /// The most work one validation spends on revocation data: each answer looked at counts one, each
 /// hash one per 64 bytes. Past it the rest is not read and the reports say so.
 const MAX_WORK: usize = 2_000_000;
@@ -253,40 +276,92 @@ pub(crate) struct Sources<'a> {
     pub(crate) file: &'a [&'a [u8]],
 }
 
-/// The usable items of `sources` in order, at most [`MAX_ITEMS`] from each of the caller and the
-/// file; `dropped` is set when usable items were left out or the scan limit was reached.
-fn usable<'a, T>(sources: Sources<'a>, parse: fn(&'a [u8]) -> Option<T>, dropped: &mut bool) -> Vec<T> {
+/// What looking at a list of items found wrong with it.
+#[derive(Debug, Default)]
+struct Flags {
+    /// Usable items were left out, or the scan limit was reached.
+    dropped: bool,
+    /// Items that are no OCSP response or CRL this reader accepts.
+    unreadable: bool,
+}
+
+/// The usable items of `list` in order, at most [`MAX_ITEMS`] of them; items that fail to parse
+/// take no room but are counted in `flags`.
+fn usable<'a, T>(list: &[&'a [u8]], parse: fn(&'a [u8]) -> Option<T>, flags: &mut Flags) -> Vec<T> {
     let mut out = Vec::new();
-    for list in [sources.caller, sources.file] {
-        let mut taken = 0usize;
-        let items = distinct(list);
-        if items.len() > MAX_SCAN {
-            *dropped = true;
+    let items = distinct(list);
+    if items.len() > MAX_SCAN {
+        flags.dropped = true;
+    }
+    for item in items.into_iter().take(MAX_SCAN) {
+        let Some(parsed) = parse(item) else {
+            flags.unreadable = true;
+            continue;
+        };
+        if out.len() >= MAX_ITEMS {
+            flags.dropped = true;
+            break;
         }
-        for item in items.into_iter().take(MAX_SCAN) {
-            let Some(parsed) = parse(item) else { continue };
-            if taken >= MAX_ITEMS {
-                *dropped = true;
-                break;
-            }
-            taken += 1;
-            out.push(parsed);
-        }
+        out.push(parsed);
     }
     out
 }
 
 /// A running count of the work revocation data costs, in the units of [`MAX_WORK`].
-#[derive(Debug, Default)]
-struct Work(Cell<usize>);
+#[derive(Debug)]
+struct Work {
+    spent: Cell<usize>,
+    limit: usize,
+}
 
 impl Work {
+    const fn new(limit: usize) -> Self {
+        Self {
+            spent: Cell::new(0),
+            limit,
+        }
+    }
+
     fn add(&self, units: usize) {
-        self.0.set(self.0.get().saturating_add(units));
+        self.spent.set(self.spent.get().saturating_add(units));
     }
 
     fn spent(&self) -> bool {
-        self.0.get() > MAX_WORK
+        self.spent.get() > self.limit
+    }
+}
+
+/// A hash algorithm's name with what was hashed.
+type NameKey = (&'static str, Vec<u8>);
+
+/// Hashes of what the pool's certificates hold, made once per validation and charged to the work
+/// of whoever asks first: an issuer's name and key under each algorithm.
+#[derive(Debug, Default)]
+struct Hashes {
+    names: RefCell<BTreeMap<NameKey, Vec<u8>>>,
+    keys: RefCell<BTreeMap<(&'static str, usize), Vec<u8>>>,
+}
+
+impl Hashes {
+    fn name(&self, algorithm: HashAlgorithm, name: &[u8], work: &Work) -> Vec<u8> {
+        let mut names = self.names.borrow_mut();
+        names
+            .entry((algorithm.name(), name.to_vec()))
+            .or_insert_with(|| {
+                work.add(1 + name.len() / 64);
+                algorithm.digest(&[name])
+            })
+            .clone()
+    }
+
+    fn key(&self, algorithm: HashAlgorithm, entry: usize, key: &[u8], work: &Work) -> Vec<u8> {
+        let mut keys = self.keys.borrow_mut();
+        keys.entry((algorithm.name(), entry))
+            .or_insert_with(|| {
+                work.add(1 + key.len() / 64);
+                algorithm.digest(&[key])
+            })
+            .clone()
     }
 }
 
@@ -298,40 +373,60 @@ pub(crate) struct Evidence {
     /// The work spent, a count that does not depend on the clock.
     #[cfg_attr(not(test), expect(dead_code, reason = "read by the test that bounds the work"))]
     pub(crate) work: usize,
-    /// Usable items were left out, or the work budget ran out: some data was not read.
+    /// Usable items were left out, or a work budget ran out: some data was not read. Partial
+    /// evidence never clears a certificate: only a revocation counts then.
     pub(crate) incomplete: bool,
+    /// Some item is not an OCSP response or CRL this reader accepts.
+    pub(crate) unreadable: bool,
 }
 
 impl Evidence {
     /// Checks every OCSP response and CRL against every pool certificate whose issuer name fits.
+    /// The caller's data is read first, all of it, with a work budget of its own: a file's cannot
+    /// use up what the caller's needs.
     pub(crate) fn gather(
         pool: &Pool<'_>,
         ocsp: Sources<'_>,
         crls: Sources<'_>,
         verifier: &dyn SignatureVerifier,
     ) -> Self {
+        Self::gather_within(pool, ocsp, crls, verifier, MAX_WORK)
+    }
+
+    /// [`Evidence::gather`] with `budget` units of work for the caller's data and as many for the file's.
+    fn gather_within(
+        pool: &Pool<'_>,
+        ocsp: Sources<'_>,
+        crls: Sources<'_>,
+        verifier: &dyn SignatureVerifier,
+        budget: usize,
+    ) -> Self {
         let mut answers = vec![Vec::new(); pool.entries.len()];
-        let work = Work::default();
-        let mut incomplete = false;
-        for response in usable(ocsp, read_ocsp, &mut incomplete) {
-            if work.spent() {
-                incomplete = true;
-                break;
+        let mut flags = Flags::default();
+        let hashes = Hashes::default();
+        let (caller, file) = (Work::new(budget), Work::new(budget));
+        for (ocsp_items, crl_items, work) in [(ocsp.caller, crls.caller, &caller), (ocsp.file, crls.file, &file)] {
+            let responses = usable(ocsp_items, read_ocsp, &mut flags);
+            let lists = usable(crl_items, read_usable_crl, &mut flags);
+            for response in &responses {
+                if work.spent() {
+                    break;
+                }
+                check_ocsp(pool, response, &mut answers, (work, &hashes), verifier);
             }
-            check_ocsp(pool, &response, &mut answers, &work, verifier);
-        }
-        for list in usable(crls, |der| read_crl(der).filter(|l| !l.unusable), &mut incomplete) {
-            if work.spent() {
-                incomplete = true;
-                break;
+            for list in &lists {
+                if work.spent() {
+                    break;
+                }
+                work.add(list.revoked.len() + 1);
+                check_crl(pool, list, &mut answers, verifier);
             }
-            work.add(list.revoked.len() + 1);
-            check_crl(pool, &list, &mut answers, verifier);
         }
         Self {
             answers,
-            incomplete: incomplete || work.spent(),
-            work: work.0.get(),
+            incomplete: flags.dropped || caller.spent() || file.spent(),
+            unreadable: flags.unreadable,
+            work: caller.spent.get() + file.spent.get(),
         }
     }
 
@@ -345,7 +440,9 @@ impl Evidence {
             }
             match answer.status {
                 RevocationStatus::Revoked { at: when } if when.is_none_or(|w| w <= at) => return answer.status,
-                RevocationStatus::Revoked { .. } | RevocationStatus::Good => status = RevocationStatus::Good,
+                RevocationStatus::Revoked { .. } | RevocationStatus::Good if !self.incomplete => {
+                    status = RevocationStatus::Good;
+                }
                 RevocationStatus::Unknown if status == RevocationStatus::NotChecked => {
                     status = RevocationStatus::Unknown;
                 }
@@ -387,7 +484,7 @@ fn check_ocsp(
     pool: &Pool<'_>,
     response: &Ocsp<'_>,
     answers: &mut [Vec<Answer>],
-    work: &Work,
+    (work, hashes): (&Work, &Hashes),
     verifier: &dyn SignatureVerifier,
 ) {
     let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(response.tbs), Arc::from(response.signature));
@@ -410,8 +507,6 @@ fn check_ocsp(
         }
     }
     let serials: Vec<&[u8]> = response.singles.iter().map(|s| s.serial).collect();
-    let mut name_hashes: BTreeMap<(&'static str, &[u8]), Vec<u8>> = BTreeMap::new();
-    let mut key_hashes: BTreeMap<(&'static str, usize), Vec<u8>> = BTreeMap::new();
     // Whether the issuer vouches for this response is asked once per issuer, and each responder
     // candidate once, however many certificates and answers the response covers: pool
     // certificates need no valid signature, so the work must not grow with their product.
@@ -435,20 +530,8 @@ fn check_ocsp(
             let mut found: Option<&Single<'_>> = None;
             for &algorithm in &algorithms {
                 work.add(1);
-                let name_hash = name_hashes
-                    .entry((algorithm.name(), entry.cert.issuer))
-                    .or_insert_with(|| {
-                        work.add(1 + entry.cert.issuer.len() / 64);
-                        algorithm.digest(&[entry.cert.issuer])
-                    })
-                    .clone();
-                let key_hash = key_hashes
-                    .entry((algorithm.name(), issuer))
-                    .or_insert_with(|| {
-                        work.add(1 + key.len() / 64);
-                        algorithm.digest(&[key])
-                    })
-                    .clone();
+                let name_hash = hashes.name(algorithm, entry.cert.issuer, work);
+                let key_hash = hashes.key(algorithm, issuer, key, work);
                 if let Some(single) = index.get(&(entry.cert.serial, algorithm.name(), &name_hash[..], &key_hash[..])) {
                     found = Some(single);
                     break;
@@ -458,7 +541,7 @@ fn check_ocsp(
             let signed = *vouched.entry(issuer).or_insert_with(|| {
                 // Every candidate responder is checked whatever the earlier answers, so the
                 // checks asked depend on the data only (see `crate::verify`).
-                let candidates = responders(pool, response, issuer);
+                let candidates = responders(pool, response, issuer, (work, hashes));
                 let verdicts: Vec<bool> = candidates
                     .iter()
                     .map(|&r| {
@@ -483,7 +566,7 @@ fn check_ocsp(
 
 /// The pool entries that may have signed `response` for `issuer`: the issuer, and each
 /// certificate by the responder's name or key hash that the issuer's name issued.
-fn responders(pool: &Pool<'_>, response: &Ocsp<'_>, issuer: usize) -> Vec<usize> {
+fn responders(pool: &Pool<'_>, response: &Ocsp<'_>, issuer: usize, (work, hashes): (&Work, &Hashes)) -> Vec<usize> {
     let Some(issuer_name) = pool.entries.get(issuer).map(|e| e.cert.subject) else {
         return Vec::new();
     };
@@ -493,9 +576,10 @@ fn responders(pool: &Pool<'_>, response: &Ocsp<'_>, issuer: usize) -> Vec<usize>
             continue;
         }
         let by_name = response.responder_name == Some(entry.cert.subject);
-        let by_key = response
-            .responder_key_hash
-            .is_some_and(|hash| key_bytes(&entry.cert).is_some_and(|k| HashAlgorithm::Sha1.digest(&[k]) == hash));
+        // Each key is hashed once per validation and the hashing is charged to the work.
+        let by_key = response.responder_key_hash.is_some_and(|hash| {
+            key_bytes(&entry.cert).is_some_and(|k| hashes.key(HashAlgorithm::Sha1, at, k, work) == hash)
+        });
         if by_name || by_key {
             out.push(at);
         }
@@ -529,10 +613,10 @@ fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verif
             if entry.anchor.is_some() || entry.cert.issuer != list.issuer || !pool.issued(subject, issuer) {
                 continue;
             }
-            let revoked = list.revoked.iter().find(|(serial, _)| *serial == entry.cert.serial);
-            let status = revoked.map_or(RevocationStatus::Good, |(_, when)| RevocationStatus::Revoked {
-                at: *when,
-            });
+            let status = list
+                .revoked
+                .get(entry.cert.serial)
+                .map_or(RevocationStatus::Good, |when| RevocationStatus::Revoked { at: *when });
             if let Some(slot) = answers.get_mut(subject) {
                 slot.push(Answer {
                     status,
@@ -553,8 +637,34 @@ pub(crate) fn embedded_certificates(der: &[u8]) -> Vec<&[u8]> {
 mod tests {
     use super::{Evidence, MAX_WORK, Sources};
     use crate::chain::Pool;
-    use crate::test_support::hash_flood;
+    use crate::test_support::{hash_flood, responder_flood};
     use crate::verify::SoftwareVerifier;
+
+    /// 62 certificates with 64 KB keys under one name, and 32 responses that name their responder by
+    /// key hash and answer for 16 of the keys: each key used to be hashed again for every issuer of
+    /// every response, a gigabyte of SHA-1 the budget never saw. Each is hashed once and charged.
+    #[test]
+    fn hashing_the_pools_keys_is_charged_and_done_once() {
+        let (certificates, responses) = responder_flood(32, 62, 60_000);
+        let mut entries = Vec::new();
+        for der in &certificates {
+            Pool::add(&mut entries, der, None);
+        }
+        assert_eq!(entries.len(), 62);
+        let pool = Pool::link(entries, &SoftwareVerifier);
+        let items: Vec<&[u8]> = responses.iter().map(Vec::as_slice).collect();
+        let evidence = Evidence::gather(
+            &pool,
+            Sources {
+                caller: &items,
+                file: &[],
+            },
+            Sources { caller: &[], file: &[] },
+            &SoftwareVerifier,
+        );
+        assert!(evidence.work > 62 * 900, "charged: {} units", evidence.work);
+        assert!(evidence.work < 250_000, "once: {} units", evidence.work);
+    }
 
     /// 64 certificates under one name and 32 responses of 1,024 answers each, none naming the
     /// issuer's key: looked at per certificate, issuer and answer this was 33 million comparisons
@@ -580,5 +690,73 @@ mod tests {
         );
         assert!(evidence.work < 100_000, "{} units of work", evidence.work);
         assert!(evidence.work < MAX_WORK && !evidence.incomplete);
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::{Evidence, Sources};
+    use crate::chain::Pool;
+    use crate::report::RevocationStatus;
+    use crate::test_support::{LEAF_SERIAL, OcspAnswer, crl, ocsp_response, p256_identity, work_flood};
+    use crate::verify::SoftwareVerifier;
+
+    const AT: i64 = 1_796_083_200;
+
+    /// The caller's CRL revokes the signer; the file holds a flood that spends a small budget at
+    /// once, and a "good" for the signer beside it. The file's data cannot use up the caller's
+    /// budget, and once any data was left unread nothing is cleared: only the revocation counts.
+    #[test]
+    fn a_files_flood_neither_starves_the_callers_data_nor_lets_partial_evidence_clear_a_certificate() {
+        let id = p256_identity();
+        let (flood_certificates, mut responses) = work_flood(32, 8, 2_000);
+        responses.insert(
+            0,
+            ocsp_response(&id, OcspAnswer::Good, "261120000000Z", "270101000000Z"),
+        );
+        let revoking = crl(&id, &[LEAF_SERIAL], "261125000000Z", "261120000000Z", "270101000000Z");
+        let mut entries = Vec::new();
+        for der in id.certificates.iter().chain(&flood_certificates) {
+            Pool::add(&mut entries, der, None);
+        }
+        let pool = Pool::link(entries, &SoftwareVerifier);
+        let leaf = 0;
+        let file: Vec<&[u8]> = responses.iter().map(Vec::as_slice).collect();
+        let caller_crls = [revoking.as_slice()];
+        let run = |caller: &[&[u8]], budget: usize| {
+            Evidence::gather_within(
+                &pool,
+                Sources {
+                    caller: &[],
+                    file: &file,
+                },
+                Sources { caller, file: &[] },
+                &SoftwareVerifier,
+                budget,
+            )
+        };
+        // A budget the file's flood spends at once: the caller's CRL is still read, and revokes.
+        let starved = run(&caller_crls, 5_000);
+        assert!(starved.incomplete);
+        assert!(matches!(starved.status(leaf, AT), RevocationStatus::Revoked { .. }));
+        // Without the caller's CRL the flood's budget is spent before the planted "good" is read,
+        // and a good read after data was left out would not count.
+        let partial = run(&[], 5_000);
+        assert!(partial.incomplete);
+        assert_eq!(partial.status(leaf, AT), RevocationStatus::NotChecked);
+        // Nothing left out, the "good" alone: believed.
+        let planted = [responses.first().map_or(&[][..], Vec::as_slice)];
+        let alone = Evidence::gather_within(
+            &pool,
+            Sources {
+                caller: &[],
+                file: &planted,
+            },
+            Sources { caller: &[], file: &[] },
+            &SoftwareVerifier,
+            super::MAX_WORK,
+        );
+        assert!(!alone.incomplete);
+        assert_eq!(alone.status(leaf, AT), RevocationStatus::Good);
     }
 }

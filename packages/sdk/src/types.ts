@@ -1557,7 +1557,7 @@ export interface SignatureSigner {
 export type SignatureClaims = ClaimsJs;
 /**
  * What validation found for one signature ({@link Document.validateSignatures}): never a boolean.
- * `integrity` (`intact`, `broken` with `digest mismatch`, `malformed`, `unchecked`), `cryptography`
+ * `integrity` (`intact`, `broken` with `digest mismatch`, `malformed`, `unchecked`, or `notChecked` with the `reason` `too-many-signatures` for a signature that was listed but not read), `cryptography`
  * (`valid`, `invalid`, `unsupported`), `trust` (`trusted` with its `source`, `untrusted`,
  * `expired`, `revoked`, `unknown`), `revocation`, `coverage` (`wholeFile`, `earlierRevision`),
  * `modifications` (`notChecked` until the revision diff ships) and `time` (`claimed` by the signer's

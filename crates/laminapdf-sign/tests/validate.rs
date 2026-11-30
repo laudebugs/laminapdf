@@ -271,8 +271,9 @@ fn the_checks_the_browser_is_asked_are_the_ones_a_native_verifier_sees_on_every_
 // ---- hostile inputs that would multiply the checks, and certificates for other purposes ----
 
 use laminapdf_sign::test_support::{
-    PURPOSE_ADOBE_DOCUMENT_SIGNING, PURPOSE_CLIENT_AUTH, PURPOSE_DOCUMENT_SIGNING, PURPOSE_EMAIL_PROTECTION,
-    PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING, fan_out_flood, p256_identity_with_purposes,
+    PURPOSE_ADOBE_DOCUMENT_SIGNING, PURPOSE_ANY, PURPOSE_CLIENT_AUTH, PURPOSE_DOCUMENT_SIGNING,
+    PURPOSE_EMAIL_PROTECTION, PURPOSE_MICROSOFT_DOCUMENT_SIGNING, PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING,
+    fan_out_flood, p256_identity_with_purposes,
 };
 use laminapdf_sign::{RevocationData, SignatureVerifier, VerifyOutcome, VerifyRequest};
 
@@ -349,16 +350,21 @@ fn a_signer_whose_certificate_is_for_other_purposes_is_not_trusted_to_sign_docum
     let (trust, warnings) = judged_with(&[PURPOSE_CLIENT_AUTH], false);
     assert!(matches!(trust, SignatureTrust::Trusted { .. }), "{trust:?}");
     assert!(warnings.contains(&NOT_INTENDED), "{warnings:?}");
-    // Purposes for documents, critical or not, with others beside them: trusted, no warning.
-    for allowed in [
+    // Purposes for documents, critical or not, alone and beside another job's: trusted, no warning.
+    let allowed = [
+        PURPOSE_ANY,
         PURPOSE_EMAIL_PROTECTION,
+        PURPOSE_MICROSOFT_DOCUMENT_SIGNING,
         PURPOSE_ADOBE_DOCUMENT_SIGNING,
         PURPOSE_DOCUMENT_SIGNING,
-    ] {
+    ];
+    for allowed in allowed {
         for critical in [true, false] {
-            let (trust, warnings) = judged_with(&[PURPOSE_TIME_STAMPING, allowed], critical);
-            assert!(matches!(trust, SignatureTrust::Trusted { .. }), "{trust:?}");
-            assert!(!warnings.contains(&NOT_INTENDED), "{warnings:?}");
+            for purposes in [&[allowed][..], &[PURPOSE_TIME_STAMPING, allowed][..]] {
+                let (trust, warnings) = judged_with(purposes, critical);
+                assert!(matches!(trust, SignatureTrust::Trusted { .. }), "{trust:?}");
+                assert!(!warnings.contains(&NOT_INTENDED), "{warnings:?}");
+            }
         }
     }
 }
