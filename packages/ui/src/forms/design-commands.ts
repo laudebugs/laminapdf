@@ -7,6 +7,7 @@ import type { IconName } from "@laminapdf/icons";
 import { delegatedCommand } from "../commands/delegated.js";
 import type { CommandRegistry } from "../commands/registry.js";
 import type { Command, CommandId } from "../commands/types.js";
+import { laterMessage } from "../later-messages.js";
 
 /** The tools Form design draws fields with, in toolbar order. */
 export const DESIGN_TOOLS = ["text", "check", "radio", "dropdown", "list", "button", "signature", "date"] as const;
@@ -54,7 +55,9 @@ export function designCommands(): Command<undefined>[] {
     designCommand("form-design.select", { icon: "select", keywords: ["pointer", "move"] }),
     ...DESIGN_TOOLS.map((tool) => {
       const item = DESIGN_TOOL_ITEMS[tool];
-      return designCommand(item.command, { icon: item.icon, keywords: item.keywords });
+      const command = designCommand(item.command, { icon: item.icon, keywords: item.keywords });
+      // A date field is a text field with a date format, which no op writes yet: the command says so.
+      return tool === "date" ? { ...command, enabled: () => laterMessage("form.design.dateLater") } : command;
     }),
     designCommand("form-design.toggle-snap", { icon: "snap-to-grid", keywords: ["grid", "align", "guides"] }),
     designCommand("form-design.rename-field", { home: ["inspector"], keywords: ["name"] }),

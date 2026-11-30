@@ -28,15 +28,13 @@ function ToolButton({ tool, on }: { tool: DesignTool; on: boolean }): ReactNode 
   const item = DESIGN_TOOL_ITEMS[tool];
   const view = useCommand(item.command);
   const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
-  const date = tool === "date";
   return (
     <ToolToggle
       icon={item.icon}
       isSelected={on}
-      isDisabled={view.availability.state !== "available" || date}
+      isDisabled={view.availability.state !== "available"}
       data-tool={tool}
-      {...(date ? { "aria-description": laterMessage("form.design.dateLater") } : {})}
-      {...(reason === undefined || date ? {} : { "aria-description": reason })}
+      {...(reason === undefined ? {} : { "aria-description": reason })}
       onChange={() => view.run()}
     >
       {laterMessage(`form.design.tool.${tool}`)}

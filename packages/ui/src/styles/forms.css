@@ -450,6 +450,23 @@
     pointer-events: none;
   }
 
+  /* The keyboard placement: drawn only while it has the focus, where a field would go. */
+  .lamina-design-ghost {
+    position: absolute;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: calc(1.5 * var(--lamina-px)) dashed var(--paper-accent);
+    background: var(--paper-accent-tint);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .lamina-design-ghost:focus {
+    opacity: 1;
+    outline: none;
+  }
+
   .lamina-design-chip {
     position: absolute;
     padding: 0 calc(4 * var(--lamina-px));
@@ -561,5 +578,61 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: var(--paper-space-4);
     align-items: end;
+  }
+}
+
+/* Form design on a forced-colour display: the marks keep their meaning in the system's colours. */
+@media (forced-colors: active) {
+  .lamina-design-widget {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    outline-color: Highlight;
+  }
+
+  .lamina-design-widget[data-selected="true"] {
+    background: Canvas;
+    outline-color: Highlight;
+    outline-width: calc(3 * var(--lamina-px));
+  }
+
+  .lamina-design-widget[data-locked="true"] {
+    background-image: none;
+    outline-style: double;
+  }
+
+  .lamina-design-widget:focus-visible,
+  .lamina-design-ghost:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .lamina-design-handle::after {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: Highlight;
+  }
+
+  .lamina-design-chip {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .lamina-design-guide {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .lamina-design-draft,
+  .lamina-design-ghost {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: Highlight;
+  }
+
+  .paper-design-row[aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }

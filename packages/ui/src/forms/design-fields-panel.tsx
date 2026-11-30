@@ -51,7 +51,7 @@ export function DesignFieldsPanel({ rows, selected, pageName, onSelect }: Design
     const row = to === undefined ? undefined : rows[to];
     if (row === undefined) return;
     event.preventDefault();
-    onSelect(row, false);
+    onSelect(row, event.shiftKey);
     list.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(row.field)}"]`)?.focus();
   };
   return (
