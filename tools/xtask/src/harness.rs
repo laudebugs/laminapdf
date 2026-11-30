@@ -855,10 +855,8 @@ fn seeds(ws: &Workspace, target: &str) -> Result<PathBuf> {
     } else if target == "xmp_parse" {
         // XMP packets, not PDFs: the producers' packets and their edited goldens.
         fixtures.extend(files_in(&ws.root.join("fixtures/golden/xmp"))?);
-    } else if target == "document" {
-        // A template and its data, not PDFs: only fuzz/seeds/document/, copied below.
-    } else if target == "engine_protocol_decode" {
-        // Frames, not PDFs: only fuzz/seeds/engine_protocol_decode/, copied below.
+    } else if matches!(target, "document" | "engine_protocol_decode") {
+        // A template and its data, or frames, not PDFs: only fuzz/seeds/<target>/, copied below.
     } else if matches!(target, "af_script" | "af_write" | "sign_cert" | "signature_parse") {
         // Scripts and certificates, not PDFs: only fuzz/seeds/<target>/, copied below.
     } else if target == "form_tree" || target == "xfa_packets" {
