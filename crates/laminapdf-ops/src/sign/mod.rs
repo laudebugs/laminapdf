@@ -196,8 +196,9 @@ pub struct SignParams {
     /// Certifies the document (ISO 32000-2 §12.8.2.2): this must be the first signature, and
     /// the level says what a later change may be. The signature is written with a `DocMDP`
     /// transform and the catalog's `/Perms /DocMDP` names it. On a file that holds a signature
-    /// already, applying the op fails with `sign-certify-not-first`. A lock's `permission` or
-    /// the field's seed values (`/SV /MDP`) can ask for a stricter level, which wins.
+    /// already, applying the op fails with `sign-certify-not-first`. A lock's `permission`
+    /// can ask for a stricter level, which wins; the field's seed values (`/SV /MDP`), when they
+    /// ask for a certification, must ask for this level, or the op fails with `invalid-op`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub certify: Option<DocMdpLevel>,
@@ -247,6 +248,10 @@ impl SignParams {
             Some(1..=3) if self.certify.is_none() => Err(Error::InvalidOp(
                 "the field's seed values ask for a certification: give certify",
             )),
+            // As pyHanko does: a certification at another level than the field asks for is refused.
+            Some(asked @ 1..=3) if self.certify.is_some_and(|level| level.p() != asked) => Err(Error::InvalidOp(
+                "the field's seed values (/SV /MDP) ask for another certification level than certify",
+            )),
             Some(0) if self.certify.is_some() => Err(Error::InvalidOp(
                 "the field's seed values ask for an approval signature, not a certification",
             )),
@@ -255,14 +260,11 @@ impl SignParams {
     }
 
     /// The level a certifying signature writes: `certify`, or the stricter of it and the
-    /// permission the lock or the seed values ask for (`/P` 1 is the strictest); none without
-    /// `certify`.
-    pub(super) fn certification(&self, lock_permission: Option<u8>, seed_mdp: Option<u8>) -> Option<DocMdpLevel> {
-        let asked = [lock_permission, seed_mdp]
-            .into_iter()
-            .flatten()
-            .filter_map(DocMdpLevel::from_p);
-        self.certify.map(|level| asked.fold(level, DocMdpLevel::min))
+    /// permission the lock asks for (`/P` 1 is the strictest); none without `certify`. The seed
+    /// values' level is checked to be `certify` when the request is applied.
+    pub(super) fn certification(&self, lock_permission: Option<u8>) -> Option<DocMdpLevel> {
+        let asked = lock_permission.and_then(DocMdpLevel::from_p);
+        self.certify.map(|level| asked.map_or(level, |asked| level.min(asked)))
     }
 
     /// The level the signature has: the one given, which [`Sign`] checks goes with the

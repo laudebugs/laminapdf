@@ -36,9 +36,16 @@ enum Real {
     Text(&'static str),
     /// `UpdateFieldDef` giving the field a lock and seed values.
     Lock(&'static str),
+    /// A visible signature field whose `/Lock` has a `/P` (PDF 2.0), which limits an approval
+    /// signature and is no certification.
+    VisibleLockP(&'static str),
+    /// An invisible one, with the same lock.
+    InvisibleLockP(&'static str),
+    /// `UpdateFieldDef` giving the field a lock with a `/P`.
+    LockP(&'static str),
 }
 
-use Real::{Invisible, Lock, Text, Visible};
+use Real::{Invisible, InvisibleLockP, Lock, LockP, Text, Visible, VisibleLockP};
 
 fn op(doc: &Document, real: Real) -> Op {
     let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
@@ -55,6 +62,24 @@ fn op(doc: &Document, real: Real) -> Op {
                 .with_seed(Some(SeedValue::new().with_reasons(["r"])))
                 .into()
         }
+        VisibleLockP(name) | InvisibleLockP(name) => {
+            let spec = FieldSpec::Signature {
+                lock: Some(LockSpec::include(["a"]).certifying(2)),
+                seed: None,
+            };
+            let at = if matches!(real, Visible(_) | VisibleLockP(_)) {
+                rect
+            } else {
+                none
+            };
+            CreateField::new(name, spec, vec![WidgetSpec::new(page, at)]).into()
+        }
+        LockP(name) => {
+            let id = doc.form().unwrap().field_named(name).unwrap().id.clone();
+            UpdateFieldDef::new(id)
+                .with_lock(Some(LockSpec::include(["a"]).certifying(2)))
+                .into()
+        }
     }
 }
 
@@ -62,7 +87,7 @@ fn agreed(name: &str, real: Real) -> Vec<Restriction> {
     let doc = signed(name);
     let made = op(&doc, real);
     // A name with a period goes under a parent, so it is no class `Signature` case.
-    let class = if matches!(real, Invisible(name) if !name.contains('.')) {
+    let class = if matches!(real, Invisible(name) | InvisibleLockP(name) if !name.contains('.')) {
         ModificationClass::Signature
     } else {
         ModificationClass::Document
@@ -136,6 +161,23 @@ fn certification_at_p2_and_p3_allows_a_new_invisible_signature_field_and_p1_does
             (Text("extra"), vec![DocMdp(DocMdpPermission::FormFill)]),
         ],
     );
+}
+
+/// A lock's `/P` limits an approval signature and is no certification, so a field that carries
+/// one is created or updated in a signed file like any other signature field.
+#[test]
+fn a_lock_permission_is_no_certification_and_is_allowed_in_a_signed_file() {
+    check(
+        "approval.pdf",
+        &[(VisibleLockP("extra"), vec![]), (InvisibleLockP("extra"), vec![])],
+    );
+    let p2 = DocMdp(DocMdpPermission::FormFill);
+    check(
+        "certified-p2.pdf",
+        &[(InvisibleLockP("extra"), vec![]), (VisibleLockP("extra"), vec![p2])],
+    );
+    check("form-locked-include.pdf", &[(LockP("signature"), vec![])]);
+    check("form-certified-p2.pdf", &[(LockP("signature"), vec![p2])]);
 }
 
 #[test]

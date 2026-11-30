@@ -290,7 +290,7 @@ fn a_lock_permission_limits_an_approval_signature_and_writes_no_certification() 
     assert_eq!(found, [Restriction::DocMdp(DocMdpPermission::FormFill)]);
 }
 
-/// The stricter of `certify`, a lock's `/P` and the seed values' `/MDP` is the certification.
+/// The stricter of `certify` and a lock's `/P` is the certification; seed values' `/MDP` must agree.
 #[test]
 fn the_stricter_of_the_requested_and_the_field_s_level_certifies() {
     // The request's lock asks for 2, the certification for 3.
@@ -301,33 +301,37 @@ fn the_stricter_of_the_requested_and_the_field_s_level_certifies() {
     keep("invoice-certified-stricter.pdf", &file);
     let doc_mdp = planner_of(file).constraint().doc_mdp.clone().unwrap();
     assert_eq!(doc_mdp.permission, DocMdpPermission::FormFill);
-    // The field's seed values ask for 2, the certification for 3; asked for 1, it stays 1.
-    for (mdp, asked, written) in [(2, DocMdpLevel::Annotate, 2), (3, DocMdpLevel::NoChanges, 1)] {
-        let mut doc = open(FORM);
-        let seed = SeedValue::new().with_mdp(mdp);
-        let field = create_field(
-            &mut doc,
-            "Seeded",
-            FieldSpec::Signature {
-                lock: None,
-                seed: Some(seed),
-            },
-        );
-        let file = sign_field(&mut doc, field, SignParams::new(when()).with_certify(asked));
-        if mdp == 2 {
-            keep("invoice-seed-mdp.pdf", &file);
-        }
-        let level = planner_of(file).constraint().doc_mdp.as_ref().map(|d| d.permission.p());
-        assert_eq!(level, Some(written), "seed {mdp}");
-    }
+    // The field's seed values ask for 2: the certification is written at 2.
+    let mut doc = open(FORM);
+    let seed = SeedValue::new().with_mdp(2);
+    let field = create_field(
+        &mut doc,
+        "Seeded",
+        FieldSpec::Signature {
+            lock: None,
+            seed: Some(seed),
+        },
+    );
+    let file = sign_field(
+        &mut doc,
+        field,
+        SignParams::new(when()).with_certify(DocMdpLevel::FormFill),
+    );
+    keep("invoice-seed-mdp.pdf", &file);
+    let level = planner_of(file).constraint().doc_mdp.as_ref().map(|d| d.permission.p());
+    assert_eq!(level, Some(2));
 }
 
-/// Seed values that ask for a certification, or an approval, the request doesn't make are refused.
+/// Seed values that ask for a certification, a level or an approval the request doesn't make are
+/// refused.
 #[test]
 fn seed_values_decide_between_a_certification_and_an_approval() {
     for (mdp, certify, refused) in [
         (2, None, true),
         (2, Some(DocMdpLevel::FormFill), false),
+        // Another level than the field asks for, either way, as pyHanko refuses it.
+        (2, Some(DocMdpLevel::Annotate), true),
+        (3, Some(DocMdpLevel::NoChanges), true),
         (0, Some(DocMdpLevel::FormFill), true),
         (0, None, false),
     ] {

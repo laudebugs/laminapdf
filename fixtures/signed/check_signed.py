@@ -64,9 +64,9 @@ SEMANTICS: dict[str, tuple[int | None, tuple[str, tuple[str, ...]] | None]] = {
     "invoice-locked-decoy.pdf": (None, ("/Include", (DECOY,))),
 }
 AFTER = {"invoice-certified-p2-then-approval.pdf": 2}
-# Files whose second signature is the one to read, with the level pyHanko must find in its field's
-# `/Lock /P`.
-SECOND = {"invoice-lock-p-second.pdf": 2}
+# Files whose second signature is the one to read: the level pyHanko must find in its field's
+# `/Lock /P`, a field a later fill is allowed in, and the one its lock holds.
+SECOND = {"invoice-lock-p-second.pdf": (2, "item1", "number")}
 
 
 def append(data: bytes, change: str) -> bytes:
@@ -112,10 +112,17 @@ def semantics(path: Path) -> str | None:
             return f"the certification at {AFTER[path.name]} didn't allow the signature after it"
         return None
     if path.name in SECOND:
+        level, free, locked = SECOND[path.name]
         sig = PdfFileReader(io.BytesIO(data)).embedded_signatures[1]
         status = validate_pdf_signature(sig, ValidationContext(allow_fetching=False))
-        if not (status.intact and status.valid and sig.docmdp_level and sig.docmdp_level.value == SECOND[path.name]):
+        if not (status.intact and status.valid and sig.docmdp_level and sig.docmdp_level.value == level):
             return f"pyHanko reads the second signature's level as {sig.docmdp_level}"
+        # A later change must be accepted or refused for the second signature as its lock says.
+        for change, expected in ((free, True), (locked, False), ("rotate", False)):
+            later = PdfFileReader(io.BytesIO(append(data, change))).embedded_signatures[1]
+            ok = validate_pdf_signature(later, ValidationContext(allow_fetching=False)).docmdp_ok
+            if bool(ok) != expected:
+                return f"{change} appended after the second signature: docmdp_ok {ok}, expected {expected}"
         return None
     if path.name not in SEMANTICS:
         return None

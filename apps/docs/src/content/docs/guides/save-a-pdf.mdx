@@ -70,7 +70,7 @@ const edit = { op: "sign", args: { target, params: { claimedTime, certify: "form
 if (doc.wouldViolate(edit).length === 0) doc.apply([edit]); // a signed file reports "certifyNotFirst"
 ```
 
-`lock` locks form fields once the signature is made: `"all"` of them, the ones `fields` lists (`"include"`), or every one but those (`"exclude"`). A signature field that already holds a `/Lock` locks the same way without it. A `permission` (1 to 3) in a lock limits later changes even for a signature that doesn't certify. A field whose seed values (`/SV /MDP`) ask for a certification needs `certify`, and the stricter level wins.
+`lock` locks form fields once the signature is made: `"all"` of them, the ones `fields` lists (`"include"`), or every one but those (`"exclude"`). A signature field that already holds a `/Lock` locks the same way without it. A `permission` (1 to 3) in a lock limits later changes even for a signature that doesn't certify. A field whose seed values (`/SV /MDP`) ask for a certification needs `certify` at that level. Where a lock's `permission` is stricter than `certify`, the stricter level is written.
 
 Afterwards `doc.wouldViolate(edit)` names the lock or the level an edit would break, and `doc.plan().docMdp` is the certification's level (1, 2 or 3). Acrobat Reader's display of the certification has not been checked. pyHanko reads each level and lock back and accepts or refuses a later change as the standard says.
 

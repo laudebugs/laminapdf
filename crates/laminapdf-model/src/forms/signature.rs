@@ -80,8 +80,8 @@ pub struct SignatureLock {
     pub action: LockAction,
     /// `/Fields`: fully qualified names; empty for [`LockAction::All`].
     pub fields: Vec<String>,
-    /// `/P` (PDF 2.0): the access permission signing the field certifies the document with, 1 to
-    /// 3 (the `DocMDP` values).
+    /// `/P` (PDF 2.0): the changes a later revision may make once the field is signed, 1 to 3
+    /// (the `DocMDP` values). It limits an approval signature too.
     pub permission: Option<u8>,
 }
 

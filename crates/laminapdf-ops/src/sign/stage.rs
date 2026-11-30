@@ -79,18 +79,14 @@ pub(crate) fn stage(doc: &mut laminapdf_model::Document, sign: &Sign, contents_l
         return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
     }
     let params = &sign.params;
-    let (held, seed_mdp) = {
-        let form = doc.form()?;
-        let found = form.field(field);
-        (
-            found.and_then(|f| f.lock.as_ref().map(LockSpec::from)),
-            found.and_then(|f| f.seed.as_ref().and_then(|s| s.mdp)),
-        )
-    };
+    let held = doc
+        .form()?
+        .field(field)
+        .and_then(|f| f.lock.as_ref().map(LockSpec::from));
     let lock = effective_lock(doc, sign, held, &mut holder)?;
     let catalog = doc.cos().trailer().get("Root").and_then(Object::as_ref);
     let mut references = Vec::new();
-    let level = params.certification(lock.as_ref().and_then(|l| l.permission), seed_mdp);
+    let level = params.certification(lock.as_ref().and_then(|l| l.permission));
     if let Some(level) = level {
         references.push(doc_mdp_reference(level, catalog));
     }

@@ -342,8 +342,8 @@ impl CreateField {
             return Err(Error::PdfaFieldActions);
         }
         let form = doc.form()?;
-        if let FieldSpec::Signature { lock, seed } = &self.kind {
-            check_certification(doc, &form, lock.as_ref(), seed.as_ref())?;
+        if let FieldSpec::Signature { seed, .. } = &self.kind {
+            check_certification(doc, &form, seed.as_ref())?;
         }
         let place = names::Place::find(doc, &form, &self.name)?;
         if self.field_kind() == FieldKind::Text

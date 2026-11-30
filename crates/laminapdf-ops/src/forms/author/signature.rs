@@ -32,8 +32,9 @@ pub struct LockSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub fields: Vec<String>,
-    /// `/P` (PDF 2.0): 1, 2 or 3, the access permission signing the field certifies the document
-    /// with (`DocMDP`'s values).
+    /// `/P` (PDF 2.0): 1, 2 or 3 (`DocMDP`'s values), the changes a later revision may make once
+    /// the field is signed. It limits an approval signature too; when the signature certifies,
+    /// the stricter of it and the certification's level is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub permission: Option<u8>,
@@ -76,7 +77,7 @@ impl LockSpec {
         }
     }
 
-    /// The same lock also certifying the document with `permission` (1, 2 or 3).
+    /// The same lock also limiting later changes to those `permission` (1, 2 or 3) allows.
     ///
     /// Added in 0.7.0.
     #[must_use]
@@ -476,17 +477,16 @@ pub(super) fn release(doc: &mut laminapdf_model::Document, owned: &Owned, entry:
     Ok(())
 }
 
-/// Refuses a certification (`/Lock /P`, a seed value's `/MDP /P` of 1 to 3) in a file that is
+/// Refuses seed values that ask for a certification (`/MDP /P` of 1 to 3) in a file that is
 /// certified already or holds any signature: a certification signature is the first and the only
-/// one (ISO 32000-2 §12.8.2.2).
+/// one (ISO 32000-2 §12.8.2.2). A lock's `/P` is no certification and is never refused here: it
+/// limits an approval signature too.
 pub(super) fn check_certification(
     doc: &laminapdf_model::Document,
     form: &laminapdf_model::Form,
-    lock: Option<&LockSpec>,
     seed: Option<&SeedValue>,
 ) -> Result<()> {
-    let asks = lock.is_some_and(|l| l.permission.is_some()) || seed.is_some_and(|s| s.mdp.is_some_and(|p| p > 0));
-    if !asks {
+    if seed.is_none_or(|s| s.mdp.is_none_or(|p| p == 0)) {
         return Ok(());
     }
     if has_signature(doc, form)? {
