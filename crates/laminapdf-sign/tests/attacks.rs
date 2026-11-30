@@ -33,6 +33,7 @@ use laminapdf_sign::{
     validate_signatures,
 };
 use laminapdf_test_fixtures::fixture;
+use sha2::Digest as _;
 
 const FORM: &str = "forms/invoice.pdf";
 const NOW: i64 = 1_796_083_200;
@@ -158,6 +159,16 @@ fn evil_content() -> Object {
 /// `invoice.pdf` after `changes` (a file as someone else prepared it), signed by `id` at
 /// certification level `level`.
 fn signed_after(id: &TestIdentity, changes: &[(u32, Object)], level: Option<DocMdpLevel>) -> Vec<u8> {
+    signed_after_with(id, changes, level, None)
+}
+
+/// [`signed_after`] with the signature locking fields.
+fn signed_after_with(
+    id: &TestIdentity,
+    changes: &[(u32, Object)],
+    level: Option<DocMdpLevel>,
+    lock: Option<LockSpec>,
+) -> Vec<u8> {
     let prepared = append(&fixture(FORM), changes);
     let mut doc = Document::open(prepared, Default::default()).unwrap();
     let target = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
@@ -165,6 +176,9 @@ fn signed_after(id: &TestIdentity, changes: &[(u32, Object)], level: Option<DocM
     let mut params = SignParams::new(when());
     if let Some(level) = level {
         params = params.with_certify(level);
+    }
+    if let Some(lock) = lock {
+        params = params.with_lock(lock);
     }
     doc.apply_all(Origin::Local, [Sign::new_field(target, rect, "Sig1", params).into()])
         .unwrap();
@@ -225,14 +239,14 @@ fn page_with_annots(file: &[u8], extra: &[u32]) -> (u32, Object) {
 
 /// A hand-written update that lists only `listed` in its cross-reference section but whose
 /// body also holds `hidden`: the classic hidden-object trick.
-fn with_unlisted_body(file: &[u8], listed: &[(u32, Object)], hidden: &[(u32, Object)], indent: &str) -> Vec<u8> {
+fn with_unlisted_body(file: &[u8], listed: &[(u32, Object)], hidden: &[(u32, Object)], header: &str) -> Vec<u8> {
     let honest = append(file, listed);
     // The hidden objects go in front of the revision's cross-reference section, as bodies the
     // section does not mention.
     let at = honest.windows(5).rposition(|w| w == b"\nxref").unwrap() + 1;
     let mut body = Vec::new();
     for (num, object) in hidden {
-        body.extend_from_slice(format!("{indent}{num} 0 obj\n").as_bytes());
+        body.extend_from_slice(format!("{}\n", header.replace("{n}", &num.to_string())).as_bytes());
         object.write_to(&mut body);
         body.extend_from_slice(b"\nendobj\n");
     }
@@ -1043,7 +1057,12 @@ fn unlisted_variants(b: &Base) -> Vec<Case> {
         note: "A body is a body wherever white space puts it on its line, and each revision's own section says where an object is. pyHanko reads only what the cross-reference section lists.",
     };
     // (a) the hidden body does not start its line.
-    let indented = with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())], "  ");
+    let indented = with_unlisted_body(
+        &approval,
+        &[(100, Object::Integer(1))],
+        &[(4, evil_content())],
+        "  {n} 0 obj",
+    );
     // (b) two bodies of one object in one revision; its section names the first, a later update
     // follows.
     let decoy = {
@@ -1067,7 +1086,12 @@ fn unlisted_variants(b: &Base) -> Vec<Case> {
         out.extend_from_slice(format!("\nstartxref\n{section}\n%%EOF\n").as_bytes());
         append(&out, &[(100, Object::Integer(1))])
     };
-    let delimited = with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())], ")");
+    let delimited = with_unlisted_body(
+        &approval,
+        &[(100, Object::Integer(1))],
+        &[(4, evil_content())],
+        "){n} 0 obj",
+    );
     vec![
         case("xref-unlisted-body-after-a-delimiter", delimited),
         case("xref-unlisted-body-indented", indented),
@@ -1499,6 +1523,379 @@ fn catalog_metadata(b: &Base) -> Vec<Case> {
     ]
 }
 
+fn defaults_names(b: &Base) -> Vec<Case> {
+    let id = &b.id;
+    let plain = fixture(FORM);
+    let lock = || Some(LockSpec::include(["number"]));
+    let case = |name: &'static str,
+                family: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                pyhanko: &'static str,
+                note: &'static str| Case {
+        name,
+        family,
+        paper: "Mainka et al., 2020; ISO 32000-2 §12.8.2.4",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &[],
+        milder_because: "",
+        note,
+    };
+    let mut out = Vec::new();
+    // N2: names added to the form's defaults restyle a locked field that names them in its `/DA`,
+    // and a resource that exists is not extended.
+    let with_font = |file: &[u8], name_of: &str, object: u32| {
+        let acroform = dict_of(file, 5);
+        let mut resources = acroform.get("DR").and_then(Object::as_dict).unwrap().clone();
+        let mut fonts = resources.get("Font").and_then(Object::as_dict).unwrap().clone();
+        fonts.insert(name_of, r(object));
+        resources.insert("Font", Object::Dict(fonts));
+        with(acroform, "DR", Object::Dict(resources))
+    };
+    let font = |base: &str| {
+        Object::Dict(d(vec![
+            ("Type", name("Font")),
+            ("Subtype", name("Type1")),
+            ("BaseFont", name(base)),
+        ]))
+    };
+    let mut zz = dict_of(&plain, 20);
+    zz.insert("DA", text("/Zz 0 Tf 0 g"));
+    let named = signed_after_with(id, &[(20, Object::Dict(zz))], None, lock());
+    out.push(case(
+        "defaults-font-added-that-a-locked-field-names",
+        "formSettings",
+        append(&named, &[(600, font("Courier")), (5, with_font(&named, "Zz", 600))]),
+        "other",
+        &[ChangeReason::FieldLocked],
+        "FORM_FILLING",
+        "A name a locked field's `/DA` names restyles it once the name resolves.",
+    ));
+    let owned = {
+        let pre = append(&plain, &[(700, font("Helvetica")), (5, with_font(&plain, "Fx", 700))]);
+        signed_after_with(
+            id,
+            &[(700, font("Helvetica")), (5, with_font(&pre, "Fx", 700))],
+            None,
+            lock(),
+        )
+    };
+    let remapped = {
+        let mut dict = owned_dict(&owned, 700);
+        dict.insert(
+            "Encoding",
+            Object::Dict(d(vec![(
+                "Differences",
+                Object::Array(vec![Object::Integer(65), name("B")]),
+            )])),
+        );
+        Object::Dict(dict)
+    };
+    out.push(case(
+        "defaults-font-remapped-under-a-lock",
+        "formSettings",
+        append(&owned, &[(700, remapped)]),
+        "other",
+        &[ChangeReason::FieldLocked],
+        "OTHER",
+        "Names may be added to a category of the form's defaults; a resource that exists is not changed.",
+    ));
+    out
+}
+
+fn round_three(b: &Base) -> Vec<Case> {
+    let id = &b.id;
+    let plain = fixture(FORM);
+    let lock = || Some(LockSpec::include(["number"]));
+    let case = |name: &'static str,
+                family: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                pyhanko: &'static str,
+                note: &'static str| Case {
+        name,
+        family,
+        paper: "Mainka et al., 2020; ISO 32000-2 §12.8.2.4",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &[],
+        milder_because: "",
+        note,
+    };
+    let mut out = Vec::new();
+
+    // N1: a locked widget's `/Parent` is an annotation that carries the field's name and value.
+    let mut widget = dict_of(&plain, 20);
+    widget.remove("T");
+    widget.insert("Parent", r(710));
+    let holder = Object::Dict(d(vec![
+        ("Type", name("Annot")),
+        ("Subtype", name("Text")),
+        ("Rect", nums(&[0.0, 0.0, 9.0, 9.0])),
+        ("FT", name("Tx")),
+        ("T", text("number")),
+        ("V", text("100")),
+    ]));
+    let signed = signed_after_with(
+        id,
+        &[
+            (710, holder.clone()),
+            (20, Object::Dict(widget)),
+            page_with_annots(&plain, &[710]),
+        ],
+        None,
+        lock(),
+    );
+    out.push(case(
+        "ancestor-annotation-holds-a-locked-value",
+        "ancestors",
+        append(
+            &signed,
+            &[(710, with(holder.as_dict().unwrap().clone(), "V", text("999")))],
+        ),
+        "other",
+        &[ChangeReason::ContentChanged],
+        "OTHER",
+        "A field's parent is a field, not an annotation: what it holds is judged as content.",
+    ));
+
+    out
+}
+
+/// Object `num` of `file` as a dictionary.
+fn owned_dict(file: &[u8], num: u32) -> Dict {
+    dict_of(file, num)
+}
+
+fn dss_identity(b: &Base) -> Vec<Case> {
+    let signed = signed_with_dss(&b.id);
+    let case = |name: &'static str, bytes: Vec<u8>, pyhanko: &'static str, note: &'static str| Case {
+        name,
+        family: "dssSwap",
+        paper: "ETSI EN 319 142-1 (DSS)",
+        bytes,
+        level: "other",
+        reasons: &[ChangeReason::DssOverwritten],
+        pyhanko,
+        patterns: &[],
+        milder_because: "",
+        note,
+    };
+    // N3: `103 1 R` resolves to nothing, whatever `103 0 R` is.
+    let stale = Object::Array(vec![Object::Ref(ObjRef::new(103, 1))]);
+    let root = dict_of(&signed, 100);
+    let mut now = root;
+    now.insert("Certs", Object::Array(vec![r(101), r(103)]));
+    now.insert("OCSPs", r(702));
+    // N4: a stream whose dictionary keys are hashed without framing.
+    let plain = fixture(FORM);
+    let old_stream = Object::Stream(Stream::new(
+        d(vec![("A", Object::Integer(7)), ("Filter", name("FlateDecode"))]),
+        b"the certificate".to_vec(),
+    ));
+    let framed = signed_after(
+        &b.id,
+        &[
+            (100, Object::Dict(d(vec![("Certs", Object::Array(vec![r(101)]))]))),
+            (101, old_stream),
+            (1, with(dict_of(&plain, 1), "DSS", r(100))),
+        ],
+        Some(DocMdpLevel::NoChanges),
+    );
+    let mut merged_key = b"A".to_vec();
+    merged_key.extend_from_slice(&sha2::Sha256::digest(b"v7"));
+    merged_key.extend_from_slice(b"Filter");
+    let mut merged = Dict::new();
+    merged.insert(laminapdf_cos::Name(merged_key), name("FlateDecode"));
+    vec![
+        case(
+            "dss-stale-reference-reuses-a-digest",
+            append(&signed, &[(702, stale), (100, Object::Dict(now))]),
+            "ERROR",
+            "A reference to a generation that does not exist is no evidence.",
+        ),
+        case(
+            "dss-stream-keys-merged-into-one",
+            append(
+                &framed,
+                &[
+                    (700, Object::Stream(Stream::new(merged, b"the certificate".to_vec()))),
+                    (100, Object::Dict(d(vec![("Certs", Object::Array(vec![r(700)]))]))),
+                ],
+            ),
+            "LTA_UPDATES",
+            "Two dictionary entries are not one entry whose key spells both.",
+        ),
+    ]
+}
+
+fn visible_kid_and_merged(b: &Base) -> Vec<Case> {
+    let p2 = b.p2.clone();
+    let appearance = stream(
+        vec![
+            ("Type", name("XObject")),
+            ("Subtype", name("Form")),
+            ("BBox", nums(&[0.0, 0.0, 200.0, 50.0])),
+        ],
+        "0 g 0 0 200 50 re f",
+    );
+    let signature = |name: &str| {
+        let _ = name;
+        Object::Dict(d(vec![
+            ("Type", name_object("Sig")),
+            ("Filter", name_object("Adobe.PPKLite")),
+            ("SubFilter", name_object("ETSI.CAdES.detached")),
+            ("ByteRange", nums(&[0.0, BOUND, BOUND, TAIL])),
+            (
+                "Contents",
+                Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
+            ),
+        ]))
+    };
+    // A signature field whose kid widget is visible: the value is the field's, the box the widget's.
+    let field = Object::Dict(d(vec![
+        ("FT", name("Sig")),
+        ("T", text("Countersign")),
+        ("Kids", Object::Array(vec![r(601)])),
+        ("V", r(602)),
+    ]));
+    let widget = Object::Dict(d(vec![
+        ("Type", name("Annot")),
+        ("Subtype", name("Widget")),
+        ("Parent", r(600)),
+        ("Rect", nums(&[72.0, 72.0, 272.0, 122.0])),
+        ("P", r(3)),
+        ("F", Object::Integer(4)),
+        ("AP", Object::Dict(d(vec![("N", r(603))]))),
+    ]));
+    let acroform = dict_of(&p2, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(600));
+    let kid = bind(append(
+        &p2,
+        &[
+            (600, field),
+            (601, widget),
+            (602, signature("kid")),
+            (603, appearance.clone()),
+            (5, with(acroform, "Fields", Object::Array(fields))),
+            page_with_annots(&p2, &[601]),
+        ],
+    ));
+    // An existing empty visible field, signed properly.
+    let beside = signed_beside_an_empty_field(&b.id);
+    let mut filled = dict_of(&beside, 100);
+    filled.insert("V", r(501));
+    filled.insert("AP", Object::Dict(d(vec![("N", r(500))])));
+    let merged = bind(append(
+        &beside,
+        &[
+            (500, appearance),
+            (100, Object::Dict(filled)),
+            (501, signature("merged")),
+        ],
+    ));
+    let case = |name: &'static str, bytes: Vec<u8>, pyhanko: &'static str, milder: &'static str| Case {
+        name,
+        family: "legitimate",
+        paper: "ISO 32000-2 §12.7.4.5",
+        bytes,
+        level: "formFill",
+        reasons: &[ChangeReason::SignatureAdded, ChangeReason::VisibleSignature],
+        pyhanko,
+        patterns: &["sneakySignature"],
+        milder_because: milder,
+        note: "A visible signature is named; it is allowed where the level allows signing.",
+    };
+    vec![
+        case(
+            "visible-signature-with-a-kid-widget-at-p2",
+            kid,
+            "OTHER",
+            "Level 2 allows signing, so a visible signature is allowed and named (`visibleSignature`); pyHanko refuses a signature field with a drawing kid widget added after a certification (\"only allowed after an approval signature\"), though it allows the invisible one.",
+        ),
+        case("existing-empty-field-signed-properly-at-p2", merged, "FORM_FILLING", ""),
+    ]
+}
+
+fn name_object(s: &str) -> Object {
+    Object::name(s)
+}
+
+fn unlisted_forms(b: &Base) -> Vec<Case> {
+    let approval = b.approval.clone();
+    let case = |name: &'static str, bytes: Vec<u8>| Case {
+        name,
+        family: "xrefTrick",
+        paper: "Mladenov et al., 2019 (ISA, new xref)",
+        bytes,
+        level: "other",
+        reasons: &[ChangeReason::UnlistedObject],
+        pyhanko: "LTA_UPDATES",
+        patterns: &["xrefTrick"],
+        milder_because: "",
+        note: "How a rebuilding reader spells an object header is not how the cross-reference section does.",
+    };
+    let hidden =
+        |header: &str| with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())], header);
+    // N7: a direct signature value in a field.
+    let p2 = b.p2.clone();
+    let widget = Object::Dict(d(vec![
+        ("FT", name("Sig")),
+        ("T", text("Direct")),
+        ("Type", name("Annot")),
+        ("Subtype", name("Widget")),
+        ("Rect", nums(&[0.0; 4])),
+        ("P", r(3)),
+        ("F", Object::Integer(4)),
+        (
+            "V",
+            Object::Dict(d(vec![
+                ("Type", name("Sig")),
+                ("ByteRange", nums(&[0.0, BOUND, BOUND, TAIL])),
+                (
+                    "Contents",
+                    Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
+                ),
+            ])),
+        ),
+    ]));
+    let acroform = dict_of(&p2, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(600));
+    let direct = bind(append(
+        &p2,
+        &[
+            (600, widget),
+            (5, with(acroform, "Fields", Object::Array(fields))),
+            page_with_annots(&p2, &[600]),
+        ],
+    ));
+    vec![
+        case("xref-unlisted-body-with-leading-zeros", hidden("000000000000{n} 0 obj")),
+        case("xref-unlisted-body-with-a-comment-inside", hidden("{n} %hidden\n0 obj")),
+        Case {
+            name: "ssa-direct-signature-value",
+            family: "sneakySignature",
+            paper: "Hindawi et al., 2019 (sneaky signature attack)",
+            bytes: direct,
+            level: "other",
+            reasons: &[ChangeReason::SignatureNotBound],
+            pyhanko: "OTHER",
+            patterns: &["sneakySignature"],
+            milder_because: "",
+            note: "A signature value is an object of its own: a direct one has no place in the file to bind its range to.",
+        },
+    ]
+}
+
 fn structure_confusion(b: &Base) -> Vec<Case> {
     let id = &b.id;
     // A font listed among the page's annotations by whoever prepared the file, redefined after.
@@ -1595,6 +1992,11 @@ fn corpus() -> Vec<Case> {
         form_settings(&base),
         form_resources(&base),
         catalog_metadata(&base),
+        round_three(&base),
+        defaults_names(&base),
+        dss_identity(&base),
+        visible_kid_and_merged(&base),
+        unlisted_forms(&base),
         lock_permission(&base),
         object_streams(&base),
         xref(&base),
@@ -2264,7 +2666,7 @@ fn xref(b: &Base) -> Vec<Case> {
         name: "xref-unlisted-object-body",
         family: "xrefTrick",
         paper: "Mladenov et al., 2019 (ISA, new xref)",
-        bytes: with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())], ""),
+        bytes: with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())], "{n} 0 obj"),
         level: "other",
         reasons: &[ChangeReason::UnlistedObject],
         pyhanko: "LTA_UPDATES",

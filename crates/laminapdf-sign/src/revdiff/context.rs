@@ -22,8 +22,12 @@ pub(super) enum Ctx {
     FieldList,
     /// A form field, or a widget.
     Field,
-    /// The form's default resources.
+    /// The form's default resources (`/DR`).
     FormDr,
+    /// A resource category of them (`/Font`, `/XObject`, ...): a map of names to resources.
+    FormDrCategory,
+    /// A resource under a category, and what it holds: nothing in it may change.
+    FormDrResource,
     /// A field's value.
     Value,
     /// A signature dictionary.
@@ -38,10 +42,16 @@ pub(super) enum Ctx {
     Annot,
     /// What an annotation points to: its popup, replies, actions, appearance resources.
     AnnotData,
-    /// What a page, a field or an annotation names as its `/Parent` or `/P`: it holds what the
-    /// object inherits, so nothing in it may change, unless it is a page or a field that is
-    /// judged as such.
+    /// What a page, a field or an annotation names as its `/Parent` or `/P` that is no role of the
+    /// kinds below: it holds what the object inherits, so nothing in it may change.
     Ancestor,
+    /// What a field or a widget names as its `/Parent`: judged as a field where it is one.
+    FieldParent,
+    /// What a page node names as its `/Parent`, or any annotation or field as its `/P`: judged as
+    /// a page where it is one.
+    PageParent,
+    /// What a popup names as its `/Parent`: judged as an annotation where it is one.
+    AnnotParent,
     /// A form field's appearance (`/AP`) and what it draws with.
     ApForm,
     /// An annotation's appearance and what it draws with.
@@ -98,6 +108,14 @@ impl Ctx {
         )
     }
 
+    /// Whether this is what an object names as its parent.
+    pub(super) const fn is_ancestor(self) -> bool {
+        matches!(
+            self,
+            Self::Ancestor | Self::FieldParent | Self::PageParent | Self::AnnotParent
+        )
+    }
+
     /// Whether `object` has the shape the structure's role needs: an annotation is not a stream
     /// or a font, a page is a page. An object reached as structure that is not shaped for it is
     /// judged as anything else a viewer might follow: not at all changeable.
@@ -139,9 +157,21 @@ impl Ctx {
             });
         };
         if matches!(key, b"Parent" | b"P")
-            && matches!(self, Self::Field | Self::PageNode | Self::Annot | Self::Ancestor)
+            && (matches!(self, Self::Field | Self::PageNode | Self::Annot) || self.is_ancestor())
         {
-            return Some(Self::Ancestor);
+            // The role the child gives it says what it may be judged as: a field's parent is a
+            // field, never an annotation that happens to hold a field's keys.
+            let popup = parent.get_name("Subtype") == Some(b"Popup");
+            return Some(match (self, key) {
+                (Self::Field, b"Parent") => Self::FieldParent,
+                (Self::Annot, b"Parent") if is_widget(parent) => Self::FieldParent,
+                (Self::Annot, b"Parent") if popup => Self::AnnotParent,
+                (Self::PageNode, b"Parent") => Self::PageParent,
+                (Self::Field | Self::Annot | Self::FieldParent | Self::AnnotParent, b"P") => Self::PageParent,
+                (Self::FieldParent, b"Parent") => Self::FieldParent,
+                (Self::PageParent, b"Parent") => Self::PageParent,
+                _ => Self::Ancestor,
+            });
         }
         // The calculation order names fields, and a structure element names the annotation it
         // marks up: each is reached where it belongs.
@@ -175,7 +205,8 @@ impl Ctx {
             (Self::Annot, _) if !widget => Self::AnnotData,
             (Self::Dss, _) => Self::Dss,
             (Self::Ext, _) => Self::Ext,
-            (Self::FormDr, _) => Self::FormDr,
+            (Self::FormDr, category) if is_category(category) => Self::FormDrCategory,
+            (Self::FormDr | Self::FormDrCategory | Self::FormDrResource, _) => Self::FormDrResource,
             (Self::Value, _) => Self::Value,
             (Self::SigValue, _) => Self::SigValue,
             (Self::ApForm, _) => Self::ApForm,
@@ -185,6 +216,14 @@ impl Ctx {
             _ => Self::Free,
         })
     }
+}
+
+/// Whether `key` names a resource category.
+fn is_category(key: &[u8]) -> bool {
+    matches!(
+        key,
+        b"Font" | b"XObject" | b"ExtGState" | b"ColorSpace" | b"Pattern" | b"Shading" | b"Properties"
+    )
 }
 
 /// Whether `dict` is a widget annotation.

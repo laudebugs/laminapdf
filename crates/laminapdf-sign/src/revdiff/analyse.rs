@@ -36,6 +36,13 @@ struct Prefix {
     len: usize,
 }
 
+#[cfg(test)]
+impl Drop for Prefix {
+    fn drop(&mut self) {
+        super::live::closed();
+    }
+}
+
 impl ByteSource for Prefix {
     fn len(&self) -> u64 {
         u64::try_from(self.len).unwrap_or(u64::MAX)
@@ -60,12 +67,14 @@ impl ByteSource for Prefix {
     }
 }
 
-/// The prefixes already opened, by length: each is read once for all the signatures, and kept
-/// for at most `MAX_CACHED` of them.
-type Cache = std::cell::RefCell<BTreeMap<usize, Option<Rc<Cos>>>>;
-const MAX_CACHED: usize = 128;
+/// Where the sections of the prefixes already read put the objects, by the prefix's length: each
+/// prefix is read once for all the signatures, and only that is kept (the revisions' bytes are
+/// disjoint, so all of it is no more than the file's own index) -- never the documents.
+type Cache = std::cell::RefCell<BTreeMap<usize, Option<Rc<structure::Section>>>>;
 
 fn open(bytes: &Arc<[u8]>, len: usize, options: laminapdf_cos::OpenOptions) -> Option<Cos> {
+    #[cfg(test)]
+    super::live::opened();
     let source = Source::from(Prefix {
         bytes: Arc::clone(bytes),
         len,
@@ -73,22 +82,21 @@ fn open(bytes: &Arc<[u8]>, len: usize, options: laminapdf_cos::OpenOptions) -> O
     Cos::open(source, options).ok()
 }
 
-/// The first `end` bytes as a document, from the cache when an earlier signature read them.
+/// What the section of the first `end` bytes puts in `start..end`, from the cache when an
+/// earlier signature read them.
 fn cached(
     cache: &Cache,
     bytes: &Arc<[u8]>,
-    end: usize,
+    (start, end): (usize, usize),
     options: &dyn Fn() -> laminapdf_cos::OpenOptions,
-) -> Option<Rc<Cos>> {
+) -> Option<Rc<structure::Section>> {
     if let Some(known) = cache.borrow().get(&end) {
         return known.clone();
     }
-    let opened = open(bytes, end, options()).map(Rc::new);
-    let mut held = cache.borrow_mut();
-    if held.len() < MAX_CACHED {
-        held.insert(end, opened.clone());
-    }
-    opened
+    // The document is dropped here: what is kept of it is the section.
+    let read = open(bytes, end, options()).map(|prefix| Rc::new(structure::Section::of(&prefix, start, end)));
+    cache.borrow_mut().insert(end, read.clone());
+    read
 }
 
 /// What each of `infos` (ordered by where the bytes it covers end) was changed by afterwards:
@@ -135,6 +143,7 @@ pub(crate) fn analyse_with(
         .work
         .charge(u64::from(new.max_object_number().unwrap_or(0)) / 8 + 1);
     let mut out = Vec::with_capacity(infos.len());
+    let mut previous: Option<(usize, Option<Rc<Cos>>)> = None;
     for info in infos {
         state.work.begin_signature();
         let Some(covers) = info.covers.and_then(|c| usize::try_from(c).ok()) else {
@@ -154,7 +163,12 @@ pub(crate) fn analyse_with(
         let analysis = if state.work.spent() || !state.work.charge(u64::try_from(covers / 4096).unwrap_or(0) + 1) {
             failed(ChangeReason::LimitReached)
         } else {
-            match cached(&cache, &bytes, covers, options) {
+            // The signed revision is the one document kept, for the next signature over it too.
+            if previous.as_ref().is_none_or(|(end, _)| *end != covers) {
+                drop(previous.take());
+                previous = Some((covers, open(&bytes, covers, options()).map(Rc::new)));
+            }
+            match previous.as_ref().and_then(|(_, old)| old.clone()) {
                 Some(old)
                     if !state
                         .work
@@ -195,7 +209,7 @@ impl State<'_> {
         let mut found: BTreeSet<RevisionChange> = BTreeSet::new();
         let (cache, bytes, options) = (self.cache, self.bytes, self.options);
         let known = |end: usize| cache.borrow().contains_key(&end);
-        let open = |end: usize| cached(cache, bytes, end, options);
+        let open = |end: usize, start: usize| cached(cache, bytes, (start, end), options);
         let opener = structure::Opener {
             known: &known,
             open: &open,

@@ -740,35 +740,81 @@ fn each_prefix_opened_to_find_where_a_section_puts_an_object_is_paid_for_by_its_
     for n in 0..20u32 {
         file = update(&file, &[(40_000 + n, Object::Integer(i64::from(n)))]);
     }
-    let new = laminapdf_cos::Document::open(file.clone(), OpenOptions::default()).unwrap();
-    let old = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let (found, used) = structure_work(&file, signed.len());
+    assert!(found.is_empty(), "{found:?}");
+    // Twenty prefixes of a file that lists eight thousand objects: each read costs what listing
+    // them does (2,500 units: the highest number is 40,000) and what its size does (8 MiB: 2,000).
+    assert!(used >= 20 * (500 + signed.len() as u64 / 4096), "{used}");
+}
+
+/// What `structure::findings` says of `file` for a signature over its first `signed` bytes, and
+/// the work it charged, with every earlier revision opened afresh.
+fn structure_work(file: &[u8], signed: usize) -> (Vec<super::RevisionChange>, u64) {
+    let new = laminapdf_cos::Document::open(file.to_vec(), OpenOptions::default()).unwrap();
+    let old = laminapdf_cos::Document::open(file[..signed].to_vec(), OpenOptions::default()).unwrap();
     let mut work = super::walk::Work::new(Limits::STANDARD);
-    let bytes: std::sync::Arc<[u8]> = std::sync::Arc::from(file.as_slice());
+    let bytes: std::sync::Arc<[u8]> = std::sync::Arc::from(file);
     let known = |_: usize| false;
-    let open = |end: usize| {
+    let open = |end: usize, start: usize| {
         laminapdf_cos::Document::open(bytes[..end].to_vec(), OpenOptions::default())
             .ok()
-            .map(std::rc::Rc::new)
+            .map(|prefix| std::rc::Rc::new(super::structure::Section::of(&prefix, start, end)))
     };
     let found = super::structure::findings(
         &old,
         &new,
-        &file,
-        signed.len(),
+        file,
+        signed,
         &mut work,
         &super::structure::Opener {
             known: &known,
             open: &open,
         },
     );
+    (found, work.used())
+}
+
+#[test]
+fn reading_each_prefix_is_paid_for_by_the_sections_it_chains_through() {
+    // Two hundred revisions of one object each: prefix `i` is a chain of `i` sections, so reading
+    // them all costs the sum, not a unit for each.
+    let signed = base();
+    let mut file = signed.clone();
+    for n in 0..200u32 {
+        file = update(&file, &[(100 + n, Object::Integer(i64::from(n)))]);
+    }
+    let (found, used) = structure_work(&file, signed.len());
     assert!(found.is_empty(), "{found:?}");
-    // Twenty prefixes of a file that lists eight thousand objects: each read costs what listing
-    // them does (2,500 units: the highest number is 40,000) and what its size does (8 MiB: 2,000).
-    assert!(
-        work.used() >= 20 * (500 + signed.len() as u64 / 4096),
-        "{}",
-        work.used()
+    assert!(used >= 15_000, "{used}");
+}
+
+#[test]
+fn signatures_over_many_revisions_hold_a_few_documents_at_a_time() {
+    // Thirty signatures, each over its own revision, and a big object stream in the file: reading
+    // every prefix for each of them must not keep every prefix.
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let members: Vec<_> = (0..2_000).map(|n| w.add(Object::Integer(n))).collect();
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Members", Object::Array(members.into_iter().map(Into::into).collect())),
+        ]),
     );
+    let mut file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
+    let mut ends = Vec::new();
+    for n in 0..30u32 {
+        file = update(&file, &[(40_000 + n, Object::Integer(i64::from(n)))]);
+        ends.push(file.len());
+    }
+    let infos: Vec<SignatureInfo> = ends.iter().take(29).map(|end| signed_at(*end)).collect();
+    let refs: Vec<&SignatureInfo> = infos.iter().collect();
+    super::live::reset();
+    let analyses = analyse_with(&file, &OpenOptions::default, &refs, None, Limits::STANDARD);
+    assert_eq!(analyses.len(), 29);
+    let peak = super::live::peak();
+    assert!(peak <= 4, "{peak} documents held at once");
 }
 
 /// Three pages: one and two share the annotation list (object 6, with notes 8 and 9), three has

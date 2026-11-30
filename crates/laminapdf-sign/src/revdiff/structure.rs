@@ -1,6 +1,7 @@
 //! What the cross-reference structure itself says: a file whose structure cannot be trusted is
 //! never classified as allowed.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use laminapdf_cos::{Document as Cos, ObjectLocation};
@@ -15,11 +16,41 @@ const MAX_HEADERS: usize = 100_000;
 /// The most earlier revisions read as files of their own to find where their sections put objects.
 const MAX_PREFIXES: usize = 256;
 
+/// Where an earlier revision's own section puts the objects that sit in that revision's bytes:
+/// all that is kept of the file as it ended there, so many of them cost no more than the file.
+pub(super) struct Section {
+    /// `(number, offset)` of each object the section puts at an offset in the revision's bytes.
+    in_place: BTreeSet<(u32, u64)>,
+    /// How many cross-reference sections the file as it ended there chains through.
+    chain: usize,
+    /// The highest object number it lists.
+    max_object: u32,
+}
+
+impl Section {
+    /// What `prefix` (a file read as it ended at `end`) says of the objects in `start..end`.
+    pub(super) fn of(prefix: &Cos, start: usize, end: usize) -> Self {
+        let mut in_place = BTreeSet::new();
+        for num in prefix.object_numbers() {
+            if let Some(ObjectLocation::Offset { offset, .. }) = prefix.object_location(num)
+                && usize::try_from(offset).is_ok_and(|at| (start..end).contains(&at))
+            {
+                in_place.insert((num, offset));
+            }
+        }
+        Self {
+            in_place,
+            chain: prefix.xref_section_offsets().len(),
+            max_object: prefix.max_object_number().unwrap_or(0),
+        }
+    }
+}
+
 /// How earlier revisions are read as files of their own: whether one is read already (then it
-/// costs nothing again), and reading it.
+/// costs nothing again), and reading it (the end of the revision and where its bytes start).
 pub(super) struct Opener<'a> {
     pub(super) known: &'a dyn Fn(usize) -> bool,
-    pub(super) open: &'a dyn Fn(usize) -> Option<Rc<Cos>>,
+    pub(super) open: &'a dyn Fn(usize, usize) -> Option<Rc<Section>>,
 }
 
 /// What the structure says wrong of `new` (the whole file) with `old` (the signed revision, the
@@ -75,6 +106,7 @@ fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Op
     for (index, revision) in revisions.iter().enumerate() {
         let end = usize::try_from(revision.end).unwrap_or(usize::MAX).min(bytes.len());
         let from = start.max(covers);
+        let region = start;
         start = end;
         if end <= from {
             continue;
@@ -86,16 +118,21 @@ fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Op
         }
         // Where this revision's own section puts each object: the newest revision's is the
         // file's; an earlier one's is read from the file as it ended there.
-        let earlier = if index == last {
+        let earlier: Option<Rc<Section>> = if index == last {
             None
         } else if (opener.known)(end) {
-            (opener.open)(end)
+            (opener.open)(end, region)
         } else if prefixes < MAX_PREFIXES && work.charge(u64::try_from(end / 4096 + 1).unwrap_or(u64::MAX)) {
             prefixes += 1;
-            // Reading the chain of sections costs one unit for each 16 objects they list.
-            let read = (opener.open)(end);
-            let listed = read.as_ref().and_then(|p| p.max_object_number()).unwrap_or(0);
-            if !work.charge(u64::from(listed) / 16 + 1) {
+            let read = (opener.open)(end, region);
+            // Reading the chain of sections costs a unit for each section and one for each 16
+            // objects they list.
+            let (sections, listed) = read.as_ref().map_or((0, 0), |p| (p.chain, p.max_object));
+            if !work.charge(
+                u64::try_from(sections)
+                    .unwrap_or(u64::MAX)
+                    .saturating_add(u64::from(listed) / 16 + 1),
+            ) {
                 out.push(RevisionChange::new(None, ChangeReason::LimitReached));
                 break;
             }
@@ -104,13 +141,15 @@ fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Op
             out.push(RevisionChange::new(None, ChangeReason::LimitReached));
             continue;
         };
-        let section: &Cos = earlier.as_deref().unwrap_or(new);
         for (at, num) in headers(bytes, from, end).take(MAX_HEADERS) {
             let listed = revision.in_use.binary_search(&num).is_ok();
-            let in_place = matches!(
-                section.object_location(num),
-                Some(ObjectLocation::Offset { offset, .. }) if usize::try_from(offset) == Ok(at)
-            );
+            let in_place = match &earlier {
+                Some(section) => section.in_place.contains(&(num, at as u64)),
+                None => matches!(
+                    new.object_location(num),
+                    Some(ObjectLocation::Offset { offset, .. }) if usize::try_from(offset) == Ok(at)
+                ),
+            };
             if !listed || !in_place {
                 out.push(RevisionChange::new(Some(num), ChangeReason::UnlistedObject));
             }
@@ -129,19 +168,24 @@ fn headers(bytes: &[u8], from: usize, end: usize) -> impl Iterator<Item = (usize
             return None;
         }
         let at = from + i;
-        // Backwards from `obj`: white space, the generation, white space, the number, the start
-        // of the line.
-        let ws_gen = trailing(bytes.get(..at)?, is_space);
+        // Backwards from `obj`: white space (a comment is white space too), the generation,
+        // white space, the number, the start of the line.
+        let ws_gen = gap(bytes.get(..at)?);
         let gen_end = at.checked_sub(ws_gen)?;
         let gen_digits = trailing(bytes.get(..gen_end)?, |b| b.is_ascii_digit());
         let ws_end = gen_end.checked_sub(gen_digits)?;
-        let ws = trailing(bytes.get(..ws_end)?, is_space);
+        let ws = gap(bytes.get(..ws_end)?);
         let num_end = ws_end.checked_sub(ws)?;
         let num_digits = trailing(bytes.get(..num_end)?, |b| b.is_ascii_digit());
-        if ws_gen == 0 || gen_digits == 0 || ws == 0 || num_digits == 0 || num_digits > 10 {
+        if ws_gen == 0 || gen_digits == 0 || ws == 0 || num_digits == 0 {
             return None;
         }
         let start = num_end - num_digits;
+        // Leading zeros are no part of the number: `0000000000005` is object 5.
+        let significant = bytes.get(start..num_end)?.iter().skip_while(|b| **b == b'0').count();
+        if significant > 10 {
+            return None;
+        }
         let line_start = start == 0 || bytes.get(start - 1).is_some_and(|b| is_boundary(*b));
         if !line_start || start < from {
             return None;
@@ -149,6 +193,33 @@ fn headers(bytes: &[u8], from: usize, end: usize) -> impl Iterator<Item = (usize
         let num: u32 = core::str::from_utf8(bytes.get(start..num_end)?).ok()?.parse().ok()?;
         Some((start, num))
     })
+}
+
+/// How many bytes at the end of `bytes` are white space or comments: a `%` to the end of its
+/// line is white space to a reader, so `5 %x` then a line break and `0 obj` is a header.
+fn gap(bytes: &[u8]) -> usize {
+    let mut end = bytes.len();
+    loop {
+        let before = bytes.get(..end).unwrap_or_default();
+        let spaces = trailing(before, is_space);
+        let text = before.get(..end - spaces).unwrap_or_default();
+        let broke_line = before
+            .get(end - spaces..)
+            .is_some_and(|gap| gap.iter().any(|b| matches!(b, b'\n' | b'\r')));
+        end -= spaces;
+        if !broke_line {
+            return bytes.len() - end;
+        }
+        // The line before the break may end in a comment.
+        let line = text
+            .iter()
+            .rposition(|b| matches!(b, b'\n' | b'\r'))
+            .map_or(0, |p| p + 1);
+        match text.get(line..).and_then(|l| l.iter().position(|b| *b == b'%')) {
+            Some(percent) => end = line + percent,
+            None => return bytes.len() - end,
+        }
+    }
 }
 
 /// How many bytes at the end of `bytes` satisfy `keep`.

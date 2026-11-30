@@ -44,6 +44,9 @@ pub(super) struct Owner {
 /// shape, a redaction.
 const COVERING: [&[u8]; 5] = [b"FreeText", b"Stamp", b"Redact", b"Square", b"Circle"];
 
+/// The resource names the `/DA`s use: `None` when there are too many fields to tell.
+type DaNames = Option<BTreeSet<Vec<u8>>>;
+
 /// What the rules decided so far, and what they read the new file's fields with.
 pub(super) struct Judge<'a> {
     /// The signed revision.
@@ -54,7 +57,7 @@ pub(super) struct Judge<'a> {
     /// For an object a parent's key now names that it named another object before (a `/Fields`
     /// array rewritten as a new object): the object it replaced, which is what it is compared
     /// with where it is reached.
-    counterpart: BTreeMap<(u32, Ctx), Object>,
+    counterpart: BTreeMap<(u32, Ctx), Vec<Object>>,
     /// Where the signed revision ends, and where the file does.
     covers: u64,
     length: u64,
@@ -64,6 +67,8 @@ pub(super) struct Judge<'a> {
     pub(super) dss_touched: bool,
     /// More changes than [`MAX_CHANGES`] were found.
     pub(super) overflow: bool,
+    /// The resource names the fields' and the form's `/DA`s use, once read (`None`: too many to tell).
+    da_names: Option<DaNames>,
 }
 
 impl<'a> Judge<'a> {
@@ -78,6 +83,7 @@ impl<'a> Judge<'a> {
             has_locks,
             dss_touched: false,
             overflow: false,
+            da_names: None,
         }
     }
 
@@ -97,14 +103,23 @@ impl<'a> Judge<'a> {
     /// file's, each `null` where the object does not exist. `locked` says a lock covers the
     /// field that owns it.
     pub(super) fn object(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
-        // Where a parent's key moved to this object from another, it is the other one it replaces.
+        // Where a parent's key moved to this object from another, it is the other one it replaces;
+        // from several, each of them. An object the signed revision held is judged against what
+        // it held.
         let replaced = if matches!(old, Object::Null) {
-            self.counterpart.get(&(num, ctx)).cloned()
+            self.counterpart.get(&(num, ctx)).cloned().unwrap_or_default()
         } else {
-            // An object the signed revision held is judged against what it held.
-            None
+            Vec::new()
         };
-        let old = replaced.as_ref().unwrap_or(old);
+        if replaced.is_empty() {
+            self.object_against(ctx, locked, num, old, new);
+        }
+        for old in &replaced {
+            self.object_against(ctx, locked, num, old, new);
+        }
+    }
+
+    fn object_against(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
         if same(old, new, 0) {
             return;
         }
@@ -120,7 +135,9 @@ impl<'a> Judge<'a> {
 
     fn added(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, new: &Object) {
         let reason = match ctx {
-            Ctx::Free | Ctx::Ancestor => ChangeReason::ObjectRevived,
+            Ctx::Free | Ctx::Ancestor | Ctx::FieldParent | Ctx::PageParent | Ctx::AnnotParent => {
+                ChangeReason::ObjectRevived
+            }
             Ctx::Meta => ChangeReason::MetadataChanged,
             Ctx::Catalog => ChangeReason::CatalogChanged,
             Ctx::Dss => ChangeReason::DssData,
@@ -141,11 +158,28 @@ impl<'a> Judge<'a> {
             Ctx::PageNode | Ctx::PageKids => ChangeReason::PageTreeChanged,
             Ctx::AnnotData | Ctx::ApAnnot => ChangeReason::AnnotationAdded,
             Ctx::ApForm => ChangeReason::FieldAppearance,
-            Ctx::FormDr => ChangeReason::FormSettings,
+            Ctx::FormDr | Ctx::FormDrCategory | Ctx::FormDrResource => ChangeReason::FormSettings,
             Ctx::Value => ChangeReason::FieldValue,
             Ctx::SigValue => signature_reason(new),
         };
         self.note_locked(ctx, locked, at, reason);
+    }
+
+    /// What a change of the form's default resources is: names added to a category are form
+    /// settings, unless a lock is in force and a `/DA` names one (it restyles what the lock covers);
+    /// anything else restyles what the lock covers.
+    fn defaults_reason(&mut self, old: &Object, new: &Object, level: u8) -> ChangeReason {
+        let mut added = Vec::new();
+        let pure = super::defaults::additions(self.new, old, new, level, &mut added);
+        let named = self.has_locks && {
+            let used = self.da_names.get_or_insert_with(|| super::defaults::da_names(self.new));
+            used.as_ref().is_none_or(|used| added.iter().any(|n| used.contains(n)))
+        };
+        if pure && !named {
+            ChangeReason::FormSettings
+        } else {
+            self.form_default()
+        }
     }
 
     /// A change of the form's defaults: it restyles locked fields when there are locks.
@@ -159,7 +193,9 @@ impl<'a> Judge<'a> {
 
     fn removed(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, old: &Object) {
         let reason = match ctx {
-            Ctx::Free | Ctx::Ancestor => ChangeReason::ObjectFreed,
+            Ctx::Free | Ctx::Ancestor | Ctx::FieldParent | Ctx::PageParent | Ctx::AnnotParent => {
+                ChangeReason::ObjectFreed
+            }
             Ctx::Meta => ChangeReason::MetadataChanged,
             Ctx::Catalog | Ctx::Ext => ChangeReason::CatalogChanged,
             Ctx::Dss => ChangeReason::DssOverwritten,
@@ -169,7 +205,7 @@ impl<'a> Judge<'a> {
             Ctx::PageNode | Ctx::PageKids => ChangeReason::PageTreeChanged,
             Ctx::AnnotList | Ctx::AnnotData | Ctx::ApAnnot => ChangeReason::AnnotationChanged,
             Ctx::ApForm => ChangeReason::FieldAppearance,
-            Ctx::FormDr => self.form_default(),
+            Ctx::FormDr | Ctx::FormDrCategory | Ctx::FormDrResource => self.form_default(),
             Ctx::Value => ChangeReason::FieldValue,
             Ctx::SigValue => ChangeReason::SignatureChanged,
         };
@@ -178,7 +214,9 @@ impl<'a> Judge<'a> {
 
     fn changed(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, old: &Object, new: &Object) {
         match ctx {
-            Ctx::Free | Ctx::Ancestor => self.note(at, ChangeReason::ContentChanged),
+            Ctx::Free | Ctx::Ancestor | Ctx::FieldParent | Ctx::PageParent | Ctx::AnnotParent => {
+                self.note(at, ChangeReason::ContentChanged);
+            }
             Ctx::Meta => self.note(at, ChangeReason::MetadataChanged),
             Ctx::Catalog => self.keys(ctx, locked, at, old, new, catalog_key),
             Ctx::AcroForm => self.keys(ctx, locked, at, old, new, acroform_key),
@@ -191,14 +229,11 @@ impl<'a> Judge<'a> {
             Ctx::FieldList | Ctx::AnnotList => self.list(ctx, at, old, new),
             Ctx::Dss => self.dss(at, old, new),
             Ctx::Ext => self.note(at, ChangeReason::Extensions),
-            Ctx::FormDr => self.note(
-                at,
-                if extends(old, new, 0) {
-                    ChangeReason::FormSettings
-                } else {
-                    self.form_default()
-                },
-            ),
+            Ctx::FormDr | Ctx::FormDrCategory => {
+                let reason = self.defaults_reason(old, new, u8::from(ctx == Ctx::FormDrCategory));
+                self.note(at, reason);
+            }
+            Ctx::FormDrResource => self.note(at, self.form_default()),
             Ctx::Annot => {
                 for reason in annotation_reasons(ChangeReason::AnnotationChanged, as_dict(new).unwrap_or(&Dict::new()))
                 {
@@ -254,10 +289,11 @@ impl<'a> Judge<'a> {
         } else if inherited(self.old, old_dict, "V").is_some_and(|v| !matches!(v, Object::Null)) {
             Sig::Signed
         } else {
-            let raw = new_dict.get("V");
-            let value = resolved(self.new, raw);
+            // A kid widget holds no value of its own: its field's is the one it shows.
+            let raw = inherited_raw(self.new, new_dict, "V");
+            let value = resolved(self.new, raw.as_ref());
             Sig::Empty {
-                bound: as_dict(&value).is_some() && self.bound(raw.and_then(Object::as_ref), &value),
+                bound: as_dict(&value).is_some() && self.bound(raw.as_ref().and_then(Object::as_ref), &value),
                 visible: shows_something(self.new, new_dict),
             }
         };
@@ -316,7 +352,9 @@ impl<'a> Judge<'a> {
                 // The form's defaults draw every field that has no appearance of its own,
                 // locked ones included.
                 // Names added to the default resources restyle nothing that exists.
-                let adds_only = key == b"DR" && extends(&resolved(self.old, old), &resolved(self.new, new), 0);
+                let adds_only = key == b"DR"
+                    && self.defaults_reason(&resolved(self.old, old), &resolved(self.new, new), 0)
+                        == ChangeReason::FormSettings;
                 let restyles = ctx == Ctx::AcroForm && reason == ChangeReason::FormSettings && !adds_only;
                 if restyles && self.has_locks {
                     self.note(at, ChangeReason::FieldLocked);
@@ -333,7 +371,7 @@ impl<'a> Judge<'a> {
                     && !matches!(before, Object::Null)
                     && old.and_then(Object::as_ref) != Some(*r)
                 {
-                    self.counterpart.insert((r.num, child), before.clone());
+                    self.counterpart.entry((r.num, child)).or_default().push(before.clone());
                 }
                 self.nested(child, locked, at, &before, &now);
             }
@@ -441,10 +479,10 @@ impl<'a> Judge<'a> {
             };
         }
         let visible = shows_something(self.new, dict);
-        let raw = dict.get("V");
-        let value = resolved(self.new, raw);
+        let raw = inherited_raw(self.new, dict, "V");
+        let value = resolved(self.new, raw.as_ref());
         if as_dict(&value).is_some() {
-            let bound = self.bound(raw.and_then(Object::as_ref), &value);
+            let bound = self.bound(raw.as_ref().and_then(Object::as_ref), &value);
             return self.signing(&value, bound, visible);
         }
         vec![if visible {
@@ -480,8 +518,9 @@ impl<'a> Judge<'a> {
         if first > start || end <= self.covers || end > self.length {
             return false;
         }
+        // A signature value is an object of its own: a direct one has no place to bind to.
         let Some(r) = at else {
-            return true;
+            return false;
         };
         let Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) = self.new.object_location(r.num) else {
             return false;
@@ -542,8 +581,13 @@ const fn bad_type(ctx: Ctx) -> ChangeReason {
         Ctx::SigValue => ChangeReason::SignatureChanged,
         Ctx::Free
         | Ctx::Ancestor
+        | Ctx::FieldParent
+        | Ctx::PageParent
+        | Ctx::AnnotParent
         | Ctx::Ext
         | Ctx::FormDr
+        | Ctx::FormDrCategory
+        | Ctx::FormDrResource
         | Ctx::Value
         | Ctx::AnnotList
         | Ctx::Annot
@@ -593,22 +637,6 @@ fn field_key(key: &[u8]) -> KeyRule {
     }
 }
 
-/// Whether `new` is `old` with entries added: every entry of an old dictionary is in the new one,
-/// unchanged or itself extended (names added under `/Font`, `/XObject`, …).
-fn extends(old: &Object, new: &Object, depth: usize) -> bool {
-    if depth > MAX_DEPTH {
-        return false;
-    }
-    match (old, new) {
-        (Object::Dict(a), Object::Dict(b)) => {
-            let now = by_key(b);
-            a.iter()
-                .all(|(k, v)| now.get(k.as_bytes()).is_some_and(|w| extends(v, w, depth + 1)))
-        }
-        _ => same(old, new, depth),
-    }
-}
-
 /// Whether every item of `old` is in `new`, in the same order.
 fn is_subsequence(old: &[Object], new: &[Object]) -> bool {
     let mut rest = new.iter();
@@ -624,7 +652,7 @@ fn as_dict(object: &Object) -> Option<&Dict> {
 }
 
 /// A dictionary's entries by key, so that comparing two of any size is not quadratic.
-fn by_key(dict: &Dict) -> BTreeMap<&[u8], &Object> {
+pub(super) fn by_key(dict: &Dict) -> BTreeMap<&[u8], &Object> {
     dict.iter().map(|(k, v)| (k.as_bytes(), v)).collect()
 }
 
@@ -678,10 +706,15 @@ fn owned(cos: &Cos, value: &Object) -> Option<Object> {
 
 /// An inherited attribute of a field: its own, or its nearest ancestor's.
 pub(super) fn inherited(cos: &Cos, dict: &Dict, key: &str) -> Option<Object> {
+    inherited_raw(cos, dict, key).and_then(|value| owned(cos, &value))
+}
+
+/// [`inherited`] as it is written, a reference unfollowed.
+fn inherited_raw(cos: &Cos, dict: &Dict, key: &str) -> Option<Object> {
     let mut current = dict.clone();
     for _ in 0..MAX_PARENTS {
         if let Some(value) = current.get(key) {
-            return owned(cos, value);
+            return Some(value.clone());
         }
         let parent = current.get("Parent")?;
         current = owned(cos, parent)?.as_dict()?.clone();

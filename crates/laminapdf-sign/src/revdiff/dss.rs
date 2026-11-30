@@ -29,7 +29,7 @@ type Print = [u8; 32];
 /// A document's values by the digest of their content.
 struct Prints<'a> {
     cos: &'a Cos,
-    memo: BTreeMap<u32, Option<Print>>,
+    memo: BTreeMap<(u32, u16), Option<Print>>,
 }
 
 impl<'a> Prints<'a> {
@@ -49,16 +49,16 @@ impl<'a> Prints<'a> {
         let mut hash = Sha256::new();
         match value {
             Object::Ref(r) => {
-                if let Some(known) = self.memo.get(&r.num) {
+                if let Some(known) = self.memo.get(&(r.num, r.gen_nr)) {
                     return *known;
                 }
                 // A cycle or an unreadable object has a digest of its own.
-                self.memo.insert(r.num, Some([0; 32]));
+                self.memo.insert((r.num, r.gen_nr), Some([0; 32]));
                 let found = match self.cos.resolve(*r) {
                     Ok(target) => self.of(&target, work, depth + 1),
                     Err(_) => Some([1; 32]),
                 };
-                self.memo.insert(r.num, found);
+                self.memo.insert((r.num, r.gen_nr), found);
                 return found;
             }
             Object::Array(items) => {
@@ -69,11 +69,12 @@ impl<'a> Prints<'a> {
             }
             Object::Dict(d) => {
                 hash.update(b"<");
-                self.dict(&mut hash, d, work, depth)?;
+                hash.update(self.dict(d, false, work, depth)?);
             }
             Object::Stream(s) => {
                 hash.update(b"S");
-                self.dict(&mut hash, &s.dict, work, depth)?;
+                // A stream's `/Length` is its data's, not its content.
+                hash.update(self.dict(&s.dict, true, work, depth)?);
                 if !work.charge(u64::try_from(s.data.len() / 64).unwrap_or(u64::MAX)) {
                     return None;
                 }
@@ -87,15 +88,21 @@ impl<'a> Prints<'a> {
         Some(hash.finalize().into())
     }
 
-    /// A dictionary's entries in key order; a stream's `/Length` is its data's, not its content.
-    fn dict(&mut self, hash: &mut Sha256, d: &laminapdf_cos::Dict, work: &mut Work, depth: usize) -> Option<()> {
-        let mut entries: Vec<_> = d.iter().filter(|(k, _)| k.as_bytes() != b"Length").collect();
+    /// The digest of a dictionary: its entries in key order, each key framed by its length (two
+    /// entries are never one entry whose key spells both).
+    fn dict(&mut self, d: &laminapdf_cos::Dict, stream: bool, work: &mut Work, depth: usize) -> Option<Print> {
+        let mut entries: Vec<_> = d
+            .iter()
+            .filter(|(k, _)| !(stream && k.as_bytes() == b"Length"))
+            .collect();
         entries.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        let mut hash = Sha256::new();
         for (key, value) in entries {
+            hash.update(u64::try_from(key.as_bytes().len()).unwrap_or(u64::MAX).to_be_bytes());
             hash.update(key.as_bytes());
             hash.update(self.of(value, work, depth + 1)?);
         }
-        Some(())
+        Some(hash.finalize().into())
     }
 }
 
@@ -136,8 +143,9 @@ fn compare(
     };
     match (&*before, &*now) {
         (Object::Dict(a), Object::Dict(b)) => {
+            let by_key: BTreeMap<&[u8], &Object> = b.iter().map(|(k, v)| (k.as_bytes(), v)).collect();
             for (key, value) in a.iter() {
-                let Some(other) = b.iter().find(|(k, _)| k.as_bytes() == key.as_bytes()).map(|(_, v)| v) else {
+                let Some(other) = by_key.get(key.as_bytes()).copied() else {
                     return Kept::No;
                 };
                 match compare(was, is, value, other, work, depth + 1) {

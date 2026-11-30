@@ -182,13 +182,12 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
         let own = rules.own.unwrap_or(&out);
         let excused = match ctx {
             Ctx::Free | Ctx::AnnotData => own.pages.contains(&r.num) && rules.excuse.pages.contains(&r.num),
-            // What a page, a field or an annotation names as its parent is judged as that where it
-            // is that here and was that, or was not there, in the other revision.
-            Ctx::Ancestor => {
-                let structure =
-                    |w: &Walked| w.pages.contains(&r.num) || w.fields.contains(&r.num) || w.annots.contains(&r.num);
-                structure(own) && (structure(rules.excuse) || (rules.absent)(r.num))
-            }
+            // What a page, a field or an annotation names as its parent is judged as that where
+            // the child's role says it is that here and was that, or was not there, in the other
+            // revision.
+            Ctx::FieldParent => parent_excused(|w| &w.fields, r.num, own, rules),
+            Ctx::PageParent => parent_excused(|w| &w.pages, r.num, own, rules),
+            Ctx::AnnotParent => parent_excused(|w| &w.annots, r.num, own, rules),
             _ => false,
         };
         if excused {
@@ -237,13 +236,25 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
     out
 }
 
+/// Whether a parent of the role `role` selects is judged where it is that role: it is one here and
+/// it was one, or was not there, in the other revision.
+fn parent_excused(role: fn(&Walked) -> &BTreeSet<u32>, num: u32, own: &Walked, rules: &Rules<'_>) -> bool {
+    role(own).contains(&num) && (role(rules.excuse).contains(&num) || (rules.absent)(num))
+}
+
 /// The form field an object is on behalf of: itself when it is a field or a widget.
 fn owner_of(ctx: Ctx, object: &Object, num: u32, inherited: Option<u32>) -> Option<u32> {
     let dict = as_dict(object);
     match ctx {
         Ctx::Field => Some(num),
         Ctx::Annot if dict.is_some_and(is_widget) => Some(num),
-        Ctx::Value | Ctx::SigValue | Ctx::ApForm | Ctx::FormDr | Ctx::FieldList => inherited,
+        Ctx::Value
+        | Ctx::SigValue
+        | Ctx::ApForm
+        | Ctx::FormDr
+        | Ctx::FormDrCategory
+        | Ctx::FormDrResource
+        | Ctx::FieldList => inherited,
         _ => None,
     }
 }

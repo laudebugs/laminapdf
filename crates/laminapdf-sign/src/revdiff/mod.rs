@@ -32,6 +32,7 @@ mod analyse;
 #[cfg(test)]
 mod cases;
 mod context;
+mod defaults;
 mod dss;
 mod judge;
 mod structure;
@@ -546,3 +547,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod live;
