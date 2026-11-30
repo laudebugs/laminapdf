@@ -1,0 +1,555 @@
+//! Validating every signature of a document ([ADR 0020] §8): structure first, then the CMS, the
+//! chain and time, revocation, and coverage. Nothing is fetched and no clock is read: the caller
+//! supplies the time, the anchors, the verifier and any revocation data.
+//!
+//! The document's own pending edits are not part of what a signature covers, so validation reads
+//! the file as it was opened or last saved.
+//!
+//! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
+
+use laminapdf_cos::{Dict, Document as Cos, ObjRef, Object};
+use laminapdf_model::{FieldId, PdfDate};
+use laminapdf_ops::Document;
+use laminapdf_save::{SavePlanner, SignatureInfo};
+
+use crate::chain::{Entry, Pool};
+use crate::check::{SignerCheck, check_signer, tst_info};
+use crate::cms::unix_seconds;
+use crate::error::{Result, SignError};
+use crate::inspect::describe;
+use crate::report::{
+    CryptoVerdict, ModificationLevel, RevocationStatus, SignatureCoverage, SignatureFormat, SignatureIntegrity,
+    SignatureReport, SignatureTrust, SignerInfo as SignerReport, SigningTime, ValidateOptions,
+};
+use crate::revocation::{Evidence, embedded_certificates};
+use crate::signed_data::{self, ID_DATA, ID_TST_INFO, SignedData, TIMESTAMP_TOKEN};
+use crate::structure::{self, Structure};
+use crate::verify::{RecordingVerifier, SignatureVerifier, VerifyRequest};
+
+/// The most signatures validated in one call.
+const MAX_SIGNATURES: usize = 512;
+/// The most entries and bytes read from the `/DSS`.
+const MAX_DSS_ITEMS: usize = 64;
+const MAX_DSS_BYTES: usize = 1 << 20;
+/// The depth the field tree is walked to when looking for a field's name.
+const MAX_FIELD_DEPTH: usize = 32;
+
+/// Validates each signature of `doc`: one report per signature, in the order the document lists
+/// them. A signature that is malformed, tampered with or uses an algorithm that cannot be
+/// checked is reported as that and never as valid; an error is returned only when the document
+/// itself cannot be read.
+///
+/// `verifier` checks signature values ([`SoftwareVerifier`](crate::SoftwareVerifier) natively;
+/// in the browser, [`collect_checks`], WebCrypto and [`ReplayVerifier`](crate::ReplayVerifier)).
+///
+/// # Errors
+/// The document's own errors when the signatures cannot be listed or the file read.
+///
+/// Added in 0.7.0.
+pub fn validate_signatures(
+    doc: &Document,
+    options: &ValidateOptions,
+    verifier: &dyn SignatureVerifier,
+) -> Result<Vec<SignatureReport>> {
+    let cos = doc.cos();
+    let file = cos.whole_input().map_err(laminapdf_ops::Error::from)?;
+    let ends = revision_ends(cos, &file)?;
+    let planner = SavePlanner::new(doc)?;
+    let infos = &planner.constraint().signatures;
+    if infos.len() > MAX_SIGNATURES {
+        return Err(SignError::Ops(laminapdf_ops::Error::InvalidOp(
+            "the document has more signatures than one validation reads",
+        )));
+    }
+    let names = field_names(cos);
+    let dss = read_dss(cos)?;
+    let reads: Vec<Read> = infos
+        .iter()
+        .map(|info| Read::new(cos, info, &file, &ends, &names))
+        .collect();
+    let parsed: Vec<Option<SignedData<'_>>> = reads
+        .iter()
+        .map(|r| r.structure.as_ref().ok().and_then(|s| signed_data::parse(&s.contents)))
+        .collect();
+
+    // Every certificate there is, once: the signatures', their timestamps', the OCSP responders',
+    // the file's DSS, the caller's, and the anchors.
+    let mut entries: Vec<Entry<'_>> = Vec::new();
+    let tokens: Vec<Option<Vec<u8>>> = parsed.iter().map(|sd| sd.as_ref().and_then(token_of)).collect();
+    let token_data: Vec<Option<SignedData<'_>>> = tokens
+        .iter()
+        .map(|t| t.as_deref().and_then(signed_data::parse))
+        .collect();
+    for sd in parsed.iter().chain(&token_data).flatten() {
+        for cert in &sd.certificates {
+            Pool::add(&mut entries, cert, None);
+        }
+    }
+    let ocsp: Vec<&[u8]> = dss
+        .ocsp
+        .iter()
+        .chain(&options.revocation.ocsp)
+        .map(Vec::as_slice)
+        .collect();
+    let crls: Vec<&[u8]> = dss
+        .crls
+        .iter()
+        .chain(&options.revocation.crls)
+        .map(Vec::as_slice)
+        .collect();
+    for cert in dss
+        .certificates
+        .iter()
+        .chain(&options.certificates)
+        .map(Vec::as_slice)
+        .chain(ocsp.iter().flat_map(|der| embedded_certificates(der)))
+    {
+        Pool::add(&mut entries, cert, None);
+    }
+    for anchor in &options.anchors {
+        Pool::add(&mut entries, &anchor.certificate, Some(&anchor.source));
+    }
+    let pool = Pool::link(entries, verifier);
+    let evidence = Evidence::gather(&pool, &ocsp, &crls, verifier);
+
+    let mut reports = Vec::with_capacity(reads.len());
+    for ((read, sd), token) in reads.iter().zip(&parsed).zip(&token_data) {
+        reports.push(report(
+            read,
+            sd.as_ref(),
+            token.as_ref(),
+            &Context {
+                file: &file,
+                pool: &pool,
+                evidence: &evidence,
+                options,
+                verifier,
+            },
+        ));
+    }
+    Ok(reports)
+}
+
+/// Lists every check [`validate_signatures`] would ask of a verifier, in order, so a page can run
+/// them (WebCrypto is asynchronous, a WebAssembly call cannot wait) and hand the answers to a
+/// [`ReplayVerifier`](crate::ReplayVerifier). The list depends on the document and the options,
+/// never on an answer.
+///
+/// # Errors
+/// As [`validate_signatures`].
+///
+/// Added in 0.7.0.
+pub fn collect_checks(doc: &Document, options: &ValidateOptions) -> Result<Vec<VerifyRequest>> {
+    let recorder = RecordingVerifier::new();
+    validate_signatures(doc, options, &recorder)?;
+    Ok(recorder.into_requests())
+}
+
+/// Who signed the signature in field `field`: the certificate and the chain behind it, for the
+/// certificate viewer. Runs the validation of that signature, so the chain is the one validation
+/// built.
+///
+/// # Errors
+/// `invalid-op` when the document has no such signature; `signature-malformed` when it has one
+/// whose certificate cannot be read; the errors of [`validate_signatures`].
+///
+/// Added in 0.7.0.
+pub fn signature_signer(
+    doc: &Document,
+    field: &FieldId,
+    options: &ValidateOptions,
+    verifier: &dyn SignatureVerifier,
+) -> Result<SignerReport> {
+    let reports = validate_signatures(doc, options, verifier)?;
+    let report = reports
+        .into_iter()
+        .find(|r| r.field.as_ref() == Some(field))
+        .ok_or(SignError::Ops(laminapdf_ops::Error::InvalidOp(
+            "the document has no signature in that field",
+        )))?;
+    report.signer.ok_or(match report.integrity {
+        SignatureIntegrity::Malformed(reason) => SignError::SignatureMalformed(reason),
+        _ => SignError::SignatureMalformed("the signature has no readable signer certificate"),
+    })
+}
+
+/// Where a signature's bytes may end: the ends of the file's revisions, and each `%%EOF` line
+/// (a file with bytes after the last revision, which are then reported as uncovered).
+fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
+    let mut ends = cos.revision_ends().map_err(laminapdf_ops::Error::from)?;
+    let mut at = 0usize;
+    while let Some(found) = file.get(at..).and_then(|rest| rest.windows(5).position(|w| w == b"%%EOF")) {
+        let marker = at + found + 5;
+        at = marker;
+        // The marker itself, or with the end-of-line that follows it.
+        for extra in 0..=2usize {
+            if extra > 0 && !file.get(marker + extra - 1).is_some_and(|b| matches!(b, b'\r' | b'\n')) {
+                break;
+            }
+            ends.push(u64::try_from(marker + extra).unwrap_or(u64::MAX));
+        }
+        if ends.len() > 4096 {
+            break;
+        }
+    }
+    Ok(ends)
+}
+
+/// One signature as read from the document, before any cryptography.
+struct Read {
+    info: SignatureInfo,
+    name: Option<String>,
+    format: SignatureFormat,
+    structure: core::result::Result<Structure, &'static str>,
+}
+
+impl Read {
+    fn new(cos: &Cos, info: &SignatureInfo, file: &[u8], ends: &[u64], names: &[(ObjRef, String)]) -> Self {
+        let dict = info
+            .value
+            .and_then(|r| cos.object(r.num).ok())
+            .and_then(|o| o.as_dict().cloned());
+        let (format, structure) = match &dict {
+            Some(d) => {
+                let structure = structure::read(d, file, ends);
+                let format = structure
+                    .as_ref()
+                    .map_or_else(|_| structure::format_of(d), |s| s.format);
+                (format, structure)
+            }
+            None => (
+                SignatureFormat::Unknown,
+                Err("the signature dictionary is not an indirect object"),
+            ),
+        };
+        let name = info
+            .value
+            .and_then(|v| names.iter().find(|(r, _)| *r == v))
+            .map(|(_, n)| n.clone());
+        Self {
+            info: info.clone(),
+            name,
+            format,
+            structure,
+        }
+    }
+}
+
+/// What every report is built from.
+struct Context<'a, 'p> {
+    file: &'a [u8],
+    pool: &'a Pool<'p>,
+    evidence: &'a Evidence,
+    options: &'a ValidateOptions,
+    verifier: &'a dyn SignatureVerifier,
+}
+
+fn base(read: &Read) -> SignatureReport {
+    SignatureReport {
+        field: read.info.field.clone(),
+        field_name: read.name.clone(),
+        kind: read.info.kind,
+        format: read.format,
+        integrity: SignatureIntegrity::Unchecked("not reached"),
+        cryptography: CryptoVerdict::NotChecked,
+        trust: SignatureTrust::NotChecked,
+        revocation: RevocationStatus::NotChecked,
+        coverage: SignatureCoverage::NotChecked,
+        modifications: ModificationLevel::NotChecked,
+        time: SigningTime::Unknown,
+        signer: None,
+        claims: Default::default(),
+        warnings: Vec::new(),
+    }
+}
+
+/// The report of one signature.
+fn report(
+    read: &Read,
+    sd: Option<&SignedData<'_>>,
+    token: Option<&SignedData<'_>>,
+    cx: &Context<'_, '_>,
+) -> SignatureReport {
+    let mut out = base(read);
+    let structure = match &read.structure {
+        Ok(structure) => structure,
+        Err(reason) => {
+            out.integrity = SignatureIntegrity::Malformed(reason);
+            return out;
+        }
+    };
+    out.claims = structure.claims.clone();
+    out.coverage = match structure.uncovered(cx.file.len()) {
+        0 => SignatureCoverage::WholeFile,
+        uncovered_bytes => SignatureCoverage::EarlierRevision { uncovered_bytes },
+    };
+    if matches!(read.format, SignatureFormat::Deprecated | SignatureFormat::Unknown) {
+        out.integrity = SignatureIntegrity::Unchecked("the signature's sub-filter is not one this validator checks");
+        out.cryptography = CryptoVerdict::Unsupported("the signature's sub-filter is not one this validator checks");
+        return out;
+    }
+    let Some(sd) = sd else {
+        out.integrity = SignatureIntegrity::Malformed("/Contents is not a CMS SignedData with one signer");
+        return out;
+    };
+    let (head, tail) = structure.ranges(cx.file);
+    if read.format == SignatureFormat::DocumentTimestamp {
+        return timestamp_report(out, sd, &[head, tail], cx);
+    }
+    let checked = check_signer(
+        sd,
+        cx.pool,
+        &[head, tail],
+        ID_DATA,
+        read.format == SignatureFormat::Pades,
+        cx.verifier,
+    );
+    let SignerCheck {
+        integrity,
+        crypto,
+        leaf,
+        warnings,
+        signing_time,
+    } = checked;
+    out.integrity = integrity;
+    out.cryptography = crypto;
+    out.warnings = warnings;
+    out.time = structure
+        .modified
+        .as_deref()
+        .and_then(|m| m.parse::<PdfDate>().ok())
+        .map(|d| unix_seconds(&d))
+        .or(signing_time)
+        .map_or(SigningTime::Unknown, |unix| SigningTime::Claimed { unix });
+    // A timestamp on the signature gives a time the signer cannot choose.
+    let mut at = cx.options.now;
+    if let Some(token) = token {
+        match timestamp(token, &sd.signer.signature, cx) {
+            Ok((unix, authority)) => {
+                at = unix;
+                out.time = SigningTime::Timestamp { unix, authority };
+            }
+            Err(reason) => out.warnings.push(reason),
+        }
+    }
+    let Some(leaf) = leaf else {
+        return out;
+    };
+    finish(&mut out, leaf, at, cx);
+    out
+}
+
+/// A document timestamp (`ETSI.RFC3161`): the token is `/Contents`, over the signed ranges.
+fn timestamp_report(
+    mut out: SignatureReport,
+    sd: &SignedData<'_>,
+    ranges: &[&[u8]],
+    cx: &Context<'_, '_>,
+) -> SignatureReport {
+    let Some(info) = sd.content.and_then(tst_info) else {
+        out.integrity = SignatureIntegrity::Malformed("/Contents is not a timestamp token");
+        return out;
+    };
+    let SignerCheck {
+        integrity,
+        crypto,
+        leaf,
+        warnings,
+        ..
+    } = check_signer(
+        sd,
+        cx.pool,
+        &[sd.content.unwrap_or_default()],
+        ID_TST_INFO,
+        false,
+        cx.verifier,
+    );
+    out.warnings = warnings;
+    out.cryptography = crypto;
+    // The token must be over the file's ranges, as well as being itself intact.
+    out.integrity = match integrity {
+        SignatureIntegrity::Intact if info.imprint == info.algorithm.digest(ranges) => SignatureIntegrity::Intact,
+        SignatureIntegrity::Intact => SignatureIntegrity::Broken("digest mismatch"),
+        other => other,
+    };
+    let Some(leaf) = leaf else {
+        return out;
+    };
+    finish(&mut out, leaf, info.gen_time, cx);
+    out.time = match out.trust {
+        SignatureTrust::Trusted { .. } => SigningTime::Timestamp {
+            unix: info.gen_time,
+            authority: out
+                .signer
+                .as_ref()
+                .map(|s| s.certificate.subject.clone())
+                .unwrap_or_default(),
+        },
+        _ => SigningTime::Claimed { unix: info.gen_time },
+    };
+    out
+}
+
+/// A timestamp token over `signature`: its time and authority when the token is intact, its
+/// signature verifies and a trust anchor vouches for the authority; otherwise why not.
+fn timestamp(
+    token: &SignedData<'_>,
+    signature: &[u8],
+    cx: &Context<'_, '_>,
+) -> core::result::Result<(i64, String), &'static str> {
+    let content = token.content.ok_or("the timestamp token holds no TSTInfo")?;
+    let info = tst_info(content).ok_or("the timestamp token holds no readable TSTInfo")?;
+    if info.imprint != info.algorithm.digest(&[signature]) {
+        return Err("the timestamp is not over this signature");
+    }
+    let checked = check_signer(token, cx.pool, &[content], ID_TST_INFO, false, cx.verifier);
+    if !matches!(
+        (checked.integrity, checked.crypto),
+        (SignatureIntegrity::Intact, CryptoVerdict::Valid { .. })
+    ) {
+        return Err("the timestamp token does not verify");
+    }
+    let leaf = checked.leaf.ok_or("the timestamp's certificate is missing")?;
+    let (_, trust) = cx.pool.judge(leaf, info.gen_time);
+    match (trust, cx.pool.entries.get(leaf)) {
+        (SignatureTrust::Trusted { .. }, Some(entry)) => {
+            Ok((info.gen_time, crate::x509::name_to_string(entry.cert.subject)))
+        }
+        _ => Err("no trust anchor vouches for the timestamp's authority, so its time is not used"),
+    }
+}
+
+/// Trust, revocation and the signer's data, once the signer's certificate and the time are known.
+fn finish(out: &mut SignatureReport, leaf: usize, at: i64, cx: &Context<'_, '_>) {
+    let (path, mut trust) = cx.pool.judge(leaf, at);
+    let mut chain = Vec::new();
+    let mut worst = RevocationStatus::NotChecked;
+    for (position, index) in path.iter().enumerate() {
+        let Some(entry) = cx.pool.entries.get(*index) else {
+            continue;
+        };
+        // An anchor is trusted without asking whether it was revoked.
+        let status = if entry.anchor.is_some() {
+            RevocationStatus::NotChecked
+        } else {
+            cx.evidence.status(*index, at)
+        };
+        if position == 0 {
+            out.revocation = status;
+        }
+        if matches!(status, RevocationStatus::Revoked { .. }) {
+            worst = status;
+        }
+        chain.push(describe(&entry.cert, status));
+    }
+    if matches!(worst, RevocationStatus::Revoked { .. }) {
+        trust = SignatureTrust::Revoked;
+        out.revocation = worst;
+    }
+    out.trust = trust;
+    let certificate = chain.first().cloned();
+    out.signer = certificate.map(|certificate| SignerReport { certificate, chain });
+}
+
+/// The timestamp token the signature carries as an unsigned attribute, DER.
+fn token_of(sd: &SignedData<'_>) -> Option<Vec<u8>> {
+    let value = sd.signer.unsigned_attribute(TIMESTAMP_TOKEN).ok().flatten()?;
+    Some(value.whole.to_vec())
+}
+
+/// The names of the signature fields: the partial names joined by dots, keyed by the object
+/// their `/V` refers to.
+fn field_names(cos: &Cos) -> Vec<(ObjRef, String)> {
+    let mut out = Vec::new();
+    let Ok(catalog) = cos.catalog() else { return out };
+    let Some(form) = catalog.get("AcroForm").and_then(|f| cos.deref(f).ok()) else {
+        return out;
+    };
+    let Some(roots) = form
+        .as_dict()
+        .and_then(|d| d.get("Fields"))
+        .and_then(|f| cos.deref(f).ok())
+        .and_then(|f| f.as_array().map(<[Object]>::to_vec))
+    else {
+        return out;
+    };
+    let mut stack: Vec<(Object, String, usize)> = roots.into_iter().rev().map(|o| (o, String::new(), 0)).collect();
+    let mut seen = 0usize;
+    while let Some((object, prefix, depth)) = stack.pop() {
+        seen += 1;
+        if seen > 20_000 || depth > MAX_FIELD_DEPTH {
+            break;
+        }
+        let Ok(resolved) = cos.deref(&object) else { continue };
+        let Some(dict) = resolved.as_dict() else { continue };
+        let name = match dict.get("T") {
+            Some(Object::String(s)) => {
+                let partial: String = s.bytes.iter().map(|b| char::from(*b)).collect();
+                if prefix.is_empty() {
+                    partial
+                } else {
+                    format!("{prefix}.{partial}")
+                }
+            }
+            _ => prefix.clone(),
+        };
+        if let Some(value) = dict.get("V").and_then(Object::as_ref) {
+            out.push((value, name.clone()));
+        }
+        if let Some(kids) = dict
+            .get("Kids")
+            .and_then(|k| cos.deref(k).ok())
+            .and_then(|k| k.as_array().map(<[Object]>::to_vec))
+        {
+            stack.extend(kids.into_iter().rev().map(|k| (k, name.clone(), depth + 1)));
+        }
+    }
+    out
+}
+
+/// What the file's `/DSS` holds ([ETSI EN 319 142-1] §5.4.2): certificates, OCSP responses and
+/// CRLs, as DER.
+#[derive(Debug, Default)]
+struct Dss {
+    certificates: Vec<Vec<u8>>,
+    ocsp: Vec<Vec<u8>>,
+    crls: Vec<Vec<u8>>,
+}
+
+fn read_dss(cos: &Cos) -> Result<Dss> {
+    let mut dss = Dss::default();
+    let Some(catalog) = cos.catalog().ok() else {
+        return Ok(dss);
+    };
+    let Some(dict) = catalog
+        .get("DSS")
+        .and_then(|d| cos.deref(d).ok())
+        .and_then(|d| d.as_dict().cloned())
+    else {
+        return Ok(dss);
+    };
+    for (key, into) in [
+        ("Certs", &mut dss.certificates),
+        ("OCSPs", &mut dss.ocsp),
+        ("CRLs", &mut dss.crls),
+    ] {
+        let items = array(cos, &dict, key);
+        for item in items.into_iter().take(MAX_DSS_ITEMS) {
+            let Ok(resolved) = cos.deref(&item) else { continue };
+            if let Object::Stream(stream) = &*resolved
+                && let Ok(bytes) = cos.decode_stream_prefix(stream, MAX_DSS_BYTES)
+                && !bytes.1
+            {
+                into.push(bytes.0);
+            }
+        }
+    }
+    Ok(dss)
+}
+
+fn array(cos: &Cos, dict: &Dict, key: &str) -> Vec<Object> {
+    dict.get(key)
+        .and_then(|v| cos.deref(v).ok())
+        .and_then(|v| v.as_array().map(<[Object]>::to_vec))
+        .unwrap_or_default()
+}

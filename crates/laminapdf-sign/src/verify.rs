@@ -1,0 +1,330 @@
+//! Checking a signature value is the one place validation needs a public-key primitive, so it is
+//! a trait the caller supplies ([ADR 0020] §7, [ADR 0016]): the WebAssembly modules carry no
+//! curve and no RSA code, so the page hands each check to WebCrypto; native callers use
+//! [`SoftwareVerifier`] (feature `software-verifier`). Everything else (digests, DER, chains,
+//! structure, time) is this crate's own.
+//!
+//! WebCrypto answers asynchronously and a WebAssembly call cannot wait, so a browser validates
+//! in two calls: [`collect_checks`](crate::collect_checks) runs the validation with a
+//! [`RecordingVerifier`] and lists every check it would make, the page verifies them all, and
+//! [`validate_signatures`](crate::validate_signatures) runs again with a [`ReplayVerifier`] holding
+//! the answers. The checks do not depend on earlier answers, so the two runs list the same ones
+//! in the same order.
+//!
+//! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
+//! [ADR 0016]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0016-package-design.md
+
+use std::cell::{Cell, RefCell};
+
+/// A digest algorithm a signature may use. SHA-1 is read and reported as weak; lamina never
+/// writes it.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum HashAlgorithm {
+    /// SHA-1: weak, validated only.
+    Sha1,
+    /// SHA-256.
+    Sha256,
+    /// SHA-384.
+    Sha384,
+    /// SHA-512.
+    Sha512,
+}
+
+impl HashAlgorithm {
+    /// Every algorithm.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 4] = [Self::Sha1, Self::Sha256, Self::Sha384, Self::Sha512];
+
+    /// The name the bindings use: `sha1`, `sha256`, `sha384` or `sha512`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sha1 => "sha1",
+            Self::Sha256 => "sha256",
+            Self::Sha384 => "sha384",
+            Self::Sha512 => "sha512",
+        }
+    }
+
+    /// The digest's length in bytes.
+    pub(crate) const fn len(self) -> usize {
+        match self {
+            Self::Sha1 => 20,
+            Self::Sha256 => 32,
+            Self::Sha384 => 48,
+            Self::Sha512 => 64,
+        }
+    }
+
+    /// `parts` hashed in order.
+    pub(crate) fn digest(self, parts: &[&[u8]]) -> Vec<u8> {
+        use sha2::Digest as _;
+        match self {
+            Self::Sha1 => parts
+                .iter()
+                .fold(sha1::Sha1::new(), sha2::Digest::chain_update)
+                .finalize()
+                .to_vec(),
+            Self::Sha256 => parts
+                .iter()
+                .fold(sha2::Sha256::new(), sha2::Digest::chain_update)
+                .finalize()
+                .to_vec(),
+            Self::Sha384 => parts
+                .iter()
+                .fold(sha2::Sha384::new(), sha2::Digest::chain_update)
+                .finalize()
+                .to_vec(),
+            Self::Sha512 => parts
+                .iter()
+                .fold(sha2::Sha512::new(), sha2::Digest::chain_update)
+                .finalize()
+                .to_vec(),
+        }
+    }
+}
+
+/// How a signature value is made from the message and the key.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum VerifyScheme {
+    /// RSASSA-PKCS1-v1_5 over the message's digest.
+    RsaPkcs1v15,
+    /// RSASSA-PSS with MGF1 over the same digest and this salt length.
+    RsaPss {
+        /// The salt's length in bytes.
+        salt_len: usize,
+    },
+    /// ECDSA over the key's curve (P-256 or P-384), the signature as DER.
+    Ecdsa,
+    /// Ed25519 (the digest is not used).
+    Ed25519,
+}
+
+/// One check: whether `signature` is the signature of `message` under the key in `spki`.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VerifyRequest {
+    /// The scheme.
+    pub scheme: VerifyScheme,
+    /// The digest the scheme hashes the message with.
+    pub digest: HashAlgorithm,
+    /// The signer's `SubjectPublicKeyInfo`, DER.
+    pub spki: Vec<u8>,
+    /// What was signed (the DER of the signed attributes, a certificate's `TBSCertificate`, the
+    /// bytes of a signed revision).
+    pub message: Vec<u8>,
+    /// The signature value as it was found: DER for ECDSA, the bare value for RSA and Ed25519.
+    pub signature: Vec<u8>,
+}
+
+/// What a verifier says of one check.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum VerifyOutcome {
+    /// The signature is the key's over the message.
+    Valid,
+    /// It is not.
+    Invalid,
+    /// The verifier cannot check this (an algorithm or curve it lacks, a key it cannot read, an
+    /// answer that never came). Never counted as valid.
+    Unsupported,
+}
+
+/// Checks signatures: WebCrypto for the browser, [`SoftwareVerifier`] elsewhere.
+///
+/// Added in 0.7.0.
+pub trait SignatureVerifier {
+    /// Whether `request.signature` is a signature of `request.message`.
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome;
+}
+
+/// Answers every check [`VerifyOutcome::Valid`] and keeps them, so a page can run them itself:
+/// the first of the two runs in the browser. Its answers prove nothing; use it only to collect.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Default)]
+pub struct RecordingVerifier {
+    requests: RefCell<Vec<VerifyRequest>>,
+}
+
+impl RecordingVerifier {
+    /// A recorder with nothing recorded.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The checks asked of it, in order.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn into_requests(self) -> Vec<VerifyRequest> {
+        self.requests.into_inner()
+    }
+}
+
+impl SignatureVerifier for RecordingVerifier {
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+        self.requests.borrow_mut().push(request.clone());
+        VerifyOutcome::Valid
+    }
+}
+
+/// Answers each check from a list made elsewhere, in the order [`RecordingVerifier`] recorded
+/// them: the second of the two runs in the browser. A check past the end of the list, or one the
+/// list marks unsupported, is [`VerifyOutcome::Unsupported`].
+///
+/// Added in 0.7.0.
+#[derive(Debug)]
+pub struct ReplayVerifier {
+    answers: Vec<Option<bool>>,
+    next: Cell<usize>,
+}
+
+impl ReplayVerifier {
+    /// A verifier holding `answers`: `Some(true)` for a signature that verified, `Some(false)`
+    /// for one that did not, `None` for a check the page could not make.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn new(answers: Vec<Option<bool>>) -> Self {
+        Self {
+            answers,
+            next: Cell::new(0),
+        }
+    }
+
+    /// How many checks were asked of it: it equals the list's length when the two runs agree.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn asked(&self) -> usize {
+        self.next.get()
+    }
+}
+
+impl SignatureVerifier for ReplayVerifier {
+    fn verify(&self, _request: &VerifyRequest) -> VerifyOutcome {
+        let at = self.next.get();
+        self.next.set(at.saturating_add(1));
+        match self.answers.get(at) {
+            Some(Some(true)) => VerifyOutcome::Valid,
+            Some(Some(false)) => VerifyOutcome::Invalid,
+            _ => VerifyOutcome::Unsupported,
+        }
+    }
+}
+
+#[cfg(feature = "software-verifier")]
+pub use software::SoftwareVerifier;
+
+#[cfg(feature = "software-verifier")]
+mod software {
+    use p256::pkcs8::DecodePublicKey;
+    use signature::hazmat::PrehashVerifier;
+
+    use super::{HashAlgorithm, SignatureVerifier, VerifyOutcome, VerifyRequest, VerifyScheme};
+
+    /// Checks signatures with RustCrypto: ECDSA over P-256 and P-384, RSA (PKCS#1 v1.5 and
+    /// PSS) and Ed25519. For native callers; the WebAssembly modules do not carry it.
+    ///
+    /// Added in 0.7.0.
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct SoftwareVerifier;
+
+    impl SignatureVerifier for SoftwareVerifier {
+        fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+            let hashed = request.digest.digest(&[&request.message]);
+            let outcome = match request.scheme {
+                VerifyScheme::Ecdsa => ecdsa(request, &hashed),
+                VerifyScheme::RsaPkcs1v15 => rsa_pkcs1(request, &hashed),
+                VerifyScheme::RsaPss { salt_len } => rsa_pss(request, &hashed, salt_len),
+                VerifyScheme::Ed25519 => ed25519(request),
+            };
+            outcome.unwrap_or(VerifyOutcome::Unsupported)
+        }
+    }
+
+    const fn verdict(ok: bool) -> VerifyOutcome {
+        if ok {
+            VerifyOutcome::Valid
+        } else {
+            VerifyOutcome::Invalid
+        }
+    }
+
+    fn ecdsa(request: &VerifyRequest, hashed: &[u8]) -> Option<VerifyOutcome> {
+        if let Ok(key) = p256::ecdsa::VerifyingKey::from_public_key_der(&request.spki) {
+            let Ok(signature) = p256::ecdsa::Signature::from_der(&request.signature) else {
+                return Some(VerifyOutcome::Invalid);
+            };
+            return Some(verdict(key.verify_prehash(hashed, &signature).is_ok()));
+        }
+        let key = p384::ecdsa::VerifyingKey::from_public_key_der(&request.spki).ok()?;
+        let Ok(signature) = p384::ecdsa::Signature::from_der(&request.signature) else {
+            return Some(VerifyOutcome::Invalid);
+        };
+        Some(verdict(key.verify_prehash(hashed, &signature).is_ok()))
+    }
+
+    fn rsa_key(request: &VerifyRequest) -> Option<rsa::PublicKey> {
+        rsa::PublicKey::from_public_key_der(&request.spki).ok()
+    }
+
+    fn rsa_pkcs1(request: &VerifyRequest, hashed: &[u8]) -> Option<VerifyOutcome> {
+        let key = rsa_key(request)?;
+        let scheme = match request.digest {
+            HashAlgorithm::Sha1 => rsa::Pkcs1v15Sign::new::<sha1::Sha1>(),
+            HashAlgorithm::Sha256 => rsa::Pkcs1v15Sign::new::<sha2::Sha256>(),
+            HashAlgorithm::Sha384 => rsa::Pkcs1v15Sign::new::<sha2::Sha384>(),
+            HashAlgorithm::Sha512 => rsa::Pkcs1v15Sign::new::<sha2::Sha512>(),
+        };
+        Some(verdict(key.verify(scheme, hashed, &request.signature).is_ok()))
+    }
+
+    fn rsa_pss(request: &VerifyRequest, hashed: &[u8], salt_len: usize) -> Option<VerifyOutcome> {
+        let key = rsa_key(request)?;
+        match request.digest {
+            HashAlgorithm::Sha1 => pss::<sha1::Sha1>(&key, hashed, request, salt_len),
+            HashAlgorithm::Sha256 => pss::<sha2::Sha256>(&key, hashed, request, salt_len),
+            HashAlgorithm::Sha384 => pss::<sha2::Sha384>(&key, hashed, request, salt_len),
+            HashAlgorithm::Sha512 => pss::<sha2::Sha512>(&key, hashed, request, salt_len),
+        }
+    }
+
+    fn pss<D>(key: &rsa::PublicKey, hashed: &[u8], request: &VerifyRequest, salt_len: usize) -> Option<VerifyOutcome>
+    where
+        D: sha2::Digest + sha2::digest::FixedOutputReset,
+    {
+        let scheme = rsa::Pss::<D>::new_with_salt(salt_len);
+        Some(verdict(key.verify(scheme, hashed, &request.signature).is_ok()))
+    }
+
+    fn ed25519(request: &VerifyRequest) -> Option<VerifyOutcome> {
+        let spki = crate::asn1::whole(&request.spki, false)?;
+        let items = crate::asn1::parts(&spki, 0x30)?;
+        let (bytes, 0) = crate::asn1::bit_string(items.get(1)?)? else {
+            return None;
+        };
+        let key = ed25519_dalek::VerifyingKey::from_bytes(bytes.try_into().ok()?).ok()?;
+        let Ok(signature) = ed25519_dalek::Signature::from_slice(&request.signature) else {
+            return Some(VerifyOutcome::Invalid);
+        };
+        Some(verdict(key.verify_strict(&request.message, &signature).is_ok()))
+    }
+}

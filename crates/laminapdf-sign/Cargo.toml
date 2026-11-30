@@ -19,6 +19,10 @@ categories = ["cryptography", "encoding"]
 layer = "core"
 
 [features]
+# Checks signatures with the RustCrypto curves, RSA and Ed25519, for the CLI, the desktop and the
+# tests. Off by default: the WASM modules hand each check to WebCrypto (`ReplayVerifier`) and carry
+# none of this code.
+software-verifier = ["dep:p256", "dep:p384", "dep:rsa", "dep:ed25519-dalek", "dep:signature"]
 # A signer for keys held in memory (PKCS#8 ECDSA P-256 and P-384), for tests, the CLI and the
 # desktop's file keys. Off by default: the WASM modules sign through WebCrypto and the two-phase
 # API, and carry none of its code.
@@ -26,18 +30,22 @@ software-signer = ["dep:p256", "dep:p384", "dep:signature"]
 # Test keys and certificates, made in memory from the operating system's randomness. For this
 # repository's tests (a dev-dependency on the crate itself, and the façade's and the round-trip
 # suite's); a published crate's users have no use for it.
-test-support = ["software-signer", "p256/getrandom", "p384/getrandom"]
+test-support = ["software-signer", "software-verifier", "p256/getrandom", "p384/getrandom"]
 
 [dependencies]
+laminapdf-cos = { workspace = true }
 laminapdf-model = { workspace = true }
 laminapdf-ops = { workspace = true }
 laminapdf-save = { workspace = true }
 laminapdf-syntax = { workspace = true }
+sha1 = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 p256 = { workspace = true, optional = true }
 p384 = { workspace = true, optional = true }
 signature = { workspace = true, optional = true }
+rsa = { workspace = true, optional = true }
+ed25519-dalek = { workspace = true, optional = true }
 
 [dev-dependencies]
 laminapdf-save = { path = "../laminapdf-save", features = ["test-support"] }

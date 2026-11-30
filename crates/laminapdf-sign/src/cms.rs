@@ -134,6 +134,12 @@ fn signing_time(date: &PdfDate) -> Vec<u8> {
     }
 }
 
+/// `date` as seconds since 1970-01-01T00:00:00Z (a date without an offset is taken as UTC).
+pub(crate) fn unix_seconds(date: &PdfDate) -> i64 {
+    let (y, mo, d, h, mi, s) = to_utc(date);
+    asn1::days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + s
+}
+
 /// The fields of `date` moved to UTC by its offset (a date without one is taken as UTC).
 fn to_utc(date: &PdfDate) -> (i64, i64, i64, i64, i64, i64) {
     let (year, month, day) = (i64::from(date.year()), i64::from(date.month()), i64::from(date.day()));
