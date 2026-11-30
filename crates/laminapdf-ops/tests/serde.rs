@@ -107,6 +107,37 @@ mod samples {
         assert_eq!(error.code(), "invalid-op");
     }
 
+    /// The certification and the lock read back as written, and a sample without them keeps
+    /// the parameters it always had (frozen samples don't change).
+    #[test]
+    fn the_sign_sample_with_a_certification_and_a_lock_reads_back_as_written() {
+        use laminapdf_ops::{DocMdpLevel, LockSpec};
+        let op: Op = serde_json::from_slice(&fixture("ops/v1/sign-certify.json")).unwrap();
+        let Op::Sign(sign) = op else { panic!("not a sign op") };
+        let lock = LockSpec::include(["name", "address.city"]).certifying(2);
+        assert_eq!(
+            (sign.params.certify, sign.params.lock),
+            (Some(DocMdpLevel::FormFill), Some(lock))
+        );
+        for old in ["sign", "sign-field"] {
+            let Op::Sign(sign) = serde_json::from_slice(&fixture(&format!("ops/v1/{old}.json"))).unwrap() else {
+                panic!("not a sign op")
+            };
+            assert_eq!((sign.params.certify, sign.params.lock.as_ref()), (None, None), "{old}");
+            let json = serde_json::to_string(&sign).unwrap();
+            assert!(!json.contains("certify") && !json.contains("lock"), "{old}");
+        }
+        for bad in [
+            r#""certify":"p2""#,
+            r#""certify":2"#,
+            r#""lock":{"action":"some"}"#,
+            r#""locks":{}"#,
+        ] {
+            let text = fixture_text("ops/v1/sign-certify.json").replace(r#""certify": "formFill""#, bad);
+            assert!(serde_json::from_str::<Op>(&text).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn every_sample_round_trips() {
         for name in [
@@ -164,6 +195,7 @@ mod samples {
             "set-encryption",
             "sign",
             "sign-field",
+            "sign-certify",
         ]
         .into_iter()
         .chain(OUTLINE_SAMPLES)

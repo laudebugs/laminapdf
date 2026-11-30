@@ -75,7 +75,7 @@ Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewr
 
 NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
 
-The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function in `laminapdf-sign`, `is_ltv_only`, that decides this. E10f's `allowed_changes` (§5) and E10h's classifier both call it, so signing and validation cannot disagree.
+The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function, `is_ltv_only`, that decides this, beside the table of what each level allows (`DocMdpPermission::allows` in `laminapdf-save`, E10f; ADR 0007 §14). The planner and E10h's classifier both call them, so signing and validation cannot disagree.
 
 ### 2.3 Reading and checking (F.04, F.07, F.10)
 
@@ -117,7 +117,7 @@ Each new error code gets a `docs/errors` page from the todo that adds it:
 | --- | --- | --- |
 | `laminapdf-sign` (new, core) | The signature dictionary and placeholder, digest over `/ByteRange`, CMS and CAdES attributes, `Signer` and a software signer, `prepare` and `finish` | E10d |
 | `laminapdf-sign` | RFC 3161 request and response, the document timestamp, B-T | E10e |
-| `laminapdf-sign` | The certification, FieldMDP and `/Lock` writers and the allowed-changes function the planner calls | E10f |
+| `laminapdf-ops`, `laminapdf-save` | The certification, FieldMDP and `/Lock` writers (`sign/certify.rs`) and the allowed-changes table the planner calls (`DocMdpPermission::allows`; `laminapdf-sign` sits above the planner, so the table lives below it, where E10h's classifier also reaches it) | E10f |
 | `laminapdf-sign` | The validator, certificate chain building, OCSP and CRL readers, the fuzz target | E10g |
 | `laminapdf-sign` | The DSS writer, the revocation fetcher interface, the trusted-list snapshot | E10k |
 | `laminapdf-sign`, `laminapdf-cos` | The revision diff, its classifier and the attack corpus | E10h |
@@ -145,7 +145,7 @@ Signing makes the document `AppendOnly` from then on. `Sign` runs last in a save
 | `RequiresRewrite`: encrypted base | Password-protected | Refused (`encrypted-base`) until E11b | The warning strip |
 | `Conflict` | Signatures plus a rewrite reason, or ops the constraint forbids | Save is refused; Apply anyway… invalidates the named signatures after a confirmation (ADR 0007 §3) | The danger strip naming each signature, with Save a copy… |
 
-One rule needs the validator's help, so E10f and E10h build it together: the list of changes each certification level allows. The planner checks pending ops against that list before the user saves. The validator checks the same list after the file comes back from someone else. Both call one shared `allowed_changes` function in `laminapdf-sign`, so a change the editor lets through is never one the validator flags.
+One rule needs the validator's help, so E10f and E10h build it together: the list of changes each certification level allows. The planner checks pending ops against that list before the user saves. The validator checks the same list after the file comes back from someone else. Both call the one table in `laminapdf-save` (`laminapdf-sign` sits above the planner, so the table can't live there), so a change the editor lets through is never one the validator flags.
 
 ## 6. Differences between the shells
 
@@ -169,7 +169,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E10c](../../todos/done/E10c-visual-signatures.md) | Capture, library and placement of image, drawn and typed signatures; the labelling copy; flips F.01 and F.02 in all four columns | E4d, E5c, E6b, E10b |
 | [E10d](../../todos/done/E10d-pades-signing-core.md) | `laminapdf-sign`, the `Sign` op, the planner's signing step, `Signer` and a software signer, the two-phase API; flips F.03 and F.11 `write` (core, `pdf`) | E9f, E10b |
 | [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) | RFC 3161, B-T, `AddDocumentTimestamp`, the TSA proxy Worker and its `/revocation` route; flips F.06 (core, `pdf`) | C4a, E10d |
-| [E10f](../../todos/ready/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
+| [E10f](../../todos/done/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
 | [E10g](../../todos/ongoing/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL readers, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |
 | [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 round-trip, F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
 | [E10i](../../todos/ready/E10i-platform-signers.md) | OS key stores, PKCS#11, WebCrypto and PKCS#12 adapters, the certificate picker; F.03 `write` (web, desktop) | C3a, D2c, E10d |

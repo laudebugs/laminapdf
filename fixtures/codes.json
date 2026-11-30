@@ -808,6 +808,13 @@
       "since": "0.7.0"
     },
     {
+      "code": "sign-certify-not-first",
+      "kind": "usage",
+      "summary": "a Sign op asks to certify a document that already holds a signature",
+      "hint": "sign it without certify, or certify a copy that has no signature yet; a certification must be the first signature",
+      "since": "0.7.0"
+    },
+    {
       "code": "field-value-invalid",
       "kind": "usage",
       "summary": "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",

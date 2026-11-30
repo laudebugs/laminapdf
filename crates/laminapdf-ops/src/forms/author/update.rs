@@ -295,12 +295,7 @@ impl UpdateFieldDef {
             }
             self.lock.iter().flatten().try_for_each(LockSpec::check)?;
             self.seed.iter().flatten().try_for_each(SeedValue::check)?;
-            return check_certification(
-                doc,
-                form,
-                self.lock.as_ref().and_then(Option::as_ref),
-                self.seed.as_ref().and_then(Option::as_ref),
-            );
+            return check_certification(doc, form, self.seed.as_ref().and_then(Option::as_ref));
         }
         if self.lock.is_some() || self.seed.is_some() {
             return invalid("only signature fields have a lock and seed values");

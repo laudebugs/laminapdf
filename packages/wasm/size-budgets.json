@@ -310,7 +310,7 @@
   "budgets": {
     "base": {
       "glueGzip": 6050,
-      "wasmGzip": 1364600
+      "wasmGzip": 1368300
     },
     "extract": {
       "glueGzip": 7160,

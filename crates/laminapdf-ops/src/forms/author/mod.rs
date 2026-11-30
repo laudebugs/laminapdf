@@ -33,6 +33,7 @@ pub(crate) use form_tree::or_sig_flags;
 pub use order::{SetCalculationOrder, SetTabOrder, TabOrderSpec};
 pub use rename::RenameField;
 pub use signature::{LockSpec, SeedValue};
+pub(crate) use signature::{has_signature, write_new_lock};
 pub use spec::{ButtonAction, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
 pub use update::UpdateFieldDef;
 pub use widget_ops::{AddWidget, MoveWidget, RemoveWidget};

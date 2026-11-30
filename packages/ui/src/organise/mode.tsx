@@ -59,7 +59,7 @@ export interface OrganisePage {
 
 /** A change a signature's restriction forbids, as the save planner names it (`@laminapdf/sdk`'s `Violation`). */
 export interface OrganiseViolation {
-  /** `docMdp`, `fieldMdp`, `usageRights`, `signedBytes` or `signedWidget`. */
+  /** `docMdp`, `fieldMdp`, `usageRights`, `signedBytes`, `signedWidget` or `certifyNotFirst`. */
   readonly restriction: string;
   /** The certification's `/P`, for `docMdp`. */
   readonly permission?: number | undefined;

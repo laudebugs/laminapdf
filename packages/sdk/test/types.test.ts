@@ -171,6 +171,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "unknown-field":
     case "field-is-signature":
     case "sign-field-signed":
+    case "sign-certify-not-first":
     case "field-value-invalid":
     case "encryption-no-password":
     case "encryption-no-entropy":

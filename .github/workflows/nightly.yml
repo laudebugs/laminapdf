@@ -823,7 +823,7 @@ jobs:
       - name: Sign every case, then validate each signature
         run: |
           out="$RUNNER_TEMP/signed-by-lamina"
-          LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign
+          LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign --test certify
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_signed.py "$out"
 
   # Todo T1a: the round-trip suite (ADR 0018 tier 7), set up as full.yml's `suites` job, so the

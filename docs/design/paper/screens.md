@@ -121,7 +121,7 @@ Mode names follow the [UI/UX plan](../../plans/ui-ux.md#51-desktop-and-web-layou
 | --- | --- | --- | --- |
 | G01 | Add a signature image: draw, type, upload; placement on the page | W, D, M | [E10c](../../todos/done/E10c-visual-signatures.md), [E10j](../../todos/ready/E10j-signature-ui.md) |
 | G02 | Sign with a certificate: choose identity (file, platform keychain, token), reason, appearance, timestamp | D | [E10j](../../todos/ready/E10j-signature-ui.md), [E10i](../../todos/ready/E10i-platform-signers.md), [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) |
-| G03 | Certify and lock (DocMDP level, field locks) | D | [E10f](../../todos/ready/E10f-certification-and-locking.md) |
+| G03 | Certify and lock (DocMDP level, field locks) | D | [E10f](../../todos/done/E10f-certification-and-locking.md) |
 | G04 | Signature validation: badge on open, signatures panel (valid, unknown signer, modified after signing) | W, D | [E10g](../../todos/ongoing/E10g-signature-validation.md) |
 | G05 | Revision diff and attack warnings (compare view on the signed revision) | D | [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md) |
 | G06 | Protect: encrypt with password, permissions, AES-256; remove security; certificate (public-key) security | D | [E11b](../../todos/done/E11b-encrypt-on-write.md), [E11c](../../todos/ready/E11c-remove-security.md), [E11e](../../todos/ready/E11e-public-key-security.md) |

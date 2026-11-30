@@ -613,6 +613,21 @@ impl Op {
         }
     }
 
+    /// The level this op certifies the document at, when it is a [`Sign`](crate::Sign) that
+    /// certifies: what `laminapdf-save`'s planner holds to the rule that a certification is the
+    /// first signature (ISO 32000-2 §12.8.2.2).
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn certification(&self) -> Option<crate::DocMdpLevel> {
+        match self {
+            Self::Sign(op) => op.params.certify,
+            #[cfg(feature = "test-support")]
+            Self::Declared(op) => op.op.certification(),
+            _ => None,
+        }
+    }
+
     /// The form fields this op authors (creates, renames, changes the definition of, or
     /// deletes): what `laminapdf-save`'s planner holds, field by field, to every lock that
     /// covers a name the field has or gets and to signed signature fields ([E9 plan §5],

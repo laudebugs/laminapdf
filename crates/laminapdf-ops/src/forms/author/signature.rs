@@ -32,8 +32,9 @@ pub struct LockSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub fields: Vec<String>,
-    /// `/P` (PDF 2.0): 1, 2 or 3, the access permission signing the field certifies the document
-    /// with (`DocMDP`'s values).
+    /// `/P` (PDF 2.0): 1, 2 or 3 (`DocMDP`'s values), the changes a later revision may make once
+    /// the field is signed. It limits an approval signature too; when the signature certifies,
+    /// the stricter of it and the certification's level is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub permission: Option<u8>,
@@ -76,7 +77,7 @@ impl LockSpec {
         }
     }
 
-    /// The same lock also certifying the document with `permission` (1, 2 or 3).
+    /// The same lock also limiting later changes to those `permission` (1, 2 or 3) allows.
     ///
     /// Added in 0.7.0.
     #[must_use]
@@ -87,7 +88,7 @@ impl LockSpec {
 
     /// Refuses a lock the standard doesn't describe: names with a period problem, a list on
     /// `all`, or a permission other than 1 to 3.
-    pub(super) fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         if self.action == LockAction::All && !self.fields.is_empty() {
             return Err(Error::InvalidOp("a lock on every field names no fields"));
         }
@@ -100,8 +101,26 @@ impl LockSpec {
         Ok(())
     }
 
+    /// The transform parameters of the `FieldMDP` signature reference that makes this lock bind
+    /// (§12.8.2.4, Table 258): the action and the field names, without the `/P` a `/Lock` may
+    /// also hold.
+    pub(crate) fn transform_params(&self) -> Dict {
+        let mut d = dict_of([
+            ("Type", Object::name("TransformParams")),
+            ("Action", Object::name(self.action.pdf_name())),
+            ("V", Object::name("1.2")),
+        ]);
+        if self.action != LockAction::All {
+            d.insert(
+                "Fields",
+                Object::Array(self.fields.iter().map(|f| text_object(f)).collect()),
+            );
+        }
+        d
+    }
+
     /// The `/Lock` dictionary.
-    fn dict(&self) -> Dict {
+    pub(crate) fn dict(&self) -> Dict {
         let mut d = dict_of([
             ("Type", Object::name("SigFieldLock")),
             ("Action", Object::name(self.action.pdf_name())),
@@ -437,6 +456,12 @@ pub(super) fn write_lock(doc: &mut laminapdf_model::Document, owned: &Owned, loc
     write_entry(doc, owned, Entry::Lock, lock.dict())
 }
 
+/// Writes the `/Lock` of a field that has none, as an object of its own (the signing flow's way
+/// into this writer).
+pub(crate) fn write_new_lock(doc: &mut laminapdf_model::Document, lock: &LockSpec) -> Result<Object> {
+    write_lock(doc, &Owned::default(), lock)
+}
+
 /// Writes `/SV`; `owned` is empty for a field being made.
 pub(super) fn write_seed(doc: &mut laminapdf_model::Document, owned: &Owned, seed: &SeedValue) -> Result<Object> {
     write_entry(doc, owned, Entry::Seed, seed.dict())
@@ -452,26 +477,19 @@ pub(super) fn release(doc: &mut laminapdf_model::Document, owned: &Owned, entry:
     Ok(())
 }
 
-/// Refuses a certification (`/Lock /P`, a seed value's `/MDP /P` of 1 to 3) in a file that is
+/// Refuses seed values that ask for a certification (`/MDP /P` of 1 to 3) in a file that is
 /// certified already or holds any signature: a certification signature is the first and the only
-/// one (ISO 32000-2 §12.8.2.2).
+/// one (ISO 32000-2 §12.8.2.2). A lock's `/P` is no certification and is never refused here: it
+/// limits an approval signature too.
 pub(super) fn check_certification(
     doc: &laminapdf_model::Document,
     form: &laminapdf_model::Form,
-    lock: Option<&LockSpec>,
     seed: Option<&SeedValue>,
 ) -> Result<()> {
-    let asks = lock.is_some_and(|l| l.permission.is_some()) || seed.is_some_and(|s| s.mdp.is_some_and(|p| p > 0));
-    if !asks {
+    if seed.is_none_or(|s| s.mdp.is_none_or(|p| p == 0)) {
         return Ok(());
     }
-    let already = doc
-        .catalog()?
-        .get("Perms")
-        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
-        .and_then(|p| p.as_dict().map(|d| d.contains_key("DocMDP")))
-        .unwrap_or(false);
-    if already || form.fields.iter().any(|f| f.signed) {
+    if has_signature(doc, form)? {
         return Err(Error::InvalidOp(
             "a certification signature is the first and only one: this file is certified or signed already",
         ));
@@ -523,6 +541,33 @@ mod entries {
             })
             .collect()
     }
+}
+
+/// Whether the file holds a signature or a certification already: a signed signature field, or
+/// a `/Perms` entry for a certification (`/DocMDP`) or usage rights (`/UR3`, the older `/UR`).
+pub(crate) fn has_signature(doc: &laminapdf_model::Document, form: &laminapdf_model::Form) -> Result<bool> {
+    let perms = doc
+        .catalog()?
+        .get("Perms")
+        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
+        .and_then(|p| p.as_dict().cloned());
+    let in_perms = perms.is_some_and(|p| ["DocMDP", "UR3", "UR"].iter().any(|k| p.contains_key(k)));
+    if in_perms || form.fields.iter().any(|f| f.signed) {
+        return Ok(true);
+    }
+    // A repaired file's planner finds every signature dictionary by scanning, with or without a
+    // field: so does this, so that one check serves the request and the planner alike.
+    if !doc.was_repaired() {
+        return Ok(false);
+    }
+    let cos = doc.cos();
+    for num in cos.object_numbers() {
+        let found = laminapdf_cos::tolerant(cos.object(num))?;
+        if found.is_some_and(|o| o.as_dict().is_some_and(laminapdf_model::is_signature_dictionary)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

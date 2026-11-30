@@ -709,7 +709,7 @@ fn dict_at_opt(doc: &Document, r: ObjRef) -> Option<Dict> {
 }
 
 #[test]
-fn a_certification_is_refused_in_a_file_that_is_certified_or_signed() {
+fn seed_values_that_ask_for_a_certification_are_refused_in_a_file_that_is_certified_or_signed() {
     let permission = FieldSpec::Signature {
         lock: Some(LockSpec::all().certifying(2)),
         seed: None,
@@ -739,14 +739,8 @@ fn a_certification_is_refused_in_a_file_that_is_certified_or_signed() {
             code_in("approval.pdf", ordinary),
             code_in("certified-p2.pdf", FieldSpec::signature()),
         ],
-        [
-            Err("invalid-op"),
-            Err("invalid-op"),
-            Err("invalid-op"),
-            Err("invalid-op"),
-            Ok(()),
-            Ok(())
-        ]
+        // A lock's `/P` is no certification: only the seed values' `/MDP` is refused.
+        [Ok(()), Err("invalid-op"), Ok(()), Err("invalid-op"), Ok(()), Ok(())]
     );
     // An unsigned file takes one.
     let mut doc = blank();

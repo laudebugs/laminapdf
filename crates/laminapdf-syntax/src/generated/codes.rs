@@ -174,6 +174,8 @@ pub enum ErrorCode {
     FieldIsSignature,
     /// `sign-field-signed`: the signature field a Sign op names already holds a signature.
     SignFieldSigned,
+    /// `sign-certify-not-first`: a Sign op asks to certify a document that already holds a signature.
+    SignCertifyNotFirst,
     /// `field-value-invalid`: a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses.
     FieldValueInvalid,
     /// `field-name-taken`: a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to).
@@ -474,6 +476,7 @@ impl ErrorCode {
         Self::UnknownField,
         Self::FieldIsSignature,
         Self::SignFieldSigned,
+        Self::SignCertifyNotFirst,
         Self::FieldValueInvalid,
         Self::FieldNameTaken,
         Self::FieldNameInvalid,
@@ -676,6 +679,7 @@ impl ErrorCode {
             Self::UnknownField => "unknown-field",
             Self::FieldIsSignature => "field-is-signature",
             Self::SignFieldSigned => "sign-field-signed",
+            Self::SignCertifyNotFirst => "sign-certify-not-first",
             Self::FieldValueInvalid => "field-value-invalid",
             Self::FieldNameTaken => "field-name-taken",
             Self::FieldNameInvalid => "field-name-invalid",
@@ -864,6 +868,7 @@ impl ErrorCode {
             Self::UnknownField => ErrorKind::Usage,
             Self::FieldIsSignature => ErrorKind::Usage,
             Self::SignFieldSigned => ErrorKind::Usage,
+            Self::SignCertifyNotFirst => ErrorKind::Usage,
             Self::FieldValueInvalid => ErrorKind::Usage,
             Self::FieldNameTaken => ErrorKind::Usage,
             Self::FieldNameInvalid => ErrorKind::Usage,
@@ -1052,6 +1057,7 @@ impl ErrorCode {
             Self::UnknownField => "a form op names a field the form doesn't have",
             Self::FieldIsSignature => "a form-filling op names a signature field, whose value only signing writes",
             Self::SignFieldSigned => "the signature field a Sign op names already holds a signature",
+            Self::SignCertifyNotFirst => "a Sign op asks to certify a document that already holds a signature",
             Self::FieldValueInvalid => "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",
             Self::FieldNameTaken => "a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to)",
             Self::FieldNameInvalid => "a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
@@ -1240,6 +1246,7 @@ impl ErrorCode {
             Self::UnknownField => "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
             Self::FieldIsSignature => "leave signature fields out of the values to set; sign the field instead",
             Self::SignFieldSigned => "sign another signature field, or a new one; a field is signed once",
+            Self::SignCertifyNotFirst => "sign it without certify, or certify a copy that has no signature yet; a certification must be the first signature",
             Self::FieldValueInvalid => "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
             Self::FieldNameTaken => "give the field another name, or delete or rename the field that holds it",
             Self::FieldNameInvalid => "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",

@@ -574,7 +574,7 @@ jobs:
           "$RUNNER_TEMP/signed-venv/bin/python" -m pip install --disable-pip-version-check -q \
             -r fixtures/signed/requirements.txt
           out="$RUNNER_TEMP/signed-by-lamina"
-          LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign
+          LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign --test certify
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_signed.py "$out"
       # Todo E10g: lamina's validation verdicts (crates/laminapdf-sign/tests/cases.rs) agree with
       # pyHanko's on the signed fixtures, the files lamina signs, and tampered, truncated,

@@ -70,6 +70,7 @@
             "unknown-field",
             "field-is-signature",
             "sign-field-signed",
+            "sign-certify-not-first",
             "field-value-invalid",
             "field-name-taken",
             "field-name-invalid",

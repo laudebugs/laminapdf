@@ -267,7 +267,9 @@ impl SavePlanner {
     /// a UR3 signature's `/EF` rights, [`Op::embedded_file_right`]); for an op that needs a
     /// full rewrite ([`Op::requires_rewrite`]), every signature ([`Restriction::SignedBytes`]);
     /// and for a page op ([`Op::page_changes`]) that deletes or reshows a page, those of the
-    /// widgets on it ([`Restriction::SignedWidget`], [`Restriction::FieldMdp`]); for an
+    /// widgets on it ([`Restriction::SignedWidget`], [`Restriction::FieldMdp`]); for a
+    /// certifying [`Sign`](laminapdf_ops::Sign), every signature the file holds
+    /// ([`Restriction::CertifyNotFirst`]); for an
     /// authoring op, the usage right it needs ([`Op::form_right`]) and the locks and signed
     /// fields each field it authors meets ([`Op::authored_fields`], [ADR 0007] §13). The planner
     /// stays the authority at save time.
@@ -329,6 +331,16 @@ impl SavePlanner {
             if self.held_by_annotations.contains(&delete.attachment) {
                 push_new(&mut out, self.signatures.annot_violations(AnnotRight::Modify));
             }
+        }
+        // A certification must be the first signature: every signature the file holds is a
+        // reason it can't be one (§12.8.2.2).
+        if op.certification().is_some() {
+            out.extend(
+                self.constraint
+                    .signatures
+                    .iter()
+                    .map(|s| Violation::new(op.class(), Restriction::CertifyNotFirst, s.clone())),
+            );
         }
         if op.requires_rewrite() {
             out.extend(

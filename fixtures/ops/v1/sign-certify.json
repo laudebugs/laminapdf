@@ -1,0 +1,12 @@
+{
+  "op": "sign",
+  "args": {
+    "target": { "kind": "newField", "page": "p3.0", "rect": { "x0": 0, "y0": 0, "x1": 0, "y1": 0 }, "name": "Certification" },
+    "params": {
+      "claimedTime": "D:20261130120000Z",
+      "reason": "I certify this document",
+      "certify": "formFill",
+      "lock": { "action": "include", "fields": ["name", "address.city"], "permission": 2 }
+    }
+  }
+}

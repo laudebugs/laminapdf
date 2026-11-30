@@ -139,6 +139,7 @@ A PR that adds a code adds:
 | [`unknown-field`](unknown-field.md) | `usage` | a form op names a field the form doesn't have |
 | [`field-is-signature`](field-is-signature.md) | `usage` | a form-filling op names a signature field, whose value only signing writes |
 | [`sign-field-signed`](sign-field-signed.md) | `usage` | the signature field a Sign op names already holds a signature |
+| [`sign-certify-not-first`](sign-certify-not-first.md) | `usage` | a Sign op asks to certify a document that already holds a signature |
 | [`field-value-invalid`](field-value-invalid.md) | `usage` | a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses |
 | [`field-name-taken`](field-name-taken.md) | `usage` | a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to) |
 | [`field-name-invalid`](field-name-invalid.md) | `usage` | a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets |
