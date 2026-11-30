@@ -341,3 +341,225 @@
     vertical-align: top;
   }
 }
+
+/* Form design (Paper P05): the layer's marks over each page, in the page's own points (the layer
+   sets --lamina-px, one CSS pixel in points, so a mark keeps its screen size at every zoom), then
+   the toolbar's title and count, the Fields tab's rows and the inspector's option and lock groups. */
+@layer paper.components {
+  .lamina-design-surface {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .lamina-design-placing .lamina-design-surface {
+    cursor: crosshair;
+  }
+
+  /* A field in design style: a dashed accent edge, the field tint and its name in mono. */
+  .lamina-design-widget {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0 calc(3 * var(--lamina-px));
+    border: 0;
+    border-radius: 0;
+    background: var(--paper-field-tint);
+    outline: calc(1.5 * var(--lamina-px)) dashed var(--paper-accent);
+    outline-offset: calc(-0.75 * var(--lamina-px));
+    color: var(--paper-accent);
+    font: var(--paper-type-mono);
+    font-size: calc(11 * var(--lamina-px));
+    overflow: hidden;
+    cursor: move;
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .lamina-design-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .lamina-design-widget[data-selected="true"] {
+    outline-style: solid;
+    background: var(--paper-accent-tint);
+  }
+
+  /* A locked field is hatched, as well as named "locked" to a screen reader. */
+  .lamina-design-widget[data-locked="true"] {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 calc(4 * var(--lamina-px)),
+      var(--paper-accent-tint) calc(4 * var(--lamina-px)) calc(6 * var(--lamina-px))
+    );
+  }
+
+  .lamina-design-widget:focus-visible {
+    outline: calc(2 * var(--lamina-px)) solid var(--paper-accent);
+    outline-offset: calc(2 * var(--lamina-px));
+  }
+
+  /* A handle: a 24 px hit area (the layer sizes it) holding an 8 px white square with a 1.5 px accent border. */
+  .lamina-design-handle {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .lamina-design-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    inline-size: calc(8 * var(--lamina-px));
+    block-size: calc(8 * var(--lamina-px));
+    border: calc(1.5 * var(--lamina-px)) solid var(--paper-accent);
+    background: var(--paper-surface);
+  }
+
+  .lamina-design-handle[data-handle="nw"],
+  .lamina-design-handle[data-handle="se"] {
+    cursor: nwse-resize;
+  }
+
+  .lamina-design-handle[data-handle="ne"],
+  .lamina-design-handle[data-handle="sw"] {
+    cursor: nesw-resize;
+  }
+
+  .lamina-design-handle[data-handle="n"],
+  .lamina-design-handle[data-handle="s"] {
+    cursor: ns-resize;
+  }
+
+  .lamina-design-handle[data-handle="e"],
+  .lamina-design-handle[data-handle="w"] {
+    cursor: ew-resize;
+  }
+
+  .lamina-design-placing .lamina-design-widget,
+  .lamina-design-placing .lamina-design-handle {
+    pointer-events: none;
+  }
+
+  .lamina-design-chip {
+    position: absolute;
+    padding: 0 calc(4 * var(--lamina-px));
+    border-radius: calc(3 * var(--lamina-px));
+    background: var(--paper-accent);
+    color: var(--paper-on-accent);
+    font-size: calc(11 * var(--lamina-px));
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .lamina-design-marks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .lamina-design-guide {
+    position: absolute;
+    background: var(--paper-accent);
+  }
+
+  .lamina-design-guide[data-axis="x"] {
+    inline-size: var(--lamina-px);
+  }
+
+  .lamina-design-guide[data-axis="y"] {
+    block-size: var(--lamina-px);
+  }
+
+  .lamina-design-draft {
+    position: absolute;
+    box-sizing: border-box;
+    border: calc(1.5 * var(--lamina-px)) dashed var(--paper-accent);
+    background: var(--paper-accent-tint);
+  }
+
+  .paper-design-title {
+    font: var(--paper-type-control);
+    font-weight: 600;
+    color: var(--paper-text);
+  }
+
+  .paper-design-count {
+    margin-inline-start: auto;
+    color: var(--paper-text-2);
+    font: var(--paper-type-control);
+  }
+
+  .paper-design-toolbar .paper-content-hint {
+    margin-inline-start: 0;
+    flex-basis: 100%;
+  }
+
+  .paper-design-rows {
+    display: flex;
+    flex-direction: column;
+    padding: var(--paper-space-8);
+  }
+
+  .paper-design-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--paper-space-8);
+    align-items: baseline;
+    min-block-size: var(--ui-target);
+    padding: var(--paper-space-4) var(--paper-space-8);
+    border-radius: var(--paper-radius-4);
+    color: var(--paper-text);
+  }
+
+  .paper-design-row[aria-selected="true"] {
+    background: var(--paper-accent-tint);
+  }
+
+  .paper-design-row:focus-visible {
+    outline: var(--paper-focus-ring-width) solid var(--paper-accent);
+    outline-offset: var(--paper-focus-ring-offset-inset);
+  }
+
+  .paper-design-row-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--paper-type-mono);
+  }
+
+  .paper-design-row-type {
+    color: var(--paper-text-2);
+    font: var(--paper-type-caption);
+    white-space: nowrap;
+  }
+
+  .paper-design-options,
+  .paper-design-flags,
+  .paper-design-lock,
+  .paper-design-lock-fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-8);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .paper-design-option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--paper-space-4);
+    align-items: end;
+  }
+}
