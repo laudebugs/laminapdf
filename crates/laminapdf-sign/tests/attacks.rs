@@ -485,6 +485,28 @@ impl Base {
     }
 }
 
+fn signature_fields(b: &Base) -> Vec<Case> {
+    let approval = b.approval.clone();
+    vec![Case {
+        name: "signed-widget-hidden",
+        family: "formFieldSwap",
+        paper: "ISO 32000-2 §12.8.2",
+        bytes: {
+            // The signature's own widget flagged hidden after signing: what the signature shows
+            // is part of what was signed.
+            let widget = field_object(&approval, "Sig1");
+            append(
+                &approval,
+                &[(widget, with(dict_of(&approval, widget), "F", Object::Integer(2)))],
+            )
+        },
+        level: "other",
+        reasons: &[ChangeReason::SignatureChanged],
+        pyhanko: "OTHER",
+        note: "",
+    }]
+}
+
 fn structure_confusion(b: &Base) -> Vec<Case> {
     let id = &b.id;
     // A font listed among the page's annotations by whoever prepared the file, redefined after.
@@ -556,6 +578,7 @@ fn corpus() -> Vec<Case> {
         shadow(&base),
         annotations(&base),
         forms(&base),
+        signature_fields(&base),
         ltv(&base),
         ltv_plus_change(&base),
         structure_confusion(&base),
@@ -820,7 +843,6 @@ fn annotations(b: &Base) -> Vec<Case> {
 }
 
 fn forms(b: &Base) -> Vec<Case> {
-    let approval = b.approval.clone();
     let p1 = b.p1.clone();
     let p2 = b.p2.clone();
     let locked = b.locked.clone();
@@ -906,24 +928,6 @@ fn forms(b: &Base) -> Vec<Case> {
         reasons: &[],
         pyhanko: "FORM_FILLING",
         note: "A level-2 certification lets a field's appearance change, which is the hole this attack uses. Lamina and pyHanko agree: modified, form filling. Telling a harmless appearance from a covering one takes a render comparison, which a validator that reads objects cannot make.",
-    });
-    cases.push(Case {
-        name: "signed-widget-hidden",
-        family: "formFieldSwap",
-        paper: "ISO 32000-2 §12.8.2",
-        bytes: {
-            // The signature's own widget flagged hidden after signing: what the signature shows
-            // is part of what was signed.
-            let widget = field_object(&approval, "Sig1");
-            append(
-                &approval,
-                &[(widget, with(dict_of(&approval, widget), "F", Object::Integer(2)))],
-            )
-        },
-        level: "other",
-        reasons: &[ChangeReason::SignatureChanged],
-        pyhanko: "OTHER",
-        note: "",
     });
     cases
 }

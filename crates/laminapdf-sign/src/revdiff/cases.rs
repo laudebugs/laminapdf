@@ -205,7 +205,7 @@ fn a_chain_that_skips_the_signed_revision_is_flagged() {
     let signed = update(&first, &[(50, Object::Integer(1))]);
     let mut file = update(&signed, &[(51, Object::Integer(2))]);
     // The last section's `/Prev` names the first revision's section, past the signed one.
-    let first_section = laminapdf_cos::Document::open(first.clone(), OpenOptions::default())
+    let first_section = laminapdf_cos::Document::open(first, OpenOptions::default())
         .unwrap()
         .xref_section_offsets()
         .first()

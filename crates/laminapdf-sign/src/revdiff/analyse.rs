@@ -112,6 +112,15 @@ pub(crate) fn analyse_with(
             continue;
         }
         let analysis = match open(&bytes, covers, options()) {
+            // Reading a revision's cross-reference sections is work too: one unit for each 16
+            // objects they list.
+            Some(old)
+                if !state
+                    .work
+                    .charge(u64::from(old.max_object_number().unwrap_or(0)) / 16 + 1) =>
+            {
+                failed(ChangeReason::LimitReached)
+            }
             Some(old) => state.one(&old, covers, info, doc_mdp),
             None => failed(ChangeReason::Unreadable),
         };
