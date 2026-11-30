@@ -40,7 +40,7 @@
 
 **Out of scope** (and which todo covers it)
 
-- Changing, renaming and moving fields, widgets and options → [E9e](../ready/E9e-field-configuration-ops.md)
+- Changing, renaming and moving fields, widgets and options → [E9e](../done/E9e-field-configuration-ops.md)
 - Signature fields → [E9f](../ready/E9f-signature-fields.md)
 - Behaviours, calculation and tab order → [E9g](../ready/E9g-behaviour-and-order-ops.md)
 - The interface → [E9c](../ready/E9c-form-design-mode.md)

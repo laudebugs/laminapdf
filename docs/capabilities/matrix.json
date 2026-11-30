@@ -707,8 +707,8 @@
           "round": "E9",
           "target": "round-trip",
           "surfaces": {
-            "core": "write",
-            "pdf": "write",
+            "core": "round-trip",
+            "pdf": "round-trip",
             "web": "write",
             "desktop": null
           }
@@ -719,8 +719,8 @@
           "round": "E9",
           "target": "round-trip",
           "surfaces": {
-            "core": "write",
-            "pdf": "write",
+            "core": "round-trip",
+            "pdf": "round-trip",
             "web": "write",
             "desktop": null
           }
@@ -731,8 +731,8 @@
           "round": "E9",
           "target": "round-trip",
           "surfaces": {
-            "core": "write",
-            "pdf": "write",
+            "core": "round-trip",
+            "pdf": "round-trip",
             "web": "write",
             "desktop": null
           }
@@ -743,8 +743,8 @@
           "round": "E9",
           "target": "round-trip",
           "surfaces": {
-            "core": "write",
-            "pdf": "write",
+            "core": "round-trip",
+            "pdf": "round-trip",
             "web": "read",
             "desktop": null
           }

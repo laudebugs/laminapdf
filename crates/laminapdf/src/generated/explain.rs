@@ -3758,7 +3758,7 @@ doc.apply(vec![Op::from(op)]); // field-value-invalid: a text field takes text
 
 ## What happened
 
-A `CreateField` op gave a new field a name that another field has, so nothing was changed.
+A `CreateField` op gave a new field, or a `RenameField` op a field, a name that another field has, so nothing was changed.
 
 ## Why
 
@@ -3786,7 +3786,7 @@ None.
 
 ## What happened
 
-A `CreateField` op gave a new field a name that can't name a field, so nothing was changed.
+A `CreateField` op gave a new field, or a `RenameField` op a field, a name that can't name a field, so nothing was changed.
 
 ## Why
 
@@ -7724,7 +7724,9 @@ The decisions and todos behind this code:
 
 ## What happened
 
-A `DeleteField` op deleted a form field, and something in the file still names it. A button's reset or submit action lists only that field, or a signature field's lock lists it, or another field's calculation reads it. The lock of a signed field is never changed. The field is deleted all the same.
+Something in the file still names a form field that an op changed. A `DeleteField` op deleted it, a `RenameField` op renamed it, or an `AddWidget` op split it from its widget, which gives the field a new object. The name is the old one, or after a rename a group the field left.
+
+A button's reset or submit action lists only that field, or a signature field's lock lists it, or another field's calculation reads it. The lock of a signed field is never changed. The change is made all the same, and a rename also rewrites the lists it can.
 
 ## Why
 

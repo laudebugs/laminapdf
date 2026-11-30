@@ -139,8 +139,8 @@ A PR that adds a code adds:
 | [`unknown-field`](unknown-field.md) | `usage` | a form op names a field the form doesn't have |
 | [`field-is-signature`](field-is-signature.md) | `usage` | a form-filling op names a signature field, whose value only signing writes |
 | [`field-value-invalid`](field-value-invalid.md) | `usage` | a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses |
-| [`field-name-taken`](field-name-taken.md) | `usage` | a form field with this fully qualified name exists already |
-| [`field-name-invalid`](field-name-invalid.md) | `usage` | a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets |
+| [`field-name-taken`](field-name-taken.md) | `usage` | a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to) |
+| [`field-name-invalid`](field-name-invalid.md) | `usage` | a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets |
 | [`pdfa-field-actions`](pdfa-field-actions.md) | `usage` | a push button's form action is one that PDF/A forbids |
 | [`content-id-in-use`](content-id-in-use.md) | `usage` | an object added to a page has an ID that another object Lamina PDF added to that page already has |
 | [`unknown-content-object`](unknown-content-object.md) | `usage` | the op names an added object that the page doesn't draw |
@@ -325,7 +325,7 @@ A PR that adds a code adds:
 | [`flatten-no-appearance`](flatten-no-appearance.md) | `unsupported` | flattening left some annotations in place: they have no appearance, and Lamina PDF can't draw one for their kind |
 | [`attachment-still-held`](attachment-still-held.md) | `usage` | a deleted attachment stays in the document because a file attachment annotation still holds it |
 | [`xfa-removed`](xfa-removed.md) | `unsupported` | flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form |
-| [`field-name-still-used`](field-name-still-used.md) | `usage` | a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it |
+| [`field-name-still-used`](field-name-still-used.md) | `usage` | a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left |
 | [`summary-page-not-drawn`](summary-page-not-drawn.md) | `unsupported` | a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end |
 
 ## Binding errors (`laminapdf-wasm`)

@@ -278,19 +278,10 @@ impl CreateField {
             return Err(Error::UnknownBlob(*id));
         }
         if let FieldSpec::PushButton {
-            action: Some(ButtonAction::SubmitForm { url, .. }),
-            ..
+            action: Some(action), ..
         } = &self.kind
         {
-            crate::outline::target::checked_uri(url)
-                .ok()
-                .filter(|u| {
-                    u.split_once(':')
-                        .is_some_and(|(scheme, _)| ["http", "https"].iter().any(|s| scheme.eq_ignore_ascii_case(s)))
-                })
-                .ok_or(Error::InvalidOp(
-                    "a submit button's address must be an absolute http or https URL",
-                ))?;
+            action.check()?;
         }
         Ok(())
     }

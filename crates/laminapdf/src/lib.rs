@@ -294,6 +294,10 @@ pub use laminapdf_ops::{
     UpdateContentObject, UpdatePageMark, WatermarkSpec,
 };
 pub use laminapdf_ops::{
+    AddWidget, ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, MoveWidget,
+    RemoveWidget, RenameField, SubmitEncoding, UpdateFieldDef, WidgetSpec,
+};
+pub use laminapdf_ops::{
     AttachFile, AttachTarget, AttachmentHeld, DeleteAttachment, EmbeddedFileRight, UpdateAttachment,
 };
 pub use laminapdf_ops::{
@@ -304,9 +308,6 @@ pub use laminapdf_ops::{
 pub use laminapdf_ops::{
     Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, SetAlt, SetTextStyle, StackPosition,
     TextRunRef,
-};
-pub use laminapdf_ops::{
-    ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec,
 };
 pub use laminapdf_ops::{EncryptionPermissions, PrintPermission, Secret, SetEncryption};
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};

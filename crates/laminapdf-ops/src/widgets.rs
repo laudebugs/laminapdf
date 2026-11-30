@@ -105,6 +105,9 @@ pub struct AuthoredField {
     /// are renamed too), and the name of a deleted one. Empty for an op that keeps the name,
     /// which the planner then reads from the document.
     pub names: Vec<String>,
+    /// The widget the op changes, for an op that names a widget and not its field: the planner
+    /// reads the field it belongs to from the document.
+    pub widget: Option<laminapdf_model::AnnotId>,
     /// The class of the op: [`PendingChanges`](crate::PendingChanges) keeps the field after
     /// the op is gone, and the planner reports its violations under this class, as
     /// [`TouchedWidget::class`] does for widgets.
@@ -126,6 +129,20 @@ impl AuthoredField {
     /// Added in 0.7.0.
     #[must_use]
     pub const fn new(field: Option<FieldId>, names: Vec<String>, class: ModificationClass) -> Self {
-        Self { field, names, class }
+        Self {
+            field,
+            names,
+            widget: None,
+            class,
+        }
+    }
+
+    /// The same authoring, found through `widget`: the planner reads its field from the document.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn of_widget(mut self, widget: laminapdf_model::AnnotId) -> Self {
+        self.widget = Some(widget);
+        self
     }
 }

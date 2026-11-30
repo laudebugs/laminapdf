@@ -810,14 +810,14 @@
     {
       "code": "field-name-taken",
       "kind": "usage",
-      "summary": "a form field with this fully qualified name exists already",
-      "hint": "give the new field another name, or delete or rename the field that holds it",
+      "summary": "a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to)",
+      "hint": "give the field another name, or delete or rename the field that holds it",
       "since": "0.7.0"
     },
     {
       "code": "field-name-invalid",
       "kind": "usage",
-      "summary": "a form field's name is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
+      "summary": "a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
       "hint": "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
       "since": "0.7.0"
     },
@@ -1716,8 +1716,8 @@
     {
       "code": "field-name-still-used",
       "kind": "usage",
-      "summary": "a deleted form field's name is still used: a button's or a lock's field list names only it, or a calculation reads it",
-      "hint": "change the list or the calculation that still names the field",
+      "summary": "a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
+      "hint": "change the list or the calculation that still names the field or the group",
       "since": "0.7.0"
     },
     {

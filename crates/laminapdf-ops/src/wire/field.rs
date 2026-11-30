@@ -65,6 +65,31 @@ pub(crate) mod field_value {
         }
     }
 
+    /// `Option<Option<FieldValue>>`: absent leaves the entry, `null` removes it, a value sets it.
+    pub(crate) mod double {
+        use laminapdf_model::FieldValue as Value;
+
+        use super::super::{Deserializer, Serializer};
+
+        #[expect(
+            clippy::ref_option,
+            clippy::option_option,
+            reason = "serde's `with` passes the field by reference; absent, null and a value are three cases"
+        )]
+        pub(crate) fn serialize<S: Serializer>(value: &Option<Option<Value>>, s: S) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(Some(v)) => super::serialize(v, s),
+                Some(None) | None => s.serialize_none(),
+            }
+        }
+
+        #[expect(clippy::option_option, reason = "absent, null and a value are three cases")]
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Value>>, D::Error> {
+            use serde::Deserialize;
+            Ok(Some(Option::<super::FieldValue>::deserialize(d)?.map(super::from_wire)))
+        }
+    }
+
     /// An optional value, absent for none.
     pub(crate) mod opt {
         use laminapdf_model::FieldValue as Value;

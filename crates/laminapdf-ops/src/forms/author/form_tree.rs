@@ -140,3 +140,32 @@ pub(super) fn edit_list(
     }
     Ok(())
 }
+
+/// The field object's `/Parent`, when it has one.
+pub(super) fn parent_of(doc: &laminapdf_model::Document, r: ObjRef) -> Result<Option<ObjRef>> {
+    Ok(object_dict(doc, r)?.and_then(|d| d.get("Parent").and_then(Object::as_ref)))
+}
+
+/// Takes `child` out of its parent's `/Kids` (the form's `/Fields` for a root field); a parent
+/// left with no kids is deleted in turn.
+pub(super) fn drop_from_tree(doc: &mut laminapdf_model::Document, child: ObjRef, parent: Option<ObjRef>) -> Result<()> {
+    let (mut child, mut parent) = (child, parent);
+    loop {
+        let (holder, key) = match parent {
+            Some(p) => (Some(p), "Kids"),
+            None => (None, "Fields"),
+        };
+        let mut empty = false;
+        edit_list(doc, holder, key, |items| {
+            items.retain(|i| i.as_ref() != Some(child));
+            empty = items.is_empty();
+        })?;
+        let Some(p) = parent else { return Ok(()) };
+        if !empty {
+            return Ok(());
+        }
+        let above = parent_of(doc, p)?;
+        doc.cos_mut().edit().delete(p)?;
+        (child, parent) = (p, above);
+    }
+}

@@ -184,7 +184,9 @@ import type {
  * pages and remove them), `editContent` (move, delete, replace, crop or reorder what a page draws),
  * `editText` (change the text a run shows, in its own font), the attachment edits (`attachFile`,
  * `updateAttachment`, `deleteAttachment`), `setFieldValue` (a form field's value), `createField` and
- * `deleteField` (make a form field with its widgets, or delete one), or the
+ * `deleteField` (make a form field with its widgets, or delete one), `updateFieldDef`, `renameField`,
+ * `moveWidget`, `addWidget` and `removeWidget` (change a field's definition, give it another name, or move,
+ * add and remove its widgets), or the
  * deprecated `setInfo` (use
  * `setMetadata`, which keeps the Info dictionary and the XMP metadata in step).
  *

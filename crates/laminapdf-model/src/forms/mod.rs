@@ -139,6 +139,20 @@ impl TerminalField {
         !matches!(self.kind, FieldKind::PushButton | FieldKind::Signature)
     }
 
+    /// The pages that show the field's widgets, each once, in widget order.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn pages(&self) -> Vec<PageId> {
+        let mut pages: Vec<PageId> = Vec::new();
+        for page in self.widgets.iter().filter_map(|w| w.page.as_ref()) {
+            if !pages.contains(page) {
+                pages.push(page.clone());
+            }
+        }
+        pages
+    }
+
     /// The on-state of the widget whose `/Opt` entry exports `export`, for a button with `/Opt`
     /// (§12.7.5.2.4: the entry at a widget's index is its export value).
     ///

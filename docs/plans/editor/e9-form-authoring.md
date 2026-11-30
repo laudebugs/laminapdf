@@ -88,6 +88,20 @@ A field made under an existing parent writes its own `/Q`, `/V` and `/DV` where 
 
 `DeleteField` reports the field's names through the effect, and the planner finds signatures in the base, opened again with the original options and only when a change names a field the base had (ADR 0007 §13). It takes the field's name out of `ResetForm` and `SubmitForm` field lists (in `/A`, `/AA` and `/Next` chains, inline or indirect) and out of the `/Lock` of unsigned signature fields, where other names remain; a signed field's lock is left as it is, and warns `field-name-still-used` for a list that names only it, a signed field's lock that names it, and a calculation that reads it. Scripts that name the field in other ways wait for E9g.
 
+**As built (E9e).** `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget` and `RemoveWidget` live in `forms/author/` beside E9b's ops, and need no new error code: they use `invalid-op`, `unknown-field`, `unknown-annotation`, `field-value-invalid`, `field-name-taken`, `field-name-invalid`, `field-is-signature` and `pdfa-field-actions`.
+
+`UpdateFieldDef` leaves out `lock` and `seed` (E9f). Its `flags` is the whole `/Ff` but the bits that make the kind (radio, push button, combo), which it may not give, and each kind takes only its own bits; the edit, multi-select and comb flags are set here, not by a spec.
+
+A stored `/V` or `/DV` is read again when `flags`, `options` or `max_len` change, against the field as it was and as it would be. Only a change that makes a valid value invalid fails `field-value-invalid`: clearing MultiSelect on a list box with two values, clearing Edit on a combo box that holds typed text, dropping an option the value names, or cutting `max_len` below it.
+
+A value that was already outside its rules, such as an over-long text, doesn't stop a ReadOnly or Required toggle. `null` can't remove an entry that a field above it sets. Appearances are drawn again for the style, options, length, caption and the flags that change how text is drawn.
+
+`RenameField` writes the entries a field takes from its parents into it before it moves, so moving it changes none of them. It deletes a parent the move leaves empty, and rewrites the names in the `ResetForm`, `SubmitForm` and `/Lock` lists of unsigned fields; a signed field's lock, and a calculation that reads the old name, are `field-name-still-used` warnings.
+
+The goldens of the configuration ops are on `fields.pdf` and `nested-names.pdf` by what each op needs (renames on `nested-names.pdf`; a radio group, a combo box and a second page need `fields.pdf`), not one set per op on `nested-names.pdf`.
+
+`RemoveWidget` refuses the last widget of a field (delete the field). A radio group whose states are places in `/Opt` loses the entry, and the buttons after it move up with their states. `AddWidget` on a field written as one object with its widget splits it first: the field's entries go to a new parent, and the widget keeps its object and ID, so only the field's ID changes, reported in `created_fields`.
+
 ### 2.2 Signature fields
 
 E9f adds `FieldSpec::Signature`: an unsigned signature field (§12.7.5.5) that E10 signs. The widget may be visible or have a zero-size `/Rect` for an invisible signature. Creating the first one sets `/SigFlags` bit 1, SignaturesExist (§12.7.3); bit 2, AppendOnly, is the signer's to set (E10). `SetFieldValue` already refuses a signature field (`field-is-signature`).
@@ -194,7 +208,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | --- | --- | --- |
 | [E9k](../../todos/done/E9k-authoring-save-checks.md) | The planner's checks of authoring ops: `Op::authored_fields()`, `Op::form_right()`, UR3's `/Form` rights, ADR 0007 §13 | E9a |
 | [E9b](../../todos/done/E9b-field-creation-ops.md) | `CreateField` and `DeleteField` for every field type but signatures, names, push button captions, `Form` elements, `pdfa-field-actions` | E8d, E9k |
-| [E9e](../../todos/ready/E9e-field-configuration-ops.md) | `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget`, `RemoveWidget`; flips E.01–E.04 core and `pdf` | E9b |
+| [E9e](../../todos/done/E9e-field-configuration-ops.md) | `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget`, `RemoveWidget`; flips E.01–E.04 core and `pdf` | E9b |
 | [E9f](../../todos/ready/E9f-signature-fields.md) | Signature fields: `FieldSpec::Signature`, `/Lock`, `/SV`, `/SigFlags`; flips E.15 core and `pdf` | E9e |
 | [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md) | `SetFieldBehaviour` and the helper-call writer, `SetCalculationOrder`, `SetTabOrder`; E.07–E.09 core and `pdf` | E8f, E9b |
 | [E9c](../../todos/ready/E9c-form-design-mode.md) | P05: the `formDesign` mode, field tools, move and resize, the inspector, signature field settings; flips E.01–E.04 and E.15 `web` | E8e, E9e, E9f |

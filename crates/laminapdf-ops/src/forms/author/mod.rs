@@ -1,4 +1,5 @@
-//! `CreateField` and `DeleteField` ([E9 plan §2.1]): authoring form fields. The ops are class
+//! `CreateField`, `DeleteField`, `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget` and
+//! `RemoveWidget` ([E9 plan §2.1]): authoring form fields. The ops are class
 //! `Document`; they name the fields they author ([`Op::authored_fields`](crate::Op::authored_fields))
 //! and need `/Form /Add` and `/Delete` under a usage-rights signature
 //! ([`Op::form_right`](crate::Op::form_right)), so the save planner holds them to field locks
@@ -10,11 +11,18 @@ mod build;
 mod create;
 mod delete;
 mod draw;
+mod edit;
 mod form_tree;
 mod mentions;
 mod names;
+mod rename;
 mod spec;
+mod update;
+mod widget_ops;
 
 pub use create::CreateField;
 pub use delete::DeleteField;
+pub use rename::RenameField;
 pub use spec::{ButtonAction, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
+pub use update::UpdateFieldDef;
+pub use widget_ops::{AddWidget, MoveWidget, RemoveWidget};

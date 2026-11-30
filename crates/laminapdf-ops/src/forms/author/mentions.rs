@@ -1,5 +1,6 @@
-//! What still names a field after it is deleted: the field lists of `ResetForm` and `SubmitForm`
-//! actions (on a field or widget, in `/A`, in `/AA` and down `/Next` chains) and of an unsigned
+//! What names a field when it is deleted, renamed or split from its widget: the field lists of
+//! `ResetForm` and `SubmitForm` actions (on a field or widget, in `/A`, in `/AA` and down `/Next`
+//! chains) and of an unsigned
 //! signature field's `/Lock`, cleaned where other names are left, since an empty list means every
 //! field; and calculations that read it. A list on a signed field is left alone, since changing
 //! the field would change what was signed. Scripts that name it in other ways are left to the
@@ -15,10 +16,25 @@ use crate::error::Result;
 /// How deep `/Next` chains are followed.
 const MAX_DEPTH: usize = 8;
 
-/// The field being deleted.
+/// What happens to each entry of a field list that names the field.
+#[derive(Clone, Copy)]
+pub(super) enum Rewrite<'a> {
+    /// It leaves the list, unless that would empty it (the field is deleted).
+    Remove,
+    /// The field's object, named by reference, is now this one (a field split from its widget).
+    Ref(ObjRef),
+    /// The field's name, written as text, is now this one (the field is renamed).
+    Name(&'a str),
+    /// Nothing changes: the lists that name the field are only reported (a field moves out of the
+    /// group the lists name).
+    Keep,
+}
+
+/// The field being deleted, renamed or split.
 struct Target<'a> {
     name: &'a str,
     objects: &'a [ObjRef],
+    rewrite: Rewrite<'a>,
 }
 
 /// What a pass over one object found.
@@ -36,8 +52,9 @@ pub(super) fn clean(
     doc: &mut laminapdf_model::Document,
     name: &str,
     objects: &[ObjRef],
+    rewrite: Rewrite<'_>,
 ) -> Result<Vec<(String, String)>> {
-    let target = Target { name, objects };
+    let target = Target { name, objects, rewrite };
     let form = doc.form()?;
     let mut holders: BTreeSet<ObjRef> = BTreeSet::new();
     let mut signed: BTreeSet<ObjRef> = BTreeSet::new();
@@ -66,7 +83,12 @@ pub(super) fn clean(
             left.push((name.to_owned(), laminapdf_model::FieldId::object(r).to_string()));
         }
     }
-    for field in &form.fields {
+    // A calculation names fields, not objects: it breaks when the name goes, not when the object does.
+    for field in form
+        .fields
+        .iter()
+        .filter(|_| !matches!(rewrite, Rewrite::Ref(_) | Rewrite::Keep))
+    {
         let calculate = doc.field_behaviour(field)?.calculate;
         if calculate.is_some_and(|c| c.fields.iter().any(|f| f == name)) && !objects.contains(&obj_of(field)) {
             left.push((name.to_owned(), field.id.to_string()));
@@ -272,7 +294,7 @@ fn list_of(doc: &laminapdf_model::Document, owner: &Dict) -> Result<Option<(Vec<
 fn names(doc: &laminapdf_model::Document, item: &Object, target: &Target<'_>) -> Result<bool> {
     Ok(match item {
         Object::Ref(r) => target.objects.contains(r),
-        Object::String(s) => laminapdf_syntax::text::decode_text_string(&s.bytes) == target.name,
+        Object::String(s) => is_name(&s.bytes, target),
         _ => false,
     })
     .and_then(|direct: bool| {
@@ -282,11 +304,15 @@ fn names(doc: &laminapdf_model::Document, item: &Object, target: &Target<'_>) ->
         match item {
             Object::Ref(r) => Ok(matches!(
                 laminapdf_cos::tolerant(doc.deref(&Object::Ref(*r)))?.as_deref(),
-                Some(Object::String(s)) if laminapdf_syntax::text::decode_text_string(&s.bytes) == target.name
+                Some(Object::String(s)) if is_name(&s.bytes, target)
             )),
             _ => Ok(false),
         }
     })
+}
+
+fn is_name(bytes: &[u8], target: &Target<'_>) -> bool {
+    !target.name.is_empty() && laminapdf_syntax::text::decode_text_string(bytes) == target.name
 }
 
 /// Prunes `owner`'s `/Fields` list. `Some(true)` when entries were removed from the list (an
@@ -306,11 +332,20 @@ fn prune_list(
     for item in items {
         if names(doc, &item, target)? {
             any = true;
+            match target.rewrite {
+                Rewrite::Remove => {}
+                Rewrite::Ref(now) => kept.push(Object::Ref(now)),
+                Rewrite::Name(to) => kept.push(super::create::text_object(to)),
+                Rewrite::Keep => {
+                    found.mentioned = true;
+                    kept.push(item);
+                }
+            }
         } else {
             kept.push(item);
         }
     }
-    if !any {
+    if !any || matches!(target.rewrite, Rewrite::Keep) {
         return Ok(Some(false));
     }
     if kept.is_empty() {

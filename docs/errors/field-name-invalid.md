@@ -5,7 +5,7 @@
 
 ## What happened
 
-A `CreateField` op gave a new field a name that can't name a field, so nothing was changed.
+A `CreateField` op gave a new field, or a `RenameField` op a field, a name that can't name a field, so nothing was changed.
 
 ## Why
 
