@@ -758,7 +758,7 @@ fn structure_work(file: &[u8], signed: usize) -> (Vec<super::RevisionChange>, u6
     let open = |end: usize, start: usize| {
         laminapdf_cos::Document::open(bytes[..end].to_vec(), OpenOptions::default())
             .ok()
-            .map(|prefix| std::rc::Rc::new(super::structure::Section::of(&prefix, start, end)))
+            .map(|prefix| std::rc::Rc::new(super::structure::Section::of(&prefix, &bytes, start, end)))
     };
     let found = super::structure::findings(
         &old,
@@ -815,6 +815,270 @@ fn signatures_over_many_revisions_hold_a_few_documents_at_a_time() {
     assert_eq!(analyses.len(), 29);
     let peak = super::live::peak();
     assert!(peak <= 4, "{peak} documents held at once");
+}
+
+/// Runs `work` on another thread and fails, rather than hangs, when it does not end in `seconds`.
+fn within<T: Send + 'static>(seconds: u64, work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(seconds))
+        .unwrap_or_else(|_| panic!("did not end within {seconds} s"))
+}
+
+/// A form of `fields` text fields, each with one widget kid: the field is object `fields_at + i`,
+/// its widget `widgets_at + i`; the page lists the widgets.
+fn many_fields(count: u32) -> Vec<u8> {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let page = w.reserve();
+    let mut fields = Vec::new();
+    let mut widgets = Vec::new();
+    for n in 0..count {
+        let field = w.reserve();
+        let widget = w.reserve();
+        w.set(
+            field,
+            d(vec![
+                ("FT", Object::name("Tx")),
+                (
+                    "T",
+                    Object::String(laminapdf_cos::PdfString::literal(format!("f{n}").into_bytes())),
+                ),
+                ("Kids", Object::Array(vec![widget.into()])),
+            ]),
+        );
+        w.set(
+            widget,
+            d(vec![
+                ("Type", Object::name("Annot")),
+                ("Subtype", Object::name("Widget")),
+                ("Parent", field.into()),
+                ("Rect", Object::Array(vec![0.into(), 0.into(), 9.into(), 9.into()])),
+                ("P", page.into()),
+            ]),
+        );
+        fields.push(Object::from(field));
+        widgets.push(Object::from(widget));
+    }
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Pages", pages.into()),
+            ("AcroForm", Object::Dict(d(vec![("Fields", Object::Array(fields))]))),
+        ]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![page.into()])),
+            ("Count", Object::Integer(1)),
+        ]),
+    );
+    w.set(
+        page,
+        d(vec![
+            ("Type", Object::name("Page")),
+            ("Parent", pages.into()),
+            ("Annots", Object::Array(widgets)),
+        ]),
+    );
+    w.finish(&[("Root", root)].into_iter().collect()).unwrap()
+}
+
+/// `many_fields(count)` after an update that points every field's `/Kids` at one new array
+/// holding every widget.
+fn kids_pooled(count: u32) -> (Vec<u8>, Vec<u8>) {
+    let signed = many_fields(count);
+    let pool = 10_000;
+    // Fields are objects 4, 6, 8, ...; their widgets 5, 7, 9, ...
+    let mut changes = vec![(pool, Object::Array((0..count).map(|n| r(5 + 2 * n)).collect()))];
+    for n in 0..count {
+        changes.push((
+            4 + 2 * n,
+            Object::Dict(d(vec![
+                ("FT", Object::name("Tx")),
+                (
+                    "T",
+                    Object::String(laminapdf_cos::PdfString::literal(format!("f{n}").into_bytes())),
+                ),
+                ("Kids", r(pool)),
+            ])),
+        ));
+    }
+    let file = update(&signed, &changes);
+    (signed, file)
+}
+
+#[test]
+fn many_parents_pointing_at_one_new_array_are_judged_in_work_proportional_to_it() {
+    // Four hundred fields, every `/Kids` redirected to one array of four hundred: judging each
+    // parent's old list against the new array once is 160,000 steps, not a cube.
+    let (signed, file) = kids_pooled(400);
+    let verdict = within(20, move || level(&file, signed.len(), Limits::STANDARD));
+    assert!(reasons(&verdict).contains(&ChangeReason::FieldCreated), "{verdict:?}");
+}
+
+#[test]
+fn a_cycle_of_arrays_in_the_field_tree_ends_in_the_names_a_da_uses() {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let looping = w.reserve();
+    w.set(looping, Object::Array(vec![looping.into(), looping.into()]));
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Pages", pages.into()),
+            (
+                "AcroForm",
+                Object::Dict(d(vec![("Fields", Object::Array(vec![looping.into()]))])),
+            ),
+        ]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![])),
+            ("Count", Object::Integer(0)),
+        ]),
+    );
+    let file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
+    let names = within(10, move || {
+        let cos = laminapdf_cos::Document::open(file, OpenOptions::default()).unwrap();
+        super::defaults::da_names(&cos, 100_000).0
+    });
+    assert!(names.is_some_and(|n| n.is_empty()));
+}
+
+#[test]
+fn many_fields_sharing_one_large_da_are_not_read_one_by_one_without_end() {
+    // Fifty thousand fields naming one 1 MB `/DA`: the names are read once per distinct string,
+    // and past what the analysis may spend on them nothing is known (a lock then holds).
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let da = w.add(Object::String(laminapdf_cos::PdfString::literal(vec![b'x'; 1 << 20])));
+    let fields: Vec<Object> = (0..50_000)
+        .map(|_| {
+            w.add(Object::Dict(d(vec![("FT", Object::name("Tx")), ("DA", da.into())])))
+                .into()
+        })
+        .collect();
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Pages", pages.into()),
+            ("AcroForm", Object::Dict(d(vec![("Fields", Object::Array(fields))]))),
+        ]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![])),
+            ("Count", Object::Integer(0)),
+        ]),
+    );
+    let file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
+    let cos = std::sync::Arc::new(file);
+    let (shared, tight) = {
+        let (for_all, for_few) = (std::sync::Arc::clone(&cos), std::sync::Arc::clone(&cos));
+        (
+            within(30, move || {
+                let cos = laminapdf_cos::Document::open(for_all.to_vec(), OpenOptions::default()).unwrap();
+                super::defaults::da_names(&cos, 200_000)
+            }),
+            within(30, move || {
+                let cos = laminapdf_cos::Document::open(for_few.to_vec(), OpenOptions::default()).unwrap();
+                super::defaults::da_names(&cos, 1_000)
+            }),
+        )
+    };
+    // The string is read once, not once for each field; and where the allowance is spent nothing
+    // is known.
+    assert_eq!(shared.0, Some(std::collections::BTreeSet::new()));
+    assert!(shared.1 < 100_000, "{}", shared.1);
+    assert_eq!(tight.0, None);
+}
+
+#[test]
+fn a_prefix_keeps_only_the_objects_whose_headers_the_scan_meets() {
+    // Object 2's header follows a letter: the index lists it, no scan meets it, so the section
+    // holds object 1 only (a bomb of listed objects costs the cache what the file's bytes do).
+    let mut file = b"%PDF-1.7\n".to_vec();
+    let one = file.len();
+    file.extend_from_slice(b"1 0 obj\n<< /Type /Catalog >>\nendobj\nx");
+    let two = file.len();
+    file.extend_from_slice(b"2 0 obj\n1\nendobj\n");
+    let at = file.len();
+    file.extend_from_slice(
+        format!(
+            "xref\n0 3\n0000000000 65535 f \n{one:010} 00000 n \n{two:010} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n"
+        )
+        .as_bytes(),
+    );
+    let prefix = laminapdf_cos::Document::open(file.clone(), OpenOptions::default()).unwrap();
+    assert!(!prefix.was_repaired());
+    let section = super::structure::Section::of(&prefix, &file, 0, file.len());
+    assert_eq!(section.entries(), 1);
+}
+
+#[test]
+fn a_prefix_that_cannot_be_opened_is_unreadable_not_read_as_the_file() {
+    let signed = base();
+    let file = update(
+        &update(&signed, &[(50, Object::Integer(1))]),
+        &[(51, Object::Integer(2))],
+    );
+    let new = laminapdf_cos::Document::open(file.clone(), OpenOptions::default()).unwrap();
+    let old = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let mut work = super::walk::Work::new(Limits::STANDARD);
+    let known = |_: usize| false;
+    let open = |_: usize, _: usize| None;
+    let found = super::structure::findings(
+        &old,
+        &new,
+        &file,
+        signed.len(),
+        &mut work,
+        &super::structure::Opener {
+            known: &known,
+            open: &open,
+        },
+    );
+    assert!(found.iter().any(|c| c.reason == ChangeReason::Unreadable), "{found:?}");
+}
+
+#[test]
+fn a_resource_that_is_no_category_is_not_extended_even_when_direct() {
+    let before = Object::Dict(d(vec![
+        ("Font", Object::Dict(d(vec![("F1", r(7))]))),
+        ("Encoding", Object::Dict(d(vec![("A", Object::Integer(1))]))),
+    ]));
+    let cos = laminapdf_cos::Document::open(base(), OpenOptions::default()).unwrap();
+    let mut added = Vec::new();
+    let extended = |key: &str, name: &str, added: &mut Vec<Vec<u8>>| {
+        let Object::Dict(mut now) = before.clone() else {
+            unreachable!()
+        };
+        let Some(Object::Dict(mut inner)) = now.get(key).cloned() else {
+            unreachable!()
+        };
+        inner.insert(name, Object::Integer(2));
+        now.insert(key, Object::Dict(inner));
+        super::defaults::additions(&cos, &before, &Object::Dict(now), 0, added)
+    };
+    assert!(extended("Font", "F2", &mut added));
+    assert_eq!(added, [b"F2".to_vec()]);
+    assert!(!extended("Encoding", "B", &mut Vec::new()));
 }
 
 /// Three pages: one and two share the annotation list (object 6, with notes 8 and 9), three has

@@ -10,12 +10,16 @@ use laminapdf_syntax::text::decode_text_string;
 use super::context::{Ctx, is_widget};
 use super::{ChangeReason, RevisionChange};
 
+/// What reading the resource names the `/DA`s use may cost, in work units.
+const DA_UNITS: u64 = 200_000;
 /// The most changes one analysis lists; the rest are counted as `LimitReached`.
 pub(super) const MAX_CHANGES: usize = 256;
 /// The deepest direct nesting compared; deeper is a change.
 const MAX_DEPTH: usize = 48;
 /// How far up `/Parent` a field's name and type are read.
 const MAX_PARENTS: usize = 32;
+/// How many kids of a signature field are read for whether one draws.
+const MAX_KIDS_READ: usize = 64;
 /// The `/F` flag bits that hide an annotation: `Hidden` (2) and `NoView` (32).
 const HIDDEN: i64 = 2 | 32;
 
@@ -57,7 +61,7 @@ pub(super) struct Judge<'a> {
     /// For an object a parent's key now names that it named another object before (a `/Fields`
     /// array rewritten as a new object): the object it replaced, which is what it is compared
     /// with where it is reached.
-    counterpart: BTreeMap<(u32, Ctx), Vec<Object>>,
+    counterpart: BTreeMap<(u32, Ctx), Object>,
     /// Where the signed revision ends, and where the file does.
     covers: u64,
     length: u64,
@@ -69,6 +73,8 @@ pub(super) struct Judge<'a> {
     pub(super) overflow: bool,
     /// The resource names the fields' and the form's `/DA`s use, once read (`None`: too many to tell).
     da_names: Option<DaNames>,
+    /// What reading them cost, to be charged to the work counter.
+    da_spent: u64,
 }
 
 impl<'a> Judge<'a> {
@@ -84,7 +90,13 @@ impl<'a> Judge<'a> {
             dss_touched: false,
             overflow: false,
             da_names: None,
+            da_spent: 0,
         }
+    }
+
+    /// The work reading the `/DA` names cost.
+    pub(super) const fn da_spent(&self) -> u64 {
+        self.da_spent
     }
 
     pub(super) fn into_changes(self) -> BTreeSet<RevisionChange> {
@@ -103,20 +115,16 @@ impl<'a> Judge<'a> {
     /// file's, each `null` where the object does not exist. `locked` says a lock covers the
     /// field that owns it.
     pub(super) fn object(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
-        // Where a parent's key moved to this object from another, it is the other one it replaces;
-        // from several, each of them. An object the signed revision held is judged against what
-        // it held.
+        // Where a parent's key moved to this object from another, it is the other one it replaces:
+        // an object the signed revision held is judged against what it held. (One parent's, the
+        // last: each parent's own list is compared where its key is, so a second parent redirecting
+        // here is judged there; keeping every one made judging cubic.)
         let replaced = if matches!(old, Object::Null) {
-            self.counterpart.get(&(num, ctx)).cloned().unwrap_or_default()
+            self.counterpart.get(&(num, ctx)).cloned()
         } else {
-            Vec::new()
+            None
         };
-        if replaced.is_empty() {
-            self.object_against(ctx, locked, num, old, new);
-        }
-        for old in &replaced {
-            self.object_against(ctx, locked, num, old, new);
-        }
+        self.object_against(ctx, locked, num, replaced.as_ref().unwrap_or(old), new);
     }
 
     fn object_against(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
@@ -148,7 +156,7 @@ impl<'a> Judge<'a> {
             }
             Ctx::Field | Ctx::Annot => {
                 for reason in match as_dict(new) {
-                    Some(dict) => self.new_annotation_or_field(ctx, dict),
+                    Some(dict) => self.new_annotation_or_field(ctx, at, dict),
                     None => vec![ChangeReason::FormFieldChanged],
                 } {
                     self.note_locked(ctx, locked, at, reason);
@@ -172,7 +180,12 @@ impl<'a> Judge<'a> {
         let mut added = Vec::new();
         let pure = super::defaults::additions(self.new, old, new, level, &mut added);
         let named = self.has_locks && {
-            let used = self.da_names.get_or_insert_with(|| super::defaults::da_names(self.new));
+            if self.da_names.is_none() {
+                let (names, spent) = super::defaults::da_names(self.new, DA_UNITS);
+                self.da_spent = spent;
+                self.da_names = Some(names);
+            }
+            let used = self.da_names.get_or_insert(None);
             used.as_ref().is_none_or(|used| added.iter().any(|n| used.contains(n)))
         };
         if pure && !named {
@@ -293,8 +306,8 @@ impl<'a> Judge<'a> {
             let raw = inherited_raw(self.new, new_dict, "V");
             let value = resolved(self.new, raw.as_ref());
             Sig::Empty {
-                bound: as_dict(&value).is_some() && self.bound(raw.as_ref().and_then(Object::as_ref), &value),
-                visible: shows_something(self.new, new_dict),
+                bound: as_dict(&value).is_some() && self.bound(at, raw.as_ref().and_then(Object::as_ref), &value),
+                visible: self.field_shows(new_dict),
             }
         };
         let (before_map, now_map) = (by_key(old_dict), by_key(new_dict));
@@ -371,7 +384,7 @@ impl<'a> Judge<'a> {
                     && !matches!(before, Object::Null)
                     && old.and_then(Object::as_ref) != Some(*r)
                 {
-                    self.counterpart.entry((r.num, child)).or_default().push(before.clone());
+                    self.counterpart.insert((r.num, child), before.clone());
                 }
                 self.nested(child, locked, at, &before, &now);
             }
@@ -460,7 +473,7 @@ impl<'a> Judge<'a> {
             }];
         };
         if fields || is_widget(dict) {
-            self.new_annotation_or_field(Ctx::Field, dict)
+            self.new_annotation_or_field(Ctx::Field, Some(item.num), dict)
         } else {
             annotation_reasons(ChangeReason::AnnotationAdded, dict)
         }
@@ -470,7 +483,7 @@ impl<'a> Judge<'a> {
     /// empty, and then plain or with an appearance), or a field of another kind. A value on a
     /// signature field makes it signed only when its byte range covers the update that added it,
     /// and what a signature shows is named whatever the field holds.
-    fn new_annotation_or_field(&self, ctx: Ctx, dict: &Dict) -> Vec<ChangeReason> {
+    fn new_annotation_or_field(&self, ctx: Ctx, owner: Option<u32>, dict: &Dict) -> Vec<ChangeReason> {
         if !is_signature_field(self.new, dict) {
             return if ctx == Ctx::Annot && !is_widget(dict) {
                 annotation_reasons(ChangeReason::AnnotationAdded, dict)
@@ -478,11 +491,11 @@ impl<'a> Judge<'a> {
                 vec![ChangeReason::FieldCreated]
             };
         }
-        let visible = shows_something(self.new, dict);
+        let visible = self.field_shows(dict);
         let raw = inherited_raw(self.new, dict, "V");
         let value = resolved(self.new, raw.as_ref());
         if as_dict(&value).is_some() {
-            let bound = self.bound(raw.as_ref().and_then(Object::as_ref), &value);
+            let bound = self.bound(owner, raw.as_ref().and_then(Object::as_ref), &value);
             return self.signing(&value, bound, visible);
         }
         vec![if visible {
@@ -496,7 +509,7 @@ impl<'a> Judge<'a> {
     /// signed revision and within the file, and, when the dictionary is an object of the file, that
     /// object lies before `b` and the range ends where the revision that holds it does: a signature
     /// over what it was added with, and no range copied from another.
-    fn bound(&self, at: Option<ObjRef>, value: &Object) -> bool {
+    fn bound(&self, owner: Option<u32>, at: Option<ObjRef>, value: &Object) -> bool {
         let Some(range) = as_dict(value)
             .and_then(|d| d.get("ByteRange"))
             .and_then(Object::as_array)
@@ -525,13 +538,34 @@ impl<'a> Judge<'a> {
         let Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) = self.new.object_location(r.num) else {
             return false;
         };
-        // The end of the revision whose bytes hold the object.
-        let holder = self
-            .new
-            .revision_ends()
-            .ok()
-            .and_then(|ends| ends.into_iter().find(|e| *e > offset));
-        offset < first && holder == Some(end)
+        // The end of the revision whose bytes hold an object.
+        let Ok(ends) = self.new.revision_ends() else {
+            return false;
+        };
+        let holder = |offset: u64| ends.iter().copied().find(|e| *e > offset);
+        // What the signature is for (the field or kid widget that shows it) was written in the
+        // same update: a kid given its box or appearance, or added, after the signature is not
+        // what the signature covers.
+        let owner_in_place = owner.is_none_or(|num| {
+            matches!(
+                self.new.object_location(num),
+                Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) if holder(offset) == Some(end)
+            )
+        });
+        owner_in_place && offset < first && holder(offset) == Some(end)
+    }
+
+    /// Whether a signature field draws on the page: it does itself, or a kid widget does.
+    fn field_shows(&self, dict: &Dict) -> bool {
+        shows_something(self.new, dict)
+            || resolved(self.new, dict.get("Kids")).as_array().is_some_and(|kids| {
+                kids.iter().take(MAX_KIDS_READ).any(|kid| {
+                    owned(self.new, kid)
+                        .as_ref()
+                        .and_then(as_dict)
+                        .is_some_and(|k| shows_something(self.new, k))
+                })
+            })
     }
 
     /// `/DSS` data: validation data may be added to; a stream that exists may not be rewritten or

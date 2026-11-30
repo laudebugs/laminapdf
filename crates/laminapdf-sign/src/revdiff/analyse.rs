@@ -67,10 +67,12 @@ impl ByteSource for Prefix {
     }
 }
 
-/// Where the sections of the prefixes already read put the objects, by the prefix's length: each
-/// prefix is read once for all the signatures, and only that is kept (the revisions' bytes are
-/// disjoint, so all of it is no more than the file's own index) -- never the documents.
+/// Where the sections of the prefixes already read put the objects whose headers the scans meet,
+/// by the prefix's length (the revision's start is the end of the one before, so the length is
+/// the key): each prefix is read once for all the signatures, and only that is kept, never the
+/// documents; at most `MAX_CACHED` of them, the shortest evicted first.
 type Cache = std::cell::RefCell<BTreeMap<usize, Option<Rc<structure::Section>>>>;
+const MAX_CACHED: usize = 128;
 
 fn open(bytes: &Arc<[u8]>, len: usize, options: laminapdf_cos::OpenOptions) -> Option<Cos> {
     #[cfg(test)]
@@ -94,8 +96,12 @@ fn cached(
         return known.clone();
     }
     // The document is dropped here: what is kept of it is the section.
-    let read = open(bytes, end, options()).map(|prefix| Rc::new(structure::Section::of(&prefix, start, end)));
-    cache.borrow_mut().insert(end, read.clone());
+    let read = open(bytes, end, options()).map(|prefix| Rc::new(structure::Section::of(&prefix, bytes, start, end)));
+    let mut held = cache.borrow_mut();
+    if held.len() >= MAX_CACHED {
+        held.pop_first();
+    }
+    held.insert(end, read.clone());
     read
 }
 
@@ -305,6 +311,8 @@ impl State<'_> {
         if judge.dss_touched {
             found.insert(self.dss_finding(old));
         }
+        // Reading the resource names the `/DA`s use is work too.
+        self.work.charge(judge.da_spent());
         found.extend(judge.into_changes());
         finish(found, permission_of(info, covers, doc_mdp, &self.permissions))
     }

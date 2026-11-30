@@ -1585,7 +1585,7 @@ fn defaults_names(b: &Base) -> Vec<Case> {
         )
     };
     let remapped = {
-        let mut dict = owned_dict(&owned, 700);
+        let mut dict = dict_of(&owned, 700);
         dict.insert(
             "Encoding",
             Object::Dict(d(vec![(
@@ -1669,11 +1669,6 @@ fn round_three(b: &Base) -> Vec<Case> {
     out
 }
 
-/// Object `num` of `file` as a dictionary.
-fn owned_dict(file: &[u8], num: u32) -> Dict {
-    dict_of(file, num)
-}
-
 fn dss_identity(b: &Base) -> Vec<Case> {
     let signed = signed_with_dss(&b.id);
     let case = |name: &'static str, bytes: Vec<u8>, pyhanko: &'static str, note: &'static str| Case {
@@ -1746,12 +1741,11 @@ fn visible_kid_and_merged(b: &Base) -> Vec<Case> {
         ],
         "0 g 0 0 200 50 re f",
     );
-    let signature = |name: &str| {
-        let _ = name;
+    let signature = || {
         Object::Dict(d(vec![
-            ("Type", name_object("Sig")),
-            ("Filter", name_object("Adobe.PPKLite")),
-            ("SubFilter", name_object("ETSI.CAdES.detached")),
+            ("Type", name("Sig")),
+            ("Filter", name("Adobe.PPKLite")),
+            ("SubFilter", name("ETSI.CAdES.detached")),
             ("ByteRange", nums(&[0.0, BOUND, BOUND, TAIL])),
             (
                 "Contents",
@@ -1783,7 +1777,7 @@ fn visible_kid_and_merged(b: &Base) -> Vec<Case> {
         &[
             (600, field),
             (601, widget),
-            (602, signature("kid")),
+            (602, signature()),
             (603, appearance.clone()),
             (5, with(acroform, "Fields", Object::Array(fields))),
             page_with_annots(&p2, &[601]),
@@ -1796,11 +1790,7 @@ fn visible_kid_and_merged(b: &Base) -> Vec<Case> {
     filled.insert("AP", Object::Dict(d(vec![("N", r(500))])));
     let merged = bind(append(
         &beside,
-        &[
-            (500, appearance),
-            (100, Object::Dict(filled)),
-            (501, signature("merged")),
-        ],
+        &[(500, appearance), (100, Object::Dict(filled)), (501, signature())],
     ));
     let case = |name: &'static str, bytes: Vec<u8>, pyhanko: &'static str, milder: &'static str| Case {
         name,
@@ -1825,8 +1815,242 @@ fn visible_kid_and_merged(b: &Base) -> Vec<Case> {
     ]
 }
 
-fn name_object(s: &str) -> Object {
-    Object::name(s)
+/// The shared parts of the kid-widget cases: a field `600` whose only kid is widget `601`.
+fn kid_parts(p2: &[u8], rect: [f64; 4], appearance: bool) -> Vec<(u32, Object)> {
+    let acroform = dict_of(p2, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(600));
+    let mut widget = d(vec![
+        ("Type", name("Annot")),
+        ("Subtype", name("Widget")),
+        ("Parent", r(600)),
+        ("Rect", nums(&rect)),
+        ("P", r(3)),
+        ("F", Object::Integer(4)),
+    ]);
+    if appearance {
+        widget.insert("AP", Object::Dict(d(vec![("N", r(603))])));
+    }
+    vec![
+        (
+            600,
+            Object::Dict(d(vec![
+                ("FT", name("Sig")),
+                ("T", text("Countersign")),
+                ("Kids", Object::Array(vec![r(601)])),
+                ("V", r(602)),
+            ])),
+        ),
+        (601, Object::Dict(widget)),
+        (602, bound_signature()),
+        (5, with(acroform, "Fields", Object::Array(fields))),
+        page_with_annots(p2, &[601]),
+    ]
+}
+
+fn bound_signature() -> Object {
+    Object::Dict(d(vec![
+        ("Type", name("Sig")),
+        ("Filter", name("Adobe.PPKLite")),
+        ("SubFilter", name("ETSI.CAdES.detached")),
+        ("ByteRange", nums(&[0.0, BOUND, BOUND, TAIL])),
+        (
+            "Contents",
+            Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
+        ),
+    ]))
+}
+
+fn late_kids(b: &Base) -> Vec<Case> {
+    let p2 = b.p2.clone();
+    let appearance = stream(
+        vec![
+            ("Type", name("XObject")),
+            ("Subtype", name("Form")),
+            ("BBox", nums(&[0.0, 0.0, 200.0, 50.0])),
+        ],
+        "0 g 0 0 200 50 re f",
+    );
+    let case = |name: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                pyhanko: &'static str,
+                note: &'static str| Case {
+        name,
+        family: "sneakySignature",
+        paper: "Hindawi et al., 2019 (sneaky signature attack)",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &["sneakySignature"],
+        milder_because: "",
+        note,
+    };
+    // A kid widget signed invisible, then given a box and an appearance in a later update: the
+    // field's signature covers the first update, not what the kid shows now.
+    let quiet = bind(append(&p2, &kid_parts(&p2, [0.0; 4], false)));
+    let (_, widget) = kid_parts(&p2, [72.0, 72.0, 272.0, 122.0], true).remove(1);
+    let late = append(&quiet, &[(603, appearance.clone()), (601, widget)]);
+    // A new kid added to a signed field after its signature.
+    let (_, extra) = kid_parts(&p2, [72.0, 72.0, 272.0, 122.0], true).remove(1);
+    let mut field = dict_of(&quiet, 600);
+    field.insert("Kids", Object::Array(vec![r(601), r(604)]));
+    let extra_kid = append(&quiet, &[(603, appearance), (604, extra), (600, Object::Dict(field))]);
+    vec![
+        case(
+            "kid-appearance-written-after-its-signature-at-p2",
+            late,
+            "other",
+            &[ChangeReason::SignatureNotBound],
+            "OTHER",
+            "What a kid shows is part of what its field's signature covers only when it was written in the update the signature ends.",
+        ),
+        case(
+            "kid-added-after-its-fields-signature-at-p2",
+            extra_kid,
+            "other",
+            &[ChangeReason::SignatureNotBound],
+            "OTHER",
+            "A kid added in a later update is not covered by the signature that was made before it.",
+        ),
+    ]
+}
+
+/// An existing empty field with a separate kid widget, signed properly and visibly.
+fn kid_signed_visibly(b: &Base) -> Vec<Case> {
+    let appearance = stream(
+        vec![
+            ("Type", name("XObject")),
+            ("Subtype", name("Form")),
+            ("BBox", nums(&[0.0, 0.0, 200.0, 50.0])),
+        ],
+        "0 g 0 0 200 50 re f",
+    );
+    let plain = fixture(FORM);
+    let acroform = dict_of(&plain, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(100));
+    let existing = signed_after(
+        &b.id,
+        &[
+            (
+                100,
+                Object::Dict(d(vec![
+                    ("FT", name("Sig")),
+                    ("T", text("Empty3")),
+                    ("Kids", Object::Array(vec![r(101)])),
+                ])),
+            ),
+            (
+                101,
+                Object::Dict(d(vec![
+                    ("Type", name("Annot")),
+                    ("Subtype", name("Widget")),
+                    ("Parent", r(100)),
+                    ("Rect", nums(&[72.0, 600.0, 472.0, 700.0])),
+                    ("P", r(3)),
+                    ("F", Object::Integer(4)),
+                ])),
+            ),
+            (5, with(acroform, "Fields", Object::Array(fields))),
+            page_with_annots(&plain, &[101]),
+        ],
+        Some(DocMdpLevel::FormFill),
+    );
+    let mut filled = dict_of(&existing, 100);
+    filled.insert("V", r(501));
+    let mut kid = dict_of(&existing, 101);
+    kid.insert("AP", Object::Dict(d(vec![("N", r(500))])));
+    let visibly = bind(append(
+        &existing,
+        &[
+            (500, appearance),
+            (100, Object::Dict(filled)),
+            (101, Object::Dict(kid)),
+            (501, bound_signature()),
+        ],
+    ));
+    let case = |name: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                pyhanko: &'static str,
+                note: &'static str| Case {
+        name,
+        family: "sneakySignature",
+        paper: "Hindawi et al., 2019 (sneaky signature attack)",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &["sneakySignature"],
+        milder_because: "Level 2 allows signing, so a visible signature is allowed and named (`visibleSignature`); pyHanko does not explain the appearance given to the kid widget (\"unexplained xrefs\") and so reports OTHER; lamina reads the widget as its field's.",
+        note,
+    };
+    vec![case(
+        "existing-empty-field-with-a-kid-signed-visibly-at-p2",
+        visibly,
+        "formFill",
+        &[ChangeReason::SignatureAdded, ChangeReason::VisibleSignature],
+        "OTHER",
+        "The kid widget shows the signature: it is named although the field itself has no box.",
+    )]
+}
+
+/// Six text fields signed, then every field's `/Kids` pointed at one array of all six widgets.
+fn pooled_kids(b: &Base) -> Vec<Case> {
+    let plain = fixture(FORM);
+    let count = 6u32;
+    let mut changes = Vec::new();
+    let acroform = dict_of(&plain, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    let mut widgets = Vec::new();
+    for n in 0..count {
+        let (field, widget) = (700 + 2 * n, 701 + 2 * n);
+        fields.push(r(field));
+        widgets.push(widget);
+        changes.push((
+            field,
+            Object::Dict(d(vec![
+                ("FT", name("Tx")),
+                ("T", text(&format!("pool{n}"))),
+                ("Kids", Object::Array(vec![r(widget)])),
+            ])),
+        ));
+        changes.push((
+            widget,
+            Object::Dict(d(vec![
+                ("Type", name("Annot")),
+                ("Subtype", name("Widget")),
+                ("Parent", r(field)),
+                ("Rect", nums(&[0.0, 0.0, 9.0, 9.0])),
+                ("P", r(3)),
+            ])),
+        ));
+    }
+    changes.push((5, with(acroform, "Fields", Object::Array(fields))));
+    changes.push(page_with_annots(&plain, &widgets));
+    let signed = signed_after(&b.id, &changes, Some(DocMdpLevel::FormFill));
+    let mut update = vec![(900, Object::Array(widgets.iter().map(|w| r(*w)).collect()))];
+    for n in 0..count {
+        let mut field = dict_of(&signed, 700 + 2 * n);
+        field.insert("Kids", r(900));
+        update.push((700 + 2 * n, Object::Dict(field)));
+    }
+    vec![Case {
+        name: "kids-of-six-fields-pooled-into-one-array",
+        family: "formFieldSwap",
+        paper: "Mainka et al., 2020; ISO 32000-2 §12.8.2.4",
+        bytes: append(&signed, &update),
+        level: "other",
+        reasons: &[ChangeReason::FieldCreated],
+        pyhanko: "OTHER",
+        patterns: &[],
+        milder_because: "",
+        note: "Each field now holds every widget: the widgets of the others are theirs no longer.",
+    }]
 }
 
 fn unlisted_forms(b: &Base) -> Vec<Case> {
@@ -1997,6 +2221,9 @@ fn corpus() -> Vec<Case> {
         dss_identity(&base),
         visible_kid_and_merged(&base),
         unlisted_forms(&base),
+        late_kids(&base),
+        kid_signed_visibly(&base),
+        pooled_kids(&base),
         lock_permission(&base),
         object_streams(&base),
         xref(&base),

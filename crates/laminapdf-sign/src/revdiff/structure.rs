@@ -16,10 +16,11 @@ const MAX_HEADERS: usize = 100_000;
 /// The most earlier revisions read as files of their own to find where their sections put objects.
 const MAX_PREFIXES: usize = 256;
 
-/// Where an earlier revision's own section puts the objects that sit in that revision's bytes:
-/// all that is kept of the file as it ended there, so many of them cost no more than the file.
+/// Where an earlier revision's own section puts the objects whose headers a scan of that
+/// revision's bytes meets: all that is kept of the file as it ended there, so what is cached is
+/// bounded by the headers in the file's bytes, never by what an index lists.
 pub(super) struct Section {
-    /// `(number, offset)` of each object the section puts at an offset in the revision's bytes.
+    /// `(number, offset)` of each header the scan meets that the section puts where it is.
     in_place: BTreeSet<(u32, u64)>,
     /// How many cross-reference sections the file as it ended there chains through.
     chain: usize,
@@ -28,16 +29,24 @@ pub(super) struct Section {
 }
 
 impl Section {
-    /// What `prefix` (a file read as it ended at `end`) says of the objects in `start..end`.
-    pub(super) fn of(prefix: &Cos, start: usize, end: usize) -> Self {
-        let mut in_place = BTreeSet::new();
-        for num in prefix.object_numbers() {
-            if let Some(ObjectLocation::Offset { offset, .. }) = prefix.object_location(num)
-                && usize::try_from(offset).is_ok_and(|at| (start..end).contains(&at))
-            {
-                in_place.insert((num, offset));
-            }
-        }
+    /// How many objects it holds.
+    #[cfg(test)]
+    pub(super) fn entries(&self) -> usize {
+        self.in_place.len()
+    }
+
+    /// What `prefix` (a file read as it ended at `end`) says of the headers in `bytes[start..end]`.
+    pub(super) fn of(prefix: &Cos, bytes: &[u8], start: usize, end: usize) -> Self {
+        let in_place = headers(bytes, start, end)
+            .take(MAX_HEADERS)
+            .filter(|(at, num)| {
+                matches!(
+                    prefix.object_location(*num),
+                    Some(ObjectLocation::Offset { offset, .. }) if usize::try_from(offset) == Ok(*at)
+                )
+            })
+            .filter_map(|(at, num)| Some((num, u64::try_from(at).ok()?)))
+            .collect();
         Self {
             in_place,
             chain: prefix.xref_section_offsets().len(),
@@ -141,6 +150,12 @@ fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Op
             out.push(RevisionChange::new(None, ChangeReason::LimitReached));
             continue;
         };
+        // A revision whose file cannot be read as it ended there says nothing of where it put its
+        // objects: that is not the newest revision's answer.
+        if index != last && earlier.is_none() {
+            out.push(RevisionChange::new(None, ChangeReason::Unreadable));
+            continue;
+        }
         for (at, num) in headers(bytes, from, end).take(MAX_HEADERS) {
             let listed = revision.in_use.binary_search(&num).is_ok();
             let in_place = match &earlier {

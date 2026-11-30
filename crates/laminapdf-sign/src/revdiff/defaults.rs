@@ -3,9 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use laminapdf_cos::{Document as Cos, Object};
+use laminapdf_cos::{Document as Cos, ObjRef, Object};
 
-use super::judge::{by_key, inherited, same};
+use super::judge::{by_key, same};
 
 /// The resource categories (ISO 32000-2 Table 34) whose name maps may be extended.
 const CATEGORIES: [&[u8]; 7] = [
@@ -17,9 +17,6 @@ const CATEGORIES: [&[u8]; 7] = [
     b"Shading",
     b"Properties",
 ];
-
-/// The most fields read for the names their `/DA`s use.
-const MAX_FIELDS: usize = 100_000;
 
 /// Whether `new` is `old` with names added: at `level` 0 the resource dictionary, whose categories
 /// may be added and whose existing ones may gain names; at 1 a category's name map, whose
@@ -34,7 +31,11 @@ pub(super) fn additions(new_cos: &Cos, old: &Object, new: &Object, level: u8, ad
         let Some(other) = is.get(key.as_bytes()).copied() else {
             return false;
         };
-        let nested = level == 0 && matches!((value, other), (Object::Dict(_), Object::Dict(_)));
+        // Only a resource category's name map is extended; any other dictionary, direct or not,
+        // is a resource that exists.
+        let nested = level == 0
+            && CATEGORIES.contains(&key.as_bytes())
+            && matches!((value, other), (Object::Dict(_), Object::Dict(_)));
         let kept = if nested {
             additions(new_cos, value, other, 1, added)
         } else {
@@ -67,56 +68,114 @@ pub(super) fn additions(new_cos: &Cos, old: &Object, new: &Object, level: u8, ad
     true
 }
 
-/// The resource names the form's own `/DA` and its fields' name (`/Name` operands), or `None`
-/// when there are too many fields to tell.
-pub(super) fn da_names(cos: &Cos) -> Option<BTreeSet<Vec<u8>>> {
-    let mut names = BTreeSet::new();
+/// The resource names any `/DA` of the form uses: the form's own and every field's (a field a
+/// lock does not cover as well: a name that restyles any of them is held back, which is the
+/// safe side), read within `allowance` units (a node, and a `/DA`'s bytes 64 to the unit, once
+/// for each distinct string). `None` when that is not enough to tell. Also how many were spent.
+pub(super) fn da_names(cos: &Cos, allowance: u64) -> (Option<BTreeSet<Vec<u8>>>, u64) {
+    let mut reader = Reader {
+        cos,
+        left: allowance,
+        names: BTreeSet::new(),
+        seen: BTreeSet::new(),
+        read: BTreeSet::new(),
+    };
     let form = cos
         .catalog()
         .ok()
         .and_then(|c| c.get("AcroForm").cloned())
         .and_then(|v| cos.deref(&v).ok().map(|o| (*o).clone()));
-    let Some(Object::Dict(form)) = form else {
-        return Some(names);
+    let complete = match form {
+        Some(Object::Dict(form)) => {
+            form.get("DA").is_none_or(|da| reader.da(da)) && form.get("Fields").is_none_or(|f| reader.node(f, 0))
+        }
+        _ => true,
     };
-    if let Some(da) = inherited(cos, &form, "DA") {
-        names_in(&da, &mut names);
+    let spent = allowance - reader.left;
+    (complete.then_some(reader.names), spent)
+}
+
+/// The deepest direct nesting of fields followed.
+const MAX_DEPTH: usize = 64;
+
+struct Reader<'a> {
+    cos: &'a Cos,
+    left: u64,
+    names: BTreeSet<Vec<u8>>,
+    /// The objects followed, arrays too: each is read once.
+    seen: BTreeSet<ObjRef>,
+    /// The `/DA` strings read.
+    read: BTreeSet<ObjRef>,
+}
+
+impl Reader<'_> {
+    fn charge(&mut self, units: u64) -> bool {
+        if let Some(left) = self.left.checked_sub(units) {
+            self.left = left;
+            true
+        } else {
+            self.left = 0;
+            false
+        }
     }
-    let mut seen = BTreeSet::new();
-    let mut stack: Vec<Object> = form.get("Fields").cloned().into_iter().collect();
-    while let Some(item) = stack.pop() {
-        let Ok(object) = cos.deref(&item) else {
-            continue;
-        };
-        if let Object::Array(items) = &*object {
-            stack.extend(items.iter().cloned());
-            continue;
+
+    /// One node of the field tree; `false` when the allowance ran out or it nests too deep.
+    fn node(&mut self, item: &Object, depth: usize) -> bool {
+        if depth > MAX_DEPTH || !self.charge(1) {
+            return false;
         }
-        if let Object::Ref(r) = item
-            && !seen.insert(r.num)
-        {
-            continue;
-        }
-        if seen.len() > MAX_FIELDS {
-            return None;
-        }
-        if let Object::Dict(field) = &*object {
-            if let Some(da) = field.get("DA") {
-                let da = cos.deref(da).map_or(Object::Null, |o| (*o).clone());
-                names_in(&da, &mut names);
+        let resolved;
+        let object = if let Object::Ref(r) = item {
+            if !self.seen.insert(*r) {
+                return true;
             }
-            stack.extend(field.get("Kids").cloned());
+            let Ok(found) = self.cos.resolve(*r) else {
+                return true;
+            };
+            resolved = found;
+            &*resolved
+        } else {
+            item
+        };
+        match object {
+            Object::Array(items) => items.iter().all(|i| self.node(i, depth + 1)),
+            Object::Dict(field) => {
+                field.get("DA").is_none_or(|da| self.da(da))
+                    && field.get("Kids").is_none_or(|k| self.node(k, depth + 1))
+            }
+            _ => true,
         }
     }
-    Some(names)
+
+    /// The names in a `/DA`: a string shared through a reference is read once.
+    fn da(&mut self, da: &Object) -> bool {
+        let resolved;
+        let object = if let Object::Ref(r) = da {
+            if !self.read.insert(*r) {
+                return true;
+            }
+            let Ok(found) = self.cos.resolve(*r) else {
+                return true;
+            };
+            resolved = found;
+            &*resolved
+        } else {
+            da
+        };
+        let Object::String(s) = object else {
+            return true;
+        };
+        if !self.charge(u64::try_from(s.bytes.len() / 64).unwrap_or(u64::MAX).saturating_add(1)) {
+            return false;
+        }
+        names_in(&s.bytes, &mut self.names);
+        true
+    }
 }
 
 /// The names in a default-appearance string: each `/Name` token, `#xx` escapes decoded.
-fn names_in(da: &Object, out: &mut BTreeSet<Vec<u8>>) {
-    let Object::String(s) = da else {
-        return;
-    };
-    let mut rest = s.bytes.iter().copied().peekable();
+fn names_in(da: &[u8], out: &mut BTreeSet<Vec<u8>>) {
+    let mut rest = da.iter().copied().peekable();
     while let Some(b) = rest.next() {
         if b != b'/' {
             continue;
