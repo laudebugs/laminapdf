@@ -185,7 +185,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G05-revision-diff.dc.html`.
 
-**Todos.** [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md).
+**Todos.** [E10h](../../todos/ongoing/E10h-revision-diff-and-attacks.md).
 
 ## G06 Protect
 

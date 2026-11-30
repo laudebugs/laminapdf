@@ -171,7 +171,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) | RFC 3161, B-T, `AddDocumentTimestamp`, the TSA proxy Worker and its `/revocation` route; flips F.06 (core, `pdf`) | C4a, E10d |
 | [E10f](../../todos/done/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
 | [E10g](../../todos/ongoing/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL readers, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |
-| [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 round-trip, F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
+| [E10h](../../todos/ongoing/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 round-trip, F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
 | [E10i](../../todos/ready/E10i-platform-signers.md) | OS key stores, PKCS#11, WebCrypto and PKCS#12 adapters, the certificate picker; F.03 `write` (web, desktop) | C3a, D2c, E10d |
 | [E10k](../../todos/ready/E10k-validation-edges-dss-and-trust-list.md) | The DSS writer, the revocation fetcher interface, the EU Trusted Lists snapshot and its size, recorded OCSP and CRL fixtures | E10g |
 | [E10j](../../todos/ready/E10j-signature-ui.md) | G02–G05 and G11: the sign and certify dialogs, the Signatures panel, the certificate viewer, the warnings; the round's close | E10c, E10e, E10h, E10i |
