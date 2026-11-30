@@ -15,8 +15,9 @@
 //! [E10 plan §2.3]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e10-signatures.md#23-reading-and-checking-f04-f07-f10
 
 use laminapdf_model::FieldId;
-use laminapdf_sign::{SignatureReport, SignatureVerifier, SignerInfo, ValidateOptions, VerifyRequest};
+use laminapdf_sign::{RevisionChange, SignatureReport, SignatureVerifier, SignerInfo, ValidateOptions, VerifyRequest};
 
+use crate::OpenOptions;
 use crate::document::Document;
 use crate::error::Result;
 
@@ -87,5 +88,47 @@ impl Document {
         verifier: &dyn SignatureVerifier,
     ) -> Result<SignerInfo> {
         Ok(laminapdf_sign::signature_signer(&self.inner, field, options, verifier)?)
+    }
+
+    /// What changed after the signature in `field`, each change classified: allowed (`/DSS` data
+    /// and document timestamps at every certification level, a form fill, a signature, an
+    /// annotation) or not, with its reason and, for a known attack, its family. It is the list
+    /// behind each report's `modifications`; it reads the file alone, with no verifier and no
+    /// clock. Empty when nothing follows the signed bytes.
+    ///
+    /// # Errors
+    /// `invalid-op` when the document has no signature in that field; the file's own errors.
+    ///
+    /// Added in 0.7.0.
+    pub fn diff_revisions(&self, field: &FieldId) -> Result<Vec<RevisionChange>> {
+        Ok(laminapdf_sign::diff_revisions(&self.inner, field)?)
+    }
+
+    /// The file as it stood when the signature in `field` was made: the bytes it covers, opened as
+    /// a document of its own, for "Open signed version" and the compare view. Nothing about it
+    /// is checked.
+    ///
+    /// # Errors
+    /// `invalid-op` when the document has no signature in that field or the signature has no byte
+    /// range; what opening the bytes returns.
+    ///
+    /// Added in 0.7.0.
+    pub fn signature_revision(&self, field: &FieldId, options: OpenOptions) -> Result<Self> {
+        Ok(Self::from(laminapdf_sign::signature_revision(
+            &self.inner,
+            field,
+            options,
+        )?))
+    }
+
+    /// The bytes of the file as it stood when the signature in `field` was made (what
+    /// [`Document::signature_revision`] opens).
+    ///
+    /// # Errors
+    /// As [`Document::signature_revision`].
+    ///
+    /// Added in 0.7.0.
+    pub fn signature_revision_bytes(&self, field: &FieldId) -> Result<Vec<u8>> {
+        Ok(laminapdf_sign::signature_revision_bytes(&self.inner, field)?)
     }
 }

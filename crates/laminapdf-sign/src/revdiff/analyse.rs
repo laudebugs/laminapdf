@@ -8,7 +8,7 @@ use laminapdf_save::{DocMdp, FieldLock, SignatureInfo, signature_locks};
 
 use super::judge::{Judge, covered};
 use super::structure;
-use super::walk::{Item, Rules, Work, walk};
+use super::walk::{Item, Limits, Rules, Work, walk};
 use super::{ChangeClass, ChangeReason, RevisionChange};
 use crate::report::ModificationLevel;
 
@@ -72,6 +72,17 @@ pub(crate) fn analyse(
     infos: &[&SignatureInfo],
     doc_mdp: Option<&DocMdp>,
 ) -> Vec<Analysis> {
+    analyse_with(file, options, infos, doc_mdp, Limits::STANDARD)
+}
+
+/// [`analyse`] within `limits`.
+pub(crate) fn analyse_with(
+    file: &[u8],
+    options: &dyn Fn() -> laminapdf_cos::OpenOptions,
+    infos: &[&SignatureInfo],
+    doc_mdp: Option<&DocMdp>,
+    limits: Limits,
+) -> Vec<Analysis> {
     let bytes: Arc<[u8]> = Arc::from(file);
     let len = <[u8]>::len(&bytes);
     let Some(new) = open(&bytes, len, options()) else {
@@ -84,7 +95,7 @@ pub(crate) fn analyse(
         bytes: &bytes,
         new: &new,
         locks,
-        work: Work::default(),
+        work: Work::new(limits),
     };
     let mut out = Vec::with_capacity(infos.len());
     for info in infos {
@@ -121,7 +132,7 @@ fn failed(reason: ChangeReason) -> Analysis {
 struct State<'a> {
     bytes: &'a [u8],
     new: &'a Cos,
-    locks: Vec<laminapdf_save::SignatureLock>,
+    locks: Vec<laminapdf_save::SignatureFieldLock>,
     work: Work,
 }
 
@@ -165,7 +176,7 @@ impl State<'_> {
         let mut owners: BTreeMap<u32, bool> = BTreeMap::new();
         let mut judged: BTreeSet<Item> = BTreeSet::new();
         for item in &now.items {
-            judge_item(&mut judge, old, self.new, item, &mine, &mut owners);
+            judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
             judged.insert(*item);
             if !self.work.charge(1) {
                 break;
@@ -189,7 +200,7 @@ impl State<'_> {
             },
         );
         for item in before.items.iter().filter(|i| !judged.contains(i)) {
-            judge_item(&mut judge, old, self.new, item, &mine, &mut owners);
+            judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
             if !self.work.charge(1) {
                 break;
             }
@@ -213,6 +224,7 @@ fn judge_item(
     item: &Item,
     locks: &[&FieldLock],
     owners: &mut BTreeMap<u32, bool>,
+    work: &mut Work,
 ) {
     if identical(old, new, item.num) {
         return;
@@ -226,17 +238,28 @@ fn judge_item(
             *owners.entry(owner).or_insert_with(|| {
                 let field = fetch(new, owner).or_else(|| fetch(old, owner));
                 field
-                    .as_ref()
+                    .as_deref()
                     .and_then(Object::as_dict)
                     .is_none_or(|dict| covered(new, locks, dict))
             })
         });
-    judge.object(item.ctx, locked, item.num, &before, &now);
+    // Comparing is charged by the bytes it may read; `false` once the limit is passed.
+    if work.charge(weight(&before).saturating_add(weight(&now))) {
+        judge.object(item.ctx, locked, item.num, &before, &now);
+    }
 }
 
 /// An object's value, `null` where it does not exist; `None` where it cannot be read.
-fn fetch(cos: &Cos, num: u32) -> Option<Object> {
-    cos.object(num).ok().map(|o| o.as_ref().clone())
+fn fetch(cos: &Cos, num: u32) -> Option<Arc<Object>> {
+    cos.object(num).ok()
+}
+
+/// The work comparing an object costs beyond its entries: its stream's bytes, 64 to the unit.
+fn weight(object: &Object) -> u64 {
+    match object {
+        Object::Stream(s) => u64::try_from(s.data.len() / 64).unwrap_or(u64::MAX),
+        _ => 0,
+    }
 }
 
 /// Whether object `num` is the same bytes in the same place in both files: then nothing about

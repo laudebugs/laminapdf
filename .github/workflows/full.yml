@@ -584,6 +584,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_validation.py "$RUNNER_TEMP/signed-by-lamina"
+      # Todo E10h: the revision classifier's verdicts on the attack corpus
+      # (crates/laminapdf-sign/tests/attacks.rs) against pyHanko's difference analysis
+      # (fixtures/signed/check_attacks.py): every attack file modified or invalid, lamina never
+      # milder than pyHanko without a note, pyHanko's own verdicts pinned.
+      - name: Revision classifier agrees with pyHanko on the attack corpus
+        if: ${{ !cancelled() }}
+        run: |
+          out="$RUNNER_TEMP/attacks"
+          LAMINA_ATTACKS_OUT="$out" cargo test -p laminapdf-sign --test attacks
+          "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_attacks.py "$out"
       - name: Upload the round-trip outputs
         if: failure()
         uses: actions/upload-artifact@v7.0.2

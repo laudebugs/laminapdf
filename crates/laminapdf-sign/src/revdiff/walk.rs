@@ -11,28 +11,51 @@ use laminapdf_cos::{Dict, Document as Cos, ObjRef, Object};
 
 use super::context::{Ctx, is_widget};
 
-/// The most (object, context) pairs one walk reads.
-pub(super) const MAX_ITEMS: usize = 250_000;
 /// The deepest nesting of direct values followed.
 const MAX_DEPTH: usize = 64;
-/// The work one analysis may do, in units: one per object read, entry followed and pair judged.
-const WORK_LIMIT: u64 = 6_000_000;
+
+/// What one analysis may read: fixed numbers, never time or memory measured.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Limits {
+    /// The most (object, context) pairs one walk reads.
+    pub(crate) items: usize,
+    /// The work all of the analysis may do, in units: one per object read, entry followed and
+    /// pair judged, and one per 64 bytes scanned.
+    pub(crate) work: u64,
+}
+
+impl Limits {
+    /// What validation reads.
+    pub(crate) const STANDARD: Self = Self {
+        items: 250_000,
+        work: 6_000_000,
+    };
+}
 
 /// The work done so far, counted as it is done.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Work {
     used: u64,
+    limits: Limits,
 }
 
 impl Work {
+    pub(super) const fn new(limits: Limits) -> Self {
+        Self { used: 0, limits }
+    }
+
     /// Charges `units`; `false` once the limit is passed.
     pub(super) fn charge(&mut self, units: u64) -> bool {
         self.used = self.used.saturating_add(units);
-        self.used <= WORK_LIMIT
+        self.used <= self.limits.work
     }
 
     pub(super) const fn exhausted(&self) -> bool {
-        self.used > WORK_LIMIT
+        self.used > self.limits.work
+    }
+
+    const fn items(&self) -> usize {
+        self.limits.items
     }
 }
 
@@ -108,7 +131,7 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
         }
     }
     while let Some((r, ctx, inherited)) = structure.pop().or_else(|| rest.pop()) {
-        if !work.charge(1) || out.reached.len() >= MAX_ITEMS {
+        if !work.charge(1) || out.reached.len() >= work.items() {
             out.limited = true;
             break;
         }

@@ -396,7 +396,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [ ] Validation: integrity, chain, revocation, revision diff analysis, status UI
 - [ ] Desktop keychain and PKCS#11; web WebCrypto and PKCS#12
 - [ ] Optional TSA proxy Worker (hash only)
-- [ ] Attack-catalogue tests (incremental saving, shadow attacks)
+- [x] Attack-catalogue tests (incremental saving, shadow attacks)
 
 ### E11. Security and sanitisation
 - [x] Feature-plan PR for E11

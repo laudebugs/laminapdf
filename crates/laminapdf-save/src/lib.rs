@@ -93,7 +93,7 @@ pub use full::FullWriter;
 pub use incremental::{IncrementalSave, IncrementalWriter};
 pub use laminapdf_ops::{PendingRebase, SaveState};
 pub use lock::Lock as FieldLock;
-pub use locks::{SignatureLock, SignatureLocks, signature_locks};
+pub use locks::{SignatureFieldLock, SignatureLocks, signature_locks};
 /// The spike-era [`Writer`](test_support::Writer) and [`incremental_update`](test_support::incremental_update),
 /// which build files from scratch for tests and doc examples (feature `test-support`, off by
 /// default). Saving an edited document goes through [`IncrementalWriter`] and [`FullWriter`].

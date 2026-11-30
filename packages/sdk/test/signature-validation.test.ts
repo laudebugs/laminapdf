@@ -38,6 +38,26 @@ function code(run: () => unknown): string {
   return isLaminaPdfError(e) ? e.code : "other";
 }
 
+/** `base` with one more revision that redefines each of `objects` (number, body), linked to it through `/Prev`. */
+function appendRevision(base: Uint8Array, objects: readonly (readonly [number, string])[]): Uint8Array {
+  const text = new TextDecoder("latin1").decode(base);
+  const trailer = text.slice(text.lastIndexOf("trailer"));
+  const prev = Number(/startxref\s+(\d+)/.exec(trailer)?.[1]);
+  const keep = ["Root", "Info", "ID"]
+    .map((key) => new RegExp(`/${key}\\s+(\\[[^\\]]*\\]|\\d+ 0 R)`).exec(trailer))
+    .flatMap((m) => (m ? [m[0]] : []));
+  let out = `${text}\n`;
+  const rows: string[] = [];
+  for (const [num, body] of objects) {
+    rows.push(`${num} 1\n${String(out.length).padStart(10, "0")} 00000 n \n`);
+    out += `${num} 0 obj\n${body}\nendobj\n`;
+  }
+  const section = out.length;
+  const size = Math.max(...objects.map(([n]) => n)) + 1;
+  out += `xref\n0 1\n0000000000 65535 f \n${rows.join("")}trailer\n<< /Size ${size} ${keep.join(" ")} /Prev ${prev} >>\nstartxref\n${section}\n%%EOF\n`;
+  return Uint8Array.from(out, (c) => c.charCodeAt(0));
+}
+
 describe("signature validation", () => {
   it("[cap F.04 pdf read] reports a pyHanko signature intact, valid and untrusted with no anchors", async () => {
     using doc = open("approval.pdf");
@@ -48,7 +68,8 @@ describe("signature validation", () => {
     // Trust is never assumed: an empty store is "untrusted", not valid-and-trusted.
     expect(report?.trust.status).toBe("untrusted");
     expect(report?.coverage.status).toBe("wholeFile");
-    expect(report?.modifications.status).toBe("notChecked");
+    // Nothing follows the signed bytes: that is checked, not assumed.
+    expect(report?.modifications.status).toBe("none");
     expect(report?.kind).toBe("approval");
     expect(report?.format).toBe("pades");
     expect(report?.fieldName).toBe("Sig1");
@@ -191,5 +212,81 @@ describe("signature validation", () => {
     // r with its high bit set and no leading zero reads as a negative number.
     const negative = der(0x30, integer(Uint8Array.from([0x80 | (r[0] ?? 0), ...r.slice(1)])), integer(minimal(s32)));
     expect(await verdict(negative)).toBe(false);
+  });
+});
+
+describe("what changed after a signature", () => {
+  it("[cap F.10 pdf read] says what followed the first of two signatures, and that nothing followed the newest", async () => {
+    using doc = open("two-signatures.pdf");
+    const reports = await validate(doc, { now: NOW });
+    // pyHanko updated the document information when it made the second signature, which lamina
+    // reports with the signature instead of passing over (pyHanko's analysis allows it).
+    expect(reports.map((r) => [r.fieldName, r.modifications.status])).toEqual([
+      ["Sig1", "other"],
+      ["Sig2", "none"],
+    ]);
+    expect(reports[0]?.modifications.findings?.map((f) => f.reason)).toEqual(["metadataChanged"]);
+    const first = reports[0]?.field ?? "";
+    const changes = doc.diffRevisions(first);
+    expect(changes.map((c) => c.class)).toContain("signature");
+    expect(changes.map((c) => c.reason)).toContain("metadataChanged");
+    // The change in plain words, never an empty string.
+    expect(changes.every((c) => c.description.length > 0)).toBe(true);
+    expect(doc.diffRevisions(reports[1]?.field ?? "")).toEqual([]);
+  });
+
+  it("[cap F.10 pdf read] reports a catalog rewritten after signing as other, with the finding and its pattern", async () => {
+    const base = read("fixtures/signed/approval.pdf");
+    const text = new TextDecoder("latin1").decode(base);
+    const root = /\/Root (\d+) 0 R/.exec(text.slice(text.lastIndexOf("trailer")))?.[1];
+    // The catalog as the signing revision wrote it: the last definition in the file.
+    const bodies = [...text.matchAll(new RegExp(`\\n${root} 0 obj\\n([\\s\\S]*?)\\nendobj`, "g"))];
+    const body = bodies.at(-1)?.[1] ?? "";
+    // The same catalog with an action that runs when the file opens.
+    const attacked = appendRevision(base, [
+      [Number(root), body.replace(/>>\s*$/, " /OpenAction << /S /JavaScript /JS (app.alert\\(1\\)) >> >>")],
+    ]);
+    using doc = Document.open(attacked);
+    const [report] = await validate(doc, { now: NOW });
+    // The cryptography still holds: the signature is over the earlier bytes.
+    expect(report?.valid).toBe(true);
+    expect(report?.modifications.status).toBe("other");
+    expect(report?.modifications.findings?.map((f) => f.reason)).toContain("catalogChanged");
+    expect(report?.modifications.findings?.find((f) => f.reason === "catalogChanged")?.pattern).toBe("shadow");
+    const changes = doc.diffRevisions(report?.field ?? "");
+    expect(changes.map((c) => c.reason)).toContain("catalogChanged");
+    // The file as it was signed is its own document, without the rewritten catalog.
+    using signed = doc.signatureRevision(report?.field ?? "");
+    expect(signed.revisionCount()).toBe(2);
+  });
+
+  it("[cap F.10 pdf read] refuses a field that holds no signature", () => {
+    using doc = open("approval.pdf");
+    expect(code(() => doc.diffRevisions("f99.0"))).toBe("invalid-op");
+    expect(code(() => doc.diffRevisions("not a field"))).toBe("invalid-argument");
+  });
+
+  it("[cap F.09 pdf round-trip] [cap F.10 pdf read] reports a form filled under a level-2 certification as form filling, after a save and reopen", async () => {
+    const { key, certificate } = await identity();
+    using doc = Document.open(read("fixtures/forms/invoice.pdf"));
+    doc.apply([signOp(doc, { certify: "formFill" })]);
+    const prepared = doc.prepareSignature([certificate]);
+    using certified = Document.open(doc.finishSignature(await sign(key, prepared.toBeSigned)));
+    const [untouched] = await validate(certified, { now: NOW });
+    expect(untouched?.modifications.status).toBe("none");
+    const field = certified.formFields().fields.find((f) => f.name === "item1")?.id ?? "";
+    certified.apply([{ op: "setFieldValue", args: { field, value: { type: "text", value: "Widgets" } } }]);
+    using again = Document.open(certified.save());
+    const [report] = await validate(again, { now: NOW });
+    expect(report?.valid).toBe(true);
+    expect(report?.coverage.status).toBe("earlierRevision");
+    expect(report?.modifications.status).toBe("formFill");
+    expect(again.diffRevisions(report?.field ?? "").map((c) => c.class)).toEqual(expect.arrayContaining(["formFill"]));
+    // What the signature covered is the file before the fill.
+    using then = again.signatureRevision(report?.field ?? "");
+    expect(then.formFields().fields.find((f) => f.name === "item1")?.value).not.toEqual({
+      type: "text",
+      value: "Widgets",
+    });
   });
 });

@@ -1,7 +1,7 @@
 //! The rules: what may differ between the signed revision's object and the file's, by the
 //! context the object is reached in ([`Ctx`]). Anything a rule does not name is forbidden.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Dict, Document as Cos, ObjRef, Object};
 use laminapdf_save::FieldLock;
@@ -172,15 +172,19 @@ impl<'a> Judge<'a> {
             return;
         }
         let signature = ctx == Ctx::Field && is_signature_field(self.new, new_dict);
-        for (key, now) in new_dict.iter() {
-            let before = get(old_dict, key.as_bytes());
+        // A field that holds a signature is changed in no key; one that holds none, in its value
+        // and appearance only (that is signing it).
+        let signed = signature && get(old_dict, b"V").is_some_and(|v| !matches!(v, Object::Null));
+        let (before_map, now_map) = (by_key(old_dict), by_key(new_dict));
+        for (key, now) in now_map.iter().map(|(k, v)| (*k, *v)) {
+            let before = before_map.get(key).copied();
             if before.is_none_or(|b| !same(b, now, 0)) {
-                self.key(ctx, locked, at, (key.as_bytes(), signature), before, Some(now), rule);
+                self.key((ctx, locked, at), (key, signature, signed), (before, Some(now)), rule);
             }
         }
-        for (key, before) in old_dict.iter() {
-            if get(new_dict, key.as_bytes()).is_none() {
-                self.key(ctx, locked, at, (key.as_bytes(), signature), Some(before), None, rule);
+        for (key, before) in before_map.iter().map(|(k, v)| (*k, *v)) {
+            if !now_map.contains_key(key) {
+                self.key((ctx, locked, at), (key, signature, signed), (Some(before), None), rule);
             }
         }
         if let (Object::Stream(a), Object::Stream(b)) = (old, new)
@@ -190,20 +194,18 @@ impl<'a> Judge<'a> {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one key's old and new values and the rule that judges it"
-    )]
     fn key(
         &mut self,
-        ctx: Ctx,
-        locked: bool,
-        at: Option<u32>,
-        (key, signature): (&[u8], bool),
-        old: Option<&Object>,
-        new: Option<&Object>,
+        (ctx, locked, at): (Ctx, bool, Option<u32>),
+        (key, signature, signed): (&[u8], bool, bool),
+        (old, new): (Option<&Object>, Option<&Object>),
         rule: fn(&[u8]) -> KeyRule,
     ) {
+        if signature && (signed || !matches!(key, b"V" | b"AP")) {
+            // What a signature field shows and holds is part of what was signed.
+            self.note(at, ChangeReason::SignatureChanged);
+            return;
+        }
         if signature && key == b"V" {
             // Signing an empty signature field; any other change to a signature is a change.
             let empty = old.is_none_or(|o| matches!(o, Object::Null));
@@ -387,7 +389,7 @@ fn catalog_key(key: &[u8]) -> KeyRule {
 fn acroform_key(key: &[u8]) -> KeyRule {
     match key {
         b"Fields" => KeyRule::Nested(Ctx::FieldList),
-        b"SigFlags" => KeyRule::Allowed(ChangeReason::SignatureFieldAdded),
+        b"SigFlags" => KeyRule::Allowed(ChangeReason::SignatureFlags),
         b"NeedAppearances" | b"DA" | b"Q" | b"DR" => KeyRule::Allowed(ChangeReason::FormSettings),
         _ => KeyRule::Forbidden(ChangeReason::FormFieldChanged),
     }
@@ -437,6 +439,11 @@ fn get<'d>(dict: &'d Dict, key: &[u8]) -> Option<&'d Object> {
     dict.iter().find(|(k, _)| k.as_bytes() == key).map(|(_, v)| v)
 }
 
+/// A dictionary's entries by key, so that comparing two of any size is not quadratic.
+fn by_key(dict: &Dict) -> BTreeMap<&[u8], &Object> {
+    dict.iter().map(|(k, v)| (k.as_bytes(), v)).collect()
+}
+
 /// Whether two objects are the same value, dictionaries without regard to key order. Past the
 /// depth a direct value can be nested to, they are not.
 pub(super) fn same(a: &Object, b: &Object, depth: usize) -> bool {
@@ -454,9 +461,12 @@ pub(super) fn same(a: &Object, b: &Object, depth: usize) -> bool {
 }
 
 fn same_dict(x: &Dict, y: &Dict, depth: usize) -> bool {
-    x.len() == y.len()
-        && x.iter()
-            .all(|(k, v)| get(y, k.as_bytes()).is_some_and(|w| same(v, w, depth + 1)))
+    if x.len() != y.len() {
+        return false;
+    }
+    let other = by_key(y);
+    x.iter()
+        .all(|(k, v)| other.get(k.as_bytes()).is_some_and(|w| same(v, w, depth + 1)))
 }
 
 /// A signature dictionary's reason: a timestamp or a signature.

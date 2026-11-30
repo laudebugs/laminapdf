@@ -329,10 +329,11 @@ pub use laminapdf_sign::SoftwareSigner;
 pub use laminapdf_sign::SoftwareVerifier;
 #[cfg(feature = "sign")]
 pub use laminapdf_sign::{
-    CertificateInfo, CryptoVerdict, HashAlgorithm, ModificationLevel, PreparedSignature, RecordingVerifier,
-    ReplayVerifier, RevocationData, RevocationStatus, SignError, SignatureAlgorithm, SignatureClaims,
-    SignatureCoverage, SignatureFormat, SignatureIntegrity, SignatureReport, SignatureTrust, SignatureVerifier, Signer,
-    SignerInfo, SigningTime, TrustAnchor, ValidateOptions, VerifyOutcome, VerifyRequest, VerifyScheme,
+    AttackPattern, CertificateInfo, ChangeClass, ChangeReason, CryptoVerdict, HashAlgorithm, ModificationLevel,
+    PreparedSignature, RecordingVerifier, ReplayVerifier, RevisionChange, RevocationData, RevocationStatus, SignError,
+    SignatureAlgorithm, SignatureClaims, SignatureCoverage, SignatureFormat, SignatureIntegrity, SignatureReport,
+    SignatureTrust, SignatureVerifier, Signer, SignerInfo, SigningTime, TrustAnchor, ValidateOptions, VerifyOutcome,
+    VerifyRequest, VerifyScheme,
 };
 pub use save_plan::PlannedSave;
 

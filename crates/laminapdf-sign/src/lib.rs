@@ -84,7 +84,9 @@ pub use revdiff::{AttackPattern, ChangeClass, ChangeReason, RevisionChange};
 pub use signer::{Signer, sign_document};
 #[cfg(feature = "software-signer")]
 pub use software::SoftwareSigner;
-pub use validate::{collect_checks, diff_revisions, signature_revision, signature_signer, validate_signatures};
+pub use validate::{
+    collect_checks, diff_revisions, signature_revision, signature_revision_bytes, signature_signer, validate_signatures,
+};
 #[cfg(feature = "software-verifier")]
 pub use verify::SoftwareVerifier;
 pub use verify::{

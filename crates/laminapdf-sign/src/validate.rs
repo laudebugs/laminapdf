@@ -285,18 +285,16 @@ pub fn diff_revisions(doc: &Document, field: &FieldId) -> Result<Vec<RevisionCha
     Ok(analyses.pop().map(|a| a.changes).unwrap_or_default())
 }
 
-/// The file as it stood when the signature in field `field` was made: the bytes the signature
-/// covers, opened as a document of their own, for "Open signed version" and the compare view.
-/// The result is the file's own earlier revision and nothing about it is checked.
+/// The bytes of the file as it stood when the signature in field `field` was made: the prefix
+/// its `/ByteRange` ends at, which is a file of its own.
 ///
 /// # Errors
-/// `invalid-op` when the document has no signature in that field, or the signature has no
-/// byte range to cut the file at; what opening the bytes returns.
+/// `invalid-op` when the document has no signature in that field, or the signature has no byte
+/// range to cut the file at.
 ///
 /// Added in 0.7.0.
-pub fn signature_revision(doc: &Document, field: &FieldId, options: laminapdf_cos::OpenOptions) -> Result<Document> {
-    let cos = doc.cos();
-    let file = cos.whole_input().map_err(laminapdf_ops::Error::from)?;
+pub fn signature_revision_bytes(doc: &Document, field: &FieldId) -> Result<Vec<u8>> {
+    let file = doc.cos().whole_input().map_err(laminapdf_ops::Error::from)?;
     let planner = SavePlanner::new(doc)?;
     let end = planner
         .constraint()
@@ -312,8 +310,18 @@ pub fn signature_revision(doc: &Document, field: &FieldId, options: laminapdf_co
         .ok_or(SignError::Ops(laminapdf_ops::Error::InvalidOp(
             "the signature has no byte range to cut the file at",
         )))?;
-    let prefix = file.get(..end).unwrap_or_default().to_vec();
-    Ok(Document::open(prefix, options)?)
+    Ok(file.get(..end).unwrap_or_default().to_vec())
+}
+
+/// The file as it stood when the signature in field `field` was made, opened as a document of its
+/// own, for "Open signed version" and the compare view. Nothing about it is checked.
+///
+/// # Errors
+/// As [`signature_revision_bytes`]; what opening the bytes returns.
+///
+/// Added in 0.7.0.
+pub fn signature_revision(doc: &Document, field: &FieldId, options: laminapdf_cos::OpenOptions) -> Result<Document> {
+    Ok(Document::open(signature_revision_bytes(doc, field)?, options)?)
 }
 
 /// Where a signature's bytes may end: the ends of the file's revisions, and each

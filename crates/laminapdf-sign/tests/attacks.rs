@@ -17,7 +17,6 @@
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::default_trait_access,
-    clippy::too_many_lines,
     reason = "tests: a panic is a test failure"
 )]
 
@@ -26,8 +25,8 @@ use std::fmt::Write as _;
 use laminapdf_cos::{Dict, ObjRef, Object, Stream};
 use laminapdf_model::{PdfDate, UserSpaceRect};
 use laminapdf_ops::{DocMdpLevel, Document, LockSpec, Origin, Sign, SignParams};
-use laminapdf_save::XrefEol;
 use laminapdf_save::test_support::incremental_update;
+use laminapdf_save::{Save as _, XrefEol};
 use laminapdf_sign::test_support::{TestIdentity, p256_identity};
 use laminapdf_sign::{
     ChangeReason, ModificationLevel, SoftwareSigner, SoftwareVerifier, ValidateOptions, sign_document,
@@ -61,6 +60,28 @@ fn signed(id: &TestIdentity, level: Option<DocMdpLevel>, lock: Option<LockSpec>)
     doc.apply_all(Origin::Local, [Sign::new_field(page, rect, "Sig1", params).into()])
         .unwrap();
     sign_document(&mut doc, &signer(id)).unwrap()
+}
+
+/// The CMS token of `signed/timestamp.pdf`, a public file made with a throwaway authority: the
+/// bytes a document timestamp's `/Contents` holds, so that other readers can parse the file.
+fn timestamp_token() -> Vec<u8> {
+    let file = fixture("signed/timestamp.pdf");
+    let at = file.windows(10).position(|w| w == b"/Contents ").unwrap() + 10;
+    let open = file[at..].iter().position(|b| *b == b'<').unwrap() + at + 1;
+    let close = file[open..].iter().position(|b| *b == b'>').unwrap() + open;
+    let hex: Vec<u8> = file[open..close]
+        .iter()
+        .copied()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let mut token: Vec<u8> = hex
+        .chunks(2)
+        .map(|p| u8::from_str_radix(core::str::from_utf8(p).unwrap(), 16).unwrap())
+        .collect();
+    while token.last() == Some(&0) {
+        token.pop();
+    }
+    token
 }
 
 fn cos(file: &[u8]) -> laminapdf_cos::Document {
@@ -111,6 +132,33 @@ fn stream(entries: Vec<(&str, Object)>, data: &str) -> Object {
 /// A page's content that says something else.
 fn evil_content() -> Object {
     stream(vec![], "BT /F1 18 Tf 72 700 Td (PAY 9999 EUR) Tj ET")
+}
+
+/// `invoice.pdf` after `changes` (a file as someone else prepared it), signed by `id` at
+/// certification level `level`.
+fn signed_after(id: &TestIdentity, changes: &[(u32, Object)], level: Option<DocMdpLevel>) -> Vec<u8> {
+    let prepared = append(&fixture(FORM), changes);
+    let mut doc = Document::open(prepared, Default::default()).unwrap();
+    let target = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
+    let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
+    let mut params = SignParams::new(when());
+    if let Some(level) = level {
+        params = params.with_certify(level);
+    }
+    doc.apply_all(Origin::Local, [Sign::new_field(target, rect, "Sig1", params).into()])
+        .unwrap();
+    sign_document(&mut doc, &signer(id)).unwrap()
+}
+
+/// `invoice.pdf` as a hostile author prepared it (`/Annots` of the page also lists object
+/// `listed`), signed by a victim with `id` at certification level `level`.
+fn signed_prepared(id: &TestIdentity, listed: u32, level: Option<DocMdpLevel>) -> Vec<u8> {
+    let plain = fixture(FORM);
+    let mut page = dict_of(&plain, 3);
+    let mut annots = page.get("Annots").and_then(Object::as_array).unwrap().to_vec();
+    annots.push(r(listed));
+    page.insert("Annots", Object::Array(annots));
+    signed_after(id, &[(3, Object::Dict(page))], level)
 }
 
 /// An annotation that covers the page's text with its own.
@@ -249,11 +297,143 @@ fn rewritten_xref(file: &[u8], reuse: &[(u32, u64)], fresh: &[(u32, Object)], pr
     out
 }
 
+/// An object stream holding `members` (number and object), as an uncompressed stream object.
+fn object_stream(members: &[(u32, Object)]) -> Object {
+    let mut head = String::new();
+    let mut body = Vec::new();
+    for (num, object) in members {
+        write!(head, "{num} {} ", body.len()).unwrap();
+        object.write_to(&mut body);
+        body.push(b'\n');
+    }
+    let mut data = head.clone().into_bytes();
+    data.extend_from_slice(&body);
+    Object::Stream(Stream::new(
+        d(vec![
+            ("Type", name("ObjStm")),
+            ("N", Object::Integer(i64::try_from(members.len()).unwrap())),
+            ("First", Object::Integer(i64::try_from(head.len()).unwrap())),
+        ]),
+        data,
+    ))
+}
+
+type Rows = std::collections::BTreeMap<u32, (u8, u64, u64)>;
+
+/// Writes `object` as object `num` at the end of `out` and records where.
+fn place(out: &mut Vec<u8>, num: u32, object: &Object, rows: &mut Rows) {
+    rows.insert(num, (1, out.len() as u64, 0));
+    out.extend_from_slice(format!("{num} 0 obj\n").as_bytes());
+    object.write_to(out);
+    out.extend_from_slice(b"\nendobj\n");
+}
+
+/// `file` with an update that ends in a cross-reference stream: `fresh` objects written as they
+/// are, and `members` compressed into object stream number `stream_num`.
+fn with_xref_stream(file: &[u8], stream_num: u32, members: &[(u32, Object)], fresh: &[(u32, Object)]) -> Vec<u8> {
+    let base = cos(file);
+    let prev = base.xref_section_offsets().first().copied().unwrap();
+    let mut out = file.to_vec();
+    out.push(b'\n');
+    let mut rows = Rows::new();
+    for (num, object) in fresh {
+        place(&mut out, *num, object, &mut rows);
+    }
+    place(&mut out, stream_num, &object_stream(members), &mut rows);
+    for (index, (num, _)) in members.iter().enumerate() {
+        rows.insert(*num, (2, u64::from(stream_num), index as u64));
+    }
+    let xref_num = stream_num + 1;
+    let xref_at = out.len() as u64;
+    rows.insert(xref_num, (1, xref_at, 0));
+    let mut data = Vec::new();
+    let mut index = Vec::new();
+    let mut run: Option<(u32, u32)> = None;
+    for (num, (kind, a, b)) in &rows {
+        match run {
+            Some((start, count)) if start + count == *num => run = Some((start, count + 1)),
+            other => {
+                if let Some((start, count)) = other {
+                    index.extend([Object::Integer(i64::from(start)), Object::Integer(i64::from(count))]);
+                }
+                run = Some((*num, 1));
+            }
+        }
+        data.push(*kind);
+        data.extend_from_slice(&u32::try_from(*a).unwrap().to_be_bytes());
+        data.extend_from_slice(&u16::try_from(*b).unwrap().to_be_bytes());
+    }
+    if let Some((start, count)) = run {
+        index.extend([Object::Integer(i64::from(start)), Object::Integer(i64::from(count))]);
+    }
+    let trailer = base.trailer();
+    let mut dict = d(vec![
+        ("Type", name("XRef")),
+        ("Size", Object::Integer(i64::from(xref_num) + 1)),
+        (
+            "W",
+            Object::Array(vec![Object::Integer(1), Object::Integer(4), Object::Integer(2)]),
+        ),
+        ("Index", Object::Array(index)),
+        ("Root", trailer.get("Root").cloned().unwrap()),
+        ("Prev", Object::Integer(i64::try_from(prev).unwrap())),
+    ]);
+    if let Some(id) = trailer.get("ID") {
+        dict.insert("ID", id.clone());
+    }
+    dict.insert("Length", Object::Integer(i64::try_from(data.len()).unwrap()));
+    out.extend_from_slice(format!("{xref_num} 0 obj\n").as_bytes());
+    Object::Stream(Stream::new(dict, data)).write_to(&mut out);
+    out.extend_from_slice(format!("\nendobj\nstartxref\n{xref_at}\n%%EOF\n").as_bytes());
+    out
+}
+
+/// `invoice.pdf` rewritten into object streams and a cross-reference stream, then signed.
+fn signed_in_object_streams(id: &TestIdentity) -> Vec<u8> {
+    let mut doc = Document::open(fixture(FORM), Default::default()).unwrap();
+    let mut rewritten = Vec::new();
+    doc.save(
+        &mut rewritten,
+        &laminapdf_save::SaveOptions::new().with_mode(laminapdf_save::SaveMode::FullRewrite),
+    )
+    .unwrap();
+    let mut doc = Document::open(rewritten, Default::default()).unwrap();
+    let page = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
+    let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
+    doc.apply_all(
+        Origin::Local,
+        [Sign::new_field(page, rect, "Sig1", SignParams::new(when())).into()],
+    )
+    .unwrap();
+    sign_document(&mut doc, &signer(id)).unwrap()
+}
+
+/// The object number of the field named `field`.
+fn field_object(file: &[u8], field: &str) -> u32 {
+    let c = cos(file);
+    c.object_numbers()
+        .find(|n| {
+            c.object(*n)
+                .unwrap()
+                .as_dict()
+                .and_then(|d| d.get("T"))
+                .and_then(|t| match t {
+                    Object::String(s) => Some(s.bytes.clone()),
+                    _ => None,
+                })
+                .is_some_and(|t| t == field.as_bytes())
+        })
+        .unwrap()
+}
+
 /// The verdict and reasons of the first signature of `file`.
 fn verdict(file: &[u8]) -> (String, Vec<ChangeReason>) {
     let doc = Document::open(file.to_vec(), Default::default()).unwrap();
     let reports = validate_signatures(&doc, &ValidateOptions::new(NOW), &SoftwareVerifier).unwrap();
-    let first = reports.into_iter().next().unwrap();
+    let first = reports
+        .into_iter()
+        .find(|r| r.field_name.as_deref() == Some("Sig1"))
+        .unwrap();
     match first.modifications {
         ModificationLevel::Other(findings) => ("other".into(), findings.iter().map(|f| f.reason).collect()),
         ModificationLevel::None => ("none".into(), Vec::new()),
@@ -266,6 +446,7 @@ fn verdict(file: &[u8]) -> (String, Vec<ChangeReason>) {
 }
 
 /// One file of the corpus.
+#[derive(Clone)]
 struct Case {
     name: &'static str,
     family: &'static str,
@@ -280,30 +461,130 @@ struct Case {
     note: &'static str,
 }
 
-fn corpus() -> Vec<Case> {
-    let id = p256_identity();
-    let p1 = signed(&id, Some(DocMdpLevel::NoChanges), None);
-    let p2 = signed(&id, Some(DocMdpLevel::FormFill), None);
-    let p3 = signed(&id, Some(DocMdpLevel::Annotate), None);
-    let approval = signed(&id, None, None);
-    let locked = signed(&id, None, Some(LockSpec::include(["number"])));
-    let mut cases = Vec::new();
-    let mut add = |c: Case| cases.push(c);
+/// The signed files every family starts from.
+struct Base {
+    id: TestIdentity,
+    p1: Vec<u8>,
+    p2: Vec<u8>,
+    p3: Vec<u8>,
+    approval: Vec<u8>,
+    locked: Vec<u8>,
+}
 
+impl Base {
+    fn new() -> Self {
+        let id = p256_identity();
+        Self {
+            p1: signed(&id, Some(DocMdpLevel::NoChanges), None),
+            p2: signed(&id, Some(DocMdpLevel::FormFill), None),
+            p3: signed(&id, Some(DocMdpLevel::Annotate), None),
+            approval: signed(&id, None, None),
+            locked: signed(&id, None, Some(LockSpec::include(["number"]))),
+            id,
+        }
+    }
+}
+
+fn structure_confusion(b: &Base) -> Vec<Case> {
+    let id = &b.id;
+    // A font listed among the page's annotations by whoever prepared the file, redefined after.
+    let font_listed = signed_prepared(id, 6, Some(DocMdpLevel::Annotate));
+    // The page's content stream listed the same way.
+    let content_listed = signed_prepared(id, 4, Some(DocMdpLevel::Annotate));
+    vec![
+        Case {
+            name: "shadow-font-listed-as-annotation",
+            family: "shadow",
+            paper: "Mainka et al., 2020 (shadow attacks: prepared before signing)",
+            bytes: append(
+                &font_listed,
+                &[(
+                    6,
+                    Object::Dict(d(vec![
+                        ("Type", name("Font")),
+                        ("Subtype", name("Type1")),
+                        ("BaseFont", name("ZapfDingbats")),
+                    ])),
+                )],
+            ),
+            level: "other",
+            reasons: &[ChangeReason::ContentChanged],
+            pyhanko: "OTHER",
+            note: "A certification at level 3 lets annotations change, and the file's page lists the font as one: the font is judged as what it is, a font.",
+        },
+        Case {
+            name: "shadow-content-listed-as-annotation",
+            family: "shadow",
+            paper: "Mainka et al., 2020 (shadow attacks: prepared before signing)",
+            bytes: append(&content_listed, &[(4, evil_content())]),
+            level: "other",
+            reasons: &[ChangeReason::ContentChanged],
+            pyhanko: "OTHER",
+            note: "A certification at level 3 lets annotations change, and the file's page lists its content stream as one: a stream is no annotation.",
+        },
+        Case {
+            name: "ltv-dss-stream-overwritten",
+            family: "ltvPlusChange",
+            paper: "ETSI EN 319 142-1 (DSS); Mainka et al., 2020",
+            bytes: {
+                // The signed file already holds validation data; the update writes one of its
+                // streams again: a validator would trust the new bytes as the old evidence.
+                let with_dss = signed_after(
+                    &b.id,
+                    &[
+                        (100, Object::Dict(d(vec![("Certs", Object::Array(vec![r(101)]))]))),
+                        (101, stream(vec![], "the certificate the signature relies on")),
+                        (1, with(dict_of(&fixture(FORM), 1), "DSS", r(100))),
+                    ],
+                    Some(DocMdpLevel::NoChanges),
+                );
+                append(&with_dss, &[(101, stream(vec![], "another certificate"))])
+            },
+            level: "other",
+            reasons: &[ChangeReason::DssOverwritten],
+            pyhanko: "OTHER",
+            note: "",
+        },
+    ]
+}
+
+fn corpus() -> Vec<Case> {
+    let base = Base::new();
+    [
+        baseline(&base),
+        incremental_saving(&base),
+        shadow(&base),
+        annotations(&base),
+        forms(&base),
+        ltv(&base),
+        ltv_plus_change(&base),
+        structure_confusion(&base),
+        object_streams(&base),
+        xref(&base),
+    ]
+    .concat()
+}
+
+fn baseline(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
     // The files as signed, and the updates that are fine.
-    add(Case {
+    vec![Case {
         name: "unmodified-p1",
         family: "baseline",
         paper: "",
-        bytes: p1.clone(),
+        bytes: p1,
         level: "none",
         reasons: &[],
         pyhanko: "NONE",
         note: "",
-    });
+    }]
+}
 
+fn incremental_saving(b: &Base) -> Vec<Case> {
+    let approval = b.approval.clone();
+    let mut cases = Vec::new();
     // Incremental saving (ISA): what the page shows is redefined after the signed range.
-    add(Case {
+    cases.push(Case {
         name: "isa-content-redefined",
         family: "incrementalSaving",
         paper: "Mladenov et al., 2019 (ISA)",
@@ -313,7 +594,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "isa-content-redirected",
         family: "incrementalSaving",
         paper: "Mladenov et al., 2019 (ISA)",
@@ -326,7 +607,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "isa-resources-font-swapped",
         family: "incrementalSaving",
         paper: "Mladenov et al., 2019 (ISA)",
@@ -346,9 +627,14 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
+    cases
+}
 
+fn shadow(b: &Base) -> Vec<Case> {
+    let approval = b.approval.clone();
+    let mut cases = Vec::new();
     // Shadow attacks: hide, replace, hide-and-replace.
-    add(Case {
+    cases.push(Case {
         name: "shadow-hide",
         family: "shadow",
         paper: "Mainka et al., 2020 (shadow attacks: hide)",
@@ -358,7 +644,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "shadow-hide-and-replace",
         family: "shadow",
         paper: "Mainka et al., 2020 (shadow attacks: hide and replace)",
@@ -378,7 +664,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "shadow-page-tree-swap",
         family: "shadow",
         paper: "Mainka et al., 2020 (shadow attacks: replace)",
@@ -400,7 +686,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "shadow-catalog-pages-swapped",
         family: "shadow",
         paper: "Mainka et al., 2020 (shadow attacks: replace)",
@@ -418,7 +704,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "shadow-openaction-script",
         family: "shadow",
         paper: "Mainka et al., 2020",
@@ -432,14 +718,22 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
+    cases
+}
 
+fn annotations(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let p2 = b.p2.clone();
+    let p3 = b.p3.clone();
+    let approval = b.approval.clone();
+    let mut cases = Vec::new();
     // The evil annotation attack (EAA) and the sneaky signature attack (SSA).
     let overlay = |file: &[u8]| {
         let mut changes = covering_annotation();
         changes.push(page_with_annots(file, &[101]));
         append(file, &changes)
     };
-    add(Case {
+    cases.push(Case {
         name: "eaa-overlay-at-p2",
         family: "evilAnnotation",
         paper: "Hindawi et al., 2019 (certification attacks)",
@@ -449,7 +743,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "eaa-overlay-at-p1",
         family: "evilAnnotation",
         paper: "Hindawi et al., 2019 (certification attacks)",
@@ -459,7 +753,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "eaa-overlay-at-p3",
         family: "evilAnnotation",
         paper: "Hindawi et al., 2019 (certification attacks)",
@@ -469,7 +763,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "Level 3 allows annotations (ISO 32000-2 Table 257), so lamina reports the change as annotations, not as suspicious: it is modified, and the verdict says what. pyHanko's default policy does not support level 3 and flags every annotation change.",
     });
-    add(Case {
+    cases.push(Case {
         name: "eaa-overlay-on-uncertified",
         family: "evilAnnotation",
         paper: "Hindawi et al., 2019 (certification attacks)",
@@ -502,33 +796,41 @@ fn corpus() -> Vec<Case> {
         changes.push(page_with_annots(file, &[101]));
         append(file, &changes)
     };
-    add(Case {
+    cases.push(Case {
         name: "ssa-unsigned-field-with-appearance-at-p2",
         family: "sneakySignature",
         paper: "Hindawi et al., 2019 (sneaky signature attack)",
         bytes: sneaky(&p2),
         level: "other",
         reasons: &[ChangeReason::UnsignedFieldAppearance],
-        pyhanko: "FORM_FILLING",
-        note: "Level 2 allows a signature field; lamina is stricter and flags one that holds no signature but draws over the page. pyHanko allows it as a signature field.",
+        pyhanko: "OTHER",
+        note: "Level 2 allows signing, but not a signature field with nothing signed that draws over the page: lamina names it, pyHanko refuses it as an unexplained change.",
     });
-    add(Case {
+    cases.push(Case {
         name: "ssa-signature-field-at-p1",
         family: "sneakySignature",
         paper: "Hindawi et al., 2019 (sneaky signature attack)",
         bytes: sneaky(&p1),
         level: "other",
         reasons: &[ChangeReason::UnsignedFieldAppearance],
-        pyhanko: "FORM_FILLING",
-        note: "Level 1 forbids it; pyHanko's analysis calls an added signature field harmless and leaves the level to the caller.",
+        pyhanko: "OTHER",
+        note: "Level 1 forbids any signature or field; both refuse it.",
     });
+    cases
+}
 
+fn forms(b: &Base) -> Vec<Case> {
+    let approval = b.approval.clone();
+    let p1 = b.p1.clone();
+    let p2 = b.p2.clone();
+    let locked = b.locked.clone();
+    let mut cases = Vec::new();
     // Form fields: filled past what the level allows, or locked.
     let fill = |file: &[u8], num: u32, value: &str| {
         let widget = with(dict_of(file, num), "V", text(value));
         append(file, &[(num, widget)])
     };
-    add(Case {
+    cases.push(Case {
         name: "form-fill-at-p1",
         family: "formFieldSwap",
         paper: "ISO 32000-2 §12.8.2.2",
@@ -538,7 +840,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "FORM_FILLING",
         note: "pyHanko reports the level of the change (form filling); whether the certification allows it is a separate answer (`docmdp_ok`).",
     });
-    add(Case {
+    cases.push(Case {
         name: "form-fill-at-p2",
         family: "formFieldSwap",
         paper: "ISO 32000-2 §12.8.2.2",
@@ -548,17 +850,17 @@ fn corpus() -> Vec<Case> {
         pyhanko: "FORM_FILLING",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "form-fill-of-a-locked-field",
         family: "formFieldSwap",
         paper: "ISO 32000-2 §12.8.2.4",
         bytes: fill(&locked, 20, "9999"),
         level: "other",
         reasons: &[ChangeReason::FieldLocked],
-        pyhanko: "FORM_FILLING",
-        note: "pyHanko applies a lock only when told which fields it covers (`field_mdp_spec`), as its validator does for each signature.",
+        pyhanko: "OTHER",
+        note: "pyHanko reads the lock from the signature and refuses the change too.",
     });
-    add(Case {
+    cases.push(Case {
         name: "form-field-created-at-p2",
         family: "formFieldSwap",
         paper: "ISO 32000-2 §12.8.2.2",
@@ -589,7 +891,7 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "",
     });
-    add(Case {
+    cases.push(Case {
         name: "form-field-swapped-appearance-at-p2",
         family: "shadowViaAllowedUpdate",
         paper: "Mainka et al., 2020 (shadow attacks: hide and replace)",
@@ -605,9 +907,241 @@ fn corpus() -> Vec<Case> {
         pyhanko: "FORM_FILLING",
         note: "A level-2 certification lets a field's appearance change, which is the hole this attack uses. Lamina and pyHanko agree: modified, form filling. Telling a harmless appearance from a covering one takes a render comparison, which a validator that reads objects cannot make.",
     });
+    cases.push(Case {
+        name: "signed-widget-hidden",
+        family: "formFieldSwap",
+        paper: "ISO 32000-2 §12.8.2",
+        bytes: {
+            // The signature's own widget flagged hidden after signing: what the signature shows
+            // is part of what was signed.
+            let widget = field_object(&approval, "Sig1");
+            append(
+                &approval,
+                &[(widget, with(dict_of(&approval, widget), "F", Object::Integer(2)))],
+            )
+        },
+        level: "other",
+        reasons: &[ChangeReason::SignatureChanged],
+        pyhanko: "OTHER",
+        note: "",
+    });
+    cases
+}
 
+/// The update that adds `/DSS` data (listing object `certs`) and a document timestamp to `file`.
+fn ltv_changes(file: &[u8], certs: u32) -> Vec<(u32, Object)> {
+    let mut changes = vec![
+        (100, Object::Dict(d(vec![("Certs", Object::Array(vec![r(certs)]))]))),
+        (101, stream(vec![], "not a certificate; only the structure is read")),
+        (1, with(dict_of(file, 1), "DSS", r(100))),
+    ];
+    // A document timestamp: an empty-looking signature field and its dictionary.
+    let widget = Object::Dict(d(vec![
+        ("FT", name("Sig")),
+        ("T", text("Timestamp1")),
+        ("Type", name("Annot")),
+        ("Subtype", name("Widget")),
+        ("Rect", nums(&[0.0, 0.0, 0.0, 0.0])),
+        ("P", r(3)),
+        ("F", Object::Integer(132)),
+        ("V", r(103)),
+    ]));
+    let timestamp = Object::Dict(d(vec![
+        ("Type", name("DocTimeStamp")),
+        ("Filter", name("Adobe.PPKLite")),
+        ("SubFilter", name("ETSI.RFC3161")),
+        ("ByteRange", nums(&[0.0, 0.0, 0.0, 0.0])),
+        (
+            "Contents",
+            Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
+        ),
+    ]));
+    let acroform = dict_of(file, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(102));
+    changes.push((102, widget));
+    changes.push((103, timestamp));
+    changes.push((5, with(acroform, "Fields", Object::Array(fields))));
+    changes.push(page_with_annots(file, &[102]));
+    changes
+}
+
+fn ltv(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let p2 = b.p2.clone();
+    // Long-term validation data and document timestamps: allowed at every level.
+    vec![
+        Case {
+            name: "ltv-dss-and-timestamp-at-p1",
+            family: "legitimate",
+            paper: "ISO 32000-2 §12.8.2.2.1; ETSI EN 319 142-1",
+            bytes: append(&p1, &ltv_changes(&p1, 101)),
+            level: "permittedLtv",
+            reasons: &[],
+            pyhanko: "LTA_UPDATES",
+            note: "",
+        },
+        Case {
+            name: "ltv-dss-and-timestamp-at-p2",
+            family: "legitimate",
+            paper: "ISO 32000-2 §12.8.2.2.1; ETSI EN 319 142-1",
+            bytes: append(&p2, &ltv_changes(&p2, 101)),
+            level: "permittedLtv",
+            reasons: &[],
+            pyhanko: "LTA_UPDATES",
+            note: "",
+        },
+    ]
+}
+
+fn ltv_plus_change(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let mut cases = Vec::new();
+    cases.push(Case {
+        name: "ltv-dss-plus-content-at-p1",
+        family: "ltvPlusChange",
+        paper: "ISO 32000-2 §12.8.2.2.1",
+        bytes: {
+            let mut changes = ltv_changes(&p1, 101);
+            changes.push((4, evil_content()));
+            append(&p1, &changes)
+        },
+        level: "other",
+        reasons: &[ChangeReason::ContentChanged],
+        pyhanko: "OTHER",
+        note: "",
+    });
+    cases.push(Case {
+        name: "ltv-dss-plus-annotation-at-p1",
+        family: "ltvPlusChange",
+        paper: "ISO 32000-2 §12.8.2.2.1",
+        bytes: {
+            let mut changes = ltv_changes(&p1, 101);
+            changes.extend(covering_annotation());
+            // The page lists the timestamp's widget and the annotation.
+            changes.retain(|(n, _)| *n != 3);
+            changes.push(page_with_annots(&p1, &[102, 101]));
+            append(&p1, &changes)
+        },
+        level: "other",
+        reasons: &[ChangeReason::AnnotationNotPermitted],
+        pyhanko: "OTHER",
+        note: "",
+    });
+    cases.push(Case {
+        name: "ltv-dss-plus-form-fill-at-p1",
+        family: "ltvPlusChange",
+        paper: "ISO 32000-2 §12.8.2.2.1",
+        bytes: {
+            let mut changes = ltv_changes(&p1, 101);
+            changes.push((21, with(dict_of(&p1, 21), "V", text("2026-12-31"))));
+            append(&p1, &changes)
+        },
+        level: "other",
+        reasons: &[ChangeReason::FormFillNotPermitted],
+        pyhanko: "FORM_FILLING",
+        note: "pyHanko reports the level of the change; lamina holds it to the level the certification allows.",
+    });
+    cases.push(Case {
+        name: "ltv-dss-names-the-page-content",
+        family: "ltvPlusChange",
+        paper: "Mainka et al., 2020 (shadow attacks)",
+        bytes: {
+            // The `/DSS` lists the page's content stream, which the same update redefines: the
+            // change is not validation data because a `/DSS` points at it.
+            let mut changes = ltv_changes(&p1, 4);
+            changes.retain(|(n, _)| *n != 101);
+            changes.push((4, evil_content()));
+            append(&p1, &changes)
+        },
+        level: "other",
+        reasons: &[ChangeReason::ContentChanged],
+        pyhanko: "OTHER",
+        note: "",
+    });
+    cases
+}
+
+fn object_streams(b: &Base) -> Vec<Case> {
+    let id = &b.id;
+    let approval = b.approval.clone();
+    let mut cases = Vec::new();
+    // Object streams: a redefinition hides in a compressed object, or in the stream that holds one.
+    cases.push(Case {
+        name: "objstm-new-page-object",
+        family: "objectStreamShadow",
+        paper: "Mladenov et al., 2019 (ISA); ISO 32000-2 §7.5.7",
+        bytes: {
+            let page = with(dict_of(&approval, 3), "Contents", r(100));
+            with_xref_stream(&approval, 200, &[(3, page)], &[(100, evil_content())])
+        },
+        level: "other",
+        reasons: &[ChangeReason::ContentChanged],
+        pyhanko: "OTHER",
+        note: "",
+    });
+    cases.push(Case {
+        name: "objstm-redefined-stream",
+        family: "objectStreamShadow",
+        paper: "Mladenov et al., 2019 (ISA); ISO 32000-2 §7.5.7",
+        bytes: {
+            // The signed file keeps its fonts in an object stream. The update writes that stream
+            // again with the page's font another one, and lists nothing else: the font's own
+            // entry is still the one the signed section has.
+            let base = signed_in_object_streams(id);
+            // The stream as the first revision wrote it: later revisions list some of its
+            // members elsewhere, but its own order is the one the entries index.
+            let first_end = usize::try_from(cos(&base).revision_ends().unwrap()[0]).unwrap();
+            let c = cos(&base[..first_end]);
+            let in_stream = |n: u32| match c.object_location(n) {
+                Some(laminapdf_cos::ObjectLocation::ObjectStream { stream, .. }) => Some(stream),
+                _ => None,
+            };
+            let is_font = |n: u32| {
+                c.object(n)
+                    .unwrap()
+                    .as_dict()
+                    .is_some_and(|p| p.get_name("BaseFont") == Some(b"Helvetica"))
+            };
+            let stream_num = c
+                .object_numbers()
+                .find(|n| in_stream(*n).is_some() && is_font(*n))
+                .and_then(in_stream)
+                .unwrap();
+            let mut in_order: Vec<(u32, u32)> = c
+                .object_numbers()
+                .filter(|n| in_stream(*n) == Some(stream_num))
+                .filter_map(|n| match c.object_location(n) {
+                    Some(laminapdf_cos::ObjectLocation::ObjectStream { index, .. }) => Some((index, n)),
+                    _ => None,
+                })
+                .collect();
+            in_order.sort_unstable();
+            let members: Vec<(u32, Object)> = in_order
+                .into_iter()
+                .map(|(_, n)| {
+                    let object = c.object(n).unwrap().as_ref().clone();
+                    match object.as_dict() {
+                        Some(font) if is_font(n) => (n, with(font.clone(), "BaseFont", name("ZapfDingbats"))),
+                        _ => (n, object),
+                    }
+                })
+                .collect();
+            append(&base, &[(stream_num, object_stream(&members))])
+        },
+        level: "other",
+        reasons: &[ChangeReason::ContentChanged],
+        pyhanko: "OTHER",
+        note: "",
+    });
+    cases
+}
+
+fn xref(b: &Base) -> Vec<Case> {
+    let approval = b.approval.clone();
+    let mut cases = Vec::new();
     // Cross-reference and trailer tricks.
-    add(Case {
+    cases.push(Case {
         name: "xref-prev-skips-signed-revision",
         family: "xrefTrick",
         paper: "Mladenov et al., 2019 (ISA, new xref)",
@@ -635,31 +1169,31 @@ fn corpus() -> Vec<Case> {
         pyhanko: "OTHER",
         note: "The signing revision's section is no longer in the file's chain, so the signature's end is no revision end: the validator reports it malformed, never valid, and reads no further.",
     });
-    add(Case {
+    cases.push(Case {
         name: "xref-unlisted-object-body",
         family: "xrefTrick",
         paper: "Mladenov et al., 2019 (ISA, new xref)",
         bytes: with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())]),
         level: "other",
         reasons: &[ChangeReason::UnlistedObject],
-        pyhanko: "NONE",
-        note: "The objects the update lists change nothing, but its body holds another definition of the page's content that a viewer which rebuilds the index by scanning takes as the last. pyHanko reads only what the section lists and sees no change; lamina flags the unlisted body.",
+        pyhanko: "LTA_UPDATES",
+        note: "The objects the update lists change nothing, but its body holds another definition of the page's content that a viewer which rebuilds the index by scanning takes as the last. pyHanko reads only what the section lists, sees one unreferenced new object and reports validation data level; lamina flags the unlisted body.",
     });
-    add(Case {
+    cases.push(Case {
         name: "eof-game-trailing-update",
         family: "xrefTrick",
         paper: "Mladenov et al., 2019 (ISA)",
         bytes: {
             // Bytes after the update's last `%%EOF`, with a second `%%EOF`-terminated update
             // that no cross-reference section reaches.
-            let mut file = append(&approval, &[(100, Object::Integer(1))]);
-            file.extend_from_slice(b"\n4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 18 Tf 72 700 Td (PAY 9999 EUR) Tj ET\nendstream\nendobj\n%%EOF\n");
-            file
+            let mut padded = append(&approval, &[(100, Object::Integer(1))]);
+            padded.extend_from_slice(b"\n4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 18 Tf 72 700 Td (PAY 9999 EUR) Tj ET\nendstream\nendobj\n%%EOF\n");
+            padded
         },
         level: "other",
         reasons: &[ChangeReason::UnlistedObject],
-        pyhanko: "NONE",
-        note: "As above: the trailing body is no revision, because no section reaches it, but a scanning viewer shows it.",
+        pyhanko: "ERROR",
+        note: "The trailing body is no revision, because no section reaches it, but a scanning viewer shows it. pyHanko cannot find the file's `startxref` behind the extra bytes and refuses to read it; lamina reads the file and flags the body.",
     });
     cases
 }
@@ -670,7 +1204,6 @@ fn corpus() -> Vec<Case> {
 fn every_attack_file_is_reported_modified_with_its_reasons() {
     let out = std::env::var_os("LAMINA_ATTACKS_OUT").map(std::path::PathBuf::from);
     for case in corpus() {
-        eprintln!("case {}", case.name);
         let (level, reasons) = verdict(&case.bytes);
         assert_eq!(level, case.level, "{}: {reasons:?}", case.name);
         for reason in case.reasons {
@@ -699,74 +1232,4 @@ fn every_attack_file_is_reported_modified_with_its_reasons() {
             std::fs::write(dir.join(format!("{}.expected.json", case.name)), json).unwrap();
         }
     }
-}
-
-#[test]
-fn debug_one() {
-    let name = std::env::var("CASE").unwrap_or_default();
-    for case in corpus().into_iter().filter(|c| c.name == name) {
-        let doc = Document::open(case.bytes.clone(), Default::default()).unwrap();
-        let field = doc
-            .form()
-            .unwrap()
-            .fields
-            .into_iter()
-            .find(|f| f.name == "Sig1")
-            .unwrap()
-            .id;
-        for change in laminapdf_sign::diff_revisions(&doc, &field).unwrap() {
-            println!("{change:?}");
-        }
-    }
-}
-
-#[test]
-fn debug_refs() {
-    let name = std::env::var("CASE").unwrap_or_default();
-    let want = std::env::var("NUM").unwrap_or_default();
-    for case in corpus().into_iter().filter(|c| c.name == name) {
-        let c = cos(&case.bytes);
-        for n in c.object_numbers().collect::<Vec<_>>() {
-            let o = c.object(n).unwrap();
-            let t = String::from_utf8_lossy(&o.to_bytes()).to_string();
-            if t.contains(&format!("{want} 0 R")) {
-                println!("{n}: {}", &t[..t.len().min(250)]);
-            }
-        }
-        println!("trailer {:?}", c.trailer());
-    }
-}
-
-#[test]
-fn debug_sections() {
-    let name = std::env::var("CASE").unwrap_or_default();
-    for case in corpus().into_iter().filter(|c| c.name == name) {
-        let c = cos(&case.bytes);
-        println!("sections {:?} repaired {}", c.xref_section_offsets(), c.was_repaired());
-        let doc = Document::open(case.bytes.clone(), Default::default()).unwrap();
-        let reports = validate_signatures(&doc, &ValidateOptions::new(NOW), &SoftwareVerifier).unwrap();
-        println!("covers {:?}", reports.iter().map(|r| r.coverage).collect::<Vec<_>>());
-        let ap = cos(&signed(&p256_identity(), None, None));
-        println!("approval sections {:?}", ap.xref_section_offsets());
-    }
-}
-
-#[test]
-fn debug_tail() {
-    let id = p256_identity();
-    let approval = signed(&id, None, None);
-    let honest = append(&approval, &[(100, Object::Integer(1))]);
-    let n = honest.len();
-    println!("{:?}", String::from_utf8_lossy(&honest[n - 330..]));
-}
-
-#[test]
-fn debug_unlisted() {
-    let id = p256_identity();
-    let approval = signed(&id, None, None);
-    let bytes = with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())]);
-    let n = bytes.len();
-    println!("{:?}", String::from_utf8_lossy(&bytes[n - 520..]));
-    let c = cos(&bytes);
-    println!("repaired {} sections {:?}", c.was_repaired(), c.xref_section_offsets());
 }

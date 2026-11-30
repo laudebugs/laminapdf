@@ -182,7 +182,7 @@ Three checks to watch:
 
 - **E10d is the round's largest.** It holds the crate, the CMS builder, the placeholder, the op, the planner step and the SDK surface. If the draft passes ~1,500 lines, split it. E10d keeps `prepare`, `finish` and `Sign`. A new todo takes the software signer and the SDK wrapper; E10e and E10i then depend on that todo, and the E10d row changes to match.
 - **E10g and E10j are large too.** If E10g passes ~1,500 lines, the OCSP and CRL parsers and the DSS writer move to a todo of their own, since only revocation needs them. If E10j does, the sign and certify dialogs (G02, G03, G11) split from the panel, the certificate viewer and the warnings (G04, G05).
-- **E10g's validator ships before E10h's diff.** Until E10h, a validation report says `modifications: NotChecked`, never `None`, so the badge can't claim "unchanged" before anything has checked it. ADR 0020 §8 lists `NotChecked` for this reason.
+- **E10g's validator shipped before E10h's diff.** Until E10h a validation report said `modifications: NotChecked`, never `None`, so the badge couldn't claim "unchanged" before anything had checked it. Now `NotChecked` is for a signature the validator listed but did not read; a file the classifier cannot bound is `Other`. ADR 0020 §8 lists `NotChecked` for this reason.
 
 ## 8. Fixtures
 
@@ -191,7 +191,7 @@ Lamina PDF's own scripts write every new fixture, licensed like the rest of Lami
 - **Test keys and certificates** (`fixtures/signed/keys/`, written by `fixtures/signed/make.py`): a test root and intermediate CA, RSA and P-256 end-entity certificates, an Ed25519 one, an expired one and one without the signing key usage, each as a PKCS#12 with the password `test`. They sign nothing real and are labelled as test material in the README.
 - **Signed outputs** (E10d onwards): `signed-b-b.pdf`, `signed-b-t.pdf` (timestamp from a test TSA key), `signed-cades-visible.pdf`, `signed-invisible.pdf`, `signed-pkcs7.pdf`, `signed-ecdsa.pdf`, `signed-ed25519.pdf`, `signed-twice.pdf`, and `signed-form-lock.pdf` (a signature with a FieldMDP lock).
 - **Recorded responses** (`fixtures/signed/revocation/`): OCSP and CRL responses for the test CA, good, revoked and unknown, and a `TimeStampResp` for each hash, so no test reaches the network.
-- **The attack corpus** (`fixtures/signed/attacks/`, E10h): one file per published attack, rebuilt by a script from the papers' descriptions with provenance beside each. Each file has a `.expected.json` naming the verdict, the finding and its pattern.
+- **The attack corpus** (E10h; built at test time by `crates/laminapdf-sign/tests/attacks.rs`, with keys made at run time, and written to a folder with `LAMINA_ATTACKS_OUT` for `fixtures/signed/check_attacks.py`, so no signed binary is committed): one file per published attack, built from the papers' descriptions with provenance beside each in the test's table. Each file has a `.expected.json` naming the verdict, the finding and its pattern.
 
   | Attack | Files |
   | --- | --- |

@@ -72,3 +72,26 @@ fn every_prefix_and_flipped_byte_of_a_signature_input_reads_or_fails_cleanly() {
         }
     }
 }
+
+#[test]
+fn every_cut_and_flipped_byte_of_a_revision_input_is_classified_cleanly() {
+    for seed in seeds("revision_diff") {
+        // The two control bytes choose where the signed part ends: sample the whole range, and
+        // flip bytes of the file itself.
+        for cut in (0..=65_535u32).step_by(4_099) {
+            let mut copy = seed.clone();
+            copy[0] = u8::try_from(cut >> 8).unwrap();
+            copy[1] = u8::try_from(cut & 0xff).unwrap();
+            common::fuzz_entry::revision_diff(&copy);
+        }
+        common::fuzz_entry::revision_diff(&seed);
+        for at in (2..seed.len()).step_by(577) {
+            let mut copy = seed.clone();
+            copy[at] ^= 0xff;
+            common::fuzz_entry::revision_diff(&copy);
+        }
+        for end in (0..seed.len()).step_by(997) {
+            common::fuzz_entry::revision_diff(&seed[..end]);
+        }
+    }
+}

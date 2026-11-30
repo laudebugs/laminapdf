@@ -4,12 +4,14 @@
 
 use laminapdf_cos::{Dict, Object};
 use laminapdf_ops::Document;
+use laminapdf_save::{SignatureInfo, SignatureKind};
 use laminapdf_syntax::PdfString;
 
 use crate::chain::{Entry, Pool};
 use crate::check::{check_signer, tst_info};
 use crate::inspect::describe;
-use crate::report::{RevocationStatus, ValidateOptions};
+use crate::report::{ModificationLevel, RevocationStatus, ValidateOptions};
+use crate::revdiff::analyse;
 use crate::revocation::{Evidence, Sources};
 use crate::signed_data::{self, ID_DATA};
 use crate::structure;
@@ -101,5 +103,36 @@ impl SignatureVerifier for Turns {
         } else {
             VerifyOutcome::Valid
         }
+    }
+}
+
+/// The revision classifier on hostile bytes: the input is two control bytes and a file, and the
+/// first `n / 65536` of the file is taken as the signed revision of a signature, for any file
+/// (one that holds no signature too). Whatever the file does, the answer is a verdict, the same
+/// one when asked twice, and `Other` whenever the classifier could not read or bound the file.
+///
+/// # Panics
+/// On a violated invariant, which is what the fuzzer looks for.
+#[doc(hidden)]
+pub fn revision_diff(data: &[u8]) {
+    let Some((control, file)) = data.split_at_checked(2) else {
+        return;
+    };
+    let cut = control.first().copied().map_or(0, u64::from) << 8 | control.get(1).copied().map_or(0, u64::from);
+    let covers = u64::try_from(file.len()).unwrap_or(0) * cut / 65536;
+    let mut info = SignatureInfo::new(SignatureKind::Approval);
+    info.covers = Some(covers);
+    let first = analyse(file, &|| laminapdf_cos::OpenOptions::default(), &[&info], None);
+    let again = analyse(file, &|| laminapdf_cos::OpenOptions::default(), &[&info], None);
+    assert_eq!(first.len(), 1);
+    for (one, two) in first.iter().zip(&again) {
+        assert_eq!(one.level, two.level);
+        assert_eq!(one.changes, two.changes);
+        assert!(!matches!(one.level, ModificationLevel::NotChecked));
+        if let ModificationLevel::Other(findings) = &one.level {
+            assert_ne!(findings.len(), 0);
+        }
+        // A level of `None` has no change to show.
+        assert_eq!(matches!(one.level, ModificationLevel::None), one.changes.is_empty());
     }
 }

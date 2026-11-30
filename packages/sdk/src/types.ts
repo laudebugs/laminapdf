@@ -96,6 +96,7 @@ import type {
   MetadataInit,
   MetadataKey as MetadataKeyJs,
   MetadataPatch as MetadataPatchJs,
+  ModificationsJs,
   NamedDestinationJs,
   NoteIcon as NoteIconJs,
   ObjectEntryJs,
@@ -129,6 +130,7 @@ import type {
   RenameLinks as RenameLinksJs,
   RenderModeInit,
   RevertedJs,
+  RevisionChangeJs,
   RevisionJs,
   RichText as RichTextJs,
   SaveOptionsInit,
@@ -1537,6 +1539,22 @@ export type SignatureAnswer = SignatureAnswerJs;
  */
 export type SignatureStatus = StatusJs;
 /**
+ * What changed after a signature ({@link SignatureReport.modifications}): the `status` (`none`,
+ * `permittedLtv` for validation data and timestamps only, `formFill`, `annotations`, `other`, or
+ * `notChecked` for a signature that was not read) and, for `other`, the `findings` that fail it.
+ *
+ * @since 0.7.0
+ */
+export type SignatureModifications = ModificationsJs;
+/**
+ * One change after a signature ({@link Document.diffRevisions}): the `object` that changed, why it
+ * is classified as it is (`reason`, in plain words in `description`), its `class` (`permittedLtv`,
+ * `formFill`, `signature`, `annotation` or `other`) and, for a published attack, its `pattern`.
+ *
+ * @since 0.7.0
+ */
+export type RevisionChange = RevisionChangeJs;
+/**
  * A certificate for a viewer: subject, issuer, serial, validity (seconds since the epoch), key,
  * key usages, fingerprint, `der` (its bytes), whether it is a CA, where its issuer answers OCSP and
  * publishes revocation lists, and what revocation data says of it.
@@ -1571,7 +1589,8 @@ export type SignatureClaims = ClaimsJs;
  * `integrity` (`intact`, `broken` with `digest mismatch`, `malformed`, `unchecked`, or `notChecked` with the `reason` `too-many-signatures` for a signature that was listed but not read), `cryptography`
  * (`valid`, `invalid`, `unsupported`), `trust` (`trusted` with its `source`, `untrusted`,
  * `expired`, `revoked`, `unknown`), `revocation`, `coverage` (`wholeFile`, `earlierRevision`),
- * `modifications` (`notChecked` until the revision diff ships) and `time` (`claimed` by the signer's
+ * `modifications` (`none`, `permittedLtv`, `formFill`, `annotations` or `other` with its `findings`; `notChecked` only for
+ * a signature that was listed but not read) and `time` (`claimed` by the signer's
  * clock, or from a trusted `timestamp`), with the `signer`, the `claims`, `warnings`, `valid`
  * (intact and cryptographically valid: not trusted, not unmodified) and, for a signature that
  * could not be read or accepted, a `code`.

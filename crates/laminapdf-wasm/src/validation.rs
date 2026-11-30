@@ -11,9 +11,9 @@
 
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use laminapdf::{
-    CertificateInfo, CryptoVerdict, FieldId, ReplayVerifier, RevocationData, RevocationStatus, SignatureCoverage,
-    SignatureIntegrity, SignatureReport, SignatureTrust, SignerInfo, SigningTime, TrustAnchor, ValidateOptions,
-    VerifyRequest,
+    AttackPattern, CertificateInfo, CryptoVerdict, FieldId, ModificationLevel, ReplayVerifier, RevisionChange,
+    RevocationData, RevocationStatus, SignatureCoverage, SignatureIntegrity, SignatureReport, SignatureTrust,
+    SignerInfo, SigningTime, TrustAnchor, ValidateOptions, VerifyRequest,
 };
 use serde::Serialize;
 use tsify::Tsify;
@@ -384,8 +384,9 @@ pub(crate) struct SignatureReportJs {
     pub revocation: StatusJs,
     /// `wholeFile`, `earlierRevision` (with `uncoveredBytes`) or `notChecked`.
     pub coverage: StatusJs,
-    /// `notChecked`, until the revision diff ships.
-    pub modifications: StatusJs,
+    /// What changed after the signature: `notChecked`, `none`, `permittedLtv`, `formFill`, `annotations`
+    /// or `other` (with its `findings`).
+    pub modifications: ModificationsJs,
     /// `unknown`, `claimed` (the signer's clock) or `timestamp` (an authority's), with `at`.
     pub time: StatusJs,
     /// Who signed.
@@ -402,6 +403,74 @@ pub(crate) struct SignatureReportJs {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[tsify(optional)]
     pub code: Option<&'static str>,
+}
+
+/// What changed after a signature: the verdict, and for `other` each change that fails it.
+#[derive(Debug, Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ModificationsJs {
+    /// `notChecked`, `none`, `permittedLtv`, `formFill`, `annotations` or `other`.
+    #[tsify(type = "\"notChecked\" | \"none\" | \"permittedLtv\" | \"formFill\" | \"annotations\" | \"other\"")]
+    pub status: &'static str,
+    /// For `other`, what fails it, by object (at most 64, then `limitReached`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub findings: Option<Vec<RevisionChangeJs>>,
+}
+
+/// One change after a signature, classified.
+#[derive(Debug, Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RevisionChangeJs {
+    /// The object number that changed, when one object's change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub object: Option<u32>,
+    /// Why it is classified as it is: `dssData`, `documentTimestamp`, `extensions`, `fieldValue`,
+    /// `fieldAppearance`, `formSettings`, `signatureFlags`, `signatureAdded`, `signatureFieldAdded`, `annotationAdded`,
+    /// `annotationChanged`, `annotationRemoved` (allowed), or `contentChanged`, `objectFreed`,
+    /// `objectRevived`, `catalogChanged`, `pageTreeChanged`, `formFieldChanged`, `fieldCreated`,
+    /// `fieldLocked`, `signatureChanged`, `unsignedFieldAppearance`, `dssOverwritten`,
+    /// `metadataChanged`, `formFillNotPermitted`, `signatureNotPermitted`, `annotationNotPermitted`,
+    /// `repaired`, `prevSkipsSignedRevision`, `unlistedObject`, `unreadable` or `limitReached`.
+    #[tsify(
+        type = "\"dssData\" | \"documentTimestamp\" | \"extensions\" | \"fieldValue\" | \"fieldAppearance\" | \"formSettings\" | \"signatureFlags\" | \"signatureAdded\" | \"signatureFieldAdded\" | \"annotationAdded\" | \"annotationChanged\" | \"annotationRemoved\" | \"contentChanged\" | \"objectFreed\" | \"objectRevived\" | \"catalogChanged\" | \"pageTreeChanged\" | \"formFieldChanged\" | \"fieldCreated\" | \"fieldLocked\" | \"signatureChanged\" | \"unsignedFieldAppearance\" | \"dssOverwritten\" | \"metadataChanged\" | \"formFillNotPermitted\" | \"signatureNotPermitted\" | \"annotationNotPermitted\" | \"repaired\" | \"prevSkipsSignedRevision\" | \"unlistedObject\" | \"unreadable\" | \"limitReached\""
+    )]
+    pub reason: &'static str,
+    /// `permittedLtv`, `formFill`, `signature`, `annotation` or `other`.
+    #[tsify(type = "\"permittedLtv\" | \"formFill\" | \"signature\" | \"annotation\" | \"other\"")]
+    pub class: &'static str,
+    /// The published attack family it belongs to, when it is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    #[tsify(type = "\"incrementalSaving\" | \"shadow\" | \"evilAnnotation\" | \"sneakySignature\" | \"xrefTrick\"")]
+    pub pattern: Option<&'static str>,
+    /// The change in plain words.
+    pub description: &'static str,
+}
+
+impl From<&RevisionChange> for RevisionChangeJs {
+    fn from(change: &RevisionChange) -> Self {
+        Self {
+            object: change.object,
+            reason: change.reason.name(),
+            class: change.class().name(),
+            pattern: change.pattern().map(AttackPattern::name),
+            description: change.reason.describe(),
+        }
+    }
+}
+
+fn modifications(value: &ModificationLevel) -> ModificationsJs {
+    let (status, findings) = match value {
+        ModificationLevel::None => ("none", None),
+        ModificationLevel::PermittedLtv => ("permittedLtv", None),
+        ModificationLevel::FormFill => ("formFill", None),
+        ModificationLevel::Annotations => ("annotations", None),
+        ModificationLevel::Other(found) => ("other", Some(found.iter().map(RevisionChangeJs::from).collect())),
+        _ => ("notChecked", None),
+    };
+    ModificationsJs { status, findings }
 }
 
 fn kind_name(report: &SignatureReport) -> &'static str {
@@ -490,8 +559,7 @@ impl From<&SignatureReport> for SignatureReportJs {
             trust: trust(&r.trust),
             revocation: revocation(r.revocation),
             coverage: coverage(r.coverage),
-            // Until the revision diff ships, `ModificationLevel` has no other answer.
-            modifications: StatusJs::of("notChecked"),
+            modifications: modifications(&r.modifications),
             time: time(&r.time),
             signer: r.signer.as_ref().map(Into::into),
             claims: ClaimsJs {
@@ -559,6 +627,45 @@ impl WasmDocument {
         Ok(to_js(&reports.iter().map(SignatureReportJs::from).collect::<Vec<_>>()))
     }
 
+    /// What changed after the signature in field `field` (`f12.0`), each change classified, with
+    /// its reason, the attack family it belongs to and a description. Reads the file alone: no
+    /// verifier answers are needed.
+    ///
+    /// # Errors
+    /// `invalid-argument` for a field that is not an ID; `invalid-op` when the document has no
+    /// signature in that field.
+    #[wasm_bindgen(js_name = diffRevisions, unchecked_return_type = "RevisionChangeJs[]")]
+    pub fn diff_revisions(&self, field: &str) -> JsResult<JsValue> {
+        let field: FieldId = field
+            .parse()
+            .map_err(|_| bad("field", "is not a field ID such as f12.0"))?;
+        let changes = self
+            .shared()
+            .borrow()
+            .diff_revisions(&field)
+            .map_err(|e| lamina_error(&e))?;
+        Ok(to_js(&changes.iter().map(RevisionChangeJs::from).collect::<Vec<_>>()))
+    }
+
+    /// The bytes of the file as it stood when the signature in field `field` was made: a file of
+    /// its own to open for "Open signed version" and the compare view.
+    ///
+    /// # Errors
+    /// `invalid-argument` for a field that is not an ID; `invalid-op` when the document has no
+    /// signature in that field or it has no byte range.
+    #[wasm_bindgen(js_name = signatureRevision)]
+    pub fn signature_revision(&self, field: &str) -> JsResult<Uint8Array> {
+        let field: FieldId = field
+            .parse()
+            .map_err(|_| bad("field", "is not a field ID such as f12.0"))?;
+        let bytes = self
+            .shared()
+            .borrow()
+            .signature_revision_bytes(&field)
+            .map_err(|e| lamina_error(&e))?;
+        Ok(Uint8Array::from(bytes.as_slice()))
+    }
+
     /// Who signed the signature in field `field` (`f12.0`), for a certificate viewer; the answers
     /// are those of `signatureChecks(options)`.
     ///
@@ -606,6 +713,27 @@ mod tests {
         }
         for scheme in VerifyScheme::NAMES {
             assert!(source.contains(&format!("\"{scheme}\"")), "{scheme}");
+        }
+        for reason in laminapdf::ChangeReason::ALL {
+            assert!(
+                source.contains(&format!("\\\"{}\\\"", reason.name())),
+                "{}",
+                reason.name()
+            );
+        }
+        for class in laminapdf::ChangeClass::ALL {
+            assert!(
+                source.contains(&format!("\\\"{}\\\"", class.name())),
+                "{}",
+                class.name()
+            );
+        }
+        for pattern in laminapdf::AttackPattern::ALL {
+            assert!(
+                source.contains(&format!("\\\"{}\\\"", pattern.name())),
+                "{}",
+                pattern.name()
+            );
         }
         for format in SignatureFormat::ALL {
             assert!(

@@ -29,6 +29,8 @@
 //! [`DocMdpPermission::allows`]: laminapdf_save::DocMdpPermission::allows
 
 mod analyse;
+#[cfg(test)]
+mod cases;
 mod context;
 mod judge;
 mod structure;
@@ -162,8 +164,10 @@ pub enum ChangeReason {
     FieldValue,
     /// A form field's appearance changed.
     FieldAppearance,
-    /// A form-wide setting changed (`/NeedAppearances`, `/DA`, `/Q`, `/DR`, `/SigFlags`).
+    /// A form-wide setting changed (`/NeedAppearances`, `/DA`, `/Q`, `/DR`).
     FormSettings,
+    /// The form's `/SigFlags` changed (how a viewer saves a signed file; it shows nothing).
+    SignatureFlags,
     /// A signature was added.
     SignatureAdded,
     /// An empty signature field was added.
@@ -221,13 +225,14 @@ impl ChangeReason {
     /// Every reason.
     ///
     /// Added in 0.7.0.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::DssData,
         Self::DocumentTimestamp,
         Self::Extensions,
         Self::FieldValue,
         Self::FieldAppearance,
         Self::FormSettings,
+        Self::SignatureFlags,
         Self::SignatureAdded,
         Self::SignatureFieldAdded,
         Self::AnnotationAdded,
@@ -268,6 +273,7 @@ impl ChangeReason {
             Self::FieldValue => "fieldValue",
             Self::FieldAppearance => "fieldAppearance",
             Self::FormSettings => "formSettings",
+            Self::SignatureFlags => "signatureFlags",
             Self::SignatureAdded => "signatureAdded",
             Self::SignatureFieldAdded => "signatureFieldAdded",
             Self::AnnotationAdded => "annotationAdded",
@@ -308,6 +314,7 @@ impl ChangeReason {
             Self::FieldValue => "A form field was filled in or changed.",
             Self::FieldAppearance => "How a form field looks was changed.",
             Self::FormSettings => "A form-wide setting was changed.",
+            Self::SignatureFlags => "The form's signature flags were changed.",
             Self::SignatureAdded => "Another signature was added.",
             Self::SignatureFieldAdded => "An empty signature field was added.",
             Self::AnnotationAdded => "An annotation was added.",
@@ -342,7 +349,9 @@ impl ChangeReason {
     #[must_use]
     pub const fn class(self) -> ChangeClass {
         match self {
-            Self::DssData | Self::DocumentTimestamp | Self::Extensions => ChangeClass::PermittedLtv,
+            Self::DssData | Self::DocumentTimestamp | Self::Extensions | Self::SignatureFlags => {
+                ChangeClass::PermittedLtv
+            }
             Self::FieldValue | Self::FieldAppearance | Self::FormSettings => ChangeClass::FormFill,
             Self::SignatureAdded | Self::SignatureFieldAdded => ChangeClass::Signature,
             Self::AnnotationAdded | Self::AnnotationChanged | Self::AnnotationRemoved => ChangeClass::Annotation,
@@ -465,6 +474,7 @@ mod tests {
                 "fieldValue",
                 "fieldAppearance",
                 "formSettings",
+                "signatureFlags",
                 "signatureAdded",
                 "signatureFieldAdded",
                 "annotationAdded",

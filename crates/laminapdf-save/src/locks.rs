@@ -55,7 +55,7 @@ impl FieldLocks for SignatureLocks {
 /// Added in 0.7.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct SignatureLock {
+pub struct SignatureFieldLock {
     /// The signature that carries the lock.
     pub signature: SignatureInfo,
     /// The fields it locks.
@@ -70,10 +70,10 @@ pub struct SignatureLock {
 /// What reading the signatures fails with (unavailable input, hard limits).
 ///
 /// Added in 0.7.0.
-pub fn signature_locks(doc: &Cos) -> Result<Vec<SignatureLock>> {
+pub fn signature_locks(doc: &Cos) -> Result<Vec<SignatureFieldLock>> {
     Ok(signatures(doc)?
         .field_locks()
         .into_iter()
-        .map(|(signature, lock)| SignatureLock { signature, lock })
+        .map(|(signature, lock)| SignatureFieldLock { signature, lock })
         .collect())
 }
