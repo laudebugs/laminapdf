@@ -264,24 +264,14 @@ fn certifying_is_a_violation_exactly_where_a_signature_exists() {
                 assert_eq!(found.len(), signatures.len(), "{name} {level:?}");
             }
             // A lock adds nothing to the verdict of a certification.
-            let locked = Op::from(op.clone().with_lock_for_test(LockSpec::all().certifying(level.p())));
+            let mut locked = op;
+            locked.params = locked.params.with_lock(LockSpec::all().certifying(level.p()));
             assert_eq!(
-                doc.would_violate(&locked).unwrap().len(),
+                doc.would_violate(&Op::from(locked)).unwrap().len(),
                 doc.would_violate(&certify).unwrap().len(),
                 "{name} {level:?}"
             );
         }
-    }
-}
-
-trait WithLock {
-    fn with_lock_for_test(self, lock: laminapdf::LockSpec) -> Self;
-}
-
-impl WithLock for Sign {
-    fn with_lock_for_test(mut self, lock: laminapdf::LockSpec) -> Self {
-        self.params = self.params.with_lock(lock);
-        self
     }
 }
 
@@ -324,7 +314,9 @@ fn each_op_class_meets_the_verdict_each_certification_level_gives_it() {
         let by_level: BTreeSet<_> = metadata.iter().map(|v| v.restriction).collect();
         assert_eq!(
             by_level,
-            BTreeSet::from([Restriction::DocMdp(DocMdpPermission::from_p(level.into()).unwrap())])
+            BTreeSet::from([Restriction::DocMdp(DocMdpPermission::from(
+                laminapdf::DocMdpLevel::from_p(level).unwrap()
+            ))])
         );
     }
 }

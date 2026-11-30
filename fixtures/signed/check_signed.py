@@ -55,10 +55,18 @@ SEMANTICS: dict[str, tuple[int | None, tuple[str, tuple[str, ...]] | None]] = {
     "invoice-locked-exclude.pdf": (None, ("/Exclude", ("item1",))),
     "invoice-locked-all.pdf": (None, ("/All", ())),
     "invoice-field-lock-held.pdf": (None, ("/Include", ("number",))),
+    # A lock's `/P` limits an approval signature (PDF 2.0), and the stricter of a request's level,
+    # a lock's `/P` and the seed values' `/MDP` is the certification.
+    "invoice-approval-lock-p2.pdf": (2, ("/Include", ("number",))),
+    "invoice-certified-stricter.pdf": (2, ("/Include", ("number",))),
+    "invoice-seed-mdp.pdf": (2, None),
     # A lock's field names are text in the signature dictionary, whatever they say.
     "invoice-locked-decoy.pdf": (None, ("/Include", (DECOY,))),
 }
 AFTER = {"invoice-certified-p2-then-approval.pdf": 2}
+# Files whose second signature is the one to read, with the level pyHanko must find in its field's
+# `/Lock /P`.
+SECOND = {"invoice-lock-p-second.pdf": 2}
 
 
 def append(data: bytes, change: str) -> bytes:
@@ -74,6 +82,10 @@ def append(data: bytes, change: str) -> bytes:
             if field.get("/T") == change:
                 field["/V"] = generic.TextStringObject("7")
                 writer.mark_update(ref)
+                break
+        else:
+            # A probe that changes nothing would be "accepted" by every level.
+            raise LookupError(f"no form field {change!r} to fill in")
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
@@ -98,6 +110,12 @@ def semantics(path: Path) -> str | None:
         ok = sig.docmdp_level is not None and sig.docmdp_level.value == AFTER[path.name]
         if not (ok and status.docmdp_ok and status.modification_level == ModificationLevel.FORM_FILLING):
             return f"the certification at {AFTER[path.name]} didn't allow the signature after it"
+        return None
+    if path.name in SECOND:
+        sig = PdfFileReader(io.BytesIO(data)).embedded_signatures[1]
+        status = validate_pdf_signature(sig, ValidationContext(allow_fetching=False))
+        if not (status.intact and status.valid and sig.docmdp_level and sig.docmdp_level.value == SECOND[path.name]):
+            return f"pyHanko reads the second signature's level as {sig.docmdp_level}"
         return None
     if path.name not in SEMANTICS:
         return None
@@ -173,6 +191,12 @@ def main() -> int:
     # pyHanko logs each change it can't explain as a traceback; the verdict is what is read.
     logging.disable(logging.ERROR)
     files = sorted(Path(sys.argv[1]).glob("*.pdf"))
+    # A renamed file would silently stop being probed: every one the checks name must be there.
+    named = {*SEMANTICS, *AFTER, *SECOND}
+    absent = sorted(named - {p.name for p in files})
+    if absent:
+        print(f"expected files missing from {sys.argv[1]}: {', '.join(absent)}")
+        return 1
     failed = [f"{p.name}: {why}" for p in files if (why := check(p)) is not None]
     print(f"{len(files)} files, failed: {len(failed)}")
     for line in failed:
