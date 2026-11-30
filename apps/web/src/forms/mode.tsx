@@ -4,10 +4,8 @@
 
 import type { FormField } from "@laminapdf/sdk";
 import {
-  Button,
   type CommandRegistry,
   type ModeRegistry,
-  Notice,
   type Platform,
   type RailTab,
   type ShellLayout,
@@ -27,10 +25,8 @@ import {
   laterMessage,
   ResetFormDialog,
   registerFormCommands,
-  restrictionsOf,
   ScriptDetails,
   ScriptNotice,
-  SignatureDetails,
   SubmitFormDialog,
   XfaNotice,
 } from "@laminapdf/ui/editing";
@@ -41,6 +37,7 @@ import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { SignatureController } from "../sign/controller.ts";
 import { SignatureDialog } from "../sign/dialog.tsx";
+import { ConstraintBanner } from "./banner.tsx";
 import { FormController, type FormState, reportError } from "./controller.ts";
 import { fieldLabel, isFilled, requiredCount } from "./rules.ts";
 
@@ -260,7 +257,6 @@ function Question({ controller }: { controller: FormController }): ReactNode {
 /** The toolbar, then the banner on a file whose signature forbids filling. */
 function FormBar({ controller, saving }: { controller: FormController; saving: { flow: SaveFlow } }): ReactNode {
   const state = useFormState(controller);
-  const copy = saving.flow.copyTitle().replace(/…$/, "");
   return (
     <div className="web-form-bar">
       <FormToolbar
@@ -284,22 +280,7 @@ function FormBar({ controller, saving }: { controller: FormController; saving: {
         rows={state.scripts?.report?.rows ?? []}
         onClose={() => controller.showScriptDetails(false)}
       />
-      {state.banner === undefined ? null : (
-        <section className="web-form-banner" aria-label={laterMessage("form.banner")}>
-          <Notice
-            tone="danger"
-            title={laterMessage(state.banner.kind === "certified" ? "form.certified.title" : "form.usageRights.title")}
-          >
-            {laterMessage(state.banner.kind === "certified" ? "form.certified.body" : "form.usageRights.body", {
-              copy,
-            })}
-          </Notice>
-          <Button size={30} onPress={() => void saving.flow.copy()}>
-            {saving.flow.copyTitle()}
-          </Button>
-          <SignatureDetails restrictions={restrictionsOf(state.banner.violations)} />
-        </section>
-      )}
+      {state.banner === undefined ? null : <ConstraintBanner banner={state.banner} flow={saving.flow} />}
       {state.xfa === undefined ? null : (
         <div className="web-form-banner">
           <XfaNotice kind={state.xfa} {...(state.xfaUndoable ? { onUndo: () => controller.undoXfaRemoval() } : {})} />

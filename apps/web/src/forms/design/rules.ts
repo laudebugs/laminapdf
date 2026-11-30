@@ -1,0 +1,387 @@
+// Form design's rules, with nothing to draw (Paper P05): the field tools' sizes and names, the ops
+// one tool, key or inspector change makes, a field's name checked against the form's, and what the
+// layer and the inspector are given. They import no package value but the page frame's arithmetic,
+// so they run in Node with the app's tests.
+
+import type { FormField, Op } from "@laminapdf/sdk";
+import type {
+  DesignFieldView,
+  DesignKind,
+  DesignLock,
+  DesignOption,
+  DesignRow,
+  DesignTool,
+} from "@laminapdf/ui/editing";
+import type { DesignItem, DesignRect } from "@laminapdf/viewer";
+
+/** The `/Ff` bits form design changes, and the ones that make a field's kind (which an update must not give). */
+export const FLAGS = {
+  readOnly: 1 << 0,
+  required: 1 << 1,
+  multiline: 1 << 12,
+  noToggleToOff: 1 << 14,
+  radio: 1 << 15,
+  pushButton: 1 << 16,
+  combo: 1 << 17,
+  edit: 1 << 18,
+  multiSelect: 1 << 21,
+} as const;
+
+const KIND_BITS = FLAGS.radio | FLAGS.pushButton | FLAGS.combo;
+
+/** The words the rules put into the document and the layer: the controller gives them from the catalogue. */
+export interface DesignWords {
+  /** A new choice's `n`th option, or a radio button's export value: "Option 2". */
+  readonly option: (n: number) => string;
+  /** A new push button's caption. */
+  readonly button: string;
+  /** A kind of field as a screen reader says it: "dropdown". */
+  readonly kind: (kind: DesignKind) => string;
+  /** Why a signed signature field asks first. */
+  readonly signed: string;
+}
+
+/** A rectangle in the page's user space, as the ops take it. */
+export interface UserRect {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** What a tool makes, in points: the size a click places. */
+const DEFAULT_SIZE: Readonly<Record<DesignTool, readonly [number, number]>> = {
+  text: [150, 20],
+  check: [14, 14],
+  radio: [14, 14],
+  dropdown: [150, 20],
+  list: [150, 60],
+  button: [90, 24],
+  signature: [180, 48],
+  date: [150, 20],
+};
+
+/** The name a tool's first field gets: `text_1`, `check_box_1`. */
+const BASE_NAME: Readonly<Record<DesignTool, string>> = {
+  text: "text",
+  check: "check_box",
+  radio: "radio_group",
+  dropdown: "dropdown",
+  list: "list_box",
+  button: "button",
+  signature: "signature",
+  date: "date",
+};
+
+/** The kind of field a tool makes. */
+const TOOL_KIND: Readonly<Record<DesignTool, DesignKind>> = {
+  text: "text",
+  check: "checkBox",
+  radio: "radioGroup",
+  dropdown: "comboBox",
+  list: "listBox",
+  button: "pushButton",
+  signature: "signature",
+  date: "text",
+};
+
+/** How far a radio group's buttons sit from each other, and how many a new group has. */
+const RADIO_STEP = 22;
+const RADIO_COUNT = 2;
+/** How far a copy sits from what it copies, in points. */
+const COPY_OFFSET = 12;
+/** The smallest field a drag makes, in points: anything smaller is a click. */
+const SMALLEST = 6;
+
+/** The name a tool's first field gets, before its number. */
+export function baseName(tool: DesignTool): string {
+  return BASE_NAME[tool];
+}
+
+/** The kind of field `tool` makes. */
+export function kindOf(tool: DesignTool): DesignKind {
+  return TOOL_KIND[tool];
+}
+
+/** `base_1`, `base_2`… the first that no field has, nor is a part of another's name or has one as its part. */
+export function freeName(base: string, taken: readonly string[]): string {
+  for (let n = 1; ; n++) {
+    const name = `${base}_${n}`;
+    if (!clashes(name, taken)) return name;
+  }
+}
+
+/** The first name `${name}_2`, `${name}_3`… that is free, for a copy of a field. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const stem = name.replace(/_\d+$/, "");
+  for (let n = 2; ; n++) {
+    const candidate = `${stem}_${n}`;
+    if (!clashes(candidate, taken)) return candidate;
+  }
+}
+
+/** Whether `name` is `other`, or one is the other's group (`address` and `address.city`). */
+function clashes(name: string, taken: readonly string[]): boolean {
+  return taken.some((other) => other === name || other.startsWith(`${name}.`) || name.startsWith(`${other}.`));
+}
+
+/** What is wrong with `name` as the name of field `field` among `fields`: it is invalid, or another field has it (or is its group). */
+export function nameProblem(
+  name: string,
+  field: FormField,
+  fields: readonly FormField[],
+): { readonly kind: "invalid" } | { readonly kind: "taken"; readonly other: string } | undefined {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a name holds none
+  if (name === "" || name.split(".").some((p) => p === "") || /[\u0000-\u001f\u007f]/.test(name)) {
+    return { kind: "invalid" };
+  }
+  const other = fields.filter((f) => f.id !== field.id).find((f) => clashes(name, [f.name]));
+  return other === undefined ? undefined : { kind: "taken", other: other.name };
+}
+
+/** `rect` moved back onto a page `page` points across, when it sticks out; never resized. */
+function fitIn(rect: DesignRect, page: { readonly width: number; readonly height: number }): DesignRect {
+  const [x0, y0, x1, y1] = rect;
+  const x = Math.max(0, Math.min(x0, page.width - (x1 - x0)));
+  const y = Math.max(0, Math.min(y0, page.height - (y1 - y0)));
+  return [x, y, x + (x1 - x0), y + (y1 - y0)];
+}
+
+/**
+ * What a tool draws on a page `page` points across, in page space: a click's default size at the
+ * point, or the box dragged out (a side under `SMALLEST` is the default's). A radio group's
+ * buttons are stacked below the first, and all stay on the page.
+ */
+export function widgetRects(
+  tool: DesignTool,
+  at: { readonly point: readonly [number, number] } | { readonly rect: DesignRect },
+  page: { readonly width: number; readonly height: number },
+): DesignRect[] {
+  const [w, h] = DEFAULT_SIZE[tool];
+  const [x0, y0, x1, y1] = "rect" in at ? at.rect : [...at.point, at.point[0] + w, at.point[1] + h];
+  const first: DesignRect = [x0, y0, x0 + (x1 - x0 < SMALLEST ? w : x1 - x0), y0 + (y1 - y0 < SMALLEST ? h : y1 - y0)];
+  const count = tool === "radio" ? RADIO_COUNT : 1;
+  const tall = (count - 1) * RADIO_STEP;
+  const [fx0, fy0, fx1, fy1] = fitIn([first[0], first[1], first[2], first[3] + tall], page);
+  return Array.from({ length: count }, (_, i) => [fx0, fy0 + i * RADIO_STEP, fx1, fy1 - tall + i * RADIO_STEP]);
+}
+
+/** A rectangle in page space as the ops take it, in user space, by the page frame's `toUser` mapping. */
+export function userRect(
+  toUser: (point: readonly [number, number]) => { readonly x: number; readonly y: number },
+  [x0, y0, x1, y1]: DesignRect,
+): UserRect {
+  const a = toUser([x0, y0]);
+  const b = toUser([x1, y1]);
+  return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+}
+
+/** The options a new dropdown or list box starts with. */
+function startOptions(words: DesignWords): DesignOption[] {
+  return [1, 2, 3].map((n) => ({ export: words.option(n) }));
+}
+
+/** The `kind` entry of `createField` for a new field of `tool`. */
+function specOf(tool: DesignTool, words: DesignWords): Record<string, unknown> {
+  switch (tool) {
+    case "check":
+      return { type: "checkBox" };
+    case "radio":
+      return { type: "radioGroup" };
+    case "dropdown":
+      return { type: "comboBox", options: startOptions(words) };
+    case "list":
+      return { type: "listBox", options: startOptions(words) };
+    case "button":
+      return { type: "pushButton", caption: words.button };
+    case "signature":
+      return { type: "signature" };
+    default:
+      return { type: "text" };
+  }
+}
+
+/** One new widget: its page, its place in user space and, for a radio button, what it exports. */
+export interface NewWidget {
+  readonly page: string;
+  readonly rect: UserRect;
+  readonly export?: string;
+}
+
+/** The `createField` op for a new field of `tool` called `name`. */
+export function createOp(tool: DesignTool, name: string, widgets: readonly NewWidget[], words: DesignWords): Op {
+  const radio = tool === "radio";
+  return {
+    op: "createField",
+    args: {
+      name,
+      kind: specOf(tool, words),
+      widgets: widgets.map((w, i) => ({
+        page: w.page,
+        rect: w.rect,
+        ...(radio ? { export: w.export ?? words.option(i + 1) } : {}),
+      })),
+    },
+  } as Op;
+}
+
+/** The `kind` entry that makes a copy of `field`. */
+function copySpec(field: FormField, words: DesignWords): Record<string, unknown> {
+  const options = field.options.map((o) => ({
+    export: o.export,
+    ...(o.display === o.export ? {} : { display: o.display }),
+  }));
+  switch (field.kind) {
+    case "checkBox":
+      return { type: "checkBox" };
+    case "radioGroup":
+      return { type: "radioGroup", ...((field.flags & FLAGS.noToggleToOff) === 0 ? { toggleOff: true } : {}) };
+    case "comboBox":
+      return { type: "comboBox", options, ...((field.flags & FLAGS.edit) === 0 ? {} : { editable: true }) };
+    case "listBox":
+      return { type: "listBox", options, ...((field.flags & FLAGS.multiSelect) === 0 ? {} : { multiSelect: true }) };
+    case "pushButton":
+      return { type: "pushButton", caption: words.button };
+    case "signature":
+      return {
+        type: "signature",
+        ...(field.lock === undefined ? {} : { lock: field.lock }),
+        ...(field.seed === undefined ? {} : { seed: field.seed }),
+      };
+    default:
+      return { type: "text", ...(field.maxLen === undefined ? {} : { maxLen: field.maxLen }) };
+  }
+}
+
+/** The `createField` op that copies `field` under `name`, its widgets at `widgets`. */
+export function copyOp(field: FormField, name: string, widgets: readonly NewWidget[], words: DesignWords): Op {
+  return {
+    op: "createField",
+    args: {
+      name,
+      kind: copySpec(field, words),
+      widgets: widgets.map((w, i) => ({
+        page: w.page,
+        rect: w.rect,
+        ...(field.kind === "radioGroup" ? { export: w.export ?? field.widgets[i]?.onState ?? `option_${i + 1}` } : {}),
+      })),
+      ...(field.tooltip === undefined ? {} : { tooltip: field.tooltip }),
+      flags: field.flags & ~KIND_BITS,
+    },
+  } as Op;
+}
+
+/** A copy's rectangle: beside the original, kept on the page. */
+export function copiedRect(rect: DesignRect, page: { readonly width: number; readonly height: number }): DesignRect {
+  const [x0, y0, x1, y1] = rect;
+  const dx = Math.min(COPY_OFFSET, Math.max(0, page.width - x1));
+  const dy = Math.min(COPY_OFFSET, Math.max(0, page.height - y1));
+  return [x0 + dx, y0 + dy, x1 + dx, y1 + dy];
+}
+
+/** `updateFieldDef` for `field` with `change`. */
+export function updateOp(field: string, change: Record<string, unknown>): Op {
+  return { op: "updateFieldDef", args: { field, ...change } } as Op;
+}
+
+/** `field`'s flags with `bit` set or cleared, without the bits that make its kind. */
+export function flagsWith(field: FormField, bit: number, on: boolean): number {
+  const flags = field.flags & ~KIND_BITS;
+  return on ? flags | bit : flags & ~bit;
+}
+
+/** The option list as `updateFieldDef` takes it. */
+export function optionsOp(options: readonly DesignOption[]): { options: { export: string; display?: string }[] } {
+  return {
+    options: options.map((o) => ({ export: o.export, ...(o.display === undefined ? {} : { display: o.display }) })),
+  };
+}
+
+/** The lock as `updateFieldDef` takes it: `null` removes it. */
+export function lockOp(lock: DesignLock): { lock: Record<string, unknown> | null } {
+  if (lock.action === "none") return { lock: null };
+  return { lock: { action: lock.action, ...(lock.action === "all" ? {} : { fields: lock.fields }) } };
+}
+
+/** The widgets the layer draws: every field's, off-page and hidden ones left out. */
+export function designItems(
+  fields: readonly FormField[],
+  locks: ReadonlyMap<string, string>,
+  words: DesignWords,
+): DesignItem[] {
+  return fields.flatMap((field) =>
+    field.widgets.flatMap((widget) =>
+      widget.page === undefined || widget.rect === undefined
+        ? []
+        : [
+            {
+              widget: widget.id,
+              field: field.id,
+              page: widget.page,
+              rect: widget.rect as DesignRect,
+              name: field.name,
+              label: `${field.name}, ${words.kind(field.kind)}`,
+              locked: locks.has(field.id) || (field.kind === "signature" && field.signed),
+            },
+          ],
+    ),
+  );
+}
+
+/** One Fields-tab row per field: its first widget on a page. */
+export function designRows(fields: readonly FormField[], locks: ReadonlyMap<string, string>): DesignRow[] {
+  return fields.flatMap((field) => {
+    const widget = field.widgets.find((w) => w.page !== undefined && w.rect !== undefined);
+    if (widget?.page === undefined) return [];
+    return [
+      {
+        field: field.id,
+        widget: widget.id,
+        page: widget.page,
+        name: field.name,
+        kind: field.kind,
+        locked: locks.has(field.id),
+      },
+    ];
+  });
+}
+
+/** What the inspector shows of `field`: undefined when none of its widgets is on a page. */
+export function inspectorField(
+  field: FormField,
+  fields: readonly FormField[],
+  locks: ReadonlyMap<string, string>,
+  words: DesignWords,
+): DesignFieldView | undefined {
+  const widget = field.widgets.find((w) => w.page !== undefined && w.rect !== undefined);
+  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = widget?.rect ?? [];
+  if (widget?.page === undefined) return undefined;
+  const lock = field.lock;
+  const held = locks.get(field.id);
+  return {
+    kind: field.kind,
+    name: field.name,
+    label: field.tooltip ?? "",
+    options: field.options.map((o) => ({ export: o.export, display: o.display === o.export ? undefined : o.display })),
+    editable: (field.flags & FLAGS.edit) !== 0,
+    multiline: (field.flags & FLAGS.multiline) !== 0,
+    required: field.required,
+    readOnly: field.readOnly,
+    geometry: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+    ...(field.kind === "signature" ? { lock: lockView(lock) } : {}),
+    others: fields.filter((f) => f.id !== field.id).map((f) => f.name),
+    ...(held === undefined ? (field.signed ? { locked: words.signed } : {}) : { locked: held }),
+    page: widget.page,
+  };
+}
+
+/** A signature field's lock as the inspector edits it. */
+function lockView(lock: { action: string; fields?: string[] } | undefined): DesignLock {
+  if (lock === undefined) return { action: "none", fields: [] };
+  return { action: lock.action as DesignLock["action"], fields: lock.fields ?? [] };
+}
+
+/** The flags every one of `fields` shares: on only when all have it. */
+export function sharedFlags(fields: readonly FormField[]): { required: boolean; readOnly: boolean } {
+  return { required: fields.every((f) => f.required), readOnly: fields.every((f) => f.readOnly) };
+}

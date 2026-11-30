@@ -11,7 +11,7 @@
 | Branch | `feat/e9c-form-design-mode` |
 | PR title | `feat(ui): form design mode` |
 | Size | L (400–800 of code; e2e specs beyond) |
-| PR | — |
+| PR | [#882](https://github.com/laudebugs/laminapdf/pull/882) |
 
 ## Goal
 
