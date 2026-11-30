@@ -10,6 +10,7 @@ mod common;
 use common::fixture;
 use common::save::editable;
 use laminapdf_build::AnnotationAppearances;
+use laminapdf_model::FieldKind;
 use laminapdf_ops::{
     CalculateSpec, Document, FormatSpec, FunctionSpec, ModificationClass, Op, Origin, SetCalculationOrder,
     SetFieldBehaviour, SetTabOrder, TabOrderSpec,
@@ -48,9 +49,19 @@ fn op(doc: &Document, real: Real) -> Op {
                 prepend: false,
             }))
             .into(),
-        Calculate(name) => SetFieldBehaviour::new(field(name).id)
-            .with_calculate(Some(CalculateSpec::new(FunctionSpec::Sum, ["a_field_no_form_has"])))
-            .into(),
+        Calculate(name) => {
+            // Over a field of the form that isn't the one changed.
+            let other = form
+                .fields
+                .iter()
+                .find(|f| f.name != name && f.kind != FieldKind::Signature);
+            SetFieldBehaviour::new(field(name).id)
+                .with_calculate(Some(CalculateSpec::new(
+                    FunctionSpec::Sum,
+                    [other.unwrap_or_else(|| panic!("no other field")).name.clone()],
+                )))
+                .into()
+        }
         Order => {
             let mut calculated = Vec::new();
             for f in &form.fields {

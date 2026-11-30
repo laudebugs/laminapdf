@@ -9,7 +9,7 @@
 
 use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{
-    CalculateFunction, DatePattern, FieldBehaviour, FieldId, FieldKind, FieldTrigger, FieldValue, NegativeStyle,
+    CalculateFunction, DatePattern, FieldBehaviour, FieldId, FieldKind, FieldTrigger, FieldValue, Form, NegativeStyle,
     NumberFormat, PercentFormat, RangeValidate, SeparatorStyle, SimpleCalculate, SpecialFormat, TerminalField,
     partial_names,
 };
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::build::pdfa_claimed;
 use super::create::{dict_of, text_object};
-use super::edit::{ancestors, edit_dict, field_object, widget_objects};
+use super::edit::{aa_from, ancestors, edit_dict, field_object, widget_objects};
 use super::order::edit_calculation_order;
 use crate::annot::{Appearances, object_dict};
 use crate::blob::BlobStore;
@@ -256,7 +256,8 @@ impl FormatSpec {
 /// The bounds a number must keep, each inclusive and optional (`AFRange_Validate`). A dropdown's
 /// "one of the options" rule is no script: it is a combo box without the Edit flag.
 ///
-/// On the wire: `{ "min": 0, "max": 100 }`.
+/// On the wire: `{ "min": 0, "max": 100 }`. The reader's `fieldBehaviour` gives the same bounds as
+/// `{ "type": "range", "min": 0, "max": 100 }`: pass them without the `type`.
 ///
 /// Added in 0.7.0.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -289,7 +290,8 @@ impl ValidateSpec {
 /// A value computed from other fields' (`AFSimple_Calculate`): the function over the terminal
 /// fields the names cover (a name of a field with kids covers every field below it).
 ///
-/// On the wire: `{ "function": "sum", "fields": ["price1", "price2"] }`.
+/// On the wire: `{ "function": "sum", "fields": ["price1", "price2"] }`. The reader's
+/// `fieldBehaviour` adds `"type": "calculate"`: pass it without the `type`.
 ///
 /// Added in 0.7.0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,13 +327,14 @@ impl CalculateSpec {
 ///
 /// - A format or validation fits a text field or combo box, a calculation also a list box;
 ///   another kind fails `invalid-op`, a signature field `field-is-signature`.
-/// - A script that isn't a helper call in a trigger the op writes is replaced, and each is
-///   listed as a `field-script-replaced` warning. A helper call a field above the field holds
-///   can't be cleared from below: the op fails `invalid-op`.
+/// - A script that isn't a helper call in a trigger the op sets or clears, on the field or on any
+///   of its widgets, is replaced, and each is listed as a `field-script-replaced` warning;
+///   clearing a format leaves a keystroke script that isn't a helper call. A trigger a field above
+///   holds can't be cleared from below: the op fails `invalid-op`.
 /// - On a file that claims PDF/A, setting any helper fails `pdfa-field-actions`; clearing one
 ///   works.
-/// - A calculation reads at least one field, not its own, by fully qualified names; a validation's
-///   `min` is at most its `max`.
+/// - A calculation reads at least one field the form has, by fully qualified name, and not its own
+///   field or one above it; a validation's `min` is at most its `max`.
 /// - The widgets are drawn again when a format changes what a held value shows.
 ///
 /// On the wire: `{ "op": "setFieldBehaviour", "args": { "field": "f12.0", "format": { "type":
@@ -435,7 +438,7 @@ impl SetFieldBehaviour {
     }
 
     /// Refuses what doesn't fit the field, before anything is written.
-    fn check(&self, doc: &laminapdf_model::Document, field: &TerminalField) -> Result<()> {
+    fn check(&self, doc: &laminapdf_model::Document, form: &Form, field: &TerminalField) -> Result<()> {
         let invalid = |why: &'static str| Err(Error::InvalidOp(why));
         let text_like = matches!(field.kind, FieldKind::Text | FieldKind::ComboBox);
         if field.kind == FieldKind::Signature {
@@ -464,8 +467,13 @@ impl SetFieldBehaviour {
             if c.fields.iter().any(|n| partial_names(n).is_err()) {
                 return invalid("a calculation names its fields by fully qualified name");
             }
-            if c.fields.contains(&field.name) {
-                return invalid("a calculation can't read its own field");
+            let covers =
+                |name: &str, below: &str| below == name || below.strip_prefix(name).is_some_and(|r| r.starts_with('.'));
+            if c.fields.iter().any(|n| covers(n, &field.name)) {
+                return invalid("a calculation can't read its own field, or a field above it");
+            }
+            if c.fields.iter().any(|n| !form.fields.iter().any(|f| covers(n, &f.name))) {
+                return invalid("a calculation can only read fields the form has");
             }
         }
         Ok(())
@@ -514,53 +522,59 @@ impl SetFieldBehaviour {
         let field = form
             .field(&self.field)
             .ok_or_else(|| Error::UnknownField(self.field.clone()))?;
-        self.check(doc, field)?;
+        self.check(doc, &form, field)?;
         let changes = self.changes()?;
         let at = field_object(field)?;
         let widgets = widget_objects(field);
-        let held = doc.field_behaviour(field)?;
-        let mut replaced = Vec::new();
+        // What each object (the field, and every kid widget the reader would start from) holds in
+        // its own `/AA`, and whether each script is a helper call.
+        let mut own: Vec<(ObjRef, Vec<(FieldTrigger, bool)>)> = Vec::new();
+        for r in std::iter::once(at).chain(widgets.iter().copied().filter(|w| *w != at)) {
+            own.push((r, doc.own_triggers(r)?));
+        }
+        let holds = |trigger: FieldTrigger| own.iter().any(|(_, t)| t.iter().any(|(k, _)| *k == trigger));
+        let mut replaced: Vec<(String, String)> = Vec::new();
         for (trigger, change) in &changes {
-            if matches!(change, Change::Remove) && !holds(doc, at, &widgets, trigger.key())? {
-                if ancestors_hold(doc, at, trigger.key())? {
-                    return Err(Error::InvalidOp(
-                        "a field above this one holds the script, which the field would inherit: change it there",
-                    ));
-                }
-                continue;
+            // Clearing a trigger the field doesn't hold leaves what it inherits in force.
+            let clears = matches!(change, Change::Remove | Change::RemoveHelper);
+            if clears && !holds(*trigger) && ancestors_hold(doc, at, trigger.key())? {
+                return Err(Error::InvalidOp(
+                    "a field above this one holds the script, which the field would inherit: change it there",
+                ));
             }
-            if !matches!(change, Change::RemoveHelper) && held.not_handled.contains(trigger) {
-                replaced.push((field.name.clone(), trigger.key().to_owned()));
+            // A script that isn't a helper call goes only when the op sets or clears its trigger,
+            // and each such script is reported, on the field or on any of its widgets.
+            let goes = !matches!(change, Change::RemoveHelper);
+            let item = (field.name.clone(), trigger.key().to_owned());
+            let loses_a_script = own
+                .iter()
+                .any(|(_, t)| t.iter().any(|(k, helper)| k == trigger && !helper));
+            if goes && loses_a_script && !replaced.contains(&item) {
+                replaced.push(item);
             }
         }
-        let helper_keystroke = held.keystroke.is_some();
-        let edit = |aa: &mut Dict| {
-            for (trigger, change) in &changes {
-                match change {
-                    Change::Set(text) => {
-                        aa.insert(trigger.key(), Object::Dict(javascript(text)));
-                    }
-                    Change::Remove => {
-                        aa.remove(trigger.key());
-                    }
-                    Change::RemoveHelper => {
-                        if helper_keystroke {
+        for (r, held) in &own {
+            let edit = |aa: &mut Dict| {
+                for (trigger, change) in &changes {
+                    let helper = held.iter().any(|(k, helper)| k == trigger && *helper);
+                    match change {
+                        // A kid widget's own script in a trigger the op writes would shadow the
+                        // field's, since the reader starts at the widget: it is taken off.
+                        Change::Set(text) if *r == at => {
+                            aa.insert(trigger.key(), Object::Dict(javascript(text)));
+                        }
+                        Change::Set(_) | Change::Remove => {
                             aa.remove(trigger.key());
+                        }
+                        Change::RemoveHelper => {
+                            if helper {
+                                aa.remove(trigger.key());
+                            }
                         }
                     }
                 }
-            }
-        };
-        write_aa(doc, at, true, &edit)?;
-        // A kid widget's own script in a trigger the op writes would shadow the field's: the
-        // reader starts at the widget. It is taken off.
-        let unshadow = |aa: &mut Dict| {
-            for (trigger, _) in &changes {
-                aa.remove(trigger.key());
-            }
-        };
-        for w in widgets.iter().filter(|w| **w != at) {
-            write_aa(doc, *w, false, &unshadow)?;
+            };
+            write_aa(doc, *r, *r == at, &edit)?;
         }
         match &self.calculate {
             Some(Some(_)) => edit_calculation_order(doc, |items| {
@@ -628,11 +642,7 @@ fn javascript(script: &str) -> Dict {
 
 /// The `/AA` dictionary `dict` holds, whether direct or an object of its own.
 fn aa_of(doc: &laminapdf_model::Document, dict: &Dict) -> Result<Dict> {
-    Ok(match dict.get("AA") {
-        Some(Object::Dict(d)) => d.clone(),
-        Some(Object::Ref(r)) => object_dict(doc, *r)?.unwrap_or_default(),
-        _ => Dict::new(),
-    })
+    aa_from(doc, dict.get("AA"))
 }
 
 /// Changes the `/AA` of object `r` with `edit`. The dictionary is written back direct, so an
@@ -658,18 +668,6 @@ fn write_aa(doc: &mut laminapdf_model::Document, r: ObjRef, create: bool, edit: 
             d.insert("AA", Object::Dict(aa));
         }
     })
-}
-
-/// Whether the field object or one of its widgets holds `key` in its `/AA`.
-fn holds(doc: &laminapdf_model::Document, at: ObjRef, widgets: &[ObjRef], key: &str) -> Result<bool> {
-    for r in std::iter::once(&at).chain(widgets) {
-        if let Some(dict) = object_dict(doc, *r)?
-            && aa_of(doc, &dict)?.get(key).is_some()
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// Whether a field above `at` holds `key` in its `/AA`.

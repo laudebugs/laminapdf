@@ -294,7 +294,7 @@ fn a_script_that_is_not_a_helper_call_is_replaced_and_listed() {
 }
 
 #[test]
-fn clearing_a_format_removes_its_helper_calls_and_leaves_a_keystroke_that_is_not_one() {
+fn clearing_a_format_removes_its_helper_calls_and_keeps_the_validation() {
     let mut doc = scripts();
     let id = field(&doc, "price").id;
     apply(&mut doc, SetFieldBehaviour::new(id).with_format(None)).unwrap();
@@ -444,6 +444,109 @@ fn a_helper_a_field_above_holds_cannot_be_cleared_from_below() {
         behaviour(&doc, "g.leaf").format,
         Some(FieldBehaviour::NumberFormat(_))
     ));
+}
+
+/// A text field `t` with two kid widgets: the first holds a helper format and a keystroke
+/// script that isn't a helper call, the second a validation script that isn't one.
+fn two_widgets() -> Vec<u8> {
+    common::classic(
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R 7 0 R] >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Fields [8 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 4 0 R >> >> >>",
+            b"<< /Parent 8 0 R /Subtype /Widget /Rect [10 10 100 30] /P 3 0 R /AA << /F << /S /JavaScript /JS (AFPercent_Format\\(1, 0\\);) >> /K << /S /JavaScript /JS (event.rc = true;) >> >> >>",
+            b"<< /Parent 8 0 R /Subtype /Widget /Rect [10 40 100 60] /P 3 0 R /AA << /V << /S /JavaScript /JS (event.rc = false;) >> >> >>",
+            b"<< /FT /Tx /T (t) /Kids [6 0 R 7 0 R] >>",
+        ],
+        "<< /Size 9 /Root 1 0 R >>",
+    )
+}
+
+fn widget_triggers(doc: &Document, widget: u32) -> Vec<(FieldTrigger, bool)> {
+    doc.own_triggers(ObjRef::new(widget, 0)).unwrap()
+}
+
+#[test]
+fn a_kid_widgets_script_that_is_not_a_helper_call_survives_a_clear_and_goes_when_the_op_sets_it() {
+    let mut doc = open(&two_widgets());
+    let id = field(&doc, "t").id;
+    // Clearing the format takes its helper off the widget and leaves the other script, unreported.
+    let applied = apply(&mut doc, SetFieldBehaviour::new(id.clone()).with_format(None)).unwrap();
+    assert_eq!(
+        (widget_triggers(&doc, 6), applied.scripts_replaced.len()),
+        (vec![(FieldTrigger::Keystroke, false)], 0)
+    );
+    // Setting a format replaces that script and the widget's, and a validation on the second
+    // widget: each is reported once, whichever widget holds it.
+    let applied = apply(
+        &mut doc,
+        SetFieldBehaviour::new(id)
+            .with_format(Some(money()))
+            .with_validate(Some(ValidateSpec::new(Some(0.0), None))),
+    )
+    .unwrap();
+    let mut replaced = applied.scripts_replaced;
+    replaced.sort();
+    assert_eq!(
+        (replaced, widget_triggers(&doc, 6), widget_triggers(&doc, 7)),
+        (
+            vec![("t".to_owned(), "K".to_owned()), ("t".to_owned(), "V".to_owned())],
+            Vec::new(),
+            Vec::new()
+        )
+    );
+    let read = behaviour(&doc, "t");
+    assert!(read.format.is_some() && read.validate.is_some() && read.not_handled.is_empty());
+}
+
+#[test]
+fn clearing_a_validation_removes_a_script_on_any_widget_and_reports_it() {
+    let mut doc = open(&two_widgets());
+    let id = field(&doc, "t").id;
+    let applied = apply(&mut doc, SetFieldBehaviour::new(id).with_validate(None)).unwrap();
+    assert_eq!(applied.scripts_replaced, [("t".to_owned(), "V".to_owned())]);
+    assert_eq!(widget_triggers(&doc, 7), Vec::new());
+}
+
+#[test]
+fn a_keystroke_a_field_above_holds_cannot_be_cleared_with_the_format_either() {
+    // The leaf holds its own format; only the group's keystroke is inherited.
+    let mut doc = open(&common::classic(
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R] >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Fields [7 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 4 0 R >> >> >>",
+            b"<< /FT /Tx /T (leaf) /Parent 7 0 R /Subtype /Widget /Rect [10 10 100 30] /P 3 0 R /AA << /F << /S /JavaScript /JS (AFPercent_Format\\(1, 0\\);) >> >> >>",
+            b"<< /T (g) /Kids [6 0 R] /AA << /K << /S /JavaScript /JS (AFPercent_Keystroke\\(1, 0\\);) >> >> >>",
+        ],
+        "<< /Size 8 /Root 1 0 R >>",
+    ));
+    let id = doc.form().unwrap().field_named("g.leaf").unwrap().id.clone();
+    let before = snapshot(&doc);
+    assert_eq!(
+        code(apply(&mut doc, SetFieldBehaviour::new(id).with_format(None))),
+        "invalid-op"
+    );
+    assert_eq!(snapshot(&doc), before);
+}
+
+#[test]
+fn a_calculation_cannot_read_its_own_field_a_field_above_it_or_a_field_the_form_lacks() {
+    let mut doc = open(&inherited());
+    let id = doc.form().unwrap().field_named("g.leaf").unwrap().id.clone();
+    let before = snapshot(&doc);
+    let results = ["g.leaf", "g", "nothing", "g.other"].map(|name| {
+        code(apply(
+            &mut doc,
+            SetFieldBehaviour::new(id.clone()).with_calculate(Some(CalculateSpec::new(FunctionSpec::Sum, [name]))),
+        ))
+    });
+    assert_eq!(results, ["invalid-op"; 4]);
+    assert_eq!(snapshot(&doc), before);
 }
 
 /// A group `g` whose `/AA /F` is a percent format, and a leaf `g.leaf` that has none of its own.
@@ -612,7 +715,7 @@ fn a_custom_order_moves_the_widgets_in_annots_and_sets_tabs_a_keeping_other_anno
     // Four widgets and a link between the second and third.
     let mut doc = open(&common::classic(
         &[
-            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R >>",
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R /Version /2.0 >>",
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R 9 0 R 6 0 R 7 0 R] /Tabs /R >>",
             b"<< /FT /Tx /T (a) /Subtype /Widget /Rect [10 10 50 30] /P 3 0 R >>",
@@ -844,4 +947,46 @@ fn the_behaviour_log_applies_to_the_blank_page_as_one_step() {
     assert!(behaviour(&doc, "total").calculate.is_some());
     let page = pages(&doc)[0].clone();
     assert_eq!(tabs_entry(&doc, &page).as_deref(), Some("C"));
+}
+
+#[test]
+fn a_custom_order_in_a_file_below_pdf_2_takes_off_tabs_and_keeps_the_annots_order() {
+    let mut doc = open(&fixture("forms/blank-page.pdf")).with_appearances(AnnotationAppearances);
+    assert_eq!(doc.version().unwrap().as_deref(), Some("1.7"));
+    let page = pages(&doc)[0].clone();
+    let rect = |y: f64| WidgetSpec::new(page.clone(), UserSpaceRect::from_corners(100.0, y, 200.0, y + 20.0));
+    let made = doc
+        .apply_all(
+            Origin::Local,
+            [
+                CreateField::new("a", FieldSpec::text(), vec![rect(100.0)]).into(),
+                CreateField::new("b", FieldSpec::text(), vec![rect(140.0)]).into(),
+            ],
+        )
+        .unwrap();
+    apply(&mut doc, SetTabOrder::new(page.clone(), TabOrderSpec::Columns)).unwrap();
+    assert_eq!(tabs_entry(&doc, &page).as_deref(), Some("C"));
+    let widgets: Vec<_> = made.created_annotations.iter().rev().cloned().collect();
+    apply(
+        &mut doc,
+        SetTabOrder::new(page.clone(), TabOrderSpec::Custom { widgets }),
+    )
+    .unwrap();
+    let order = doc.tab_order(&page).unwrap();
+    assert_eq!(
+        (
+            tabs_entry(&doc, &page),
+            order.tabs,
+            order.widgets.iter().map(|w| w.widget).collect::<Vec<_>>()
+        ),
+        (
+            None,
+            None,
+            made.created_annotations
+                .iter()
+                .rev()
+                .filter_map(|a| a.as_lamina_id().obj_ref())
+                .collect::<Vec<_>>()
+        )
+    );
 }

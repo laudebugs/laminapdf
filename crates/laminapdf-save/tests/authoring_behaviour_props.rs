@@ -12,10 +12,10 @@ mod common;
 use common::fixture;
 use common::save::{ModeSaves as _, editable};
 use laminapdf_build::AnnotationAppearances;
-use laminapdf_model::FieldKind;
+use laminapdf_model::{FieldKind, UserSpaceRect};
 use laminapdf_ops::{
-    CalculateSpec, Document, FormatSpec, FunctionSpec, Op, Origin, SetCalculationOrder, SetFieldBehaviour, SetTabOrder,
-    SpecialSpec, TabOrderSpec, ValidateSpec,
+    CalculateSpec, CreateField, Document, FieldSpec, FormatSpec, FunctionSpec, Op, Origin, SetCalculationOrder,
+    SetFieldBehaviour, SetTabOrder, SpecialSpec, TabOrderSpec, ValidateSpec, WidgetSpec,
 };
 use laminapdf_save::SaveOptions;
 use proptest::prelude::*;
@@ -24,9 +24,12 @@ use proptest::test_runner::{Config, RngSeed, TestRunner};
 const SEED: u64 = 0xe9_9b_0a;
 
 /// What a step does; `.0` picks the field or page the form has then.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum Step {
-    Format(usize, u8),
+    /// A field made with the name, which may hold quotes, backslashes, Unicode and be long.
+    Create(String),
+    /// A format whose currency or pattern is the text.
+    Format(usize, u8, String),
     ClearFormat(usize),
     Validate(usize, bool),
     ClearValidate(usize),
@@ -36,32 +39,58 @@ enum Step {
     Tabs(usize, u8),
 }
 
+/// Text the writer must quote: quotes, backslashes, line separators, controls, non-ASCII and long.
+fn text() -> impl Strategy<Value = String> {
+    prop::collection::vec(
+        prop_oneof![
+            4 => prop::char::range('a', 'z'),
+            2 => prop::sample::select(vec!['"', '\'', '\\', ' ', '\n', '\u{2028}', '\u{2029}', '\u{85}', '\u{202e}', 'é', '日', '\u{1f600}']),
+        ],
+        1..90,
+    )
+    .prop_map(|chars| chars.into_iter().collect())
+}
+
 fn step() -> impl Strategy<Value = Step> {
-    (0usize..8, 0usize..32, 0u8..5).prop_map(|(kind, at, which)| match kind {
-        0 => Step::Format(at, which),
-        1 => Step::ClearFormat(at),
-        2 => Step::Validate(at, which % 2 == 0),
-        3 => Step::ClearValidate(at),
-        4 => Step::Calculate(at, which),
-        5 => Step::ClearCalculate(at),
-        6 => Step::Order(at),
+    (0usize..9, 0usize..32, 0u8..5, text()).prop_map(|(kind, at, which, text)| match kind {
+        0 => Step::Create(text),
+        1 => Step::Format(at, which, text),
+        2 => Step::ClearFormat(at),
+        3 => Step::Validate(at, which % 2 == 0),
+        4 => Step::ClearValidate(at),
+        5 => Step::Calculate(at, which),
+        6 => Step::ClearCalculate(at),
+        7 => Step::Order(at),
         _ => Step::Tabs(at, which),
     })
 }
 
-fn op(doc: &Document, step: Step) -> Option<Op> {
+fn op(doc: &Document, step: &Step, n: usize) -> Option<Op> {
     let form = doc.form().unwrap();
     let texts: Vec<_> = form.fields.iter().filter(|f| f.kind == FieldKind::Text).collect();
     let pick = |at: usize| texts.get(at % texts.len().max(1)).copied();
     let pages: Vec<_> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
+    let behaviour = |at: usize| pick(at).map(|f| SetFieldBehaviour::new(f.id.clone()));
     Some(match step {
-        Step::Format(at, which) => {
+        Step::Create(name) => {
+            let y = 40.0 + 12.0 * f64::from(u32::try_from(n).unwrap());
+            CreateField::new(
+                format!("{name}{n}"),
+                FieldSpec::text(),
+                vec![WidgetSpec::new(
+                    pages.first()?.clone(),
+                    UserSpaceRect::from_corners(30.0, y, 230.0, y + 10.0),
+                )],
+            )
+            .into()
+        }
+        Step::Format(at, which, text) => {
             let spec = match which {
                 0 => FormatSpec::Number {
                     decimals: 2,
                     separator: None,
                     negative: None,
-                    currency: Some("$".to_owned()),
+                    currency: Some(text.clone()),
                     prepend: true,
                 },
                 1 => FormatSpec::Percent {
@@ -70,30 +99,33 @@ fn op(doc: &Document, step: Step) -> Option<Op> {
                     prepend: false,
                 },
                 2 => FormatSpec::Date {
-                    pattern: "mm/dd/yyyy".to_owned(),
+                    pattern: text.chars().take(128).collect(),
                 },
                 3 => FormatSpec::Time {
                     pattern: "h:MM tt".to_owned(),
                 },
                 _ => FormatSpec::Special { kind: SpecialSpec::Zip },
             };
-            SetFieldBehaviour::new(pick(at)?.id.clone())
-                .with_format(Some(spec))
-                .into()
+            behaviour(*at)?.with_format(Some(spec)).into()
         }
-        Step::ClearFormat(at) => SetFieldBehaviour::new(pick(at)?.id.clone()).with_format(None).into(),
-        Step::Validate(at, bounded) => SetFieldBehaviour::new(pick(at)?.id.clone())
+        Step::ClearFormat(at) => behaviour(*at)?.with_format(None).into(),
+        Step::Validate(at, bounded) => behaviour(*at)?
             .with_validate(Some(ValidateSpec::new(Some(0.0), bounded.then_some(100.0))))
             .into(),
-        Step::ClearValidate(at) => SetFieldBehaviour::new(pick(at)?.id.clone()).with_validate(None).into(),
+        Step::ClearValidate(at) => behaviour(*at)?.with_validate(None).into(),
         Step::Calculate(at, which) => {
-            let function = FunctionSpec::ALL.get(usize::from(which) % 5).copied()?;
-            let other = texts.get((at + 1) % texts.len().max(1))?.name.clone();
-            SetFieldBehaviour::new(pick(at)?.id.clone())
-                .with_calculate(Some(CalculateSpec::new(function, [other])))
+            let function = FunctionSpec::ALL.get(usize::from(*which) % 5).copied()?;
+            // The names of every other field, long and odd ones included.
+            let others: Vec<String> = texts
+                .iter()
+                .filter(|f| Some(f.id.clone()) != pick(*at).map(|p| p.id.clone()))
+                .map(|f| f.name.clone())
+                .collect();
+            behaviour(*at)?
+                .with_calculate(Some(CalculateSpec::new(function, others)))
                 .into()
         }
-        Step::ClearCalculate(at) => SetFieldBehaviour::new(pick(at)?.id.clone()).with_calculate(None).into(),
+        Step::ClearCalculate(at) => behaviour(*at)?.with_calculate(None).into(),
         Step::Order(at) => {
             let mut calculated = Vec::new();
             for f in &form.fields {
@@ -141,8 +173,8 @@ fn saved(doc: &mut Document) -> Vec<u8> {
 /// Applies the steps that the document accepts; how many that was.
 fn run(doc: &mut Document, steps: &[Step]) -> usize {
     let mut applied = 0;
-    for s in steps {
-        if let Some(op) = op(doc, *s)
+    for (n, s) in steps.iter().enumerate() {
+        if let Some(op) = op(doc, s, n)
             && doc.apply_all(Origin::Local, [op]).is_ok()
         {
             applied += 1;
@@ -184,7 +216,7 @@ fn undo_leaves_the_overlay_empty_and_redo_saves_the_same_bytes() {
     ] {
         eprintln!("proptest seed: {SEED:#x}");
         let mut runner = TestRunner::new(Config {
-            cases: 24,
+            cases: 64,
             rng_seed: RngSeed::Fixed(SEED),
             failure_persistence: None,
             ..Config::default()
