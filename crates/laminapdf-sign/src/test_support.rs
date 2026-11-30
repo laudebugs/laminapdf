@@ -2,6 +2,7 @@
 //! key material is written in source or on disk. A throwaway CA signs the end-entity certificate
 //! the way the fixtures' scripts do (`fixtures/signed/make.py`).
 
+use p256::elliptic_curve::Generate;
 use p256::pkcs8::EncodePrivateKey;
 use p256::pkcs8::EncodePublicKey;
 use signature::Signer as _;
@@ -32,7 +33,7 @@ fn name(common_name: &str) -> Vec<u8> {
 /// The to-be-signed part of a certificate; `algorithm` is the issuer's signature algorithm.
 fn tbs(subject: &str, spki: &[u8], issuer: &str, algorithm: &[u8], serial: u8, ca: bool) -> Vec<u8> {
     let validity = sequence([
-        tlv(0x18, b"20200101000000Z").as_slice(),
+        tlv(0x17, b"200101000000Z").as_slice(),
         tlv(0x18, b"20500101000000Z").as_slice(),
     ]);
     // digitalSignature (and keyCertSign for a CA), critical.
@@ -61,19 +62,13 @@ fn tbs(subject: &str, spki: &[u8], issuer: &str, algorithm: &[u8], serial: u8, c
 }
 
 macro_rules! curve {
-    ($make:ident, $module:ident, $len:expr, $hash_oid:expr) => {
+    ($make:ident, $module:ident, $hash_oid:expr) => {
         /// A fresh end-entity key under a fresh throwaway CA, on this curve.
         #[must_use]
         pub fn $make() -> TestIdentity {
             use $module::ecdsa::{Signature, SigningKey};
-            let random = || loop {
-                let mut bytes = [0u8; $len];
-                if getrandom::fill(&mut bytes).is_ok()
-                    && let Ok(key) = SigningKey::from_slice(&bytes)
-                {
-                    return key;
-                }
-            };
+            // The curve crate's own generator, from the operating system's randomness.
+            let random = SigningKey::generate;
             let ca_key = random();
             let key = random();
             let algorithm = sequence([oid($hash_oid).as_slice()]);
@@ -101,15 +96,5 @@ macro_rules! curve {
     };
 }
 
-curve!(
-    p256_identity,
-    p256,
-    32,
-    &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]
-);
-curve!(
-    p384_identity,
-    p384,
-    48,
-    &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]
-);
+curve!(p256_identity, p256, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]);
+curve!(p384_identity, p384, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]);

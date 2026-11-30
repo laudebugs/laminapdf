@@ -31,7 +31,9 @@
 //! into a new visible signature field and then into a new invisible one, each with a throwaway
 //! key and the two-phase flow. Lamina reopens the file with both fields signed, `/SigFlags` 3 and
 //! the pages as they were; the tools check the pages and the file's other facts, and open the
-//! signed file (`tools/differential` and pyHanko validate the signatures themselves).
+//! signed file. The signatures themselves are validated by `laminapdf-sign`'s tests, whose files
+//! pyHanko, `pdfsig` and `qpdf --check` read (`fixtures/signed/check_signed.py`, in the full
+//! lane's `suites` job); nothing here reads them.
 //!
 //! Then behaviours (todo E9g, E.07-E.09): `forms/blank-page.pdf` given a price, a quantity and a
 //! total, the price formatted and validated, the total formatted and calculated, then the

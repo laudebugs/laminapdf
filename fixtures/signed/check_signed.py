@@ -11,7 +11,7 @@ signing-time attribute (PAdES B-B: the claimed time is `/M`), or the Adobe sub-f
 (`adbe.pkcs7.detached`) carrying a signing time. The newest signature must cover the whole
 file with no modification after it. `pdfsig` (poppler-utils) must call each file's signatures
 valid: its trust verdict is not read, since the test keys are throwaway and no anchor is
-supplied. `qpdf --check` runs when qpdf is installed.
+supplied. `qpdf --check` must be clean too. A missing tool fails the run: nothing is skipped.
 
 Exits non-zero, listing each file that fails. Needs this folder's requirements.txt and `pdfsig`.
 """
@@ -64,14 +64,17 @@ def check(path: Path) -> str | None:
     out = subprocess.run(["pdfsig", str(path)], capture_output=True, text=True).stdout
     if "Signature is Valid." not in out or "Signature is Invalid" in out:
         return "pdfsig: " + " ".join(line.strip() for line in out.splitlines() if "Validation" in line)
-    if shutil.which("qpdf"):
-        qpdf = subprocess.run(["qpdf", "--check", str(path)], capture_output=True, text=True)
-        if qpdf.returncode != 0:
-            return "qpdf: " + qpdf.stdout.strip().splitlines()[-1]
+    qpdf = subprocess.run(["qpdf", "--check", str(path)], capture_output=True, text=True)
+    if qpdf.returncode != 0:
+        return "qpdf: " + (qpdf.stdout.strip().splitlines() or [qpdf.stderr])[-1]
     return None
 
 
 def main() -> int:
+    missing = [tool for tool in ("pdfsig", "qpdf") if shutil.which(tool) is None]
+    if missing:
+        print(f"missing tools: {', '.join(missing)}")
+        return 1
     # pyHanko logs each change it can't explain as a traceback; the verdict is what is read.
     logging.disable(logging.ERROR)
     files = sorted(Path(sys.argv[1]).glob("*.pdf"))

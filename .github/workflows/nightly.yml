@@ -800,6 +800,8 @@ jobs:
           # This job's own dependency cache (per job and OS), saved by the scheduled runs on
           # main: the next night rebuilds only Lamina PDF's crates.
           cache: true
+      - name: Install qpdf
+        uses: $/.github/actions/qpdf
       - name: Install pdfsig
         uses: $/.github/actions/apt-install
         with:
