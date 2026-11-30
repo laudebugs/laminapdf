@@ -2396,6 +2396,12 @@ export class Document extends Handle<BaseGlue> {
    * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
    * changed after a signature is not analysed yet (`modifications` is `notChecked`).
    *
+   * Limits: at most 512 signatures are read (the rest are listed with `integrity` `notChecked`), and
+   * at most 32 OCSP responses and 32 CRLs from `options` and 32 of each from the file's own DSS,
+   * `options` first; items that are not valid responses take no room. When data is left out, or
+   * the file's cross-reference data was repaired, each report's `warnings` say so. A file
+   * with hundreds of signatures takes seconds.
+   *
    * `verified` holds the answers to {@link Document.signatureChecks} for the same `options`, each
    * with its check's fingerprint ({@link verifySignatureChecks} makes them); answers that are not
    * exactly those of the checks listed are refused with `invalid-argument`. They are your own

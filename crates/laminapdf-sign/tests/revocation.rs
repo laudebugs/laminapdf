@@ -344,3 +344,56 @@ fn answers_for_another_file_or_in_another_order_are_refused_not_matched_by_posit
         collect_checks(&open(&a), &options).unwrap().len()
     );
 }
+
+// ---- junk cannot push genuine revocation data out ----
+
+const JUNK_WARNING: &str =
+    "more revocation data was given than one validation reads, or it took too much work: some was not read";
+
+fn junk(count: u8) -> Vec<Vec<u8>> {
+    (0..count).map(|i| vec![0x30, 0x01, i]).collect()
+}
+
+/// Forty blobs that are no OCSP response, ahead of the caller's genuine "revoked": they fail to
+/// parse and take no room, so the verdict is still Revoked. They used to fill the 32 places and
+/// turn it into a trusted signature with no revocation data and no word of it.
+#[test]
+fn junk_ahead_of_a_genuine_revoked_response_does_not_hide_it() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let revoked = ocsp_response(&id, OcspAnswer::Revoked("261125000000Z"), FRESH.0, FRESH.1);
+    let mut list = junk(40);
+    list.push(revoked.clone());
+    let report = report_of(
+        &file,
+        &id,
+        &anchored_options(&id).with_revocation(RevocationData::new(list, Vec::new())),
+    );
+    assert_eq!(report.trust, SignatureTrust::Revoked);
+    assert!(
+        !report.warnings.contains(&JUNK_WARNING),
+        "junk is skipped, not dropped: {:?}",
+        report.warnings
+    );
+    // The same junk in the file's own DSS, the caller's response given as an option.
+    let dss = with_dss(&file, &junk(40), &[]);
+    let report = report_of(&dss, &id, &anchored_options(&id).with_revocation(ocsp(revoked)));
+    assert_eq!(report.trust, SignatureTrust::Revoked);
+}
+
+/// More genuine responses than the limit: the caller's come first and the file's have a budget of
+/// their own, and the reports say that some were not read.
+#[test]
+fn data_left_out_by_the_limit_is_said_so_and_the_callers_comes_first() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let revoked = ocsp_response(&id, OcspAnswer::Revoked("261125000000Z"), FRESH.0, FRESH.1);
+    // 40 distinct good responses in the DSS (thisUpdate differs), the caller's revoked one.
+    let many: Vec<Vec<u8>> = (0..40)
+        .map(|i| ocsp_response(&id, OcspAnswer::Good, &format!("2611200000{i:02}Z"), FRESH.1))
+        .collect();
+    let dss = with_dss(&file, &many, &[]);
+    let report = report_of(&dss, &id, &anchored_options(&id).with_revocation(ocsp(revoked)));
+    assert_eq!(report.trust, SignatureTrust::Revoked, "the caller's data is read first");
+    assert!(report.warnings.contains(&JUNK_WARNING), "{:?}", report.warnings);
+}

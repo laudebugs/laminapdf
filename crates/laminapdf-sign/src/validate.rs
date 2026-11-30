@@ -12,7 +12,7 @@ use laminapdf_model::{FieldId, PdfDate};
 use laminapdf_ops::Document;
 use laminapdf_save::{SavePlanner, SignatureInfo};
 
-use crate::chain::{Entry, Pool, Purpose};
+use crate::chain::{Entry, Fit, Pool, Purpose, document_fit};
 use crate::check::{SignerCheck, check_signer, may_stamp, tst_info};
 use crate::cms::unix_seconds;
 use crate::error::{Result, SignError};
@@ -21,7 +21,7 @@ use crate::report::{
     CryptoVerdict, ModificationLevel, RevocationStatus, SignatureClaims, SignatureCoverage, SignatureFormat,
     SignatureIntegrity, SignatureReport, SignatureTrust, SignerInfo as SignerReport, SigningTime, ValidateOptions,
 };
-use crate::revocation::{Evidence, embedded_certificates};
+use crate::revocation::{Evidence, Sources, embedded_certificates};
 use crate::signed_data::{self, ID_DATA, ID_TST_INFO, SignedData, TIMESTAMP_TOKEN};
 use crate::structure::{self, Structure};
 use crate::verify::{Checks, RecordingVerifier, SignatureVerifier, VerifyRequest};
@@ -42,6 +42,9 @@ const MAX_FIELD_DEPTH: usize = 32;
 /// `verifier` checks signature values (`SoftwareVerifier` natively;
 /// in the browser, [`collect_checks`], WebCrypto and [`ReplayVerifier`](crate::ReplayVerifier)).
 ///
+/// At most 512 signatures are read; the rest are listed with a
+/// [`NotChecked`](crate::SignatureIntegrity::NotChecked) integrity.
+///
 /// # Errors
 /// The document's own errors when the signatures cannot be listed or the file read.
 ///
@@ -56,14 +59,13 @@ pub fn validate_signatures(
     let verifier: &dyn SignatureVerifier = &checks;
     let cos = doc.cos();
     let file = cos.whole_input().map_err(laminapdf_ops::Error::from)?;
-    let ends = revision_ends(cos, &file)?;
+    let repaired = cos.was_repaired();
+    let ends = revision_ends(cos, &file, repaired)?;
     let planner = SavePlanner::new(doc)?;
-    let infos = &planner.constraint().signatures;
-    if infos.len() > MAX_SIGNATURES {
-        return Err(SignError::Ops(laminapdf_ops::Error::InvalidOp(
-            "the document has more signatures than one validation reads",
-        )));
-    }
+    let all = &planner.constraint().signatures;
+    // Past the limit the rest are listed as not checked, rather than failing the whole call.
+    let infos = all.get(..MAX_SIGNATURES).unwrap_or(all);
+    let skipped = all.get(MAX_SIGNATURES..).unwrap_or_default();
     let names = field_names(cos);
     let dss = read_dss(cos);
     let reads: Vec<Read> = infos
@@ -93,29 +95,38 @@ pub fn validate_signatures(
             Pool::add(&mut entries, cert, None);
         }
     }
-    let ocsp: Vec<&[u8]> = dss
-        .ocsp
-        .iter()
-        .chain(&options.revocation.ocsp)
-        .map(Vec::as_slice)
-        .collect();
-    let crls: Vec<&[u8]> = dss
-        .crls
-        .iter()
-        .chain(&options.revocation.crls)
-        .map(Vec::as_slice)
-        .collect();
-    for cert in dss
+    // The caller's data comes first and has a budget of its own: the file's cannot crowd it out.
+    let caller_ocsp: Vec<&[u8]> = options.revocation.ocsp.iter().map(Vec::as_slice).collect();
+    let file_ocsp: Vec<&[u8]> = dss.ocsp.iter().map(Vec::as_slice).collect();
+    let caller_crls: Vec<&[u8]> = options.revocation.crls.iter().map(Vec::as_slice).collect();
+    let file_crls: Vec<&[u8]> = dss.crls.iter().map(Vec::as_slice).collect();
+    for cert in options
         .certificates
         .iter()
-        .chain(&options.certificates)
+        .chain(&dss.certificates)
         .map(Vec::as_slice)
-        .chain(ocsp.iter().flat_map(|der| embedded_certificates(der)))
+        .chain(
+            caller_ocsp
+                .iter()
+                .chain(&file_ocsp)
+                .flat_map(|der| embedded_certificates(der)),
+        )
     {
         Pool::add(&mut entries, cert, None);
     }
     let pool = Pool::link(entries, verifier);
-    let evidence = Evidence::gather(&pool, &ocsp, &crls, verifier);
+    let evidence = Evidence::gather(
+        &pool,
+        Sources {
+            caller: &caller_ocsp,
+            file: &file_ocsp,
+        },
+        Sources {
+            caller: &caller_crls,
+            file: &file_crls,
+        },
+        verifier,
+    );
 
     let mut reports = Vec::with_capacity(reads.len());
     for ((read, sd), token) in reads.iter().zip(&parsed).zip(&token_data) {
@@ -132,14 +143,32 @@ pub fn validate_signatures(
             },
         ));
     }
-    if checks.exceeded() {
-        for report in &mut reports {
-            report
-                .warnings
-                .push("the file asks for more signature checks than one validation makes; some were not made");
-        }
-    }
+    reports.extend(skipped.iter().map(not_checked));
+    annotate(&mut reports, &checks, &evidence, repaired);
     Ok(reports)
+}
+
+/// Says on every report what was left out or doubtful for all of them.
+fn annotate(reports: &mut [SignatureReport], checks: &Checks<'_>, evidence: &Evidence, repaired: bool) {
+    let notes = [
+        (
+            checks.exceeded(),
+            "the file asks for more signature checks than one validation makes; some were not made",
+        ),
+        (
+            evidence.incomplete,
+            "more revocation data was given than one validation reads, or it took too much work: some was not read",
+        ),
+        (
+            repaired,
+            "the file was damaged and repaired before it was read, so where a revision ends may be misjudged",
+        ),
+    ];
+    for report in reports {
+        report
+            .warnings
+            .extend(notes.iter().filter(|(on, _)| *on).map(|(_, text)| *text));
+    }
 }
 
 /// Lists every check [`validate_signatures`] would ask of a verifier, in order, so a page can run
@@ -194,9 +223,11 @@ pub fn signature_signer(
 /// `%%EOF` look like a trailer. The signer chose where `c + d` falls and the digest covers the
 /// bytes before it, so moving it to such a place changes the digest; the rule keeps a stray
 /// `%%EOF` from being taken for a revision's end, nothing more.
-fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
+fn revision_ends(cos: &Cos, file: &[u8], repaired: bool) -> Result<Vec<u64>> {
     let mut ends = cos.revision_ends().map_err(laminapdf_ops::Error::from)?;
-    let sections = cos.xref_section_offsets();
+    // A file that had to be repaired has no chain to compare with: its trailers must point at a
+    // cross-reference section or an object, as the rule was before the chain was read.
+    let sections = (!repaired).then(|| cos.xref_section_offsets());
     let mut from = 0usize;
     while let Some(found) = file
         .get(from..)
@@ -222,7 +253,7 @@ fn revision_ends(cos: &Cos, file: &[u8]) -> Result<Vec<u64>> {
 
 /// The end of `%%EOF` when the bytes from `at` are white space, the offset of one of `sections`,
 /// white space and `%%EOF`.
-fn trailer_end(file: &[u8], at: usize, sections: &[usize]) -> Option<usize> {
+fn trailer_end(file: &[u8], at: usize, sections: Option<&[usize]>) -> Option<usize> {
     let rest = file.get(at..)?;
     let skip = |bytes: &[u8]| bytes.iter().take_while(|b| b.is_ascii_whitespace()).count();
     let lead = skip(rest);
@@ -239,7 +270,20 @@ fn trailer_end(file: &[u8], at: usize, sections: &[usize]) -> Option<usize> {
     if gap == 0 || rest.get(marker..marker + 5)? != b"%%EOF" {
         return None;
     }
-    sections.contains(&offset).then_some(at + marker + 5)
+    let genuine = sections.map_or_else(
+        || {
+            // No chain to compare with: the offset must point at a section or an object.
+            let target = file.get(offset..).unwrap_or_default();
+            let digits = target.iter().take_while(|b| b.is_ascii_digit()).count();
+            target.starts_with(b"xref")
+                || (digits > 0
+                    && target
+                        .get(digits..)
+                        .is_some_and(|t| t.starts_with(b" ") && t.windows(3).take(24).any(|w| w == b"obj")))
+        },
+        |chain| chain.contains(&offset),
+    );
+    genuine.then_some(at + marker + 5)
 }
 
 /// One signature as read from the document, before any cryptography.
@@ -289,6 +333,18 @@ struct Context<'a, 'p> {
     evidence: &'a Evidence,
     options: &'a ValidateOptions,
     verifier: &'a dyn SignatureVerifier,
+}
+
+/// The report of a signature past the limit of one validation: listed, not looked at.
+fn not_checked(info: &SignatureInfo) -> SignatureReport {
+    let mut out = base(&Read {
+        info: info.clone(),
+        name: None,
+        format: SignatureFormat::Unknown,
+        structure: Err("not read"),
+    });
+    out.integrity = SignatureIntegrity::NotChecked("the document has more signatures than one validation reads");
+    out
 }
 
 fn base(read: &Read) -> SignatureReport {
@@ -501,6 +557,16 @@ fn timestamp(
 /// Trust, revocation and the signer's data, once the signer's certificate and the time are known.
 fn finish(out: &mut SignatureReport, leaf: usize, at: i64, purpose: Purpose, cx: &Context<'_, '_>) {
     let (path, mut trust) = cx.pool.judge(leaf, at, purpose);
+    if purpose == Purpose::Document
+        && cx
+            .pool
+            .entries
+            .get(leaf)
+            .is_some_and(|e| document_fit(&e.cert) == Fit::Advisory)
+    {
+        out.warnings
+            .push("the signer's certificate is not intended for document signing (extended key usage)");
+    }
     let mut chain = Vec::new();
     let mut worst = RevocationStatus::NotChecked;
     for (position, index) in path.iter().enumerate() {
@@ -641,21 +707,31 @@ fn array(cos: &Cos, dict: &Dict, key: &str) -> Vec<Object> {
 
 #[cfg(test)]
 mod tests {
-    use super::trailer_end;
+    use laminapdf_save::{SignatureInfo, SignatureKind};
+
+    use super::{not_checked, trailer_end};
+
+    #[test]
+    fn a_signature_past_the_limit_is_listed_as_not_checked_never_as_valid_or_as_an_error() {
+        let report = not_checked(&SignatureInfo::new(SignatureKind::Approval));
+        assert!(!report.is_valid());
+        assert!(report.code().is_none());
+        assert!(matches!(report.integrity, crate::SignatureIntegrity::NotChecked(_)));
+    }
 
     #[test]
     fn a_trailer_is_a_revision_end_only_when_its_offset_is_a_section_of_the_chain() {
         let file = b"%PDF-1.7\nxref\n0 1\ntrailer\nstartxref\n9\n%%EOF\n";
         let at = file.windows(9).position(|w| w == b"startxref").unwrap() + 9;
-        assert_eq!(trailer_end(file, at, &[9]), Some(file.len() - 1));
+        assert_eq!(trailer_end(file, at, Some(&[9])), Some(file.len() - 1));
         // The same words inside a stream, naming an offset that is no section of the chain.
         let decoy = b"%PDF-1.7\n1 0 obj\nstream\nstartxref\n3\n%%EOF\nendstream\nendobj\n";
         let at = decoy.windows(9).position(|w| w == b"startxref").unwrap() + 9;
-        assert_eq!(trailer_end(decoy, at, &[9]), None);
+        assert_eq!(trailer_end(decoy, at, Some(&[9])), None);
         // An offset that points at an object, which a stream can easily quote, is no section.
-        assert_eq!(trailer_end(decoy, at, &[]), None);
+        assert_eq!(trailer_end(decoy, at, Some(&[])), None);
         // A bare %%EOF, and a number that points past the file.
-        assert_eq!(trailer_end(b"startxref\n99999\n%%EOF", 9, &[9]), None);
-        assert_eq!(trailer_end(b"startxref %%EOF", 9, &[9]), None);
+        assert_eq!(trailer_end(b"startxref\n99999\n%%EOF", 9, Some(&[9])), None);
+        assert_eq!(trailer_end(b"startxref %%EOF", 9, Some(&[9])), None);
     }
 }

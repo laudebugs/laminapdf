@@ -420,6 +420,7 @@ fn integrity(value: SignatureIntegrity) -> StatusJs {
         SignatureIntegrity::Intact => StatusJs::of("intact"),
         SignatureIntegrity::Broken(reason) => StatusJs::reason("broken", reason),
         SignatureIntegrity::Malformed(reason) => StatusJs::reason("malformed", reason),
+        SignatureIntegrity::NotChecked(reason) => StatusJs::reason("notChecked", reason),
         _ => StatusJs::reason("unchecked", "not decided"),
     }
 }

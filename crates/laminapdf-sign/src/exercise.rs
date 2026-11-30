@@ -10,7 +10,7 @@ use crate::chain::{Entry, Pool};
 use crate::check::{check_signer, tst_info};
 use crate::inspect::describe;
 use crate::report::{RevocationStatus, ValidateOptions};
-use crate::revocation::Evidence;
+use crate::revocation::{Evidence, Sources};
 use crate::signed_data::{self, ID_DATA};
 use crate::structure;
 use crate::validate::collect_checks;
@@ -43,7 +43,11 @@ pub fn signature_parse(data: &[u8]) {
         }
     }
     let pool = Pool::link(Vec::new(), &verifier);
-    let _ = Evidence::gather(&pool, &[data], &[data], &verifier);
+    let both = Sources {
+        caller: &[data],
+        file: &[data],
+    };
+    let _ = Evidence::gather(&pool, both, both, &verifier);
     // A signature dictionary from the first bytes: a `/ByteRange` of four numbers, then the
     // `/Contents` string; the file is the input.
     if let Some((head, rest)) = data.split_at_checked(8) {

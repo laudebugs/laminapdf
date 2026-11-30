@@ -396,12 +396,16 @@ pub const PURPOSE_OCSP_SIGNING: &[u8] = KP_OCSP_SIGNING;
 /// See [`PURPOSE_TIME_STAMPING`].
 pub const PURPOSE_EMAIL_PROTECTION: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x04];
 /// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_CLIENT_AUTH: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02];
+/// See [`PURPOSE_TIME_STAMPING`].
+pub const PURPOSE_DOCUMENT_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x24];
+/// See [`PURPOSE_TIME_STAMPING`].
 pub const PURPOSE_ADOBE_DOCUMENT_SIGNING: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf6, 0x2f, 0x01, 0x01, 0x05];
 
-/// An end entity under a CA like [`p256_identity`], whose certificate states `purposes` as a
-/// critical `extKeyUsage`.
+/// An end entity under a CA like [`p256_identity`], whose certificate states `purposes` as an
+/// `extKeyUsage`, critical or not.
 #[must_use]
-pub fn p256_identity_with_purposes(purposes: &[&[u8]]) -> TestIdentity {
+pub fn p256_identity_with_purposes(purposes: &[&[u8]], critical: bool) -> TestIdentity {
     use p256::ecdsa::SigningKey;
     let (ca, leaf) = (SigningKey::generate(), SigningKey::generate());
     let list = sequence(
@@ -412,7 +416,7 @@ pub fn p256_identity_with_purposes(purposes: &[&[u8]]) -> TestIdentity {
             .iter()
             .map(Vec::as_slice),
     );
-    let usage = extension(EXT_KEY_USAGE, true, &list);
+    let usage = extension(EXT_KEY_USAGE, critical, &list);
     TestIdentity {
         pkcs8: leaf.to_pkcs8_der().map(|d| d.as_bytes().to_vec()).unwrap_or_default(),
         ca_pkcs8: ca.to_pkcs8_der().map(|d| d.as_bytes().to_vec()).unwrap_or_default(),
@@ -469,4 +473,51 @@ pub fn fan_out_flood() -> (Vec<Vec<u8>>, Vec<u8>) {
     let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
     let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));
     (certs, sequence([tlv(0x0a, &[0]).as_slice(), bytes.as_slice()]))
+}
+
+/// What a file alone can hand a validator to make it hash: 64 certificates named `F` (different
+/// keys, serial 1, issued by one key) and `count` distinct OCSP responses with 1,024 SHA-512
+/// answers each, all for serial 1 with the right name hash and a wrong key hash, so no
+/// signature is ever checked.
+#[must_use]
+pub fn hash_flood(count: usize) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    use p256::ecdsa::SigningKey;
+    use sha2::{Digest as _, Sha512};
+    let issuer = SigningKey::generate();
+    let certs: Vec<Vec<u8>> = (0..64)
+        .map(|_| p256_cert("F", &SigningKey::generate(), "F", &issuer, 1, true, &[]))
+        .collect();
+    let sha512 = sequence([oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03]).as_slice()]);
+    let who = name("F");
+    let id = sequence([
+        sha512.as_slice(),
+        octets(&Sha512::digest(&who)).as_slice(),
+        octets(&Sha512::digest(b"not the issuer's key")).as_slice(),
+        small(1).as_slice(),
+    ]);
+    let single = sequence([
+        id.as_slice(),
+        [0x80, 0x00].as_slice(),
+        tlv(0x18, b"20261120000000Z").as_slice(),
+    ]);
+    let responses = (0..count)
+        .map(|i| {
+            let produced = format!("2026112000{:02}{:02}Z", i / 60, i % 60);
+            let data = sequence([
+                tlv(0xa1, &who).as_slice(),
+                tlv(0x18, produced.as_bytes()).as_slice(),
+                sequence(std::iter::repeat_n(single.as_slice(), 1024)).as_slice(),
+            ]);
+            let value = tlv(0x03, &[&[0u8][..], Sha512::digest(&data).as_slice()].concat());
+            let basic = sequence([
+                data.as_slice(),
+                sequence([oid(ECDSA_SHA256).as_slice()]).as_slice(),
+                value.as_slice(),
+            ]);
+            let kind = oid(&[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+            let bytes = tlv(0xa0, &sequence([kind.as_slice(), octets(&basic).as_slice()]));
+            sequence([tlv(0x0a, &[0]).as_slice(), bytes.as_slice()])
+        })
+        .collect();
+    (certs, responses)
 }

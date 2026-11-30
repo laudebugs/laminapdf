@@ -271,8 +271,8 @@ fn the_checks_the_browser_is_asked_are_the_ones_a_native_verifier_sees_on_every_
 // ---- hostile inputs that would multiply the checks, and certificates for other purposes ----
 
 use laminapdf_sign::test_support::{
-    PURPOSE_ADOBE_DOCUMENT_SIGNING, PURPOSE_EMAIL_PROTECTION, PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING,
-    fan_out_flood, p256_identity_with_purposes,
+    PURPOSE_ADOBE_DOCUMENT_SIGNING, PURPOSE_CLIENT_AUTH, PURPOSE_DOCUMENT_SIGNING, PURPOSE_EMAIL_PROTECTION,
+    PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING, fan_out_flood, p256_identity_with_purposes,
 };
 use laminapdf_sign::{RevocationData, SignatureVerifier, VerifyOutcome, VerifyRequest};
 
@@ -314,27 +314,52 @@ fn a_flood_of_certificates_and_responses_does_not_multiply_the_checks() {
     assert!(reports[0].is_valid(), "the genuine signature is still judged");
 }
 
-fn trust_with(purposes: &[&[u8]]) -> SignatureTrust {
-    let id = p256_identity_with_purposes(purposes);
+fn judged_with(purposes: &[&[u8]], critical: bool) -> (SignatureTrust, Vec<&'static str>) {
+    let id = p256_identity_with_purposes(purposes, critical);
     let file = sign("corpus/hello.pdf", "Signature1", &id);
-    validate(&file, &anchored(&id)).remove(0).trust
+    let report = validate(&file, &anchored(&id)).remove(0);
+    (report.trust, report.warnings)
 }
+
+const NOT_FOR_DOCUMENTS: &str =
+    "the signer's certificate is for other purposes than signing documents (extended key usage)";
+const NOT_INTENDED: &str = "the signer's certificate is not intended for document signing (extended key usage)";
 
 #[test]
 fn a_signer_whose_certificate_is_for_other_purposes_is_not_trusted_to_sign_documents() {
-    for other in [&[PURPOSE_TIME_STAMPING][..], &[PURPOSE_OCSP_SIGNING][..]] {
-        assert_eq!(
-            trust_with(other),
-            SignatureTrust::Untrusted(
-                "the signer's certificate is for other purposes than signing documents (extended key usage)"
-            )
-        );
+    // Only timestamping or OCSP signing, critical or not: the certificate is for another job.
+    for critical in [true, false] {
+        for other in [
+            &[PURPOSE_TIME_STAMPING][..],
+            &[PURPOSE_OCSP_SIGNING][..],
+            &[PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING][..],
+        ] {
+            assert_eq!(
+                judged_with(other, critical).0,
+                SignatureTrust::Untrusted(NOT_FOR_DOCUMENTS)
+            );
+        }
     }
-    for allowed in [PURPOSE_EMAIL_PROTECTION, PURPOSE_ADOBE_DOCUMENT_SIGNING] {
-        assert!(matches!(
-            trust_with(&[PURPOSE_TIME_STAMPING, allowed]),
-            SignatureTrust::Trusted { .. }
-        ));
+    // A critical extension without a purpose for documents: refused.
+    assert_eq!(
+        judged_with(&[PURPOSE_CLIENT_AUTH], true).0,
+        SignatureTrust::Untrusted(NOT_FOR_DOCUMENTS)
+    );
+    // The same, not critical, is advisory (RFC 5280 §4.2.1.12): trusted, with a warning.
+    let (trust, warnings) = judged_with(&[PURPOSE_CLIENT_AUTH], false);
+    assert!(matches!(trust, SignatureTrust::Trusted { .. }), "{trust:?}");
+    assert!(warnings.contains(&NOT_INTENDED), "{warnings:?}");
+    // Purposes for documents, critical or not, with others beside them: trusted, no warning.
+    for allowed in [
+        PURPOSE_EMAIL_PROTECTION,
+        PURPOSE_ADOBE_DOCUMENT_SIGNING,
+        PURPOSE_DOCUMENT_SIGNING,
+    ] {
+        for critical in [true, false] {
+            let (trust, warnings) = judged_with(&[PURPOSE_TIME_STAMPING, allowed], critical);
+            assert!(matches!(trust, SignatureTrust::Trusted { .. }), "{trust:?}");
+            assert!(!warnings.contains(&NOT_INTENDED), "{warnings:?}");
+        }
     }
 }
 
@@ -356,5 +381,45 @@ fn an_anchor_with_the_signers_issuer_and_serial_does_not_unseat_the_signers_own_
         SignatureTrust::Trusted {
             source: "the test CA".into()
         }
+    );
+}
+
+fn sign_into(bytes: Vec<u8>, field: &str, id: &TestIdentity) -> Vec<u8> {
+    let mut doc = Document::open(bytes, Default::default()).unwrap();
+    let page = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
+    let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
+    doc.apply_all(
+        Origin::Local,
+        [Sign::new_field(page, rect, field, SignParams::new(when())).into()],
+    )
+    .unwrap();
+    let signer = SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates.clone()).unwrap();
+    sign_document(&mut doc, &signer).unwrap()
+}
+
+/// Signed twice, then the last `startxref` points one byte off: the reader rebuilds the file's
+/// cross-reference data and has no chain to compare the first signature's trailer with. The first
+/// signature still covers its own revision, and the report says the file was repaired.
+#[test]
+fn a_file_that_had_to_be_repaired_still_ends_its_first_revision_at_its_trailer() {
+    let id = p256_identity();
+    let first = sign("corpus/hello.pdf", "S1", &id);
+    let mut two = sign_into(first, "S2", &id);
+    let at = two.windows(9).rposition(|w| w == b"startxref").unwrap() + 10;
+    let end = at + two[at..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let number: usize = std::str::from_utf8(&two[at..end]).unwrap().parse().unwrap();
+    two.splice(at..end, format!("{:0width$}", number + 1, width = end - at).bytes());
+    let reports = validate(&two, &anchored(&id));
+    let first = reports.iter().find(|r| r.field_name.as_deref() == Some("S1")).unwrap();
+    assert!(first.is_valid(), "{first:?}");
+    assert!(
+        matches!(first.coverage, SignatureCoverage::EarlierRevision { .. }),
+        "{:?}",
+        first.coverage
+    );
+    assert!(
+        first.warnings.iter().any(|w| w.contains("damaged and repaired")),
+        "{:?}",
+        first.warnings
     );
 }

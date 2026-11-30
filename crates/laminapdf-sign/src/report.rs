@@ -73,6 +73,8 @@ pub enum SignatureIntegrity {
     /// Not decided: the signature uses an algorithm this validator does not accept (code
     /// `signature-algorithm-unsupported`).
     Unchecked(&'static str),
+    /// Not looked at: the document has more signatures than one validation reads.
+    NotChecked(&'static str),
 }
 
 /// Whether the CMS signature verifies.

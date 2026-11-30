@@ -40,9 +40,13 @@ impl Document {
     /// # Ok(()) }
     /// ```
     ///
+    /// At most 512 signatures are read, the rest listed with a `NotChecked` integrity; at most 32
+    /// OCSP responses and 32 CRLs from `options` and as many from the file's own `/DSS` (the
+    /// caller's first; items that are not valid responses take no room). Each report's `warnings`
+    /// say when data was left out or the file had to be repaired.
+    ///
     /// # Errors
-    /// The file's own errors when it cannot be read, and `invalid-op` for more signatures than
-    /// one call reads (512). A bad signature is a report, not an error.
+    /// The file's own errors when it cannot be read. A bad signature is a report, not an error.
     ///
     /// Added in 0.7.0.
     pub fn validate_signatures(

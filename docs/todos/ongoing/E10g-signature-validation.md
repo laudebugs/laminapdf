@@ -79,6 +79,8 @@ Not done, left unticked:
 - Adobe, pdf.js and PDFium were not run.
 - Not claimed: no signed file tests RSA-PSS, so a signature that uses it is reported unsupported; Ed25519 is tested at the verifier only and left unchecked in the browser; SHA-1 and 1024-bit RSA are warned about but untested end to end; `adbe.pkcs7.sha1` and `adbe.x509.rsa_sha1` are reported unsupported, not deprecated-and-checked.
 
+Note for merging with #887: `check_validation.py` reads every file in `fixtures/signed/`, and the field-lock files are E10f's. If #887's stale `invoice-lock-p-second.pdf` can disagree, merge `main` once #887 lands and run the script again.
+
 Divergences from pyHanko, by design: bytes after the CMS in `/Contents` must be zeros (pyHanko ignores them), and a document timestamp's authority is judged when it stamped.
 
 ## Post-merge checks

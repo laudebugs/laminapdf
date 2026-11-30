@@ -36,14 +36,46 @@ pub(crate) enum Purpose {
     TimeStamp,
 }
 
-/// Extended key usages under which a certificate may sign documents: `anyExtendedKeyUsage`,
-/// `emailProtection`, Microsoft's and Adobe's document signing.
-const DOCUMENT_PURPOSES: [&[u8]; 4] = [
+/// Extended key usages under which a certificate may sign documents: RFC 9336's
+/// `documentSigning`, `anyExtendedKeyUsage`, `emailProtection`, Microsoft's and Adobe's document
+/// signing.
+const DOCUMENT_PURPOSES: [&[u8]; 5] = [
+    // RFC 9336 id-kp-documentSigning.
+    &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x24],
     &[0x55, 0x1d, 0x25, 0x00],
     &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x04],
     &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x0a, 0x03, 0x0c],
     &[0x2a, 0x86, 0x48, 0x86, 0xf6, 0x2f, 0x01, 0x01, 0x05],
 ];
+
+/// Whether a certificate's extended key usage suits signing a document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fit {
+    /// No extension, or one that lists a purpose that allows it.
+    Suits,
+    /// The extension lists other purposes without being critical: advisory (RFC 5280 §4.2.1.12),
+    /// and enterprise and eID certificates are issued so. Reported, not refused.
+    Advisory,
+    /// A critical extension without a purpose that allows it, or one that lists only
+    /// timestamping and OCSP signing: the certificate is for something else.
+    Unsuited,
+}
+
+/// How `cert`'s extended key usage fits signing a document.
+pub(crate) fn document_fit(cert: &Certificate<'_>) -> Fit {
+    const OTHER_ROLES: [&[u8]; 2] = [
+        &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x08],
+        &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x09],
+    ];
+    let purposes = &cert.ext_key_usage;
+    if purposes.is_empty() || purposes.iter().any(|p| DOCUMENT_PURPOSES.contains(p)) {
+        Fit::Suits
+    } else if cert.ext_key_usage_critical || purposes.iter().all(|p| OTHER_ROLES.contains(p)) {
+        Fit::Unsuited
+    } else {
+        Fit::Advisory
+    }
+}
 
 /// One certificate of the pool and, when the caller trusts it, whose anchor it is.
 #[derive(Debug, Clone)]
@@ -272,10 +304,7 @@ impl<'a> Pool<'a> {
             ));
         }
         // A certificate that states what it is for must say documents are among it.
-        if purpose == Purpose::Document
-            && !first.cert.ext_key_usage.is_empty()
-            && !first.cert.ext_key_usage.iter().any(|p| DOCUMENT_PURPOSES.contains(p))
-        {
+        if purpose == Purpose::Document && document_fit(&first.cert) == Fit::Unsuited {
             return Err(Refusal::Rule(
                 "the signer's certificate is for other purposes than signing documents (extended key usage)",
             ));

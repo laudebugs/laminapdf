@@ -6,6 +6,7 @@
 //! names fit, not just the ones a chain ends up using (see [`crate::verify`]).
 
 use crate::asn1::{Element, bit_string, parts, time, unsigned_integer, whole};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -22,6 +23,10 @@ const ID_PKIX_OCSP_BASIC: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x
 const KP_OCSP_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x09];
 const CRL_NUMBER: &[u8] = &[0x55, 0x1d, 0x14];
 const AUTHORITY_KEY_ID: &[u8] = &[0x55, 0x1d, 0x23];
+
+/// What names an answer: its certificate's serial number, the hash algorithm, and the hashes of the
+/// issuer's name and key.
+type AnswerKey<'k> = (&'k [u8], &'static str, &'k [u8], &'k [u8]);
 
 /// One answer about one certificate.
 #[derive(Debug, Clone, Copy)]
@@ -233,28 +238,101 @@ fn distinct<'a>(items: &[&'a [u8]]) -> Vec<&'a [u8]> {
     out
 }
 
+/// The most revocation items of one kind looked at, from the caller and from the file each: junk
+/// that fails to parse is skipped without using the budget of usable ones, but the looking is bounded.
+const MAX_SCAN: usize = 256;
+/// The most work one validation spends on revocation data: each answer looked at counts one, each
+/// hash one per 64 bytes. Past it the rest is not read and the reports say so.
+const MAX_WORK: usize = 2_000_000;
+
+/// Revocation data from the caller and from the file's `/DSS`, each with a budget of its own, the
+/// caller's first.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Sources<'a> {
+    pub(crate) caller: &'a [&'a [u8]],
+    pub(crate) file: &'a [&'a [u8]],
+}
+
+/// The usable items of `sources` in order, at most [`MAX_ITEMS`] from each of the caller and the
+/// file; `dropped` is set when usable items were left out or the scan limit was reached.
+fn usable<'a, T>(sources: Sources<'a>, parse: fn(&'a [u8]) -> Option<T>, dropped: &mut bool) -> Vec<T> {
+    let mut out = Vec::new();
+    for list in [sources.caller, sources.file] {
+        let mut taken = 0usize;
+        let items = distinct(list);
+        if items.len() > MAX_SCAN {
+            *dropped = true;
+        }
+        for item in items.into_iter().take(MAX_SCAN) {
+            let Some(parsed) = parse(item) else { continue };
+            if taken >= MAX_ITEMS {
+                *dropped = true;
+                break;
+            }
+            taken += 1;
+            out.push(parsed);
+        }
+    }
+    out
+}
+
+/// A running count of the work revocation data costs, in the units of [`MAX_WORK`].
+#[derive(Debug, Default)]
+struct Work(Cell<usize>);
+
+impl Work {
+    fn add(&self, units: usize) {
+        self.0.set(self.0.get().saturating_add(units));
+    }
+
+    fn spent(&self) -> bool {
+        self.0.get() > MAX_WORK
+    }
+}
+
 /// What the revocation data says of each certificate of the pool.
 #[derive(Debug, Default)]
 pub(crate) struct Evidence {
     /// Per pool entry, the answers whose signatures verified.
     answers: Vec<Vec<Answer>>,
+    /// The work spent, a count that does not depend on the clock.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the test that bounds the work"))]
+    pub(crate) work: usize,
+    /// Usable items were left out, or the work budget ran out: some data was not read.
+    pub(crate) incomplete: bool,
 }
 
 impl Evidence {
     /// Checks every OCSP response and CRL against every pool certificate whose issuer name fits.
-    pub(crate) fn gather(pool: &Pool<'_>, ocsp: &[&[u8]], crls: &[&[u8]], verifier: &dyn SignatureVerifier) -> Self {
+    pub(crate) fn gather(
+        pool: &Pool<'_>,
+        ocsp: Sources<'_>,
+        crls: Sources<'_>,
+        verifier: &dyn SignatureVerifier,
+    ) -> Self {
         let mut answers = vec![Vec::new(); pool.entries.len()];
-        for der in distinct(ocsp).iter().take(MAX_ITEMS) {
-            if let Some(response) = read_ocsp(der) {
-                check_ocsp(pool, &response, &mut answers, verifier);
+        let work = Work::default();
+        let mut incomplete = false;
+        for response in usable(ocsp, read_ocsp, &mut incomplete) {
+            if work.spent() {
+                incomplete = true;
+                break;
             }
+            check_ocsp(pool, &response, &mut answers, &work, verifier);
         }
-        for der in distinct(crls).iter().take(MAX_ITEMS) {
-            if let Some(list) = read_crl(der).filter(|l| !l.unusable) {
-                check_crl(pool, &list, &mut answers, verifier);
+        for list in usable(crls, |der| read_crl(der).filter(|l| !l.unusable), &mut incomplete) {
+            if work.spent() {
+                incomplete = true;
+                break;
             }
+            work.add(list.revoked.len() + 1);
+            check_crl(pool, &list, &mut answers, verifier);
         }
-        Self { answers }
+        Self {
+            answers,
+            incomplete: incomplete || work.spent(),
+            work: work.0.get(),
+        }
     }
 
     /// The status of pool entry `entry` at time `at`: the answer in force then, a revocation at or
@@ -305,8 +383,35 @@ fn key_bytes<'a>(cert: &Certificate<'a>) -> Option<&'a [u8]> {
     bit_string(items.get(1)?).map(|(bytes, _)| bytes)
 }
 
-fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>], verifier: &dyn SignatureVerifier) {
+fn check_ocsp(
+    pool: &Pool<'_>,
+    response: &Ocsp<'_>,
+    answers: &mut [Vec<Answer>],
+    work: &Work,
+    verifier: &dyn SignatureVerifier,
+) {
     let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(response.tbs), Arc::from(response.signature));
+    // The answers by what names them, so a certificate finds its answer by lookup: no scan of the
+    // answers per certificate and issuer, and each hash computed once.
+    let mut index: BTreeMap<AnswerKey<'_>, &Single<'_>> = BTreeMap::new();
+    let mut algorithms: Vec<HashAlgorithm> = Vec::new();
+    for single in &response.singles {
+        work.add(1);
+        index
+            .entry((
+                single.serial,
+                single.algorithm.name(),
+                single.name_hash,
+                single.key_hash,
+            ))
+            .or_insert(single);
+        if !algorithms.contains(&single.algorithm) {
+            algorithms.push(single.algorithm);
+        }
+    }
+    let serials: Vec<&[u8]> = response.singles.iter().map(|s| s.serial).collect();
+    let mut name_hashes: BTreeMap<(&'static str, &[u8]), Vec<u8>> = BTreeMap::new();
+    let mut key_hashes: BTreeMap<(&'static str, usize), Vec<u8>> = BTreeMap::new();
     // Whether the issuer vouches for this response is asked once per issuer, and each responder
     // candidate once, however many certificates and answers the response covers: pool
     // certificates need no valid signature, so the work must not grow with their product.
@@ -314,29 +419,42 @@ fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>],
     let mut checked: BTreeMap<usize, bool> = BTreeMap::new();
     for (subject, entry) in pool.entries.iter().enumerate() {
         // An anchor is trusted as given: what revocation says of it is not asked.
-        if entry.anchor.is_some() {
-            continue;
-        }
-        let same_serial: Vec<&Single<'_>> = response
-            .singles
-            .iter()
-            .filter(|s| s.serial == entry.cert.serial)
-            .collect();
-        if same_serial.is_empty() {
+        if entry.anchor.is_some() || !serials.contains(&entry.cert.serial) {
             continue;
         }
         for &issuer in pool.with_subject(entry.cert.issuer) {
+            if work.spent() {
+                return;
+            }
             let Some(issuer_entry) = pool.entries.get(issuer) else {
                 continue;
             };
             let Some(key) = key_bytes(&issuer_entry.cert) else {
                 continue;
             };
-            let Some(single) = same_serial.iter().find(|s| {
-                s.name_hash == s.algorithm.digest(&[entry.cert.issuer]) && s.key_hash == s.algorithm.digest(&[key])
-            }) else {
-                continue;
-            };
+            let mut found: Option<&Single<'_>> = None;
+            for &algorithm in &algorithms {
+                work.add(1);
+                let name_hash = name_hashes
+                    .entry((algorithm.name(), entry.cert.issuer))
+                    .or_insert_with(|| {
+                        work.add(1 + entry.cert.issuer.len() / 64);
+                        algorithm.digest(&[entry.cert.issuer])
+                    })
+                    .clone();
+                let key_hash = key_hashes
+                    .entry((algorithm.name(), issuer))
+                    .or_insert_with(|| {
+                        work.add(1 + key.len() / 64);
+                        algorithm.digest(&[key])
+                    })
+                    .clone();
+                if let Some(single) = index.get(&(entry.cert.serial, algorithm.name(), &name_hash[..], &key_hash[..])) {
+                    found = Some(single);
+                    break;
+                }
+            }
+            let Some(single) = found else { continue };
             let signed = *vouched.entry(issuer).or_insert_with(|| {
                 // Every candidate responder is checked whatever the earlier answers, so the
                 // checks asked depend on the data only (see `crate::verify`).
@@ -429,4 +547,38 @@ fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verif
 /// The certificates an OCSP response carries (delegated responders), to build chains with.
 pub(crate) fn embedded_certificates(der: &[u8]) -> Vec<&[u8]> {
     read_ocsp(der).map(|r| r.certificates).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Evidence, MAX_WORK, Sources};
+    use crate::chain::Pool;
+    use crate::test_support::hash_flood;
+    use crate::verify::SoftwareVerifier;
+
+    /// 64 certificates under one name and 32 responses of 1,024 answers each, none naming the
+    /// issuer's key: looked at per certificate, issuer and answer this was 33 million comparisons
+    /// and hashes (9 s natively, minutes in WebAssembly, no check ever made). Answers are indexed
+    /// and each hash made once, so the work is the answers read plus a few hashes.
+    #[test]
+    fn the_work_a_flood_of_answers_costs_does_not_grow_with_certificates_times_answers() {
+        let (certificates, responses) = hash_flood(32);
+        let mut entries = Vec::new();
+        for der in &certificates {
+            Pool::add(&mut entries, der, None);
+        }
+        let pool = Pool::link(entries, &SoftwareVerifier);
+        let items: Vec<&[u8]> = responses.iter().map(Vec::as_slice).collect();
+        let evidence = Evidence::gather(
+            &pool,
+            Sources {
+                caller: &items,
+                file: &[],
+            },
+            Sources { caller: &[], file: &[] },
+            &SoftwareVerifier,
+        );
+        assert!(evidence.work < 100_000, "{} units of work", evidence.work);
+        assert!(evidence.work < MAX_WORK && !evidence.incomplete);
+    }
 }
