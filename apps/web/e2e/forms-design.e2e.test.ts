@@ -113,6 +113,15 @@ interface Widget {
   combo?: boolean;
 }
 
+/** The kind pdf.js's description of a widget comes to. */
+function kindOf(a: Widget): string {
+  if (a.fieldType === "Tx") return "text";
+  if (a.fieldType === "Sig") return "signature";
+  if (a.fieldType === "Ch") return a.combo === true ? "combobox" : "listbox";
+  if (a.checkBox === true) return "checkbox";
+  return a.radioButton === true ? "radiobutton" : "button";
+}
+
 /** The form fields pdf.js finds in `bytes`, by name, with the kind of each. */
 async function fieldTypes(bytes: Uint8Array): Promise<Record<string, string>> {
   const task = getDocument({ data: bytes.slice(), verbosity: 0 });
@@ -122,11 +131,7 @@ async function fieldTypes(bytes: Uint8Array): Promise<Record<string, string>> {
     for (let n = 1; n <= doc.numPages; n++) {
       for (const a of (await (await doc.getPage(n)).getAnnotations()) as Widget[]) {
         if (a.subtype !== "Widget" || a.fieldName === undefined) continue;
-        if (a.fieldType === "Tx") kinds[a.fieldName] = "text";
-        else if (a.fieldType === "Sig") kinds[a.fieldName] = "signature";
-        else if (a.fieldType === "Ch") kinds[a.fieldName] = a.combo === true ? "combobox" : "listbox";
-        else if (a.checkBox === true) kinds[a.fieldName] = "checkbox";
-        else kinds[a.fieldName] = a.radioButton === true ? "radiobutton" : "button";
+        kinds[a.fieldName] = kindOf(a);
       }
     }
     return kinds;
