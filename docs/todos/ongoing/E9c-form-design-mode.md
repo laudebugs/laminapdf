@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9c` |
-| Status | `done` |
+| Status | `ongoing` |
 | Plan | [E9 plan §4](../../plans/editor/e9-form-authoring.md#4-crate-and-package-changes) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E8e](./E8e-field-widgets-ui.md), [E9e](./E9e-field-configuration-ops.md), [E9f](./E9f-signature-fields.md) |
+| Depends on | [E8e](../done/E8e-field-widgets-ui.md), [E9e](../done/E9e-field-configuration-ops.md), [E9f](../done/E9f-signature-fields.md) |
 | ADRs | Follows [0007](../../decisions/0007-save-planner.md), [0010](../../decisions/0010-platform-adapter.md), [0024](../../decisions/0024-app-shell-ux.md) |
 | Branch | `feat/e9c-form-design-mode` |
 | PR title | `feat(ui): form design mode` |
@@ -59,10 +59,10 @@ P05 in the web reader: the `formDesign` mode, its field tools (text, check box, 
 
 ## Acceptance criteria
 
-- [x] e2e: design a form with every field type, save, fill it in pdf.js (every type but Date, which waits for the format settings of E9g and E9h; run in Chromium and WebKit, not Firefox)
-- [x] On `certified-p2.pdf` the first field change opens the conflict dialog; on `form-locked-include.pdf` a locked field can't be changed without it
-- [x] axe reports no serious violation on each screen (the toolbar, Fields tab and inspector states in the component tests, Chromium; the mode with a field selected in the e2e)
-- [x] Form design loads in the editor's lazy chunk; `cargo xtask web size` stays within budget (294129 of 294400 bytes)
+- [ ] e2e: design a form with every field type, save, fill it in pdf.js (every type but Date, which waits for the format settings of E9g and E9h). Passes locally in Chromium and WebKit; waits for CI's three browsers
+- [ ] On `certified-p2.pdf` the first field change opens the conflict dialog; on `form-locked-include.pdf` a locked field can't be changed without it
+- [ ] axe reports no serious violation on each screen (the toolbar, Fields tab and inspector states in the component tests, Chromium; the mode with a field selected in the e2e; not yet in Firefox or WebKit)
+- [x] Form design loads in the editor's lazy chunk; `cargo xtask web size` stays within budget (294131 of 294400 bytes)
 
 ## Post-merge checks
 
@@ -89,4 +89,4 @@ None.
 - [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated (kept in `ongoing/` until CI's end-to-end run of the new tests has passed)

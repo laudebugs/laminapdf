@@ -222,7 +222,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E9e](../../todos/done/E9e-field-configuration-ops.md) | `UpdateFieldDef`, `RenameField`, `MoveWidget`, `AddWidget`, `RemoveWidget`; flips E.01–E.04 core and `pdf` | E9b |
 | [E9f](../../todos/done/E9f-signature-fields.md) | Signature fields: `FieldSpec::Signature`, `/Lock`, `/SV`, `/SigFlags`; flips E.15 core and `pdf` | E9e |
 | [E9g](../../todos/ready/E9g-behaviour-and-order-ops.md) | `SetFieldBehaviour` and the helper-call writer, `SetCalculationOrder`, `SetTabOrder`; E.07–E.09 core and `pdf` | E8f, E9b |
-| [E9c](../../todos/done/E9c-form-design-mode.md) | P05: the `formDesign` mode, field tools, move and resize, the inspector, signature field settings; flips E.01–E.04 and E.15 `web` | E8e, E9e, E9f |
+| [E9c](../../todos/ongoing/E9c-form-design-mode.md) | P05: the `formDesign` mode, field tools, move and resize, the inspector, signature field settings; flips E.01–E.04 and E.15 `web` | E8e, E9e, E9f |
 | [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) | P05's Format, Validation and Calculation sections and Calculation order dialog; P06's tab-order view and labels; flips E.07–E.09 `web` | E9c, E9g |
 | [E9d](../../todos/done/E9d-automatic-field-detection.md) | `suggest_fields` in `laminapdf-extract`, the labelled set and its precision and recall | E7c, E8g, E9a |
 | [E9i](../../todos/ready/E9i-field-detection-review-ui.md) | P07: the suggestions view, Accept, Reject and Group as one radio group | E9c, E9d |
