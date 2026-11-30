@@ -24,13 +24,15 @@ import {
   type DesignDraw,
   type DesignRect,
   FormDesignLayer,
-  type PageFrame,
-  pageToUser,
+  insidePage,
   type Viewer,
   type ViewerClient,
 } from "@laminapdf/viewer";
 import type { Engine } from "../../session.ts";
+import { ConflictGate, type ConflictQuestion } from "../conflict.ts";
+import { pageFrame } from "../page-frame.ts";
 import { accessFrom, type FormBanner, probeOps } from "../rules.ts";
+import { TextCopy } from "../text-copy.ts";
 import { FORM_DESIGN_INSPECTOR } from "./ids.ts";
 import {
   baseName,
@@ -38,28 +40,29 @@ import {
   copyName,
   copyOp,
   createOp,
-  type DesignWords,
+  defaultSize,
+  deleteLabel,
   designItems,
   designRows,
+  type FieldWords,
   FLAGS,
+  flagLabel,
   flagsWith,
   freeName,
   inspectorField,
   kindOf,
   lockOp,
+  mergePlaces,
+  moveLabel,
   nameProblem,
   optionsOp,
+  type Place,
   sharedFlags,
+  stillThere,
   updateOp,
   userRect,
   widgetRects,
 } from "./rules.ts";
-
-/** A change waiting for the person's answer: the conflict dialog. */
-export interface DesignQuestion {
-  readonly label: string;
-  readonly kind: "certified" | "locked";
-}
 
 /** What Form design shows. */
 export interface DesignState {
@@ -74,25 +77,24 @@ export interface DesignState {
   readonly snap: boolean;
   /** Why a signature asks before the changes, once the person agreed. */
   readonly banner: FormBanner | undefined;
-  readonly question: DesignQuestion | undefined;
+  readonly question: ConflictQuestion | undefined;
+  /** What a person who can't see the page should hear: a key move's new place, a deletion. */
+  readonly announcement: string;
   /** What is wrong with the name last typed for the selected field. */
   readonly nameError: string | undefined;
 }
 
 /** The words the rules and the layer carry, from the catalogue. */
-const WORDS: DesignWords = {
+const WORDS: FieldWords = {
   option: (n) => laterMessage("form.design.option", { n }),
   button: laterMessage("form.design.tool.button"),
   kind: (kind) => laterMessage(`form.design.kind.${kind}`),
   signed: laterMessage("form.design.signed"),
+  step: (id, values) => laterMessage(`form.design.step.${id}`, values),
 };
 
-/** A page as the ops take a place on it: its ID, its size in points and the map from page space to user space. */
-interface PageAt {
-  readonly id: string;
-  readonly size: { readonly width: number; readonly height: number };
-  readonly toUser: (point: readonly [number, number]) => { readonly x: number; readonly y: number };
-}
+/** How long key presses are a burst: the one step they make waits this long after the last. */
+const KEY_QUIET_MS = 350;
 
 /** The spot in the inspector a command moves the focus to. */
 export type DesignFocus = "name" | "label" | "position";
@@ -113,17 +115,27 @@ export class FormDesignController {
     banner: undefined,
     question: undefined,
     nameError: undefined,
+    announcement: "",
   };
   readonly #listeners = new Set<() => void>();
   #stops: (() => void)[] = [];
   #current = false;
-  #answer: ((yes: boolean) => void) | undefined;
-  /** The person agreed to change a certified file: nothing asks again. */
-  #agreedAll = false;
+  /** What changes to a signed file ask, and what the person agreed. */
+  readonly #conflicts = new ConflictGate({
+    planner: () => this.#client,
+    onQuestion: (question) => this.#set({ question }),
+    onBanner: (banner) => this.#set({ banner }),
+    hasBanner: () => this.#state.banner !== undefined,
+  });
+  /** Key moves not yet made: a burst of presses is one step, made when they stop. */
+  #pending = new Map<string, Place>();
+  #flushTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The first read of the fields and what signatures allow: a change waits for it. */
+  #probing: Promise<void> | undefined;
   /** The newest read, so an older one finishing late is dropped. */
   #reading = 0;
   /** The text copy the new appearances are drawn in, made at the first change. */
-  #copy: Promise<void> | undefined;
+  readonly #textCopy = new TextCopy(() => this.#client, false);
   /** The name of a field just made: selected once it is read. */
   #select: string | undefined;
 
@@ -159,7 +171,8 @@ export class FormDesignController {
     for (const stop of this.#stops.splice(0)) stop();
     this.#layer = undefined;
     this.#viewer.element.classList.remove("lamina-design-placing");
-    this.#answer?.(false);
+    this.#conflicts.cancel();
+    void this.#flush().catch(reportError);
     this.#set({ tool: undefined, selected: [], question: undefined, nameError: undefined });
     if (this.#layout.getState().inspector?.id === FORM_DESIGN_INSPECTOR) this.#layout.closeInspector();
   }
@@ -170,15 +183,20 @@ export class FormDesignController {
         selected: laterMessage("form.design.selected"),
         locked: laterMessage("form.design.locked"),
         size: (width, height) => laterMessage("form.design.size", { width, height }),
+        moved: (name, x, y, width, height) => laterMessage("form.design.moved", { name, x, y, width, height }),
+        ghost: (x, y) => laterMessage("form.design.ghost", { x, y }),
+        ghostAt: (x, y) => laterMessage("form.design.ghostAt", { x, y }),
       },
       onSelect: (widgets) => this.#selected(widgets),
-      onChange: (changes) => void this.#moved(changes).catch(reportError),
+      onChange: (changes, source) => void this.#moved(changes, source).catch(reportError),
+      onAnnounce: (text) => this.#set({ announcement: text }),
       onDraw: (draw) => void this.#drawn(draw).catch(reportError),
       onDelete: () => void this.deleteSelection().catch(reportError),
       onEscape: () => this.escape(),
     });
     layer.setSnap(this.#state.snap);
-    layer.setPlacing(this.#state.tool !== undefined);
+    const tool = this.#state.tool;
+    layer.setPlacing(tool !== undefined, tool === undefined ? undefined : defaultSize(tool));
     this.#layer = layer;
     const onKey = (event: KeyboardEvent) => this.#escapeTool(event);
     document.addEventListener("keydown", onKey);
@@ -189,7 +207,7 @@ export class FormDesignController {
       // An edit redraws the pages it touched: read the fields again.
       this.#viewer.on("invalidate", () => void this.#read()),
     ];
-    void this.#probe();
+    this.#probing = this.#probe();
   }
 
   /** What the signatures allow, then the fields: the banner a certification that permits no change calls for. */
@@ -209,7 +227,8 @@ export class FormDesignController {
   /** Reads the fields as they are now and shows them. */
   async #read(): Promise<void> {
     const client = this.#client;
-    if (client === undefined) return;
+    // Key moves waiting to be made would be lost under what a read shows: the step reads when it is made.
+    if (client === undefined || this.#pending.size > 0) return;
     const reading = ++this.#reading;
     try {
       const { fields } = await client.formFields();
@@ -220,7 +239,7 @@ export class FormDesignController {
       this.#select = undefined;
       this.#layer?.setItems(designItems(fields, locks, WORDS));
       this.#set({ fields });
-      const kept = this.#state.selected.filter((id) => fields.some((f) => f.widgets.some((w) => w.id === id)));
+      const kept = stillThere(this.#state.selected, fields);
       // A read that leaves the selection as it was changes nothing: a name's error stays up.
       if (first !== undefined) this.#choose([first]);
       else if (kept.length !== this.#state.selected.length) this.#choose(kept);
@@ -254,8 +273,8 @@ export class FormDesignController {
   selectRow(row: DesignRow, add: boolean): void {
     const selected = add ? [...new Set([...this.#state.selected, row.widget])] : [row.widget];
     this.#choose(selected);
+    // The focus stays in the list: the next arrow key moves along it, not the field.
     this.#viewer.goToPage(row.page, { anchor: "center" });
-    this.#layer?.focusWidget(row.widget);
   }
 
   // What the views read take the state they draw: a render that reads the controller alone would
@@ -302,8 +321,9 @@ export class FormDesignController {
 
   /** Takes `tool` in hand, or Select (undefined); the tool already in hand is put down. */
   useTool(tool: DesignTool | undefined): void {
-    const next = tool === this.#state.tool ? undefined : tool;
-    this.#layer?.setPlacing(next !== undefined);
+    // A date field is a text field with a date format, which nothing writes yet.
+    const next = tool === this.#state.tool || tool === "date" ? undefined : tool;
+    this.#layer?.setPlacing(next !== undefined, next === undefined ? undefined : defaultSize(next));
     this.#viewer.element.classList.toggle("lamina-design-placing", next !== undefined);
     if (next !== undefined) this.#choose([]);
     this.#set({ tool: next });
@@ -324,61 +344,74 @@ export class FormDesignController {
 
   // What the layer asks.
 
-  /** The page frame, the page's ID and its size in points, as the ops take a place on the page. */
-  async #page(page: number): Promise<PageAt | undefined> {
-    const info = this.#engine.getState().pages[page];
-    const size = this.#viewer.pageSizes()[page];
-    if (info === undefined || size === undefined) return undefined;
-    const boxes = await this.#engine.pageBoxes(page);
-    const frame: PageFrame = { crop: boxes.crop, rotate: info.rotation, unit: boxes.userUnit };
-    return { id: info.id, size, toUser: (point) => pageToUser(frame, [point[0], point[1]]) };
-  }
-
   /** A tool drew on a page: one new field, as one step. */
   async #drawn(draw: DesignDraw): Promise<void> {
+    // A tool picked and used at once, from the keyboard, can come before the fields are read.
+    await this.#probing;
     const tool = this.#state.tool;
-    const page = await this.#page(draw.page);
+    const page = await pageFrame(this.#engine, draw.page);
+    const size = this.#viewer.pageSizes()[draw.page];
     const fields = this.#state.fields;
-    if (tool === undefined || page === undefined || fields === undefined) return;
+    if (tool === undefined || page === undefined || size === undefined || fields === undefined) return;
     const at = draw.kind === "box" ? { rect: draw.rect } : { point: draw.point };
     const name = freeName(
       baseName(tool),
       fields.map((f) => f.name),
     );
-    const widgets = widgetRects(tool, at, page.size).map((rect) => ({
+    const widgets = widgetRects(tool, at, (rect) => insidePage(rect, size)).map((rect) => ({
       page: page.id,
       rect: userRect(page.toUser, rect),
     }));
-    const label = laterMessage("form.design.step.add", { kind: WORDS.kind(kindOf(tool)), name });
+    const label = WORDS.step("add", { kind: WORDS.kind(kindOf(tool)), name });
     this.useTool(undefined);
     this.#select = name;
     if (!(await this.#change([createOp(tool, name, widgets, WORDS)], label, name))) this.#select = undefined;
+    else this.#set({ announcement: laterMessage("form.design.step.add", { kind: WORDS.kind(kindOf(tool)), name }) });
   }
 
-  /** A drag or a key moved or resized widgets: one step. */
-  async #moved(changes: readonly DesignChange[]): Promise<void> {
-    const ops: Op[] = [];
-    for (const change of changes) {
-      const page = await this.#page(change.page);
-      if (page === undefined) continue;
-      ops.push({ op: "moveWidget", args: { widget: change.widget, rect: userRect(page.toUser, change.rect) } } as Op);
+  /**
+   * Widgets moved or resized: a drag is made at once, one step; key presses are held until they
+   * stop for a moment, so a burst is one step and asks the save planner once.
+   */
+  async #moved(changes: readonly DesignChange[], source: "pointer" | "key"): Promise<void> {
+    this.#pending = mergePlaces(this.#pending, changes);
+    clearTimeout(this.#flushTimer);
+    if (source === "key") {
+      this.#flushTimer = setTimeout(() => void this.#flush().catch(reportError), KEY_QUIET_MS);
+      return;
     }
-    const [one, ...more] = FormDesignController.selectedFields(this.#state);
-    const name = one?.name ?? "";
-    const resized = changes.length === 1 && this.#resized(changes[0]);
-    const label =
-      more.length > 0 || changes.length > 1
-        ? laterMessage("form.design.step.moveMany", { count: changes.length })
-        : laterMessage(resized ? "form.design.step.resize" : "form.design.step.move", { name });
-    if (ops.length > 0) await this.#change(ops, label, name);
+    await this.#flush();
   }
 
-  /** Whether `change` changed a widget's size, not only its place. */
-  #resized(change: DesignChange | undefined): boolean {
-    if (change === undefined) return false;
-    const was = (this.#state.fields ?? []).flatMap((f) => f.widgets).find((w) => w.id === change.widget)?.rect;
+  /** Makes the moves waiting as one step. */
+  async #flush(): Promise<void> {
+    clearTimeout(this.#flushTimer);
+    const places = [...this.#pending.values()];
+    this.#pending = new Map();
+    if (places.length === 0) return;
+    const ops: Op[] = [];
+    for (const place of places) {
+      const page = await pageFrame(this.#engine, place.page);
+      if (page === undefined) continue;
+      ops.push({ op: "moveWidget", args: { widget: place.widget, rect: userRect(page.toUser, place.rect) } } as Op);
+    }
+    const moved = new Set(places.map((p) => p.widget));
+    const owners = (this.#state.fields ?? []).filter((f) => f.widgets.some((w) => moved.has(w.id)));
+    const resized = places.length === 1 && this.#resized(places[0]);
+    const label = moveLabel(
+      WORDS,
+      owners.map((f) => f.name),
+      resized,
+    );
+    if (ops.length > 0) await this.#change(ops, label, owners[0]?.name ?? "");
+  }
+
+  /** Whether `place` changed a widget's size, not only its place. */
+  #resized(place: Place | undefined): boolean {
+    if (place === undefined) return false;
+    const was = (this.#state.fields ?? []).flatMap((f) => f.widgets).find((w) => w.id === place.widget)?.rect;
     if (was === undefined) return false;
-    const [x0, y0, x1, y1] = change.rect;
+    const [x0, y0, x1, y1] = place.rect;
     return Math.abs(x1 - x0 - (was[2] - was[0])) > 0.01 || Math.abs(y1 - y0 - (was[3] - was[1])) > 0.01;
   }
 
@@ -406,7 +439,7 @@ export class FormDesignController {
     }
     this.#set({ nameError: undefined });
     const op = { op: "renameField", args: { field: field.id, name } } as Op;
-    await this.#change([op], laterMessage("form.design.step.rename", { name: field.name, to: name }), field.name);
+    await this.#change([op], WORDS.step("rename", { name: field.name, to: name }), field.name);
   }
 
   /** Sets the selected field's accessible label (`/TU`); an empty one removes it. */
@@ -414,7 +447,7 @@ export class FormDesignController {
     const field = this.#only();
     if (field === undefined) return;
     const op = updateOp(field.id, { tooltip: label.trim() === "" ? null : label });
-    await this.#change([op], laterMessage("form.design.step.label", { name: field.name }), field.name);
+    await this.#change([op], WORDS.step("label", { name: field.name }), field.name);
   }
 
   /** Replaces the selected choice field's options. */
@@ -422,7 +455,7 @@ export class FormDesignController {
     const field = this.#only();
     if (field === undefined) return;
     const op = updateOp(field.id, optionsOp(options));
-    await this.#change([op], laterMessage("form.design.step.options", { name: field.name }), field.name);
+    await this.#change([op], WORDS.step("options", { name: field.name }), field.name);
   }
 
   /** Sets or clears a flag on every selected field, as one step. */
@@ -431,11 +464,14 @@ export class FormDesignController {
     const [first] = fields;
     if (first === undefined) return;
     const ops = fields.map((f) => updateOp(f.id, { flags: flagsWith(f, FLAGS[bit], on) }));
-    const label =
-      fields.length === 1
-        ? laterMessage("form.design.step.flags", { name: first.name })
-        : laterMessage("form.design.step.moveMany", { count: fields.length });
-    await this.#change(ops, label, first.name);
+    await this.#change(
+      ops,
+      flagLabel(
+        WORDS,
+        fields.map((f) => f.name),
+      ),
+      first.name,
+    );
   }
 
   /** Moves or resizes the selected field's first widget to the position typed. */
@@ -447,7 +483,7 @@ export class FormDesignController {
     const x = change.x ?? x0;
     const y = change.y ?? y0;
     const rect: DesignRect = [x, y, x + (change.width ?? x1 - x0), y + (change.height ?? y1 - y0)];
-    await this.#moved([{ widget: widget.id, page: widget.page, rect }]);
+    await this.#moved([{ widget: widget.id, page: widget.page, rect }], "pointer");
   }
 
   /** Sets what signing the selected signature field locks. */
@@ -455,7 +491,7 @@ export class FormDesignController {
     const field = this.#only();
     if (field === undefined) return;
     const op = updateOp(field.id, lockOp(lock));
-    await this.#change([op], laterMessage("form.design.step.lock", { name: field.name }), field.name);
+    await this.#change([op], WORDS.step("lock", { name: field.name }), field.name);
   }
 
   /** Copies the selected field under a new name, beside it. */
@@ -463,12 +499,12 @@ export class FormDesignController {
     const field = this.#only();
     const fields = this.#state.fields;
     if (field === undefined || fields === undefined) return;
-    const shown = field.widgets.filter((w) => w.page !== undefined && w.rect !== undefined);
     const widgets = [];
-    for (const widget of shown) {
-      const page = widget.page === undefined ? undefined : await this.#page(widget.page);
-      if (page === undefined || widget.rect === undefined) continue;
-      const rect = copiedRect(widget.rect as DesignRect, page.size);
+    for (const widget of field.widgets) {
+      const page = widget.page === undefined ? undefined : await pageFrame(this.#engine, widget.page);
+      const size = widget.page === undefined ? undefined : this.#viewer.pageSizes()[widget.page];
+      if (page === undefined || size === undefined || widget.rect === undefined) continue;
+      const rect = copiedRect(widget.rect as DesignRect, size);
       widgets.push({
         page: page.id,
         rect: userRect(page.toUser, rect),
@@ -481,36 +517,33 @@ export class FormDesignController {
       fields.map((f) => f.name),
     );
     this.#select = name;
-    const label = laterMessage("form.design.step.duplicate", { name: field.name });
-    if (!(await this.#change([copyOp(field, name, widgets, WORDS)], label, name))) this.#select = undefined;
+    if (
+      !(await this.#change([copyOp(field, name, widgets, WORDS)], WORDS.step("duplicate", { name: field.name }), name))
+    ) {
+      this.#select = undefined;
+    }
   }
 
-  /** Deletes the selected fields, as one step. */
+  /** Deletes the selected fields, as one step, and puts the focus back in the list of fields (else on the page). */
   async deleteSelection(): Promise<void> {
     const fields = FormDesignController.selectedFields(this.#state);
     const [first] = fields;
     if (first === undefined) return;
+    const names = fields.map((f) => f.name);
     const ops = fields.map((f) => ({ op: "deleteField", args: { field: f.id } }) as Op);
-    const label =
-      fields.length === 1
-        ? laterMessage("form.design.step.delete", { name: first.name })
-        : laterMessage("form.design.step.deleteMany", { count: fields.length });
     this.#choose([]);
-    await this.#change(ops, label, first.name);
+    if (!(await this.#change(ops, deleteLabel(WORDS, names), first.name))) return;
+    this.#set({
+      announcement:
+        names.length > 1
+          ? laterMessage("form.design.deletedMany", { count: names.length })
+          : laterMessage("form.design.deleted", { name: first.name }),
+    });
+    const list = document.querySelector<HTMLElement>('.paper-design-rows [tabindex="0"]');
+    (list ?? this.#viewer.element).focus({ preventScroll: true });
   }
 
   // Applying.
-
-  /** The text copy new appearances are drawn in; a copy that fails is tried again. */
-  #prepare(): Promise<void> {
-    const client = this.#client;
-    if (client === undefined) return Promise.reject(new Error("Form design has no document"));
-    this.#copy ??= client.editInTextCopy().catch((e: unknown) => {
-      this.#copy = undefined;
-      throw e;
-    });
-    return this.#copy;
-  }
 
   /**
    * Applies `ops` as one undo step, after asking when saving them would break a signature. The
@@ -518,9 +551,10 @@ export class FormDesignController {
    * file holds. Resolves whether the change was made.
    */
   async #change(ops: Op[], label: string, name: string): Promise<boolean> {
+    await this.#probing;
     try {
-      if (!(await this.#confirm(ops, name))) return false;
-      await this.#prepare();
+      if (!(await this.#conflicts.confirm(ops, name))) return false;
+      await this.#textCopy.ready();
       await this.#viewer.edits.apply(ops, label);
       return true;
     } catch (error) {
@@ -531,38 +565,9 @@ export class FormDesignController {
     }
   }
 
-  /** Whether `ops` may go in: asks when a certification or a lock breaks, and then shows the banner. */
-  async #confirm(ops: Op[], name: string): Promise<boolean> {
-    const client = this.#client;
-    if (client === undefined || this.#agreedAll) return true;
-    const violations = await client.wouldViolate(ops);
-    if (violations.length === 0) return true;
-    const locking = violations.some((v) => v.restriction === "fieldMdp" || v.restriction === "signedWidget");
-    const yes = await this.#ask(name, locking ? "locked" : "certified");
-    if (yes && this.#state.banner === undefined) {
-      const kind = violations.some((v) => v.restriction === "usageRights") ? "usage-rights" : "certified";
-      this.#set({ banner: { kind, violations } });
-    }
-    return yes;
-  }
-
-  /** Opens the conflict dialog for `label`; resolves to the person's answer. */
-  #ask(label: string, kind: DesignQuestion["kind"]): Promise<boolean> {
-    this.#answer?.(false);
-    this.#set({ question: { label, kind } });
-    return new Promise((resolve) => {
-      this.#answer = (yes) => {
-        this.#answer = undefined;
-        this.#set({ question: undefined });
-        if (yes && kind === "certified") this.#agreedAll = true;
-        resolve(yes);
-      };
-    });
-  }
-
   /** The conflict dialog's answer: Apply anyway (`yes`) or Cancel. */
   answer(yes: boolean): void {
-    this.#answer?.(yes);
+    this.#conflicts.answer(yes);
   }
 
   #set(change: Partial<DesignState>): void {

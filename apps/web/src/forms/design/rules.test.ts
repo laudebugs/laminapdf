@@ -5,24 +5,30 @@ import {
   copyName,
   copyOp,
   createOp,
-  type DesignWords,
+  deleteLabel,
   designItems,
   designRows,
+  type FieldWords,
   FLAGS,
+  flagLabel,
   flagsWith,
   freeName,
   inspectorField,
   lockOp,
+  mergePlaces,
+  moveLabel,
   nameProblem,
+  stillThere,
   userRect,
   widgetRects,
 } from "./rules.ts";
 
-const WORDS: DesignWords = {
+const WORDS: FieldWords = {
   option: (n) => `Option ${n}`,
   button: "Button",
   kind: (kind) => `kind:${kind}`,
   signed: "signed",
+  step: (id, values) => `${id}:${JSON.stringify(values ?? {})}`,
 };
 
 /** A field of `kind` named `name` with one widget. */
@@ -44,6 +50,12 @@ function field(name: string, kind: FormField["kind"], extra: Partial<FormField> 
 }
 
 const PAGE = { width: 600, height: 800 };
+/** What the controller passes: a rectangle kept on the page. */
+const fit = ([x0, y0, x1, y1]: readonly [number, number, number, number]): [number, number, number, number] => {
+  const x = Math.max(0, Math.min(x0, PAGE.width - (x1 - x0)));
+  const y = Math.max(0, Math.min(y0, PAGE.height - (y1 - y0)));
+  return [x, y, x + (x1 - x0), y + (y1 - y0)];
+};
 
 describe("names", () => {
   it("numbers a new field's name past the ones taken", () => {
@@ -77,20 +89,20 @@ describe("names", () => {
 
 describe("what a tool draws", () => {
   it("places a click at the tool's default size", () => {
-    expect(widgetRects("text", { point: [100, 100] }, PAGE)).toEqual([[100, 100, 250, 120]]);
+    expect(widgetRects("text", { point: [100, 100] }, fit)).toEqual([[100, 100, 250, 120]]);
   });
 
   it("uses the box dragged out, and the default size for a side too small", () => {
-    expect(widgetRects("text", { rect: [50, 60, 300, 90] }, PAGE)).toEqual([[50, 60, 300, 90]]);
-    expect(widgetRects("check", { rect: [50, 60, 52, 62] }, PAGE)).toEqual([[50, 60, 64, 74]]);
+    expect(widgetRects("text", { rect: [50, 60, 300, 90] }, fit)).toEqual([[50, 60, 300, 90]]);
+    expect(widgetRects("check", { rect: [50, 60, 52, 62] }, fit)).toEqual([[50, 60, 64, 74]]);
   });
 
   it("keeps a field on the page", () => {
-    expect(widgetRects("text", { point: [590, 795] }, PAGE)).toEqual([[450, 780, 600, 800]]);
+    expect(widgetRects("text", { point: [590, 795] }, fit)).toEqual([[450, 780, 600, 800]]);
   });
 
   it("stacks a radio group's buttons below the first, all on the page", () => {
-    const rects = widgetRects("radio", { point: [100, 790] }, PAGE);
+    const rects = widgetRects("radio", { point: [100, 790] }, fit);
     expect(rects).toHaveLength(2);
     expect(rects[1]?.[1]).toBeGreaterThan(rects[0]?.[1] ?? 0);
     expect(Math.max(...rects.map((r) => r[3]))).toBeLessThanOrEqual(800);
@@ -200,5 +212,58 @@ describe("what is shown", () => {
     expect(view?.geometry).toEqual({ x: 10, y: 20, width: 100, height: 20 });
     expect(view?.lock).toEqual({ action: "include", fields: ["a"] });
     expect(view?.others).toEqual(["a"]);
+  });
+});
+
+describe("the undo steps' names", () => {
+  it("name one field's move or resize, and several fields' move together", () => {
+    expect(moveLabel(WORDS, ["a"], false)).toBe('move:{"name":"a"}');
+    expect(moveLabel(WORDS, ["a"], true)).toBe('resize:{"name":"a"}');
+    expect(moveLabel(WORDS, ["a", "b", "c"], false)).toBe('moveMany:{"count":3}');
+  });
+
+  it("name a flag change for one field, and for several, without calling it a move", () => {
+    expect(flagLabel(WORDS, ["a"])).toBe('flags:{"name":"a"}');
+    expect(flagLabel(WORDS, ["a", "b", "c"])).toBe('flagsMany:{"count":3}');
+  });
+
+  it("name a deletion of one field or several", () => {
+    expect(deleteLabel(WORDS, ["a"])).toBe('delete:{"name":"a"}');
+    expect(deleteLabel(WORDS, ["a", "b"])).toBe('deleteMany:{"count":2}');
+  });
+});
+
+describe("key moves in a burst", () => {
+  const place = (widget: string, x: number) => ({
+    widget,
+    page: 0,
+    rect: [x, 0, x + 10, 10] as [number, number, number, number],
+  });
+
+  it("keep the last place of each widget, so the burst is one move", () => {
+    const first = mergePlaces(new Map(), [place("a", 1), place("b", 5)]);
+    const second = mergePlaces(first, [place("a", 2)]);
+    expect([...second.values()].map((p) => [p.widget, p.rect[0]])).toEqual([
+      ["a", 2],
+      ["b", 5],
+    ]);
+  });
+});
+
+describe("the selection after a read", () => {
+  it("keeps the widgets the form still has", () => {
+    const fields = [field("a", "text")];
+    expect(stillThere(["w-a", "w-gone"], fields)).toEqual(["w-a"]);
+  });
+});
+
+describe("the copy of a radio group", () => {
+  it("names a button with no on state from the catalogue's words", () => {
+    const radio = field("pick", "radioGroup", { flags: FLAGS.radio });
+    const rect = { x0: 0, y0: 0, x1: 10, y1: 10 };
+    const op = copyOp(radio, "pick_2", [{ page: "p", rect }], WORDS) as unknown as {
+      args: { widgets: { export: string }[] };
+    };
+    expect(op.args.widgets[0]?.export).toBe("Option 1");
   });
 });

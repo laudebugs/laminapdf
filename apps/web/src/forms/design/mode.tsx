@@ -105,10 +105,15 @@ function DesignBar({
   const snap = useStoreState(controller, (s) => s.snap);
   const count = useStoreState(controller, (s) => s.fields?.length ?? 0);
   const banner = useStoreState(controller, (s) => s.banner);
+  const announcement = useStoreState(controller, (s) => s.announcement);
   const hint = laterMessage(tool === undefined ? `form.design.hint.${KEYS}` : "form.design.placing");
   return (
     <div className="web-form-bar">
       <FormDesignToolbar tool={tool} snap={snap} count={count} hint={hint} />
+      {/* What the keys did, for a screen reader: a move's new place, a deletion, a placement. */}
+      <span className="paper-visually-hidden" role="status">
+        {announcement}
+      </span>
       {banner === undefined ? null : <ConstraintBanner banner={banner} flow={saving.flow} />}
     </div>
   );
