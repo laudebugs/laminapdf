@@ -99,6 +99,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "af_write"
+path = "fuzz_targets/af_write.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "content"
 path = "fuzz_targets/content.rs"
 test = false

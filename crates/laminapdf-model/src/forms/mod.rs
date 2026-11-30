@@ -22,7 +22,7 @@ pub use actions::{
 };
 pub use behaviour::{
     Behaviour, CalculateFunction, DatePattern, FieldBehaviour, FieldTrigger, FormScript, FormValues, InvalidValue,
-    NegativeStyle, NumberFormat, PercentFormat, RangeValidate, ScriptLocation, ScriptState, SeparatorStyle, ShownValue,
+    MAX_WRITTEN_SCRIPT, NegativeStyle, NumberFormat, PercentFormat, RangeValidate, ScriptLocation, ScriptState, SeparatorStyle, ShownValue,
     SimpleCalculate, SpecialFormat,
 };
 pub use names::{NameFault, partial_names};

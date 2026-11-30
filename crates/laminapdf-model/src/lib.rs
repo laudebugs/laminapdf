@@ -140,7 +140,7 @@ pub use fonts::{FontEncoding, FontResource, FontScope, SimpleEncoding, to_unicod
 pub use forms::{
     ActionTrigger, Behaviour, CalculateFunction, ChoiceOption, DatePattern, FieldAction, FieldBehaviour, FieldFlags,
     FieldKind, FieldSelection, FieldTrigger, FieldValue, Form, FormAction, FormScript, FormValues, HideTarget,
-    InvalidValue, LockAction, MAX_ADDRESS_LEN, NameFault, NamedAction, NegativeStyle, NumberFormat, OrphanWidget,
+    InvalidValue, LockAction, MAX_ADDRESS_LEN, MAX_WRITTEN_SCRIPT, NameFault, NamedAction, NegativeStyle, NumberFormat, OrphanWidget,
     PercentFormat, RangeValidate, ScriptLocation, ScriptState, SeedEntry, SeparatorStyle, ShownValue, SignatureLock,
     SignatureSeed, SimpleCalculate, SpecialFormat, SubmitFlags, SubmitForm, TabOrder, Tabs, TerminalField, Widget,
     XDP_PACKET, Xfa, XfaKind, XfaPacket, XfaSignal, partial_names,

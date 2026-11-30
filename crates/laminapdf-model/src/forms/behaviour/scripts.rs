@@ -125,6 +125,24 @@ impl Document {
         Ok(behaviour)
     }
 
+    /// Whether `field` has a calculate (`C`) action of any kind, read as
+    /// [`Document::field_behaviour`] reads it: what `/CO` must list ([ISO 32000-2] §12.7.3).
+    ///
+    /// [ISO 32000-2]: https://www.iso.org/standard/75839.html
+    ///
+    /// # Errors
+    /// [`laminapdf_cos::Error::DataPending`], [`laminapdf_cos::Error::Source`] and
+    /// [`laminapdf_cos::Error::Strict`]: the errors that must propagate.
+    ///
+    /// Added in 0.7.0.
+    pub fn calculates(&self, field: &TerminalField) -> Result<bool> {
+        let widget = field.widgets.first().and_then(|w| w.id.as_lamina_id().obj_ref());
+        let Some(start) = widget.or_else(|| field.id.as_lamina_id().obj_ref()) else {
+            return Ok(false);
+        };
+        Ok(self.inherited_action(start, FieldTrigger::Calculate.key())?.is_some())
+    }
+
     /// The action under `key` in the `/AA` of the field at `start` or the nearest field above
     /// it that has one.
     fn inherited_action(&self, start: ObjRef, key: &str) -> Result<Option<Object>> {
