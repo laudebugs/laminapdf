@@ -161,15 +161,31 @@ fn literal(text: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if c.is_control() && u32::from(c) <= 0xFF => {
+            c if needs_escape(c) => {
                 // Never fails: writing to a `String`.
-                let _ = write!(out, "\\x{:02x}", u32::from(c));
+                let _ = if u32::from(c) <= 0xFF {
+                    write!(out, "\\x{:02x}", u32::from(c))
+                } else {
+                    write!(out, "\\u{:04x}", u32::from(c))
+                };
             }
             c => out.push(c),
         }
     }
     out.push('"');
     out
+}
+
+/// Whether `c` is written as an escape: a control character, the line and paragraph separators
+/// (a string literal holds neither raw in JavaScript before ES2019, which Acrobat's engine may
+/// be), and the invisible format characters that make a literal read differently from how it is
+/// written (the soft hyphen, zero-width and bidirectional marks, the byte-order mark).
+fn needs_escape(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}'
+        )
 }
 
 const fn separator_index(s: SeparatorStyle) -> u8 {
@@ -335,6 +351,43 @@ mod tests {
         let script = &calls(&b)[0].1;
         assert_eq!(recognise(script, FieldTrigger::Calculate), Some(b));
         assert!(!script.contains('\n') && !script.contains('\r'));
+    }
+
+    #[test]
+    fn hostile_text_is_written_as_escapes_only_and_reads_back() {
+        let hostile = [
+            "\0",
+            "a\u{2028}b\u{2029}c\u{85}d",
+            "\u{202e}rtl\u{202c}\u{feff}\u{200b}\u{ad}",
+            "\"); app.alert(\"x\"); (\"",
+            "\\\"; evil(); //",
+            "line\nbreak\r\n",
+            "\u{1f600} \u{10ffff}",
+        ];
+        for text in hostile {
+            let behaviours = [
+                FieldBehaviour::NumberFormat(NumberFormat {
+                    decimals: 0,
+                    separator: SeparatorStyle::CommaDot,
+                    negative: NegativeStyle::Minus,
+                    currency: text.to_owned(),
+                    prepend: false,
+                }),
+                FieldBehaviour::DateFormat(DatePattern {
+                    pattern: text.to_owned(),
+                }),
+                FieldBehaviour::SimpleCalculate(SimpleCalculate {
+                    function: CalculateFunction::Sum,
+                    fields: vec![text.to_owned(), "b".to_owned()],
+                }),
+            ];
+            for b in behaviours {
+                for (trigger, script) in calls(&b) {
+                    assert!(!script.chars().any(needs_escape), "{script:?} holds a raw character");
+                    assert_eq!(recognise(&script, trigger), Some(b.clone()));
+                }
+            }
+        }
     }
 
     #[test]

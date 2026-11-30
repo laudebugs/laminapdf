@@ -407,6 +407,7 @@ pub fn af_script(data: &[u8]) {
 /// every behaviour it reads as its helper calls (ADR 0021 §4): each must read back, under the
 /// trigger it was read from, as the same behaviour.
 pub fn af_write(data: &[u8]) {
+    af_write_text(data);
     let script = data.split(|b| *b == 0).next().unwrap_or_default();
     let Some(read) = behaviours_of(script) else {
         return;
@@ -426,6 +427,43 @@ pub fn af_write(data: &[u8]) {
             again.iter().any(|(t, b)| *t == trigger && *b == behaviour),
             "{written} reads back as {again:?}, not {behaviour:?}"
         );
+    }
+}
+
+/// Writes `data` itself, as lossy text, in every place the writer takes a string (a currency, a
+/// date pattern, a field name of a calculation): each script must read back as the behaviour
+/// written, whatever the text holds.
+fn af_write_text(data: &[u8]) {
+    use laminapdf_model::{
+        CalculateFunction, DatePattern, FieldBehaviour, NegativeStyle, NumberFormat, SeparatorStyle, SimpleCalculate,
+    };
+    let text = String::from_utf8_lossy(data).into_owned();
+    let pattern: String = text.chars().take(128).collect();
+    let mut written = vec![FieldBehaviour::NumberFormat(NumberFormat::new(
+        2,
+        SeparatorStyle::CommaDot,
+        NegativeStyle::Minus,
+        text.clone(),
+        true,
+    ))];
+    if !pattern.is_empty() {
+        written.push(FieldBehaviour::DateFormat(DatePattern::new(pattern)));
+    }
+    written.push(FieldBehaviour::SimpleCalculate(SimpleCalculate::new(
+        CalculateFunction::Sum,
+        [text.as_str(), "b"],
+    )));
+    for behaviour in written {
+        let Some(calls) = behaviour.helper_calls() else {
+            continue;
+        };
+        for (trigger, script) in calls {
+            let again = behaviours_of(&laminapdf_syntax::text::encode_text_string(&script)).unwrap_or_default();
+            assert!(
+                again.iter().any(|(t, b)| *t == trigger && *b == behaviour),
+                "{script:?} reads back as {again:?}, not {behaviour:?}"
+            );
+        }
     }
 }
 

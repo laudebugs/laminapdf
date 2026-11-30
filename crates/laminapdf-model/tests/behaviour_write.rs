@@ -57,7 +57,8 @@ fn negative() -> impl Strategy<Value = NegativeStyle> {
 fn text() -> impl Strategy<Value = String> {
     prop::collection::vec(
         prop_oneof![
-            4 => any::<char>().prop_filter("a text string holds no NUL", |c| *c != '\0'),
+            4 => any::<char>(),
+            1 => prop::sample::select(vec!['\0', '\u{2028}', '\u{2029}', '\u{85}', '\u{202e}', '\u{feff}']),
             1 => Just('"'),
             1 => Just('\\'),
             1 => Just('\n'),
