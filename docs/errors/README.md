@@ -138,6 +138,7 @@ A PR that adds a code adds:
 | [`attachment-too-large`](attachment-too-large.md) | `limit` | a file to attach is larger than the document can read back out, so it wasn't attached |
 | [`unknown-field`](unknown-field.md) | `usage` | a form op names a field the form doesn't have |
 | [`field-is-signature`](field-is-signature.md) | `usage` | a form-filling op names a signature field, whose value only signing writes |
+| [`sign-field-signed`](sign-field-signed.md) | `usage` | the signature field a Sign op names already holds a signature |
 | [`field-value-invalid`](field-value-invalid.md) | `usage` | a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses |
 | [`field-name-taken`](field-name-taken.md) | `usage` | a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to) |
 | [`field-name-invalid`](field-name-invalid.md) | `usage` | a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets |
@@ -192,6 +193,13 @@ A PR that adds a code adds:
 | [`requires-rewrite`](requires-rewrite.md) | `state` | an incremental save was requested but only a full rewrite is safe |
 | [`encryption-incomplete`](encryption-incomplete.md) | `security` | a string or stream could not be encrypted, so the save wrote nothing |
 | [`encryption-no-entropy`](encryption-no-entropy.md) | `usage` | a save that encrypts the file was given no random bytes to encrypt with |
+
+## Sign errors (`laminapdf-sign`)
+
+| Code | Kind | Summary |
+| --- | --- | --- |
+| [`sign-placeholder-too-small`](sign-placeholder-too-small.md) | `limit` | the signature doesn't fit the space reserved for it in the file |
+| [`sign-key-unsupported`](sign-key-unsupported.md) | `unsupported` | the signing key or its signature isn't one lamina signs with |
 
 ## Text errors (`laminapdf-text`)
 

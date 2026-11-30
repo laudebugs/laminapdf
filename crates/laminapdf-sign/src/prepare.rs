@@ -122,14 +122,14 @@ fn estimate(certificates: &[Vec<u8>], algorithm: SignatureAlgorithm) -> usize {
 /// until [`adopt_signature`] settles it.
 ///
 /// # Errors
-/// [`SignError::NothingPending`], [`SignError::KeyUnsupported`], and the planner's and the
-/// writer's refusals ([`SignError::Save`]).
+/// `invalid-op` when no signature is pending, [`SignError::KeyUnsupported`], and the planner's
+/// and the writer's refusals ([`SignError::Save`]).
 ///
 /// [ADR 0007]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0007-save-planner.md
 ///
 /// Added in 0.7.0.
 pub fn prepare_signature(doc: &mut Document, certificates: &[Vec<u8>]) -> Result<PreparedSignature> {
-    let sign: Sign = doc.pending_signing().cloned().ok_or(SignError::NothingPending)?;
+    let sign: Sign = doc.pending_signing().cloned().ok_or_else(SignError::nothing_pending)?;
     let first = certificates
         .first()
         .ok_or(SignError::KeyUnsupported("the signer holds no certificate"))?;
@@ -188,7 +188,7 @@ fn write_revision(doc: &mut Document, contents_len: usize) -> Result<(Vec<u8>, u
             let mut file = Vec::new();
             let saved = IncrementalWriter::new(doc.cos(), SaveOptions::new()).write(&mut file)?;
             let at = saved.report().append_offset().and_then(|at| usize::try_from(at).ok());
-            Ok((file, at.ok_or(SignError::Placeholder)?))
+            Ok((file, at.ok_or_else(SignError::placeholder_lost)?))
         });
     doc.rollback()?;
     written
@@ -210,19 +210,19 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 /// `/Filter`, `/SubFilter`), so neither can be a string the signer supplied.
 fn locate(file: &[u8], appended_at: usize, contents_len: usize) -> Result<Layout> {
     let range = placeholder_range();
-    let key = find(file, b"/ByteRange ", appended_at).ok_or(SignError::Placeholder)?;
+    let key = find(file, b"/ByteRange ", appended_at).ok_or_else(SignError::placeholder_lost)?;
     let byte_range = key + b"/ByteRange ".len();
     if file.get(byte_range..byte_range + range.len()) != Some(range.as_bytes()) {
-        return Err(SignError::Placeholder);
+        return Err(SignError::placeholder_lost());
     }
-    let contents_key = find(file, b"/Contents <", byte_range).ok_or(SignError::Placeholder)?;
+    let contents_key = find(file, b"/Contents <", byte_range).ok_or_else(SignError::placeholder_lost)?;
     let contents = contents_key + b"/Contents ".len();
-    let hex_len = contents_len.checked_mul(2).ok_or(SignError::Placeholder)?;
+    let hex_len = contents_len.checked_mul(2).ok_or_else(SignError::placeholder_lost)?;
     let zeros = file
         .get(contents + 1..contents + 1 + hex_len)
-        .ok_or(SignError::Placeholder)?;
+        .ok_or_else(SignError::placeholder_lost)?;
     if !zeros.iter().all(|b| *b == b'0') || file.get(contents + 1 + hex_len) != Some(&b'>') {
-        return Err(SignError::Placeholder);
+        return Err(SignError::placeholder_lost());
     }
     Ok(Layout {
         byte_range,
@@ -238,7 +238,7 @@ fn fix_byte_range(file: &mut [u8], layout: &Layout) -> Result<()> {
     let numbers = [0, layout.contents, end, file.len().saturating_sub(end)];
     let width = BYTE_RANGE_WIDTH;
     if numbers.iter().any(|n| n.to_string().len() > width) {
-        return Err(SignError::Placeholder);
+        return Err(SignError::placeholder_lost());
     }
     let text = format!(
         "[{} {:<width$} {:<width$} {:<width$}]",
@@ -246,9 +246,9 @@ fn fix_byte_range(file: &mut [u8], layout: &Layout) -> Result<()> {
     );
     let slot = file
         .get_mut(layout.byte_range..layout.byte_range + text.len())
-        .ok_or(SignError::Placeholder)?;
+        .ok_or_else(SignError::placeholder_lost)?;
     if slot.len() != placeholder_range().len() {
-        return Err(SignError::Placeholder);
+        return Err(SignError::placeholder_lost());
     }
     slot.copy_from_slice(text.as_bytes());
     Ok(())
@@ -309,7 +309,7 @@ pub fn finish_signature(prepared: PreparedSignature, signature: &[u8]) -> Result
     }
     let slot = file
         .get_mut(layout.contents + 1..layout.contents + 1 + layout.hex_len)
-        .ok_or(SignError::Placeholder)?;
+        .ok_or_else(SignError::placeholder_lost)?;
     for (pair, byte) in slot.as_chunks_mut::<2>().0.iter_mut().zip(cms.iter()) {
         *pair = [hex_digit(byte >> 4), hex_digit(byte & 0x0f)];
     }

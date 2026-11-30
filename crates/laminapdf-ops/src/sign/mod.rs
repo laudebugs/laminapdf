@@ -336,6 +336,25 @@ impl Sign {
         }
     }
 
+    /// The field a new target creates, as the op that would make it on its own.
+    fn creation(&self) -> Option<CreateField> {
+        match &self.target {
+            SignTarget::NewField { page, rect, name } => Some(CreateField::new(
+                name.clone(),
+                FieldSpec::signature(),
+                vec![WidgetSpec::new(page.clone(), *rect)],
+            )),
+            SignTarget::Field { .. } => None,
+        }
+    }
+
+    /// Whether the signature goes into a visible new field, or one under another field: a change
+    /// beyond signing, which a certification that allows signing doesn't (a new invisible
+    /// signature field at the root of the form is what ISO 32000-2 Table 257 lets through).
+    pub(crate) fn makes_visible_field(&self) -> bool {
+        self.creation().is_some_and(|c| !c.is_invisible_signature())
+    }
+
     pub(crate) fn apply_to(
         &self,
         doc: &mut laminapdf_model::Document,
@@ -354,14 +373,10 @@ impl Sign {
                 }
                 Effect::default()
             }
-            SignTarget::NewField { page, rect, name } => {
-                let widget = WidgetSpec::new(page.clone(), *rect);
-                CreateField::new(name.clone(), FieldSpec::signature(), vec![widget]).apply_to(
-                    doc,
-                    appearances,
-                    blobs,
-                )?
-            }
+            SignTarget::NewField { .. } => self
+                .creation()
+                .ok_or(Error::InvalidOp("the new signature field was not described"))?
+                .apply_to(doc, appearances, blobs)?,
         };
         let field = match (&self.target, effect.created_fields.first()) {
             (SignTarget::Field { field }, _) => field.clone(),

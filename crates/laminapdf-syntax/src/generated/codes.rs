@@ -172,6 +172,8 @@ pub enum ErrorCode {
     UnknownField,
     /// `field-is-signature`: a form-filling op names a signature field, whose value only signing writes.
     FieldIsSignature,
+    /// `sign-field-signed`: the signature field a Sign op names already holds a signature.
+    SignFieldSigned,
     /// `field-value-invalid`: a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses.
     FieldValueInvalid,
     /// `field-name-taken`: a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to).
@@ -220,6 +222,10 @@ pub enum ErrorCode {
     EncryptionIncomplete,
     /// `encryption-no-entropy`: a save that encrypts the file was given no random bytes to encrypt with.
     EncryptionNoEntropy,
+    /// `sign-placeholder-too-small`: the signature doesn't fit the space reserved for it in the file.
+    SignPlaceholderTooSmall,
+    /// `sign-key-unsupported`: the signing key or its signature isn't one lamina signs with.
+    SignKeyUnsupported,
     /// `invalid-font`: font bytes could not be read as a font.
     InvalidFont,
     /// `collection-index`: a font collection member past the end of the collection was asked for.
@@ -459,6 +465,7 @@ impl ErrorCode {
         Self::AttachmentTooLarge,
         Self::UnknownField,
         Self::FieldIsSignature,
+        Self::SignFieldSigned,
         Self::FieldValueInvalid,
         Self::FieldNameTaken,
         Self::FieldNameInvalid,
@@ -483,6 +490,8 @@ impl ErrorCode {
         Self::RequiresRewrite,
         Self::EncryptionIncomplete,
         Self::EncryptionNoEntropy,
+        Self::SignPlaceholderTooSmall,
+        Self::SignKeyUnsupported,
         Self::InvalidFont,
         Self::CollectionIndex,
         Self::UnknownAxis,
@@ -654,6 +663,7 @@ impl ErrorCode {
             Self::AttachmentTooLarge => "attachment-too-large",
             Self::UnknownField => "unknown-field",
             Self::FieldIsSignature => "field-is-signature",
+            Self::SignFieldSigned => "sign-field-signed",
             Self::FieldValueInvalid => "field-value-invalid",
             Self::FieldNameTaken => "field-name-taken",
             Self::FieldNameInvalid => "field-name-invalid",
@@ -678,6 +688,8 @@ impl ErrorCode {
             Self::RequiresRewrite => "requires-rewrite",
             Self::EncryptionIncomplete => "encryption-incomplete",
             Self::EncryptionNoEntropy => "encryption-no-entropy",
+            Self::SignPlaceholderTooSmall => "sign-placeholder-too-small",
+            Self::SignKeyUnsupported => "sign-key-unsupported",
             Self::InvalidFont => "invalid-font",
             Self::CollectionIndex => "collection-index",
             Self::UnknownAxis => "unknown-axis",
@@ -835,6 +847,7 @@ impl ErrorCode {
             Self::AttachmentTooLarge => ErrorKind::Limit,
             Self::UnknownField => ErrorKind::Usage,
             Self::FieldIsSignature => ErrorKind::Usage,
+            Self::SignFieldSigned => ErrorKind::Usage,
             Self::FieldValueInvalid => ErrorKind::Usage,
             Self::FieldNameTaken => ErrorKind::Usage,
             Self::FieldNameInvalid => ErrorKind::Usage,
@@ -859,6 +872,8 @@ impl ErrorCode {
             Self::RequiresRewrite => ErrorKind::State,
             Self::EncryptionIncomplete => ErrorKind::Security,
             Self::EncryptionNoEntropy => ErrorKind::Usage,
+            Self::SignPlaceholderTooSmall => ErrorKind::Limit,
+            Self::SignKeyUnsupported => ErrorKind::Unsupported,
             Self::InvalidFont => ErrorKind::Input,
             Self::CollectionIndex => ErrorKind::Usage,
             Self::UnknownAxis => ErrorKind::Usage,
@@ -1016,6 +1031,7 @@ impl ErrorCode {
             Self::AttachmentTooLarge => "a file to attach is larger than the document can read back out, so it wasn't attached",
             Self::UnknownField => "a form op names a field the form doesn't have",
             Self::FieldIsSignature => "a form-filling op names a signature field, whose value only signing writes",
+            Self::SignFieldSigned => "the signature field a Sign op names already holds a signature",
             Self::FieldValueInvalid => "a value doesn't fit its form field: another kind of value, text over the maximum length, an option or state the field doesn't have, the wrong number of choices, or text its format or range refuses",
             Self::FieldNameTaken => "a form field with this fully qualified name exists already (a new field's name, or the name a field is renamed to)",
             Self::FieldNameInvalid => "a form field's name (new, or a rename's) is empty, has an empty part between periods or a control character, or sits below a field that has widgets",
@@ -1040,6 +1056,8 @@ impl ErrorCode {
             Self::RequiresRewrite => "an incremental save was requested but only a full rewrite is safe",
             Self::EncryptionIncomplete => "a string or stream could not be encrypted, so the save wrote nothing",
             Self::EncryptionNoEntropy => "a save that encrypts the file was given no random bytes to encrypt with",
+            Self::SignPlaceholderTooSmall => "the signature doesn't fit the space reserved for it in the file",
+            Self::SignKeyUnsupported => "the signing key or its signature isn't one lamina signs with",
             Self::InvalidFont => "font bytes could not be read as a font",
             Self::CollectionIndex => "a font collection member past the end of the collection was asked for",
             Self::UnknownAxis => "an instance was asked for on a variation axis the font does not have",
@@ -1197,6 +1215,7 @@ impl ErrorCode {
             Self::AttachmentTooLarge => "attach a smaller file, or open the document with a higher maxStreamDecoded limit",
             Self::UnknownField => "read the form's fields again and use an ID from that list: the field was removed, or the ID comes from another document",
             Self::FieldIsSignature => "leave signature fields out of the values to set; sign the field instead",
+            Self::SignFieldSigned => "sign another signature field, or a new one; a field is signed once",
             Self::FieldValueInvalid => "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
             Self::FieldNameTaken => "give the field another name, or delete or rename the field that holds it",
             Self::FieldNameInvalid => "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
@@ -1221,6 +1240,8 @@ impl ErrorCode {
             Self::RequiresRewrite => "save with SaveMode::Auto or SaveMode::FullRewrite",
             Self::EncryptionIncomplete => "report this as a bug with the file that triggers it; a file encrypted in part would leak its plain parts",
             Self::EncryptionNoEntropy => "pass an entropy seed of 32 bytes from crypto.getRandomValues or getrandom when you save",
+            Self::SignPlaceholderTooSmall => "prepare the signature again with the reserve the error reports; nothing was written",
+            Self::SignKeyUnsupported => "use an ECDSA P-256, ECDSA P-384 or RSA key in an X.509 certificate, and give the signature in the form the key's algorithm makes",
             Self::InvalidFont => "pass the complete bytes of a .ttf, .otf, .ttc or .otc file",
             Self::CollectionIndex => "use an index below Font::collection_len",
             Self::UnknownAxis => "check the font's axes before choosing coordinates, or use a variable font",

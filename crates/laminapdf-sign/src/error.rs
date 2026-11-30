@@ -7,7 +7,7 @@ use laminapdf_syntax::ErrorKind;
 /// Why a signature could not be made.
 ///
 /// Added in 0.7.0.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SignError {
     /// The CMS doesn't fit the `/Contents` placeholder: prepare again with `reserve` at least
@@ -23,15 +23,9 @@ pub enum SignError {
     /// certificate's shape.
     #[error("the signing key isn't supported: {0}")]
     KeyUnsupported(&'static str),
-    /// No [`Sign`](laminapdf_ops::Sign) is pending on the document.
-    #[error("no signature is pending on the document")]
-    NothingPending,
     /// The signature value is not what the key's algorithm produces.
     #[error("the signature value is malformed: {0}")]
     BadSignature(&'static str),
-    /// The prepared file does not have the placeholders where they were written: it was changed.
-    #[error("the prepared file lost its signature placeholders")]
-    Placeholder,
     /// The document's own errors (staging, planning, rebasing).
     #[error(transparent)]
     Ops(#[from] laminapdf_ops::Error),
@@ -53,11 +47,10 @@ impl SignError {
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub fn code(&self) -> &'static str {
+    pub const fn code(&self) -> &'static str {
         match self {
             Self::PlaceholderTooSmall { .. } => "sign-placeholder-too-small",
             Self::KeyUnsupported(_) | Self::BadSignature(_) | Self::Signer(_) => "sign-key-unsupported",
-            Self::NothingPending | Self::Placeholder => "invalid-op",
             Self::Ops(e) => e.code(),
             Self::Save(e) => e.code(),
         }
@@ -69,16 +62,67 @@ impl SignError {
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub fn kind(&self) -> ErrorKind {
+    pub const fn kind(&self) -> ErrorKind {
         match self {
             Self::PlaceholderTooSmall { .. } => ErrorKind::Limit,
             Self::KeyUnsupported(_) | Self::BadSignature(_) | Self::Signer(_) => ErrorKind::Unsupported,
-            Self::NothingPending | Self::Placeholder => ErrorKind::Usage,
             Self::Ops(e) => e.kind(),
             Self::Save(e) => e.kind(),
         }
     }
 }
 
+impl SignError {
+    /// The signature the caller asked to prepare isn't pending on the document.
+    pub(crate) const fn nothing_pending() -> Self {
+        Self::Ops(laminapdf_ops::Error::InvalidOp(
+            "no signature is pending on the document",
+        ))
+    }
+
+    /// The prepared file doesn't hold the placeholders where they were written.
+    pub(crate) const fn placeholder_lost() -> Self {
+        Self::Ops(laminapdf_ops::Error::InvalidOp(
+            "the signing revision lost its signature placeholders",
+        ))
+    }
+}
+
 /// `Result` with [`SignError`].
 pub type Result<T> = core::result::Result<T, SignError>;
+
+#[cfg(test)]
+mod tests {
+    use laminapdf_test_fixtures::codes;
+
+    use super::SignError;
+
+    /// One of each variant the crate owns.
+    fn samples() -> Vec<SignError> {
+        vec![
+            SignError::PlaceholderTooSmall {
+                needed: 2048,
+                held: 1024,
+            },
+            SignError::KeyUnsupported("a key"),
+            SignError::BadSignature("a value"),
+            SignError::Signer("a signer"),
+        ]
+    }
+
+    #[test]
+    fn codes_lists_the_code_of_every_variant_in_order() {
+        assert_eq!(codes::distinct(samples().iter().map(SignError::code)), SignError::CODES);
+    }
+
+    #[test]
+    fn every_variant_has_the_kind_codes_json_lists() {
+        codes::assert_kinds_match(samples().iter().map(|e| (e.code(), e.kind().as_str())));
+    }
+
+    #[test]
+    fn an_error_of_a_layer_below_keeps_its_code() {
+        assert_eq!(SignError::nothing_pending().code(), "invalid-op");
+        assert_eq!(SignError::placeholder_lost().kind().as_str(), "usage");
+    }
+}

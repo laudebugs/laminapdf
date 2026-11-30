@@ -824,7 +824,7 @@ impl Document {
         self.revision
     }
 
-    fn bump(&mut self) {
+    pub(crate) fn bump(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         *self.pages.get_mut() = None;
         *self.inspection.get_mut() = crate::inspect::InspectionCache::default();

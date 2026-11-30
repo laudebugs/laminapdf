@@ -824,12 +824,26 @@ impl Document {
                 if let Some(inverse) = inverse {
                     self.history.redo.push(inverse);
                 }
+                self.drop_orphaned_signing();
                 Ok(Some(reverted))
             }
             Err(e) => {
                 self.history.undo.push_back(entry);
                 Err(e)
             }
+        }
+    }
+
+    /// Drops a pending signing whose field an undo took away: the request for a new field goes
+    /// with the field it created.
+    fn drop_orphaned_signing(&mut self) {
+        let orphaned = self.signing.as_deref().is_some_and(|sign| match &sign.target {
+            crate::SignTarget::Field { field } => self.model.form().is_ok_and(|form| form.field(field).is_none()),
+            crate::SignTarget::NewField { .. } => false,
+        });
+        if orphaned {
+            self.signing = None;
+            self.forget_pending_when_clean();
         }
     }
 

@@ -137,6 +137,8 @@ mod samples {
             "update-page-mark",
             "delete-page-mark",
             "set-encryption",
+            "sign",
+            "sign-field",
         ]
         .into_iter()
         .chain(OUTLINE_SAMPLES)

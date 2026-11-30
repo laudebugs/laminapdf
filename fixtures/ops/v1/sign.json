@@ -1,0 +1,14 @@
+{
+  "op": "sign",
+  "args": {
+    "target": { "kind": "newField", "page": "p3.0", "rect": { "x0": 0, "y0": 0, "x1": 0, "y1": 0 }, "name": "Signature1" },
+    "params": {
+      "level": "bb",
+      "subfilter": "cadesDetached",
+      "digest": "sha256",
+      "reason": "I approve this document",
+      "location": "Lisbon",
+      "claimedTime": "D:20261130120000Z"
+    }
+  }
+}

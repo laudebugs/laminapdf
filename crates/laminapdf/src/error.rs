@@ -109,6 +109,9 @@ pub(crate) enum Inner {
     Ops(laminapdf_ops::Error),
     #[error(transparent)]
     Save(laminapdf_save::SaveError),
+    #[cfg(feature = "sign")]
+    #[error(transparent)]
+    Sign(laminapdf_sign::SignError),
     #[cfg(feature = "extract")]
     #[error(transparent)]
     Text(laminapdf_text::Error),
@@ -175,6 +178,8 @@ impl Error {
                 Inner::Cos(e) => codes::error_code(e.code()),
                 Inner::Ops(e) => codes::error_code(e.code()),
                 Inner::Save(e) => codes::error_code(e.code()),
+                #[cfg(feature = "sign")]
+                Inner::Sign(e) => codes::error_code(e.code()),
                 #[cfg(feature = "extract")]
                 Inner::Text(e) => codes::error_code(e.code()),
                 #[cfg(feature = "build")]
@@ -216,6 +221,8 @@ impl Error {
                 Inner::Cos(e) => e.location(),
                 Inner::Ops(e) => e.location(),
                 Inner::Save(e) => e.location(),
+                #[cfg(feature = "sign")]
+                Inner::Sign(_) => Location::NONE,
                 #[cfg(feature = "extract")]
                 Inner::Text(e) => e.location(),
                 #[cfg(feature = "build")]
@@ -367,6 +374,17 @@ impl From<laminapdf_save::SaveError> for Error {
             laminapdf_save::SaveError::Cos(e) => Self::core(Inner::Cos(e)),
             laminapdf_save::SaveError::Ops(e) => e.into(),
             other => Self::core(Inner::Save(other)),
+        }
+    }
+}
+
+#[cfg(feature = "sign")]
+impl From<laminapdf_sign::SignError> for Error {
+    fn from(e: laminapdf_sign::SignError) -> Self {
+        match e {
+            laminapdf_sign::SignError::Ops(e) => e.into(),
+            laminapdf_sign::SignError::Save(e) => e.into(),
+            other => Self::core(Inner::Sign(other)),
         }
     }
 }

@@ -224,7 +224,7 @@ fn nothing_pending_means_nothing_to_prepare() {
     let Err(error) = prepare_signature(&mut doc, &p256_identity().certificates) else {
         panic!("nothing pending")
     };
-    assert!(matches!(error, SignError::NothingPending));
+    assert_eq!(error.code(), "invalid-op");
 }
 
 #[test]

@@ -313,7 +313,13 @@ impl Op {
                 }
             }
             Self::SetFieldValue(_) => ModificationClass::FormFill,
-            Self::Sign(_) => ModificationClass::Signature,
+            Self::Sign(op) => {
+                if op.makes_visible_field() {
+                    ModificationClass::Document
+                } else {
+                    ModificationClass::Signature
+                }
+            }
             Self::FlattenAnnots(_)
             | Self::FlattenForm(_)
             | Self::AddContentObject(_)
@@ -655,11 +661,7 @@ impl Op {
             )],
             Self::Sign(op) => match &op.target {
                 crate::sign::SignTarget::NewField { name, .. } => {
-                    vec![AuthoredField::new(
-                        None,
-                        vec![name.clone()],
-                        ModificationClass::Signature,
-                    )]
+                    vec![AuthoredField::new(None, vec![name.clone()], self.class())]
                 }
                 crate::sign::SignTarget::Field { .. } => Vec::new(),
             },

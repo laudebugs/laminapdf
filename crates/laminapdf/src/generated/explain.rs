@@ -3713,6 +3713,41 @@ let signature = doc.form()?.fields.into_iter().find(|f| f.kind == FieldKind::Sig
 
 None. The `location` is the field's `object` and `id`.
 ",
+        "sign-field-signed" => r"# `sign-field-signed`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `Sign` op named a signature field that already holds a signature, so nothing was changed.
+
+## Why
+
+A signature field holds one signature (ISO 32000-2 §12.7.5.5). Writing a second into it would replace the first, and the first signature's bytes would no longer be the file's: it would stop validating, and nothing would say why.
+
+## How to fix
+
+Sign into another signature field, or name a new one (`SignTarget::NewField`). A document can hold any number of signatures, each in its own field, each one appended after the last.
+
+## Example
+
+```rust
+let field = doc.form()?.fields.into_iter().find(|f| f.signed);
+// A Sign op for that field fails with sign-field-signed.
+```
+
+## Data fields
+
+None. The `location` is the field's `object` and `id`.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/ongoing/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [E10 plan §2.2](../plans/editor/e10-signatures.md#22-the-signing-op-f03-f05-f06-f08): the signing op
+",
         "field-value-invalid" => r#"# `field-value-invalid`
 
 - Type: error
@@ -5155,6 +5190,71 @@ The decisions and todos behind this code:
 
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan
 - [E11b](../todos/done/E11b-encrypt-on-write.md): encryption on save
+",
+        "sign-placeholder-too-small" => r"# `sign-placeholder-too-small`
+
+- Type: error
+- Kind: `limit` (a size or resource bound was hit)
+
+## What happened
+
+The signature built from the signer's answer is longer than the space reserved for it in the file, so `finish_signature` wrote nothing.
+
+## Why
+
+A signature's `/Contents` is a fixed-length string, and the `/ByteRange` that the signature covers includes everything around it, so the string can't grow once the digest is taken. `prepare_signature` reserves room for the certificates it was given and a signature of the key's size, rounded up to 1 KiB. A signer whose answer carries more than that (a long chain, or a certificate the estimate didn't see) doesn't fit, and lamina refuses to truncate it.
+
+## How to fix
+
+Prepare the signature again with `SignParams::with_reserve` set to the `needed` the error reports. Prepare costs one more digest over the file, not a second save, because nothing has been written yet.
+
+## Example
+
+A signer that sends back a ten-certificate chain after `prepare_signature` reserved room for two.
+
+## Data fields
+
+- `needed`: the bytes to reserve, rounded up to 1 KiB.
+- `held`: the bytes the file reserved.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/ongoing/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [ADR 0020 §4](../decisions/0020-signatures-and-crypto-backends.md#4-placeholder-sizing): placeholder sizing
+",
+        "sign-key-unsupported" => r"# `sign-key-unsupported`
+
+- Type: error
+- Kind: `unsupported` (valid input that lamina doesn't implement)
+
+## What happened
+
+The signer's certificate holds a key that lamina doesn't sign with, or the signature value the signer returned isn't of a shape its algorithm makes, so nothing was signed.
+
+## Why
+
+lamina builds the signature for ECDSA keys on P-256 and P-384, and for RSA keys with PKCS#1 v1.5 (ADR 0020 §2). Any other key, a certificate that doesn't read as X.509, a signer that holds no certificate, and an ECDSA value that is neither DER nor the raw `r` and `s` WebCrypto returns, are refused before they reach the file: lamina never writes a signature it can't describe.
+
+## How to fix
+
+Use a certificate with an ECDSA P-256, ECDSA P-384 or RSA key, give the signer's own certificate first, and return ECDSA signatures as DER or as the raw `r` followed by `s`. The software signer reads ECDSA PKCS#8 keys; an RSA key signs through the two-phase API, with the key in the operating system, a card or WebCrypto.
+
+## Example
+
+Signing with an Ed25519 certificate fails with `sign-key-unsupported`.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E10d](../todos/ongoing/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [ADR 0020 §2](../decisions/0020-signatures-and-crypto-backends.md#2-formats-and-levels): the algorithms
 ",
         "invalid-font" => r#"# `invalid-font`
 
