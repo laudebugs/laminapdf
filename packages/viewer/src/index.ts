@@ -48,14 +48,7 @@ export {
 } from "./layers/annotation-layer.js";
 export { placeBox } from "./layers/box.js";
 export type { CopyMode } from "./layers/copy.js";
-export {
-  DESIGN_GRID,
-  DESIGN_MIN_SIDE,
-  type DesignGuide,
-  type DesignRect,
-  type PageBox,
-  sizeOf,
-} from "./layers/form-design-geometry.js";
+export type { DesignRect } from "./layers/form-design-geometry.js";
 export {
   type DesignChange,
   type DesignDraw,

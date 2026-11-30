@@ -111,7 +111,7 @@ Mode names follow the [UI/UX plan](../../plans/ui-ux.md#51-desktop-and-web-layou
 | P02 | Validation, formatting and calculated fields; read-only fields | W | [E8f](../../todos/done/E8f-declarative-behaviour.md), [E8j](../../todos/done/E8j-validation-and-calculation-ui.md) |
 | P03 | Form data: import/export (FDF, XFDF, JSON), reset, flatten | D | [E8g](../../todos/done/E8g-form-data-and-flatten.md), [E8k](../../todos/done/E8k-form-data-ui.md) |
 | P04 | Phone: fill a form field by field (keyboard, next/previous) | M | [E8l](../../todos/ready/E8l-phone-form-filling.md) |
-| P05 | Form design mode: field palette, place and resize, field properties inspector | D | [E9c](../../todos/ongoing/E9c-form-design-mode.md), [E9b](../../todos/done/E9b-field-creation-ops.md) |
+| P05 | Form design mode: field palette, place and resize, field properties inspector | D | [E9c](../../todos/done/E9c-form-design-mode.md), [E9b](../../todos/done/E9b-field-creation-ops.md) |
 | P06 | Tab order and accessible labels (editor) | D | [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) |
 | P07 | Automatic field detection review (accept / reject suggestions) | D | [E9i](../../todos/ready/E9i-field-detection-review-ui.md), [E9d](../../todos/done/E9d-automatic-field-detection.md) |
 

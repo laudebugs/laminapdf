@@ -81,13 +81,17 @@ export interface DesignInspectorProps {
   readonly onEditable: (editable: boolean) => void;
   /** Several lines on or off. */
   readonly onMultiline: (multiline: boolean) => void;
+  /** Makes the field (or every selected one) required, or not. */
   readonly onRequired: (required: boolean) => void;
+  /** Makes the field (or every selected one) read-only, or not. */
   readonly onReadOnly: (readOnly: boolean) => void;
   /** Moves or resizes the first widget: only what changed. */
   readonly onGeometry: (change: Partial<DesignGeometry>) => void;
   /** Sets what signing the field locks. */
   readonly onLock: (lock: DesignLock) => void;
+  /** Copies the field under a new name. */
   readonly onDuplicate: () => void;
+  /** Deletes the field, or every selected one. */
   readonly onDelete: () => void;
 }
 

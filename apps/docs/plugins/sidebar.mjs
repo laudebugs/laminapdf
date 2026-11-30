@@ -165,6 +165,7 @@ export function sidebar(typeDoc) {
         { label: "Edit the text a page already has", slug: "help/editing-text" },
         { label: "Add watermarks, headers and Bates numbers", slug: "help/page-marks" },
         { label: "Fill in a PDF form", slug: "help/filling-forms" },
+        { label: "Design a PDF form", slug: "help/designing-forms" },
         { label: "Add a signature image", slug: "help/signature-images" },
       ],
     },

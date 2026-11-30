@@ -26,11 +26,11 @@ export interface DesignGuide {
 }
 
 /** The grid a field snaps to, in points: a sixth of an inch. */
-export const DESIGN_GRID = 6;
+const DESIGN_GRID = 6;
 /** How near an edge gets before it snaps to another field's edge, in points. */
 const SNAP_DISTANCE = 4;
 /** The smallest side a field keeps, in points. */
-export const DESIGN_MIN_SIDE = 4;
+const DESIGN_MIN_SIDE = 4;
 /** What one arrow key moves, in points, and with Shift. */
 export const NUDGE = 1;
 export const NUDGE_BIG = 10;
