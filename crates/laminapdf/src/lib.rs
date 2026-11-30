@@ -166,6 +166,8 @@ pub mod markdown {
 }
 mod revisions;
 mod save_plan;
+#[cfg(feature = "sign")]
+mod signing;
 mod structure;
 #[cfg(feature = "text")]
 mod summary;
@@ -312,12 +314,17 @@ pub use laminapdf_ops::{
     Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, SetAlt, SetTextStyle, StackPosition,
     TextRunRef,
 };
+pub use laminapdf_ops::{DigestAlgorithm, PadesLevel, Sign, SignParams, SignTarget, SubFilter};
 pub use laminapdf_ops::{EncryptionPermissions, PrintPermission, Secret, SetEncryption};
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};
 pub use laminapdf_save::{
     ConstraintKind, DocMdpPermission, IncrementalOutput, MetadataUpdate, Renumber, Restriction, RewriteReason,
     SaveMode, SaveOptions, SaveReport, SignatureInfo, SignatureKind, Violation, XrefEol, XrefKind,
 };
+#[cfg(feature = "software-signer")]
+pub use laminapdf_sign::SoftwareSigner;
+#[cfg(feature = "sign")]
+pub use laminapdf_sign::{PreparedSignature, SignError, SignatureAlgorithm, Signer};
 pub use save_plan::PlannedSave;
 
 #[cfg(feature = "build")]

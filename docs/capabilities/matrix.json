@@ -941,8 +941,8 @@
           "round": "E10",
           "target": "round-trip",
           "surfaces": {
-            "core": null,
-            "pdf": null,
+            "core": "write",
+            "pdf": "write",
             "web": null,
             "desktop": null
           }
@@ -1037,8 +1037,8 @@
           "round": "E10",
           "target": "write",
           "surfaces": {
-            "core": null,
-            "pdf": null,
+            "core": "write",
+            "pdf": "write",
             "web": "n/a",
             "desktop": "n/a"
           }

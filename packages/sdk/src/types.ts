@@ -135,6 +135,9 @@ import type {
   SetInitialView as SetInitialViewJs,
   SetTextStyle as SetTextStyleJs,
   ShapeKind as ShapeKindJs,
+  Sign as SignJs,
+  SignParams as SignParamsJs,
+  SignTarget as SignTargetJs,
   SkippedImageJs,
   Slot as SlotJs,
   Stamp as StampJs,
@@ -1440,6 +1443,49 @@ export type EncryptionPermissions = EncryptionPermissionsJs;
  * @since 0.7.0
  */
 export type EncryptionOptions = SetEncryptionJs;
+/**
+ * What a signature states and how it is made, for the `sign` op: `claimedTime` (a PDF date such
+ * as `"D:20261130120000Z"`, filled by the caller's clock, never read by the library), `reason`,
+ * `location` and `contact`, the `subfilter` (`"cadesDetached"` for PAdES, the default, or
+ * `"pkcs7Detached"`, which is not PAdES; `level` follows it, `"bb"` or `"none"`, and one that doesn't go with it fails with `invalid-op`), the `digest` (`"sha256"`, `"sha384"` or `"sha512"`) and `reserve`, the bytes
+ * of signature to leave room for (raise it after `sign-placeholder-too-small`).
+ *
+ * @since 0.7.0
+ */
+export type SignParams = SignParamsJs;
+/**
+ * The signature field a `sign` op signs into: `{ kind: "field", field }` for one the form has,
+ * or `{ kind: "newField", page, rect, name }` for a new one, invisible when `rect` has no area.
+ *
+ * @since 0.7.0
+ */
+export type SignTarget = SignTargetJs;
+/**
+ * The `sign` op: a request to sign, holding no key and no signature. Apply it with
+ * {@link Document.apply}, then run {@link Document.prepareSignature} and
+ * {@link Document.finishSignature}.
+ *
+ * @since 0.7.0
+ */
+export type SignOp = SignJs;
+/**
+ * What the signer signs, from {@link Document.prepareSignature}: `toBeSigned` (the DER of the
+ * signed attributes), the hash to apply (`digestAlgorithm`), the signature algorithm the
+ * certificate's key calls for (`algorithm`) and the bytes of signature the file has room for
+ * (`capacity`).
+ *
+ * @since 0.7.0
+ */
+export interface PreparedSignature {
+  /** The bytes to sign: hash them with {@link PreparedSignature.digestAlgorithm}, then sign the hash. */
+  readonly toBeSigned: Uint8Array<ArrayBuffer>;
+  /** The hash the signer applies. */
+  readonly digestAlgorithm: "sha256" | "sha384" | "sha512";
+  /** The algorithm of the certificate's key. */
+  readonly algorithm: "ecdsaP256" | "ecdsaP384" | "rsaPkcs1v15";
+  /** The bytes of signature the file has room for. */
+  readonly capacity: number;
+}
 /**
  * A page-label range for {@link Document.setPageLabels}: the labels from `page` (a page ID) up
  * to the next range's page, in a `style` (`"decimal"`, `"upperRoman"`, `"lowerRoman"`,

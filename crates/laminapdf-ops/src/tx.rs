@@ -290,6 +290,8 @@ pub(crate) struct TxState {
     pub(crate) text_edits: Vec<crate::text_edit::TextEditReport>,
     /// The protection the ops so far ask the save to write.
     pub(crate) encryption: Option<Box<crate::SetEncryption>>,
+    /// The signature the transaction asks the save to make.
+    pub(crate) signing: Option<Box<crate::Sign>>,
 }
 
 /// An open transaction ([ADR 0006] §2), handed to the closure of
@@ -478,6 +480,9 @@ impl Tx<'_> {
                 if effect.encryption.is_some() {
                     self.state.encryption.clone_from(&effect.encryption);
                 }
+                if effect.signing.is_some() {
+                    self.state.signing.clone_from(&effect.signing);
+                }
                 Ok(effect)
             }
             Err(e) => {
@@ -527,10 +532,12 @@ impl Tx<'_> {
         );
         let text_edits = self.state.text_edits.len();
         let encryption = self.state.encryption.clone();
+        let signing = self.state.signing.clone();
         let result = f(self);
         if result.is_err() {
             self.doc.cos_mut().rollback_to(mark)?;
             self.state.encryption = encryption;
+            self.state.signing = signing;
             self.state.text_edits.truncate(text_edits);
             self.state.touched = touched;
             self.state.pending = pending;
@@ -633,6 +640,7 @@ mod tests {
             skipped_calculations: Vec::new(),
             text_edits: Vec::new(),
             encryption: None,
+            signing: None,
         }
     }
 

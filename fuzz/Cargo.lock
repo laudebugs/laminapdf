@@ -511,6 +511,7 @@ dependencies = [
  "laminapdf-model",
  "laminapdf-ops",
  "laminapdf-save",
+ "laminapdf-sign",
  "laminapdf-syntax",
  "laminapdf-text",
  "libfuzzer-sys",
@@ -565,6 +566,18 @@ dependencies = [
  "laminapdf-cos",
  "laminapdf-model",
  "laminapdf-ops",
+ "laminapdf-syntax",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "laminapdf-sign"
+version = "0.7.0"
+dependencies = [
+ "laminapdf-model",
+ "laminapdf-ops",
+ "laminapdf-save",
  "laminapdf-syntax",
  "sha2",
  "thiserror",

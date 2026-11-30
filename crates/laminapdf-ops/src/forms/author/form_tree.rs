@@ -100,17 +100,23 @@ pub(super) fn ensure_form(doc: &mut laminapdf_model::Document, fonts: &[&str]) -
 /// Sets bit 1 of the form's `/SigFlags`, `SignaturesExist` (§12.7.3): the file has a signature
 /// field. Bit 2, `AppendOnly`, is the signer's to set. The form must exist.
 pub(super) fn signatures_exist(doc: &mut laminapdf_model::Document) -> Result<()> {
-    const SIGNATURES_EXIST: i64 = 1;
+    or_sig_flags(doc, 1)
+}
+
+/// Sets the bits `bits` of the form's `/SigFlags` (§12.7.3: 1 `SignaturesExist`, 2
+/// `AppendOnly`), keeping the others. The form must exist; nothing is written when the bits
+/// are set already.
+pub(crate) fn or_sig_flags(doc: &mut laminapdf_model::Document, bits: i64) -> Result<()> {
     let (held, form) = read_form(doc)?;
     let Some(mut acro) = form else { return Ok(()) };
     let flags = match acro.get("SigFlags") {
         Some(v) => tolerant(doc.deref(v))?.and_then(|o| o.as_int()).unwrap_or(0),
         None => 0,
     };
-    if flags & SIGNATURES_EXIST != 0 {
+    if flags & bits == bits {
         return Ok(());
     }
-    acro.insert("SigFlags", Object::Integer(flags | SIGNATURES_EXIST));
+    acro.insert("SigFlags", Object::Integer(flags | bits));
     write_form(doc, held.as_ref(), acro)
 }
 

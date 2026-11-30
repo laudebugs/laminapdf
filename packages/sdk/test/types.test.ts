@@ -43,6 +43,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "render-backend-unavailable":
     case "input-unreadable":
     case "output-unwritable":
+    case "sign-signer-failed":
       return "io";
     case "encrypted-base":
     case "unsupported-security-handler":
@@ -60,6 +61,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "font-not-shapable":
     case "unsupported-image":
     case "images-unavailable":
+    case "sign-key-unsupported":
       return "unsupported";
     case "limit-exceeded":
     case "attachment-too-large":
@@ -69,6 +71,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "out-of-memory":
     case "render-too-large":
     case "interchange-too-large":
+    case "sign-placeholder-too-small":
       return "limit";
     case "password-required":
     case "wrong-password":
@@ -167,6 +170,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "sound-unavailable":
     case "unknown-field":
     case "field-is-signature":
+    case "sign-field-signed":
     case "field-value-invalid":
     case "encryption-no-password":
     case "encryption-no-entropy":
@@ -198,6 +202,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "disposed":
     case "instance-reset":
     case "overwrite-refused":
+    case "sign-document-changed":
       return "state";
     case "cancelled":
       return "cancelled";

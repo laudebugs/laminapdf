@@ -89,9 +89,9 @@ PKCS#12 parsing uses RustCrypto's `pkcs12` and `pkcs8` crates and supports moder
 
 ### 7. Crypto crates
 
-lamina writes no primitives. The core uses the RustCrypto family, each `MIT OR Apache-2.0` (or `Apache-2.0 OR MIT`) except `ed25519-dalek` (`BSD-3-Clause`, on `deny.toml`'s allow list): `sha2`, `rsa`, `p256`, `p384`, `ecdsa`, `ed25519-dalek`, `x509-cert`, `der`, `cms`, `pkcs8`, `pkcs12`, `spki`, `const-oid`. WebCrypto serves only the browser edge, for keys it holds. Two caveats are recorded here and checked again in [E10d](../todos/ready/E10d-pades-signing-core.md) with `cargo deny` before the first line of use:
+lamina writes no primitives. The core uses the RustCrypto family, each `MIT OR Apache-2.0` (or `Apache-2.0 OR MIT`) except `ed25519-dalek` (`BSD-3-Clause`, on `deny.toml`'s allow list): `sha2`, `rsa`, `p256`, `p384`, `ecdsa`, `ed25519-dalek`, `x509-cert`, `der`, `cms`, `pkcs8`, `pkcs12`, `spki`, `const-oid`. WebCrypto serves only the browser edge, for keys it holds. Two caveats are recorded here and checked again in [E10d](../todos/done/E10d-pades-signing-core.md) with `cargo deny` before the first line of use:
 
-- `rsa` carries RUSTSEC-2023-0071 (the Marvin timing side channel on private-key operations). The attack needs an observer who can time many private-key operations. A signing app on the user's own machine gives no such observer, so lamina allows RSA signing from a PKCS#12 key held in memory. RSA keys in OS stores and cards never enter lamina's memory. Keys the web reader generates use ECDSA. [E10d](../todos/ready/E10d-pades-signing-core.md) adds the advisory to `deny.toml` with a reason and a review date, and drops it when upstream fixes the crate.
+- `rsa` carries RUSTSEC-2023-0071 (the Marvin timing side channel on private-key operations). The attack needs an observer who can time many private-key operations. A signing app on the user's own machine gives no such observer, so lamina allows RSA signing from a PKCS#12 key held in memory. RSA keys in OS stores and cards never enter lamina's memory. Keys the web reader generates use ECDSA. [E10d](../todos/done/E10d-pades-signing-core.md) adds the advisory to `deny.toml` with a reason and a review date, and drops it when upstream fixes the crate.
 - The RustCrypto crates have no joint audit; the `dalek` curves had one (Quarkslab, 2019). We accept this because they are the maintained, licence-compatible, `no_std`-capable option. The alternatives cost more: `ring` and `aws-lc-rs` have no CMS, and OpenSSL is a C dependency that breaks ADR 0001's portability rules.
 
 ### 8. Validation result model
@@ -148,3 +148,15 @@ lamina does not claim to produce qualified electronic signatures. A QES needs a 
 - **Sign everything with WebCrypto on the web and the OS on desktop, no Rust crypto.** This leaves validation without a portable implementation, and validation is where lamina differs from other viewers.
 - **Send the document to a hosted signing service.** This breaks ADR 0011's privacy promise. The external signer of §3 sends only a hash to a service the user chooses, on their own responsibility.
 - **Bundle the AATL.** Not redistributable, as §9 explains.
+
+## Amendments
+
+**Amendment (2026-11-30, [E10d](../todos/done/E10d-pades-signing-core.md)): proposed, pending owner decision ([#885](https://github.com/laudebugs/laminapdf/issues/885)).** The first signing code made three choices that the owner has yet to confirm. The code ships them; each can change.
+
+The CMS `SignedData` is written with the crate's own DER writer and read back with a bounded reader (`laminapdf-sign/src/asn1.rs`), not with `cms`, `x509-cert` and `der`. A detached signature by one signer is a fixed shape of about twenty elements. The `cms` crate's stable line is built on `der` 0.7 and `x509-cert` 0.2, and its `der` 0.8 line is a release candidate.
+
+Linking them would put certificate parsing in every WebAssembly module, for a signer's issuer, serial number and key algorithm. The reader takes no indefinite lengths and no recursion, and a fuzz target covers it. E10g, which needs whole certificates, chooses `x509-cert` 0.3 then.
+
+The software signer is the feature `software-signer`, off in the WebAssembly modules. It uses `p256`, `p384` and `signature` (RustCrypto, `MIT OR Apache-2.0`) and reads ECDSA keys from PKCS#8. It has no RSA key yet, so `rsa` is not a dependency and RUSTSEC-2023-0071 is not in `deny.toml`. An RSA certificate signs through the two-phase API, though no test signs with an RSA key yet. E10i adds RSA with the advisory entry, its reason and review date.
+
+The `Sign` op and the signature dictionary with its placeholders live in `laminapdf-ops`, not `laminapdf-sign`: that crate sits above `laminapdf-save`, which sits above ops, and the dictionary must be written into the overlay. `laminapdf-sign` holds the digest, the CMS and the flow.

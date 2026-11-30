@@ -60,6 +60,10 @@ mod place_content;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/prepare_signature.rs"]
 mod prepare_signature;
+#[cfg(feature = "software-signer")]
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/sign_document.rs"]
+mod sign_document;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/stamp_and_attach.rs"]
 mod stamp_and_attach;
@@ -599,7 +603,7 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 14] = [
+const READERS: [&str; 15] = [
     "add_a_total",
     "author_form",
     "configure_form",
@@ -613,6 +617,7 @@ const READERS: [&str; 14] = [
     "fill_form_from_json",
     "prepare_signature",
     "react_to_error_codes",
+    "sign_document",
     "snapshot_test",
 ];
 
@@ -850,6 +855,27 @@ fn prepare_signature_adds_a_locked_and_an_invisible_signature_field_after_the_or
     // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
     check_text_golden("forms/examples/prepare_signature.txt", &report);
     assert!(saved.starts_with(&form));
+}
+
+#[cfg(feature = "software-signer")]
+#[test]
+fn sign_document_appends_a_signature_after_the_original_that_covers_the_whole_file() {
+    let id = laminapdf_sign::test_support::p256_identity();
+    let when = "D:20261130120000Z".parse().unwrap_or_else(|e| panic!("{e:?}"));
+    let original = fixture("corpus/hello.pdf");
+    let (report, signed) =
+        sign_document::sign(original.clone(), &id.pkcs8, id.certificates, when).unwrap_or_else(|e| panic!("{e}"));
+    check_text_golden("signed/examples/sign_document.txt", &report);
+    assert!(signed.starts_with(&original));
+    let doc = laminapdf::Document::open_bytes(signed, laminapdf::OpenOptions::new()).unwrap_or_else(|e| panic!("{e}"));
+    let signed_fields = doc
+        .form()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .fields
+        .iter()
+        .filter(|f| f.signed)
+        .count();
+    assert_eq!(signed_fields, 1);
 }
 
 #[test]

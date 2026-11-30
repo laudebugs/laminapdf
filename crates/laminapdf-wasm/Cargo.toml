@@ -18,7 +18,7 @@ wasm = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["build"]
+default = ["build", "sign"]
 # The builder without text (vector and image pages, navigation, metadata): part of the base
 # module. Off only to measure the read/edit/save core alone (ADR 0016 §5).
 build = ["laminapdf/build"]
@@ -30,6 +30,9 @@ extract = ["laminapdf/extract", "laminapdf/content-edit"]
 # Reader mode (`WasmDocument.reflow`, U4b): in the extract module only, so the text module keeps its
 # size budget.
 reflow = ["extract", "laminapdf/reflow"]
+# Two-phase signing (`prepareSignature`, `finishSignature`; laminapdf-sign): the digest and the CMS,
+# never a key (ADR 0020). In every module, since every module applies the `sign` op and saves.
+sign = ["laminapdf/sign"]
 
 [dependencies]
 laminapdf = { workspace = true, features = ["page-checks"] }

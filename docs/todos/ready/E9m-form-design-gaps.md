@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E9 plan §7](../../plans/editor/e9-form-authoring.md#7-todos) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E9c](../ongoing/E9c-form-design-mode.md) |
+| Depends on | [E9c](../done/E9c-form-design-mode.md) |
 | ADRs | Follows [0010](../../decisions/0010-platform-adapter.md), [0024](../../decisions/0024-app-shell-ux.md) |
 | Branch | `feat/e9m-form-design-gaps` |
 | PR title | `feat(ui): finish form design's inspector and phone rules` |
@@ -15,7 +15,7 @@
 
 ## Goal
 
-Close what [E9c](../ongoing/E9c-form-design-mode.md) records under "As built" as left out of P05, and the checks it could not run.
+Close what [E9c](../done/E9c-form-design-mode.md) records under "As built" as left out of P05, and the checks it could not run.
 
 ## Context
 

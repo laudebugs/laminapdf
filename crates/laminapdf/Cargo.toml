@@ -25,7 +25,7 @@ categories = ["encoding", "parser-implementations", "text-processing", "wasm"]
 layer = "core"
 
 [features]
-default = ["text", "saslprep", "markdown", "document", "reflow", "page-checks", "jbig2", "content-edit"]
+default = ["text", "saslprep", "markdown", "document", "reflow", "page-checks", "jbig2", "content-edit", "sign"]
 # SASLprep for R5/R6 passwords (RFC 4013; laminapdf-syntax's `saslprep`). Left out of the WASM
 # base module (ADR 0016 §5).
 saslprep = ["laminapdf-cos/saslprep"]
@@ -55,6 +55,12 @@ document = ["text", "laminapdf-build/serde"]
 # The save planner's field-level checks of page ops (laminapdf-save's `page-checks`, ADR 0007 §11).
 # On by default; the WASM modules leave it out until their page ops report widgets.
 page-checks = ["laminapdf-save/page-checks"]
+# Signing PDFs (laminapdf-sign, ADR 0020): `Document::prepare_signature`, `finish_signature` and
+# `sign`. The `Sign` op itself is always there. The WASM modules turn it on where they sign.
+sign = ["dep:laminapdf-sign"]
+# A signer for ECDSA keys held in memory (`SoftwareSigner`). Off by default, so the WASM modules, which sign
+# through the two-phase API, never build the curves.
+software-signer = ["sign", "laminapdf-sign/software-signer"]
 # The JSON Schemas of the links and outline exports (schemars): tests/navigation_export.rs writes
 # and checks schemas/links.schema.json and schemas/outline.schema.json. No shipped surface needs it.
 schema = ["dep:schemars"]
@@ -68,6 +74,9 @@ explain = []
 content-edit = ["build", "extract", "dep:laminapdf-content", "laminapdf-ops/content-edit"]
 
 [dependencies]
+# PAdES signing (ADR 0020): `Document::prepare_signature` and `finish_signature`, behind the
+# `sign` feature (on by default; the WASM modules turn it on through laminapdf-wasm's `sign`).
+laminapdf-sign = { workspace = true, optional = true }
 # The content IR (ADR 0022): the objects a page draws, for `content_objects` and `hit_test`.
 laminapdf-content = { workspace = true, optional = true }
 laminapdf-cos = { workspace = true }
@@ -89,6 +98,8 @@ thiserror = { workspace = true }
 # so the tests' cycles (laminapdf-save depends on this crate) never reach crates.io.
 # The test helpers every crate shares (code-organization.md §6).
 laminapdf-test-fixtures = { path = "../laminapdf-test-fixtures" }
+# A throwaway key and certificate for the signing tests and the example's test.
+laminapdf-sign = { path = "../laminapdf-sign", features = ["test-support"] }
 # Validates serialised errors against the generated laminapdf.error/1 schema (tests/error_contract.rs).
 boon = { workspace = true }
 # The data-fields test builds one value of every variant of the wrapped crates' errors.
@@ -121,6 +132,10 @@ name = "configure_form"
 
 [[example]]
 name = "prepare_signature"
+
+[[example]]
+name = "sign_document"
+required-features = ["software-signer"]
 
 [[example]]
 name = "add_a_total"

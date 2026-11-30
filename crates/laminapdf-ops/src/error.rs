@@ -237,6 +237,12 @@ pub enum Error {
     /// Added in 0.6.0.
     #[error("form field {} is a signature field, which filling can't change", ShownField(.0))]
     FieldIsSignature(FieldId),
+    /// A [`Sign`](crate::Sign) names a signature field that already holds a signature: a field
+    /// is signed once, and a later signature goes into another field.
+    ///
+    /// Added in 0.7.0.
+    #[error("form field {} already holds a signature", ShownField(.0))]
+    SignFieldSigned(FieldId),
     /// A [`SetFieldValue`](crate::SetFieldValue)'s value doesn't fit the field:
     /// [`reason`](Error::FieldValueInvalid::reason) says how.
     ///
@@ -343,6 +349,15 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("a password the op needs was left out of the op log")]
     SecretMissing,
+}
+
+/// Where a form field is: its object and ID, when the ID names an object.
+fn field_location(field: &FieldId) -> Location {
+    field.as_lamina_id().obj_ref().map_or(Location::NONE, |r| Location {
+        object: Some(r.num),
+        id: Some(field.to_string()),
+        ..Location::NONE
+    })
 }
 
 /// A field ID as a message may show it, as [`Shown`] does pages.
@@ -493,6 +508,7 @@ impl Error {
         "attachment-too-large",
         "unknown-field",
         "field-is-signature",
+        "sign-field-signed",
         "field-value-invalid",
         "field-name-taken",
         "field-name-invalid",
@@ -566,6 +582,7 @@ impl Error {
             Self::AttachmentTooLarge { .. } => "attachment-too-large",
             Self::UnknownField(_) => "unknown-field",
             Self::FieldIsSignature(_) => "field-is-signature",
+            Self::SignFieldSigned(_) => "sign-field-signed",
             Self::FieldValueInvalid { .. } => "field-value-invalid",
             Self::FieldNameTaken(_) => "field-name-taken",
             Self::FieldNameInvalid(_) => "field-name-invalid",
@@ -624,6 +641,7 @@ impl Error {
             | Self::FlattenWidget(_)
             | Self::UnknownField(_)
             | Self::FieldIsSignature(_)
+            | Self::SignFieldSigned(_)
             | Self::FieldValueInvalid { .. }
             | Self::FieldNameTaken(_)
             | Self::FieldNameInvalid(_)
@@ -692,14 +710,9 @@ impl Error {
                 },
                 None => Location::NONE,
             },
-            Self::UnknownField(field) | Self::FieldIsSignature(field) => match field.as_lamina_id().obj_ref() {
-                Some(r) => Location {
-                    object: Some(r.num),
-                    id: Some(field.to_string()),
-                    ..Location::NONE
-                },
-                None => Location::NONE,
-            },
+            Self::UnknownField(field) | Self::FieldIsSignature(field) | Self::SignFieldSigned(field) => {
+                field_location(field)
+            }
             Self::UnknownAttachment(id) => match id.as_lamina_id().obj_ref() {
                 Some(r) => Location {
                     object: Some(r.num),
@@ -834,6 +847,7 @@ mod tests {
             Error::AttachmentTooLarge { size: 2, limit: 1 },
             Error::UnknownField("f5.0".parse().unwrap()),
             Error::FieldIsSignature("f5.0".parse().unwrap()),
+            Error::SignFieldSigned("f5.0".parse().unwrap()),
             Error::FieldValueInvalid { reason: "kind" },
             Error::FieldNameTaken("a".to_owned()),
             Error::FieldNameInvalid("the name is empty"),

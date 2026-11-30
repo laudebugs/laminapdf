@@ -564,6 +564,18 @@ jobs:
         env:
           LAMINA_REQUIRE_POPPLER: "1"
         run: cargo test -p laminapdf-save --test added_text
+      # Todo E10d: the signatures lamina makes (crates/laminapdf-sign/tests/sign.rs) validate in
+      # pyHanko and Poppler's pdfsig, and the files pass qpdf --check, which is what the
+      # capability matrix's F.03 and F.11 claims rest on. pdfsig runs as a process, never linked.
+      - name: Signatures validate (pyHanko, pdfsig, qpdf)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/signed-venv"
+          "$RUNNER_TEMP/signed-venv/bin/python" -m pip install --disable-pip-version-check -q \
+            -r fixtures/signed/requirements.txt
+          out="$RUNNER_TEMP/signed-by-lamina"
+          LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign
+          "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_signed.py "$out"
       - name: Upload the round-trip outputs
         if: failure()
         uses: actions/upload-artifact@v7.0.2
