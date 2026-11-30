@@ -2,7 +2,7 @@
 // WasmDocument (ADR 0028 F12): every call is synchronous and throws LaminaPdfError. Documents,
 // pages and save jobs are handles (internal/handle.ts): a page or save job is freed with its
 // document.
-import type { Op as BaseOp, WasmDocument, WasmPage, WasmSaveJob } from "@laminapdf/wasm/base";
+import type { Op as BaseOp, WasmDocument, WasmPage, WasmPreparedSignature, WasmSaveJob } from "@laminapdf/wasm/base";
 import type { WasmDocument as ExtractWasmDocument, PageTextJs, WasmExtractJob } from "@laminapdf/wasm/extract";
 import type { DocumentContent } from "./content.js";
 import {
@@ -133,6 +133,7 @@ import type {
   PageLink,
   PlannedSave,
   PolyKind,
+  PreparedSignature,
   Progress,
   Referrer,
   Reverted,
@@ -371,6 +372,8 @@ export class Document extends Handle<BaseGlue> {
   readonly #range: RangeState | undefined;
   /** Whether a `transact` callback of this document is running. */
   #transacting = false;
+  /** The signature `prepareSignature` made, until `finishSignature` spends it. */
+  #prepared: WasmPreparedSignature | undefined;
 
   /**
    * @internal Wraps a raw document (from `open`, `openRange` or `Builder.finish`) of `instance`.
@@ -2291,6 +2294,69 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * Phase one of signing: for the `sign` op pending on the document (apply one with
+   * {@link Document.apply}), makes the signing revision, hashes it and returns what the signer
+   * must sign. `certificates` are DER, the signer's own first, then the chain it holds. The key
+   * never reaches the library: hash `toBeSigned` with `digestAlgorithm` and sign it with
+   * WebCrypto, a card or a service, then hand the answer to {@link Document.finishSignature}.
+   * A repaired file is rewritten first and the signature goes on top as an incremental
+   * revision. One preparation waits at a time; a new one replaces it.
+   *
+   * @example
+   * ```ts
+   * doc.apply([{ op: "sign", args: { target: { kind: "field", field }, params: { claimedTime } } }]);
+   * const p = doc.prepareSignature([certificate]);
+   * const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, p.toBeSigned);
+   * const signed = doc.finishSignature(new Uint8Array(raw));
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `invalid-op` with no `sign` op pending; `sign-key-unsupported`;
+   *   `would-invalidate-signatures` when the file's certification or locks forbid the signature;
+   *   the save's errors.
+   *
+   * @since 0.7.0
+   */
+  prepareSignature(certificates: readonly Uint8Array[]): PreparedSignature {
+    this.#notInTransaction("prepareSignature");
+    const prepared = this.call(() => this.#doc.prepareSignature([...certificates]));
+    this.#prepared?.free();
+    this.#prepared = prepared;
+    return this.call(() => ({
+      toBeSigned: prepared.toBeSigned(),
+      digestAlgorithm: prepared.digestAlgorithm(),
+      algorithm: prepared.algorithm(),
+      capacity: prepared.capacity(),
+    }));
+  }
+
+  /**
+   * Phase two of signing: builds the signature around `signature`, which the signer made of
+   * {@link PreparedSignature.toBeSigned} (ECDSA as DER or as the raw `r` and `s` that WebCrypto
+   * returns; RSA as it is), writes it into the file and returns the signed file. It becomes the
+   * document's saved file, and signing, a barrier, clears the undo history. The preparation is
+   * spent whether or not this succeeds.
+   *
+   * @throws {@link LaminaPdfError} `sign-placeholder-too-small` (`data.needed` is the `reserve` to
+   *   prepare again with); `sign-key-unsupported` for a signature of the wrong shape;
+   *   `invalid-argument` with nothing prepared.
+   *
+   * @since 0.7.0
+   */
+  finishSignature(signature: Uint8Array): Uint8Array<ArrayBuffer> {
+    this.#notInTransaction("finishSignature");
+    const prepared = this.#prepared;
+    this.#prepared = undefined;
+    if (prepared === undefined) {
+      throw packageError("invalid-argument", "finishSignature needs prepareSignature first");
+    }
+    try {
+      return this.call(() => this.#doc.finishSignature(prepared, signature));
+    } finally {
+      prepared.free();
+    }
+  }
+
+  /**
    * Whether a {@link Document.setEncryption} waits for the next save.
    *
    * @since 0.7.0
@@ -2993,6 +3059,7 @@ export class Document extends Handle<BaseGlue> {
   }
 
   protected release(): void {
+    this.#prepared?.free();
     this.#doc.free();
     // A range document's fetched bytes live in its sparse source.
     this.#range?.sparse.free();

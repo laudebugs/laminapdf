@@ -27,6 +27,12 @@
 //! with the fields unsigned and the lock, the seed values and `/SigFlags` as written; the tools
 //! check the pages and the file's other facts, since none of them reads a signature field's lock.
 //!
+//! Then signed documents (todo E10d, F.03, F.11): `forms/blank-page.pdf` signed twice, first
+//! into a new visible signature field and then into a new invisible one, each with a throwaway
+//! key and the two-phase flow. Lamina reopens the file with both fields signed, `/SigFlags` 3 and
+//! the pages as they were; the tools check the pages and the file's other facts, and open the
+//! signed file (`tools/differential` and pyHanko validate the signatures themselves).
+//!
 //! Then behaviours (todo E9g, E.07-E.09): `forms/blank-page.pdf` given a price, a quantity and a
 //! total, the price formatted and validated, the total formatted and calculated, then the
 //! calculation order and a custom tab order set, in one transaction. Lamina reopens each save with
@@ -888,4 +894,87 @@ pub fn authored_behaviour(root: &Path, suite: &mut Suite) {
         }));
         suite.outputs.push((file, output));
     }
+}
+
+/// What the signed case's file holds: whether each of its signature fields is signed, and the
+/// form's `/SigFlags`.
+fn signed_facts(doc: &laminapdf_model::Document) -> Vec<String> {
+    let form = doc.form().unwrap();
+    let mut out: Vec<String> = ["approval", "countersign"]
+        .iter()
+        .map(|name| {
+            let f = form.field_named(name).unwrap();
+            format!("{name}: {} signed {}", f.kind.as_str(), f.signed)
+        })
+        .collect();
+    let catalog = doc.catalog().unwrap();
+    let acro = catalog.get("AcroForm").and_then(|v| doc.deref(v).ok());
+    out.push(format!(
+        "sigflags {:?}",
+        acro.and_then(|a| a.as_dict().and_then(|d| d.get_int("SigFlags")))
+    ));
+    out
+}
+
+pub fn signed(root: &Path, suite: &mut Suite) {
+    use laminapdf_model::UserSpaceRect;
+    use laminapdf_ops::{Sign, SignParams};
+    use laminapdf_sign::SoftwareSigner;
+    use laminapdf_sign::test_support::p256_identity;
+    let source = "forms/blank-page.pdf";
+    let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
+    let id = p256_identity();
+    let signer = SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates.clone()).unwrap();
+    let when: laminapdf_model::PdfDate = "D:20261130120000Z".parse().unwrap();
+    let mut doc = Document::open(bytes, OpenOptions::default())
+        .unwrap()
+        .with_appearances(laminapdf_build::AnnotationAppearances);
+    let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+    let (pages, rotations, info, labels) = facts(&doc);
+    let boxes = [
+        ("approval", UserSpaceRect::from_corners(140.0, 100.0, 340.0, 150.0)),
+        ("countersign", UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0)),
+    ];
+    let mut output = Vec::new();
+    for (name, rect) in boxes {
+        let params = SignParams::new(when).with_reason("I approve");
+        doc.apply_all(
+            Origin::Local,
+            [Sign::new_field(page.clone(), rect, name, params).into()],
+        )
+        .unwrap();
+        output = laminapdf_sign::sign_document(&mut doc, &signer).unwrap();
+    }
+    suite.saved += 1;
+    let id = "forms-signed";
+    let reopened = laminapdf_model::Document::open(output.clone(), OpenOptions::default()).unwrap();
+    let found = signed_facts(&reopened);
+    if found
+        != [
+            "approval: signature signed true",
+            "countersign: signature signed true",
+            "sigflags Some(3)",
+        ]
+        || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
+        || reopened.was_repaired()
+    {
+        suite.failures.push(format!(
+            "{id}: lamina reopened {found:?} (repaired {})",
+            reopened.was_repaired()
+        ));
+    }
+    let file = format!("{id}.pdf");
+    suite.manifest.push(json!({
+        "file": &file,
+        "source": source,
+        "mode": "Incremental",
+        "pages": pages,
+        "rotations": rotations,
+        "title": info[0],
+        "info": null,
+        "encrypted": false,
+        "direct_info": false,
+        "invalidated": 0,
+    }));
+    suite.outputs.push((file, output));
 }

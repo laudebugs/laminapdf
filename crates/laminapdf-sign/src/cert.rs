@@ -63,11 +63,22 @@ const RSA_ENCRYPTION: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 
 
 const MALFORMED: SignError = SignError::KeyUnsupported("the signer's certificate is not a readable X.509 certificate");
 
-/// Reads the leaf certificate `der`.
+/// The signature algorithm the key of the X.509 certificate `der` calls for, read with a bounded
+/// DER reader: the certificate is not validated.
 ///
 /// # Errors
 /// [`SignError::KeyUnsupported`] for a certificate that doesn't parse or whose key isn't ECDSA
 /// P-256, ECDSA P-384 or RSA.
+///
+/// Added in 0.7.0.
+pub fn certificate_algorithm(der: &[u8]) -> Result<SignatureAlgorithm> {
+    read_leaf(der).map(|leaf| leaf.algorithm)
+}
+
+/// Reads the leaf certificate `der`.
+///
+/// # Errors
+/// As [`certificate_algorithm`].
 pub(crate) fn read_leaf(der: &[u8]) -> Result<Leaf> {
     let (certificate, _) = read(der).filter(|(e, _)| e.tag == 0x30).ok_or(MALFORMED)?;
     let top = children(certificate.content).ok_or(MALFORMED)?;

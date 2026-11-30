@@ -54,7 +54,8 @@ mod software;
 #[doc(hidden)]
 pub mod test_support;
 
-pub use cert::SignatureAlgorithm;
+pub use cert::{SignatureAlgorithm, certificate_algorithm};
+pub use cms::ecdsa_signature_to_der;
 pub use error::{Result, SignError};
 pub use prepare::{PreparedSignature, adopt_signature, finish_signature, prepare_signature};
 pub use signer::{Signer, sign_document};

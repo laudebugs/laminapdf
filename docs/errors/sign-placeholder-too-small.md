@@ -28,5 +28,5 @@ A signer that sends back a ten-certificate chain after `prepare_signature` reser
 
 The decisions and todos behind this code:
 
-- [E10d](../todos/ongoing/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
 - [ADR 0020 §4](../decisions/0020-signatures-and-crypto-backends.md#4-placeholder-sizing): placeholder sizing

@@ -30,5 +30,5 @@ None. The `location` is the field's `object` and `id`.
 
 The decisions and todos behind this code:
 
-- [E10d](../todos/ongoing/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
+- [E10d](../todos/done/E10d-pades-signing-core.md): PAdES B-B signing with the two-phase API
 - [E10 plan §2.2](../plans/editor/e10-signatures.md#22-the-signing-op-f03-f05-f06-f08): the signing op

@@ -149,11 +149,14 @@ pub(crate) fn signed_attributes(
 }
 
 /// Converts an ECDSA signature value to DER `Ecdsa-Sig-Value`: a raw `r ‖ s` (WebCrypto's IEEE
-/// P1363 form) is wrapped, a DER one is checked and kept.
+/// P1363 form) is wrapped, a DER one is checked and kept. `finish_signature` does this itself;
+/// it is public for a signer that wants the DER of its own answer.
 ///
 /// # Errors
-/// [`SignError::BadSignature`] for a value of neither form.
-pub(crate) fn ecdsa_der(algorithm: SignatureAlgorithm, value: &[u8]) -> Result<Vec<u8>> {
+/// [`SignError::BadSignature`] for a value of neither form, and for an RSA `algorithm`.
+///
+/// Added in 0.7.0.
+pub fn ecdsa_signature_to_der(algorithm: SignatureAlgorithm, value: &[u8]) -> Result<Vec<u8>> {
     let Some(scalar) = algorithm.scalar_len() else {
         return Err(SignError::BadSignature("not an ECDSA key"));
     };
@@ -164,7 +167,12 @@ pub(crate) fn ecdsa_der(algorithm: SignatureAlgorithm, value: &[u8]) -> Result<V
     let der = asn1::read(value)
         .filter(|(e, rest)| e.tag == 0x30 && rest.is_empty())
         .and_then(|(e, _)| asn1::children(e.content))
-        .filter(|parts| parts.len() == 2 && parts.iter().all(|p| p.tag == 0x02 && !p.content.is_empty()));
+        .filter(|parts| {
+            parts.len() == 2
+                && parts
+                    .iter()
+                    .all(|p| p.tag == 0x02 && p.content.first().is_some_and(|b| b & 0x80 == 0))
+        });
     if der.is_none() {
         return Err(SignError::BadSignature("neither a DER nor a raw r and s signature"));
     }
@@ -185,7 +193,7 @@ pub(crate) fn signed_data(
 ) -> Result<Vec<u8>> {
     let signature = match leaf.algorithm {
         SignatureAlgorithm::RsaPkcs1v15 => value.to_vec(),
-        algorithm => ecdsa_der(algorithm, value)?,
+        algorithm => ecdsa_signature_to_der(algorithm, value)?,
     };
     // The attributes go in the SignerInfo under [0] IMPLICIT: the SET's tag replaced.
     let mut implicit = attributes.to_be_signed.clone();
@@ -232,10 +240,13 @@ mod tests {
     #[test]
     fn a_raw_signature_is_wrapped_and_a_bad_one_refused() {
         let raw = [0x80u8; 64];
-        let der = ecdsa_der(SignatureAlgorithm::EcdsaP256, &raw).unwrap();
+        let der = ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP256, &raw).unwrap();
         assert_eq!(der.get(..2), Some(&[0x30, 0x46][..]));
-        assert_eq!(ecdsa_der(SignatureAlgorithm::EcdsaP256, &der).unwrap(), der);
-        assert!(ecdsa_der(SignatureAlgorithm::EcdsaP256, &[1, 2, 3]).is_err());
-        assert!(ecdsa_der(SignatureAlgorithm::RsaPkcs1v15, &raw).is_err());
+        assert_eq!(
+            ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP256, &der).unwrap(),
+            der
+        );
+        assert!(ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP256, &[1, 2, 3]).is_err());
+        assert!(ecdsa_signature_to_der(SignatureAlgorithm::RsaPkcs1v15, &raw).is_err());
     }
 }

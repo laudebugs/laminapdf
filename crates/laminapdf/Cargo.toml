@@ -25,7 +25,7 @@ categories = ["encoding", "parser-implementations", "text-processing", "wasm"]
 layer = "core"
 
 [features]
-default = ["text", "saslprep", "markdown", "document", "reflow", "page-checks", "jbig2", "content-edit", "sign", "software-signer"]
+default = ["text", "saslprep", "markdown", "document", "reflow", "page-checks", "jbig2", "content-edit", "sign"]
 # SASLprep for R5/R6 passwords (RFC 4013; laminapdf-syntax's `saslprep`). Left out of the WASM
 # base module (ADR 0016 §5).
 saslprep = ["laminapdf-cos/saslprep"]
@@ -58,8 +58,8 @@ page-checks = ["laminapdf-save/page-checks"]
 # Signing PDFs (laminapdf-sign, ADR 0020): `Document::prepare_signature`, `finish_signature` and
 # `sign`. The `Sign` op itself is always there. The WASM modules turn it on where they sign.
 sign = ["dep:laminapdf-sign"]
-# A signer for ECDSA keys held in memory (`SoftwareSigner`). On by default; the WASM modules sign
-# through the two-phase API and leave the curves out.
+# A signer for ECDSA keys held in memory (`SoftwareSigner`). Off by default, so the WASM modules, which sign
+# through the two-phase API, never build the curves.
 software-signer = ["sign", "laminapdf-sign/software-signer"]
 # The JSON Schemas of the links and outline exports (schemars): tests/navigation_export.rs writes
 # and checks schemas/links.schema.json and schemas/outline.schema.json. No shipped surface needs it.

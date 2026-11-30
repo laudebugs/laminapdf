@@ -200,17 +200,27 @@ fn placeholder_range() -> String {
     format!("[0 {nines} {nines} {nines}]")
 }
 
+fn rfind(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    let tail = haystack.get(from..)?;
+    tail.windows(needle.len())
+        .rposition(|w| w == needle)
+        .map(|at| at + from)
+}
+
 fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     let tail = haystack.get(from..)?;
     tail.windows(needle.len()).position(|w| w == needle).map(|at| at + from)
 }
 
 /// Finds the placeholders of the signature dictionary in the revision `file` ends with, which
-/// starts at `appended_at`: the first `/ByteRange` there and the first `/Contents` after it. The dictionary writes its fixed entries first (`/Type`,
-/// `/Filter`, `/SubFilter`), so neither can be a string the signer supplied.
+/// starts at `appended_at`: the last `/ByteRange` there and the first `/Contents` after it. The
+/// writer emits objects in number order and the signature is the newest, so it is the last
+/// object before the cross-reference section, whose trailer holds no text from the document:
+/// nothing earlier in the revision (a string, a stream, an attached file) can pass for it. Its
+/// own entries `/Type`, `/Filter`, `/SubFilter`, `/ByteRange` and `/Contents` come first.
 fn locate(file: &[u8], appended_at: usize, contents_len: usize) -> Result<Layout> {
     let range = placeholder_range();
-    let key = find(file, b"/ByteRange ", appended_at).ok_or_else(SignError::placeholder_lost)?;
+    let key = rfind(file, b"/ByteRange ", appended_at).ok_or_else(SignError::placeholder_lost)?;
     let byte_range = key + b"/ByteRange ".len();
     if file.get(byte_range..byte_range + range.len()) != Some(range.as_bytes()) {
         return Err(SignError::placeholder_lost());

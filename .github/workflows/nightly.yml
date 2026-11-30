@@ -261,6 +261,7 @@ jobs:
             xfdf,
             fdf,
             form_json,
+            sign_cert,
           ]
     env:
       TARGET: ${{ matrix.target }}
@@ -777,7 +778,8 @@ jobs:
 
   # The files the signed-document gating suite saves (crates/laminapdf/tests/signed_gating.rs),
   # validated by pyHanko and Poppler's pdfsig (fixtures/signed/check_saved.py): every signature
-  # on an incremental save intact, none left after the override. pdfsig is GPL: noble's
+  # on an incremental save intact, none left after the override; and the files lamina signs
+  # (fixtures/signed/check_signed.py). pdfsig is GPL: noble's
   # poppler-utils, run as a process, never linked (ADR 0019). Only its verdicts are read, so it
   # isn't pinned; it has its own job so its pdftotext can't replace the one the differential
   # builds at doctor.rs's pin.
@@ -813,6 +815,13 @@ jobs:
           out="$RUNNER_TEMP/signed-saves"
           LAMINA_SIGNED_GATING_OUT="$out" cargo test -p laminapdf --test signed_gating
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_saved.py "$out"
+      # Todo E10d: the signatures lamina makes (crates/laminapdf-sign/tests/sign.rs), each file's
+      # signatures intact and valid in pyHanko with the PAdES B-B attributes, and valid in pdfsig.
+      - name: Sign every case, then validate each signature
+        run: |
+          out="$RUNNER_TEMP/signed-by-lamina"
+          LAMINA_SIGNED_OUT="$out" cargo test -p laminapdf-sign --test sign
+          "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_signed.py "$out"
 
   # Todo T1a: the round-trip suite (ADR 0018 tier 7), set up as full.yml's `suites` job, so the
   # proof record has its counts. It writes nothing but its artefact, so it needs no record gate.

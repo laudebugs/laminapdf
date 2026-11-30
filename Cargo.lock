@@ -3614,6 +3614,7 @@ dependencies = [
  "laminapdf-model",
  "laminapdf-ops",
  "laminapdf-save",
+ "laminapdf-sign",
  "laminapdf-syntax",
  "laminapdf-test-fixtures",
  "proptest",

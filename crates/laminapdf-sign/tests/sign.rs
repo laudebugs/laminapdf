@@ -339,3 +339,26 @@ fn a_repaired_base_is_rewritten_then_signed_in_one_save() {
             .any(|f| f.name == "Signature1" && f.signed)
     );
 }
+
+/// Text in the same revision that looks like the placeholders (a title that spells them out) is
+/// not mistaken for them: the signature dictionary is the newest object, and the locator reads it.
+#[test]
+fn text_that_looks_like_the_placeholders_does_not_pass_for_them() {
+    use laminapdf_ops::{MetadataPatch, SetMetadata};
+    let id = p256_identity();
+    let mut doc = open("corpus/hello.pdf");
+    let decoy = "/ByteRange [0 9999999999 9999999999 9999999999] /Contents <0000000000000000>";
+    doc.apply_all(
+        Origin::Local,
+        [SetMetadata::new(MetadataPatch::new().title(Some(decoy)), None).into()],
+    )
+    .unwrap();
+    let op = invisible(&doc, "Signature1", SignParams::new(when()));
+    doc.apply_all(Origin::Local, [op.into()]).unwrap();
+    let file = sign_document(&mut doc, &signer(&id)).unwrap();
+    keep("decoy-in-the-revision.pdf", &file);
+    // The decoy is still there, untouched, and the real dictionary was filled in.
+    assert!(file.windows(decoy.len()).any(|w| w == decoy.as_bytes()));
+    let ([a, b, _, _], open, _) = layout(&file);
+    assert_eq!((a, b), (0, open));
+}

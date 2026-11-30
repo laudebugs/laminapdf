@@ -1,13 +1,9 @@
 //! `Sign` in the façade ([E10d]): the planner's verdict on the signed fixtures, the op's barrier
 //! and undo behaviour, and signing through `Document::prepare_signature` and `finish_signature`.
 //!
-//! [E10d]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/ongoing/E10d-pades-signing-core.md
+//! [E10d]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/done/E10d-pades-signing-core.md
 #![cfg(all(feature = "software-signer", feature = "page-checks"))]
-#![expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "tests: a panic is a test failure"
-)]
+#![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 use std::collections::BTreeSet;
 
@@ -41,7 +37,7 @@ fn restrictions(doc: &Document, op: Sign) -> BTreeSet<Restriction> {
     doc.would_violate(&Op::from(op))
         .unwrap()
         .iter()
-        .map(|v| v.restriction.clone())
+        .map(|v| v.restriction)
         .collect()
 }
 
@@ -82,7 +78,7 @@ fn would_violate_gives_each_signed_fixture_its_verdict() {
 /// [E9f]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/done/E9f-signature-fields.md
 #[test]
 fn signing_an_existing_unsigned_field_is_allowed_where_its_lock_covers_other_fields() {
-    let mut doc = open("signed/signature-field-locked.pdf");
+    let doc = open("signed/signature-field-locked.pdf");
     let field = doc
         .form()
         .unwrap()
@@ -140,9 +136,9 @@ fn a_signed_document_reopens_with_one_signature_and_is_signed_once_more_on_top()
     let original = fixture("signed/approval.pdf");
     let op = sign_new(&mut doc, false);
     doc.apply(vec![op.into()]).unwrap();
-    let signed = doc.sign(&signer).unwrap();
-    assert!(signed.starts_with(&original), "the first signature's bytes never move");
-    let reopened = Document::open_bytes(signed, OpenOptions::default()).unwrap();
+    let file = doc.sign(&signer).unwrap();
+    assert!(file.starts_with(&original), "the first signature's bytes never move");
+    let reopened = Document::open_bytes(file, OpenOptions::default()).unwrap();
     let fields = reopened.form().unwrap().fields;
     assert_eq!(fields.iter().filter(|f| f.signed).count(), 2);
     // Signing is a barrier: nothing is left to undo, and the document is saved.

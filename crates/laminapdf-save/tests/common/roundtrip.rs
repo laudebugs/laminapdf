@@ -1161,6 +1161,7 @@ impl OtherCases {
                 super::roundtrip_forms::configured(root, suite);
                 super::roundtrip_forms::authored_signatures(root, suite);
                 super::roundtrip_forms::authored_behaviour(root, suite);
+                super::roundtrip_forms::signed(root, suite);
             }
             Self::Imported => super::roundtrip_import::imported(root, suite),
         }

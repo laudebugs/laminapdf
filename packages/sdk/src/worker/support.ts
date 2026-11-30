@@ -74,6 +74,8 @@ export const DOCUMENT_METHODS = {
   formFields: 0,
   formScripts: 0,
   encryptionInfo: 0,
+  prepareSignature: 1,
+  finishSignature: 1,
   fieldBehaviour: 1,
   formActions: 1,
   validateField: 2,

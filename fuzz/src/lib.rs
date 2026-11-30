@@ -56,3 +56,6 @@ pub mod protocol_entry;
 /// `tests/regressions.rs`.
 #[path = "../../crates/laminapdf-interchange/tests/common/fuzz_entry.rs"]
 pub mod interchange_entry;
+/// The `sign_cert` target's entry point, shared with laminapdf-sign's `tests/regressions.rs`.
+#[path = "../../crates/laminapdf-sign/tests/common/fuzz_entry.rs"]
+pub mod sign_entry;
