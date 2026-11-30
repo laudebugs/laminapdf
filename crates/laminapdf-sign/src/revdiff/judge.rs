@@ -19,6 +19,18 @@ const MAX_PARENTS: usize = 32;
 /// The `/F` flag bits that hide an annotation: `Hidden` (2) and `NoView` (32).
 const HIDDEN: i64 = 2 | 32;
 
+/// What a signature field's key change is judged against.
+#[derive(Debug, Clone, Copy)]
+enum Sig {
+    /// Not a signature field.
+    No,
+    /// A signature field that held a signature: nothing about it may change.
+    Signed,
+    /// A signature field with no signature yet; what it is given: a value that covers its update
+    /// (`bound`), and an appearance that shows (`visible`).
+    Empty { bound: bool, visible: bool },
+}
+
 /// What owns the object judged: the form field whose value or appearance it is.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Owner {
@@ -48,6 +60,8 @@ pub(super) struct Judge<'a> {
     length: u64,
     /// The signature has locks: form-wide settings may restyle the fields they cover.
     has_locks: bool,
+    /// Something under the `/DSS` differs: the whole is compared by content afterwards.
+    pub(super) dss_touched: bool,
     /// More changes than [`MAX_CHANGES`] were found.
     pub(super) overflow: bool,
 }
@@ -62,6 +76,7 @@ impl<'a> Judge<'a> {
             covers,
             length,
             has_locks,
+            dss_touched: false,
             overflow: false,
         }
     }
@@ -83,12 +98,18 @@ impl<'a> Judge<'a> {
     /// field that owns it.
     pub(super) fn object(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
         // Where a parent's key moved to this object from another, it is the other one it replaces.
-        let replaced = self.counterpart.get(&(num, ctx)).cloned();
+        let replaced = if matches!(old, Object::Null) {
+            self.counterpart.get(&(num, ctx)).cloned()
+        } else {
+            // An object the signed revision held is judged against what it held.
+            None
+        };
         let old = replaced.as_ref().unwrap_or(old);
         if same(old, new, 0) {
             return;
         }
         let at = Some(num);
+        self.dss_touched |= ctx == Ctx::Dss;
         match (matches!(old, Object::Null), matches!(new, Object::Null)) {
             (true, true) => {}
             (true, false) => self.added(ctx, locked, at, new),
@@ -120,7 +141,7 @@ impl<'a> Judge<'a> {
             Ctx::PageNode | Ctx::PageKids => ChangeReason::PageTreeChanged,
             Ctx::AnnotData | Ctx::ApAnnot => ChangeReason::AnnotationAdded,
             Ctx::ApForm => ChangeReason::FieldAppearance,
-            Ctx::FormDr => self.form_default(),
+            Ctx::FormDr => ChangeReason::FormSettings,
             Ctx::Value => ChangeReason::FieldValue,
             Ctx::SigValue => signature_reason(new),
         };
@@ -170,7 +191,14 @@ impl<'a> Judge<'a> {
             Ctx::FieldList | Ctx::AnnotList => self.list(ctx, at, old, new),
             Ctx::Dss => self.dss(at, old, new),
             Ctx::Ext => self.note(at, ChangeReason::Extensions),
-            Ctx::FormDr => self.note(at, self.form_default()),
+            Ctx::FormDr => self.note(
+                at,
+                if extends(old, new, 0) {
+                    ChangeReason::FormSettings
+                } else {
+                    self.form_default()
+                },
+            ),
             Ctx::Annot => {
                 for reason in annotation_reasons(ChangeReason::AnnotationChanged, as_dict(new).unwrap_or(&Dict::new()))
                 {
@@ -221,17 +249,28 @@ impl<'a> Judge<'a> {
         let signature = ctx == Ctx::Field && is_signature_field(self.new, new_dict);
         // A field that holds a signature is changed in no key; one that holds none, in its value
         // and appearance only (that is signing it).
-        let signed = signature && inherited(self.old, old_dict, "V").is_some_and(|v| !matches!(v, Object::Null));
+        let sig = if !signature {
+            Sig::No
+        } else if inherited(self.old, old_dict, "V").is_some_and(|v| !matches!(v, Object::Null)) {
+            Sig::Signed
+        } else {
+            let raw = new_dict.get("V");
+            let value = resolved(self.new, raw);
+            Sig::Empty {
+                bound: as_dict(&value).is_some() && self.bound(raw.and_then(Object::as_ref), &value),
+                visible: shows_something(self.new, new_dict),
+            }
+        };
         let (before_map, now_map) = (by_key(old_dict), by_key(new_dict));
         for (key, now) in now_map.iter().map(|(k, v)| (*k, *v)) {
             let before = before_map.get(key).copied();
             if before.is_none_or(|b| !same(b, now, 0)) {
-                self.key((ctx, locked, at), (key, signature, signed), (before, Some(now)), rule);
+                self.key((ctx, locked, at), (key, sig), (before, Some(now)), rule);
             }
         }
         for (key, before) in before_map.iter().map(|(k, v)| (*k, *v)) {
             if !now_map.contains_key(key) {
-                self.key((ctx, locked, at), (key, signature, signed), (Some(before), None), rule);
+                self.key((ctx, locked, at), (key, sig), (Some(before), None), rule);
             }
         }
         if let (Object::Stream(a), Object::Stream(b)) = (old, new)
@@ -244,31 +283,41 @@ impl<'a> Judge<'a> {
     fn key(
         &mut self,
         (ctx, locked, at): (Ctx, Owner, Option<u32>),
-        (key, signature, signed): (&[u8], bool, bool),
+        (key, sig): (&[u8], Sig),
         (old, new): (Option<&Object>, Option<&Object>),
         rule: fn(&[u8]) -> KeyRule,
     ) {
-        if signature && (signed || !matches!(key, b"V" | b"AP")) {
+        match sig {
+            Sig::No => {}
             // What a signature field shows and holds is part of what was signed.
-            self.note(at, ChangeReason::SignatureChanged);
-            return;
-        }
-        if signature && key == b"V" {
-            // Signing an empty signature field; any other change to a signature is a change.
-            let empty = old.is_none_or(|o| matches!(o, Object::Null));
-            let reason = match new {
-                Some(value) if empty => self.signature_value_reason(value),
-                _ => ChangeReason::SignatureChanged,
-            };
-            self.note_locked(ctx, locked, at, reason);
-            return;
+            Sig::Signed => return self.note(at, ChangeReason::SignatureChanged),
+            Sig::Empty { .. } if !matches!(key, b"V" | b"AP") => {
+                return self.note(at, ChangeReason::SignatureChanged);
+            }
+            Sig::Empty { bound, visible } => {
+                // Signing an empty signature field: its value must be a signature over this
+                // update, and an appearance without one is a field that draws and holds nothing.
+                let empty = old.is_none_or(|o| matches!(o, Object::Null));
+                let reasons = match (key, new) {
+                    (b"V", Some(value)) if empty => self.signing(value, bound, visible),
+                    (b"V", _) => vec![ChangeReason::SignatureChanged],
+                    _ if bound || !visible => vec![ChangeReason::FieldAppearance],
+                    _ => vec![ChangeReason::UnsignedFieldAppearance],
+                };
+                for reason in reasons {
+                    self.note_locked(ctx, locked, at, reason);
+                }
+                return;
+            }
         }
         match rule(key) {
             KeyRule::Forbidden(reason) => self.note(at, reason),
             KeyRule::Allowed(reason) => {
                 // The form's defaults draw every field that has no appearance of its own,
                 // locked ones included.
-                let restyles = ctx == Ctx::AcroForm && reason == ChangeReason::FormSettings;
+                // Names added to the default resources restyle nothing that exists.
+                let adds_only = key == b"DR" && extends(&resolved(self.old, old), &resolved(self.new, new), 0);
+                let restyles = ctx == Ctx::AcroForm && reason == ChangeReason::FormSettings && !adds_only;
                 if restyles && self.has_locks {
                     self.note(at, ChangeReason::FieldLocked);
                 } else {
@@ -291,13 +340,22 @@ impl<'a> Judge<'a> {
         }
     }
 
-    /// What the value of a signature field is: a timestamp or a signature (resolved).
-    fn signature_value_reason(&self, value: &Object) -> ChangeReason {
-        signature_reason(&resolved(self.new, Some(value)))
+    /// What a value given to a signature field is: a timestamp or a signature when its byte range
+    /// covers the update, and named when it draws on the page; otherwise it signs nothing.
+    fn signing(&self, value: &Object, bound: bool, visible: bool) -> Vec<ChangeReason> {
+        if !bound {
+            return vec![ChangeReason::SignatureNotBound];
+        }
+        let mut out = vec![signature_reason(&resolved(self.new, Some(value)))];
+        if visible {
+            out.push(ChangeReason::VisibleSignature);
+        }
+        out
     }
 
     /// A direct container that differs, judged as an object of context `child`.
     fn nested(&mut self, child: Ctx, locked: Owner, at: Option<u32>, old: &Object, new: &Object) {
+        self.dss_touched |= child == Ctx::Dss;
         match (old, new) {
             (Object::Null, Object::Null) => {}
             (Object::Null, _) => self.added(child, locked, at, new),
@@ -383,27 +441,24 @@ impl<'a> Judge<'a> {
             };
         }
         let visible = shows_something(self.new, dict);
-        let value = dict.get("V").map(|v| resolved(self.new, Some(v)));
-        match value {
-            Some(value) if as_dict(&value).is_some() => {
-                let mut out = vec![if self.bound(&value) {
-                    signature_reason(&value)
-                } else {
-                    ChangeReason::SignatureNotBound
-                }];
-                if visible {
-                    out.push(ChangeReason::VisibleSignature);
-                }
-                out
-            }
-            _ if visible => vec![ChangeReason::UnsignedFieldAppearance],
-            _ => vec![ChangeReason::SignatureFieldAdded],
+        let raw = dict.get("V");
+        let value = resolved(self.new, raw);
+        if as_dict(&value).is_some() {
+            let bound = self.bound(raw.and_then(Object::as_ref), &value);
+            return self.signing(&value, bound, visible);
         }
+        vec![if visible {
+            ChangeReason::UnsignedFieldAppearance
+        } else {
+            ChangeReason::SignatureFieldAdded
+        }]
     }
 
-    /// Whether the signature dictionary's `/ByteRange` ends past the signed revision and within
-    /// the file: a signature over what it was added with.
-    fn bound(&self, value: &Object) -> bool {
+    /// Whether the signature dictionary's `/ByteRange` is `[0 b c d]` with `b <= c`, ends past the
+    /// signed revision and within the file, and, when the dictionary is an object of the file, that
+    /// object lies before `b` and the range ends where the revision that holds it does: a signature
+    /// over what it was added with, and no range copied from another.
+    fn bound(&self, at: Option<ObjRef>, value: &Object) -> bool {
         let Some(range) = as_dict(value)
             .and_then(|d| d.get("ByteRange"))
             .and_then(Object::as_array)
@@ -416,28 +471,36 @@ impl<'a> Judge<'a> {
                 .and_then(Object::as_int)
                 .and_then(|n| u64::try_from(n).ok())
         };
-        match (range.len(), number(2), number(3)) {
-            (4, Some(start), Some(length)) => {
-                let end = start.saturating_add(length);
-                end > self.covers && end <= self.length
-            }
-            _ => false,
+        let (4, Some(0), Some(first), Some(start), Some(length)) =
+            (range.len(), number(0), number(1), number(2), number(3))
+        else {
+            return false;
+        };
+        let end = start.saturating_add(length);
+        if first > start || end <= self.covers || end > self.length {
+            return false;
         }
+        let Some(r) = at else {
+            return true;
+        };
+        let Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) = self.new.object_location(r.num) else {
+            return false;
+        };
+        // The end of the revision whose bytes hold the object.
+        let holder = self
+            .new
+            .revision_ends()
+            .ok()
+            .and_then(|ends| ends.into_iter().find(|e| *e > offset));
+        offset < first && holder == Some(end)
     }
 
-    /// `/DSS` data: what is there may be added to, never overwritten or removed. Every object
-    /// the old value reaches (the arrays and streams of certificates, responses and lists) is
-    /// still reached by the new one, as the validator reads the evidence from the new file.
+    /// `/DSS` data: validation data may be added to; a stream that exists may not be rewritten or
+    /// removed. Whether everything the signed revision's `/DSS` held is still reached is judged
+    /// once, by content, for the whole (`dss::preserved`).
     fn dss(&mut self, at: Option<u32>, old: &Object, new: &Object) {
-        let kept = || match (reached(self.old, old), reached(self.new, new)) {
-            (Some(before), Some(now)) => before.is_subset(&now),
-            _ => false,
-        };
-        let overwritten = match (old, new) {
-            (Object::Dict(a), Object::Dict(b)) => a.iter().any(|(k, _)| get(b, k.as_bytes()).is_none()) || !kept(),
-            (Object::Array(a), Object::Array(b)) => !is_subsequence(a, b) || !kept(),
-            _ => true,
-        };
+        self.dss_touched = true;
+        let overwritten = matches!((old, new), (Object::Stream(_), _) | (_, Object::Stream(_)));
         self.note(
             at,
             if overwritten {
@@ -447,37 +510,6 @@ impl<'a> Judge<'a> {
             },
         );
     }
-}
-
-/// The most objects a `/DSS` is followed through.
-const MAX_DSS_OBJECTS: usize = 4096;
-
-/// The numbers of the objects `value` reaches through references, arrays and dictionaries (a
-/// stream's dictionary, not its data); `None` when it reaches more than [`MAX_DSS_OBJECTS`].
-fn reached(cos: &Cos, value: &Object) -> Option<BTreeSet<u32>> {
-    let mut seen = BTreeSet::new();
-    let mut stack = vec![value.clone()];
-    let mut visited = 0usize;
-    while let Some(next) = stack.pop() {
-        visited += 1;
-        if visited > MAX_DSS_OBJECTS {
-            return None;
-        }
-        match next {
-            Object::Ref(r) => {
-                if seen.insert(r.num)
-                    && let Ok(target) = cos.resolve(r)
-                {
-                    stack.push((*target).clone());
-                }
-            }
-            Object::Array(items) => stack.extend(items),
-            Object::Dict(d) => stack.extend(d.iter().map(|(_, v)| v.clone())),
-            Object::Stream(s) => stack.extend(s.dict.iter().map(|(_, v)| v.clone())),
-            _ => {}
-        }
-    }
-    Some(seen)
 }
 
 /// `base`, and that the annotation draws over the page when it is of a kind that does.
@@ -526,6 +558,8 @@ fn catalog_key(key: &[u8]) -> KeyRule {
         b"DSS" => KeyRule::Nested(Ctx::Dss),
         b"Extensions" => KeyRule::Allowed(ChangeReason::Extensions),
         b"AcroForm" => KeyRule::Nested(Ctx::AcroForm),
+        // Metadata, the class of `/Info` (#894): not a shadow of the page.
+        b"Version" | b"Metadata" => KeyRule::Forbidden(ChangeReason::MetadataChanged),
         _ => KeyRule::Forbidden(ChangeReason::CatalogChanged),
     }
 }
@@ -559,6 +593,22 @@ fn field_key(key: &[u8]) -> KeyRule {
     }
 }
 
+/// Whether `new` is `old` with entries added: every entry of an old dictionary is in the new one,
+/// unchanged or itself extended (names added under `/Font`, `/XObject`, …).
+fn extends(old: &Object, new: &Object, depth: usize) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
+    match (old, new) {
+        (Object::Dict(a), Object::Dict(b)) => {
+            let now = by_key(b);
+            a.iter()
+                .all(|(k, v)| now.get(k.as_bytes()).is_some_and(|w| extends(v, w, depth + 1)))
+        }
+        _ => same(old, new, depth),
+    }
+}
+
 /// Whether every item of `old` is in `new`, in the same order.
 fn is_subsequence(old: &[Object], new: &[Object]) -> bool {
     let mut rest = new.iter();
@@ -571,10 +621,6 @@ fn as_dict(object: &Object) -> Option<&Dict> {
         Object::Stream(s) => Some(&s.dict),
         _ => None,
     }
-}
-
-fn get<'d>(dict: &'d Dict, key: &[u8]) -> Option<&'d Object> {
-    dict.iter().find(|(k, _)| k.as_bytes() == key).map(|(_, v)| v)
 }
 
 /// A dictionary's entries by key, so that comparing two of any size is not quadratic.

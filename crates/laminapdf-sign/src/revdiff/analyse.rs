@@ -1,6 +1,7 @@
 //! Classifying what changed after each signature.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use laminapdf_cos::{ByteSource, Document as Cos, Object, ObjectLocation, Source, SourceError};
@@ -8,6 +9,8 @@ use laminapdf_save::{
     DocMdp, DocMdpPermission, FieldLock, SignatureInfo, SignaturePermission, signature_locks, signature_permissions,
 };
 
+use super::context::Ctx;
+use super::dss::{self, Kept};
 use super::judge::{Judge, Owner, covered, inherited, is_signature_field};
 use super::structure;
 use super::walk::{Item, Limits, Rules, Walked, Work, walk};
@@ -57,12 +60,35 @@ impl ByteSource for Prefix {
     }
 }
 
+/// The prefixes already opened, by length: each is read once for all the signatures, and kept
+/// for at most `MAX_CACHED` of them.
+type Cache = std::cell::RefCell<BTreeMap<usize, Option<Rc<Cos>>>>;
+const MAX_CACHED: usize = 128;
+
 fn open(bytes: &Arc<[u8]>, len: usize, options: laminapdf_cos::OpenOptions) -> Option<Cos> {
     let source = Source::from(Prefix {
         bytes: Arc::clone(bytes),
         len,
     });
     Cos::open(source, options).ok()
+}
+
+/// The first `end` bytes as a document, from the cache when an earlier signature read them.
+fn cached(
+    cache: &Cache,
+    bytes: &Arc<[u8]>,
+    end: usize,
+    options: &dyn Fn() -> laminapdf_cos::OpenOptions,
+) -> Option<Rc<Cos>> {
+    if let Some(known) = cache.borrow().get(&end) {
+        return known.clone();
+    }
+    let opened = open(bytes, end, options()).map(Rc::new);
+    let mut held = cache.borrow_mut();
+    if held.len() < MAX_CACHED {
+        held.insert(end, opened.clone());
+    }
+    opened
 }
 
 /// What each of `infos` (ordered by where the bytes it covers end) was changed by afterwards:
@@ -93,7 +119,9 @@ pub(crate) fn analyse_with(
     let (Ok(locks), Ok(permissions)) = (signature_locks(&new), signature_permissions(&new)) else {
         return infos.iter().map(|_| failed(ChangeReason::Unreadable)).collect();
     };
+    let cache = Cache::default();
     let mut state = State {
+        cache: &cache,
         bytes: &bytes,
         options,
         new: &new,
@@ -126,7 +154,7 @@ pub(crate) fn analyse_with(
         let analysis = if state.work.spent() || !state.work.charge(u64::try_from(covers / 4096).unwrap_or(0) + 1) {
             failed(ChangeReason::LimitReached)
         } else {
-            match open(&bytes, covers, options()) {
+            match cached(&cache, &bytes, covers, options) {
                 Some(old)
                     if !state
                         .work
@@ -153,6 +181,7 @@ fn failed(reason: ChangeReason) -> Analysis {
 
 /// What the analysis of one file shares between signatures.
 struct State<'a> {
+    cache: &'a Cache,
     bytes: &'a Arc<[u8]>,
     options: &'a dyn Fn() -> laminapdf_cos::OpenOptions,
     new: &'a Cos,
@@ -164,7 +193,13 @@ struct State<'a> {
 impl State<'_> {
     fn one(&mut self, old: &Cos, covers: usize, info: &SignatureInfo, doc_mdp: Option<&DocMdp>) -> Analysis {
         let mut found: BTreeSet<RevisionChange> = BTreeSet::new();
-        let opener = |end: usize| open(self.bytes, end, (self.options)());
+        let (cache, bytes, options) = (self.cache, self.bytes, self.options);
+        let known = |end: usize| cache.borrow().contains_key(&end);
+        let open = |end: usize| cached(cache, bytes, end, options);
+        let opener = structure::Opener {
+            known: &known,
+            open: &open,
+        };
         found.extend(structure::findings(
             old,
             self.new,
@@ -176,12 +211,7 @@ impl State<'_> {
         if found.iter().any(|c| c.reason == ChangeReason::Repaired) {
             return finish(found, permission_of(info, covers, doc_mdp, &self.permissions));
         }
-        let mine: Vec<&FieldLock> = self
-            .locks
-            .iter()
-            .filter(|l| info.value.is_some() && l.signature.value == info.value)
-            .map(|l| &l.lock)
-            .collect();
+        let mine = own_locks(&self.locks, info);
         let none = Walked::default();
         // What the signed revision holds as structure, so that an object that was structure and
         // still is gets the structure's rules however else it is reached.
@@ -191,6 +221,7 @@ impl State<'_> {
             &Rules {
                 excuse: &none,
                 own: None,
+                absent: &|_| false,
                 skip: &|_| false,
                 structure_only: true,
                 seeds: &[],
@@ -202,6 +233,7 @@ impl State<'_> {
             &Rules {
                 excuse: &structure,
                 own: None,
+                absent: &|num| old.object_location(num).is_none(),
                 skip: &|_| false,
                 structure_only: false,
                 seeds: &[],
@@ -216,7 +248,11 @@ impl State<'_> {
         );
         let mut owners: BTreeMap<u32, Owner> = BTreeMap::new();
         let mut judged: BTreeSet<Item> = BTreeSet::new();
-        for item in &now.items {
+        // The lists are judged after what names them: a parent's key that now names another list
+        // says which one it replaced.
+        let mut ordered: Vec<&Item> = now.items.iter().collect();
+        ordered.sort_by_key(|i| matches!(i.ctx, Ctx::FieldList | Ctx::AnnotList | Ctx::PageKids));
+        for item in ordered {
             judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
             judged.insert(*item);
             if !self.work.charge(1) {
@@ -236,6 +272,7 @@ impl State<'_> {
             &Rules {
                 excuse: &now,
                 own: Some(&structure),
+                absent: &|num| self.new.object_location(num).is_none(),
                 skip: &|item| now.reached.contains(item) && identical(old, self.new, item.num),
                 structure_only: false,
                 seeds: &changed,
@@ -247,15 +284,50 @@ impl State<'_> {
                 break;
             }
         }
-        if now.unreadable || before.unreadable {
-            found.insert(RevisionChange::new(None, ChangeReason::Unreadable));
-        }
-        if now.limited || before.limited || structure.limited || self.work.exhausted() || judge.overflow {
-            found.insert(RevisionChange::new(None, ChangeReason::LimitReached));
+        found.extend(walk_findings(
+            &[&structure, &now, &before],
+            self.work.exhausted() || judge.overflow,
+        ));
+        if judge.dss_touched {
+            found.insert(self.dss_finding(old));
         }
         found.extend(judge.into_changes());
         finish(found, permission_of(info, covers, doc_mdp, &self.permissions))
     }
+}
+
+/// What comparing the `/DSS` of the signed revision with the file's found: a change to report, or
+/// none (`ChangeReason::DssData` is no finding of its own, so the placeholder says everything is
+/// kept).
+impl State<'_> {
+    fn dss_finding(&mut self, old: &Cos) -> RevisionChange {
+        match dss::preserved(old, self.new, &mut self.work) {
+            Kept::Yes => RevisionChange::new(None, ChangeReason::DssData),
+            Kept::No => RevisionChange::new(None, ChangeReason::DssOverwritten),
+            Kept::Limit => RevisionChange::new(None, ChangeReason::LimitReached),
+        }
+    }
+}
+
+/// The locks the signature itself carries.
+fn own_locks<'l>(locks: &'l [laminapdf_save::SignatureFieldLock], info: &SignatureInfo) -> Vec<&'l FieldLock> {
+    locks
+        .iter()
+        .filter(|l| info.value.is_some() && l.signature.value == info.value)
+        .map(|l| &l.lock)
+        .collect()
+}
+
+/// What the walks say: an object that could not be read, a limit that was reached.
+fn walk_findings(walks: &[&Walked], limited: bool) -> Vec<RevisionChange> {
+    let mut out = Vec::new();
+    if walks.iter().any(|w| w.unreadable) {
+        out.push(RevisionChange::new(None, ChangeReason::Unreadable));
+    }
+    if limited || walks.iter().any(|w| w.limited) {
+        out.push(RevisionChange::new(None, ChangeReason::LimitReached));
+    }
+    out
 }
 
 /// Judges one item of a walk against its counterpart in the other document.

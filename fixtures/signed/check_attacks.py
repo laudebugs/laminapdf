@@ -20,12 +20,12 @@ The checks:
   empty or shifted `/ByteRange`, a widened gap, a moved `/Contents`) is never intact and valid in
   pyHanko either;
 * with `--make-lta`, a real pyHanko archival update (a document timestamp and the validation data
-  it writes) is appended to the file certified at level 1 first, made with a throwaway timestamp
+  it writes, and a second round over the `/DSS` the first wrote) is appended to the file certified at level 1 first, made with a throwaway timestamp
   authority, and lamina's verdict on it (`pyhanko-lta-at-p1.lamina.json`, which the Rust test
   writes next) is held to what the doc says: never unmodified, and where it is `other`, only for
   what pyHanko writes besides validation data (the document information);
-* every attack file is reported modified or invalid by lamina: `none` is only for the files
-  named `unmodified-*`.
+* every attack file is reported modified or invalid by lamina: `none` is only for the files of
+  the families `baseline` and `legitimate`.
 
 Exits non-zero, listing each file that fails. Needs this folder's requirements.txt.
 """
@@ -124,31 +124,38 @@ def make_lta(directory: Path) -> None:
         revocation_mode="soft-fail",
         moment=datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc),
     )
-    out = io.BytesIO()
-    signers.PdfTimeStamper(tsa).timestamp_pdf(
-        IncrementalPdfFileWriter(io.BytesIO(data)), md_algorithm="sha256", validation_context=context, output=out
-    )
-    (directory / "pyhanko-lta-at-p1.pdf").write_bytes(out.getvalue())
+    # Twice: the second round updates a `/DSS` that exists, which a tool may write again as new
+    # objects.
+    for name in ("pyhanko-lta-at-p1.pdf", "pyhanko-lta2-at-p1.pdf"):
+        out = io.BytesIO()
+        signers.PdfTimeStamper(tsa).timestamp_pdf(
+            IncrementalPdfFileWriter(io.BytesIO(data)), md_algorithm="sha256", validation_context=context, output=out
+        )
+        data = out.getvalue()
+        (directory / name).write_bytes(data)
 
 
 def check_lta(directory: Path) -> list[str]:
-    path = directory / "pyhanko-lta-at-p1.pdf"
-    ours = directory / "pyhanko-lta-at-p1.lamina.json"
-    if not path.exists():
-        return []
-    if not ours.exists():
-        return ["pyhanko-lta-at-p1.pdf: lamina has not classified it (run the attacks test again)"]
     problems = []
-    theirs = pyhanko_verdict(path)
-    if theirs != "LTA_UPDATES":
-        problems.append(f"pyhanko-lta-at-p1.pdf: pyHanko says {theirs}, recorded LTA_UPDATES")
-    found = json.loads(ours.read_text())
-    # pyHanko writes the document information with its archival update: lamina follows the ADR
-    # (anything but validation data and timestamps is suspicious) until the owner decides (#894).
-    allowed = {"metadataChanged"}
-    unexplained = [f for f in found["findings"] if f not in allowed]
-    if found["lamina"] not in ("permittedLtv", "other") or unexplained:
-        problems.append(f"pyhanko-lta-at-p1.pdf: lamina says {found['lamina']} for {unexplained}")
+    for stem in ("pyhanko-lta-at-p1", "pyhanko-lta2-at-p1"):
+        path = directory / f"{stem}.pdf"
+        ours = directory / f"{stem}.lamina.json"
+        if not path.exists():
+            continue
+        if not ours.exists():
+            problems.append(f"{stem}.pdf: lamina has not classified it (run the attacks test again)")
+            continue
+        theirs = pyhanko_verdict(path)
+        if theirs != "LTA_UPDATES":
+            problems.append(f"{stem}.pdf: pyHanko says {theirs}, recorded LTA_UPDATES")
+        found = json.loads(ours.read_text())
+        # pyHanko writes the document information with its archival update: lamina follows the ADR
+        # (anything but validation data and timestamps is suspicious) until the owner decides (#894).
+        # The `/DSS` it writes again, in new objects on the second round, is kept, not overwritten.
+        allowed = {"metadataChanged"}
+        unexplained = [f for f in found["findings"] if f not in allowed]
+        if found["lamina"] not in ("permittedLtv", "other") or unexplained:
+            problems.append(f"{stem}.pdf: lamina says {found['lamina']} for {unexplained}")
     return problems
 
 

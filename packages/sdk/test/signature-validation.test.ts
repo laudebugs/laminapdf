@@ -6,7 +6,9 @@ import {
   Document,
   init,
   isLaminaPdfError,
+  type RevisionChange,
   type SignatureCheck,
+  type SignatureModifications,
   type SignatureReport,
   verifySignatureChecks,
 } from "@laminapdf/sdk";
@@ -227,7 +229,10 @@ describe("what changed after a signature", () => {
     ]);
     expect(reports[0]?.modifications.findings?.map((f) => f.reason)).toEqual(["metadataChanged"]);
     const first = reports[0]?.field ?? "";
-    const changes = doc.diffRevisions(first);
+    // Both records are exported by name.
+    const changes: RevisionChange[] = doc.diffRevisions(first);
+    const modifications: SignatureModifications | undefined = reports[0]?.modifications;
+    expect(modifications?.status).toBe("other");
     expect(changes.map((c) => c.class)).toContain("signature");
     expect(changes.map((c) => c.reason)).toContain("metadataChanged");
     // The change in plain words, never an empty string.

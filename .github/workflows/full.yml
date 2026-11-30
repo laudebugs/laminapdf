@@ -595,7 +595,7 @@ jobs:
           LAMINA_ATTACKS_OUT="$out" cargo test -p laminapdf-sign --test attacks
           # A real pyHanko archival update on the level-1 file, then lamina's verdict on it.
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_attacks.py --make-lta "$out"
-          LAMINA_ATTACKS_OUT="$out" cargo test -p laminapdf-sign --test attacks a_real_pyhanko
+          LAMINA_REQUIRE_PYHANKO=1 LAMINA_ATTACKS_OUT="$out" cargo test -p laminapdf-sign --test attacks a_real_pyhanko
           "$RUNNER_TEMP/signed-venv/bin/python" -I fixtures/signed/check_attacks.py "$out"
       - name: Upload the round-trip outputs
         if: failure()

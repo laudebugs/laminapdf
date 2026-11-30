@@ -31,6 +31,7 @@ Sign/certify flow (choose field or draw one, choose identity, appearance, reason
 - Signature panel
 - Certificate viewer
 - Warnings for modified/uncovered revisions
+- G05's "Something now covers signed content" row: it needs the render comparison of [#895](https://github.com/laudebugs/laminapdf/issues/895); E10h names the cases it can without pixels (`visibleSignature`, `coveringAnnotation`, an unsigned field with an appearance), and the banner shows only for a verdict `other` or a forbidden class, since a pattern on an allowed change is a hint
 - From [E4f](../done/E4f-annotation-tools-ui.md) (and the banners E7k and E7l assume): the certifier's name in the certified-file banner (the save planner's violations name no signer yet), the status bar's "Certified" badge with the certifier and level, and the rail's Signatures tab (Paper C01)
 
 **Out of scope** (and which todo covers it)

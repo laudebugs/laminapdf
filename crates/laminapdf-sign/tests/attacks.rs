@@ -38,17 +38,22 @@ const FORM: &str = "forms/invoice.pdf";
 const NOW: i64 = 1_796_083_200;
 /// A byte range's end that `bind` replaces by the end of the file, once the update is written.
 const BOUND: f64 = 9_999_999_999.0;
+/// The length of the part of the file past the gap, in the same placeholder.
+const TAIL: f64 = 9_999_999_998.0;
 
 /// `file` with the `/ByteRange` placeholder of the signatures its last update added made to
 /// end at the end of the file, as a signature over that update does.
 fn bind(mut file: Vec<u8>) -> Vec<u8> {
-    let end = format!("{:010}", file.len());
-    let needle = b"9999999999";
-    let mut from = 0;
-    while let Some(at) = file[from..].windows(needle.len()).position(|w| w == needle) {
-        let at = from + at;
-        file.splice(at..at + needle.len(), end.bytes());
-        from = at + needle.len();
+    // `[0 b b 8]`: the gap is empty and the last eight bytes stay outside it, so the range ends
+    // at the end of the file, as a signature over this update does.
+    let before = format!("{:010}", file.len() - 8);
+    for (needle, with) in [(b"9999999999", before.as_str()), (b"9999999998", "0000000008")] {
+        let mut from = 0;
+        while let Some(at) = file[from..].windows(needle.len()).position(|w| w == needle) {
+            let at = from + at;
+            file.splice(at..at + needle.len(), with.bytes());
+            from = at + needle.len();
+        }
     }
     file
 }
@@ -850,7 +855,14 @@ fn added_signature(file: &[u8], visible: bool, timestamp: bool, bound: bool, val
                     "ETSI.CAdES.detached"
                 }),
             ),
-            ("ByteRange", nums(&[0.0, 0.0, 0.0, if bound { BOUND } else { 0.0 }])),
+            (
+                "ByteRange",
+                if bound {
+                    nums(&[0.0, BOUND, BOUND, TAIL])
+                } else {
+                    nums(&[0.0; 4])
+                },
+            ),
             (
                 "Contents",
                 Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
@@ -1055,7 +1067,9 @@ fn unlisted_variants(b: &Base) -> Vec<Case> {
         out.extend_from_slice(format!("\nstartxref\n{section}\n%%EOF\n").as_bytes());
         append(&out, &[(100, Object::Integer(1))])
     };
+    let delimited = with_unlisted_body(&approval, &[(100, Object::Integer(1))], &[(4, evil_content())], ")");
     vec![
+        case("xref-unlisted-body-after-a-delimiter", delimited),
         case("xref-unlisted-body-indented", indented),
         case("xref-two-bodies-in-an-earlier-revision", decoy),
     ]
@@ -1158,6 +1172,333 @@ fn rewritten_lists(b: &Base) -> Vec<Case> {
     }]
 }
 
+/// `invoice.pdf` with an empty visible signature field `Empty2` (widget 100, no appearance) made
+/// before it is signed, and signed at certification level 2 in its own field `Sig1`.
+fn signed_beside_an_empty_field(id: &TestIdentity) -> Vec<u8> {
+    let plain = fixture(FORM);
+    let widget = Object::Dict(d(vec![
+        ("FT", name("Sig")),
+        ("T", text("Empty2")),
+        ("Type", name("Annot")),
+        ("Subtype", name("Widget")),
+        ("Rect", nums(&[72.0, 600.0, 472.0, 700.0])),
+        ("P", r(3)),
+        ("F", Object::Integer(4)),
+    ]));
+    let acroform = dict_of(&plain, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(100));
+    let page = page_with_annots(&plain, &[100]);
+    signed_after(
+        id,
+        &[
+            (100, widget),
+            (5, with(acroform, "Fields", Object::Array(fields))),
+            page,
+        ],
+        Some(DocMdpLevel::FormFill),
+    )
+}
+
+fn existing_empty_fields(b: &Base) -> Vec<Case> {
+    let signed = signed_beside_an_empty_field(&b.id);
+    let widget = dict_of(&signed, 100);
+    let appearance = stream(
+        vec![
+            ("Type", name("XObject")),
+            ("Subtype", name("Form")),
+            ("BBox", nums(&[0.0, 0.0, 400.0, 100.0])),
+        ],
+        "1 g 0 0 400 100 re f 0 g BT /F1 18 Tf 10 40 Td (PAY 9999 EUR) Tj ET",
+    );
+    let junk = Object::Dict(d(vec![("Type", name("Sig")), ("ByteRange", nums(&[0.0; 4]))]));
+    let case = |name: &'static str, bytes: Vec<u8>, reasons: &'static [ChangeReason], note: &'static str| Case {
+        name,
+        family: "sneakySignature",
+        paper: "Hindawi et al., 2019 (sneaky signature attack)",
+        bytes,
+        level: "other",
+        reasons,
+        pyhanko: if reasons.contains(&ChangeReason::SignatureNotBound) {
+            "FORM_FILLING"
+        } else {
+            "OTHER"
+        },
+        patterns: &["sneakySignature"],
+        milder_because: "",
+        note,
+    };
+    let mut ap = widget;
+    ap.insert("AP", Object::Dict(d(vec![("N", r(500))])));
+    let mut junk_signed = ap.clone();
+    junk_signed.insert("V", r(501));
+    // A range that ends where the file does but starts its gap before the dictionary it is in.
+    let early = {
+        let range = Object::Dict(d(vec![
+            ("Type", name("Sig")),
+            ("ByteRange", nums(&[0.0, 5.0, 5.0, 9_999_999_997.0])),
+            ("Contents", Object::String(laminapdf_cos::PdfString::hex(vec![0; 8]))),
+        ]));
+        let mut file = append(
+            &signed,
+            &[
+                (500, appearance.clone()),
+                (100, Object::Dict(junk_signed.clone())),
+                (501, range),
+            ],
+        );
+        let tail = format!("{:010}", file.len() - 5);
+        while let Some(at) = file.windows(10).position(|w| w == b"9999999997") {
+            file.splice(at..at + 10, tail.bytes());
+        }
+        file
+    };
+    vec![
+        case(
+            "ssa-appearance-added-to-an-empty-field",
+            append(&signed, &[(500, appearance.clone()), (100, Object::Dict(ap))]),
+            &[ChangeReason::UnsignedFieldAppearance],
+            "An empty signature field is given an appearance and no signature.",
+        ),
+        case(
+            "ssa-empty-field-given-a-junk-signature",
+            append(
+                &signed,
+                &[(500, appearance), (100, Object::Dict(junk_signed)), (501, junk)],
+            ),
+            &[ChangeReason::SignatureNotBound],
+            "A value on the field does not make it signed. pyHanko does not check what a signature's byte range covers.",
+        ),
+        case(
+            "ssa-range-gap-starts-before-its-own-dictionary",
+            early,
+            &[ChangeReason::SignatureNotBound],
+            "The byte range must cover the dictionary that holds it.",
+        ),
+    ]
+}
+
+/// A text note (object `num`) with its popup (`num + 1`), as an editor's comment makes them.
+fn note_with_popup(num: u32, contents: &str) -> Vec<(u32, Object)> {
+    vec![
+        (
+            num,
+            Object::Dict(d(vec![
+                ("Type", name("Annot")),
+                ("Subtype", name("Text")),
+                ("Rect", nums(&[20.0, 20.0, 40.0, 40.0])),
+                ("P", r(3)),
+                ("Contents", text(contents)),
+                ("Popup", r(num + 1)),
+            ])),
+        ),
+        (
+            num + 1,
+            Object::Dict(d(vec![
+                ("Type", name("Annot")),
+                ("Subtype", name("Popup")),
+                ("Rect", nums(&[20.0, 40.0, 220.0, 140.0])),
+                ("P", r(3)),
+                ("Parent", r(num)),
+            ])),
+        ),
+    ]
+}
+
+fn comments(b: &Base) -> Vec<Case> {
+    let id = &b.id;
+    let p3 = b.p3.clone();
+    let plain = fixture(FORM);
+    let mut added = note_with_popup(600, "a comment");
+    added.push(page_with_annots(&p3, &[600, 601]));
+    let mut prepared = note_with_popup(600, "a comment");
+    prepared.push(page_with_annots(&plain, &[600, 601]));
+    let commented = signed_after(id, &prepared, Some(DocMdpLevel::Annotate));
+    let case = |name: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                pyhanko: &'static str,
+                milder: &'static str| Case {
+        name,
+        family: "legitimate",
+        paper: "ISO 32000-2 Table 257",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &[],
+        milder_because: milder,
+        note: "A comment is a note and its popup, which names the note as its parent.",
+    };
+    let level3 = "Level 3 allows annotations, and pyHanko's default policy flags every annotation change.";
+    vec![
+        case(
+            "comment-with-popup-at-p3",
+            append(&p3, &added),
+            "annotations",
+            &[ChangeReason::AnnotationAdded],
+            "OTHER",
+            level3,
+        ),
+        case(
+            "comment-with-popup-edited-at-p3",
+            append(&commented, &note_with_popup(600, "an edited comment")[..1]),
+            "annotations",
+            &[ChangeReason::AnnotationChanged],
+            "OTHER",
+            level3,
+        ),
+    ]
+}
+
+fn kid_signature(b: &Base) -> Vec<Case> {
+    let p2 = b.p2.clone();
+    let field = Object::Dict(d(vec![
+        ("FT", name("Sig")),
+        ("T", text("Countersign")),
+        ("Kids", Object::Array(vec![r(601)])),
+        ("V", r(602)),
+    ]));
+    let widget = Object::Dict(d(vec![
+        ("Type", name("Annot")),
+        ("Subtype", name("Widget")),
+        ("Parent", r(600)),
+        ("Rect", nums(&[0.0; 4])),
+        ("P", r(3)),
+        ("F", Object::Integer(4)),
+    ]));
+    let signature = Object::Dict(d(vec![
+        ("Type", name("Sig")),
+        ("Filter", name("Adobe.PPKLite")),
+        ("SubFilter", name("ETSI.CAdES.detached")),
+        ("ByteRange", nums(&[0.0, BOUND, BOUND, TAIL])),
+        (
+            "Contents",
+            Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
+        ),
+    ]));
+    let acroform = dict_of(&p2, 5);
+    let mut fields = acroform.get("Fields").and_then(Object::as_array).unwrap().to_vec();
+    fields.push(r(600));
+    let changes = vec![
+        (600, field),
+        (601, widget),
+        (602, signature),
+        (5, with(acroform, "Fields", Object::Array(fields))),
+        page_with_annots(&p2, &[601]),
+    ];
+    vec![Case {
+        name: "signature-field-with-a-kid-widget-at-p2",
+        family: "legitimate",
+        paper: "ISO 32000-2 §12.7.4.1",
+        bytes: bind(append(&p2, &changes)),
+        level: "formFill",
+        reasons: &[ChangeReason::SignatureAdded],
+        pyhanko: "FORM_FILLING",
+        patterns: &[],
+        milder_because: "",
+        note: "The widget names the new field as its parent: judged as the field it is, not as an unknown ancestor.",
+    }]
+}
+
+/// `locked` with a font added under the form's default resources (`/DR /Font`), as a fill that
+/// needs an embedded font writes, and `/DR /Font /Helv` pointing elsewhere when `replaced`.
+fn with_form_font(locked: &[u8], replaced: bool, fill: bool) -> Vec<u8> {
+    let acroform = dict_of(locked, 5);
+    let mut resources = acroform.get("DR").and_then(Object::as_dict).unwrap().clone();
+    let mut fonts = resources.get("Font").and_then(Object::as_dict).unwrap().clone();
+    fonts.insert(if replaced { "Helv" } else { "F9" }, r(600));
+    resources.insert("Font", Object::Dict(fonts));
+    let mut acroform = acroform;
+    acroform.insert("DR", Object::Dict(resources));
+    let font = Object::Dict(d(vec![
+        ("Type", name("Font")),
+        ("Subtype", name("Type1")),
+        ("BaseFont", name("Courier")),
+    ]));
+    let mut changes = vec![(600, font), (5, Object::Dict(acroform))];
+    if fill {
+        changes.push((21, with(dict_of(locked, 21), "V", text("2026-12-31"))));
+    }
+    append(locked, &changes)
+}
+
+fn form_resources(b: &Base) -> Vec<Case> {
+    let locked = b.locked.clone();
+    let case = |name: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                pyhanko: &'static str| Case {
+        name,
+        family: "formSettings",
+        paper: "ISO 32000-2 §12.7.3, §12.8.2.4",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &[],
+        milder_because: "",
+        note: "A fill that needs an embedded font adds it to the form's default resources; an entry that exists may not change.",
+    };
+    vec![
+        case(
+            "fill-adds-a-font-to-the-defaults-under-a-lock",
+            with_form_font(&locked, false, true),
+            "formFill",
+            &[ChangeReason::FieldValue, ChangeReason::FormSettings],
+            "FORM_FILLING",
+        ),
+        case(
+            "defaults-font-replaced-under-a-lock",
+            with_form_font(&locked, true, true),
+            "other",
+            &[ChangeReason::FieldLocked],
+            "FORM_FILLING",
+        ),
+    ]
+}
+
+fn catalog_metadata(b: &Base) -> Vec<Case> {
+    let p2 = b.p2.clone();
+    let root = dict_of(&p2, 1);
+    let case = |name: &'static str, bytes: Vec<u8>| Case {
+        name,
+        family: "legitimate",
+        paper: "ISO 32000-2 §14.3",
+        bytes,
+        level: "other",
+        reasons: &[ChangeReason::MetadataChanged],
+        pyhanko: "LTA_UPDATES",
+        patterns: &[],
+        milder_because: "",
+        note: "The catalog's `/Version` and `/Metadata` are metadata, the same class as `/Info` (#894): pyHanko allows both.",
+    };
+    vec![
+        case(
+            "catalog-version-raised-at-p2",
+            append(&p2, &[(1, with(root.clone(), "Version", name("2.0")))]),
+        ),
+        case(
+            "catalog-metadata-added-at-p2",
+            append(
+                &p2,
+                &[
+                    (
+                        500,
+                        stream(
+                            vec![("Type", name("Metadata")), ("Subtype", name("XML"))],
+                            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>",
+                        ),
+                    ),
+                    (1, with(root, "Metadata", r(500))),
+                ],
+            ),
+        ),
+    ]
+}
+
 fn structure_confusion(b: &Base) -> Vec<Case> {
     let id = &b.id;
     // A font listed among the page's annotations by whoever prepared the file, redefined after.
@@ -1245,10 +1586,15 @@ fn corpus() -> Vec<Case> {
         rewritten_lists(&base),
         ancestors(&base),
         signed_appearances(&base),
+        existing_empty_fields(&base),
+        comments(&base),
+        kid_signature(&base),
         visible_signatures(&base),
         dss_swaps(&base),
         unlisted_variants(&base),
         form_settings(&base),
+        form_resources(&base),
+        catalog_metadata(&base),
         lock_permission(&base),
         object_streams(&base),
         xref(&base),
@@ -1677,7 +2023,7 @@ fn ltv_changes(file: &[u8], certs: u32) -> Vec<(u32, Object)> {
         ("Type", name("DocTimeStamp")),
         ("Filter", name("Adobe.PPKLite")),
         ("SubFilter", name("ETSI.RFC3161")),
-        ("ByteRange", nums(&[0.0, 0.0, 0.0, BOUND])),
+        ("ByteRange", nums(&[0.0, BOUND, BOUND, TAIL])),
         (
             "Contents",
             Object::String(laminapdf_cos::PdfString::hex(timestamp_token())),
@@ -1966,6 +2312,18 @@ fn every_attack_file_is_reported_modified_with_its_reasons() {
                 failures.push(format!("{}: {reason:?} missing from {:?}", case.name, found.reasons));
             }
         }
+        // A reason that names an attack family names it among the changes.
+        for reason in case.reasons {
+            if let Some(pattern) = reason.pattern()
+                && !found.patterns.contains(&pattern.name())
+            {
+                failures.push(format!(
+                    "{}: {reason:?} names {} and the changes do not",
+                    case.name,
+                    pattern.name()
+                ));
+            }
+        }
         for pattern in case.patterns {
             if !found.patterns.contains(pattern) {
                 failures.push(format!(
@@ -1987,7 +2345,7 @@ fn every_attack_file_is_reported_modified_with_its_reasons() {
                 case.paper,
                 case.level,
                 quoted(found.reasons.iter().map(|r| r.name()).collect()),
-                quoted(case.patterns.to_vec()),
+                quoted(found.patterns.clone()),
                 case.pyhanko,
                 case.milder_because,
                 case.note
@@ -2140,22 +2498,35 @@ fn a_signature_dictionary_that_breaks_a_structural_rule_is_never_valid() {
 /// the script. Skipped when the folder holds no such file.
 #[test]
 fn a_real_pyhanko_archival_update_is_classified() {
+    // Without the corpus folder there is nothing to read: say so, and fail where the lane that
+    // makes the files asks for them (`LAMINA_REQUIRE_PYHANKO`).
+    let required = std::env::var_os("LAMINA_REQUIRE_PYHANKO").is_some();
     let Some(dir) = std::env::var_os("LAMINA_ATTACKS_OUT").map(std::path::PathBuf::from) else {
+        assert!(!required, "LAMINA_ATTACKS_OUT is not set");
+        eprintln!("skipped: LAMINA_ATTACKS_OUT is not set (no pyHanko update to classify)");
         return;
     };
-    let Ok(bytes) = std::fs::read(dir.join("pyhanko-lta-at-p1.pdf")) else {
-        return;
-    };
-    let found = verdict(&bytes);
-    let quoted = |names: Vec<&str>| names.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(",");
-    let json = format!(
-        "{{\"lamina\":{:?},\"findings\":[{}],\"reasons\":[{}]}}",
-        found.level,
-        quoted(found.findings.iter().map(|r| r.name()).collect()),
-        quoted(found.reasons.iter().map(|r| r.name()).collect())
-    );
-    std::fs::write(dir.join("pyhanko-lta-at-p1.lamina.json"), json).unwrap();
-    // Whatever pyHanko writes next to the validation data, a revision that holds anything else is
-    // judged by the rest: never `none`, never reported as validation data alone while it does.
-    assert_ne!(found.level, "none");
+    for name in ["pyhanko-lta-at-p1", "pyhanko-lta2-at-p1"] {
+        let Ok(bytes) = std::fs::read(dir.join(format!("{name}.pdf"))) else {
+            assert!(
+                !required,
+                "{name}.pdf is missing: run check_attacks.py --make-lta first"
+            );
+            eprintln!("skipped: {name}.pdf is not there");
+            continue;
+        };
+        let found = verdict(&bytes);
+        let quoted = |names: Vec<&str>| names.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(",");
+        let json = format!(
+            "{{\"lamina\":{:?},\"findings\":[{}],\"reasons\":[{}],\"patterns\":[{}]}}",
+            found.level,
+            quoted(found.findings.iter().map(|r| r.name()).collect()),
+            quoted(found.reasons.iter().map(|r| r.name()).collect()),
+            quoted(found.patterns.clone())
+        );
+        std::fs::write(dir.join(format!("{name}.lamina.json")), json).unwrap();
+        // Whatever pyHanko writes next to the validation data, a revision that holds anything else
+        // is judged by the rest: never `none`.
+        assert_ne!(found.level, "none");
+    }
 }

@@ -1,6 +1,8 @@
 //! What the cross-reference structure itself says: a file whose structure cannot be trusted is
 //! never classified as allowed.
 
+use std::rc::Rc;
+
 use laminapdf_cos::{Document as Cos, ObjectLocation};
 
 use super::walk::Work;
@@ -11,7 +13,14 @@ const MAX_SCAN: usize = 64 << 20;
 /// The most object headers read in the appended bytes.
 const MAX_HEADERS: usize = 100_000;
 /// The most earlier revisions read as files of their own to find where their sections put objects.
-const MAX_PREFIXES: usize = 64;
+const MAX_PREFIXES: usize = 256;
+
+/// How earlier revisions are read as files of their own: whether one is read already (then it
+/// costs nothing again), and reading it.
+pub(super) struct Opener<'a> {
+    pub(super) known: &'a dyn Fn(usize) -> bool,
+    pub(super) open: &'a dyn Fn(usize) -> Option<Rc<Cos>>,
+}
 
 /// What the structure says wrong of `new` (the whole file) with `old` (the signed revision, the
 /// first `covers` bytes): damage repaired, a `/Prev` chain that skips the signed revision, and
@@ -22,7 +31,7 @@ pub(super) fn findings(
     bytes: &[u8],
     covers: usize,
     work: &mut Work,
-    opener: &dyn Fn(usize) -> Option<Cos>,
+    opener: &Opener<'_>,
 ) -> Vec<RevisionChange> {
     let mut out = Vec::new();
     if old.was_repaired() || new.was_repaired() {
@@ -46,13 +55,7 @@ pub(super) fn findings(
 /// sit in does not list, and, in the newest revision, that are not where the section puts the
 /// object. A viewer that rebuilds a damaged file's index by scanning takes the last body it
 /// finds, so an unlisted one is how content shows that the index does not.
-fn unlisted(
-    new: &Cos,
-    bytes: &[u8],
-    covers: usize,
-    work: &mut Work,
-    opener: &dyn Fn(usize) -> Option<Cos>,
-) -> Vec<RevisionChange> {
+fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Opener<'_>) -> Vec<RevisionChange> {
     let Ok(revisions) = new.revision_index() else {
         return vec![RevisionChange::new(None, ChangeReason::Unreadable)];
     };
@@ -85,16 +88,23 @@ fn unlisted(
         // file's; an earlier one's is read from the file as it ended there.
         let earlier = if index == last {
             None
-        } else if prefixes < MAX_PREFIXES
-            && work.charge(u64::try_from(revision.in_use.len() / 16 + 1).unwrap_or(u64::MAX))
-        {
+        } else if (opener.known)(end) {
+            (opener.open)(end)
+        } else if prefixes < MAX_PREFIXES && work.charge(u64::try_from(end / 4096 + 1).unwrap_or(u64::MAX)) {
             prefixes += 1;
-            opener(end)
+            // Reading the chain of sections costs one unit for each 16 objects they list.
+            let read = (opener.open)(end);
+            let listed = read.as_ref().and_then(|p| p.max_object_number()).unwrap_or(0);
+            if !work.charge(u64::from(listed) / 16 + 1) {
+                out.push(RevisionChange::new(None, ChangeReason::LimitReached));
+                break;
+            }
+            read
         } else {
             out.push(RevisionChange::new(None, ChangeReason::LimitReached));
             continue;
         };
-        let section = earlier.as_ref().unwrap_or(new);
+        let section: &Cos = earlier.as_deref().unwrap_or(new);
         for (at, num) in headers(bytes, from, end).take(MAX_HEADERS) {
             let listed = revision.in_use.binary_search(&num).is_ok();
             let in_place = matches!(
@@ -132,7 +142,7 @@ fn headers(bytes: &[u8], from: usize, end: usize) -> impl Iterator<Item = (usize
             return None;
         }
         let start = num_end - num_digits;
-        let line_start = start == 0 || bytes.get(start - 1).is_some_and(|b| is_space(*b));
+        let line_start = start == 0 || bytes.get(start - 1).is_some_and(|b| is_boundary(*b));
         if !line_start || start < from {
             return None;
         }
@@ -146,7 +156,16 @@ fn trailing(bytes: &[u8], keep: impl Fn(u8) -> bool) -> usize {
     bytes.iter().rev().take_while(|b| keep(**b)).count()
 }
 
-/// PDF white space (ISO 32000-2 §7.2.3), which a reader that rebuilds the index skips before a header.
+/// What may come before a header for a reader that rebuilds the index: PDF white space and the
+/// delimiters that end a token (ISO 32000-2 §7.2.3), `%` aside (it starts a comment).
+const fn is_boundary(b: u8) -> bool {
+    matches!(
+        b,
+        0 | 9 | 10 | 12 | 13 | 32 | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/'
+    )
+}
+
+/// PDF white space.
 const fn is_space(b: u8) -> bool {
     matches!(b, 0 | 9 | 10 | 12 | 13 | 32)
 }

@@ -1549,7 +1549,10 @@ export type SignatureModifications = ModificationsJs;
 /**
  * One change after a signature ({@link Document.diffRevisions}): the `object` that changed, why it
  * is classified as it is (`reason`, in plain words in `description`), its `class` (`permittedLtv`,
- * `formFill`, `signature`, `annotation` or `other`) and, for a published attack, its `pattern`.
+ * `formFill`, `signature`, `annotation` or `other`) and, for a published attack, its `pattern`. A `pattern`
+ * on a change whose class the level allows is a hint, not a verdict (a visible second signature names
+ * `sneakySignature` even when it is legitimate): show a warning only when the report's `modifications`
+ * is `other` or the change's class is one the level forbids.
  *
  * @since 0.7.0
  */

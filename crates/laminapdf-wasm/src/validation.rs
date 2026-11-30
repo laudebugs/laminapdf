@@ -440,7 +440,9 @@ pub(crate) struct RevisionChangeJs {
     /// `permittedLtv`, `formFill`, `signature`, `annotation` or `other`.
     #[tsify(type = "\"permittedLtv\" | \"formFill\" | \"signature\" | \"annotation\" | \"other\"")]
     pub class: &'static str,
-    /// The published attack family it belongs to, when it is one.
+    /// The published attack family it belongs to, when it is one. On a change of an allowed class it
+    /// is a hint (a legitimate visible signature names `sneakySignature`), not a verdict: warn when
+    /// the report's `modifications` is `other`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[tsify(optional)]
     #[tsify(type = "\"incrementalSaving\" | \"shadow\" | \"evilAnnotation\" | \"sneakySignature\" | \"xrefTrick\"")]

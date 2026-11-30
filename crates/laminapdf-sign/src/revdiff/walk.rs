@@ -52,6 +52,12 @@ impl Work {
         }
     }
 
+    /// What has been charged so far.
+    #[cfg(test)]
+    pub(super) const fn used(&self) -> u64 {
+        self.used
+    }
+
     /// Starts the account of one signature's analysis.
     pub(super) const fn begin_signature(&mut self) {
         self.slice = 0;
@@ -100,6 +106,7 @@ pub(super) struct Walked {
     /// The objects reached as page tree nodes, and as form fields.
     pub(super) pages: BTreeSet<u32>,
     pub(super) fields: BTreeSet<u32>,
+    pub(super) annots: BTreeSet<u32>,
     /// An object could not be read.
     pub(super) unreadable: bool,
     /// The walk stopped at a limit: not everything was reached.
@@ -116,6 +123,9 @@ pub(super) struct Rules<'a> {
     /// This document's own pages and fields, when this walk does not reach them all (it starts
     /// from what changed): the structure walk of the same document.
     pub(super) own: Option<&'a Walked>,
+    /// Whether an object does not exist in the other document: an ancestor that is new is judged
+    /// as the page, field or annotation it is there.
+    pub(super) absent: &'a dyn Fn(u32) -> bool,
     /// An item that needs neither judging nor following (the same object in the same place in
     /// the file the other walk read).
     pub(super) skip: &'a dyn Fn(&Item) -> bool,
@@ -169,14 +179,15 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
             Ok(object) if ctx.owning() && !matches!(**object, Object::Null) && !ctx.fits(object) => Ctx::Free,
             _ => ctx,
         };
-        let (pages, fields) = rules
-            .own
-            .map_or((&out.pages, &out.fields), |own| (&own.pages, &own.fields));
+        let own = rules.own.unwrap_or(&out);
         let excused = match ctx {
-            Ctx::Free | Ctx::AnnotData => pages.contains(&r.num) && rules.excuse.pages.contains(&r.num),
+            Ctx::Free | Ctx::AnnotData => own.pages.contains(&r.num) && rules.excuse.pages.contains(&r.num),
+            // What a page, a field or an annotation names as its parent is judged as that where it
+            // is that here and was that, or was not there, in the other revision.
             Ctx::Ancestor => {
-                (pages.contains(&r.num) && rules.excuse.pages.contains(&r.num))
-                    || (fields.contains(&r.num) && rules.excuse.fields.contains(&r.num))
+                let structure =
+                    |w: &Walked| w.pages.contains(&r.num) || w.fields.contains(&r.num) || w.annots.contains(&r.num);
+                structure(own) && (structure(rules.excuse) || (rules.absent)(r.num))
             }
             _ => false,
         };
@@ -197,6 +208,7 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
         match ctx {
             Ctx::PageNode => out.pages.insert(r.num),
             Ctx::Field => out.fields.insert(r.num),
+            Ctx::Annot => out.annots.insert(r.num),
             _ => false,
         };
         let Some(object) = object else {

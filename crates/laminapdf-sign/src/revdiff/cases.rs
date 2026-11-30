@@ -182,7 +182,7 @@ fn dozens_of_revisions_cost_one_pass_and_hundreds_are_reported_not_read() {
     assert_eq!(level(&file, signed.len(), limits), ModificationLevel::None);
     // Past the number of revisions read as files of their own, the answer says so and is never
     // `None`.
-    for n in 40..120u32 {
+    for n in 40..300u32 {
         file = update(&file, &[(100 + n, Object::Integer(i64::from(n)))]);
     }
     let verdict = level(&file, signed.len(), Limits::STANDARD);
@@ -337,4 +337,499 @@ fn an_object_written_in_two_updates_is_listed_in_place_in_each() {
     let twice = update(&once, &[(50, Object::Integer(2))]);
     let verdict = level(&twice, signed.len(), Limits::STANDARD);
     assert_eq!(verdict, ModificationLevel::None, "{verdict:?}");
+}
+
+fn with_annots(file: &[u8], annots: &[u32]) -> Object {
+    let doc = laminapdf_cos::Document::open(file.to_vec(), OpenOptions::default()).unwrap();
+    let mut page = doc.object(3).unwrap().as_dict().unwrap().clone();
+    let mut list = page
+        .get("Annots")
+        .and_then(Object::as_array)
+        .map(<[Object]>::to_vec)
+        .unwrap_or_default();
+    list.extend(annots.iter().map(|n| r(*n)));
+    page.insert("Annots", Object::Array(list));
+    Object::Dict(page)
+}
+
+fn note(contents: &str) -> Object {
+    Object::Dict(d(vec![
+        ("Type", Object::name("Annot")),
+        ("Subtype", Object::name("Text")),
+        (
+            "Rect",
+            Object::Array(vec![
+                Object::Integer(0),
+                Object::Integer(0),
+                Object::Integer(20),
+                Object::Integer(20),
+            ]),
+        ),
+        ("P", r(3)),
+        (
+            "Contents",
+            Object::String(laminapdf_cos::PdfString::literal(contents.as_bytes().to_vec())),
+        ),
+        ("Popup", r(81)),
+    ]))
+}
+
+fn popup() -> Object {
+    Object::Dict(d(vec![
+        ("Type", Object::name("Annot")),
+        ("Subtype", Object::name("Popup")),
+        (
+            "Rect",
+            Object::Array(vec![
+                Object::Integer(0),
+                Object::Integer(0),
+                Object::Integer(200),
+                Object::Integer(100),
+            ]),
+        ),
+        ("P", r(3)),
+        ("Parent", r(80)),
+    ]))
+}
+
+#[test]
+fn a_new_note_with_its_popup_is_an_annotation() {
+    let signed = base();
+    let page = with_annots(&signed, &[80, 81]);
+    let file = update(&signed, &[(80, note("hi")), (81, popup()), (3, page)]);
+    let level = level(&file, signed.len(), Limits::STANDARD);
+    assert_eq!(level, ModificationLevel::Annotations, "{level:?}");
+}
+
+#[test]
+fn an_edited_note_with_a_popup_is_an_annotation_change() {
+    let unsigned = base();
+    let page = with_annots(&unsigned, &[80, 81]);
+    let signed = update(&unsigned, &[(80, note("hi")), (81, popup()), (3, page)]);
+    let file = update(&signed, &[(80, note("edited"))]);
+    let level = level(&file, signed.len(), Limits::STANDARD);
+    assert_eq!(level, ModificationLevel::Annotations, "{level:?}");
+}
+
+#[test]
+fn a_new_note_is_an_annotation() {
+    let signed = base();
+    let page = with_annots(&signed, &[80]);
+    let mut n = note("hi").as_dict().unwrap().clone();
+    n.remove("Popup");
+    let file = update(&signed, &[(80, Object::Dict(n)), (3, page)]);
+    let level = level(&file, signed.len(), Limits::STANDARD);
+    assert_eq!(level, ModificationLevel::Annotations, "{level:?}");
+}
+
+#[test]
+fn a_new_signature_field_with_a_kid_widget_is_a_signature() {
+    let unsigned = base();
+    // A form with no fields in the signed revision.
+    let root = d(vec![
+        ("Type", Object::name("Catalog")),
+        ("Pages", r(2)),
+        ("AcroForm", r(70)),
+    ]);
+    let signed = update(
+        &unsigned,
+        &[
+            (1, Object::Dict(root)),
+            (70, Object::Dict(d(vec![("Fields", Object::Array(vec![]))]))),
+        ],
+    );
+    let sig = d(vec![
+        ("Type", Object::name("Sig")),
+        (
+            "ByteRange",
+            Object::Array(vec![
+                Object::Integer(0),
+                Object::Integer(9_999_999_999),
+                Object::Integer(9_999_999_999),
+                Object::Integer(8),
+            ]),
+        ),
+        ("Contents", Object::String(laminapdf_cos::PdfString::hex(vec![0; 8]))),
+    ]);
+    let field = d(vec![
+        ("FT", Object::name("Sig")),
+        ("T", Object::String(laminapdf_cos::PdfString::literal(b"S2".to_vec()))),
+        ("Kids", Object::Array(vec![r(91)])),
+        ("V", r(92)),
+    ]);
+    let widget = d(vec![
+        ("Type", Object::name("Annot")),
+        ("Subtype", Object::name("Widget")),
+        ("Rect", Object::Array(vec![Object::Integer(0); 4])),
+        ("P", r(3)),
+        ("Parent", r(90)),
+    ]);
+    let page = with_annots(&signed, &[91]);
+    let file = update(
+        &signed,
+        &[
+            (90, Object::Dict(field)),
+            (91, Object::Dict(widget)),
+            (92, Object::Dict(sig)),
+            (3, page),
+            (70, Object::Dict(d(vec![("Fields", Object::Array(vec![r(90)]))]))),
+        ],
+    );
+    // The range ends where the file does: `[0 b b 8]` with `b` eight bytes before it.
+    let file = {
+        let mut file = file;
+        let before = format!("{:010}", file.len() - 8);
+        while let Some(at) = file.windows(10).position(|w| w == b"9999999999") {
+            file.splice(at..at + 10, before.bytes());
+        }
+        file
+    };
+    let level = level(&file, signed.len(), Limits::STANDARD);
+    assert_eq!(level, ModificationLevel::FormFill, "{level:?}");
+}
+
+#[test]
+fn an_existing_empty_field_given_a_value_that_does_not_cover_its_update_is_not_signed() {
+    let unsigned = base();
+    let root = d(vec![
+        ("Type", Object::name("Catalog")),
+        ("Pages", r(2)),
+        ("AcroForm", r(70)),
+    ]);
+    let empty = d(vec![
+        ("FT", Object::name("Sig")),
+        ("T", Object::String(laminapdf_cos::PdfString::literal(b"Sig2".to_vec()))),
+        ("Type", Object::name("Annot")),
+        ("Subtype", Object::name("Widget")),
+        (
+            "Rect",
+            Object::Array(vec![
+                Object::Integer(72),
+                Object::Integer(600),
+                Object::Integer(472),
+                Object::Integer(700),
+            ]),
+        ),
+        ("P", r(3)),
+    ]);
+    let page0 = with_annots(&unsigned, &[90]);
+    let signed = update(
+        &unsigned,
+        &[
+            (1, Object::Dict(root)),
+            (70, Object::Dict(d(vec![("Fields", Object::Array(vec![r(90)]))]))),
+            (90, Object::Dict(empty.clone())),
+            (3, page0),
+        ],
+    );
+    let junk = d(vec![
+        ("Type", Object::name("Sig")),
+        ("ByteRange", Object::Array(vec![Object::Integer(0); 4])),
+    ]);
+    let mut filled = empty;
+    filled.insert("V", r(92));
+    filled.insert("AP", Object::Dict(d(vec![("N", r(93))])));
+    let ap = Object::Stream(Stream::new(
+        d(vec![
+            ("Subtype", Object::name("Form")),
+            (
+                "BBox",
+                Object::Array(vec![
+                    Object::Integer(0),
+                    Object::Integer(0),
+                    Object::Integer(400),
+                    Object::Integer(100),
+                ]),
+            ),
+        ]),
+        b"1 g 0 0 400 100 re f".to_vec(),
+    ));
+    let file = update(
+        &signed,
+        &[(90, Object::Dict(filled)), (92, Object::Dict(junk)), (93, ap)],
+    );
+    let info = signed_at(signed.len());
+    let a = analyse_with(&file, &OpenOptions::default, &[&info], None, Limits::STANDARD)
+        .pop()
+        .unwrap();
+    assert!(
+        reasons(&a.level).contains(&ChangeReason::SignatureNotBound),
+        "{:?}",
+        a.level
+    );
+}
+
+/// A file whose catalog holds a `/DSS`: `entries` validation-related-information entries, each a
+/// dictionary whose `/Cert` array names the one big stream, object `big`.
+fn with_dss(entries: usize, size: usize) -> (Vec<u8>, u32) {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let page = w.reserve();
+    let big = w.add(Object::Stream(Stream::new(d(vec![]), vec![7u8; size])));
+    let vri: Vec<(String, Object)> = (0..entries)
+        .map(|n| {
+            (
+                format!("K{n}"),
+                Object::Dict(d(vec![("Cert", Object::Array(vec![Object::Ref(big)]))])),
+            )
+        })
+        .collect();
+    let vri: Dict = vri.into_iter().map(|(k, v)| (k.leak() as &str, v)).collect();
+    let dss = w.add(d(vec![
+        ("Certs", Object::Array(vec![Object::Ref(big)])),
+        ("VRI", Object::Dict(vri)),
+    ]));
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Pages", pages.into()),
+            ("DSS", dss.into()),
+        ]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![page.into()])),
+            ("Count", Object::Integer(1)),
+        ]),
+    );
+    w.set(page, d(vec![("Type", Object::name("Page")), ("Parent", pages.into())]));
+    (w.finish(&[("Root", root)].into_iter().collect()).unwrap(), dss.num)
+}
+
+#[test]
+fn a_dss_of_thousands_of_entries_naming_one_big_stream_is_read_once() {
+    let (signed, dss) = with_dss(3000, 1 << 20);
+    let doc = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let mut grown = doc.object(dss).unwrap().as_dict().unwrap().clone();
+    grown.insert("OCSPs", Object::Array(vec![Object::Integer(1)]));
+    let file = update(&signed, &[(dss, Object::Dict(grown))]);
+    // A small work limit is enough: the stream is hashed once, however many entries name it.
+    let limits = Limits {
+        items: 100_000,
+        work: 200_000,
+        per_signature: 200_000,
+    };
+    let verdict = level(&file, signed.len(), limits);
+    assert_eq!(verdict, ModificationLevel::PermittedLtv, "{verdict:?}");
+}
+
+#[test]
+fn evidence_written_again_as_new_objects_is_kept_and_evidence_dropped_is_not() {
+    let (signed, dss) = with_dss(3, 100);
+    let doc = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let old = doc.object(dss).unwrap().as_dict().unwrap().clone();
+    let big = old
+        .get("Certs")
+        .and_then(Object::as_array)
+        .and_then(|a| a.first())
+        .unwrap()
+        .clone();
+    // The same entries and the same bytes, in new objects (a tool that writes the lists again).
+    let copy = doc.object(big.as_ref().unwrap().num).unwrap().as_ref().clone();
+    let mut again = old.clone();
+    again.insert("Certs", Object::Array(vec![r(60)]));
+    let kept = update(
+        &signed,
+        &[
+            (60, copy),
+            (61, Object::Dict(again)),
+            (
+                1,
+                Object::Dict(d(vec![
+                    ("Type", Object::name("Catalog")),
+                    ("Pages", r(2)),
+                    ("DSS", r(61)),
+                ])),
+            ),
+        ],
+    );
+    assert_eq!(
+        level(&kept, signed.len(), Limits::STANDARD),
+        ModificationLevel::PermittedLtv
+    );
+    // Other bytes in their place: the old evidence is gone.
+    let swapped = update(
+        &signed,
+        &[
+            (60, Object::Stream(Stream::new(d(vec![]), b"other".to_vec()))),
+            (61, Object::Dict(old.tap_certs(r(60)))),
+            (
+                1,
+                Object::Dict(d(vec![
+                    ("Type", Object::name("Catalog")),
+                    ("Pages", r(2)),
+                    ("DSS", r(61)),
+                ])),
+            ),
+        ],
+    );
+    let verdict = level(&swapped, signed.len(), Limits::STANDARD);
+    assert!(reasons(&verdict).contains(&ChangeReason::DssOverwritten), "{verdict:?}");
+}
+
+trait TapCerts {
+    fn tap_certs(self, value: Object) -> Dict;
+}
+
+impl TapCerts for Dict {
+    fn tap_certs(mut self, value: Object) -> Dict {
+        self.insert("Certs", Object::Array(vec![value]));
+        self
+    }
+}
+
+#[test]
+fn many_signatures_each_followed_by_dozens_of_updates_read_each_prefix_once() {
+    // A base whose cross-reference section lists thousands of objects, then 60 small updates.
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let page = w.reserve();
+    for n in 0..8_000 {
+        w.add(Object::Integer(n));
+    }
+    w.set(
+        root,
+        d(vec![("Type", Object::name("Catalog")), ("Pages", pages.into())]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![page.into()])),
+            ("Count", Object::Integer(1)),
+        ]),
+    );
+    w.set(page, d(vec![("Type", Object::name("Page")), ("Parent", pages.into())]));
+    let mut file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
+    let mut ends = Vec::new();
+    for n in 0..60u32 {
+        file = update(&file, &[(40_000 + n, Object::Integer(i64::from(n)))]);
+        ends.push(file.len());
+    }
+    // Ten signatures, each over an earlier update: each is followed by 50 revisions or more.
+    let infos: Vec<SignatureInfo> = ends.iter().take(10).map(|end| signed_at(*end)).collect();
+    let refs: Vec<&SignatureInfo> = infos.iter().collect();
+    let limits = Limits {
+        items: 1000,
+        work: 400_000,
+        per_signature: 400_000,
+    };
+    let analyses = analyse_with(&file, &OpenOptions::default, &refs, None, limits);
+    // Each prefix is opened once and paid for once, so none of the ten runs out of work.
+    for analysis in &analyses {
+        assert_eq!(analysis.level, ModificationLevel::None, "{:?}", analysis.level);
+    }
+}
+
+#[test]
+fn each_prefix_opened_to_find_where_a_section_puts_an_object_is_paid_for_by_its_size() {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    for n in 0..8_000 {
+        w.add(Object::Integer(n));
+    }
+    w.add(Object::Stream(Stream::new(d(vec![]), vec![0u8; 8 << 20])));
+    w.set(root, d(vec![("Type", Object::name("Catalog"))]));
+    let signed = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
+    let mut file = signed.clone();
+    for n in 0..20u32 {
+        file = update(&file, &[(40_000 + n, Object::Integer(i64::from(n)))]);
+    }
+    let new = laminapdf_cos::Document::open(file.clone(), OpenOptions::default()).unwrap();
+    let old = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let mut work = super::walk::Work::new(Limits::STANDARD);
+    let bytes: std::sync::Arc<[u8]> = std::sync::Arc::from(file.as_slice());
+    let known = |_: usize| false;
+    let open = |end: usize| {
+        laminapdf_cos::Document::open(bytes[..end].to_vec(), OpenOptions::default())
+            .ok()
+            .map(std::rc::Rc::new)
+    };
+    let found = super::structure::findings(
+        &old,
+        &new,
+        &file,
+        signed.len(),
+        &mut work,
+        &super::structure::Opener {
+            known: &known,
+            open: &open,
+        },
+    );
+    assert!(found.is_empty(), "{found:?}");
+    // Twenty prefixes of a file that lists eight thousand objects: each read costs what listing
+    // them does (2,500 units: the highest number is 40,000) and what its size does (8 MiB: 2,000).
+    assert!(
+        work.used() >= 20 * (500 + signed.len() as u64 / 4096),
+        "{}",
+        work.used()
+    );
+}
+
+/// Three pages: one and two share the annotation list (object 6, with notes 8 and 9), three has
+/// list 7 with note 8.
+fn lists_shared_between_pages() -> Vec<u8> {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let [one, two, three] = [w.reserve(), w.reserve(), w.reserve()];
+    let list_a = w.reserve();
+    let list_b = w.reserve();
+    let note = |n: i64| {
+        d(vec![
+            ("Type", Object::name("Annot")),
+            ("Subtype", Object::name("Text")),
+            (
+                "Rect",
+                Object::Array(vec![n.into(), 0.into(), (n + 9).into(), 9.into()]),
+            ),
+        ])
+    };
+    let (x, y) = (w.add(note(0)), w.add(note(20)));
+    w.set(list_a, Object::Array(vec![x.into(), y.into()]));
+    w.set(list_b, Object::Array(vec![x.into()]));
+    w.set(
+        root,
+        d(vec![("Type", Object::name("Catalog")), ("Pages", pages.into())]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![one.into(), two.into(), three.into()])),
+            ("Count", Object::Integer(3)),
+        ]),
+    );
+    for (page, list) in [(one, list_a), (two, list_a), (three, list_b)] {
+        w.set(
+            page,
+            d(vec![
+                ("Type", Object::name("Page")),
+                ("Parent", pages.into()),
+                ("Annots", list.into()),
+            ]),
+        );
+    }
+    w.finish(&[("Root", root)].into_iter().collect()).unwrap()
+}
+
+#[test]
+fn a_list_a_page_is_redirected_to_is_still_judged_against_what_it_held() {
+    let signed = lists_shared_between_pages();
+    let doc = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let mut page = doc.object(4).unwrap().as_dict().unwrap().clone();
+    // Page two now names list 7, and list 7 is made to read as list 6 did: from page two's side
+    // nothing changed, from page three's, a note was added.
+    page.insert("Annots", r(7));
+    let file = update(
+        &signed,
+        &[(4, Object::Dict(page)), (7, Object::Array(vec![r(8), r(9)]))],
+    );
+    let verdict = level(&file, signed.len(), Limits::STANDARD);
+    assert_eq!(verdict, ModificationLevel::Annotations, "{verdict:?}");
 }

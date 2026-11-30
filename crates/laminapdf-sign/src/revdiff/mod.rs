@@ -32,6 +32,7 @@ mod analyse;
 #[cfg(test)]
 mod cases;
 mod context;
+mod dss;
 mod judge;
 mod structure;
 mod walk;
@@ -445,7 +446,12 @@ impl RevisionChange {
         self.reason.class()
     }
 
-    /// The attack family it belongs to: [`ChangeReason::pattern`].
+    /// The attack family it belongs to: [`ChangeReason::pattern`]. On a change of an allowed class
+    /// it is a hint, not a verdict: a legitimate second signer's visible signature names
+    /// `SneakySignature`. Warn when the verdict is [`ModificationLevel::Other`] or the class is one
+    /// the certification forbids.
+    ///
+    /// [`ModificationLevel::Other`]: crate::ModificationLevel::Other
     ///
     /// Added in 0.7.0.
     #[must_use]

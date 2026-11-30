@@ -2442,7 +2442,7 @@ export class Document extends Handle<BaseGlue> {
    * What changed after the signature in field `field` (`f12.0`, from {@link SignatureReport.field}), each change
    * classified: allowed (`/DSS` data and document timestamps at every certification level, a form fill, a
    * signature, an annotation, within the certification and locks) or not, with its `reason`, a plain-words
-   * `description` and, for a published attack, its `pattern`. It is the list behind
+   * `description` and, for a published attack, its `pattern` (a hint where the class is allowed, a verdict only with `modifications` `other`). It is the list behind
    * {@link SignatureReport.modifications}; it reads the file alone (no answers to check, no clock). Empty
    * when nothing follows the signed bytes.
    *
