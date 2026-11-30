@@ -561,14 +561,17 @@ function OrganiseBar({
 
 /** The top bar's mode switcher (§7.2), once a second mode (Organise) is registered. */
 export function ModeArea({ modes }: { modes: ModeRegistry }): ReactNode {
-  const all = useStoreState(modes, (s) => s.modes);
+  const registered = useStoreState(modes, (s) => s.modes);
   const current = useStoreState(modes, (s) => s.current);
-  if (all.length < 2 || current === undefined) return null;
+  // A tool of another mode isn't listed; its parent shows selected while it is on.
+  const all = registered.filter((m) => m.parent === undefined);
+  const shown = registered.find((m) => m.id === current)?.parent ?? current;
+  if (all.length < 2 || shown === undefined) return null;
   return (
     <ModeSwitcher
       aria-label={organiseWords("organise.modes")}
       modes={all.map((m) => ({ id: m.id, label: m.label ?? m.title }))}
-      value={current}
+      value={shown}
       onChange={(id) => modes.switchTo(id)}
     />
   );

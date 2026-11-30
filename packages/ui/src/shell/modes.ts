@@ -26,6 +26,13 @@ export interface ShellMode {
    * @since 0.7.0
    */
   readonly bottomBar?: () => ReactNode;
+  /**
+   * The id of the mode this one is a tool of: the switcher doesn't list it and shows its parent
+   * selected while it is current (Form design is a tool of Edit).
+   *
+   * @since 0.7.0
+   */
+  readonly parent?: string;
   /** Runs when the user switches to this mode. */
   readonly enter?: () => void;
   /** Clears what only this mode can select, when the user switches away. */
