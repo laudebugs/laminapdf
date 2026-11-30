@@ -1,0 +1,607 @@
+// Form design's layer (Paper P05): every field's widgets on the page in design style, a dashed edge
+// and a tint with the field's name, as buttons that select; the selected field's eight handles and
+// its size chip; the guides a drag snaps to; and the draft of a field being drawn with a tool. A
+// drag moves only this overlay, and the host makes one edit when the pointer is released. Handles
+// are marks for the pointer (`aria-hidden`): every one has a key (Alt and the arrows) and an input
+// in the inspector (WCAG 2.5.7). It sits in the page's box as the form layer does, so it follows
+// zoom and rotation.
+
+import type { Rotation } from "../layout/page-layout.js";
+import type { PageLayer } from "../view/viewer.js";
+import { placeBox, zoomView } from "./box.js";
+import {
+  DESIGN_HANDLES,
+  type DesignGuide,
+  type DesignHandle,
+  type DesignRect,
+  handlePoint,
+  insidePage,
+  movedRect,
+  NUDGE,
+  NUDGE_BIG,
+  nudgedRect,
+  type PageBox,
+  resizedRect,
+  sizeOf,
+  snapMove,
+  snapPoint,
+  snapResize,
+  spanning,
+  turnBack,
+} from "./form-design-geometry.js";
+
+/** One widget the layer draws. */
+export interface DesignItem {
+  /** The widget's ID. */
+  readonly widget: string;
+  /** Its field's ID. */
+  readonly field: string;
+  /** The 0-based page that shows it. */
+  readonly page: number;
+  /** Where it is, in page space. */
+  readonly rect: DesignRect;
+  /** The name drawn in its box. */
+  readonly name: string;
+  /** What assistive technology says of it, without its state: "repair_type, dropdown". */
+  readonly label: string;
+  /** A signature's lock covers it: it draws with a lock, and a change asks first. */
+  readonly locked: boolean;
+}
+
+/** The words the layer's marks carry. */
+export interface DesignWords {
+  /** Added to a selected widget's name. */
+  readonly selected: string;
+  /** Added to a locked widget's name. */
+  readonly locked: string;
+  /** The size chip: "218 × 20 pt". */
+  readonly size: (width: number, height: number) => string;
+}
+
+/** A field's new place, made by a drag or a key. */
+export interface DesignChange {
+  readonly widget: string;
+  readonly page: number;
+  readonly rect: DesignRect;
+}
+
+/** Where a tool drew: a rectangle dragged out, or a click (the tool's own size is the host's). */
+export type DesignDraw =
+  | { readonly kind: "box"; readonly page: number; readonly rect: DesignRect }
+  | { readonly kind: "point"; readonly page: number; readonly point: readonly [number, number] };
+
+/** What the layer asks of its host. */
+export interface FormDesignOptions {
+  readonly words: DesignWords;
+  /** The selection changed: these widgets are selected now. */
+  readonly onSelect: (widgets: readonly string[]) => void;
+  /** A drag or a key moved or resized these widgets: the host makes one edit. */
+  readonly onChange: (changes: readonly DesignChange[]) => void;
+  /** A tool drew on a page. */
+  readonly onDraw: (draw: DesignDraw) => void;
+  /** Delete or Backspace on a selected widget. */
+  readonly onDelete: () => void;
+  /** Escape: the host clears the selection or puts the tool down. */
+  readonly onEscape: () => void;
+}
+
+/** What the layer needs of the viewer it sits in. */
+export interface DesignViewer {
+  /** Each page's size in points as shown, by page index. */
+  pageSizes(): readonly (PageBox | undefined)[];
+  /** The view now: the pages' rotation, in degrees. */
+  getState(): { readonly rotation: number };
+}
+
+/** A drag in progress. */
+type Drag =
+  | { readonly kind: "move"; readonly origin: ReadonlyMap<string, DesignRect> }
+  | { readonly kind: "resize"; readonly widget: string; readonly handle: DesignHandle; readonly from: DesignRect }
+  | { readonly kind: "draw"; readonly from: readonly [number, number] };
+
+/** One mounted page. */
+interface PageView {
+  readonly slot: HTMLElement;
+  readonly box: HTMLDivElement;
+  readonly surface: HTMLDivElement;
+  readonly widgets: Map<string, HTMLButtonElement>;
+  readonly handles: Map<DesignHandle, HTMLElement>;
+  readonly chip: HTMLElement;
+  readonly marks: HTMLElement;
+  size: PageBox | undefined;
+}
+
+/** How far a pointer travels before a press is a drag, in CSS px. */
+const DRAG_START = 3;
+/** The least size of a handle's hit area, in CSS px (WCAG 2.5.8). */
+const HANDLE_TARGET = 24;
+/** The arrow keys and the screen vector each moves by. */
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+/** The form design layer of one viewer. Add it with `viewer.addLayer(layer)`. */
+export class FormDesignLayer implements PageLayer {
+  readonly name = "formdesign";
+  readonly #viewer: DesignViewer;
+  readonly #options: FormDesignOptions;
+  readonly #pages = new Map<number, PageView>();
+  #items: readonly DesignItem[] = [];
+  #selected: readonly string[] = [];
+  /** Where widgets are while a drag or a draw is on: widget ID to rectangle. */
+  #live = new Map<string, DesignRect>();
+  #guides: readonly DesignGuide[] = [];
+  #draft: { readonly page: number; readonly rect: DesignRect } | undefined;
+  #placing = false;
+  #snap = true;
+  /** The widget that takes the focus once its page is drawn again. */
+  #refocus: string | undefined;
+
+  constructor(viewer: DesignViewer, options: FormDesignOptions) {
+    this.#viewer = viewer;
+    this.#options = options;
+  }
+
+  /** Shows `items`, the widgets as read now; a drag in progress ends. */
+  setItems(items: readonly DesignItem[]): void {
+    const focused = this.#focusedWidget();
+    if (focused !== undefined) this.#refocus = focused;
+    this.#items = items;
+    this.#live = new Map();
+    this.#guides = [];
+    this.#selected = this.#selected.filter((id) => items.some((i) => i.widget === id));
+    for (const [page, view] of this.#pages) this.#render(page, view);
+  }
+
+  /** Selects `widgets` (the host chose them, for instance from the Fields tab). */
+  setSelection(widgets: readonly string[]): void {
+    this.#selected = widgets;
+    for (const [page, view] of this.#pages) this.#layout(page, view);
+  }
+
+  /** Whether a tool is on: a press on the page draws a field instead of selecting. */
+  setPlacing(on: boolean): void {
+    this.#placing = on;
+    for (const view of this.#pages.values()) view.box.classList.toggle("lamina-design-placing", on);
+  }
+
+  /** Snapping to the grid and other fields' edges on or off. */
+  setSnap(on: boolean): void {
+    this.#snap = on;
+  }
+
+  /** Focuses widget `id`'s button and brings it into view; false when its page isn't mounted. */
+  focusWidget(id: string): boolean {
+    const button = this.#button(id);
+    if (button === undefined) {
+      this.#refocus = id;
+      return false;
+    }
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  }
+
+  /** Clears every page: the layer is going. */
+  destroy(): void {
+    for (const [page, view] of [...this.#pages]) this.onUnmount(page, view.slot);
+  }
+
+  onMount(page: number, slot: HTMLElement): void {
+    const box = document.createElement("div");
+    box.className = "lamina-design-layer";
+    box.classList.toggle("lamina-design-placing", this.#placing);
+    Object.assign(box.style, {
+      position: "absolute",
+      left: "0",
+      top: "0",
+      transformOrigin: "0 0",
+      pointerEvents: "none",
+    });
+    const surface = document.createElement("div");
+    surface.className = "lamina-design-surface";
+    const marks = document.createElement("div");
+    marks.className = "lamina-design-marks";
+    const chip = document.createElement("span");
+    chip.className = "lamina-design-chip";
+    chip.setAttribute("aria-hidden", "true");
+    const handles = new Map<DesignHandle, HTMLElement>();
+    for (const handle of DESIGN_HANDLES) {
+      const el = document.createElement("span");
+      el.className = "lamina-design-handle";
+      el.dataset.handle = handle;
+      el.setAttribute("aria-hidden", "true");
+      handles.set(handle, el);
+    }
+    box.append(surface, marks, ...handles.values(), chip);
+    slot.append(box);
+    const view: PageView = { slot, box, surface, widgets: new Map(), handles, chip, marks, size: undefined };
+    box.addEventListener("pointerdown", (event) => this.#down(page, view, event));
+    box.addEventListener("keydown", (event) => this.#key(event));
+    box.addEventListener("click", (event) => this.#click(event));
+    box.addEventListener("focusin", (event) => this.#focused(event));
+    this.#pages.set(page, view);
+    this.#render(page, view);
+  }
+
+  onUnmount(page: number, _slot: HTMLElement): void {
+    const view = this.#pages.get(page);
+    if (view === undefined) return;
+    const focused = view.box.contains(document.activeElement) ? this.#focusedWidget() : undefined;
+    if (focused !== undefined) this.#refocus = focused;
+    view.box.remove();
+    this.#pages.delete(page);
+  }
+
+  onZoom(page: number, _slot: HTMLElement, size: PageBox): void {
+    zoomView(this.#pages, page, size, (p, view) => this.#layout(p, view));
+  }
+
+  /** The widgets of `page`, as the button of each is made. */
+  #render(page: number, view: PageView): void {
+    for (const button of view.widgets.values()) button.remove();
+    view.widgets.clear();
+    for (const item of this.#items) {
+      if (item.page !== page) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "lamina-design-widget";
+      button.dataset.widgetId = item.widget;
+      button.dataset.fieldId = item.field;
+      const name = document.createElement("span");
+      name.className = "lamina-design-name";
+      name.textContent = item.name;
+      button.append(name);
+      view.widgets.set(item.widget, button);
+      view.box.insertBefore(button, view.marks);
+    }
+    this.#layout(page, view);
+    const id = this.#refocus;
+    const button = id === undefined ? undefined : view.widgets.get(id);
+    if (button !== undefined) {
+      this.#refocus = undefined;
+      button.focus({ preventScroll: true });
+    }
+  }
+
+  /** Places every mark of `page` from the items, the selection and what a drag shows now. */
+  #layout(page: number, view: PageView): void {
+    const points = this.#viewer.pageSizes()[page];
+    if (points === undefined || view.size === undefined) return;
+    const rotation = this.#viewer.getState().rotation as Rotation;
+    placeBox(view.box, points, view.size, rotation);
+    const scale = this.#scale(view);
+    view.box.style.setProperty("--lamina-px", `${1 / scale}px`);
+    const rects = this.#rectsOn(page);
+    for (const item of this.#items) {
+      const button = view.widgets.get(item.widget);
+      if (button === undefined) continue;
+      const selected = this.#selected.includes(item.widget);
+      place(button, rects.get(item.widget) ?? item.rect);
+      button.dataset.selected = selected ? "true" : "false";
+      button.dataset.locked = item.locked ? "true" : "false";
+      button.setAttribute("aria-label", this.#nameOf(item, selected));
+    }
+    this.#layoutHandles(view, rects, scale);
+    this.#layoutMarks(page, view);
+  }
+
+  /** The accessible name of `item`: its label, then "selected" and "locked" when they are so. */
+  #nameOf(item: DesignItem, selected: boolean): string {
+    const { words } = this.#options;
+    return [item.label, ...(selected ? [words.selected] : []), ...(item.locked ? [words.locked] : [])].join(", ");
+  }
+
+  /** Every widget's rectangle on `page`: the item's, or where a drag has it. */
+  #rectsOn(page: number): Map<string, DesignRect> {
+    const rects = new Map<string, DesignRect>();
+    for (const item of this.#items)
+      if (item.page === page) rects.set(item.widget, this.#live.get(item.widget) ?? item.rect);
+    return rects;
+  }
+
+  /** The handles and the size chip of the one selected widget on the page; hidden otherwise. */
+  #layoutHandles(view: PageView, rects: ReadonlyMap<string, DesignRect>, scale: number): void {
+    const [only] = this.#selected.length === 1 ? this.#selected : [];
+    const rect = only === undefined ? undefined : rects.get(only);
+    const target = HANDLE_TARGET / scale;
+    for (const [handle, el] of view.handles) {
+      el.hidden = rect === undefined;
+      if (rect === undefined) continue;
+      const [x, y] = handlePoint(rect, handle);
+      Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${target}px`, height: `${target}px` });
+    }
+    view.chip.hidden = rect === undefined;
+    if (rect === undefined) return;
+    const { width, height } = sizeOf(rect);
+    view.chip.textContent = this.#options.words.size(Math.round(width), Math.round(height));
+    Object.assign(view.chip.style, { left: `${rect[0]}px`, top: `${rect[3] + 4 / scale}px` });
+  }
+
+  /** The guides and the draft of `page`. */
+  #layoutMarks(page: number, view: PageView): void {
+    view.marks.replaceChildren();
+    const size = view.size === undefined ? undefined : this.#viewer.pageSizes()[page];
+    for (const guide of this.#guides) {
+      const line = document.createElement("div");
+      line.className = "lamina-design-guide";
+      line.dataset.axis = guide.axis;
+      const at = `${guide.at}px`;
+      if (guide.axis === "x") Object.assign(line.style, { left: at, top: "0", height: `${size?.height ?? 0}px` });
+      else Object.assign(line.style, { top: at, left: "0", width: `${size?.width ?? 0}px` });
+      view.marks.append(line);
+    }
+    if (this.#draft?.page !== page) return;
+    const draft = document.createElement("div");
+    draft.className = "lamina-design-draft";
+    place(draft, this.#draft.rect);
+    view.marks.append(draft);
+  }
+
+  /** CSS px per point on `view`'s page. */
+  #scale(view: PageView): number {
+    const points = this.#viewer.pageSizes()[this.#pageOf(view)];
+    if (points === undefined || view.size === undefined) return 1;
+    const turned = this.#viewer.getState().rotation % 180 !== 0;
+    return view.size.width / (turned ? points.height : points.width);
+  }
+
+  #pageOf(view: PageView): number {
+    for (const [page, v] of this.#pages) if (v === view) return page;
+    return -1;
+  }
+
+  #button(id: string): HTMLButtonElement | undefined {
+    for (const view of this.#pages.values()) {
+      const button = view.widgets.get(id);
+      if (button !== undefined) return button;
+    }
+    return undefined;
+  }
+
+  #focusedWidget(): string | undefined {
+    return document.activeElement?.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+  }
+
+  #select(widgets: readonly string[]): void {
+    this.setSelection(widgets);
+    this.#options.onSelect(widgets);
+  }
+
+  /** A widget took the focus by key: it is the selection, so the arrow keys act on it. */
+  #focused(event: FocusEvent): void {
+    const id = (event.target as HTMLElement).closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+    if (id !== undefined && !this.#selected.includes(id)) this.#select([id]);
+  }
+
+  /** Enter and Space on a widget select it; a pointer click already did. */
+  #click(event: MouseEvent): void {
+    const id = (event.target as HTMLElement).closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+    if (id !== undefined && event.detail === 0) this.#select([id]);
+  }
+
+  /** A pointer pressed on the page: a handle resizes, a widget selects and moves, the page draws or clears. */
+  #down(page: number, view: PageView, event: PointerEvent): void {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle as DesignHandle | undefined;
+    const widget = target.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+    if (this.#placing || (widget === undefined && handle === undefined)) {
+      event.preventDefault();
+      if (this.#placing) this.#startDraw(page, view, event);
+      else if (this.#selected.length > 0) this.#select([]);
+    } else if (handle !== undefined) this.#startResize(page, view, event, handle);
+    else if (widget !== undefined) this.#startMove(page, view, event, widget);
+  }
+
+  #startResize(page: number, view: PageView, event: PointerEvent, handle: DesignHandle): void {
+    const widget = this.#selected[0];
+    const from = widget === undefined ? undefined : this.#rectsOn(page).get(widget);
+    if (widget === undefined || from === undefined) return;
+    this.#track(page, view, event, { kind: "resize", widget, handle, from });
+  }
+
+  /** A press on a widget selects it (Shift adds or takes it out) and starts moving the selection. */
+  #startMove(page: number, view: PageView, event: PointerEvent, widget: string): void {
+    const held = this.#selected.includes(widget);
+    if (event.shiftKey) this.#select(held ? this.#selected.filter((w) => w !== widget) : [...this.#selected, widget]);
+    else if (!held) this.#select([widget]);
+    const origin = new Map<string, DesignRect>();
+    for (const [id, rect] of this.#rectsOn(page)) if (this.#selected.includes(id)) origin.set(id, rect);
+    if (origin.size > 0) this.#track(page, view, event, { kind: "move", origin });
+  }
+
+  #startDraw(page: number, view: PageView, event: PointerEvent): void {
+    const at = this.#pointOn(view, event);
+    if (at === undefined) return;
+    this.#track(page, view, event, { kind: "draw", from: this.#snapped(page, at) });
+  }
+
+  /** Follows the pointer until it is released, then hands over what it did. */
+  #track(page: number, view: PageView, down: PointerEvent, drag: Drag): void {
+    const holder = down.target as HTMLElement;
+    holder.setPointerCapture?.(down.pointerId);
+    let travelled = false;
+    const move = (event: PointerEvent) => {
+      const dx = event.clientX - down.clientX;
+      const dy = event.clientY - down.clientY;
+      if (!travelled && Math.hypot(dx, dy) < DRAG_START) return;
+      travelled = true;
+      this.#drag(page, view, drag, event, [dx, dy]);
+    };
+    const end = (event: PointerEvent, cancelled: boolean) => {
+      holder.removeEventListener("pointermove", move);
+      holder.removeEventListener("pointerup", up);
+      holder.removeEventListener("pointercancel", cancel);
+      document.removeEventListener("keydown", onEscape, true);
+      if (holder.hasPointerCapture?.(down.pointerId)) holder.releasePointerCapture(down.pointerId);
+      this.#finish(page, view, drag, event, travelled && !cancelled);
+    };
+    const up = (event: PointerEvent) => end(event, false);
+    const cancel = (event: PointerEvent) => end(event, true);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      end(new PointerEvent("pointercancel"), true);
+    };
+    holder.addEventListener("pointermove", move);
+    holder.addEventListener("pointerup", up);
+    holder.addEventListener("pointercancel", cancel);
+    document.addEventListener("keydown", onEscape, true);
+  }
+
+  /** The screen distance (`dx`, `dy` in CSS px) as points in the page's own directions. */
+  #pageDelta(view: PageView, dx: number, dy: number): readonly [number, number] {
+    const scale = this.#scale(view);
+    return turnBack(dx / scale, dy / scale, this.#viewer.getState().rotation);
+  }
+
+  /** The other widgets' rectangles on `page`, which edges snap to. */
+  #othersOn(page: number, except: ReadonlySet<string>): DesignRect[] {
+    return this.#items.filter((i) => i.page === page && !except.has(i.widget)).map((i) => i.rect);
+  }
+
+  #snapped(page: number, point: readonly [number, number]): readonly [number, number] {
+    return this.#snap ? snapPoint(point, this.#othersOn(page, new Set()), true) : point;
+  }
+
+  /** Shows what the drag would make. */
+  #drag(page: number, view: PageView, drag: Drag, event: PointerEvent, [dx, dy]: readonly [number, number]): void {
+    const size = this.#viewer.pageSizes()[page];
+    // Alt puts snapping aside for as long as it is held.
+    const snap = this.#snap && !event.altKey;
+    const [px, py] = this.#pageDelta(view, dx, dy);
+    this.#guides = [];
+    if (drag.kind === "move") {
+      this.#live = this.#movedTo(page, drag.origin, px, py, snap, size);
+    } else if (drag.kind === "resize") {
+      const raw = resizedRect(drag.from, drag.handle, px, py);
+      const result = snap
+        ? snapResize(raw, drag.handle, this.#othersOn(page, new Set([drag.widget])), true)
+        : { rect: raw, guides: [] };
+      this.#guides = result.guides;
+      this.#live = new Map([[drag.widget, result.rect]]);
+    } else {
+      const at = this.#pointOn(view, event);
+      if (at !== undefined) this.#draft = { page, rect: spanning(drag.from, snap ? this.#snapped(page, at) : at) };
+    }
+    this.#layout(page, view);
+  }
+
+  /** The rectangles of a move by (`px`, `py`): the group moves together, pulled by its first widget. */
+  #movedTo(
+    page: number,
+    origin: ReadonlyMap<string, DesignRect>,
+    px: number,
+    py: number,
+    snap: boolean,
+    size: PageBox | undefined,
+  ): Map<string, DesignRect> {
+    const [first] = origin.values();
+    if (first === undefined) return new Map();
+    let dx = px;
+    let dy = py;
+    if (snap) {
+      const snapped = snapMove(movedRect(first, px, py), this.#othersOn(page, new Set(origin.keys())), true);
+      dx = snapped.rect[0] - first[0];
+      dy = snapped.rect[1] - first[1];
+      this.#guides = snapped.guides;
+    }
+    const live = new Map<string, DesignRect>();
+    for (const [id, rect] of origin)
+      live.set(id, size === undefined ? movedRect(rect, dx, dy) : insidePage(movedRect(rect, dx, dy), size));
+    return live;
+  }
+
+  /** The pointer's place in page space, or undefined when the page isn't measurable. */
+  #pointOn(view: PageView, event: PointerEvent): readonly [number, number] | undefined {
+    const bounds = view.slot.getBoundingClientRect();
+    const points = this.#viewer.pageSizes()[this.#pageOf(view)];
+    if (points === undefined || bounds.width === 0 || bounds.height === 0) return undefined;
+    const fx = (event.clientX - bounds.left) / bounds.width;
+    const fy = (event.clientY - bounds.top) / bounds.height;
+    const [x, y] = unturn(fx, fy, this.#viewer.getState().rotation);
+    return [x * points.width, y * points.height];
+  }
+
+  /** The pointer was released (or the drag was cancelled): hand over the change, or put everything back. */
+  #finish(page: number, view: PageView, drag: Drag, event: PointerEvent, travelled: boolean): void {
+    const live = this.#live;
+    const draft = this.#draft;
+    this.#guides = [];
+    this.#draft = undefined;
+    if (drag.kind === "draw") {
+      this.#layout(page, view);
+      if (travelled && draft !== undefined) this.#drawn({ kind: "box", page, rect: draft.rect });
+      else if (!travelled && event.type === "pointerup") {
+        const at = this.#pointOn(view, event);
+        if (at !== undefined) this.#drawn({ kind: "point", page, point: this.#snapped(page, at) });
+      }
+      return;
+    }
+    if (!travelled || live.size === 0) {
+      this.#live = new Map();
+      this.#layout(page, view);
+      return;
+    }
+    // The rectangles stay where the drag left them until the host shows what the edit made.
+    this.#layout(page, view);
+    this.#options.onChange([...live].map(([widget, rect]) => ({ widget, page, rect })));
+  }
+
+  #drawn(draw: DesignDraw): void {
+    this.#options.onDraw(draw);
+  }
+
+  /** Arrow keys move the selection (Shift: 10 points), with Alt resize it; Delete removes it; Escape lets go. */
+  #key(event: KeyboardEvent): void {
+    const arrow = ARROWS[event.key];
+    if (arrow === undefined) {
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        this.#options.onDelete();
+      } else if (event.key === "Escape") this.#options.onEscape();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || this.#selected.length === 0) return;
+    event.preventDefault();
+    const step = event.shiftKey ? NUDGE_BIG : NUDGE;
+    const screen: readonly [number, number] = [arrow[0] * step, arrow[1] * step];
+    const rotation = this.#viewer.getState().rotation;
+    const changes: DesignChange[] = [];
+    for (const item of this.#items) {
+      if (!this.#selected.includes(item.widget)) continue;
+      const moved = nudgedRect(item.rect, screen, event.altKey, rotation);
+      const size = this.#viewer.pageSizes()[item.page];
+      changes.push({
+        widget: item.widget,
+        page: item.page,
+        rect: size === undefined ? moved : insidePage(moved, size),
+      });
+    }
+    if (changes.length > 0) this.#options.onChange(changes);
+  }
+}
+
+/** Puts `el` at `rect` in the page's box. */
+function place(el: HTMLElement, [x0, y0, x1, y1]: DesignRect): void {
+  Object.assign(el.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+}
+
+/** A point of the page as shown (fractions 0 to 1) turned back to the page's own orientation. */
+function unturn(x: number, y: number, rotation: number): readonly [number, number] {
+  switch (((rotation % 360) + 360) % 360) {
+    case 90:
+      return [y, 1 - x];
+    case 180:
+      return [1 - x, 1 - y];
+    case 270:
+      return [1 - y, x];
+    default:
+      return [x, y];
+  }
+}

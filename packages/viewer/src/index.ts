@@ -49,6 +49,23 @@ export {
 export { placeBox } from "./layers/box.js";
 export type { CopyMode } from "./layers/copy.js";
 export {
+  DESIGN_GRID,
+  DESIGN_MIN_SIDE,
+  type DesignGuide,
+  type DesignRect,
+  type PageBox,
+  sizeOf,
+} from "./layers/form-design-geometry.js";
+export {
+  type DesignChange,
+  type DesignDraw,
+  type DesignItem,
+  type DesignViewer,
+  type DesignWords,
+  FormDesignLayer,
+  type FormDesignOptions,
+} from "./layers/form-design-layer.js";
+export {
   type EntryVerdict,
   type FieldAccess,
   FormLayer,
