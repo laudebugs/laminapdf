@@ -196,6 +196,13 @@ pub enum ChangeReason {
     FieldLocked,
     /// A signature that exists was changed or removed.
     SignatureChanged,
+    /// A signature or timestamp was added whose byte range does not cover the update that added it.
+    SignatureNotBound,
+    /// A signature or timestamp was added whose widget shows something on the page.
+    VisibleSignature,
+    /// An annotation of a kind that draws over the page (a stamp, free text, a shape, a redaction)
+    /// was added or changed.
+    CoveringAnnotation,
     /// A signature field was added whose appearance shows content but that holds no signature.
     UnsignedFieldAppearance,
     /// `/DSS` data that exists was overwritten or removed.
@@ -225,7 +232,7 @@ impl ChangeReason {
     /// Every reason.
     ///
     /// Added in 0.7.0.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 35] = [
         Self::DssData,
         Self::DocumentTimestamp,
         Self::Extensions,
@@ -247,6 +254,9 @@ impl ChangeReason {
         Self::FieldCreated,
         Self::FieldLocked,
         Self::SignatureChanged,
+        Self::SignatureNotBound,
+        Self::VisibleSignature,
+        Self::CoveringAnnotation,
         Self::UnsignedFieldAppearance,
         Self::DssOverwritten,
         Self::MetadataChanged,
@@ -288,6 +298,9 @@ impl ChangeReason {
             Self::FieldCreated => "fieldCreated",
             Self::FieldLocked => "fieldLocked",
             Self::SignatureChanged => "signatureChanged",
+            Self::SignatureNotBound => "signatureNotBound",
+            Self::VisibleSignature => "visibleSignature",
+            Self::CoveringAnnotation => "coveringAnnotation",
             Self::UnsignedFieldAppearance => "unsignedFieldAppearance",
             Self::DssOverwritten => "dssOverwritten",
             Self::MetadataChanged => "metadataChanged",
@@ -329,6 +342,9 @@ impl ChangeReason {
             Self::FieldCreated => "A form field that is not a signature field was added.",
             Self::FieldLocked => "A field that a signature locked was changed.",
             Self::SignatureChanged => "A signature that was made was changed or removed.",
+            Self::SignatureNotBound => "A signature was added that does not cover the update that added it.",
+            Self::VisibleSignature => "A signature was added whose appearance shows on the page.",
+            Self::CoveringAnnotation => "An annotation was added or changed that draws over the page.",
             Self::UnsignedFieldAppearance => "A signature field that holds no signature was added with an appearance.",
             Self::DssOverwritten => "Validation data that was stored was overwritten or removed.",
             Self::MetadataChanged => "The document's information or metadata was changed.",
@@ -353,8 +369,10 @@ impl ChangeReason {
                 ChangeClass::PermittedLtv
             }
             Self::FieldValue | Self::FieldAppearance | Self::FormSettings => ChangeClass::FormFill,
-            Self::SignatureAdded | Self::SignatureFieldAdded => ChangeClass::Signature,
-            Self::AnnotationAdded | Self::AnnotationChanged | Self::AnnotationRemoved => ChangeClass::Annotation,
+            Self::SignatureAdded | Self::SignatureFieldAdded | Self::VisibleSignature => ChangeClass::Signature,
+            Self::AnnotationAdded | Self::AnnotationChanged | Self::AnnotationRemoved | Self::CoveringAnnotation => {
+                ChangeClass::Annotation
+            }
             Self::ContentChanged
             | Self::ObjectFreed
             | Self::ObjectRevived
@@ -364,6 +382,7 @@ impl ChangeReason {
             | Self::FieldCreated
             | Self::FieldLocked
             | Self::SignatureChanged
+            | Self::SignatureNotBound
             | Self::UnsignedFieldAppearance
             | Self::DssOverwritten
             | Self::MetadataChanged
@@ -386,8 +405,11 @@ impl ChangeReason {
         match self {
             Self::ContentChanged | Self::ObjectRevived => Some(AttackPattern::IncrementalSaving),
             Self::ObjectFreed | Self::PageTreeChanged | Self::CatalogChanged => Some(AttackPattern::Shadow),
-            Self::AnnotationNotPermitted => Some(AttackPattern::EvilAnnotation),
-            Self::SignatureNotPermitted | Self::UnsignedFieldAppearance => Some(AttackPattern::SneakySignature),
+            Self::AnnotationNotPermitted | Self::CoveringAnnotation => Some(AttackPattern::EvilAnnotation),
+            Self::SignatureNotPermitted
+            | Self::UnsignedFieldAppearance
+            | Self::SignatureNotBound
+            | Self::VisibleSignature => Some(AttackPattern::SneakySignature),
             Self::PrevSkipsSignedRevision | Self::UnlistedObject => Some(AttackPattern::XrefTrick),
             _ => None,
         }
@@ -489,6 +511,9 @@ mod tests {
                 "fieldCreated",
                 "fieldLocked",
                 "signatureChanged",
+                "signatureNotBound",
+                "visibleSignature",
+                "coveringAnnotation",
                 "unsignedFieldAppearance",
                 "dssOverwritten",
                 "metadataChanged",
@@ -506,8 +531,10 @@ mod tests {
 
     #[test]
     fn a_reason_that_attacks_a_signature_is_never_an_allowed_class() {
+        // Two are named for the viewer and allowed where the level allows what they are.
+        let named = [ChangeReason::VisibleSignature, ChangeReason::CoveringAnnotation];
         for reason in ChangeReason::ALL {
-            if reason.pattern().is_some() {
+            if reason.pattern().is_some() && !named.contains(&reason) {
                 assert_eq!(reason.class(), ChangeClass::Other, "{reason:?}");
             }
         }

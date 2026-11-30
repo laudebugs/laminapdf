@@ -92,7 +92,10 @@ impl Lock {
     /// the field (which renames, deletes or redefines the fields below it too) is held to. An
     /// `/Include` lock also covers a field above one it names; an `/Exclude` lock covers every
     /// field it doesn't name, a field created after signing included (E9 plan §5).
-    pub(crate) fn covers_subtree(&self, name: Option<&str>) -> bool {
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn covers_subtree(&self, name: Option<&str>) -> bool {
         let below = |names: &[String]| name.is_some_and(|name| names.iter().any(|n| at_or_below(n, name) && n != name));
         self.covers(name) || matches!(self, Self::Include(names) if below(names))
     }

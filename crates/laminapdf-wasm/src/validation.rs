@@ -430,11 +430,11 @@ pub(crate) struct RevisionChangeJs {
     /// `fieldAppearance`, `formSettings`, `signatureFlags`, `signatureAdded`, `signatureFieldAdded`, `annotationAdded`,
     /// `annotationChanged`, `annotationRemoved` (allowed), or `contentChanged`, `objectFreed`,
     /// `objectRevived`, `catalogChanged`, `pageTreeChanged`, `formFieldChanged`, `fieldCreated`,
-    /// `fieldLocked`, `signatureChanged`, `unsignedFieldAppearance`, `dssOverwritten`,
+    /// `fieldLocked`, `signatureChanged`, `signatureNotBound`, `visibleSignature`, `coveringAnnotation`, `unsignedFieldAppearance`, `dssOverwritten`,
     /// `metadataChanged`, `formFillNotPermitted`, `signatureNotPermitted`, `annotationNotPermitted`,
     /// `repaired`, `prevSkipsSignedRevision`, `unlistedObject`, `unreadable` or `limitReached`.
     #[tsify(
-        type = "\"dssData\" | \"documentTimestamp\" | \"extensions\" | \"fieldValue\" | \"fieldAppearance\" | \"formSettings\" | \"signatureFlags\" | \"signatureAdded\" | \"signatureFieldAdded\" | \"annotationAdded\" | \"annotationChanged\" | \"annotationRemoved\" | \"contentChanged\" | \"objectFreed\" | \"objectRevived\" | \"catalogChanged\" | \"pageTreeChanged\" | \"formFieldChanged\" | \"fieldCreated\" | \"fieldLocked\" | \"signatureChanged\" | \"unsignedFieldAppearance\" | \"dssOverwritten\" | \"metadataChanged\" | \"formFillNotPermitted\" | \"signatureNotPermitted\" | \"annotationNotPermitted\" | \"repaired\" | \"prevSkipsSignedRevision\" | \"unlistedObject\" | \"unreadable\" | \"limitReached\""
+        type = "\"dssData\" | \"documentTimestamp\" | \"extensions\" | \"fieldValue\" | \"fieldAppearance\" | \"formSettings\" | \"signatureFlags\" | \"signatureAdded\" | \"signatureFieldAdded\" | \"annotationAdded\" | \"annotationChanged\" | \"annotationRemoved\" | \"contentChanged\" | \"objectFreed\" | \"objectRevived\" | \"catalogChanged\" | \"pageTreeChanged\" | \"formFieldChanged\" | \"fieldCreated\" | \"fieldLocked\" | \"signatureChanged\" | \"signatureNotBound\" | \"visibleSignature\" | \"coveringAnnotation\" | \"unsignedFieldAppearance\" | \"dssOverwritten\" | \"metadataChanged\" | \"formFillNotPermitted\" | \"signatureNotPermitted\" | \"annotationNotPermitted\" | \"repaired\" | \"prevSkipsSignedRevision\" | \"unlistedObject\" | \"unreadable\" | \"limitReached\""
     )]
     pub reason: &'static str,
     /// `permittedLtv`, `formFill`, `signature`, `annotation` or `other`.

@@ -22,6 +22,8 @@ pub(crate) struct Limits {
     /// The work all of the analysis may do, in units: one per object read, entry followed and
     /// pair judged, and one per 64 bytes scanned.
     pub(crate) work: u64,
+    /// The work one signature's analysis may do, so that one file cannot spend all of it.
+    pub(crate) per_signature: u64,
 }
 
 impl Limits {
@@ -29,6 +31,7 @@ impl Limits {
     pub(crate) const STANDARD: Self = Self {
         items: 250_000,
         work: 6_000_000,
+        per_signature: 1_500_000,
     };
 }
 
@@ -36,21 +39,38 @@ impl Limits {
 #[derive(Debug)]
 pub(super) struct Work {
     used: u64,
+    slice: u64,
     limits: Limits,
 }
 
 impl Work {
     pub(super) const fn new(limits: Limits) -> Self {
-        Self { used: 0, limits }
+        Self {
+            used: 0,
+            slice: 0,
+            limits,
+        }
     }
 
-    /// Charges `units`; `false` once the limit is passed.
+    /// Starts the account of one signature's analysis.
+    pub(super) const fn begin_signature(&mut self) {
+        self.slice = 0;
+    }
+
+    /// Charges `units`; `false` once either limit is passed.
     pub(super) fn charge(&mut self, units: u64) -> bool {
         self.used = self.used.saturating_add(units);
-        self.used <= self.limits.work
+        self.slice = self.slice.saturating_add(units);
+        !self.exhausted()
     }
 
+    /// Whether the limit of the whole analysis, or of this signature's, is passed.
     pub(super) const fn exhausted(&self) -> bool {
+        self.used > self.limits.work || self.slice > self.limits.per_signature
+    }
+
+    /// Whether the limit of the whole analysis is passed: no more signatures are read.
+    pub(super) const fn spent(&self) -> bool {
         self.used > self.limits.work
     }
 
@@ -77,6 +97,9 @@ pub(super) struct Walked {
     pub(super) reached: BTreeSet<Item>,
     /// The objects reached as structure (the catalog, the form, the page tree, annotations).
     pub(super) owning: BTreeSet<u32>,
+    /// The objects reached as page tree nodes, and as form fields.
+    pub(super) pages: BTreeSet<u32>,
+    pub(super) fields: BTreeSet<u32>,
     /// An object could not be read.
     pub(super) unreadable: bool,
     /// The walk stopped at a limit: not everything was reached.
@@ -85,9 +108,14 @@ pub(super) struct Walked {
 
 /// How a walk differs from the plain one.
 pub(super) struct Rules<'a> {
-    /// The objects the other document reaches as structure: one that is structure here too is
-    /// judged as structure, wherever else it is reached.
-    pub(super) excuse: &'a BTreeSet<u32>,
+    /// What the other document reaches as pages and fields: a page that is a page here too is
+    /// judged as one, wherever else it is reached (destinations and outlines name pages); a
+    /// parent that is a page or a field is judged as that. Nothing else is: a content object
+    /// that is shaped like structure is judged as content as well.
+    pub(super) excuse: &'a Walked,
+    /// This document's own pages and fields, when this walk does not reach them all (it starts
+    /// from what changed): the structure walk of the same document.
+    pub(super) own: Option<&'a Walked>,
     /// An item that needs neither judging nor following (the same object in the same place in
     /// the file the other walk read).
     pub(super) skip: &'a dyn Fn(&Item) -> bool,
@@ -141,7 +169,18 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
             Ok(object) if ctx.owning() && !matches!(**object, Object::Null) && !ctx.fits(object) => Ctx::Free,
             _ => ctx,
         };
-        if ctx.excusable() && out.owning.contains(&r.num) && rules.excuse.contains(&r.num) {
+        let (pages, fields) = rules
+            .own
+            .map_or((&out.pages, &out.fields), |own| (&own.pages, &own.fields));
+        let excused = match ctx {
+            Ctx::Free | Ctx::AnnotData => pages.contains(&r.num) && rules.excuse.pages.contains(&r.num),
+            Ctx::Ancestor => {
+                (pages.contains(&r.num) && rules.excuse.pages.contains(&r.num))
+                    || (fields.contains(&r.num) && rules.excuse.fields.contains(&r.num))
+            }
+            _ => false,
+        };
+        if excused {
             continue;
         }
         let (owner, object) = match &resolved {
@@ -155,6 +194,11 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
         if ctx.owning() {
             out.owning.insert(r.num);
         }
+        match ctx {
+            Ctx::PageNode => out.pages.insert(r.num),
+            Ctx::Field => out.fields.insert(r.num),
+            _ => false,
+        };
         let Some(object) = object else {
             out.unreadable = true;
             out.items.push(item);

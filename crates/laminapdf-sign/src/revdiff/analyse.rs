@@ -4,11 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use laminapdf_cos::{ByteSource, Document as Cos, Object, ObjectLocation, Source, SourceError};
-use laminapdf_save::{DocMdp, FieldLock, SignatureInfo, signature_locks};
+use laminapdf_save::{
+    DocMdp, DocMdpPermission, FieldLock, SignatureInfo, SignaturePermission, signature_locks, signature_permissions,
+};
 
-use super::judge::{Judge, covered};
+use super::judge::{Judge, Owner, covered, inherited, is_signature_field};
 use super::structure;
-use super::walk::{Item, Limits, Rules, Work, walk};
+use super::walk::{Item, Limits, Rules, Walked, Work, walk};
 use super::{ChangeClass, ChangeReason, RevisionChange};
 use crate::report::ModificationLevel;
 
@@ -88,17 +90,25 @@ pub(crate) fn analyse_with(
     let Some(new) = open(&bytes, len, options()) else {
         return infos.iter().map(|_| failed(ChangeReason::Unreadable)).collect();
     };
-    let Ok(locks) = signature_locks(&new) else {
+    let (Ok(locks), Ok(permissions)) = (signature_locks(&new), signature_permissions(&new)) else {
         return infos.iter().map(|_| failed(ChangeReason::Unreadable)).collect();
     };
     let mut state = State {
         bytes: &bytes,
+        options,
         new: &new,
         locks,
+        permissions,
         work: Work::new(limits),
     };
+    // Reading the signatures' locks and permissions is work too.
+    state.work.begin_signature();
+    state
+        .work
+        .charge(u64::from(new.max_object_number().unwrap_or(0)) / 8 + 1);
     let mut out = Vec::with_capacity(infos.len());
     for info in infos {
+        state.work.begin_signature();
         let Some(covers) = info.covers.and_then(|c| usize::try_from(c).ok()) else {
             out.push(failed(ChangeReason::Unreadable));
             continue;
@@ -111,18 +121,22 @@ pub(crate) fn analyse_with(
             });
             continue;
         }
-        let analysis = match open(&bytes, covers, options()) {
-            // Reading a revision's cross-reference sections is work too: one unit for each 16
-            // objects they list.
-            Some(old)
-                if !state
-                    .work
-                    .charge(u64::from(old.max_object_number().unwrap_or(0)) / 16 + 1) =>
-            {
-                failed(ChangeReason::LimitReached)
+        // Once the whole budget is spent no prefix is read; before one is read its size is paid
+        // for, and then the cross-reference sections' (one unit for each 16 objects they list).
+        let analysis = if state.work.spent() || !state.work.charge(u64::try_from(covers / 4096).unwrap_or(0) + 1) {
+            failed(ChangeReason::LimitReached)
+        } else {
+            match open(&bytes, covers, options()) {
+                Some(old)
+                    if !state
+                        .work
+                        .charge(u64::from(old.max_object_number().unwrap_or(0)) / 16 + 1) =>
+                {
+                    failed(ChangeReason::LimitReached)
+                }
+                Some(old) => state.one(&old, covers, info, doc_mdp),
+                None => failed(ChangeReason::Unreadable),
             }
-            Some(old) => state.one(&old, covers, info, doc_mdp),
-            None => failed(ChangeReason::Unreadable),
         };
         out.push(analysis);
     }
@@ -139,18 +153,28 @@ fn failed(reason: ChangeReason) -> Analysis {
 
 /// What the analysis of one file shares between signatures.
 struct State<'a> {
-    bytes: &'a [u8],
+    bytes: &'a Arc<[u8]>,
+    options: &'a dyn Fn() -> laminapdf_cos::OpenOptions,
     new: &'a Cos,
     locks: Vec<laminapdf_save::SignatureFieldLock>,
+    permissions: Vec<SignaturePermission>,
     work: Work,
 }
 
 impl State<'_> {
     fn one(&mut self, old: &Cos, covers: usize, info: &SignatureInfo, doc_mdp: Option<&DocMdp>) -> Analysis {
         let mut found: BTreeSet<RevisionChange> = BTreeSet::new();
-        found.extend(structure::findings(old, self.new, self.bytes, covers, &mut self.work));
+        let opener = |end: usize| open(self.bytes, end, (self.options)());
+        found.extend(structure::findings(
+            old,
+            self.new,
+            self.bytes,
+            covers,
+            &mut self.work,
+            &opener,
+        ));
         if found.iter().any(|c| c.reason == ChangeReason::Repaired) {
-            return finish(found, covers, doc_mdp);
+            return finish(found, permission_of(info, covers, doc_mdp, &self.permissions));
         }
         let mine: Vec<&FieldLock> = self
             .locks
@@ -158,7 +182,7 @@ impl State<'_> {
             .filter(|l| info.value.is_some() && l.signature.value == info.value)
             .map(|l| &l.lock)
             .collect();
-        let none = BTreeSet::new();
+        let none = Walked::default();
         // What the signed revision holds as structure, so that an object that was structure and
         // still is gets the structure's rules however else it is reached.
         let structure = walk(
@@ -166,6 +190,7 @@ impl State<'_> {
             &mut self.work,
             &Rules {
                 excuse: &none,
+                own: None,
                 skip: &|_| false,
                 structure_only: true,
                 seeds: &[],
@@ -175,14 +200,21 @@ impl State<'_> {
             self.new,
             &mut self.work,
             &Rules {
-                excuse: &structure.owning,
+                excuse: &structure,
+                own: None,
                 skip: &|_| false,
                 structure_only: false,
                 seeds: &[],
             },
         );
-        let mut judge = Judge::new(old, self.new);
-        let mut owners: BTreeMap<u32, bool> = BTreeMap::new();
+        let length = self.bytes.len();
+        let mut judge = Judge::new(
+            old,
+            self.new,
+            (u64::try_from(covers).unwrap_or(0), length),
+            !mine.is_empty(),
+        );
+        let mut owners: BTreeMap<u32, Owner> = BTreeMap::new();
         let mut judged: BTreeSet<Item> = BTreeSet::new();
         for item in &now.items {
             judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
@@ -202,7 +234,8 @@ impl State<'_> {
             old,
             &mut self.work,
             &Rules {
-                excuse: &now.owning,
+                excuse: &now,
+                own: Some(&structure),
                 skip: &|item| now.reached.contains(item) && identical(old, self.new, item.num),
                 structure_only: false,
                 seeds: &changed,
@@ -221,7 +254,7 @@ impl State<'_> {
             found.insert(RevisionChange::new(None, ChangeReason::LimitReached));
         }
         found.extend(judge.into_changes());
-        finish(found, covers, doc_mdp)
+        finish(found, permission_of(info, covers, doc_mdp, &self.permissions))
     }
 }
 
@@ -232,29 +265,41 @@ fn judge_item(
     new: &Cos,
     item: &Item,
     locks: &[&FieldLock],
-    owners: &mut BTreeMap<u32, bool>,
+    owners: &mut BTreeMap<u32, Owner>,
     work: &mut Work,
 ) {
     if identical(old, new, item.num) {
+        return;
+    }
+    // Reading both objects is paid for first, their streams' bytes after.
+    if !work.charge(4) {
         return;
     }
     let (Some(before), Some(now)) = (fetch(old, item.num), fetch(new, item.num)) else {
         judge.note(Some(item.num), ChangeReason::Unreadable);
         return;
     };
-    let locked = !locks.is_empty()
-        && item.owner.is_some_and(|owner| {
-            *owners.entry(owner).or_insert_with(|| {
-                let field = fetch(new, owner).or_else(|| fetch(old, owner));
-                field
-                    .as_deref()
-                    .and_then(Object::as_dict)
-                    .is_none_or(|dict| covered(new, locks, dict))
-            })
-        });
+    let owner = item.owner.map_or_else(Owner::default, |owner| {
+        *owners.entry(owner).or_insert_with(|| {
+            let was = fetch(old, owner);
+            let field = fetch(new, owner).or_else(|| was.clone());
+            Owner {
+                locked: !locks.is_empty()
+                    && field
+                        .as_deref()
+                        .and_then(Object::as_dict)
+                        .is_none_or(|dict| covered(new, locks, dict)),
+                // A signature field that held a signature already: what it shows was signed.
+                sealed: was.as_deref().and_then(Object::as_dict).is_some_and(|dict| {
+                    is_signature_field(old, dict)
+                        && inherited(old, dict, "V").is_some_and(|v| !matches!(v, Object::Null))
+                }),
+            }
+        })
+    });
     // Comparing is charged by the bytes it may read; `false` once the limit is passed.
     if work.charge(weight(&before).saturating_add(weight(&now))) {
-        judge.object(item.ctx, locked, item.num, &before, &now);
+        judge.object(item.ctx, owner, item.num, &before, &now);
     }
 }
 
@@ -275,23 +320,20 @@ fn weight(object: &Object) -> u64 {
 /// it needs reading. An object in an object stream is the same when the stream is.
 fn identical(old: &Cos, new: &Cos, num: u32) -> bool {
     let (before, after) = (old.object_location(num), new.object_location(num));
-    if before != after {
-        return false;
-    }
-    match before {
-        Some(ObjectLocation::ObjectStream { stream, .. }) => {
-            let place = |cos: &Cos| matches!(cos.object_location(stream), Some(ObjectLocation::Offset { .. }));
-            old.object_location(stream) == new.object_location(stream) && place(old)
-        }
-        _ => true,
-    }
+    // An object inside an object stream is read, not trusted by place: the stream's own length or
+    // filter may be an object that changed.
+    before == after && !matches!(before, Some(ObjectLocation::ObjectStream { .. }))
 }
 
-/// The verdict of one signature: the permission check, then the worst class.
-fn finish(found: BTreeSet<RevisionChange>, covers: usize, doc_mdp: Option<&DocMdp>) -> Analysis {
-    let mut changes: Vec<RevisionChange> = found.into_iter().collect();
-    // The certification held when the signature was made: its level holds every later change.
-    let permission = doc_mdp
+/// What holds the changes after `info`: the strictest of the certification (when it came first)
+/// and the signature's own permission (the `/P` of its field's `/Lock`).
+fn permission_of(
+    info: &SignatureInfo,
+    covers: usize,
+    doc_mdp: Option<&DocMdp>,
+    own: &[SignaturePermission],
+) -> Option<DocMdpPermission> {
+    let certified = doc_mdp
         .filter(|d| {
             d.signature
                 .covers
@@ -299,6 +341,16 @@ fn finish(found: BTreeSet<RevisionChange>, covers: usize, doc_mdp: Option<&DocMd
                 .is_some_and(|c| c <= covers)
         })
         .map(|d| d.permission);
+    let own = own
+        .iter()
+        .filter(|p| info.value.is_some() && p.signature.value == info.value)
+        .map(|p| p.permission);
+    certified.into_iter().chain(own).min()
+}
+
+/// The verdict of one signature: the permission check, then the worst class.
+fn finish(found: BTreeSet<RevisionChange>, permission: Option<DocMdpPermission>) -> Analysis {
+    let mut changes: Vec<RevisionChange> = found.into_iter().collect();
     if let Some(permission) = permission {
         let denied = [
             (ChangeClass::FormFill, ChangeReason::FormFillNotPermitted),
@@ -314,8 +366,9 @@ fn finish(found: BTreeSet<RevisionChange>, covers: usize, doc_mdp: Option<&DocMd
                 changes.push(RevisionChange::new(object, reason));
             }
         }
-        if changes.iter().any(|c| c.class() == ChangeClass::PermittedLtv) && !permission.allows_ltv() {
-            changes.push(RevisionChange::new(None, ChangeReason::DssOverwritten));
+        // Validation data and timestamps are allowed at every level: the table says so.
+        if !permission.allows_ltv() && changes.iter().any(|c| c.class() == ChangeClass::PermittedLtv) {
+            changes.push(RevisionChange::new(None, ChangeReason::CatalogChanged));
         }
     }
     changes.sort_unstable();

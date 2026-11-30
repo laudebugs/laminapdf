@@ -38,6 +38,10 @@ pub(super) enum Ctx {
     Annot,
     /// What an annotation points to: its popup, replies, actions, appearance resources.
     AnnotData,
+    /// What a page, a field or an annotation names as its `/Parent` or `/P`: it holds what the
+    /// object inherits, so nothing in it may change, unless it is a page or a field that is
+    /// judged as such.
+    Ancestor,
     /// A form field's appearance (`/AP`) and what it draws with.
     ApForm,
     /// An annotation's appearance and what it draws with.
@@ -94,12 +98,6 @@ impl Ctx {
         )
     }
 
-    /// Whether an object reached in this context may be judged by the context it is also
-    /// structure in instead.
-    pub(super) const fn excusable(self) -> bool {
-        matches!(self, Self::Free | Self::AnnotData)
-    }
-
     /// Whether `object` has the shape the structure's role needs: an annotation is not a stream
     /// or a font, a page is a page. An object reached as structure that is not shaped for it is
     /// judged as anything else a viewer might follow: not at all changeable.
@@ -140,10 +138,17 @@ impl Ctx {
                 other => other,
             });
         };
-        if matches!(key, b"Parent" | b"P") && matches!(self, Self::Field | Self::PageNode | Self::Annot) {
+        if matches!(key, b"Parent" | b"P")
+            && matches!(self, Self::Field | Self::PageNode | Self::Annot | Self::Ancestor)
+        {
+            return Some(Self::Ancestor);
+        }
+        // The calculation order names fields, and a structure element names the annotation it
+        // marks up: each is reached where it belongs.
+        if (self == Self::AcroForm && key == b"CO") || key == b"Obj" {
             return None;
         }
-        if self == Self::SigValue && key == b"Data" {
+        if matches!(self, Self::SigValue | Self::Free) && key == b"Data" {
             // A `/Reference`'s `/Data` names the document the transform applies to: the catalog.
             return None;
         }
@@ -154,6 +159,8 @@ impl Ctx {
             (Self::Catalog, b"AcroForm") => Self::AcroForm,
             (Self::Catalog, b"Pages") => Self::PageNode,
             (Self::Catalog, b"Metadata") => Self::Meta,
+            // The certification and usage-rights signatures the catalog names.
+            (Self::Catalog, b"Perms") => Self::SigValue,
             (Self::AcroForm, b"Fields") => Self::FieldList,
             (Self::AcroForm, b"DR") => Self::FormDr,
             (Self::Field, b"Kids") => Self::FieldList,

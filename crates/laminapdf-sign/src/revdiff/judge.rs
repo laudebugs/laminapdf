@@ -19,6 +19,19 @@ const MAX_PARENTS: usize = 32;
 /// The `/F` flag bits that hide an annotation: `Hidden` (2) and `NoView` (32).
 const HIDDEN: i64 = 2 | 32;
 
+/// What owns the object judged: the form field whose value or appearance it is.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Owner {
+    /// A lock of the signature covers the field.
+    pub(super) locked: bool,
+    /// The field holds a signature already made: what it shows and holds was signed.
+    pub(super) sealed: bool,
+}
+
+/// The annotation kinds that draw over the page (ISO 32000-2 Table 171): a stamp, free text, a
+/// shape, a redaction.
+const COVERING: [&[u8]; 5] = [b"FreeText", b"Stamp", b"Redact", b"Square", b"Circle"];
+
 /// What the rules decided so far, and what they read the new file's fields with.
 pub(super) struct Judge<'a> {
     /// The signed revision.
@@ -26,20 +39,29 @@ pub(super) struct Judge<'a> {
     /// The file as it is now: fields' names and types are read from it.
     pub(super) new: &'a Cos,
     changes: BTreeSet<RevisionChange>,
-    /// Objects already compared with their counterpart where a parent's key points to another
-    /// object than it did (a `/Fields` array rewritten as a new object).
-    skip: BTreeSet<(u32, Ctx)>,
+    /// For an object a parent's key now names that it named another object before (a `/Fields`
+    /// array rewritten as a new object): the object it replaced, which is what it is compared
+    /// with where it is reached.
+    counterpart: BTreeMap<(u32, Ctx), Object>,
+    /// Where the signed revision ends, and where the file does.
+    covers: u64,
+    length: u64,
+    /// The signature has locks: form-wide settings may restyle the fields they cover.
+    has_locks: bool,
     /// More changes than [`MAX_CHANGES`] were found.
     pub(super) overflow: bool,
 }
 
 impl<'a> Judge<'a> {
-    pub(super) const fn new(old: &'a Cos, new: &'a Cos) -> Self {
+    pub(super) const fn new(old: &'a Cos, new: &'a Cos, (covers, length): (u64, u64), has_locks: bool) -> Self {
         Self {
             old,
             new,
             changes: BTreeSet::new(),
-            skip: BTreeSet::new(),
+            counterpart: BTreeMap::new(),
+            covers,
+            length,
+            has_locks,
             overflow: false,
         }
     }
@@ -59,8 +81,11 @@ impl<'a> Judge<'a> {
     /// Judges object `num` in context `ctx`: `old` is the signed revision's value, `new` the
     /// file's, each `null` where the object does not exist. `locked` says a lock covers the
     /// field that owns it.
-    pub(super) fn object(&mut self, ctx: Ctx, locked: bool, num: u32, old: &Object, new: &Object) {
-        if same(old, new, 0) || self.skip.contains(&(num, ctx)) {
+    pub(super) fn object(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
+        // Where a parent's key moved to this object from another, it is the other one it replaces.
+        let replaced = self.counterpart.get(&(num, ctx)).cloned();
+        let old = replaced.as_ref().unwrap_or(old);
+        if same(old, new, 0) {
             return;
         }
         let at = Some(num);
@@ -72,9 +97,9 @@ impl<'a> Judge<'a> {
         }
     }
 
-    fn added(&mut self, ctx: Ctx, locked: bool, at: Option<u32>, new: &Object) {
+    fn added(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, new: &Object) {
         let reason = match ctx {
-            Ctx::Free => ChangeReason::ObjectRevived,
+            Ctx::Free | Ctx::Ancestor => ChangeReason::ObjectRevived,
             Ctx::Meta => ChangeReason::MetadataChanged,
             Ctx::Catalog => ChangeReason::CatalogChanged,
             Ctx::Dss => ChangeReason::DssData,
@@ -83,23 +108,37 @@ impl<'a> Judge<'a> {
             Ctx::FieldList | Ctx::AnnotList => {
                 return self.changed(ctx, locked, at, &Object::Array(Vec::new()), new);
             }
-            Ctx::Field | Ctx::Annot => match new.as_dict().or_else(|| stream_dict(new)) {
-                Some(dict) => self.new_annotation_or_field(ctx, dict),
-                None => ChangeReason::FormFieldChanged,
-            },
+            Ctx::Field | Ctx::Annot => {
+                for reason in match as_dict(new) {
+                    Some(dict) => self.new_annotation_or_field(ctx, dict),
+                    None => vec![ChangeReason::FormFieldChanged],
+                } {
+                    self.note_locked(ctx, locked, at, reason);
+                }
+                return;
+            }
             Ctx::PageNode | Ctx::PageKids => ChangeReason::PageTreeChanged,
             Ctx::AnnotData | Ctx::ApAnnot => ChangeReason::AnnotationAdded,
             Ctx::ApForm => ChangeReason::FieldAppearance,
-            Ctx::FormDr => ChangeReason::FormSettings,
+            Ctx::FormDr => self.form_default(),
             Ctx::Value => ChangeReason::FieldValue,
             Ctx::SigValue => signature_reason(new),
         };
         self.note_locked(ctx, locked, at, reason);
     }
 
-    fn removed(&mut self, ctx: Ctx, locked: bool, at: Option<u32>, old: &Object) {
+    /// A change of the form's defaults: it restyles locked fields when there are locks.
+    const fn form_default(&self) -> ChangeReason {
+        if self.has_locks {
+            ChangeReason::FieldLocked
+        } else {
+            ChangeReason::FormSettings
+        }
+    }
+
+    fn removed(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, old: &Object) {
         let reason = match ctx {
-            Ctx::Free => ChangeReason::ObjectFreed,
+            Ctx::Free | Ctx::Ancestor => ChangeReason::ObjectFreed,
             Ctx::Meta => ChangeReason::MetadataChanged,
             Ctx::Catalog | Ctx::Ext => ChangeReason::CatalogChanged,
             Ctx::Dss => ChangeReason::DssOverwritten,
@@ -109,16 +148,16 @@ impl<'a> Judge<'a> {
             Ctx::PageNode | Ctx::PageKids => ChangeReason::PageTreeChanged,
             Ctx::AnnotList | Ctx::AnnotData | Ctx::ApAnnot => ChangeReason::AnnotationChanged,
             Ctx::ApForm => ChangeReason::FieldAppearance,
-            Ctx::FormDr => ChangeReason::FormSettings,
+            Ctx::FormDr => self.form_default(),
             Ctx::Value => ChangeReason::FieldValue,
             Ctx::SigValue => ChangeReason::SignatureChanged,
         };
         self.note_locked(ctx, locked, at, reason);
     }
 
-    fn changed(&mut self, ctx: Ctx, locked: bool, at: Option<u32>, old: &Object, new: &Object) {
+    fn changed(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, old: &Object, new: &Object) {
         match ctx {
-            Ctx::Free => self.note(at, ChangeReason::ContentChanged),
+            Ctx::Free | Ctx::Ancestor => self.note(at, ChangeReason::ContentChanged),
             Ctx::Meta => self.note(at, ChangeReason::MetadataChanged),
             Ctx::Catalog => self.keys(ctx, locked, at, old, new, catalog_key),
             Ctx::AcroForm => self.keys(ctx, locked, at, old, new, acroform_key),
@@ -131,8 +170,14 @@ impl<'a> Judge<'a> {
             Ctx::FieldList | Ctx::AnnotList => self.list(ctx, at, old, new),
             Ctx::Dss => self.dss(at, old, new),
             Ctx::Ext => self.note(at, ChangeReason::Extensions),
-            Ctx::FormDr => self.note(at, ChangeReason::FormSettings),
-            Ctx::Annot | Ctx::AnnotData | Ctx::ApAnnot => self.note(at, ChangeReason::AnnotationChanged),
+            Ctx::FormDr => self.note(at, self.form_default()),
+            Ctx::Annot => {
+                for reason in annotation_reasons(ChangeReason::AnnotationChanged, as_dict(new).unwrap_or(&Dict::new()))
+                {
+                    self.note(at, reason);
+                }
+            }
+            Ctx::AnnotData | Ctx::ApAnnot => self.note(at, ChangeReason::AnnotationChanged),
             Ctx::ApForm => self.note_locked(ctx, locked, at, ChangeReason::FieldAppearance),
             Ctx::Value => self.note_locked(ctx, locked, at, ChangeReason::FieldValue),
             // A signature that exists is never rewritten.
@@ -140,11 +185,13 @@ impl<'a> Judge<'a> {
         }
     }
 
-    /// Notes `reason`, or that a lock forbids it when the owning field is locked and the change
-    /// is a form change.
-    fn note_locked(&mut self, ctx: Ctx, locked: bool, at: Option<u32>, reason: ChangeReason) {
+    /// Notes `reason`, or that a signature is changed when the owning field holds one, or that a
+    /// lock forbids it when the owning field is locked and the change is a form change.
+    fn note_locked(&mut self, ctx: Ctx, locked: Owner, at: Option<u32>, reason: ChangeReason) {
         let form = matches!(ctx, Ctx::ApForm | Ctx::Value | Ctx::SigValue | Ctx::Field);
-        if locked && form {
+        if locked.sealed && form && !matches!(reason, ChangeReason::SignatureChanged) {
+            self.note(at, ChangeReason::SignatureChanged);
+        } else if locked.locked && form {
             self.note(at, ChangeReason::FieldLocked);
         } else {
             self.note(at, reason);
@@ -156,7 +203,7 @@ impl<'a> Judge<'a> {
     fn keys(
         &mut self,
         ctx: Ctx,
-        locked: bool,
+        locked: Owner,
         at: Option<u32>,
         old: &Object,
         new: &Object,
@@ -174,7 +221,7 @@ impl<'a> Judge<'a> {
         let signature = ctx == Ctx::Field && is_signature_field(self.new, new_dict);
         // A field that holds a signature is changed in no key; one that holds none, in its value
         // and appearance only (that is signing it).
-        let signed = signature && get(old_dict, b"V").is_some_and(|v| !matches!(v, Object::Null));
+        let signed = signature && inherited(self.old, old_dict, "V").is_some_and(|v| !matches!(v, Object::Null));
         let (before_map, now_map) = (by_key(old_dict), by_key(new_dict));
         for (key, now) in now_map.iter().map(|(k, v)| (*k, *v)) {
             let before = before_map.get(key).copied();
@@ -196,7 +243,7 @@ impl<'a> Judge<'a> {
 
     fn key(
         &mut self,
-        (ctx, locked, at): (Ctx, bool, Option<u32>),
+        (ctx, locked, at): (Ctx, Owner, Option<u32>),
         (key, signature, signed): (&[u8], bool, bool),
         (old, new): (Option<&Object>, Option<&Object>),
         rule: fn(&[u8]) -> KeyRule,
@@ -218,16 +265,26 @@ impl<'a> Judge<'a> {
         }
         match rule(key) {
             KeyRule::Forbidden(reason) => self.note(at, reason),
-            KeyRule::Allowed(reason) => self.note_locked(ctx, locked, at, reason),
+            KeyRule::Allowed(reason) => {
+                // The form's defaults draw every field that has no appearance of its own,
+                // locked ones included.
+                let restyles = ctx == Ctx::AcroForm && reason == ChangeReason::FormSettings;
+                if restyles && self.has_locks {
+                    self.note(at, ChangeReason::FieldLocked);
+                } else {
+                    self.note_locked(ctx, locked, at, reason);
+                }
+            }
             KeyRule::Nested(child) => {
                 // A container compared where its parent says it is, whichever object holds it:
                 // the file may rewrite `/Fields` as a new object.
                 let before = resolved(self.old, old);
                 let now = resolved(self.new, new);
-                for value in [old, new] {
-                    if let Some(Object::Ref(r)) = value {
-                        self.skip.insert((r.num, child));
-                    }
+                if let Some(Object::Ref(r)) = new
+                    && !matches!(before, Object::Null)
+                    && old.and_then(Object::as_ref) != Some(*r)
+                {
+                    self.counterpart.insert((r.num, child), before.clone());
                 }
                 self.nested(child, locked, at, &before, &now);
             }
@@ -240,7 +297,7 @@ impl<'a> Judge<'a> {
     }
 
     /// A direct container that differs, judged as an object of context `child`.
-    fn nested(&mut self, child: Ctx, locked: bool, at: Option<u32>, old: &Object, new: &Object) {
+    fn nested(&mut self, child: Ctx, locked: Owner, at: Option<u32>, old: &Object, new: &Object) {
         match (old, new) {
             (Object::Null, Object::Null) => {}
             (Object::Null, _) => self.added(child, locked, at, new),
@@ -273,12 +330,14 @@ impl<'a> Judge<'a> {
             self.note(at, reason);
         }
         for item in new_items.iter().filter(|n| !old_keys.contains(&n.to_bytes())) {
-            let reason = match item {
+            let reasons = match item {
                 Object::Ref(r) => self.added_item(fields, *r),
-                _ if fields => ChangeReason::FormFieldChanged,
-                _ => ChangeReason::AnnotationAdded,
+                _ if fields => vec![ChangeReason::FormFieldChanged],
+                _ => vec![ChangeReason::AnnotationAdded],
             };
-            self.note(at, reason);
+            for reason in reasons {
+                self.note(at, reason);
+            }
         }
     }
 
@@ -293,46 +352,90 @@ impl<'a> Judge<'a> {
     }
 
     /// What an item added to a field list or an annotation list is.
-    fn added_item(&self, fields: bool, item: ObjRef) -> ChangeReason {
+    fn added_item(&self, fields: bool, item: ObjRef) -> Vec<ChangeReason> {
         let Ok(object) = self.new.resolve(item) else {
-            return ChangeReason::Unreadable;
+            return vec![ChangeReason::Unreadable];
         };
         let Some(dict) = as_dict(&object) else {
-            return if fields {
+            return vec![if fields {
                 ChangeReason::FormFieldChanged
             } else {
                 ChangeReason::AnnotationAdded
-            };
+            }];
         };
         if fields || is_widget(dict) {
             self.new_annotation_or_field(Ctx::Field, dict)
         } else {
-            ChangeReason::AnnotationAdded
+            annotation_reasons(ChangeReason::AnnotationAdded, dict)
         }
     }
 
     /// What a field or widget that did not exist is: a signature field (signed, a timestamp, or
-    /// empty, and then plain or with an appearance), or a field of another kind.
-    fn new_annotation_or_field(&self, ctx: Ctx, dict: &Dict) -> ChangeReason {
+    /// empty, and then plain or with an appearance), or a field of another kind. A value on a
+    /// signature field makes it signed only when its byte range covers the update that added it,
+    /// and what a signature shows is named whatever the field holds.
+    fn new_annotation_or_field(&self, ctx: Ctx, dict: &Dict) -> Vec<ChangeReason> {
         if !is_signature_field(self.new, dict) {
             return if ctx == Ctx::Annot && !is_widget(dict) {
-                ChangeReason::AnnotationAdded
+                annotation_reasons(ChangeReason::AnnotationAdded, dict)
             } else {
-                ChangeReason::FieldCreated
+                vec![ChangeReason::FieldCreated]
             };
         }
-        match dict.get("V").map(|v| resolved(self.new, Some(v))) {
-            Some(value) if as_dict(&value).is_some() => signature_reason(&value),
-            _ if shows_something(self.new, dict) => ChangeReason::UnsignedFieldAppearance,
-            _ => ChangeReason::SignatureFieldAdded,
+        let visible = shows_something(self.new, dict);
+        let value = dict.get("V").map(|v| resolved(self.new, Some(v)));
+        match value {
+            Some(value) if as_dict(&value).is_some() => {
+                let mut out = vec![if self.bound(&value) {
+                    signature_reason(&value)
+                } else {
+                    ChangeReason::SignatureNotBound
+                }];
+                if visible {
+                    out.push(ChangeReason::VisibleSignature);
+                }
+                out
+            }
+            _ if visible => vec![ChangeReason::UnsignedFieldAppearance],
+            _ => vec![ChangeReason::SignatureFieldAdded],
         }
     }
 
-    /// `/DSS` data: what is there may be added to, never overwritten or removed.
+    /// Whether the signature dictionary's `/ByteRange` ends past the signed revision and within
+    /// the file: a signature over what it was added with.
+    fn bound(&self, value: &Object) -> bool {
+        let Some(range) = as_dict(value)
+            .and_then(|d| d.get("ByteRange"))
+            .and_then(Object::as_array)
+        else {
+            return false;
+        };
+        let number = |i: usize| {
+            range
+                .get(i)
+                .and_then(Object::as_int)
+                .and_then(|n| u64::try_from(n).ok())
+        };
+        match (range.len(), number(2), number(3)) {
+            (4, Some(start), Some(length)) => {
+                let end = start.saturating_add(length);
+                end > self.covers && end <= self.length
+            }
+            _ => false,
+        }
+    }
+
+    /// `/DSS` data: what is there may be added to, never overwritten or removed. Every object
+    /// the old value reaches (the arrays and streams of certificates, responses and lists) is
+    /// still reached by the new one, as the validator reads the evidence from the new file.
     fn dss(&mut self, at: Option<u32>, old: &Object, new: &Object) {
+        let kept = || match (reached(self.old, old), reached(self.new, new)) {
+            (Some(before), Some(now)) => before.is_subset(&now),
+            _ => false,
+        };
         let overwritten = match (old, new) {
-            (Object::Dict(a), Object::Dict(b)) => a.iter().any(|(k, _)| get(b, k.as_bytes()).is_none()),
-            (Object::Array(a), Object::Array(b)) => !is_subsequence(a, b),
+            (Object::Dict(a), Object::Dict(b)) => a.iter().any(|(k, _)| get(b, k.as_bytes()).is_none()) || !kept(),
+            (Object::Array(a), Object::Array(b)) => !is_subsequence(a, b) || !kept(),
             _ => true,
         };
         self.note(
@@ -344,6 +447,46 @@ impl<'a> Judge<'a> {
             },
         );
     }
+}
+
+/// The most objects a `/DSS` is followed through.
+const MAX_DSS_OBJECTS: usize = 4096;
+
+/// The numbers of the objects `value` reaches through references, arrays and dictionaries (a
+/// stream's dictionary, not its data); `None` when it reaches more than [`MAX_DSS_OBJECTS`].
+fn reached(cos: &Cos, value: &Object) -> Option<BTreeSet<u32>> {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![value.clone()];
+    let mut visited = 0usize;
+    while let Some(next) = stack.pop() {
+        visited += 1;
+        if visited > MAX_DSS_OBJECTS {
+            return None;
+        }
+        match next {
+            Object::Ref(r) => {
+                if seen.insert(r.num)
+                    && let Ok(target) = cos.resolve(r)
+                {
+                    stack.push((*target).clone());
+                }
+            }
+            Object::Array(items) => stack.extend(items),
+            Object::Dict(d) => stack.extend(d.iter().map(|(_, v)| v.clone())),
+            Object::Stream(s) => stack.extend(s.dict.iter().map(|(_, v)| v.clone())),
+            _ => {}
+        }
+    }
+    Some(seen)
+}
+
+/// `base`, and that the annotation draws over the page when it is of a kind that does.
+fn annotation_reasons(base: ChangeReason, annotation: &Dict) -> Vec<ChangeReason> {
+    let mut out = vec![base];
+    if annotation.get_name("Subtype").is_some_and(|t| COVERING.contains(&t)) {
+        out.push(ChangeReason::CoveringAnnotation);
+    }
+    out
 }
 
 /// What a key of a dictionary may do when it changes.
@@ -366,6 +509,7 @@ const fn bad_type(ctx: Ctx) -> ChangeReason {
         Ctx::AcroForm | Ctx::FieldList | Ctx::Field => ChangeReason::FormFieldChanged,
         Ctx::SigValue => ChangeReason::SignatureChanged,
         Ctx::Free
+        | Ctx::Ancestor
         | Ctx::Ext
         | Ctx::FormDr
         | Ctx::Value
@@ -408,7 +552,8 @@ fn page_key(key: &[u8]) -> KeyRule {
 fn field_key(key: &[u8]) -> KeyRule {
     match key {
         b"AP" => KeyRule::Allowed(ChangeReason::FieldAppearance),
-        b"V" | b"AS" | b"Ff" | b"F" | b"DA" | b"Q" => KeyRule::Allowed(ChangeReason::FieldValue),
+        // Not `/F` (hiding a field) or `/DA` and `/Q` (how it is drawn): those are not filling it in.
+        b"V" | b"AS" | b"Ff" => KeyRule::Allowed(ChangeReason::FieldValue),
         b"Kids" => KeyRule::Nested(Ctx::FieldList),
         _ => KeyRule::Forbidden(ChangeReason::FormFieldChanged),
     }
@@ -423,13 +568,6 @@ fn is_subsequence(old: &[Object], new: &[Object]) -> bool {
 fn as_dict(object: &Object) -> Option<&Dict> {
     match object {
         Object::Dict(d) => Some(d),
-        Object::Stream(s) => Some(&s.dict),
-        _ => None,
-    }
-}
-
-fn stream_dict(object: &Object) -> Option<&Dict> {
-    match object {
         Object::Stream(s) => Some(&s.dict),
         _ => None,
     }
@@ -537,7 +675,7 @@ pub(super) fn covered(cos: &Cos, locks: &[&FieldLock], dict: &Dict) -> bool {
         return false;
     }
     let name = qualified_name(cos, dict);
-    locks.iter().any(|lock| lock.covers(name.as_deref()))
+    locks.iter().any(|lock| lock.covers_subtree(name.as_deref()))
 }
 
 /// Whether a signature field's widget shows something: an appearance stream and a box with an

@@ -159,6 +159,20 @@ impl Signatures {
             .collect()
     }
 
+    /// Each signature's `DocMDP` permission: a certification's, or an approval signature's own
+    /// (the `/P` of its field's `/Lock`).
+    pub(crate) fn permissions(&self) -> Vec<(SignatureInfo, DocMdpPermission)> {
+        self.found
+            .iter()
+            .flat_map(|f| {
+                f.rules.iter().filter_map(|rule| match rule {
+                    Rule::DocMdp { permission, .. } => Some((f.info.clone(), *permission)),
+                    _ => None,
+                })
+            })
+            .collect()
+    }
+
     /// The certification signature's restriction, if there is one.
     pub(crate) fn doc_mdp(&self) -> Option<DocMdp> {
         self.found.iter().find_map(|f| {

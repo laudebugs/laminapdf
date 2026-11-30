@@ -11,7 +11,7 @@ use laminapdf_ops::{FieldLocks, ModificationClass};
 
 use laminapdf_cos::Document as Cos;
 
-use crate::constraint::SignatureInfo;
+use crate::constraint::{DocMdpPermission, SignatureInfo};
 use crate::detect::signatures;
 use crate::error::{Result, SaveError};
 use crate::lock::Lock;
@@ -75,5 +75,34 @@ pub fn signature_locks(doc: &Cos) -> Result<Vec<SignatureFieldLock>> {
         .field_locks()
         .into_iter()
         .map(|(signature, lock)| SignatureFieldLock { signature, lock })
+        .collect())
+}
+
+/// One signature's own `DocMDP` permission: a certification's, or the `/P` of an approval
+/// signature's field `/Lock`.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SignaturePermission {
+    /// The signature that carries it.
+    pub signature: SignatureInfo,
+    /// What later changes it allows.
+    pub permission: DocMdpPermission,
+}
+
+/// The `DocMDP` permission each signature of `doc` holds, as the planner enforces it
+/// ([`signature_locks`] reads the field locks): the strictest of them and the certification's
+/// is what holds a later change.
+///
+/// # Errors
+/// What reading the signatures fails with (unavailable input, hard limits).
+///
+/// Added in 0.7.0.
+pub fn signature_permissions(doc: &Cos) -> Result<Vec<SignaturePermission>> {
+    Ok(signatures(doc)?
+        .permissions()
+        .into_iter()
+        .map(|(signature, permission)| SignaturePermission { signature, permission })
         .collect())
 }

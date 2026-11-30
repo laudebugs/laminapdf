@@ -122,7 +122,7 @@ fn a_parent_chain_that_loops_ends() {
     let file = update(&signed, &[(60, Object::Dict(field)), (1, Object::Dict(root))]);
     // It finishes, and a new field of another kind is not allowed.
     let level = level(&file, signed.len(), Limits::STANDARD);
-    assert!(matches!(level, ModificationLevel::Other(_)), "{level:?}");
+    assert!(reasons(&level).contains(&ChangeReason::FieldCreated), "{level:?}");
 }
 
 #[test]
@@ -143,6 +143,7 @@ fn a_file_past_the_item_limit_is_never_none() {
     let limits = Limits {
         items: 50,
         work: u64::MAX,
+        per_signature: u64::MAX,
     };
     let verdict = level(&file, signed.len(), limits);
     assert!(reasons(&verdict).contains(&ChangeReason::LimitReached), "{verdict:?}");
@@ -155,26 +156,37 @@ fn work_past_the_limit_is_never_none() {
         &signed,
         &[(4, Object::Stream(Stream::new(d(vec![]), b"BT 1 0 0 RG ET".to_vec())))],
     );
-    let limits = Limits { items: 1000, work: 3 };
+    let limits = Limits {
+        items: 1000,
+        work: 3,
+        per_signature: 3,
+    };
     let verdict = level(&file, signed.len(), limits);
     assert!(reasons(&verdict).contains(&ChangeReason::LimitReached), "{verdict:?}");
 }
 
 #[test]
-fn thousands_of_revisions_cost_what_one_update_does() {
+fn dozens_of_revisions_cost_one_pass_and_hundreds_are_reported_not_read() {
     let signed = base();
     let mut file = signed.clone();
-    for n in 0..400u32 {
+    for n in 0..40u32 {
         file = update(&file, &[(100 + n, Object::Integer(i64::from(n)))]);
     }
-    // Orphans change nothing a viewer reaches, and the scan of the appended bytes is one pass:
-    // under a work limit of a few thousand units the answer is still `None`, where a pass per
-    // revision would run out of it.
+    // Orphans change nothing a viewer reaches; the appended bytes are scanned once and each
+    // earlier revision is read once, so a small limit is enough.
     let limits = Limits {
         items: 1000,
-        work: 5_000,
+        work: 20_000,
+        per_signature: 20_000,
     };
     assert_eq!(level(&file, signed.len(), limits), ModificationLevel::None);
+    // Past the number of revisions read as files of their own, the answer says so and is never
+    // `None`.
+    for n in 40..120u32 {
+        file = update(&file, &[(100 + n, Object::Integer(i64::from(n)))]);
+    }
+    let verdict = level(&file, signed.len(), Limits::STANDARD);
+    assert!(reasons(&verdict).contains(&ChangeReason::LimitReached), "{verdict:?}");
 }
 
 #[test]
@@ -219,4 +231,110 @@ fn a_chain_that_skips_the_signed_revision_is_flagged() {
         reasons(&verdict).contains(&ChangeReason::PrevSkipsSignedRevision),
         "{verdict:?}"
     );
+}
+
+/// Two pages that share one `/Annots` array (object 10), and a text annotation in it (object 11).
+fn shared_annots() -> Vec<u8> {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let page_one = w.reserve();
+    let page_two = w.reserve();
+    let list = w.reserve();
+    let note = w.add(d(vec![
+        ("Type", Object::name("Annot")),
+        ("Subtype", Object::name("Text")),
+        ("Rect", Object::Array(vec![0.into(), 0.into(), 9.into(), 9.into()])),
+    ]));
+    w.set(list, Object::Array(vec![note.into()]));
+    w.set(
+        root,
+        d(vec![("Type", Object::name("Catalog")), ("Pages", pages.into())]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![page_one.into(), page_two.into()])),
+            ("Count", Object::Integer(2)),
+        ]),
+    );
+    for page in [page_one, page_two] {
+        w.set(
+            page,
+            d(vec![
+                ("Type", Object::name("Page")),
+                ("Parent", pages.into()),
+                ("Annots", list.into()),
+            ]),
+        );
+    }
+    w.finish(&[("Root", root)].into_iter().collect()).unwrap()
+}
+
+#[test]
+fn an_array_a_parent_stopped_naming_is_still_judged_where_another_parent_does() {
+    let signed = shared_annots();
+    let doc = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let nums: Vec<u32> = doc.object_numbers().collect();
+    // Page two now names a copy of the list; the list itself, which page one still names, loses
+    // its annotation.
+    let page_one = doc.object(4).unwrap().as_dict().unwrap().clone();
+    let mut page = page_one;
+    page.insert("Annots", Object::Ref(ObjRef::new(50, 0)));
+    let file = update(
+        &signed,
+        &[
+            (50, Object::Array(vec![Object::Ref(ObjRef::new(6, 0))])),
+            (4, Object::Dict(page)),
+            (5, Object::Array(Vec::new())),
+        ],
+    );
+    assert!(nums.contains(&5) && nums.contains(&6));
+    let verdict = level(&file, signed.len(), Limits::STANDARD);
+    assert_eq!(verdict, ModificationLevel::Annotations, "{verdict:?}");
+}
+
+#[test]
+fn one_signature_cannot_spend_the_whole_budget() {
+    let signed = base();
+    let file = update(
+        &signed,
+        &[(4, Object::Stream(Stream::new(d(vec![]), b"BT 1 0 0 RG ET".to_vec())))],
+    );
+    let limits = Limits {
+        items: 1000,
+        work: u64::MAX,
+        per_signature: 5,
+    };
+    let verdict = level(&file, signed.len(), limits);
+    assert!(reasons(&verdict).contains(&ChangeReason::LimitReached), "{verdict:?}");
+}
+
+#[test]
+fn no_prefix_is_opened_once_the_budget_is_spent() {
+    // Two signatures over one file: the first spends all of it, the second is not read at all.
+    let signed = base();
+    let file = update(&signed, &[(4, Object::Integer(1))]);
+    let (first, second) = (signed_at(signed.len()), signed_at(signed.len() - 1));
+    let limits = Limits {
+        items: 1000,
+        work: 2,
+        per_signature: 2,
+    };
+    let analyses = analyse_with(&file, &OpenOptions::default, &[&first, &second], None, limits);
+    assert!(
+        analyses
+            .iter()
+            .all(|a| reasons(&a.level).contains(&ChangeReason::LimitReached))
+    );
+}
+
+#[test]
+fn an_object_written_in_two_updates_is_listed_in_place_in_each() {
+    let signed = base();
+    let once = update(&signed, &[(50, Object::Integer(1))]);
+    let twice = update(&once, &[(50, Object::Integer(2))]);
+    let verdict = level(&twice, signed.len(), Limits::STANDARD);
+    assert_eq!(verdict, ModificationLevel::None, "{verdict:?}");
 }
