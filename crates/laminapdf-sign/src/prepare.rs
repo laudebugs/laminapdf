@@ -132,7 +132,7 @@ fn estimate(certificates: &[Vec<u8>], algorithm: SignatureAlgorithm) -> usize {
 /// pending rewrite (a repaired base) is written first and the signature goes on top as an
 /// incremental revision; a signature the document's certification or locks forbid is refused
 /// before anything is written. Nothing is written to `doc`, which keeps its pending request
-/// until [`adopt_signature`] settles it.
+/// until [`finish_and_adopt`] settles it.
 ///
 /// # Errors
 /// `invalid-op` when no signature is pending, [`SignError::KeyUnsupported`], and the planner's

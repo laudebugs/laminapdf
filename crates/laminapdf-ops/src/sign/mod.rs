@@ -155,10 +155,12 @@ impl DigestAlgorithm {
 #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub struct SignParams {
-    /// The `PAdES` level.
-    #[serde(default)]
+    /// The `PAdES` level the signature claims; left out, the one that goes with the `subfilter`
+    /// (`bb` for `cadesDetached`, `none` for `pkcs7Detached`). Giving one that doesn't go with
+    /// it fails with `invalid-op`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
-    pub level: PadesLevel,
+    pub level: Option<PadesLevel>,
     /// The sub-filter.
     #[serde(default)]
     #[cfg_attr(feature = "tsify", tsify(optional))]
@@ -197,11 +199,23 @@ impl SignParams {
         if self.reserve.is_some_and(|n| n > MAX_RESERVE) {
             return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
         }
-        match (self.level, self.subfilter) {
-            (PadesLevel::Bb, SubFilter::CadesDetached) | (PadesLevel::NotPades, SubFilter::Pkcs7Detached) => Ok(()),
-            _ => Err(Error::InvalidOp(
+        match self.level {
+            Some(level) if level != self.level() => Err(Error::InvalidOp(
                 "PAdES B-B goes with ETSI.CAdES.detached, and adbe.pkcs7.detached is not PAdES",
             )),
+            _ => Ok(()),
+        }
+    }
+
+    /// The level the signature has: the one given, which [`Sign`] checks goes with the
+    /// sub-filter, or the one the sub-filter makes.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn level(&self) -> PadesLevel {
+        match self.subfilter {
+            SubFilter::Pkcs7Detached => PadesLevel::NotPades,
+            _ => PadesLevel::Bb,
         }
     }
 
@@ -211,7 +225,7 @@ impl SignParams {
     #[must_use]
     pub const fn new(claimed_time: PdfDate) -> Self {
         Self {
-            level: PadesLevel::Bb,
+            level: None,
             subfilter: SubFilter::CadesDetached,
             digest: DigestAlgorithm::Sha256,
             reason: None,
@@ -249,17 +263,13 @@ impl SignParams {
         self
     }
 
-    /// The same parameters with `subfilter`, and the level that goes with it: `adbe.pkcs7.detached`
-    /// is not PAdES.
+    /// The same parameters with `subfilter`; the level follows it (`adbe.pkcs7.detached` is not
+    /// PAdES), whichever order the two are set in.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub const fn with_subfilter(mut self, subfilter: SubFilter) -> Self {
         self.subfilter = subfilter;
-        self.level = match subfilter {
-            SubFilter::Pkcs7Detached => PadesLevel::NotPades,
-            _ => PadesLevel::Bb,
-        };
         self
     }
 

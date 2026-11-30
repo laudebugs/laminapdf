@@ -1447,7 +1447,7 @@ export type EncryptionOptions = SetEncryptionJs;
  * What a signature states and how it is made, for the `sign` op: `claimedTime` (a PDF date such
  * as `"D:20261130120000Z"`, filled by the caller's clock, never read by the library), `reason`,
  * `location` and `contact`, the `subfilter` (`"cadesDetached"` for PAdES, the default, or
- * `"pkcs7Detached"`), the `digest` (`"sha256"`, `"sha384"` or `"sha512"`) and `reserve`, the bytes
+ * `"pkcs7Detached"`, which is not PAdES; `level` follows it, `"bb"` or `"none"`, and one that doesn't go with it fails with `invalid-op`), the `digest` (`"sha256"`, `"sha384"` or `"sha512"`) and `reserve`, the bytes
  * of signature to leave room for (raise it after `sign-placeholder-too-small`).
  *
  * @since 0.7.0

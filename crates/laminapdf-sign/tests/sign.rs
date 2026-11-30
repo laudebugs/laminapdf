@@ -398,12 +398,14 @@ fn a_document_edited_after_prepare_or_another_one_is_refused_and_left_alone() {
         [SetMetadata::new(MetadataPatch::new().title(Some("Late")), None).into()],
     )
     .unwrap();
-    let before = true;
     let error = finish_and_adopt(&mut doc, prepared, &value).unwrap_err();
     assert_eq!(error.code(), "sign-document-changed");
     // Untouched: the edit and the request are still there, and the document can sign again.
-    assert!(before && doc.pending_signing().is_some() && doc.has_unsaved_changes());
-    assert!(sign_document(&mut doc, &signer).is_ok());
+    let title = |doc: &Document| laminapdf_ops::read_metadata(doc).unwrap().title;
+    assert_eq!(title(&doc).as_deref(), Some("Late"));
+    assert!(doc.pending_signing().is_some() && doc.has_unsaved_changes());
+    let file = sign_document(&mut doc, &signer).unwrap();
+    assert!(file.windows(4).any(|w| w == b"Late"), "the edit is in the signed file");
 
     // Another document with a request of its own, and one with none.
     let (_, prepared, value) = prepare("corpus/hello.pdf");
@@ -430,7 +432,7 @@ fn a_hostile_reserve_and_a_level_that_does_not_go_with_the_sub_filter_are_refuse
         "invalid-op"
     );
     let mut params = SignParams::new(when()).with_subfilter(SubFilter::Pkcs7Detached);
-    params.level = laminapdf_ops::PadesLevel::Bb;
+    params.level = Some(laminapdf_ops::PadesLevel::Bb);
     let op = invisible(&doc, "Signature1", params);
     assert_eq!(
         doc.apply_all(Origin::Local, [op.into()]).unwrap_err().code(),
@@ -464,28 +466,64 @@ fn a_visible_signature_is_valid_too() {
 }
 
 #[test]
-fn a_base_with_cross_reference_and_object_streams_signs_too() {
+fn a_base_with_cross_reference_and_object_streams_signs_over_the_right_ranges() {
     let id = p256_identity();
-    let (_, file) = sign_new("corpus/hello-xrefstm.pdf", "Signature1", SignParams::new(when()), &id);
+    let mut doc = open("corpus/hello-xrefstm.pdf");
+    let op = invisible(&doc, "Signature1", SignParams::new(when()));
+    doc.apply_all(Origin::Local, [op.into()]).unwrap();
+    let prepared = prepare_signature(&mut doc, &id.certificates).unwrap();
+    let digest = prepared.message_digest().to_vec();
+    let [a, b, c, d] = prepared.byte_range();
+    let value =
+        laminapdf_sign::Signer::sign(&signer(&id), prepared.to_be_signed(), prepared.digest_algorithm()).unwrap();
+    let file = finish_and_adopt(&mut doc, prepared, &value).unwrap();
     keep("xref-stream-base.pdf", &file);
-    let ([a, b, ..], open, _) = layout(&file);
-    assert_eq!((a, b), (0, open));
+    // The ranges the signature states are the ones laid out, and they hash to the digest signed.
+    let (numbers, open, close) = layout(&file);
+    assert_eq!(numbers, [a, b, c, d]);
+    assert_eq!((a, b, c, c + d), (0, open, close + 1, file.len()));
+    let again = Sha256::new()
+        .chain_update(&file[..b])
+        .chain_update(&file[c..])
+        .finalize();
+    assert_eq!(again.as_slice(), digest.as_slice());
+    assert!(
+        file.starts_with(&fixture("corpus/hello-xrefstm.pdf")),
+        "the base is untouched"
+    );
 }
 
+/// A save that drops the encryption lifts the refusal: the planner wants a rewrite an encrypted
+/// file can't have, so the signature waits until the file is saved without its protection.
 #[test]
-fn an_encrypted_document_is_refused_until_the_encryption_is_dealt_with() {
+fn an_encrypted_document_is_refused_until_the_encryption_is_removed() {
     let id = p256_identity();
     let mut doc = open("encrypted/r4-aes-128-empty.pdf");
     let op = invisible(&doc, "Signature1", SignParams::new(when()));
     doc.apply_all(Origin::Local, [op.into()]).unwrap();
     let error = prepare_signature(&mut doc, &id.certificates).unwrap_err();
-    // The planner wants a rewrite for it, which an encrypted file can't have without the entropy a
-    // save draws; either way nothing is signed and the document is as it was.
-    assert!(
-        ["encrypted-base", "encryption-no-entropy"].contains(&error.code()),
-        "{error}"
-    );
+    assert_eq!(error.code(), "encryption-no-entropy", "{error}");
     assert!(doc.pending_signing().is_some());
+    let options = laminapdf_save::SaveOptions::new().with_remove_encryption(true);
+    laminapdf_save::Save::save_and_rebase(&mut doc, Vec::new(), &options).unwrap();
+    assert!(sign_document(&mut doc, &signer(&id)).is_ok());
+}
+
+/// A call that changes nothing between the two phases does not stop the signature; an edit does.
+#[test]
+fn a_no_op_between_prepare_and_finish_still_finishes() {
+    let id = p256_identity();
+    let mut doc = open("corpus/hello.pdf");
+    let op = invisible(&doc, "Signature1", SignParams::new(when()));
+    doc.apply_all(Origin::Local, [op.into()]).unwrap();
+    let prepared = prepare_signature(&mut doc, &id.certificates).unwrap();
+    let value =
+        laminapdf_sign::Signer::sign(&signer(&id), prepared.to_be_signed(), prepared.digest_algorithm()).unwrap();
+    doc.apply_all(Origin::Local, []).unwrap();
+    doc.calculate().unwrap();
+    assert!(doc.begin(Origin::Local).is_ok() && doc.commit().is_ok());
+    assert!(doc.commit().is_err(), "a failed commit");
+    assert!(finish_and_adopt(&mut doc, prepared, &value).is_ok());
 }
 
 /// RSA has no key made here (the `rsa` crate is not a dependency yet), so what is exercised is

@@ -742,13 +742,17 @@ impl Document {
     ///
     /// Added in 0.2.0.
     pub fn commit(&mut self) -> Result<Applied> {
-        self.generation = self.generation.wrapping_add(1);
         let mark = self.open.as_ref().ok_or(Error::NoTransaction)?.mark;
         // Close the transaction only once its changes are taken, so a failure leaves it
         // open (and still rollback-able) instead of applied but on no stack.
         let changes = self.model.cos_mut().take_changes(mark)?;
         let state = self.open.take().ok_or(Error::NoTransaction)?;
         let undo = UndoRecord::from_changes(&changes);
+        // The content changed only when something was written or a request recorded: a commit
+        // of nothing leaves `state_token` alone.
+        if !undo.is_empty() || state.signing.is_some() || state.encryption.is_some() {
+            self.generation = self.generation.wrapping_add(1);
+        }
         let widgets = state.pending.widgets().iter().cloned().collect();
         if let Some(signing) = state.signing {
             // A barrier too: the signature is made by the signing save, which clears it.

@@ -82,6 +82,31 @@ mod samples {
         assert_eq!((log.version(), log.ops().len()), (1, 3));
     }
 
+    /// The level follows the sub-filter when it is left out, in either order, and a level that
+    /// does not go with it is refused.
+    #[test]
+    fn the_sign_level_follows_the_sub_filter() {
+        use laminapdf_ops::{PadesLevel, SignParams, SubFilter};
+        let op: Op = serde_json::from_slice(&fixture("ops/v1/sign-field.json")).unwrap();
+        let Op::Sign(sign) = op else { panic!("not a sign op") };
+        assert_eq!((sign.params.level, sign.params.level()), (None, PadesLevel::NotPades));
+        let when = sign.params.claimed_time;
+        let a = SignParams::new(when)
+            .with_subfilter(SubFilter::Pkcs7Detached)
+            .with_reserve(8);
+        let b = SignParams::new(when)
+            .with_reserve(8)
+            .with_subfilter(SubFilter::Pkcs7Detached);
+        assert_eq!((a.level(), b.level()), (PadesLevel::NotPades, PadesLevel::NotPades));
+        assert_eq!(SignParams::new(when).level(), PadesLevel::Bb);
+        let mut wrong = a;
+        wrong.level = Some(PadesLevel::Bb);
+        let mut sign = sign;
+        sign.params = wrong;
+        let error = corpus("hello.pdf").apply_all(Origin::Local, [sign.into()]).unwrap_err();
+        assert_eq!(error.code(), "invalid-op");
+    }
+
     #[test]
     fn every_sample_round_trips() {
         for name in [

@@ -8,7 +8,7 @@ use crate::prepare::{finish_and_adopt, prepare_signature};
 
 /// Something that holds a key and signs with it at once: a key in memory, a PKCS#12 import, a
 /// test key. A key that answers late (a smart card with a PIN prompt, WebCrypto, a service)
-/// does not implement this; the caller runs [`prepare_signature`] and [`finish_signature`]
+/// does not implement this; the caller runs [`prepare_signature`] and [`finish_signature`](crate::finish_signature)
 /// around its own call ([ADR 0020] §3).
 ///
 /// [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
