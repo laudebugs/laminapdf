@@ -163,7 +163,7 @@ p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkc
 p384 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 signature = { version = "3.0.0", default-features = false }
 # Signature verification (laminapdf-sign's `software-verifier` feature, ADR 0020 §7), native only: RSA
-# (verification takes no private key, so RUSTSEC-2023-0071 does not apply) and Ed25519, beside the
+# (0.10 is outside RUSTSEC-2023-0071: `cargo deny` passes with no ignore) and Ed25519, beside the
 # curves above. The WASM modules verify through WebCrypto. MIT OR Apache-2.0 (ed25519-dalek: BSD-3-Clause)
 rsa = { version = "0.10.0", default-features = false, features = ["encoding", "std", "pkcs1v15", "sha1"] }
 ed25519-dalek = { version = "3.0.0", default-features = false }

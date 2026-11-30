@@ -52,10 +52,10 @@ Validate each signature per the 04 §8.8 checklist: structural rules (ByteRange 
 - [x] Structural checks
 - [x] CMS verify
 - [x] Chain and time
-- [ ] Revocation (OCSP and CRL parsers, DSS writer)
+- [ ] Revocation (OCSP and CRL parsers, DSS writer): the readers, the use of a file's `/DSS` and tests are done; the DSS writer moved to [E10k](../ready/E10k-validation-edges-dss-and-trust-list.md)
 - [x] Result model
 - [x] Fuzz target for the CMS and signature-dictionary parsers
-- [ ] Size of the bundled EU trusted-list snapshot recorded
+- [ ] Size of the bundled EU trusted-list snapshot recorded: moved to [E10k](../ready/E10k-validation-edges-dss-and-trust-list.md), which bundles it
 - [x] `validate_signatures` and `signature_signer` in `laminapdf` and `@laminapdf/sdk` ([E10 plan §2.3](../../plans/editor/e10-signatures.md#23-reading-and-checking-f04-f07-f10)); until E10h, `modifications` is `NotChecked`
 - [x] The `trustStore` `Platform` flag and its row in ADR 0010's table
 - [x] Error codes `signature-malformed` and `signature-algorithm-unsupported`, with their `docs/errors` pages
@@ -69,16 +69,15 @@ Validate each signature per the 04 §8.8 checklist: structural rules (ByteRange 
 
 Built: the validator in `laminapdf-sign` (structure rules, bounded CMS, X.509, OCSP, CRL and timestamp readers, chain building, time as an input, trust never assumed), the result model, `signature_signer`, the façade, WASM (extract and text modules) and SDK calls, the `signature_parse` fuzz target with seeds and the regression guard, `fixtures/signed/check_validation.py` (verdicts against pyHanko on the fixtures and their variants, in the PR lane), the `trustStore` flag, two error codes.
 
-Choices: the curves and RSA stay out of WebAssembly. Checking a signature value is a `SignatureVerifier` the caller gives; the browser lists the checks (`signatureChecks`), verifies them with WebCrypto (`verifySignatureChecks`) and replays the answers. Native callers use `SoftwareVerifier` (feature `software-verifier`: `rsa` 0.10 for verification only, `ed25519-dalek`). See the ADR 0020 amendment.
+Choices, proposed and pending the owner's decision ([#889](https://github.com/laudebugs/laminapdf/issues/889)): the curves and RSA stay out of WebAssembly. Checking a signature value is a `SignatureVerifier` the caller gives; the browser lists the checks (`signatureChecks`), verifies them with WebCrypto (`verifySignatureChecks`) and replays the answers. Native callers use `SoftwareVerifier` (feature `software-verifier`: `rsa` 0.10 for verification only, `ed25519-dalek`). See the ADR 0020 amendment.
 
 Not done, left unticked:
 
-- **DSS writer** and a **revocation fetcher**: the parsers and the reading of a file's `/DSS` are done; writing a DSS needs an op and the fetching is edge code. E10 plan §7 lets them move to a todo of their own.
-- **Bundled EU trusted-list snapshot size** is not recorded: nothing is bundled yet, and no snapshot was fetched here.
+- **DSS writer**, the **revocation fetcher**, the **trusted-list snapshot** and the recorded revocation fixtures moved to [E10k](../ready/E10k-validation-edges-dss-and-trust-list.md); the readers and the use of a file's `/DSS` are done.
 - **EU DSS** verdicts: the validator was not run. The agreement checked is with pyHanko only, so that acceptance box stays unticked. Revoked and expired are covered by Rust tests with generated data, not by DSS.
 - The "structural anomalies" box is ticked on the structure unit tests and the pyHanko variants; the published attack files are E10h's corpus.
 - Adobe, pdf.js and PDFium were not run.
-- Not claimed: RSA-PSS and Ed25519 are accepted by the verifier but no fixture signs with them; `adbe.pkcs7.sha1` and `adbe.x509.rsa_sha1` are reported unsupported, not deprecated-and-checked.
+- Not claimed: no signed file tests RSA-PSS, so a signature that uses it is reported unsupported; Ed25519 is tested at the verifier only and left unchecked in the browser; SHA-1 and 1024-bit RSA are warned about but untested end to end; `adbe.pkcs7.sha1` and `adbe.x509.rsa_sha1` are reported unsupported, not deprecated-and-checked.
 
 Divergences from pyHanko, by design: bytes after the CMS in `/Contents` must be zeros (pyHanko ignores them), and a document timestamp's authority is judged when it stamped.
 

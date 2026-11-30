@@ -954,7 +954,7 @@
           "target": "read",
           "surfaces": {
             "core": "read",
-            "pdf": null,
+            "pdf": "read",
             "web": null,
             "desktop": null
           }
@@ -990,7 +990,7 @@
           "target": "read",
           "surfaces": {
             "core": "read",
-            "pdf": null,
+            "pdf": "read",
             "web": null,
             "desktop": null
           }

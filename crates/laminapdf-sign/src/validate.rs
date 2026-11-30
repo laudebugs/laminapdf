@@ -397,6 +397,20 @@ fn timestamp_report(
     ranges: &[&[u8]],
     cx: &Context<'_, '_>,
 ) -> SignatureReport {
+    let checked = check_signer(
+        sd,
+        cx.pool,
+        &[sd.content.unwrap_or_default()],
+        ID_TST_INFO,
+        false,
+        cx.verifier,
+    );
+    // An algorithm the validator does not accept is not a malformed token.
+    if matches!(checked.integrity, SignatureIntegrity::Unchecked(_)) {
+        out.integrity = checked.integrity;
+        out.cryptography = checked.crypto;
+        return out;
+    }
     let Some(info) = sd.content.and_then(tst_info) else {
         out.integrity = SignatureIntegrity::Malformed("/Contents is not a timestamp token");
         return out;
@@ -408,14 +422,7 @@ fn timestamp_report(
         warnings,
         bound,
         ..
-    } = check_signer(
-        sd,
-        cx.pool,
-        &[sd.content.unwrap_or_default()],
-        ID_TST_INFO,
-        false,
-        cx.verifier,
-    );
+    } = checked;
     out.warnings = warnings;
     out.cryptography = crypto;
     // A timestamp authority's certificate says so (RFC 3161 §2.3) and is the one the token names.

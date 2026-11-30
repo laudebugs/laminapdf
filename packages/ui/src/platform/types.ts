@@ -47,7 +47,7 @@ export interface Capabilities {
   /**
    * Signature validation can read the operating system's certificate store, so a signer the
    * computer already trusts is trusted here too. False where there is none to read: validation
-   * then trusts only the bundled EU Trusted Lists snapshot and the anchors the user adds
+   * then trusts only the anchors it is given (the user's, and the EU Trusted Lists snapshot once one is bundled)
    * ([ADR 0020](../../../../docs/decisions/0020-signatures-and-crypto-backends.md) §9).
    */
   readonly trustStore: boolean;

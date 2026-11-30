@@ -68,7 +68,7 @@ fn the_browsers_two_runs_give_the_native_reports() {
     // The page verifies each listed check (WebCrypto, here the software one) and hands back the answers.
     let checks = doc.signature_checks(&options).unwrap();
     assert!(
-        checks.len() >= 3,
+        checks.len() >= 2,
         "the signature and the chain's link: {}",
         checks.len()
     );

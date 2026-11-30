@@ -93,8 +93,8 @@ def pyhanko(data: bytes, anchors: list[bytes], now: datetime.datetime) -> dict:
                 carried = {c.dump() for c in [sig.signer_cert, *sig.other_embedded_certs]}
                 try:
                     status = check([a for a in anchors if a in carried])
-                except Exception:  # noqa: BLE001 - any failure is "not good"
-                    signatures.append({"good": False, "trusted": False, "coverage": "none"})
+                except Exception as e:  # noqa: BLE001 - any failure is "not good"
+                    signatures.append({"good": False, "trusted": False, "coverage": "none", "error": type(e).__name__})
                     continue
                 coverage = {"ENTIRE_FILE": "whole", "ENTIRE_REVISION": "earlier"}.get(status.coverage.name, "none")
                 signatures.append({
@@ -103,8 +103,8 @@ def pyhanko(data: bytes, anchors: list[bytes], now: datetime.datetime) -> dict:
                     "coverage": coverage,
                 })
             return {"unreadable": False, "signatures": signatures}
-    except Exception:  # noqa: BLE001
-        return {"unreadable": True, "signatures": []}
+    except Exception as e:  # noqa: BLE001
+        return {"unreadable": True, "signatures": [], "error": type(e).__name__}
 
 
 def byte_range(data: bytes) -> tuple[re.Match[bytes], list[int]]:
@@ -266,8 +266,15 @@ def main() -> int:
                     failures.append(f"{key}: lamina trusts a signature that is not valid")
                 continue
             stats["trusted" if s["trusted"] else "untrusted"] += 1
-            if s["trusted"] != (ours_sig["trust"] == "trusted"):
-                failures.append(f"{key}: trusted {s['trusted']} (pyHanko) vs {ours_sig['trust']} (lamina)")
+            setting = key.split("|")[-1]
+            if s["trusted"]:
+                want = "trusted"
+            elif setting in ("late", "early"):
+                want = "expired"
+            else:
+                want = "untrusted"
+            if ours_sig["trust"] != want:
+                failures.append(f"{key}: trust {ours_sig['trust']} (lamina), expected {want} (pyHanko trusted {s['trusted']})")
             if s["coverage"] != ours_sig["coverage"]:
                 failures.append(f"{key}: coverage {s['coverage']} (pyHanko) vs {ours_sig['coverage']} (lamina)")
         if "@first-range" in key or "@second-range" in key:
@@ -277,13 +284,29 @@ def main() -> int:
                     if not ours["unreadable"] and "Malformed" not in ours_sig["integrity"]:
                         failures.append(f"{key}: expected `digest mismatch`, got {ours_sig['integrity']}")
         if "@unknown-" in key:
-            codes = {s["code"] for s in ours["signatures"]}
-            if "signature-algorithm-unsupported" not in codes and not any("unknown" in key and not s["valid"] for s in ours["signatures"]):
-                failures.append(f"{key}: expected signature-algorithm-unsupported, got {codes}")
+            # The patched signature is the newest: lamina must call it unsupported, by code, and
+            # never valid; pyHanko must not call it good.
+            last = ours["signatures"][-1] if ours["signatures"] else None
+            if last is None or last["code"] != "signature-algorithm-unsupported" or last["valid"]:
+                failures.append(f"{key}: expected the newest signature unsupported, got {last}")
+            if any(x["good"] for x in theirs["signatures"][-1:]):
+                failures.append(f"{key}: pyHanko calls the unknown algorithm good")
     # Agreement on nothing proves nothing: each class must have been exercised.
     for needed in ("good", "bad", "trusted", "untrusted"):
         if stats[needed] == 0:
             failures.append(f"no case exercised the `{needed}` class")
+    classes = sorted({x.get("error") for v in expected.values() for x in [v, *v["signatures"]] if x.get("error")})
+    print(f"pyHanko failed with: {classes}")
+    # Only the failures expected of damaged or unsupported files: an unrelated exception is a
+    # bug in this script or in pyHanko, not a verdict.
+    for name in classes:
+        if name not in ("PdfReadError", "SignatureValidationError"):
+            failures.append(f"pyHanko raised {name}, which no variant expects")
+    for key, v in expected.items():
+        if "@unknown-" in key:
+            errors = {x.get("error") for x in v["signatures"][-1:]}
+            if errors - {None, "SignatureValidationError"}:
+                failures.append(f"{key}: pyHanko failed with {errors}, expected a validation error")
     print(f"{len(expected)} cases from {len(pool)} files ({stats}), disagreements: {len(failures)}")
     for line in failures:
         print(line)

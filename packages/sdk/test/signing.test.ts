@@ -5,7 +5,7 @@
 // pdf), which `cargo xtask capabilities` counts.
 import { Document, init, isLaminaPdfError } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
-import { thrown } from "./helpers.js";
+import { read, thrown } from "./helpers.js";
 import { blank, identity, sign, signOp, WHEN } from "./sign-helpers.js";
 
 beforeAll(() => init({ extract: true }));
