@@ -224,7 +224,10 @@ fn trailer_end(file: &[u8], at: usize) -> Option<usize> {
     if lead == 0 || digits == 0 || digits > 12 {
         return None;
     }
-    let offset: usize = core::str::from_utf8(rest.get(lead..lead + digits)?).ok()?.parse().ok()?;
+    let offset: usize = core::str::from_utf8(rest.get(lead..lead + digits)?)
+        .ok()?
+        .parse()
+        .ok()?;
     let gap = skip(rest.get(lead + digits..)?);
     let marker = lead + digits + gap;
     if gap == 0 || rest.get(marker..marker + 5)? != b"%%EOF" {
@@ -234,7 +237,10 @@ fn trailer_end(file: &[u8], at: usize) -> Option<usize> {
     let starts_section = target.starts_with(b"xref") || {
         // An xref stream: `N G obj`.
         let n = target.iter().take_while(|b| b.is_ascii_digit()).count();
-        n > 0 && target.get(n..).is_some_and(|t| t.starts_with(b" ") && t.windows(3).take(24).any(|w| w == b"obj"))
+        n > 0
+            && target
+                .get(n..)
+                .is_some_and(|t| t.starts_with(b" ") && t.windows(3).take(24).any(|w| w == b"obj"))
     };
     starts_section.then_some(at + marker + 5)
 }
@@ -469,11 +475,17 @@ fn timestamp(
         return Err("the timestamp token does not verify");
     }
     let leaf = checked.leaf.ok_or("the timestamp's certificate is missing")?;
-    let entry = cx.pool.entries.get(leaf).ok_or("the timestamp's certificate is missing")?;
+    let entry = cx
+        .pool
+        .entries
+        .get(leaf)
+        .ok_or("the timestamp's certificate is missing")?;
     // The authority's certificate must say it stamps time, and the token must name it: a token
     // signed by the signer's own certificate proves nothing about when.
     if !may_stamp(&entry.cert) || !checked.bound {
-        return Err("the timestamp's certificate is not a timestamp authority's (critical time-stamping key usage, named by the token), so its time is not used");
+        return Err(
+            "the timestamp's certificate is not a timestamp authority's (critical time-stamping key usage, named by the token), so its time is not used",
+        );
     }
     let (_, trust) = cx.pool.judge(leaf, info.gen_time);
     match trust {

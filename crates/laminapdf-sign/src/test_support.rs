@@ -254,7 +254,7 @@ fn p256_cert(
 /// sub-CA's certificate as `(OID, critical, value)`. The identity's certificates are the end
 /// entity's, the sub-CA's and the root's.
 #[must_use]
-pub fn p256_sub_ca_identity(sub_ca_extension: Option<(&[u8], bool, Vec<u8>)>) -> TestIdentity {
+pub fn p256_sub_ca_identity(sub_ca_extension: Option<(&[u8], bool, &[u8])>) -> TestIdentity {
     use p256::ecdsa::SigningKey;
     let (root, sub, leaf) = (SigningKey::generate(), SigningKey::generate(), SigningKey::generate());
     let extra: Vec<Vec<u8>> = sub_ca_extension
@@ -276,7 +276,10 @@ pub fn p256_sub_ca_identity(sub_ca_extension: Option<(&[u8], bool, Vec<u8>)>) ->
 /// The value of a critical `nameConstraints` that permits only names under `CN=Elsewhere`.
 #[must_use]
 pub fn elsewhere_only_constraint() -> Vec<u8> {
-    let permitted = tlv(0xa0, &sequence([sequence([tlv(0xa4, &name("Elsewhere")).as_slice()]).as_slice()]));
+    let permitted = tlv(
+        0xa0,
+        &sequence([sequence([tlv(0xa4, &name("Elsewhere")).as_slice()]).as_slice()]),
+    );
     sequence([permitted.as_slice()])
 }
 
@@ -292,13 +295,24 @@ pub fn delegated_ocsp_response(id: &TestIdentity, answer: OcspAnswer, this_updat
     };
     let responder = SigningKey::generate();
     let eku = extension(EXT_KEY_USAGE, false, &sequence([oid(KP_OCSP_SIGNING).as_slice()]));
-    let cert = p256_cert("Lamina test responder", &responder, "Lamina test CA", &ca_key, 9, false, &[eku]);
+    let cert = p256_cert(
+        "Lamina test responder",
+        &responder,
+        "Lamina test CA",
+        &ca_key,
+        9,
+        false,
+        &[eku],
+    );
     let sha256 = sequence([oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]).as_slice()]);
     let ca_name = name("Lamina test CA");
     let cert_id = sequence([
         sha256.as_slice(),
         octets(&Sha256::digest(&ca_name)).as_slice(),
-        octets(&Sha256::digest(key_bits(id.certificates.get(1).map_or(&[][..], Vec::as_slice)))).as_slice(),
+        octets(&Sha256::digest(key_bits(
+            id.certificates.get(1).map_or(&[][..], Vec::as_slice),
+        )))
+        .as_slice(),
         small(LEAF_SERIAL).as_slice(),
     ]);
     let status = match answer {
@@ -341,7 +355,12 @@ pub fn time_stamping_usage() -> Vec<u8> {
 /// A P-256 certificate for `key` the CA of `id` issued, with `extKeyUsage` `usage` (critical),
 /// named `subject`: a timestamp authority's, for tests.
 #[must_use]
-pub fn ca_issued_certificate(id: &TestIdentity, key: &p256::ecdsa::SigningKey, subject: &str, usage: Option<Vec<u8>>) -> Vec<u8> {
+pub fn ca_issued_certificate(
+    id: &TestIdentity,
+    key: &p256::ecdsa::SigningKey,
+    subject: &str,
+    usage: Option<&[u8]>,
+) -> Vec<u8> {
     use p256::pkcs8::DecodePrivateKey as _;
     let Ok(ca_key) = p256::ecdsa::SigningKey::from_pkcs8_der(&id.ca_pkcs8) else {
         return Vec::new();
@@ -355,5 +374,13 @@ pub fn ca_issued_certificate(id: &TestIdentity, key: &p256::ecdsa::SigningKey, s
 pub fn certificate_with_a_repeated_extension() -> Vec<u8> {
     let key = p256::ecdsa::SigningKey::generate();
     let again = extension(BASIC_CONSTRAINTS, true, &sequence([tlv(0x01, &[0xff]).as_slice()]));
-    p256_cert("Lamina test repeat", &key, "Lamina test repeat", &key, 1, true, &[again])
+    p256_cert(
+        "Lamina test repeat",
+        &key,
+        "Lamina test repeat",
+        &key,
+        1,
+        true,
+        &[again],
+    )
 }

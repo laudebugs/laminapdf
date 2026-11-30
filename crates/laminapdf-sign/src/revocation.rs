@@ -300,8 +300,12 @@ fn check_ocsp(pool: &Pool<'_>, response: &Ocsp<'_>, answers: &mut [Vec<Answer>],
             continue;
         }
         for &issuer in pool.with_subject(entry.cert.issuer) {
-            let Some(issuer_entry) = pool.entries.get(issuer) else { continue };
-            let Some(key) = key_bytes(&issuer_entry.cert) else { continue };
+            let Some(issuer_entry) = pool.entries.get(issuer) else {
+                continue;
+            };
+            let Some(key) = key_bytes(&issuer_entry.cert) else {
+                continue;
+            };
             let Some(single) = response.singles.iter().find(|s| {
                 s.serial == entry.cert.serial
                     && s.name_hash == s.algorithm.digest(&[entry.cert.issuer])
@@ -366,7 +370,9 @@ fn authorised_responder(pool: &Pool<'_>, responder: usize, issuer: usize, at: i6
 fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verifier: &dyn SignatureVerifier) {
     let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(list.tbs), Arc::from(list.signature));
     for &issuer in pool.with_subject(list.issuer) {
-        let Some(issuer_entry) = pool.entries.get(issuer) else { continue };
+        let Some(issuer_entry) = pool.entries.get(issuer) else {
+            continue;
+        };
         if issuer_entry.cert.key_usage.is_some_and(|u| u & KU_CRL_SIGN == 0) {
             continue;
         }
@@ -378,7 +384,9 @@ fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verif
                 continue;
             }
             let revoked = list.revoked.iter().find(|(serial, _)| *serial == entry.cert.serial);
-            let status = revoked.map_or(RevocationStatus::Good, |(_, when)| RevocationStatus::Revoked { at: *when });
+            let status = revoked.map_or(RevocationStatus::Good, |(_, when)| RevocationStatus::Revoked {
+                at: *when,
+            });
             if let Some(slot) = answers.get_mut(subject) {
                 slot.push(Answer {
                     status,

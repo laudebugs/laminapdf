@@ -168,7 +168,15 @@ fn with_dss(file: &[u8], ocsp: &[Vec<u8>], certs: &[Vec<u8>]) -> Vec<u8> {
     let size = u32::try_from(doc.trailer().get("Size").and_then(Object::as_int).unwrap()).unwrap();
     let mut catalog = doc.catalog().unwrap();
     let text = String::from_utf8_lossy(file);
-    let prev: usize = text.rsplit("startxref").next().unwrap().split_whitespace().next().unwrap().parse().unwrap();
+    let prev: usize = text
+        .rsplit("startxref")
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
     let mut out = file.to_vec();
     out.push(b'\n');
     let mut offsets: Vec<(u32, usize)> = Vec::new();
@@ -188,7 +196,12 @@ fn with_dss(file: &[u8], ocsp: &[Vec<u8>], certs: &[Vec<u8>]) -> Vec<u8> {
     let dss = next;
     offsets.push((dss, out.len()));
     out.extend_from_slice(
-        format!("{dss} 0 obj\n<< /OCSPs [{}] /Certs [{}] >>\nendobj\n", list(&ocsp_refs), list(&cert_refs)).as_bytes(),
+        format!(
+            "{dss} 0 obj\n<< /OCSPs [{}] /Certs [{}] >>\nendobj\n",
+            list(&ocsp_refs),
+            list(&cert_refs)
+        )
+        .as_bytes(),
     );
     catalog.insert("DSS", Object::Ref(laminapdf_cos::ObjRef::new(dss, 0)));
     offsets.push((root.num, out.len()));
@@ -202,7 +215,12 @@ fn with_dss(file: &[u8], ocsp: &[Vec<u8>], certs: &[Vec<u8>]) -> Vec<u8> {
         out.extend_from_slice(format!("{num} 1\n{at:010} 00000 n \n").as_bytes());
     }
     out.extend_from_slice(
-        format!("trailer\n<< /Size {} /Root {} 0 R /Prev {prev} >>\nstartxref\n{xref}\n%%EOF\n", dss + 1, root.num).as_bytes(),
+        format!(
+            "trailer\n<< /Size {} /Root {} 0 R /Prev {prev} >>\nstartxref\n{xref}\n%%EOF\n",
+            dss + 1,
+            root.num
+        )
+        .as_bytes(),
     );
     out
 }
@@ -226,13 +244,19 @@ fn the_revocation_data_in_a_files_own_dss_counts_and_a_delegated_responders_answ
     let with = with_dss(&file, &[good], &[]);
     let report = report_of(&with, &id, &anchored_options(&id));
     assert_eq!(report.revocation, RevocationStatus::Good);
-    assert!(report.is_valid(), "an update that only adds a DSS leaves the signature valid");
+    assert!(
+        report.is_valid(),
+        "an update that only adds a DSS leaves the signature valid"
+    );
     // The same data given as an option, then a delegated responder that says revoked.
     let revoked = delegated_ocsp_response(&id, OcspAnswer::Revoked("261125000000Z"), FRESH.0, FRESH.1);
     let report = report_of(&file, &id, &anchored_options(&id).with_revocation(ocsp(revoked)));
     assert_eq!(report.trust, SignatureTrust::Revoked);
     // Without the file's DSS and with nothing given, nothing is known.
-    assert_eq!(report_of(&file, &id, &anchored_options(&id)).revocation, RevocationStatus::NotChecked);
+    assert_eq!(
+        report_of(&file, &id, &anchored_options(&id)).revocation,
+        RevocationStatus::NotChecked
+    );
 }
 
 /// Records what the software verifier is asked, in order.
@@ -278,7 +302,10 @@ fn the_browsers_checks_are_the_natives_in_order_and_a_delegated_responder_does_n
             listed.iter().map(VerifyRequest::fingerprint).collect::<Vec<_>>(),
             seen.iter().map(VerifyRequest::fingerprint).collect::<Vec<_>>()
         );
-        assert!(listed.len() >= 4, "the signature, the chain link and both responder candidates");
+        assert!(
+            listed.len() >= 4,
+            "the signature, the chain link and both responder candidates"
+        );
         let replay = ReplayVerifier::new(answers(&listed));
         let browser = validate_signatures(&doc, &options, &replay).unwrap();
         assert!(replay.is_consistent());
@@ -312,5 +339,8 @@ fn answers_for_another_file_or_in_another_order_are_refused_not_matched_by_posit
     // A recorder lists the same checks as the spy saw, and answers "valid" only to record.
     let recorder = RecordingVerifier::new();
     let _ = validate_signatures(&open(&a), &options, &recorder).unwrap();
-    assert_eq!(recorder.into_requests().len(), collect_checks(&open(&a), &options).unwrap().len());
+    assert_eq!(
+        recorder.into_requests().len(),
+        collect_checks(&open(&a), &options).unwrap().len()
+    );
 }

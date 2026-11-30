@@ -195,13 +195,13 @@ fn a_critical_constraint_the_validator_does_not_process_makes_the_chain_untruste
         SignatureTrust::Trusted { source: "root".into() },
         "the same chain without the extension is trusted"
     );
-    let constrained = p256_sub_ca_identity(Some((NAME_CONSTRAINTS, true, elsewhere_only_constraint())));
+    let constrained = p256_sub_ca_identity(Some((NAME_CONSTRAINTS, true, &elsewhere_only_constraint())));
     assert_eq!(
         judged(&constrained),
         SignatureTrust::Untrusted("a certificate on the chain has a critical extension that is not understood")
     );
     // Not critical, a constraint may be ignored (RFC 5280 §4.2).
-    let advisory = p256_sub_ca_identity(Some((NAME_CONSTRAINTS, false, elsewhere_only_constraint())));
+    let advisory = p256_sub_ca_identity(Some((NAME_CONSTRAINTS, false, &elsewhere_only_constraint())));
     assert!(matches!(judged(&advisory), SignatureTrust::Trusted { .. }));
 }
 
@@ -226,5 +226,44 @@ fn the_unsigned_decoy_of_a_file_full_of_certificates_cannot_hide_the_anchors() {
     let crowd: Vec<Vec<u8>> = (0..100).map(|_| p256_identity().certificates[0].clone()).collect();
     let options = anchored(&id).with_certificates(crowd);
     let report = validate(&file, &options).remove(0);
-    assert!(matches!(report.trust, SignatureTrust::Trusted { .. }), "{:?}", report.trust);
+    assert!(
+        matches!(report.trust, SignatureTrust::Trusted { .. }),
+        "{:?}",
+        report.trust
+    );
+}
+
+/// capability: F.04 core read
+#[test]
+fn the_checks_the_browser_is_asked_are_the_ones_a_native_verifier_sees_on_every_signed_fixture() {
+    use laminapdf_sign::{SignatureVerifier, VerifyOutcome, VerifyRequest, collect_checks};
+    struct Spy(std::cell::RefCell<Vec<[u8; 32]>>);
+    impl SignatureVerifier for Spy {
+        fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+            self.0.borrow_mut().push(request.fingerprint());
+            SoftwareVerifier.verify(request)
+        }
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/signed");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "pdf") {
+            continue;
+        }
+        let Ok(doc) = Document::open(std::fs::read(&path).unwrap(), Default::default()) else {
+            continue;
+        };
+        let options = ValidateOptions::new(NOW);
+        let spy = Spy(Default::default());
+        validate_signatures(&doc, &options, &spy).unwrap();
+        let listed: Vec<[u8; 32]> = collect_checks(&doc, &options)
+            .unwrap()
+            .iter()
+            .map(VerifyRequest::fingerprint)
+            .collect();
+        assert_eq!(spy.0.into_inner(), listed, "{}", path.display());
+        seen += 1;
+    }
+    assert!(seen >= 10);
 }

@@ -9,7 +9,7 @@ use p256::pkcs8::DecodePrivateKey;
 use sha2::{Digest, Sha256};
 use signature::Signer as _;
 
-use crate::asn1::{children, oid, octets, read, sequence, set_of, small, tlv, unsigned};
+use crate::asn1::{children, octets, oid, read, sequence, set_of, small, tlv, unsigned};
 use crate::report::{SignatureTrust, SigningTime, TrustAnchor, ValidateOptions};
 use crate::signed_data::{self, ID_TST_INFO, TIMESTAMP_TOKEN};
 use crate::test_support::{TestIdentity, ca_issued_certificate, p256_identity, time_stamping_usage};
@@ -47,7 +47,10 @@ fn token(key: &SigningKey, cert: &[u8], imprinted: &[u8], gen_time: &str, bind: 
     ];
     if bind {
         let ess = sequence([octets(&Sha256::digest(cert)).as_slice()]);
-        attributes.push(attribute(SIGNING_CERTIFICATE_V2, sequence([sequence([ess.as_slice()]).as_slice()])));
+        attributes.push(attribute(
+            SIGNING_CERTIFICATE_V2,
+            sequence([sequence([ess.as_slice()]).as_slice()]),
+        ));
     }
     attributes.sort();
     let content = attributes.concat();
@@ -63,7 +66,7 @@ fn token(key: &SigningKey, cert: &[u8], imprinted: &[u8], gen_time: &str, bind: 
     ]);
     let data = sequence([
         small(3).as_slice(),
-        set_of(vec![sha256.clone()]).as_slice(),
+        set_of(vec![sha256]).as_slice(),
         sequence([oid(ID_TST_INFO).as_slice(), tlv(0xa0, &octets(&info)).as_slice()]).as_slice(),
         tlv(0xa0, cert).as_slice(),
         tlv(0x31, &info_signer).as_slice(),
@@ -82,37 +85,55 @@ fn stamped(file: &[u8], token: &[u8]) -> Vec<u8> {
         .collect();
     let (info, _) = read(&cms).unwrap();
     let top = children(info.content).unwrap();
-    let signed = read(top[1].content).unwrap().0;
-    let mut parts: Vec<Vec<u8>> = children(signed.content).unwrap().iter().map(|e| e.whole.to_vec()).collect();
+    let body = read(top[1].content).unwrap().0;
+    let mut parts: Vec<Vec<u8>> = children(body.content)
+        .unwrap()
+        .iter()
+        .map(|e| e.whole.to_vec())
+        .collect();
     let infos = read(parts.last().unwrap()).unwrap().0;
-    let signer = children(infos.content).unwrap()[0];
+    let old = children(infos.content).unwrap()[0];
     let attribute = attribute(TIMESTAMP_TOKEN, token.to_vec());
-    let signer = tlv(0x30, &[signer.content, tlv(0xa1, &attribute).as_slice()].concat());
-    *parts.last_mut().unwrap() = tlv(0x31, &signer);
+    let new = tlv(0x30, &[old.content, tlv(0xa1, &attribute).as_slice()].concat());
+    *parts.last_mut().unwrap() = tlv(0x31, &new);
     let data = tlv(0x30, &parts.concat());
     let cms = sequence([top[0].whole, tlv(0xa0, &data).as_slice()]);
     assert!(cms.len() * 2 <= hex.len(), "the placeholder holds the token");
     let mut out = file.to_vec();
-    let digits: String = cms.iter().map(|b| format!("{b:02x}")).chain(std::iter::repeat_n("00".to_owned(), hex.len() / 2 - cms.len())).collect();
+    let digits: String = cms
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .chain(std::iter::repeat_n("00".to_owned(), hex.len() / 2 - cms.len()))
+        .collect();
     out[key + 1..close].copy_from_slice(digits.as_bytes());
     out
 }
 
 fn signed(id: &TestIdentity) -> Vec<u8> {
-    let mut doc = Document::open(laminapdf_test_fixtures::fixture("corpus/hello.pdf"), Default::default()).unwrap();
+    let mut doc = Document::open(
+        laminapdf_test_fixtures::fixture("corpus/hello.pdf"),
+        laminapdf_cos::OpenOptions::default(),
+    )
+    .unwrap();
     let page = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
     let when: PdfDate = "D:20261130120000Z".parse().unwrap();
     let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
     let params = SignParams::new(when).with_reserve(8192);
-    doc.apply_all(Origin::Local, [Sign::new_field(page, rect, "Signature1", params).into()]).unwrap();
+    doc.apply_all(
+        Origin::Local,
+        [Sign::new_field(page, rect, "Signature1", params).into()],
+    )
+    .unwrap();
     let signer = crate::SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates.clone()).unwrap();
     crate::sign_document(&mut doc, &signer).unwrap()
 }
 
 fn validate(file: &[u8], id: &TestIdentity, now: i64) -> crate::SignatureReport {
-    let doc = Document::open(file.to_vec(), Default::default()).unwrap();
+    let doc = Document::open(file.to_vec(), laminapdf_cos::OpenOptions::default()).unwrap();
     let options = ValidateOptions::new(now).with_anchors(vec![TrustAnchor::new("ca", id.certificates[1].clone())]);
-    crate::validate_signatures(&doc, &options, &SoftwareVerifier).unwrap().remove(0)
+    crate::validate_signatures(&doc, &options, &SoftwareVerifier)
+        .unwrap()
+        .remove(0)
 }
 
 /// The signature value of the file's last signature: what a timestamp is over.
@@ -131,7 +152,13 @@ fn a_token_the_signer_made_of_its_own_certificate_does_not_rescue_an_expired_sig
     let id = p256_identity();
     let file = signed(&id);
     let signer_key = SigningKey::from_pkcs8_der(&id.pkcs8).unwrap();
-    let own = token(&signer_key, &id.certificates[0], &signature_value(&file), "20261130130000Z", true);
+    let own = token(
+        &signer_key,
+        &id.certificates[0],
+        &signature_value(&file),
+        "20261130130000Z",
+        true,
+    );
     let forged = stamped(&file, &own);
     // Long after the certificates expired, the signer's certificate is expired; a "timestamp"
     // from that same certificate, which is no time-stamping authority, must not change that.
@@ -140,7 +167,11 @@ fn a_token_the_signer_made_of_its_own_certificate_does_not_rescue_an_expired_sig
     assert!(report.is_valid());
     assert_eq!(report.trust, SignatureTrust::Expired);
     assert!(matches!(report.time, SigningTime::Claimed { .. }), "{:?}", report.time);
-    assert!(report.warnings.iter().any(|w| w.contains("not a timestamp authority")), "{:?}", report.warnings);
+    assert!(
+        report.warnings.iter().any(|w| w.contains("not a timestamp authority")),
+        "{:?}",
+        report.warnings
+    );
 }
 
 #[test]
@@ -148,17 +179,41 @@ fn a_token_from_a_timestamp_authority_the_anchor_vouches_for_gives_the_time() {
     let id = p256_identity();
     let file = signed(&id);
     let tsa_key = SigningKey::generate();
-    let tsa = ca_issued_certificate(&id, &tsa_key, "Lamina test TSA", Some(time_stamping_usage()));
-    let good = stamped(&file, &token(&tsa_key, &tsa, &signature_value(&file), "20261130130000Z", true));
+    let tsa = ca_issued_certificate(&id, &tsa_key, "Lamina test TSA", Some(&time_stamping_usage()));
+    let good = stamped(
+        &file,
+        &token(&tsa_key, &tsa, &signature_value(&file), "20261130130000Z", true),
+    );
     let report = validate(&good, &id, AFTER_EXPIRY);
     // Judged when the authority stamped, the signer's certificate was valid.
-    assert!(matches!(report.trust, SignatureTrust::Trusted { .. }), "{:?} {:?}", report.trust, report.warnings);
-    assert!(matches!(report.time, SigningTime::Timestamp { unix: 1_796_043_600, .. }), "{:?}", report.time);
+    assert!(
+        matches!(report.trust, SignatureTrust::Trusted { .. }),
+        "{:?} {:?}",
+        report.trust,
+        report.warnings
+    );
+    assert!(
+        matches!(
+            report.time,
+            SigningTime::Timestamp {
+                unix: 1_796_043_600,
+                ..
+            }
+        ),
+        "{:?}",
+        report.time
+    );
     // The same token without the certificate binding, or from a certificate without the usage.
-    let unbound = stamped(&file, &token(&tsa_key, &tsa, &signature_value(&file), "20261130130000Z", false));
+    let unbound = stamped(
+        &file,
+        &token(&tsa_key, &tsa, &signature_value(&file), "20261130130000Z", false),
+    );
     assert_eq!(validate(&unbound, &id, AFTER_EXPIRY).trust, SignatureTrust::Expired);
     let plain = ca_issued_certificate(&id, &tsa_key, "Lamina test TSA", None);
-    let no_usage = stamped(&file, &token(&tsa_key, &plain, &signature_value(&file), "20261130130000Z", true));
+    let no_usage = stamped(
+        &file,
+        &token(&tsa_key, &plain, &signature_value(&file), "20261130130000Z", true),
+    );
     assert_eq!(validate(&no_usage, &id, AFTER_EXPIRY).trust, SignatureTrust::Expired);
     let _ = NOW;
 }

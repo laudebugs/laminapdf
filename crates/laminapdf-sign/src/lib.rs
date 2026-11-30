@@ -64,9 +64,9 @@ mod structure;
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub mod test_support;
-mod validate;
 #[cfg(test)]
 mod timestamp_tests;
+mod validate;
 mod verify;
 mod x509;
 

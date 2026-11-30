@@ -74,15 +74,19 @@ fn the_browsers_two_runs_give_the_native_reports() {
     );
     let answers = checks
         .iter()
-        .map(|c| match SoftwareVerifier.verify(c) {
-            VerifyOutcome::Valid => Some(true),
-            VerifyOutcome::Invalid => Some(false),
-            _ => None,
+        .map(|c| {
+            let answer = match SoftwareVerifier.verify(c) {
+                VerifyOutcome::Valid => Some(true),
+                VerifyOutcome::Invalid => Some(false),
+                _ => None,
+            };
+            (c.fingerprint(), answer)
         })
         .collect();
     let replay = ReplayVerifier::new(answers);
     let browser = doc.validate_signatures(&options, &replay).unwrap();
-    assert_eq!(replay.asked(), checks.len(), "both runs ask the same checks");
+    assert!(replay.is_consistent(), "both runs ask the same checks");
+    assert_eq!(replay.asked(), checks.len());
     assert_eq!(browser, doc.validate_signatures(&options, &SoftwareVerifier).unwrap());
     // With no answers at all, nothing is valid.
     let empty = doc

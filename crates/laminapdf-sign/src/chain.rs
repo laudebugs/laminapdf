@@ -8,7 +8,7 @@
 //!
 //! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::report::SignatureTrust;
@@ -49,7 +49,7 @@ impl Entry<'_> {
 pub(crate) struct Pool<'a> {
     pub(crate) entries: Vec<Entry<'a>>,
     /// Entries by subject name: the candidates for an issuer.
-    by_subject: HashMap<&'a [u8], Vec<usize>>,
+    by_subject: BTreeMap<&'a [u8], Vec<usize>>,
     /// `links[c]` holds each `i` whose key signed certificate `c`.
     links: Vec<Vec<usize>>,
     /// A link whose algorithm or key could not be checked touched this certificate.
@@ -100,7 +100,7 @@ impl<'a> Pool<'a> {
     /// Checks every issuer link of a certificate that is not an anchor: its issuer name equal to
     /// another's subject name. Which checks are asked depends on the names only.
     pub(crate) fn link(entries: Vec<Entry<'a>>, verifier: &dyn SignatureVerifier) -> Self {
-        let mut by_subject: HashMap<&'a [u8], Vec<usize>> = HashMap::new();
+        let mut by_subject: BTreeMap<&'a [u8], Vec<usize>> = BTreeMap::new();
         for (at, entry) in entries.iter().enumerate() {
             by_subject.entry(entry.cert.subject).or_default().push(at);
         }
@@ -306,7 +306,7 @@ fn verify_issued(child: &Entry<'_>, issuer: &Entry<'_>, verifier: &dyn Signature
 #[cfg(test)]
 mod tests {
     use super::*;
-use crate::report::SignatureTrust;
+    use crate::report::SignatureTrust;
     use crate::test_support::p256_identity;
     use crate::verify::SoftwareVerifier;
 

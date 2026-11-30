@@ -13,8 +13,9 @@ use crate::report::{RevocationStatus, ValidateOptions};
 use crate::revocation::Evidence;
 use crate::signed_data::{self, ID_DATA};
 use crate::structure;
+use crate::validate::collect_checks;
 use crate::validate::validate_signatures;
-use crate::verify::{RecordingVerifier, ReplayVerifier};
+use crate::verify::{RecordingVerifier, ReplayVerifier, SignatureVerifier, VerifyOutcome, VerifyRequest};
 use crate::x509::{Certificate, name_to_string};
 
 /// Reads `data` as each kind of input the validator takes from outside.
@@ -60,10 +61,28 @@ pub fn signature_parse(data: &[u8]) {
     }
     if let Ok(doc) = Document::open(data.to_vec(), laminapdf_cos::OpenOptions::default()) {
         let options = ValidateOptions::new(1_796_083_200);
-        let _ = validate_signatures(&doc, &options, &verifier);
+        // The checks asked do not depend on the answers: a verifier that says "no" to everything
+        // is asked the same ones, in the same order, as one that says "yes".
+        if let (Ok(listed), refuser) = (collect_checks(&doc, &options), Refuser::default()) {
+            let _ = validate_signatures(&doc, &options, &refuser);
+            let asked: Vec<[u8; 32]> = refuser.0.into_inner();
+            let expected: Vec<[u8; 32]> = listed.iter().map(VerifyRequest::fingerprint).collect();
+            assert_eq!(asked, expected);
+        }
         // With a verifier that vouches for nothing, no signature validates.
         if let Ok(reports) = validate_signatures(&doc, &options, &ReplayVerifier::new(Vec::new())) {
             assert!(reports.iter().all(|r| !r.is_valid()));
         }
+    }
+}
+
+/// Answers "invalid" to every check and keeps what it was asked.
+#[derive(Default)]
+struct Refuser(core::cell::RefCell<Vec<[u8; 32]>>);
+
+impl SignatureVerifier for Refuser {
+    fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+        self.0.borrow_mut().push(request.fingerprint());
+        VerifyOutcome::Invalid
     }
 }

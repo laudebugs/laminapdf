@@ -515,8 +515,14 @@ mod software_tests {
 
     #[test]
     fn ed25519_verifies_and_a_changed_signature_or_message_does_not() {
-        assert_eq!(SoftwareVerifier.verify(&ed25519(b"signed", false)), VerifyOutcome::Valid);
-        assert_eq!(SoftwareVerifier.verify(&ed25519(b"signed", true)), VerifyOutcome::Invalid);
+        assert_eq!(
+            SoftwareVerifier.verify(&ed25519(b"signed", false)),
+            VerifyOutcome::Valid
+        );
+        assert_eq!(
+            SoftwareVerifier.verify(&ed25519(b"signed", true)),
+            VerifyOutcome::Invalid
+        );
         let mut other = ed25519(b"signed", false);
         other.message = b"changed".as_slice().into();
         assert_eq!(SoftwareVerifier.verify(&other), VerifyOutcome::Invalid);

@@ -47,6 +47,13 @@ export interface SignatureCheck {
   message: Uint8Array<ArrayBuffer>;
   /** DER for `ecdsa`, the bare value otherwise. */
   signature: Uint8Array<ArrayBuffer>;
+  /** SHA-256 of the check, hex: the answer must carry it back. */
+  fingerprint: string;
+}
+/** The page's answer to one {@link SignatureCheck}: `verified` is `true`, `false`, or `null` when it could not be checked. */
+export interface SignatureAnswer {
+  fingerprint: string;
+  verified: boolean | null;
 }
 "#;
 
@@ -111,20 +118,60 @@ fn options_from(value: &JsValue) -> JsResult<ValidateOptions> {
     Ok(options)
 }
 
-/// The page's answers: `true` verified, `false` did not, `null` could not be checked.
+fn fingerprint_from(hex: &str) -> Option<[u8; 32]> {
+    let digits = hex.as_bytes();
+    if digits.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (byte, pair) in out.iter_mut().zip(digits.as_chunks::<2>().0) {
+        let value = |d: u8| char::from(d).to_digit(16);
+        *byte = u8::try_from(value(pair[0])? * 16 + value(pair[1])?).ok()?;
+    }
+    Some(out)
+}
+
+fn fingerprint_hex(fingerprint: &[u8; 32]) -> String {
+    use core::fmt::Write as _;
+    fingerprint.iter().fold(String::with_capacity(64), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
+/// The page's answers: `{ fingerprint, verified }` each, `verified` `true`, `false` or `null`.
 fn answers_from(value: &JsValue) -> JsResult<ReplayVerifier> {
     if !Array::is_array(value) {
         return Err(bad("verified", "is not an array"));
     }
     let answers = Array::from(value)
         .iter()
-        .map(|a| match a.as_bool() {
-            Some(b) => Ok(Some(b)),
-            None if a.is_null() => Ok(None),
-            None => Err(bad("verified", "holds something besides true, false and null")),
+        .map(|a| {
+            let fingerprint = get(&a, "fingerprint")
+                .as_string()
+                .and_then(|f| fingerprint_from(&f))
+                .ok_or_else(|| bad("verified", "an answer has no fingerprint"))?;
+            let verified = get(&a, "verified");
+            match verified.as_bool() {
+                Some(b) => Ok((fingerprint, Some(b))),
+                None if verified.is_null() => Ok((fingerprint, None)),
+                None => Err(bad("verified", "an answer's `verified` is not true, false or null")),
+            }
         })
         .collect::<JsResult<Vec<_>>>()?;
     Ok(ReplayVerifier::new(answers))
+}
+
+/// The answers are those of `signatureChecks` for these options, or the reports are refused.
+fn settled(replay: &ReplayVerifier) -> JsResult<()> {
+    if replay.is_consistent() {
+        Ok(())
+    } else {
+        Err(bad(
+            "verified",
+            "are not the answers to signatureChecks() for these options and this document: ask again and answer every check it lists",
+        ))
+    }
 }
 
 fn check_to_js(request: &VerifyRequest) -> JsResult<JsValue> {
@@ -137,9 +184,10 @@ fn check_to_js(request: &VerifyRequest) -> JsResult<JsValue> {
         set("saltLength", &JsValue::from_f64(salt_len as f64))?;
     }
     set("digest", &request.digest.name().into())?;
-    set("spki", &Uint8Array::from(request.spki.as_slice()))?;
-    set("message", &Uint8Array::from(request.message.as_slice()))?;
-    set("signature", &Uint8Array::from(request.signature.as_slice()))?;
+    set("spki", &Uint8Array::from(&request.spki[..]))?;
+    set("message", &Uint8Array::from(&request.message[..]))?;
+    set("signature", &Uint8Array::from(&request.signature[..]))?;
+    set("fingerprint", &fingerprint_hex(&request.fingerprint()).into())?;
     Ok(out.into())
 }
 
@@ -485,8 +533,11 @@ impl WasmDocument {
     }
 
     /// Validates every signature, given the answers to `signatureChecks(options)` for the same
-    /// `options`: `true` for a value that verified, `false` for one that did not, `null` for one
-    /// the page could not check (that signature is then reported as unsupported, never valid).
+    /// `options`, each with the fingerprint of its check: `true` for a value that verified, `false`
+    /// for one that did not, `null` for one the page could not check (that signature is then
+    /// reported as unsupported, never valid). Answers that are not exactly those of the checks
+    /// listed are refused with `invalid-argument`, never matched by position. The answers are the
+    /// caller's own word: a page that lies about them can make any signature valid.
     ///
     /// # Errors
     /// `invalid-argument` for malformed options or answers; the file's own errors.
@@ -494,7 +545,7 @@ impl WasmDocument {
     pub fn validate_signatures(
         &self,
         #[wasm_bindgen(unchecked_param_type = "ValidateOptions")] options: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "(boolean | null)[]")] verified: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SignatureAnswer[]")] verified: &JsValue,
     ) -> JsResult<JsValue> {
         let options = options_from(options)?;
         let answers = answers_from(verified)?;
@@ -503,6 +554,7 @@ impl WasmDocument {
             .borrow()
             .validate_signatures(&options, &answers)
             .map_err(|e| lamina_error(&e))?;
+        settled(&answers)?;
         Ok(to_js(&reports.iter().map(SignatureReportJs::from).collect::<Vec<_>>()))
     }
 
@@ -517,7 +569,7 @@ impl WasmDocument {
         &self,
         field: &str,
         #[wasm_bindgen(unchecked_param_type = "ValidateOptions")] options: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "(boolean | null)[]")] verified: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SignatureAnswer[]")] verified: &JsValue,
     ) -> JsResult<JsValue> {
         let field: FieldId = field
             .parse()
@@ -528,7 +580,9 @@ impl WasmDocument {
             .shared()
             .borrow()
             .signature_signer(&field, &options, &answers)
-            .map_err(|e| lamina_error(&e))?;
+            .map_err(|e| lamina_error(&e));
+        settled(&answers)?;
+        let signer = signer?;
         Ok(to_js(&SignerJs::from(&signer)))
     }
 }

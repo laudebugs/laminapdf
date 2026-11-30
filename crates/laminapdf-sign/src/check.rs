@@ -131,40 +131,45 @@ pub(crate) fn check_signer(
         }
         return out;
     }
-    let message: std::sync::Arc<[u8]> = std::sync::Arc::from(message);
-    let signature: std::sync::Arc<[u8]> = std::sync::Arc::from(info.signature);
-    // Every certificate that fits the identifier is tried, whatever the earlier answers (see
-    // `crate::verify`), and the first that verifies is the signer's.
-    let mut verdicts: Vec<(usize, VerifyOutcome)> = Vec::new();
-    for &at in &candidates {
-        let Some(entry) = pool.entries.get(at) else { continue };
-        let outcome = if scheme::key_fits(entry.cert.key, signature_scheme).is_ok() {
-            verifier.verify(&VerifyRequest {
-                scheme: signature_scheme,
-                digest: signature_hash,
-                spki: entry.spki(),
-                message: std::sync::Arc::clone(&message),
-                signature: std::sync::Arc::clone(&signature),
-            })
-        } else {
-            VerifyOutcome::Unsupported
-        };
-        verdicts.push((at, outcome));
-    }
-    let (chosen, verdict) = verdicts
-        .iter()
-        .find(|(_, v)| *v == VerifyOutcome::Valid)
-        .or_else(|| verdicts.first())
-        .copied()
-        .unwrap_or((0, VerifyOutcome::Unsupported));
+    let (chosen, verdict) = verify_candidates(
+        &candidates,
+        pool,
+        (signature_scheme, signature_hash),
+        message,
+        info.signature,
+        verifier,
+    );
     out.leaf = Some(chosen);
-    let Some(entry) = pool.entries.get(chosen) else {
-        return out;
-    };
+    if let Some(entry) = pool.entries.get(chosen) {
+        conclude(
+            &mut out,
+            info,
+            entry,
+            signature_scheme,
+            verdict,
+            digest,
+            needs_certificate_binding,
+        );
+    }
+    out
+}
+
+/// What the verdict on the chosen certificate makes of the signer's report.
+fn conclude(
+    out: &mut SignerCheck,
+    info: &CmsSigner<'_>,
+    entry: &crate::chain::Entry<'_>,
+    signature_scheme: crate::verify::VerifyScheme,
+    verdict: VerifyOutcome,
+    digest: HashAlgorithm,
+    needs_certificate_binding: bool,
+) {
     out.crypto = match (verdict, scheme::key_fits(entry.cert.key, signature_scheme)) {
         (_, Err(reason)) => CryptoVerdict::Unsupported(reason),
         (VerifyOutcome::Valid, Ok(())) => CryptoVerdict::Valid { digest },
-        (VerifyOutcome::Invalid, Ok(())) => CryptoVerdict::Invalid("the signature does not verify under the signer's key"),
+        (VerifyOutcome::Invalid, Ok(())) => {
+            CryptoVerdict::Invalid("the signature does not verify under the signer's key")
+        }
         (VerifyOutcome::Unsupported, Ok(())) => CryptoVerdict::Unsupported("the signature could not be checked"),
     };
     if info.signed_attributes.is_none() {
@@ -176,7 +181,8 @@ pub(crate) fn check_signer(
         };
     }
     if scheme::weak_key(entry.cert.key) {
-        out.warnings.push("the signer's key is shorter than 2048 bits, which is weak");
+        out.warnings
+            .push("the signer's key is shorter than 2048 bits, which is weak");
     }
     let binding = certificate_binding(info, entry.cert.der);
     out.bound = matches!(binding, Binding::Matches);
@@ -186,7 +192,42 @@ pub(crate) fn check_signer(
         out.warnings
             .push("the signature has no signing-certificate attribute, which PAdES requires");
     }
-    out
+}
+
+/// Verifies the signature under every certificate that fits the signer identifier, whatever the
+/// earlier answers (see `crate::verify`); the first that verifies is the signer's, else the first.
+fn verify_candidates(
+    candidates: &[usize],
+    pool: &Pool<'_>,
+    (scheme_used, hash): (crate::verify::VerifyScheme, HashAlgorithm),
+    message: Vec<u8>,
+    signature: &[u8],
+    verifier: &dyn SignatureVerifier,
+) -> (usize, VerifyOutcome) {
+    let message: std::sync::Arc<[u8]> = std::sync::Arc::from(message);
+    let signature: std::sync::Arc<[u8]> = std::sync::Arc::from(signature);
+    let mut verdicts: Vec<(usize, VerifyOutcome)> = Vec::new();
+    for &at in candidates {
+        let Some(entry) = pool.entries.get(at) else { continue };
+        let outcome = if scheme::key_fits(entry.cert.key, scheme_used).is_ok() {
+            verifier.verify(&VerifyRequest {
+                scheme: scheme_used,
+                digest: hash,
+                spki: entry.spki(),
+                message: std::sync::Arc::clone(&message),
+                signature: std::sync::Arc::clone(&signature),
+            })
+        } else {
+            VerifyOutcome::Unsupported
+        };
+        verdicts.push((at, outcome));
+    }
+    verdicts
+        .iter()
+        .find(|(_, v)| *v == VerifyOutcome::Valid)
+        .or_else(|| verdicts.first())
+        .copied()
+        .unwrap_or((0, VerifyOutcome::Unsupported))
 }
 
 /// The content-type and message-digest attributes against what the data hashes to.
