@@ -1,0 +1,8 @@
+{
+  "op": "updateFieldDef",
+  "args": {
+    "field": "f10.0",
+    "lock": { "action": "exclude", "fields": ["notes"] },
+    "seed": null
+  }
+}

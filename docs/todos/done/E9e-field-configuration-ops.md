@@ -33,7 +33,7 @@ The ops that make a created field configurable: `UpdateFieldDef` (label, flags, 
 
 **Out of scope** (and which todo covers it)
 
-- `lock` and `seed` → [E9f](../ready/E9f-signature-fields.md)
+- `lock` and `seed` → [E9f](../done/E9f-signature-fields.md)
 - The interface → [E9c](../ready/E9c-form-design-mode.md)
 
 **Editor facts**

@@ -236,7 +236,7 @@ impl Op {
     ///
     /// Added in 0.2.0.
     #[must_use]
-    pub const fn class(&self) -> ModificationClass {
+    pub fn class(&self) -> ModificationClass {
         match self {
             Self::SetInfo(_)
             | Self::SetMetadata(_)
@@ -283,13 +283,22 @@ impl Op {
             | Self::SetFieldHidden(_) => ModificationClass::Annotation,
             Self::SetPageLabels(_)
             | Self::RemoveXfa(_)
-            | Self::CreateField(_)
             | Self::DeleteField(_)
             | Self::UpdateFieldDef(_)
             | Self::RenameField(_)
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_) => ModificationClass::Document,
+            // A new invisible signature field is what a later signer signs into: ISO 32000-2
+            // Table 257 lets P2 and P3 allow signing. A visible one is a change pyHanko refuses
+            // after a certification, so stays `Document` (E9 plan §2.2 and §10).
+            Self::CreateField(op) => {
+                if op.is_invisible_signature() {
+                    ModificationClass::Signature
+                } else {
+                    ModificationClass::Document
+                }
+            }
             Self::SetFieldValue(_) => ModificationClass::FormFill,
             Self::FlattenAnnots(_)
             | Self::FlattenForm(_)
@@ -587,11 +596,7 @@ impl Op {
     #[must_use]
     pub fn authored_fields(&self) -> Vec<AuthoredField> {
         match self {
-            Self::CreateField(op) => vec![AuthoredField::new(
-                None,
-                vec![op.name.clone()],
-                ModificationClass::Document,
-            )],
+            Self::CreateField(op) => vec![AuthoredField::new(None, vec![op.name.clone()], self.class())],
             Self::DeleteField(op) => vec![AuthoredField::new(
                 Some(op.field.clone()),
                 Vec::new(),

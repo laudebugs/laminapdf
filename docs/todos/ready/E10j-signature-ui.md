@@ -75,7 +75,7 @@ None.
 
 ## Risks and open questions
 
-- None known beyond the round's risks in the plan
+- The signing flow must follow the field's `/SV` seed values (E9f writes them; `TerminalField::seed` reads them): offer only the reasons and sub-filters it lists, and refuse a signature that breaks an entry its `required` marks. E10b's plan doesn't say so.
 
 ## Definition of done
 

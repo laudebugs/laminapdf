@@ -6,6 +6,7 @@
 use laminapdf_model::{PageId, UserSpaceRect};
 use serde::{Deserialize, Serialize};
 
+use super::signature::{LockSpec, SeedValue};
 use crate::annot::{AnnotColor, Border, BorderStyle, StandardFamily, TextAlign};
 use crate::wire;
 
@@ -16,7 +17,7 @@ use crate::wire;
 /// On the wire: `{ "type": "text", "maxLen": 10 }`, `{ "type": "checkBox" }`, `{ "type":
 /// "radioGroup" }`, `{ "type": "comboBox", "options": [{ "export": "uk", "display": "United
 /// Kingdom" }] }`, `{ "type": "listBox", "options": [...], "multiSelect": true }` or `{ "type":
-/// "pushButton", "caption": "Reset" }`.
+/// "pushButton", "caption": "Reset" }` or `{ "type": "signature", "lock": { "action": "all" } }`.
 ///
 /// Added in 0.7.0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,9 +79,33 @@ pub enum FieldSpec {
         #[cfg_attr(feature = "tsify", tsify(optional))]
         action: Option<ButtonAction>,
     },
+    /// An unsigned signature field (`/Sig`) that a signing flow signs later ([E9 plan §2.2]). Its
+    /// widget may have a rectangle of no size, which makes it an invisible signature. Creating
+    /// it sets the form's `/SigFlags` bit 1; an invisible one at the root of the form is class
+    /// `Signature`, any other `Document`.
+    ///
+    /// [E9 plan §2.2]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#22-signature-fields
+    Signature {
+        /// `/Lock`: the fields signing this one locks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        lock: Option<LockSpec>,
+        /// `/SV`: what the signer is asked or required to use.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        seed: Option<SeedValue>,
+    },
 }
 
 impl FieldSpec {
+    /// A signature field with no lock and no seed values.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn signature() -> Self {
+        Self::Signature { lock: None, seed: None }
+    }
+
     /// A radio group whose chosen button stays on.
     ///
     /// Added in 0.7.0.
@@ -336,13 +361,35 @@ impl WidgetSpec {
     /// Whether the geometry and look are well formed: a rectangle of finite, positive size, a
     /// turn in quarters, a finite non-negative solid or dashed border.
     pub(crate) fn is_valid(&self) -> bool {
-        rect_is_valid(&self.rect)
+        self.is_valid_where(false)
+    }
+
+    /// [`WidgetSpec::is_valid`], except that a rectangle of no size is well formed when `hidden`
+    /// allows it: an invisible signature field's.
+    pub(super) fn is_valid_where(&self, hidden: bool) -> bool {
+        (rect_is_valid(&self.rect) || (hidden && self.is_zero_size()))
             && self.rotation.is_multiple_of(90)
             && self.rotation < 360
             && self
                 .border
                 .as_ref()
                 .is_none_or(|b| b.width.is_finite() && b.width >= 0.0 && !matches!(b.style, BorderStyle::Cloudy { .. }))
+    }
+}
+
+impl WidgetSpec {
+    /// Whether the rectangle has no size at all: how an invisible signature is written.
+    pub(super) const fn is_zero_size(&self) -> bool {
+        let r = &self.rect;
+        // Two comparisons each, since `==` on floats is a lint here: equal when neither is less.
+        r.x0.is_finite()
+            && r.y0.is_finite()
+            && r.x1.is_finite()
+            && r.y1.is_finite()
+            && r.x1 <= r.x0
+            && r.x1 >= r.x0
+            && r.y1 <= r.y0
+            && r.y1 >= r.y0
     }
 }
 

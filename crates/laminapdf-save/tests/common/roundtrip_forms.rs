@@ -22,6 +22,11 @@
 //! multi-line one, a combo box and a check box with values, each created in one transaction.
 //! Lamina reopens each save with the fields, their kinds and values; the tools read the same.
 //!
+//! Then signature fields (todo E9f, E.15): `forms/blank-page.pdf` given a visible signature field
+//! with a lock and seed values and an invisible one, in one transaction. Lamina reopens each save
+//! with the fields unsigned and the lock, the seed values and `/SigFlags` as written; the tools
+//! check the pages and the file's other facts, since none of them reads a signature field's lock.
+//!
 //! Then configured fields (todo E9e, E.01-E.04): `fields.pdf` with a field renamed under a new
 //! parent and given an option, a tooltip and a required flag set on a text field and a check box, a
 //! push button's caption changed, a widget moved, a text field shown a second time and a radio
@@ -638,6 +643,107 @@ pub fn configured(root: &Path, suite: &mut Suite) {
             "direct_info": false,
             "invalidated": 0,
             "fields": expected,
+        }));
+        suite.outputs.push((file, output));
+    }
+}
+
+/// What the signature case's file holds: each field's kind and whether it is signed, its lock
+/// and seed values, and the form's `/SigFlags`.
+fn signature_facts(doc: &laminapdf_model::Document) -> Vec<String> {
+    let form = doc.form().unwrap();
+    let mut out: Vec<String> = ["approval", "countersign"]
+        .iter()
+        .map(|name| {
+            let f = form.field_named(name).unwrap();
+            let lock = f
+                .lock
+                .as_ref()
+                .map(|l| format!("{} {:?} {:?}", l.action.as_str(), l.fields, l.permission));
+            let seed = f
+                .seed
+                .as_ref()
+                .map(|s| format!("{:?} {:?} {:?}", s.sub_filters, s.reasons, s.required));
+            format!("{name}: {} signed {} {lock:?} {seed:?}", f.kind.as_str(), f.signed)
+        })
+        .collect();
+    let catalog = doc.catalog().unwrap();
+    let acro = catalog.get("AcroForm").and_then(|v| doc.deref(v).ok());
+    out.push(format!(
+        "sigflags {:?}",
+        acro.and_then(|a| a.as_dict().and_then(|d| d.get_int("SigFlags")))
+    ));
+    out
+}
+
+pub fn authored_signatures(root: &Path, suite: &mut Suite) {
+    use laminapdf_model::UserSpaceRect;
+    use laminapdf_ops::{CreateField, FieldSpec, LockSpec, SeedValue, WidgetSpec};
+    let source = "forms/blank-page.pdf";
+    let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
+    for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
+        let id = format!("forms-signatures-{mode:?}").to_lowercase();
+        let mut doc = Document::open(bytes.clone(), OpenOptions::default())
+            .unwrap()
+            .with_appearances(laminapdf_build::AnnotationAppearances);
+        let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let approval = FieldSpec::Signature {
+            lock: Some(LockSpec::include(["name"]).certifying(2)),
+            seed: Some(
+                SeedValue::new()
+                    .with_sub_filters(["ETSI.CAdES.detached"])
+                    .with_reasons(["I approve"])
+                    .requiring(laminapdf_model::SeedEntry::Reasons),
+            ),
+        };
+        let ops: Vec<Op> = vec![
+            CreateField::new(
+                "approval",
+                approval,
+                vec![WidgetSpec::new(
+                    page.clone(),
+                    UserSpaceRect::from_corners(140.0, 100.0, 340.0, 150.0),
+                )],
+            )
+            .into(),
+            CreateField::new(
+                "countersign",
+                FieldSpec::signature(),
+                vec![WidgetSpec::new(page, UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0))],
+            )
+            .into(),
+        ];
+        doc.apply_all(Origin::Local, ops).unwrap();
+        let (pages, rotations, info, labels) = facts(&doc);
+        let expected = signature_facts(&doc);
+        let mut output = Vec::new();
+        let report = doc.save(&mut output, &SaveOptions::new().with_mode(mode)).unwrap();
+        suite.saved += 1;
+        let reopened = laminapdf_model::Document::open(output.clone(), OpenOptions::default()).unwrap();
+        let found = signature_facts(&reopened);
+        if found != expected
+            || !found[0].starts_with("approval: signature signed false Some(\"include")
+            || found[2] != "sigflags Some(1)"
+            || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
+            || reopened.was_repaired()
+        {
+            suite.failures.push(format!(
+                "{id}: lamina reopened {found:?} (repaired {}), expected {expected:?}",
+                reopened.was_repaired()
+            ));
+        }
+        let file = format!("{id}.pdf");
+        suite.manifest.push(json!({
+            "file": &file,
+            "source": source,
+            "mode": format!("{:?}", report.mode()),
+            "pages": pages,
+            "rotations": rotations,
+            "title": info[0],
+            "info": null,
+            "encrypted": false,
+            "direct_info": false,
+            "invalidated": 0,
         }));
         suite.outputs.push((file, output));
     }

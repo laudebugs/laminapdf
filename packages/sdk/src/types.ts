@@ -186,7 +186,8 @@ import type {
  * `updateAttachment`, `deleteAttachment`), `setFieldValue` (a form field's value), `createField` and
  * `deleteField` (make a form field with its widgets, or delete one), `updateFieldDef`, `renameField`,
  * `moveWidget`, `addWidget` and `removeWidget` (change a field's definition, give it another name, or move,
- * add and remove its widgets), or the
+ * add and remove its widgets; `createField` and `updateFieldDef` also make and change signature fields, with their lock and
+ * seed values), or the
  * deprecated `setInfo` (use
  * `setMetadata`, which keeps the Info dictionary and the XMP metadata in step).
  *

@@ -3,12 +3,13 @@
 //! same bytes.
 
 use laminapdf_cos::{Dict, ObjRef, Object};
-use laminapdf_model::{FieldKind, FieldValue};
+use laminapdf_model::{AnnotFlags, FieldKind, FieldValue};
 
 use super::create::{CreateField, Made, dict_of, text_object};
 use super::draw::Drawing;
-use super::form_tree::{ensure_form, link};
+use super::form_tree::{ensure_form, link, signatures_exist};
 use super::names::Place;
+use super::signature::{Owned, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
 use crate::annot::add::intent_space;
 use crate::annot::{AnnotColor, Appearances, BorderStyle, IntentSpace, StandardFamily};
@@ -32,9 +33,13 @@ impl Look {
     /// The look of widget `w` of a field of `kind`: its own, with a push button's raised defaults.
     pub(super) fn for_widget(kind: FieldKind, w: &WidgetSpec) -> Self {
         let push = kind == FieldKind::PushButton;
+        // An empty signature box has a black border, so it shows where to sign.
+        let signature = kind == FieldKind::Signature;
         Self {
             background: w.background.or_else(|| push.then_some(AnnotColor::Gray(0.75))),
-            border: w.border_color.or_else(|| push.then_some(AnnotColor::Gray(0.0))),
+            border: w
+                .border_color
+                .or_else(|| (push || signature).then_some(AnnotColor::Gray(0.0))),
             border_width: w.border.as_ref().map_or(1.0, |b| b.width),
         }
     }
@@ -219,7 +224,9 @@ impl<'a> Plan<'a> {
 
     /// The names of `/DR`'s fonts the field needs.
     fn fonts(&self) -> Vec<&'static str> {
-        if matches!(self.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
+        if self.kind == FieldKind::Signature {
+            Vec::new()
+        } else if matches!(self.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
             vec!["ZaDb"]
         } else {
             vec![font_resource(self.family)]
@@ -364,6 +371,15 @@ pub(super) fn write(
         embedded.extend(fonts);
     }
     let mut field = field_dict(plan, place, parent);
+    if let FieldSpec::Signature { lock, seed } = &plan.op.kind {
+        if let Some(lock) = lock {
+            field.insert("Lock", write_lock(doc, &Owned::default(), lock)?);
+        }
+        if let Some(seed) = seed {
+            field.insert("SV", write_seed(doc, &Owned::default(), seed)?);
+        }
+        signatures_exist(doc)?;
+    }
     let made = if plan.merged() {
         let (Some((w, state, ap)), Some(page)) = (drawn.pop(), pages.first()) else {
             return Err(Error::InvalidOp("a field needs a widget"));
@@ -419,8 +435,10 @@ fn field_dict(plan: &Plan<'_>, place: &Place, parent: Option<ObjRef>) -> Dict {
     let ft = match plan.kind {
         FieldKind::Text => "Tx",
         FieldKind::ComboBox | FieldKind::ListBox => "Ch",
+        FieldKind::Signature => "Sig",
         _ => "Btn",
     };
+    let signature = plan.kind == FieldKind::Signature;
     let mut d = dict_of([("FT", Object::name(ft)), ("T", text_object(leaf))]);
     if let Some(p) = parent {
         d.insert("Parent", Object::Ref(p));
@@ -432,9 +450,11 @@ fn field_dict(plan: &Plan<'_>, place: &Place, parent: Option<ObjRef>) -> Dict {
     if let Some(tip) = &plan.op.tooltip {
         d.insert("TU", text_object(tip));
     }
-    d.insert("DA", text_object(&plan.default_appearance()));
+    if !signature {
+        d.insert("DA", text_object(&plan.default_appearance()));
+    }
     let q = plan.op.appearance.quadding();
-    if (q != 0 || inherits("Q")) && plan.kind != FieldKind::PushButton {
+    if (q != 0 || inherits("Q")) && !matches!(plan.kind, FieldKind::PushButton | FieldKind::Signature) {
         d.insert("Q", Object::Integer(q));
     }
     if let Some(n) = plan.max_len {
@@ -445,7 +465,7 @@ fn field_dict(plan: &Plan<'_>, place: &Place, parent: Option<ObjRef>) -> Dict {
     } else if matches!(plan.kind, FieldKind::ComboBox | FieldKind::ListBox) {
         d.insert("Opt", Object::Array(opt_items(&plan.options)));
     }
-    let holds_value = plan.kind != FieldKind::PushButton;
+    let holds_value = !matches!(plan.kind, FieldKind::PushButton | FieldKind::Signature);
     for (key, value) in [("V", &plan.v), ("DV", &plan.dv)] {
         match value {
             Some(v) => d.insert(key, v.clone()),
@@ -503,7 +523,7 @@ pub(super) fn widget_entries(
         ("Subtype", Object::name("Widget")),
         ("Rect", crate::annot::add::rect_object(&w.rect)),
         ("P", Object::Ref(page)),
-        ("F", Object::Integer(if w.print { 4 } else { 0 })),
+        ("F", Object::Integer(widget_flags(kind, w))),
     ]);
     let colour = |c: AnnotColor| Object::Array(Vec::<f64>::from(c).into_iter().map(Object::Real).collect());
     let mut mk = Dict::new();
@@ -540,11 +560,26 @@ pub(super) fn widget_entries(
         }
         d.insert("BS", Object::Dict(bs));
     }
-    d.insert("AP", ap);
+    // An invisible signature has no appearance to draw.
+    if !matches!(ap, Object::Null) {
+        d.insert("AP", ap);
+    }
     if matches!(kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
         d.insert("AS", Object::name(on.unwrap_or("Off")));
     }
     d
+}
+
+/// A widget's `/F`: `Print` when it prints, and `Locked` (bit 8) for a signature, as Acrobat and
+/// pyHanko write one, so a viewer doesn't let the user delete or move it by hand.
+fn widget_flags(kind: FieldKind, w: &WidgetSpec) -> i64 {
+    let print = if w.print { AnnotFlags::PRINT } else { 0 };
+    let locked = if kind == FieldKind::Signature {
+        AnnotFlags::LOCKED
+    } else {
+        0
+    };
+    i64::from(print | locked)
 }
 
 /// A push button's `/A`.

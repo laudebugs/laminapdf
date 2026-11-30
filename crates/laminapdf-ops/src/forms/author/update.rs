@@ -4,14 +4,15 @@
 //!
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
-use laminapdf_cos::{Dict, Object};
-use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, TerminalField};
+use laminapdf_cos::{Dict, ObjRef, Object};
+use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, Form, TerminalField};
 use serde::{Deserialize, Serialize};
 
 use super::build::{action_dict, da_string, font_resource, opt_items, pdfa_claimed};
 use super::create::text_object;
 use super::edit::{edit_dict, field_object, inherited, set_mk, value_object, widget_objects};
 use super::form_tree::ensure_form;
+use super::signature::{Entry, LockSpec, Owned, SeedValue, check_certification, release, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldOption, FieldTextStyle};
 use crate::annot::{Appearances, StandardFamily};
 use crate::blob::BlobStore;
@@ -28,8 +29,8 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 /// Changes the definition of a form field ([E9 plan §2.1]): each entry that is present is
 /// written, and `null` removes the entries that can be removed. The widgets are drawn again for
 /// every change that shows (the style, the options, the maximum length, the caption, and the flags
-/// that change how text is drawn). A signature field takes only a `tooltip` here; its lock and
-/// seed are another op's.
+/// that change how text is drawn). A signature field takes only a `tooltip`, `lock` and `seed`
+/// here.
 ///
 /// - `tooltip` is `/TU`.
 /// - `flags` is the field's whole `/Ff` but the bits that make its kind (radio, push button,
@@ -45,6 +46,8 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 ///   `null` can't remove one a field above it sets.
 /// - `default_value` is `/DV`, read against the field as [`CreateField`](crate::CreateField)'s
 ///   values are.
+/// - `lock` and `seed` are a signature field's `/Lock` and `/SV` (a field of another kind fails
+///   `invalid-op`); `null` removes the entry.
 /// - `caption` and `action` are a push button's text (`/MK /CA`) and `/A` (`ResetForm` is refused
 ///   in a file that claims PDF/A, `pdfa-field-actions`).
 ///
@@ -109,6 +112,22 @@ pub struct UpdateFieldDef {
     )]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "ButtonAction | null"))]
     pub action: Option<Option<ButtonAction>>,
+    /// A signature field's `/Lock`; `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "wire::double_option::deserialize"
+    )]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "LockSpec | null"))]
+    pub lock: Option<Option<LockSpec>>,
+    /// A signature field's `/SV`; `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "wire::double_option::deserialize"
+    )]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "SeedValue | null"))]
+    pub seed: Option<Option<SeedValue>>,
 }
 
 impl UpdateFieldDef {
@@ -127,6 +146,8 @@ impl UpdateFieldDef {
             default_value: None,
             caption: None,
             action: None,
+            lock: None,
+            seed: None,
         }
     }
 
@@ -202,8 +223,26 @@ impl UpdateFieldDef {
         self
     }
 
-    /// Whether any entry but the tooltip is set.
-    const fn changes_more_than_the_tooltip(&self) -> bool {
+    /// The same op setting a signature field's `/Lock`, or removing it for `None`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_lock(mut self, lock: Option<LockSpec>) -> Self {
+        self.lock = Some(lock);
+        self
+    }
+
+    /// The same op setting a signature field's `/SV`, or removing it for `None`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_seed(mut self, seed: Option<SeedValue>) -> Self {
+        self.seed = Some(seed);
+        self
+    }
+
+    /// Whether any entry a signature field takes no change of is set.
+    const fn changes_more_than_a_signature_has(&self) -> bool {
         self.flags.is_some()
             || self.text_style.is_some()
             || self.options.is_some()
@@ -247,15 +286,24 @@ impl UpdateFieldDef {
     }
 
     /// Refuses what doesn't fit the field's kind, before anything is written.
-    fn check(&self, field: &TerminalField, pdfa: bool) -> Result<()> {
+    fn check(&self, doc: &laminapdf_model::Document, form: &Form, field: &TerminalField, pdfa: bool) -> Result<()> {
         let invalid = |why: &'static str| Err(Error::InvalidOp(why));
         let kind = field.kind;
         if kind == FieldKind::Signature {
-            return if self.changes_more_than_the_tooltip() {
-                Err(Error::FieldIsSignature(field.id.clone()))
-            } else {
-                Ok(())
-            };
+            if self.changes_more_than_a_signature_has() {
+                return Err(Error::FieldIsSignature(field.id.clone()));
+            }
+            self.lock.iter().flatten().try_for_each(LockSpec::check)?;
+            self.seed.iter().flatten().try_for_each(SeedValue::check)?;
+            return check_certification(
+                doc,
+                form,
+                self.lock.as_ref().and_then(Option::as_ref),
+                self.seed.as_ref().and_then(Option::as_ref),
+            );
+        }
+        if self.lock.is_some() || self.seed.is_some() {
+            return invalid("only signature fields have a lock and seed values");
         }
         let choice = matches!(kind, FieldKind::ComboBox | FieldKind::ListBox);
         if self.options.is_some() && !choice {
@@ -318,7 +366,7 @@ impl UpdateFieldDef {
         let field = form
             .field(&self.field)
             .ok_or_else(|| Error::UnknownField(self.field.clone()))?;
-        self.check(field, pdfa_claimed(doc)?)?;
+        self.check(doc, &form, field, pdfa_claimed(doc)?)?;
         let at = field_object(field)?;
         let widgets = widget_objects(field);
         let options: Vec<(String, String)> = match &self.options {
@@ -382,6 +430,7 @@ impl UpdateFieldDef {
         edit_dict(doc, at, |d| {
             self.write_field(d, field.kind, new_flags, &options, default, selected);
         })?;
+        self.write_lock_and_seed(doc, at)?;
         if self.text_style.is_some() {
             // A kid widget's own `/DA` would keep the old style.
             for w in widgets.iter().filter(|w| **w != at) {
@@ -390,7 +439,26 @@ impl UpdateFieldDef {
                 })?;
             }
         }
-        for w in &widgets {
+        self.write_widgets(doc, &widgets)?;
+        if self.redraws() {
+            let form = doc.form()?;
+            if let Some(field) = form.field(&self.field) {
+                let behaviour = doc.field_behaviour(field)?;
+                if let Some(redraw) = Redraw::fresh(doc, field, &behaviour, None, appearances, blobs)? {
+                    redraw.write(doc, &[], appearances, blobs)?;
+                }
+            }
+        }
+        let pages = field.pages();
+        Ok(Effect {
+            pages,
+            ..Effect::default()
+        })
+    }
+
+    /// Writes a push button's caption and action into each of its widgets.
+    fn write_widgets(&self, doc: &mut laminapdf_model::Document, widgets: &[ObjRef]) -> Result<()> {
+        for w in widgets {
             if let Some(caption) = &self.caption {
                 set_mk(doc, *w, "CA", caption.as_deref().map(text_object).as_ref())?;
             }
@@ -405,19 +473,44 @@ impl UpdateFieldDef {
                 })?;
             }
         }
-        if self.redraws() {
-            let form = doc.form()?;
-            if let Some(field) = form.field(&self.field) {
-                let behaviour = doc.field_behaviour(field)?;
-                if let Some(redraw) = Redraw::fresh(doc, field, &behaviour, None, appearances, blobs)? {
-                    redraw.write(doc, &[], appearances, blobs)?;
+        Ok(())
+    }
+
+    /// Writes `/Lock` and `/SV`, which are objects of their own: an object the field owns is
+    /// written over (or freed, for a removal), any other is left alone.
+    fn write_lock_and_seed(&self, doc: &mut laminapdf_model::Document, at: ObjRef) -> Result<()> {
+        if self.lock.is_none() && self.seed.is_none() {
+            return Ok(());
+        }
+        // What the field owns is found once, before anything is written or freed.
+        let owned = Owned::of(doc, at)?;
+        // Each entry is set to an object, or removed for `None`.
+        let mut entries: Vec<(&str, Option<Object>)> = Vec::new();
+        if let Some(lock) = &self.lock {
+            let written = match lock {
+                Some(l) => Some(write_lock(doc, &owned, l)?),
+                None => release(doc, &owned, Entry::Lock).map(|()| None)?,
+            };
+            entries.push(("Lock", written));
+        }
+        if let Some(seed) = &self.seed {
+            let written = match seed {
+                Some(sv) => Some(write_seed(doc, &owned, sv)?),
+                None => release(doc, &owned, Entry::Seed).map(|()| None)?,
+            };
+            entries.push(("SV", written));
+        }
+        edit_dict(doc, at, |d| {
+            for (key, object) in entries {
+                match object {
+                    Some(object) => {
+                        d.insert(key, object);
+                    }
+                    None => {
+                        d.remove(key);
+                    }
                 }
             }
-        }
-        let pages = field.pages();
-        Ok(Effect {
-            pages,
-            ..Effect::default()
         })
     }
 

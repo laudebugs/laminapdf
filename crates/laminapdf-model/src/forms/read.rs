@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laminapdf_cos::{Dict, ObjRef, Object, Result, absent_if_malformed};
 use laminapdf_syntax::text::decode_text_string;
 
+use super::signature::{read_lock, read_seed};
 use super::{ChoiceOption, FieldFlags, FieldKind, FieldValue, Form, OrphanWidget, TerminalField, Widget};
 use crate::annot::AnnotFlags;
 use crate::document::Document;
@@ -330,6 +331,11 @@ fn terminal(doc: &Document, r: ObjRef, dict: &Dict, own: Inherited, widgets: Vec
         .transpose()?
         .flatten();
     let signed = kind == Some(FieldKind::Signature) && matches!(own.v, Some(Object::Dict(_)));
+    let (lock, seed) = if kind == Some(FieldKind::Signature) {
+        (read_lock(doc, dict.get("Lock"))?, read_seed(doc, dict.get("SV"))?)
+    } else {
+        (None, None)
+    };
     Ok(Terminal {
         typed: kind.is_some(),
         field: TerminalField {
@@ -346,6 +352,8 @@ fn terminal(doc: &Document, r: ObjRef, dict: &Dict, own: Inherited, widgets: Vec
             max_len: own.max_len,
             options: options(doc, dict.get("Opt"))?,
             signed,
+            lock,
+            seed,
             widgets,
         },
     })

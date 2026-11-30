@@ -6,10 +6,12 @@
 //! rewrites, and the files a fill must refuse or partly refuse.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
+#[path = "common/golden.rs"]
+mod golden;
 use laminapdf::{
     Document, FieldValue, FillOptions, FormDataFormat, FormDataReport, OpenOptions, SaveMode, SaveOptions,
 };
-use laminapdf_test_fixtures::{fixture, fixtures_dir};
+use laminapdf_test_fixtures::fixture;
 
 fn open(path: &str) -> Document {
     Document::open_bytes(fixture(path), OpenOptions::new()).unwrap()
@@ -152,16 +154,7 @@ fn import_form_data_should_refuse_an_xfdf_file_with_a_dtd() {
 
 /// Compares `bytes` with `fixtures/forms/data/<name>`; `UPDATE_GOLDEN=1` rewrites it.
 fn check_golden(name: &str, bytes: &[u8]) {
-    let golden = fixtures_dir().join("forms/data").join(name);
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::create_dir_all(golden.parent().unwrap()).unwrap();
-        std::fs::write(&golden, bytes).unwrap();
-    }
-    assert!(
-        std::fs::read(&golden).unwrap() == bytes,
-        "{} is stale: run with UPDATE_GOLDEN=1",
-        golden.display()
-    );
+    golden::check("forms/data", name, bytes);
 }
 
 #[test]

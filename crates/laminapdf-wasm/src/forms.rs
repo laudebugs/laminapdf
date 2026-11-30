@@ -4,7 +4,7 @@
 //! changes a value, `setFieldValue`, crosses through `apply` in every module.
 
 use js_sys::{Array, Object, Reflect, Uint8Array};
-use laminapdf::{FieldInfo, FieldValue, FormFields, PageTabOrder, Tabs, WidgetInfo, Xfa};
+use laminapdf::{FieldInfo, FieldValue, FormFields, LockSpec, PageTabOrder, SeedValue, Tabs, WidgetInfo, Xfa};
 use serde::Serialize;
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
@@ -70,6 +70,14 @@ pub(crate) struct FormFieldJs {
     pub on_states: Vec<String>,
     /// Whether a signature field holds a signature.
     pub signed: bool,
+    /// A signature field's `/Lock`, in the shape `createField` takes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(type = "LockSpec", optional)]
+    pub lock: Option<LockSpec>,
+    /// A signature field's `/SV`, in the shape `createField` takes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(type = "SeedValue", optional)]
+    pub seed: Option<SeedValue>,
     /// Its widgets.
     pub widgets: Vec<FormWidgetJs>,
 }
@@ -208,6 +216,8 @@ fn field(f: FieldInfo) -> FormFieldJs {
             .collect(),
         on_states: f.on_states,
         signed: f.signed,
+        lock: f.lock.as_ref().map(LockSpec::from),
+        seed: f.seed.as_ref().map(SeedValue::from),
         widgets: f.widgets.into_iter().map(widget).collect(),
     }
 }

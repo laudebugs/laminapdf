@@ -36,7 +36,7 @@ The save planner judges authoring ops field by field before any of them ships. T
 
 **Out of scope** (and which todo covers it)
 
-- The ops themselves → [E9b](../done/E9b-field-creation-ops.md), [E9e](./E9e-field-configuration-ops.md), [E9f](../ready/E9f-signature-fields.md), [E9g](../ready/E9g-behaviour-and-order-ops.md)
+- The ops themselves → [E9b](../done/E9b-field-creation-ops.md), [E9e](./E9e-field-configuration-ops.md), [E9f](../done/E9f-signature-fields.md), [E9g](../ready/E9g-behaviour-and-order-ops.md)
 
 **Editor facts**
 

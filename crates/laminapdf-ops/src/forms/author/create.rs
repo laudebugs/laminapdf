@@ -7,6 +7,7 @@ use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, FieldFlags, FieldId, FieldKind, FieldValue};
 use serde::{Deserialize, Serialize};
 
+use super::signature::{LockSpec, SeedValue, check_certification};
 use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, WidgetSpec};
 use super::{build, draw, names};
 use crate::annot::Appearances;
@@ -15,7 +16,7 @@ use crate::error::{Error, Result};
 use crate::op::Effect;
 use crate::wire;
 
-/// Creates a form field of any kind but a signature, with its widgets, `/DA`, `/DR` and
+/// Creates a form field of any kind, with its widgets, `/DA`, `/DR` and
 /// appearances ([E9 plan §2.1]), and lists it in `/AcroForm /Fields`, creating `/AcroForm` when
 /// the file has none (with a default `/DA` and a `/DR` of Helvetica and `ZapfDingbats`; never
 /// `/NeedAppearances`).
@@ -40,6 +41,15 @@ use crate::wire;
 /// `tagged` not set to `false`, in a tagged file, each widget joins the structure tree as a `Form` element
 /// holding an object reference to it (ISO 14289-1 §7.18.4); a file that claims PDF/UA-1 warns
 /// `field-label-missing` for a field without a `tooltip`.
+///
+/// A signature field ([`FieldSpec::Signature`]) has one widget, whose rectangle may have no size
+/// (an invisible signature), no flags and no value. It is written with `/FT /Sig`, an empty box as
+/// its appearance when it is visible, `/Lock` and `/SV` as objects of their own, and sets
+/// `/SigFlags` bit 1 in the form. A certification in its lock or seed values (`/P`, `/MDP`) fails
+/// `invalid-op` in a file that is certified or signed. An invisible one at the root of the form
+/// (a name without a period) is class `Signature` ([`Op::class`](crate::Op::class)), which a
+/// certification at P2 or P3 allows; every other `CreateField` is `Document`, a visible signature
+/// field included, because pyHanko refuses a new visible one after a certification (E9 plan §10).
 ///
 /// On the wire: `{ "op": "createField", "args": { "name": "email", "kind": { "type": "text" },
 /// "widgets": [{ "page": "p3.0", "rect": { "x0": 72, "y0": 600, "x1": 300, "y1": 620 } }],
@@ -179,7 +189,22 @@ impl CreateField {
             FieldSpec::ComboBox { .. } => FieldKind::ComboBox,
             FieldSpec::ListBox { .. } => FieldKind::ListBox,
             FieldSpec::PushButton { .. } => FieldKind::PushButton,
+            FieldSpec::Signature { .. } => FieldKind::Signature,
         }
+    }
+
+    /// Whether the spec makes a signature field.
+    pub(crate) const fn is_signature(&self) -> bool {
+        matches!(self.kind, FieldSpec::Signature { .. })
+    }
+
+    /// Whether the spec makes a signature field whose widget has no size, at the root of the
+    /// form: an invisible signature, which a certification that allows signing lets through.
+    /// A name with a period goes under a parent, which may be an existing field whose `/Kids` the
+    /// op would change, so it counts as any other new field (pyHanko's rule is a field at the
+    /// root of the form hierarchy).
+    pub(crate) fn is_invisible_signature(&self) -> bool {
+        self.is_signature() && !self.name.contains('.') && matches!(self.widgets.as_slice(), [w] if w.is_zero_size())
     }
 
     /// The `/Ff` bits: the kind's and the extra ones.
@@ -192,7 +217,7 @@ impl CreateField {
                     0
                 }
             }
-            FieldSpec::CheckBox => 0,
+            FieldSpec::CheckBox | FieldSpec::Signature { .. } => 0,
             FieldSpec::RadioGroup { toggle_off } => {
                 FieldFlags::RADIO | if *toggle_off { 0 } else { FieldFlags::NO_TOGGLE_TO_OFF }
             }
@@ -222,6 +247,9 @@ impl CreateField {
         const TEXT_ONLY: u32 =
             FieldFlags::MULTILINE | FieldFlags::PASSWORD | FieldFlags::FILE_SELECT | FieldFlags::DO_NOT_SCROLL;
         let flags = self.flags;
+        if self.is_signature() && flags != 0 {
+            return Err(Error::InvalidOp("a signature field takes no flags here"));
+        }
         if flags & OWN != 0 {
             return Err(Error::InvalidOp(
                 "the kind sets its own flags (radio, push button, combo, edit, multi-select, comb): leave them out",
@@ -258,8 +286,16 @@ impl CreateField {
         if self.widgets.is_empty() {
             return invalid("a field needs a widget");
         }
-        if !self.widgets.iter().all(WidgetSpec::is_valid) || !self.appearance.is_valid() {
+        let signature = self.is_signature();
+        if !self.widgets.iter().all(|w| w.is_valid_where(signature)) || !self.appearance.is_valid() {
             return invalid("a widget's rectangle, border or turn, or the text size, is out of range");
+        }
+        if let FieldSpec::Signature { lock, seed } = &self.kind {
+            if self.widgets.len() != 1 {
+                return invalid("a signature field has one widget");
+            }
+            lock.as_ref().map_or(Ok(()), LockSpec::check)?;
+            seed.as_ref().map_or(Ok(()), SeedValue::check)?;
         }
         if matches!(self.kind, FieldSpec::CheckBox)
             && self.widgets.len() > 1
@@ -306,6 +342,9 @@ impl CreateField {
             return Err(Error::PdfaFieldActions);
         }
         let form = doc.form()?;
+        if let FieldSpec::Signature { lock, seed } = &self.kind {
+            check_certification(doc, &form, lock.as_ref(), seed.as_ref())?;
+        }
         let place = names::Place::find(doc, &form, &self.name)?;
         if self.field_kind() == FieldKind::Text
             && place.inherits.iter().any(|k| k == "MaxLen")

@@ -34,6 +34,10 @@ impl Drawing {
             rows: plan.options.iter().map(|(_, display)| display.clone()).collect(),
             selected: plan.selected.clone(),
         };
+        // An invisible signature draws nothing, so needs no generator.
+        if plan.kind == FieldKind::Signature && plan.op.widgets.iter().all(WidgetSpec::is_zero_size) {
+            return Ok(drawing);
+        }
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
         for w in &plan.op.widgets {
             for on in states(plan) {
@@ -113,8 +117,18 @@ impl Drawing {
         w: &WidgetSpec,
         state: Option<&str>,
     ) -> Result<(Object, Vec<ObjRef>)> {
+        if plan.kind == FieldKind::Signature && w.is_zero_size() {
+            return Ok((Object::Null, Vec::new()));
+        }
         let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
         let mut embedded = Vec::new();
+        if plan.kind == FieldKind::Signature {
+            // The empty box: the background and border, which a button's off state draws.
+            let request = self.request(plan, w, Some(false), Some(blobs));
+            let drawn = generator.field(&mut doc.cos_mut().edit(), &request)?;
+            let ap: Dict = [("N", Object::Ref(drawn.normal))].into_iter().collect();
+            return Ok((Object::Dict(ap), embedded));
+        }
         if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
             // A button gains both states: its on-state and `Off`.
             let mut states = Dict::new();
@@ -138,9 +152,12 @@ impl Drawing {
     }
 }
 
-/// The states a widget draws: on and off for a button, one drawing for anything else.
+/// The states a widget draws: on and off for a button, the empty box for a signature, one
+/// drawing for anything else.
 fn states(plan: &Plan<'_>) -> Vec<Option<bool>> {
-    if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
+    if plan.kind == FieldKind::Signature {
+        vec![Some(false)]
+    } else if matches!(plan.kind, FieldKind::CheckBox | FieldKind::RadioGroup) {
         vec![Some(true), Some(false)]
     } else {
         vec![None]

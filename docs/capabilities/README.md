@@ -14,8 +14,8 @@ Rows per surface by best proven status (of the rows that target the surface).
 
 | Surface | Rows | 🟢 round-trip | 🔵 write | 🟡 read | 🔴 unsupported | — none | At target |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| core | 169 | 79 | 6 | 23 | 0 | 61 | 101 |
-| pdf | 169 | 57 | 8 | 13 | 0 | 91 | 72 |
+| core | 169 | 80 | 6 | 23 | 0 | 60 | 102 |
+| pdf | 169 | 58 | 8 | 13 | 0 | 90 | 73 |
 | web | 167 | 63 | 8 | 19 | 0 | 77 | 83 |
 | desktop | 167 | 20 | 3 | 1 | 0 | 143 | 23 |
 
@@ -113,7 +113,7 @@ Rows per surface by best proven status (of the rows that target the surface).
 | E.12 | Populate fields programmatically | 🟢 round-trip | 🟢 round-trip | n/a | n/a | E8 round-trip | [`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[fills a form from an object as one edit, and keeps the answers through a save](../../packages/sdk/test/form-data.test.ts) pdf round-trip |
 | E.13 | Reset form fields | 🟢 round-trip | 🟢 round-trip | 🟢 round-trip | — | E8 round-trip | [`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[exports, resets, imports back in one step, flattens, and pdf.js reads the answers drawn into the pages with the fields gone](../../apps/web/e2e/form-data.e2e.test.ts) web round-trip<br>[resets the fields named to their defaults, and keeps them through a save](../../packages/sdk/test/form-data.test.ts) pdf round-trip |
 | E.14 | Flatten forms | 🟢 round-trip | 🟢 round-trip | 🟢 round-trip | — | E8 round-trip | [`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[exports, resets, imports back in one step, flattens, and pdf.js reads the answers drawn into the pages with the fields gone](../../apps/web/e2e/form-data.e2e.test.ts) web round-trip<br>[flattens every field but signatures into the pages, as one edit, and keeps the result through a save](../../packages/sdk/test/form-data.test.ts) pdf round-trip |
-| E.15 | Signature fields | — | — | — | — | E9 round-trip |  |
+| E.15 | Signature fields | 🟢 round-trip | 🟢 round-trip | — | — | E9 round-trip | [`filled_forms_save_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[changes and removes a lock and seed values](../../packages/sdk/test/signature-fields.test.ts) pdf round-trip<br>[creates a visible and an invisible signature field, which a save keeps unsigned](../../packages/sdk/test/signature-fields.test.ts) pdf round-trip<br>[refuses what a signature field cannot have](../../packages/sdk/test/signature-fields.test.ts) pdf write<br>[writes a lock and seed values that read back as they were given](../../packages/sdk/test/signature-fields.test.ts) pdf round-trip |
 | E.16 | Submit to external endpoints | 🟡 read | 🟡 read | 🔵 write | — | E8 write | [`each_format_matches_its_golden`](../../crates/laminapdf-interchange/tests/submit.rs) core read<br>[on Send, makes one POST of exactly the listed fields, with no cookies or referrer, to the named host only](../../apps/web/e2e/forms-actions.e2e.test.ts) web write<br>[builds the request of each format without sending it](../../packages/sdk/test/form-actions.test.ts) pdf read |
 | E.17 | (cross-cutting) XFA forms | 🟡 read | 🟡 read | 🟡 read | — | E8 read | [`the_static_fixture_is_static_with_its_packets_as_bytes`](../../crates/laminapdf-model/tests/xfa.rs) core read<br>[fills a static form's field, takes the XFA version out in the same undo step, and pdf.js shows the answer](../../apps/web/e2e/forms-xfa.e2e.test.ts) web read<br>[says a dynamic form needs Adobe's apps, in the notice, the Fields tab and the status bar](../../apps/web/e2e/forms-xfa.e2e.test.ts) web read<br>[names a dynamic form and what made it dynamic](../../packages/sdk/test/xfa.test.ts) pdf read<br>[names a static form and gives its packets as bytes](../../packages/sdk/test/xfa.test.ts) pdf read |
 

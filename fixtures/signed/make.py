@@ -40,6 +40,10 @@ Writes, in fixtures/signed/:
   whose FieldMDP lock (`/Action /Include`) covers `name` and `agree`;
 * form-locked-exclude.pdf: fixtures/forms/fields.pdf with an approval signature in field `Sig1`
   whose FieldMDP lock (`/Action /Exclude`) covers every field but `name` (E9 plan §5);
+* signature-field-locked.pdf: fixtures/forms/fields.pdf with an unsigned signature field `Sig1`
+  whose `/Lock` (`/Action /Include`) names `name` and `agree` and whose `/SV` requires the PAdES
+  sub-filter and offers one reason (E9 plan §8): nothing is signed, so no rule applies to the
+  file, and the planner must leave it alone;
 * scripts-locked-total.pdf: fixtures/forms/scripts.pdf (fields whose scripts are form helper
   calls, todo E8f) with an approval signature in field `Sig1` whose FieldMDP lock
   (`/Action /Include`) covers the calculated field `total`;
@@ -67,7 +71,15 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign import fields, signers, timestamps
-from pyhanko.sign.fields import FieldMDPAction, FieldMDPSpec, MDPPerm, SigFieldSpec
+from pyhanko.sign.fields import (
+    FieldMDPAction,
+    FieldMDPSpec,
+    MDPPerm,
+    SigFieldSpec,
+    SigSeedSubFilter,
+    SigSeedValFlags,
+    SigSeedValueSpec,
+)
 from pyhanko_certvalidator.registry import SimpleCertificateStore
 from pypdf import PdfWriter
 from pypdf.generic import (
@@ -389,6 +401,29 @@ def main() -> None:
             ),
         ),
     )
+
+    def unsigned_field_locked() -> bytes:
+        w = IncrementalPdfFileWriter(io.BytesIO(FORM.read_bytes()))
+        seed = SigSeedValueSpec(
+            flags=SigSeedValFlags.SUBFILTER | SigSeedValFlags.REASONS,
+            subfilters=[SigSeedSubFilter.PADES],
+            reasons=["I approve this form"],
+        )
+        fields.append_signature_field(
+            w,
+            SigFieldSpec(
+                sig_field_name="Sig1",
+                on_page=1,
+                box=(300, 50, 500, 100),
+                field_mdp_spec=form_lock,
+                seed_value_dict=seed,
+            ),
+        )
+        out = io.BytesIO()
+        w.write(out)
+        return out.getvalue()
+
+    write("signature-field-locked.pdf", unsigned_field_locked)
 
     write(
         "scripts-locked-total.pdf",
