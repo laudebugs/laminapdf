@@ -135,6 +135,7 @@ import type {
   PolyKind,
   PreparedSignature,
   Progress,
+  RawSignatureSigner,
   Referrer,
   Reverted,
   Revision,
@@ -142,6 +143,10 @@ import type {
   SaveOptions,
   SaveReport,
   ShapeKind,
+  SignatureAnswer,
+  SignatureCheck,
+  SignatureReport,
+  SignatureSigner,
   StampKind,
   StreamBytes,
   StructureNode,
@@ -150,6 +155,7 @@ import type {
   Target,
   TargetView,
   TextBox,
+  ValidateOptions,
   Violation,
   Xfa,
   XfaFacts,
@@ -160,6 +166,12 @@ import type {
 /** The `fonts` field of an `editText` op: absent when none are given. */
 function fontsArg(fonts: readonly AnnotFont[] | undefined): { fonts?: AnnotFont[] } {
   return fonts && fonts.length > 0 ? { fonts: [...fonts] } : {};
+}
+
+/** `signer` with each certificate's `der` as bytes: the records carry byte values in an array. */
+function withBytes(signer: RawSignatureSigner): SignatureSigner {
+  const certificate = (c: RawSignatureSigner["certificate"]) => ({ ...c, der: Uint8Array.from(c.der) });
+  return { certificate: certificate(signer.certificate), chain: signer.chain.map(certificate) };
 }
 
 function isThenable(value: unknown): boolean {
@@ -2357,6 +2369,86 @@ export class Document extends Handle<BaseGlue> {
     } finally {
       prepared.free();
     }
+  }
+
+  /**
+   * The signature values {@link Document.validateSignatures} will want checked, in order: each
+   * signature's own and each link of each certificate chain. Verify them (with
+   * {@link verifySignatureChecks}, which uses WebCrypto: the WebAssembly modules carry no curve or RSA
+   * code, and WebCrypto answers asynchronously) and pass the answers to
+   * {@link Document.validateSignatures} with the same `options`. The list depends on the document and
+   * the options, never on an answer. Needs a document opened while the extract or text module was
+   * loaded.
+   *
+   * @throws {@link LaminaPdfError} `invalid-argument` for malformed options, and as {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  signatureChecks(options: ValidateOptions): SignatureCheck[] {
+    return this.call(() => this.#extracting("doc.signatureChecks()").signatureChecks(options));
+  }
+
+  /**
+   * Validates every signature of the file as it was opened or last saved (an edit pending in the
+   * document is not part of what a signature covers): one {@link SignatureReport} per signature, oldest first by where
+   * each signature's bytes end (the order of the revisions, not of the form's field tree). Intact, valid, trusted, how much of the file it covers and when it was made are
+   * separate answers. A malformed, tampered or unsupported signature is reported as that, never as valid, and
+   * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
+   * changed after a signature is not analysed yet (`modifications` is `notChecked`).
+   *
+   * Limits: at most 512 signatures are read: the oldest 511 and the newest by revision, which covers the whole
+   * file (the ones between are listed with `integrity` `notChecked` and the reason
+   * `too-many-signatures`; "newest" is by where a signature's bytes end). At most 32 OCSP
+   * responses and 32 CRLs, within 16 MiB, are read from `options`, all of them before any from the
+   * file's own DSS (32 of each, 16 MiB), each with a budget of work of its own; a CRL's list is
+   * walked entry by entry within it.
+   * Items that are not valid responses take no room and are reported as unread. Revocation data
+   * left out never clears a certificate: only a revocation counts then. When data is left out or
+   * unread, or the file's cross-reference data was repaired, each report's `warnings` say so. A file
+   * with hundreds of signatures takes seconds.
+   *
+   * `verified` holds the answers to {@link Document.signatureChecks} for the same `options`, each
+   * with its check's fingerprint ({@link verifySignatureChecks} makes them); answers that are not
+   * exactly those of the checks listed are refused with `invalid-argument`. They are your own
+   * word: a page that lies about them can make any signature valid. Nothing is fetched and no
+   * clock is read.
+   *
+   * @example
+   * ```ts
+   * const options = { now: Math.floor(Date.now() / 1000), anchors: [{ source: "added by me", certificate }] };
+   * const verified = await verifySignatureChecks(doc.signatureChecks(options));
+   * for (const report of doc.validateSignatures(options, verified)) {
+   *   console.log(report.fieldName, report.valid, report.trust.status);
+   * }
+   * ```
+   *
+   * @param verified - one answer per check, in order.
+   * @throws {@link LaminaPdfError} `invalid-argument` for malformed options or answers, and as
+   *   {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  validateSignatures(options: ValidateOptions, verified: readonly SignatureAnswer[]): SignatureReport[] {
+    const reports = this.call(() =>
+      this.#extracting("doc.validateSignatures()").validateSignatures(options, [...verified]),
+    );
+    return reports.map(({ signer, ...rest }) => (signer === undefined ? rest : { ...rest, signer: withBytes(signer) }));
+  }
+
+  /**
+   * Who signed the signature in field `field` (`f12.0`, from {@link SignatureReport.field}): the signer's
+   * certificate and the chain behind it, for a certificate viewer. `options` and `verified` are those of
+   * {@link Document.validateSignatures}.
+   *
+   * @throws {@link LaminaPdfError} `invalid-op` for a field with no signature, `signature-malformed`
+   *   when its certificate cannot be read, `invalid-argument`, and as {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  signatureSigner(field: string, options: ValidateOptions, verified: readonly SignatureAnswer[]): SignatureSigner {
+    return withBytes(
+      this.call(() => this.#extracting("doc.signatureSigner()").signatureSigner(field, options, [...verified])),
+    );
   }
 
   /**

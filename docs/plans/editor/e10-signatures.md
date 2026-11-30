@@ -118,7 +118,8 @@ Each new error code gets a `docs/errors` page from the todo that adds it:
 | `laminapdf-sign` (new, core) | The signature dictionary and placeholder, digest over `/ByteRange`, CMS and CAdES attributes, `Signer` and a software signer, `prepare` and `finish` | E10d |
 | `laminapdf-sign` | RFC 3161 request and response, the document timestamp, B-T | E10e |
 | `laminapdf-ops`, `laminapdf-save` | The certification, FieldMDP and `/Lock` writers (`sign/certify.rs`) and the allowed-changes table the planner calls (`DocMdpPermission::allows`; `laminapdf-sign` sits above the planner, so the table lives below it, where E10h's classifier also reaches it) | E10f |
-| `laminapdf-sign` | The validator, certificate chain building, OCSP and CRL parsers, the DSS writer, the fuzz target | E10g |
+| `laminapdf-sign` | The validator, certificate chain building, OCSP and CRL readers, the fuzz target | E10g |
+| `laminapdf-sign` | The DSS writer, the revocation fetcher interface, the trusted-list snapshot | E10k |
 | `laminapdf-sign`, `laminapdf-cos` | The revision diff, its classifier and the attack corpus | E10h |
 | `laminapdf-ops`, `laminapdf-save` | The `Sign` and `AddDocumentTimestamp` ops, the planner step that signs last, the rules of §5 | E10d, E10f |
 | `laminapdf`, `@laminapdf/sdk`, `laminapdf-wasm` | The ops, the validation functions and the two-phase API, with serde samples in `fixtures/ops/v1/` | each todo for its own ops |
@@ -169,9 +170,10 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E10d](../../todos/done/E10d-pades-signing-core.md) | `laminapdf-sign`, the `Sign` op, the planner's signing step, `Signer` and a software signer, the two-phase API; flips F.03 and F.11 `write` (core, `pdf`) | E9f, E10b |
 | [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) | RFC 3161, B-T, `AddDocumentTimestamp`, the TSA proxy Worker and its `/revocation` route; flips F.06 (core, `pdf`) | C4a, E10d |
 | [E10f](../../todos/done/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
-| [E10g](../../todos/ready/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL parsers, the DSS writer, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |
+| [E10g](../../todos/ongoing/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL readers, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |
 | [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 round-trip, F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
 | [E10i](../../todos/ready/E10i-platform-signers.md) | OS key stores, PKCS#11, WebCrypto and PKCS#12 adapters, the certificate picker; F.03 `write` (web, desktop) | C3a, D2c, E10d |
+| [E10k](../../todos/ready/E10k-validation-edges-dss-and-trust-list.md) | The DSS writer, the revocation fetcher interface, the EU Trusted Lists snapshot and its size, recorded OCSP and CRL fixtures | E10g |
 | [E10j](../../todos/ready/E10j-signature-ui.md) | G02–G05 and G11: the sign and certify dialogs, the Signatures panel, the certificate viewer, the warnings; the round's close | E10c, E10e, E10h, E10i |
 
 E10c starts now. The cryptographic todos wait on E9f (and, through it, E9k, E9b and E9e), since E10d needs E9f's signature fields, and everything after E10d waits on E10d, so it sets the round's pace. E10e, E10f and E10g then run side by side, E10h follows E10f and E10g, and E10i can start as soon as E10d lands. E10j goes last.
@@ -244,7 +246,7 @@ Items 1–7 and 11 are settled, by an ADR or by this plan's recommendation. Item
 5. **Where a signature image goes by default.** A Stamp annotation, which a user can move, resize and delete. Drawn strokes stay Ink. "Part of the page" is opt-in and unavailable on a certified file (G01).
 6. **Signing time.** `claimed_time` is an input to `Sign` and becomes `/M`. A CAdES signature carries no signing-time attribute ([research 04 §8.4](../../research/pdf/04-interactive-security.md#84-subfilters)), so the only trusted time is a timestamp token. The validator labels the two differently: "signed at (signer's clock)" and "signed at (timestamp)".
 7. **Appearance of a visible signature.** A text block (name, date, reason, location) with an optional image, drawn from E9's builders. The signing revision includes the appearance, so changing it later is a modification the validator reports.
-8. **Long-term validation.** B-LT and B-LTA signing flows are not in E10 (ADR 0020 §2). The DSS writer and the validator's use of embedded revocation data ship in E10g. **Decision for the owner, after E10j:** whether a B-LT signing todo joins a later round.
+8. **Long-term validation.** B-LT and B-LTA signing flows are not in E10 (ADR 0020 §2). The validator's use of embedded revocation data ships in E10g; the DSS writer moved to [E10k](../../todos/ready/E10k-validation-edges-dss-and-trust-list.md). **Decision for the owner, after E10j:** whether a B-LT signing todo joins a later round.
 9. **PKCS#11 module discovery.** The desktop asks the user for the module's path once and remembers it, and offers common paths per operating system as suggestions. The desktop loads no module on its own. **Decided in E10i, round E10.**
 10. **Hardware-backed tests.** CI cannot hold a real card or a Secure Enclave key. E10i tests the Keychain with a temporary keychain and generated keys, Windows with a throwaway store, and PKCS#11 with SoftHSM2; a manual Acrobat and card check is listed in its post-merge checks. **Decided in E10i, round E10.**
 11. **Phone certificate signing.** Offered when a key exists on the device, through the same sheet as the desktop (G11); the web has no phone key store, so the phone web reader offers images, validation and imported PKCS#12 only. Certifying stays off the phone.

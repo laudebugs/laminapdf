@@ -94,6 +94,7 @@ export function detectCapabilities(scope: WebScope): Capabilities {
     canWriteDirectory: typeof scope.showDirectoryPicker === "function",
     signatureLibrary: true,
     canSubmitWithoutCors: false,
+    trustStore: false,
   };
 }
 

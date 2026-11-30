@@ -21,8 +21,10 @@ import type {
   Border as BorderJs,
   BuildOptionsInit,
   Callout as CalloutJs,
+  CertificateJs,
   ChildItems as ChildItemsJs,
   ChoiceOptionJs,
+  ClaimsJs,
   CollectionFieldJs,
   CollectionFileJs,
   CollectionJs,
@@ -135,6 +137,10 @@ import type {
   SetInitialView as SetInitialViewJs,
   SetTextStyle as SetTextStyleJs,
   ShapeKind as ShapeKindJs,
+  SignatureAnswer as SignatureAnswerJs,
+  SignatureCheck as SignatureCheckJs,
+  SignatureReportJs,
+  SignerJs,
   Sign as SignJs,
   SignParams as SignParamsJs,
   SignTarget as SignTargetJs,
@@ -145,6 +151,7 @@ import type {
   StampName as StampNameJs,
   StampStyle as StampStyleJs,
   StandardFamily as StandardFamilyJs,
+  StatusJs,
   StrokeDash as StrokeDashJs,
   Stroke as StrokeJs,
   StructureKidJs,
@@ -166,6 +173,7 @@ import type {
   TextSubstitution as TextSubstitutionJs,
   ThreadJs,
   UndoOutcomeJs,
+  ValidateOptions as ValidateOptionsJs,
   ViewerPreferencesInit,
   ViolationJs,
   XfaFactsJs,
@@ -1497,6 +1505,85 @@ export interface PreparedSignature {
   /** The bytes of signature the file has room for. */
   readonly capacity: number;
 }
+/**
+ * What {@link Document.validateSignatures} takes besides the file: `now` (seconds since the epoch;
+ * no clock is read), the trust `anchors` (`{ source, certificate }`, DER; with none, no signature is
+ * trusted), further `certificates` for building chains and `revocation` data (`{ ocsp, crls }`, DER)
+ * the caller fetched.
+ *
+ * @since 0.7.0
+ */
+export type ValidateOptions = ValidateOptionsJs;
+/**
+ * One signature value to verify ({@link Document.signatureChecks}): its `scheme`, `digest`, the
+ * signer's `spki`, the `message` and the `signature`. {@link verifySignatureChecks} runs them.
+ *
+ * @since 0.7.0
+ */
+export type SignatureCheck = SignatureCheckJs;
+/**
+ * The answer to one {@link SignatureCheck}: its `fingerprint` and `verified` (`true`, `false`, or
+ * `null` when it could not be checked). {@link Document.validateSignatures} refuses answers that
+ * are not exactly those of {@link Document.signatureChecks}.
+ *
+ * @since 0.7.0
+ */
+export type SignatureAnswer = SignatureAnswerJs;
+/**
+ * A verdict with its name in `status` and, for some, a `reason`, a `source`, a time (`at`), a
+ * `digest`, `uncoveredBytes` or an `authority`: the answers of a {@link SignatureReport}.
+ *
+ * @since 0.7.0
+ */
+export type SignatureStatus = StatusJs;
+/**
+ * A certificate for a viewer: subject, issuer, serial, validity (seconds since the epoch), key,
+ * key usages, fingerprint, `der` (its bytes), whether it is a CA, where its issuer answers OCSP and
+ * publishes revocation lists, and what revocation data says of it.
+ *
+ * @since 0.7.0
+ */
+export type SignatureCertificate = Omit<CertificateJs, "der"> & {
+  /** The certificate, DER: to export it, or to add it to the trust `anchors`. */
+  readonly der: Uint8Array<ArrayBuffer>;
+};
+/**
+ * Who signed ({@link Document.signatureSigner}): the signer's `certificate` and the `chain` from it
+ * up to the anchor reached (or the certificates the file carries).
+ *
+ * @since 0.7.0
+ */
+export interface SignatureSigner {
+  /** The signer's certificate. */
+  readonly certificate: SignatureCertificate;
+  /** From the signer's certificate to the anchor, which is included. */
+  readonly chain: readonly SignatureCertificate[];
+}
+/**
+ * What the signer wrote about themselves in the signature dictionary: `name`, `reason`,
+ * `location` and `contactInfo`. Claims, not facts.
+ *
+ * @since 0.7.0
+ */
+export type SignatureClaims = ClaimsJs;
+/**
+ * What validation found for one signature ({@link Document.validateSignatures}): never a boolean.
+ * `integrity` (`intact`, `broken` with `digest mismatch`, `malformed`, `unchecked`, or `notChecked` with the `reason` `too-many-signatures` for a signature that was listed but not read), `cryptography`
+ * (`valid`, `invalid`, `unsupported`), `trust` (`trusted` with its `source`, `untrusted`,
+ * `expired`, `revoked`, `unknown`), `revocation`, `coverage` (`wholeFile`, `earlierRevision`),
+ * `modifications` (`notChecked` until the revision diff ships) and `time` (`claimed` by the signer's
+ * clock, or from a trusted `timestamp`), with the `signer`, the `claims`, `warnings`, `valid`
+ * (intact and cryptographically valid: not trusted, not unmodified) and, for a signature that
+ * could not be read or accepted, a `code`.
+ *
+ * @since 0.7.0
+ */
+export type SignatureReport = Omit<SignatureReportJs, "signer"> & {
+  /** Who signed. */
+  readonly signer?: SignatureSigner;
+};
+/** @internal The records of the wasm module with their certificates' bytes as byte arrays. */
+export type RawSignatureSigner = SignerJs;
 /**
  * A page-label range for {@link Document.setPageLabels}: the labels from `page` (a page ID) up
  * to the next range's page, in a `style` (`"decimal"`, `"upperRoman"`, `"lowerRoman"`,

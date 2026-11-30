@@ -175,6 +175,8 @@ mod summary;
 mod summary_warning;
 #[cfg(feature = "text")]
 mod summary_words;
+#[cfg(feature = "sign")]
+mod validation;
 mod warning;
 // What `fixtures/codes.json` lists, for the kind tests.
 #[cfg(test)]
@@ -323,8 +325,15 @@ pub use laminapdf_save::{
 };
 #[cfg(feature = "software-signer")]
 pub use laminapdf_sign::SoftwareSigner;
+#[cfg(feature = "software-verifier")]
+pub use laminapdf_sign::SoftwareVerifier;
 #[cfg(feature = "sign")]
-pub use laminapdf_sign::{PreparedSignature, SignError, SignatureAlgorithm, Signer};
+pub use laminapdf_sign::{
+    CertificateInfo, CryptoVerdict, HashAlgorithm, ModificationLevel, PreparedSignature, RecordingVerifier,
+    ReplayVerifier, RevocationData, RevocationStatus, SignError, SignatureAlgorithm, SignatureClaims,
+    SignatureCoverage, SignatureFormat, SignatureIntegrity, SignatureReport, SignatureTrust, SignatureVerifier, Signer,
+    SignerInfo, SigningTime, TrustAnchor, ValidateOptions, VerifyOutcome, VerifyRequest, VerifyScheme,
+};
 pub use save_plan::PlannedSave;
 
 #[cfg(feature = "build")]

@@ -44,20 +44,47 @@
 
 mod asn1;
 mod cert;
+mod chain;
+mod check;
 mod cms;
 mod error;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod exercise;
+mod inspect;
 mod prepare;
+mod report;
+mod revocation;
+mod scheme;
+mod signed_data;
 mod signer;
 #[cfg(feature = "software-signer")]
 mod software;
+mod structure;
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub mod test_support;
+#[cfg(test)]
+mod timestamp_tests;
+mod validate;
+mod verify;
+mod x509;
 
 pub use cert::{SignatureAlgorithm, certificate_algorithm};
 pub use cms::ecdsa_signature_to_der;
 pub use error::{Result, SignError};
 pub use prepare::{PreparedSignature, finish_and_adopt, finish_signature, prepare_signature};
+pub use report::{
+    CertificateInfo, CryptoVerdict, ModificationLevel, RevocationData, RevocationStatus, SignatureClaims,
+    SignatureCoverage, SignatureFormat, SignatureIntegrity, SignatureReport, SignatureTrust, SignerInfo, SigningTime,
+    TrustAnchor, ValidateOptions,
+};
 pub use signer::{Signer, sign_document};
 #[cfg(feature = "software-signer")]
 pub use software::SoftwareSigner;
+pub use validate::{collect_checks, signature_signer, validate_signatures};
+#[cfg(feature = "software-verifier")]
+pub use verify::SoftwareVerifier;
+pub use verify::{
+    HashAlgorithm, RecordingVerifier, ReplayVerifier, SignatureVerifier, VerifyOutcome, VerifyRequest, VerifyScheme,
+};

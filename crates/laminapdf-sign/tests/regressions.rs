@@ -31,7 +31,7 @@ fn every_saved_crash_input_runs_clean() {
 
 #[test]
 fn every_seed_runs_clean() {
-    assert!(replay("fuzz/seeds") >= 8, "the seeds are missing");
+    assert!(replay("fuzz/seeds") >= 20, "the seeds are missing");
 }
 
 #[test]
@@ -45,5 +45,30 @@ fn every_prefix_and_flipped_byte_of_a_certificate_reads_or_fails_cleanly() {
         let mut copy = cert.clone();
         copy[at] ^= 0xff;
         common::fuzz_entry::sign_cert(&copy);
+    }
+}
+
+/// Every file of a seed folder.
+fn seeds(name: &str) -> Vec<Vec<u8>> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../fuzz/seeds/{name}"));
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|f| std::fs::read(f.unwrap().path()).unwrap())
+        .collect()
+}
+
+#[test]
+fn every_prefix_and_flipped_byte_of_a_signature_input_reads_or_fails_cleanly() {
+    for seed in seeds("signature_parse") {
+        // Whole files cost a validation each: sample them; the DER inputs are small, so all.
+        let step = if seed.starts_with(b"%PDF") { 41 } else { 1 };
+        for end in (0..seed.len()).step_by(step) {
+            common::fuzz_entry::signature_parse(&seed[..end]);
+        }
+        for at in (0..seed.len()).step_by(step) {
+            let mut copy = seed.clone();
+            copy[at] ^= 0xff;
+            common::fuzz_entry::signature_parse(&copy);
+        }
     }
 }

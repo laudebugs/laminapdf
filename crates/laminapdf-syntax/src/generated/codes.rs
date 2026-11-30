@@ -232,6 +232,10 @@ pub enum ErrorCode {
     SignSignerFailed,
     /// `sign-document-changed`: the document changed after the signature was prepared, or isn't the document it was prepared for.
     SignDocumentChanged,
+    /// `signature-malformed`: a signature's dictionary, /ByteRange or /Contents breaks a structural rule, so the signature is never valid.
+    SignatureMalformed,
+    /// `signature-algorithm-unsupported`: a signature uses an algorithm, curve, key size or sub-filter the validator does not accept, so it is neither valid nor invalid.
+    SignatureAlgorithmUnsupported,
     /// `invalid-font`: font bytes could not be read as a font.
     InvalidFont,
     /// `collection-index`: a font collection member past the end of the collection was asked for.
@@ -501,6 +505,8 @@ impl ErrorCode {
         Self::SignKeyUnsupported,
         Self::SignSignerFailed,
         Self::SignDocumentChanged,
+        Self::SignatureMalformed,
+        Self::SignatureAlgorithmUnsupported,
         Self::InvalidFont,
         Self::CollectionIndex,
         Self::UnknownAxis,
@@ -702,6 +708,8 @@ impl ErrorCode {
             Self::SignKeyUnsupported => "sign-key-unsupported",
             Self::SignSignerFailed => "sign-signer-failed",
             Self::SignDocumentChanged => "sign-document-changed",
+            Self::SignatureMalformed => "signature-malformed",
+            Self::SignatureAlgorithmUnsupported => "signature-algorithm-unsupported",
             Self::InvalidFont => "invalid-font",
             Self::CollectionIndex => "collection-index",
             Self::UnknownAxis => "unknown-axis",
@@ -889,6 +897,8 @@ impl ErrorCode {
             Self::SignKeyUnsupported => ErrorKind::Unsupported,
             Self::SignSignerFailed => ErrorKind::Io,
             Self::SignDocumentChanged => ErrorKind::State,
+            Self::SignatureMalformed => ErrorKind::Security,
+            Self::SignatureAlgorithmUnsupported => ErrorKind::Unsupported,
             Self::InvalidFont => ErrorKind::Input,
             Self::CollectionIndex => ErrorKind::Usage,
             Self::UnknownAxis => ErrorKind::Usage,
@@ -1076,6 +1086,8 @@ impl ErrorCode {
             Self::SignKeyUnsupported => "the signing certificate or its key isn't one lamina signs with",
             Self::SignSignerFailed => "the signer couldn't sign, or what it returned isn't a signature of its key's algorithm",
             Self::SignDocumentChanged => "the document changed after the signature was prepared, or isn't the document it was prepared for",
+            Self::SignatureMalformed => "a signature's dictionary, /ByteRange or /Contents breaks a structural rule, so the signature is never valid",
+            Self::SignatureAlgorithmUnsupported => "a signature uses an algorithm, curve, key size or sub-filter the validator does not accept, so it is neither valid nor invalid",
             Self::InvalidFont => "font bytes could not be read as a font",
             Self::CollectionIndex => "a font collection member past the end of the collection was asked for",
             Self::UnknownAxis => "an instance was asked for on a variation axis the font does not have",
@@ -1263,6 +1275,8 @@ impl ErrorCode {
             Self::SignKeyUnsupported => "use an X.509 certificate with an ECDSA P-256, ECDSA P-384 or RSA key, the signer's own first",
             Self::SignSignerFailed => "try again, or check the signer: a cancelled PIN or a refusing card fails this way; give ECDSA values as DER or raw r and s, and RSA values as long as the modulus",
             Self::SignDocumentChanged => "prepare the signature again after the last edit, and finish it on the same document before editing more",
+            Self::SignatureMalformed => "treat the signature as invalid and ask the signer for the original file: the report names the rule, such as a /ByteRange that does not leave out exactly the /Contents hex string",
+            Self::SignatureAlgorithmUnsupported => "validate the file with another tool, or ask the signer for a signature with SHA-256, SHA-384 or SHA-512 and RSA, ECDSA P-256, ECDSA P-384 or Ed25519",
             Self::InvalidFont => "pass the complete bytes of a .ttf, .otf, .ttc or .otc file",
             Self::CollectionIndex => "use an index below Font::collection_len",
             Self::UnknownAxis => "check the font's axes before choosing coordinates, or use a variable font",

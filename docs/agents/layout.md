@@ -55,7 +55,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     in memory, the digest over its byte ranges, the signed attributes to sign), `finish_signature` (the CMS
 │   │                    #     SignedData injected into `/Contents`), `Signer` and `SoftwareSigner` (feature `software-signer`); asn1.rs
 │   │                    #     (a bounded DER writer and reader), cert.rs (the leaf's issuer, serial and key), cms.rs; the `Sign` op and
-│   │                    #     the placeholder dictionary live in laminapdf-ops (sign/), which this crate cannot be below
+│   │                    #     the placeholder dictionary live in laminapdf-ops (sign/), which this crate cannot be below; and
+│   │                    #     validation (E10g): validate.rs, structure.rs, signed_data.rs, check.rs, chain.rs, x509.rs, revocation.rs, verify.rs (the `SignatureVerifier` trait; feature `software-verifier`)
 │   ├── laminapdf-content/ #   core: content-stream interpreter (tokenizer, graphics/text state, Form XObjects,
 │                        #     marked content) reporting to a Visitor (ADR 0023); write/: the append API (E2e:
 │                        #     PageContentWriter, scan_balance; E6b: insert, remove and move_to of whole streams); edit/: the editable IR (E7c, ADR 0022: ContentOps,

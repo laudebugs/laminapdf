@@ -30,6 +30,13 @@ pub enum SignError {
     /// prepared for: nothing was written.
     #[error("the document changed since the signature was prepared")]
     DocumentChanged,
+    /// A signature the document holds breaks a structural rule: its dictionary, `/ByteRange`
+    /// or `/Contents` is not what a signature is, so nothing about it can be trusted.
+    #[error("the signature is malformed: {0}")]
+    SignatureMalformed(&'static str),
+    /// A signature uses an algorithm, curve, key or sub-filter this validator doesn't accept.
+    #[error("the signature's algorithm isn't supported: {0}")]
+    SignatureAlgorithmUnsupported(&'static str),
     /// The document's own errors (staging, planning, rebasing).
     #[error(transparent)]
     Ops(#[from] laminapdf_ops::Error),
@@ -46,11 +53,13 @@ impl SignError {
     /// Every code, in the order the variants are declared.
     ///
     /// Added in 0.7.0.
-    pub const CODES: [&'static str; 4] = [
+    pub const CODES: [&'static str; 6] = [
         "sign-placeholder-too-small",
         "sign-key-unsupported",
         "sign-signer-failed",
         "sign-document-changed",
+        "signature-malformed",
+        "signature-algorithm-unsupported",
     ];
 
     /// A stable kebab-case code; the errors of the layers below report their own.
@@ -63,6 +72,8 @@ impl SignError {
             Self::KeyUnsupported(_) => "sign-key-unsupported",
             Self::BadSignature(_) | Self::Signer(_) => "sign-signer-failed",
             Self::DocumentChanged => "sign-document-changed",
+            Self::SignatureMalformed(_) => "signature-malformed",
+            Self::SignatureAlgorithmUnsupported(_) => "signature-algorithm-unsupported",
             Self::Ops(e) => e.code(),
             Self::Save(e) => e.code(),
         }
@@ -77,9 +88,10 @@ impl SignError {
     pub const fn kind(&self) -> ErrorKind {
         match self {
             Self::PlaceholderTooSmall { .. } => ErrorKind::Limit,
-            Self::KeyUnsupported(_) => ErrorKind::Unsupported,
+            Self::KeyUnsupported(_) | Self::SignatureAlgorithmUnsupported(_) => ErrorKind::Unsupported,
             Self::BadSignature(_) | Self::Signer(_) => ErrorKind::Io,
             Self::DocumentChanged => ErrorKind::State,
+            Self::SignatureMalformed(_) => ErrorKind::Security,
             Self::Ops(e) => e.kind(),
             Self::Save(e) => e.kind(),
         }
@@ -124,6 +136,8 @@ mod tests {
             SignError::BadSignature("a value"),
             SignError::Signer("a signer"),
             SignError::DocumentChanged,
+            SignError::SignatureMalformed("a rule"),
+            SignError::SignatureAlgorithmUnsupported("an algorithm"),
         ]
     }
 

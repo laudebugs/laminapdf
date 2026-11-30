@@ -32,6 +32,7 @@ const NO_CAPABILITIES: Capabilities = {
   canWriteDirectory: false,
   signatureLibrary: false,
   canSubmitWithoutCors: false,
+  trustStore: false,
 };
 
 /** A file over `bytes`, as a picker or a drop would give it. */

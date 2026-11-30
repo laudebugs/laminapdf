@@ -73,6 +73,8 @@ mod properties;
 mod signing;
 #[cfg(feature = "extract")]
 mod suggest;
+#[cfg(all(feature = "sign", feature = "extract"))]
+mod validation;
 // Reader mode is for the reader, which loads the extract module: the text module (for builders)
 // leaves it out and keeps its size budget.
 #[cfg(feature = "reflow")]
