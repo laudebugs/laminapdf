@@ -61,6 +61,17 @@ The signature follows the PAdES B-B profile (pyHanko validates it; the EU DSS va
 
 Signing clears the undo history, since a signature can't be undone, and a file that a certification forbids changing refuses with `would-invalidate-signatures`. If the signature doesn't fit the room reserved for it, `finishSignature` fails with `sign-placeholder-too-small`: apply the edit again with `reserve` set to the `data.needed` it reports. Don't edit the document between `prepareSignature` and `finishSignature`: `finishSignature` refuses with `sign-document-changed`.
 
+## Certify a file and lock fields
+
+Two more parameters of the `sign` edit say what may change after the signature. `certify` makes it the document's certification, the author's signature that a viewer shows as "certified": `"noChanges"` allows nothing after it, `"formFill"` allows filling in form fields and signing, and `"annotate"` also allows comments. A certification must be the first signature, so the edit fails with `sign-certify-not-first` on a file that has any.
+
+```ts
+const edit = { op: "sign", args: { target, params: { claimedTime, certify: "formFill", lock: { action: "include", fields: ["total"] } } } };
+if (doc.wouldViolate(edit).length === 0) doc.apply([edit]); // a signed file reports "certifyNotFirst"
+```
+
+`lock` locks form fields once the signature is made: `"all"` of them, the ones `fields` lists (`"include"`), or every one but those (`"exclude"`). A signature field that already holds a `/Lock` locks the same way without it. Afterwards `doc.wouldViolate(edit)` names the lock or the level an edit would break, and `doc.plan().docMdp` is the certification's level (1, 2 or 3). Acrobat Reader's display of the certification has not been checked; pyHanko reads each level and lock back and accepts or refuses a later change as the standard says.
+
 ## Stamp the time of the save
 
 Pass `metadataDate`, the time from your app's clock, and a save that writes changes records it as the modification date and gives the XMP metadata a new instance ID. `instanceId` sets that ID yourself. Lamina PDF never reads the clock, so without either option nothing is stamped. On a certified file whose edits are otherwise allowed, the stamp is left out, and the report's `metadataNotUpdated` says so.

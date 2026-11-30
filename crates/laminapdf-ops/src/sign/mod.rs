@@ -328,6 +328,19 @@ impl SignParams {
     /// The same parameters certifying the document at `level`: this must be the first
     /// signature.
     ///
+    /// ```
+    /// use laminapdf_model::PdfDate;
+    /// use laminapdf_ops::{DocMdpLevel, LockSpec, SignParams};
+    ///
+    /// let when: PdfDate = "D:20261130120000Z".parse()?;
+    /// let params = SignParams::new(when)
+    ///     .with_certify(DocMdpLevel::FormFill)
+    ///     .with_lock(LockSpec::include(["total"]).certifying(2));
+    /// let json = serde_json::to_string(&params)?;
+    /// assert!(json.contains(r#""certify":"formFill""#) && json.contains(r#""action":"include""#));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
     /// Added in 0.7.0.
     #[must_use]
     pub const fn with_certify(mut self, level: DocMdpLevel) -> Self {
@@ -396,7 +409,10 @@ impl Eq for SignTarget {}
 /// dictionary with a fixed-size `/Contents` and `/ByteRange`, takes the signature value from
 /// the signer, and appends the signed revision last, after any rewrite ([ADR 0007] §4). The
 /// op is class `Signature` and a barrier. A target that is already signed fails with
-/// `sign-field-signed`. Undoing a `Sign` that made its field takes the request with it, and
+/// `sign-field-signed`. With [`SignParams::certify`] the signature certifies the document
+/// (it must be the first one, or the op fails with `sign-certify-not-first`), and with
+/// [`SignParams::lock`], or a `/Lock` the field already holds, it locks fields: both are
+/// written into the signature dictionary and the planner holds every later change to them. Undoing a `Sign` that made its field takes the request with it, and
 /// redoing brings the field back but not the request: apply the op again, since signing fails
 /// loudly (`invalid-op`) with nothing pending.
 ///

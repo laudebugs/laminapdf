@@ -222,3 +222,109 @@ fn an_edit_between_prepare_and_finish_is_refused_in_the_facade_too() {
             .is_ok()
     );
 }
+
+/// Every verdict a certification asks of the planner ([E10f]): `Sign { certify }` is a violation
+/// on every signed fixture (a certification must be the first signature, ISO 32000-2 §12.8.2.2)
+/// and allowed on a file with none, at each level; asking for a lock too changes nothing.
+///
+/// [E10f]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/done/E10f-certification-and-locking.md
+#[test]
+fn certifying_is_a_violation_exactly_where_a_signature_exists() {
+    use laminapdf::{DocMdpLevel, LockSpec};
+    for (name, signed) in [
+        ("corpus/hello.pdf", false),
+        ("forms/invoice.pdf", false),
+        ("signed/approval.pdf", true),
+        ("signed/two-signatures.pdf", true),
+        ("signed/certified-p1.pdf", true),
+        ("signed/certified-p2.pdf", true),
+        ("signed/certified-p3.pdf", true),
+        ("signed/locked.pdf", true),
+        ("signed/form-locked-include.pdf", true),
+        ("signed/form-certified-p2.pdf", true),
+        ("signed/usage-rights.pdf", true),
+        ("signed/timestamp.pdf", true),
+    ] {
+        for level in DocMdpLevel::ALL {
+            let mut doc = open(name);
+            let mut op = sign_new(&mut doc, false);
+            op.params = op.params.with_certify(level);
+            let certify = Op::from(op.clone());
+            assert_eq!(certify.class(), ModificationClass::Signature);
+            let found: Vec<_> = doc
+                .would_violate(&certify)
+                .unwrap()
+                .into_iter()
+                .filter(|v| v.restriction == Restriction::CertifyNotFirst)
+                .collect();
+            let signatures = doc.plan(&SaveOptions::new()).unwrap().signatures;
+            assert_eq!(found.is_empty(), !signed, "{name} {level:?}");
+            // One violation for each signature the file holds.
+            if signed {
+                assert_eq!(found.len(), signatures.len(), "{name} {level:?}");
+            }
+            // A lock adds nothing to the verdict of a certification.
+            let locked = Op::from(op.clone().with_lock_for_test(LockSpec::all().certifying(level.p())));
+            assert_eq!(
+                doc.would_violate(&locked).unwrap().len(),
+                doc.would_violate(&certify).unwrap().len(),
+                "{name} {level:?}"
+            );
+        }
+    }
+}
+
+trait WithLock {
+    fn with_lock_for_test(self, lock: laminapdf::LockSpec) -> Self;
+}
+
+impl WithLock for Sign {
+    fn with_lock_for_test(mut self, lock: laminapdf::LockSpec) -> Self {
+        self.params = self.params.with_lock(lock);
+        self
+    }
+}
+
+/// What a certification at each level lets through, op by op: the table of ISO 32000-2
+/// §12.8.2.2 (Table 257) read off the planner on files certified at P1, P2 and P3. Written out
+/// per class. Form filling is in the
+/// round-trip suite, on files this crate certified.
+#[test]
+fn each_op_class_meets_the_verdict_each_certification_level_gives_it() {
+    use laminapdf_ops::ModificationClass as C;
+    let expected = |level: u8, class: C| match class {
+        C::Signature | C::FormFill => level >= 2,
+        C::Annotation => level == 3,
+        // Nothing else: not the metadata, the pages, the content, nor the document's structure.
+        _ => false,
+    };
+    let sample = |name: &str| -> Op { serde_json::from_slice(&fixture(&format!("ops/v1/{name}.json"))).unwrap() };
+    for (level, file) in [
+        (1, "signed/certified-p1.pdf"),
+        (2, "signed/certified-p2.pdf"),
+        (3, "signed/certified-p3.pdf"),
+    ] {
+        let mut doc = open(file);
+        let signing = Op::from(sign_new(&mut doc, false));
+        let ops = [
+            (C::Metadata, sample("set-metadata")),
+            (C::PageStructure, sample("rotate-page")),
+            (C::Annotation, sample("add-annot-note")),
+            (C::Content, sample("add-text")),
+            (C::Document, sample("set-initial-view")),
+            (C::Signature, signing),
+        ];
+        for (class, op) in ops {
+            assert_eq!(op.class(), class);
+            let allowed = doc.would_violate(&op).unwrap().is_empty();
+            assert_eq!(allowed, expected(level, class), "{file}: {class:?}");
+        }
+        // A level that forbids an op names that level.
+        let metadata = doc.would_violate(&sample("set-metadata")).unwrap();
+        let by_level: BTreeSet<_> = metadata.iter().map(|v| v.restriction).collect();
+        assert_eq!(
+            by_level,
+            BTreeSet::from([Restriction::DocMdp(DocMdpPermission::from_p(level.into()).unwrap())])
+        );
+    }
+}

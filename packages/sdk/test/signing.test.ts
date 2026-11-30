@@ -178,3 +178,76 @@ describe("two-phase signing", () => {
     expect(code(() => p1.prepareSignature([certificate]))).toBe("would-invalidate-signatures");
   });
 });
+
+// ---- certification and locks (E10f) ----
+
+/** The ops that break each level, as the planner names them: `[file, level]`. */
+const CERTIFIED = [
+  ["fixtures/signed/certified-p1.pdf", 1],
+  ["fixtures/signed/certified-p2.pdf", 2],
+  ["fixtures/signed/certified-p3.pdf", 3],
+] as const;
+
+function fill(doc: Document, name: string, value: string) {
+  const field = doc.formFields().fields.find((f) => f.name === name)?.id ?? "";
+  return { op: "setFieldValue" as const, args: { field, value: { type: "text" as const, value } } };
+}
+
+describe("certification and locks", () => {
+  it("[cap F.05 pdf round-trip] [cap F.08 pdf round-trip] [cap F.09 pdf write] certifies a form with a lock, then allows a fill the level and the lock allow after a save and reopen", async () => {
+    const { key, certificate } = await identity();
+    using doc = Document.open(read("fixtures/forms/invoice.pdf"));
+    doc.apply([signOp(doc, { certify: "formFill", lock: { action: "include", fields: ["number"], permission: 2 } })]);
+    const prepared = doc.prepareSignature([certificate]);
+    const signed = doc.finishSignature(await sign(key, prepared.toBeSigned));
+    using certified = Document.open(signed);
+    expect(certified.plan().docMdp).toBe(2);
+    // The lock holds `number`; the certification lets `item1` be filled in.
+    const locked = certified.wouldViolate(fill(certified, "number", "7"));
+    expect(locked.map((v) => v.restriction)).toEqual(["fieldMdp"]);
+    expect(certified.wouldViolate(fill(certified, "item1", "Widgets"))).toEqual([]);
+    certified.apply([fill(certified, "item1", "Widgets")]);
+    const saved = certified.save();
+    using again = Document.open(saved);
+    expect(again.plan().docMdp).toBe(2);
+    expect(again.plan().signatures.map((s) => s.kind)).toEqual(["certification"]);
+    expect(again.formFields().fields.find((f) => f.name === "item1")?.value).toEqual({
+      type: "text",
+      value: "Widgets",
+    });
+    expect(again.wouldViolate(fill(again, "number", "8")).map((v) => v.restriction)).toEqual(["fieldMdp"]);
+  });
+
+  it("[cap F.09 pdf write] gives each level the verdict ISO 32000-2 gives it", () => {
+    const sample = (name: string) => JSON.parse(new TextDecoder().decode(read(`fixtures/ops/v1/${name}.json`)));
+    const allowed = { rotatePage: [], addAnnotNote: [2, 3], setMetadata: [] } as const;
+    for (const [file, level] of CERTIFIED) {
+      using doc = Document.open(read(file));
+      for (const [name, sampleName, levels] of [
+        ["rotatePage", "rotate-page", allowed.rotatePage],
+        ["addAnnotNote", "add-annot-note", allowed.addAnnotNote],
+        ["setMetadata", "set-metadata", allowed.setMetadata],
+      ] as const) {
+        const found = doc.wouldViolate(sample(sampleName));
+        // Annotations are allowed at level 3 only; every other change at none.
+        const permitted = name === "addAnnotNote" ? level === 3 : (levels as readonly number[]).includes(level);
+        expect(found.length === 0, `${file} ${name}`).toBe(permitted);
+        if (!permitted) {
+          expect(found.every((v) => v.restriction === "docMdp" && v.permission === level)).toBe(true);
+        }
+      }
+      // Signing is allowed at levels 2 and 3, and not at 1.
+      expect(doc.wouldViolate(signOp(doc)).length === 0).toBe(level >= 2);
+    }
+  });
+
+  it("[cap F.05 pdf write] only the first signature can certify", async () => {
+    using approved = Document.open(read("fixtures/signed/approval.pdf"));
+    const certify = signOp(approved, { certify: "annotate" });
+    expect(approved.wouldViolate(certify).map((v) => v.restriction)).toEqual(["certifyNotFirst"]);
+    expect(code(() => approved.apply([certify]))).toBe("sign-certify-not-first");
+    using fresh = blank();
+    expect(fresh.wouldViolate(certify)).toEqual([]);
+    expect(code(() => fresh.apply([signOp(fresh, { certify: "fullyOpen" })]))).toBe("invalid-argument");
+  });
+});

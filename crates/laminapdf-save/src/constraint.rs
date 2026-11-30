@@ -396,7 +396,14 @@ mod tests {
         ];
         assert_eq!(
             restrictions.map(Restriction::name),
-            ["docMdp", "fieldMdp", "usageRights", "signedBytes", "signedWidget", "certifyNotFirst"]
+            [
+                "docMdp",
+                "fieldMdp",
+                "usageRights",
+                "signedBytes",
+                "signedWidget",
+                "certifyNotFirst"
+            ]
         );
     }
 }

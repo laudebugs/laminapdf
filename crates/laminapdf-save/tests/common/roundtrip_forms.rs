@@ -35,6 +35,14 @@
 //! pyHanko, `pdfsig` and `qpdf --check` read (`fixtures/signed/check_signed.py`, in the full
 //! lane's `suites` job); nothing here reads them.
 //!
+//! Then certified documents (todo E10f, F.05, F.08, F.09): `forms/invoice.pdf` certified at each
+//! level into a new invisible signature field, the second also locking the field `number`.
+//! Lamina reopens each save and reads the certification and the lock back; the planner's verdict
+//! on a change of each class matches ISO 32000-2 §12.8.2.2 (Table 257), and a certified file with
+//! a form field filled in, as its level allows, is saved incrementally and reopened with the
+//! certification, the lock and the value. The tools check the pages and the file's other facts.
+//! The signatures themselves are validated by `fixtures/signed/check_signed.py`.
+//!
 //! Then behaviours (todo E9g, E.07-E.09): `forms/blank-page.pdf` given a price, a quantity and a
 //! total, the price formatted and validated, the total formatted and calculated, then the
 //! calculation order and a custom tab order set, in one transaction. Lamina reopens each save with
@@ -979,4 +987,182 @@ pub fn signed(root: &Path, suite: &mut Suite) {
         "invalidated": 0,
     }));
     suite.outputs.push((file, output));
+}
+
+/// Whether a certification at `level` (1, 2 or 3) lets a change of `class` through: ISO 32000-2
+/// §12.8.2.2, Table 257. Everything the table doesn't name (the metadata, the pages, the content
+/// and the document's structure) is refused.
+fn table_allows(level: u8, class: laminapdf_ops::ModificationClass) -> bool {
+    use laminapdf_ops::ModificationClass as C;
+    match class {
+        // Filling in forms and signing: levels 2 and 3.
+        C::FormFill | C::Signature => level >= 2,
+        // Creating, deleting and modifying annotations: level 3 only.
+        C::Annotation => level == 3,
+        _ => false,
+    }
+}
+
+/// Every class of change an op can be.
+const CLASSES: [laminapdf_ops::ModificationClass; 7] = {
+    use laminapdf_ops::ModificationClass as C;
+    [
+        C::Metadata,
+        C::FormFill,
+        C::Annotation,
+        C::Signature,
+        C::PageStructure,
+        C::Content,
+        C::Document,
+    ]
+};
+
+/// What the planner says of the file a certification wrote, `id` its case: the level read back,
+/// the verdict on each class against the table, and the verdicts on filling the locked field
+/// `number` and the free field `item1`.
+fn check_certified(suite: &mut Suite, id: &str, output: &[u8], level: u8, locked: bool) {
+    use laminapdf_save::{DocMdpPermission, Restriction, SavePlanner};
+    let reopened = Document::open(output.to_vec(), OpenOptions::default()).unwrap();
+    let planner = SavePlanner::new(&reopened).unwrap();
+    let constraint = planner.constraint();
+    let read = constraint.doc_mdp.as_ref().map(|d| (d.permission.p(), d.assumed));
+    if read != Some((level, false)) || constraint.signatures.len() != 1 || reopened.was_repaired() {
+        suite.failures.push(format!(
+            "{id}: lamina read the certification as {read:?} and {} signatures (repaired {})",
+            constraint.signatures.len(),
+            reopened.was_repaired()
+        ));
+    }
+    // A lock holds every form change to its fields, so the table is read without that class.
+    for class in CLASSES
+        .into_iter()
+        .filter(|c| !locked || *c != laminapdf_ops::ModificationClass::FormFill)
+    {
+        let allowed = planner.would_violate_class(class).is_empty();
+        if allowed != table_allows(level, class) {
+            suite
+                .failures
+                .push(format!("{id}: {class:?} at level {level}: allowed {allowed}"));
+        }
+    }
+    let form = reopened.form().unwrap();
+    let verdict = |name: &str| {
+        let field = form.field_named(name).unwrap().id.clone();
+        let op: Op = SetFieldValue::new(field, FieldValue::Text("7".into())).into();
+        planner
+            .would_violate(&op)
+            .iter()
+            .map(|v| v.restriction)
+            .collect::<Vec<_>>()
+    };
+    let stops = [if level == 1 {
+        Restriction::DocMdp(DocMdpPermission::NoChanges)
+    } else {
+        Restriction::FieldMdp
+    }];
+    let (on_number, on_item) = (verdict("number"), verdict("item1"));
+    let wanted_number: &[Restriction] = if level == 1 || locked { &stops } else { &[] };
+    let wanted_item: &[Restriction] = if level == 1 { &stops } else { &[] };
+    if on_number != wanted_number || on_item != wanted_item {
+        suite
+            .failures
+            .push(format!("{id}: filling gave {on_number:?} and {on_item:?}"));
+    }
+}
+
+/// The manifest entry of an incremental save of `source`.
+fn manifest_entry(file: &str, source: &str, facts: &(usize, Vec<u16>, Vec<Option<String>>)) -> Value {
+    json!({
+        "file": file,
+        "source": source,
+        "mode": "Incremental",
+        "pages": facts.0,
+        "rotations": facts.1,
+        "title": facts.2[0],
+        "info": null,
+        "encrypted": false,
+        "direct_info": false,
+        "invalidated": 0,
+    })
+}
+
+/// Opens the certified `doc`, fills `item1` as its level allows, saves it incrementally and
+/// reopens it: the certification, the lock and the value must all be there, and nothing
+/// invalidated.
+fn fill_and_reopen(doc: &mut Document, suite: &mut Suite, id: &str, level: u8, locked: bool) -> Vec<u8> {
+    use laminapdf_save::{Restriction, SavePlanner};
+    let item = doc.form().unwrap().field_named("item1").unwrap().id.clone();
+    let number = doc.form().unwrap().field_named("number").unwrap().id.clone();
+    doc.apply_all(
+        Origin::Local,
+        [SetFieldValue::new(item, FieldValue::Text("Widgets".into())).into()],
+    )
+    .unwrap();
+    let mut output = Vec::new();
+    let report = doc
+        .save(&mut output, &SaveOptions::new().with_mode(SaveMode::Incremental))
+        .unwrap();
+    suite.saved += 1;
+    let again = Document::open(output.clone(), OpenOptions::default()).unwrap();
+    let kept = SavePlanner::new(&again).unwrap();
+    let doc_mdp = kept.constraint().doc_mdp.as_ref().map(|d| d.permission.p());
+    let value = facts_of(&again, &["item1"]);
+    let refill: Op = SetFieldValue::new(number, FieldValue::Text("8".into())).into();
+    let still_locked = kept
+        .would_violate(&refill)
+        .iter()
+        .any(|v| v.restriction == Restriction::FieldMdp);
+    if doc_mdp != Some(level)
+        || !report.invalidated().is_empty()
+        || value != [json!(["item1", "Widgets", false, false])]
+        || still_locked != locked
+    {
+        suite
+            .failures
+            .push(format!("{id}: reopened {doc_mdp:?}, {value:?}, locked {still_locked}"));
+    }
+    output
+}
+
+pub fn certified(root: &Path, suite: &mut Suite) {
+    use laminapdf_model::UserSpaceRect;
+    use laminapdf_ops::{DocMdpLevel, LockSpec, Sign, SignParams};
+    use laminapdf_sign::SoftwareSigner;
+    use laminapdf_sign::test_support::p256_identity;
+    let source = "forms/invoice.pdf";
+    let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
+    let key = p256_identity();
+    let signer = SoftwareSigner::from_pkcs8_der(&key.pkcs8, key.certificates.clone()).unwrap();
+    let when: laminapdf_model::PdfDate = "D:20261130120000Z".parse().unwrap();
+    for level in DocMdpLevel::ALL {
+        let p = level.p();
+        let id = format!("forms-certified-p{p}");
+        let mut doc = Document::open(bytes.clone(), OpenOptions::default())
+            .unwrap()
+            .with_appearances(laminapdf_build::AnnotationAppearances);
+        let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let (pages, rotations, info, _) = facts(&doc);
+        let shape = (pages, rotations, info);
+        let mut params = SignParams::new(when).with_certify(level);
+        let locked = level == DocMdpLevel::FormFill;
+        if locked {
+            params = params.with_lock(LockSpec::include(["number"]));
+        }
+        let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
+        doc.apply_all(Origin::Local, [Sign::new_field(page, rect, "certify", params).into()])
+            .unwrap();
+        let output = laminapdf_sign::sign_document(&mut doc, &signer).unwrap();
+        suite.saved += 1;
+        check_certified(suite, &id, &output, p, locked);
+        let file = format!("{id}.pdf");
+        suite.manifest.push(manifest_entry(&file, source, &shape));
+        suite.outputs.push((file, output));
+        // Open, change within what the level allows, save, reopen.
+        if p >= 2 {
+            let output = fill_and_reopen(&mut doc, suite, &id, p, locked);
+            let file = format!("{id}-filled.pdf");
+            suite.manifest.push(manifest_entry(&file, source, &shape));
+            suite.outputs.push((file, output));
+        }
+    }
 }

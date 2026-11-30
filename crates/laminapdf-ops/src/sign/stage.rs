@@ -5,8 +5,8 @@
 
 use laminapdf_cos::{Dict, ObjRef, Object, PdfString};
 
-use super::certify::{doc_mdp_reference, field_mdp_reference, set_doc_mdp};
 use super::Sign;
+use super::certify::{doc_mdp_reference, field_mdp_reference, set_doc_mdp};
 use crate::annot::object_dict;
 use crate::error::{Error, Result};
 use crate::forms::LockSpec;
@@ -44,7 +44,10 @@ fn effective_lock(
     field: &laminapdf_model::FieldId,
     holder: &mut Dict,
 ) -> Result<Option<LockSpec>> {
-    let held = doc.form()?.field(field).and_then(|f| f.lock.as_ref().map(LockSpec::from));
+    let held = doc
+        .form()?
+        .field(field)
+        .and_then(|f| f.lock.as_ref().map(LockSpec::from));
     let Some(given) = sign.params.lock.clone() else {
         return Ok(held);
     };

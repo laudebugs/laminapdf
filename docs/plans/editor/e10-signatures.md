@@ -117,7 +117,7 @@ Each new error code gets a `docs/errors` page from the todo that adds it:
 | --- | --- | --- |
 | `laminapdf-sign` (new, core) | The signature dictionary and placeholder, digest over `/ByteRange`, CMS and CAdES attributes, `Signer` and a software signer, `prepare` and `finish` | E10d |
 | `laminapdf-sign` | RFC 3161 request and response, the document timestamp, B-T | E10e |
-| `laminapdf-sign` | The certification, FieldMDP and `/Lock` writers and the allowed-changes function the planner calls | E10f |
+| `laminapdf-ops`, `laminapdf-save` | The certification, FieldMDP and `/Lock` writers (`sign/certify.rs`) and the allowed-changes table the planner calls (`DocMdpPermission::allows`; `laminapdf-sign` sits above the planner, so the table lives below it, where E10h's classifier also reaches it) | E10f |
 | `laminapdf-sign` | The validator, certificate chain building, OCSP and CRL parsers, the DSS writer, the fuzz target | E10g |
 | `laminapdf-sign`, `laminapdf-cos` | The revision diff, its classifier and the attack corpus | E10h |
 | `laminapdf-ops`, `laminapdf-save` | The `Sign` and `AddDocumentTimestamp` ops, the planner step that signs last, the rules of §5 | E10d, E10f |
@@ -168,7 +168,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E10c](../../todos/done/E10c-visual-signatures.md) | Capture, library and placement of image, drawn and typed signatures; the labelling copy; flips F.01 and F.02 in all four columns | E4d, E5c, E6b, E10b |
 | [E10d](../../todos/done/E10d-pades-signing-core.md) | `laminapdf-sign`, the `Sign` op, the planner's signing step, `Signer` and a software signer, the two-phase API; flips F.03 and F.11 `write` (core, `pdf`) | E9f, E10b |
 | [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) | RFC 3161, B-T, `AddDocumentTimestamp`, the TSA proxy Worker and its `/revocation` route; flips F.06 (core, `pdf`) | C4a, E10d |
-| [E10f](../../todos/ongoing/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
+| [E10f](../../todos/done/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
 | [E10g](../../todos/ready/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL parsers, the DSS writer, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |
 | [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 round-trip, F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
 | [E10i](../../todos/ready/E10i-platform-signers.md) | OS key stores, PKCS#11, WebCrypto and PKCS#12 adapters, the certificate picker; F.03 `write` (web, desktop) | C3a, D2c, E10d |

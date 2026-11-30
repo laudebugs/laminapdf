@@ -7,7 +7,6 @@
 //! [E10f]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/done/E10f-certification-and-locking.md
 #![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     clippy::default_trait_access,
     reason = "tests: a panic is a test failure"
 )]
@@ -114,10 +113,21 @@ fn certifying_a_signed_file_fails_with_sign_certify_not_first() {
 /// on the field; the planner reads the lock back and holds fields to it.
 #[test]
 fn a_lock_binds_the_fields_it_names_once_signed() {
-    let name_field = |doc: &Document, name: &str| doc.form().unwrap().fields.into_iter().find(|f| f.name == name).unwrap();
+    let name_field =
+        |doc: &Document, name: &str| doc.form().unwrap().fields.into_iter().find(|f| f.name == name).unwrap();
     for (label, lock, locked, free) in [
-        ("include", LockSpec::include(["number", "date"]), &["number", "date"][..], &["item1", "qty1"][..]),
-        ("exclude", LockSpec::exclude(["item1"]), &["number", "date"][..], &["item1"][..]),
+        (
+            "include",
+            LockSpec::include(["number", "date"]),
+            &["number", "date"][..],
+            &["item1", "qty1"][..],
+        ),
+        (
+            "exclude",
+            LockSpec::exclude(["item1"]),
+            &["number", "date"][..],
+            &["item1"][..],
+        ),
         ("all", LockSpec::all(), &["number", "item1"][..], &[][..]),
     ] {
         let file = signed(FORM, "Lockme", SignParams::new(when()).with_lock(lock));
@@ -160,7 +170,13 @@ fn the_lock_a_field_holds_binds_when_it_is_signed() {
         [CreateField::new("Held", spec, vec![WidgetSpec::new(page, rect)]).into()],
     )
     .unwrap();
-    let field = doc.form().unwrap().fields.into_iter().find(|f| f.name == "Held").unwrap();
+    let field = doc
+        .form()
+        .unwrap()
+        .fields
+        .into_iter()
+        .find(|f| f.name == "Held")
+        .unwrap();
     doc.apply_all(Origin::Local, [Sign::field(field.id, SignParams::new(when())).into()])
         .unwrap();
     let file = sign_document(&mut doc, &signer(&id)).unwrap();
@@ -214,16 +230,27 @@ fn a_request_that_disagrees_with_itself_or_the_field_is_refused() {
     // A different lock than the one the field holds, and a certifying one asked without the
     // level.
     let doc = open("signed/signature-field-locked.pdf");
-    let field = doc.form().unwrap().fields.into_iter().find(|f| f.name == "Sig1").unwrap();
+    let field = doc
+        .form()
+        .unwrap()
+        .fields
+        .into_iter()
+        .find(|f| f.name == "Sig1")
+        .unwrap();
     let id: laminapdf_model::FieldId = field.id;
     let mut doc = doc;
     let other = SignParams::new(when).with_lock(LockSpec::all());
-    let error = doc.apply_all(Origin::Local, [Sign::field(id.clone(), other).into()]).unwrap_err();
+    let error = doc
+        .apply_all(Origin::Local, [Sign::field(id.clone(), other).into()])
+        .unwrap_err();
     assert_eq!(error.code(), "invalid-op");
     // The same lock as the field's is fine.
     let held = LockSpec::include(["name", "agree"]);
-    doc.apply_all(Origin::Local, [Sign::field(id, SignParams::new(when).with_lock(held)).into()])
-        .unwrap();
+    doc.apply_all(
+        Origin::Local,
+        [Sign::field(id, SignParams::new(when).with_lock(held)).into()],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -246,7 +273,12 @@ fn certifying_signs_to_the_same_bytes_every_time() {
 fn an_approval_after_a_certification_keeps_the_certification() {
     let id = p256_identity();
     let mut doc = open(FORM);
-    sign_into_new(&mut doc, "Certify", SignParams::new(when()).with_certify(DocMdpLevel::FormFill)).unwrap();
+    sign_into_new(
+        &mut doc,
+        "Certify",
+        SignParams::new(when()).with_certify(DocMdpLevel::FormFill),
+    )
+    .unwrap();
     sign_document(&mut doc, &signer(&id)).unwrap();
     sign_into_new(&mut doc, "Approve", SignParams::new(when())).unwrap();
     let file = sign_document(&mut doc, &signer(&id)).unwrap();

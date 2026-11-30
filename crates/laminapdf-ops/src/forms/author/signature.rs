@@ -537,6 +537,18 @@ mod entries {
     }
 }
 
+/// Whether the file holds a signature or a certification already: a signed signature field, or
+/// a `/Perms` entry for a certification (`/DocMDP`) or usage rights (`/UR3`, the older `/UR`).
+pub(crate) fn has_signature(doc: &laminapdf_model::Document, form: &laminapdf_model::Form) -> Result<bool> {
+    let perms = doc
+        .catalog()?
+        .get("Perms")
+        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
+        .and_then(|p| p.as_dict().cloned());
+    let in_perms = perms.is_some_and(|p| ["DocMDP", "UR3", "UR"].iter().any(|k| p.contains_key(k)));
+    Ok(in_perms || form.fields.iter().any(|f| f.signed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -569,16 +581,4 @@ mod tests {
         assert!(serde_json::from_str::<LockSpec>(r#"{"action":"some"}"#).is_err());
         assert!(serde_json::from_str::<SeedValue>(r#"{"required":["certificate"]}"#).is_err());
     }
-}
-
-/// Whether the file holds a signature or a certification already: a signed signature field, or
-/// a `/Perms` entry for a certification (`/DocMDP`) or usage rights (`/UR3`, the older `/UR`).
-pub(crate) fn has_signature(doc: &laminapdf_model::Document, form: &laminapdf_model::Form) -> Result<bool> {
-    let perms = doc
-        .catalog()?
-        .get("Perms")
-        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
-        .and_then(|p| p.as_dict().cloned());
-    let in_perms = perms.is_some_and(|p| ["DocMDP", "UR3", "UR"].iter().any(|k| p.contains_key(*k)));
-    Ok(in_perms || form.fields.iter().any(|f| f.signed))
 }

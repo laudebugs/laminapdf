@@ -175,6 +175,12 @@ Since [E9k](../todos/done/E9k-authoring-save-checks.md), the planner judges form
   `crates/laminapdf-save/tests/authoring_signature_ops.rs` asserts these verdicts on the signed fixtures, before the op applies and at save time, and `crates/laminapdf/tests/signed_gating.rs` writes the saved files for `fixtures/signed/check_saved.py`.
 - **Fixtures.** `usage-rights-form-add.pdf` and `usage-rights-form-delete.pdf` grant `/Form [/FillIn /Add]` and `/Form [/FillIn /Delete]`, each with `/Signature [/Modify]`; `form-locked-exclude.pdf` carries an `/Exclude` lock. `crates/laminapdf-save/tests/authoring.rs` checks a create, a signature-field create, a rename, a change, a delete and an order change on each signed fixture, before and after the op.
 
+### 14. Certification and locks on `Sign` (E10f, 2026-11-30)
+
+- **Certifying is a first-signature rule.** `Sign { certify }` writes the `DocMDP` reference and the catalog's `/Perms /DocMDP`, and is allowed only on a file with no signature of any kind (approval, certification, document timestamp, usage rights). Applying it to a file that has one fails with `sign-certify-not-first`; `would_violate` reports `Restriction::CertifyNotFirst` once for each signature the file holds, so the editor can say so before the op. A unit variant keeps `Restriction` `Copy`.
+- **Locks.** `Sign { lock }`, or a `/Lock` the field holds, is written as a `FieldMDP` reference of the signature, with the same action and field names; the planner already reads that reference (§9). A request whose lock differs from the field's, or whose `permission` is not its `certify`, is refused with `invalid-op`.
+- **The table of allowed changes** stays `DocMdpPermission::allows` in `laminapdf-save`: `laminapdf-sign` sits above the planner, so E10h's classifier calls it from there. Table 257 is tested class by class on files this crate certified.
+
 ## Consequences
 
 - Signature-breaking and redaction-leaking saves are impossible by default; the only way is an explicit, reported override that names every signature it breaks.

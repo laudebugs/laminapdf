@@ -137,7 +137,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G03-certify.dc.html`.
 
-**Todos.** [E10f](../../todos/ongoing/E10f-certification-and-locking.md).
+**Todos.** [E10f](../../todos/done/E10f-certification-and-locking.md).
 
 ## G04 Signature validation
 

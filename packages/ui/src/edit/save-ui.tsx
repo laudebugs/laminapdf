@@ -253,7 +253,13 @@ export function ConformanceDialog({
 }
 
 /** The restrictions a signature puts on changes, as the save planner names them (`Violation.restriction`). */
-export type RestrictionKind = "docMdp" | "fieldMdp" | "usageRights" | "signedBytes" | "signedWidget";
+export type RestrictionKind =
+  | "docMdp"
+  | "fieldMdp"
+  | "usageRights"
+  | "signedBytes"
+  | "signedWidget"
+  | "certifyNotFirst";
 
 /** A signature restriction a change breaks, as Details names it: the signature, and for a certification its level. */
 export interface SignatureRestriction {
@@ -287,6 +293,7 @@ const RESTRICTION_WORDS: Record<RestrictionKind, RestrictionWords> = {
   fieldMdp: SIGNATURE,
   signedBytes: SIGNATURE,
   signedWidget: SIGNATURE,
+  certifyNotFirst: SIGNATURE,
 };
 
 /**

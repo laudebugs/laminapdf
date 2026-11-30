@@ -1450,6 +1450,12 @@ export type EncryptionOptions = SetEncryptionJs;
  * `"pkcs7Detached"`, which is not PAdES; `level` follows it, `"bb"` or `"none"`, and one that doesn't go with it fails with `invalid-op`), the `digest` (`"sha256"`, `"sha384"` or `"sha512"`) and `reserve`, the bytes
  * of signature to leave room for (raise it after `sign-placeholder-too-small`).
  *
+ * `certify` (`"noChanges"`, `"formFill"` or `"annotate"`) makes the signature the document's
+ * certification, which says what may change afterwards (ISO 32000-2 §12.8.2.2); it must be the
+ * first signature, and a file that holds one fails with `sign-certify-not-first`. `lock`
+ * (`{ action: "all" | "include" | "exclude", fields }`) locks form fields once signed (§12.8.2.4);
+ * left out, a `/Lock` the signature field already holds binds all the same.
+ *
  * @since 0.7.0
  */
 export type SignParams = SignParamsJs;
