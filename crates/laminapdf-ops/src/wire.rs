@@ -800,7 +800,7 @@ pub(crate) mod opt_af_relationship {
 }
 
 mod field;
-pub(crate) use field::{field_id, field_value};
+pub(crate) use field::{field_id, field_ids, field_value};
 
 /// Reading an op's arguments from one `serde_json::Value`, through non-generic functions, so
 /// the WebAssembly modules hold one copy of the parsing code rather than one per serde

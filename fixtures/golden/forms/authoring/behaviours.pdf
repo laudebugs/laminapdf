@@ -1,0 +1,136 @@
+%PDF-1.7
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<<  /Length 97 >>
+stream
+BT /F1 12 Tf 72 706 Td (Name) Tj 0 -40 Td (Email) Tj 0 -40 Td (Country) Tj 0 -40 Td (Agree) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 7
+0000000000 65535 f
+0000000015 00000 n
+0000000064 00000 n
+0000000121 00000 n
+0000000000 65535 f
+0000000247 00000 n
+0000000395 00000 n
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+492
+%%EOF
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /DA (/Helv 0 Tf 0 g) /Fields [10 0 R 12 0 R 14 0 R] /DR << /Font << /Helv 7 0 R /ZaDb 8 0 R >> >> /CO [14 0 R] >> >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 5 0 R /Annots [14 0 R 12 0 R 10 0 R] >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>
+endobj
+9 0 obj
+<< /Type /XObject /Subtype /Form /BBox [140 100 340 120] /Resources << >> /Filter /FlateDecode /Length 83 >>
+stream
+xœ=Š;
+€0Dû9Åœ@wƒß6!e
+aÁˆXEĞÊã›4a˜W<^o}
+x ”2¥…"<2ªpRÏ÷Ä»˜ŞZë8uë¬ËèhÑ°!¦ğÍÚ
+endstream
+endobj
+10 0 obj
+<< /FT /Tx /T (price) /DA (/Helv 0 Tf 0 g) /Type /Annot /Subtype /Widget /Rect [140 100 340 120] /P 3 0 R /F 4 /AP << /N 16 0 R >> /AA << /F << /S /JavaScript /JS (AFNumber_Format\(2, 0, 0, 0, "$", true\);) >> /K << /S /JavaScript /JS (AFNumber_Keystroke\(2, 0, 0, 0, "$", true\);) >> /V << /S /JavaScript /JS (AFRange_Validate\(true, 0, true, 10000\);) >> >> /V (19.99) >>
+endobj
+11 0 obj
+<< /Type /XObject /Subtype /Form /BBox [140 140 340 160] /Resources << >> /Filter /FlateDecode /Length 81 >>
+stream
+xœ=Š;
+€0ûwŠwÍ.~Û„”)„ bA+ob!Ã4Ã´öĞ§€BWJç>·ŒÔUyïXq–rÀÛÿ*‡feê•–b
+/Í÷Ş
+endstream
+endobj
+12 0 obj
+<< /FT /Tx /T (qty) /DA (/Helv 0 Tf 0 g) /Type /Annot /Subtype /Widget /Rect [140 140 340 160] /P 3 0 R /F 4 /AP << /N 18 0 R >> /AA << /F << /S /JavaScript /JS (AFNumber_Format\(0, 0, 0, 0, "", false\);) >> /K << /S /JavaScript /JS (AFNumber_Keystroke\(0, 0, 0, 0, "", false\);) >> >> /V (3) >>
+endobj
+13 0 obj
+<< /Type /XObject /Subtype /Form /BBox [140 180 340 200] /Resources << >> /Filter /FlateDecode /Length 83 >>
+stream
+xœ=Š;
+€0Dû9Åœ@³ÁOlR¦<€ˆU­<¾›F†yÅãõú2–„BgÊ`{EŞµó9°á2s"êßzNİ2K=µ"+Vä’>Îëâ
+endstream
+endobj
+14 0 obj
+<< /FT /Tx /T (total) /DA (/Helv 0 Tf 0 g) /Type /Annot /Subtype /Widget /Rect [140 180 340 200] /P 3 0 R /F 4 /AP << /N 20 0 R >> /AA << /F << /S /JavaScript /JS (AFNumber_Format\(2, 0, 0, 0, "$", true\);) >> /K << /S /JavaScript /JS (AFNumber_Keystroke\(2, 0, 0, 0, "$", true\);) >> /C << /S /JavaScript /JS (AFSimple_Calculate\("PRD", new Array \("price", "qty"\)\);) >> >> /V (59.97) >>
+endobj
+15 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+16 0 obj
+<< /Type /XObject /Subtype /Form /BBox [140 100 340 120] /Resources << /Font << /S0 15 0 R >> >> /Filter /FlateDecode /Length 103 >>
+stream
+xœ=Ê=
+…@à>§HñŠg³î,şm«XZˆ@T´òø„¤øHª7ë®Á	¡·%³õÓ‚ËkÆˆÃdE­ß7°p±”*Ôé`&®Ê„ºàÿ“èbL¨ZE¶krÃ
+endstream
+endobj
+17 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+18 0 obj
+<< /Type /XObject /Subtype /Form /BBox [140 140 340 160] /Resources << /Font << /S0 17 0 R >> >> /Filter /FlateDecode /Length 98 >>
+stream
+xœ=Ê;
+€0„á~N±¥6šï6!e
+qÁˆ
+B­<¾‰…ó1¥<d¼Å&ÇÄµúZh•¢{ÅŒ3Ê#ÿWS[÷&	(§h\ôM&ÙU9É'á¼}›ĞÌ
+endstream
+endobj
+19 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+20 0 obj
+<< /Type /XObject /Subtype /Form /BBox [140 180 340 200] /Resources << /Font << /S0 19 0 R >> >> /Filter /FlateDecode /Length 103 >>
+stream
+xœ=Ê±F@à~bŠ¿ø5Ü^§%J…ØÄ		•Ç·ÙìßL¦7ë®Á	¡³Jn§/x÷>¯#“µ~[Ï"­J‰ÁSwdƒ™¤1uÁÿ*ëê†VÑ£íšnÍ
+endstream
+endobj
+xref
+0 2
+0000000000 65535 f
+0000000695 00000 n
+3 1
+0000000871 00000 n
+7 14
+0000001028 00000 n
+0000001125 00000 n
+0000001198 00000 n
+0000001423 00000 n
+0000001813 00000 n
+0000002037 00000 n
+0000002349 00000 n
+0000002575 00000 n
+0000002982 00000 n
+0000003080 00000 n
+0000003350 00000 n
+0000003448 00000 n
+0000003712 00000 n
+0000003810 00000 n
+trailer
+<< /Size 21 /Root 1 0 R /ID [<B6F27F236562E6A96FABF1F9DDCA5E3D> <B6F27F236562E6A96FABF1F9DDCA5E3D>] /Prev 492 >>
+startxref
+4080
+%%EOF

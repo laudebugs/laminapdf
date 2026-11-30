@@ -1,0 +1,9 @@
+{
+  "op": "setFieldBehaviour",
+  "args": {
+    "field": "f10.0",
+    "format": { "type": "number", "decimals": 2, "separator": "dotComma", "negative": "red", "currency": " EUR" },
+    "validate": { "min": 0, "max": 10000 },
+    "calculate": { "function": "sum", "fields": ["price", "qty"] }
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "v": 1,
+  "ops": [
+    {
+      "op": "createField",
+      "args": {
+        "name": "price",
+        "kind": {
+          "type": "text"
+        },
+        "widgets": [
+          {
+            "page": "p3.0",
+            "rect": {
+              "x0": 100,
+              "y0": 100,
+              "x1": 200,
+              "y1": 120
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "createField",
+      "args": {
+        "name": "qty",
+        "kind": {
+          "type": "text"
+        },
+        "widgets": [
+          {
+            "page": "p3.0",
+            "rect": {
+              "x0": 100,
+              "y0": 140,
+              "x1": 200,
+              "y1": 160
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "createField",
+      "args": {
+        "name": "total",
+        "kind": {
+          "type": "text"
+        },
+        "widgets": [
+          {
+            "page": "p3.0",
+            "rect": {
+              "x0": 100,
+              "y0": 180,
+              "x1": 200,
+              "y1": 200
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "setFieldBehaviour",
+      "args": {
+        "field": "f10.0",
+        "format": {
+          "type": "number",
+          "decimals": 2,
+          "currency": "$",
+          "prepend": true
+        },
+        "validate": {
+          "min": 0,
+          "max": 10000
+        }
+      }
+    },
+    {
+      "op": "setFieldBehaviour",
+      "args": {
+        "field": "f12.0",
+        "format": {
+          "type": "number",
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "op": "setFieldBehaviour",
+      "args": {
+        "field": "f14.0",
+        "format": {
+          "type": "number",
+          "decimals": 2,
+          "currency": "$",
+          "prepend": true
+        },
+        "calculate": {
+          "function": "sum",
+          "fields": [
+            "price",
+            "qty"
+          ]
+        }
+      }
+    },
+    {
+      "op": "setCalculationOrder",
+      "args": {
+        "fields": [
+          "f14.0"
+        ]
+      }
+    },
+    {
+      "op": "setTabOrder",
+      "args": {
+        "page": "p3.0",
+        "order": {
+          "type": "custom",
+          "widgets": [
+            "a14.0",
+            "a12.0",
+            "a10.0"
+          ]
+        }
+      }
+    },
+    {
+      "op": "setFieldBehaviour",
+      "args": {
+        "field": "f12.0",
+        "format": null,
+        "validate": {
+          "min": 1
+        }
+      }
+    },
+    {
+      "op": "setTabOrder",
+      "args": {
+        "page": "p3.0",
+        "order": {
+          "type": "columns"
+        }
+      }
+    }
+  ]
+}

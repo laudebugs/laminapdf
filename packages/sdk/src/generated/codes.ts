@@ -91,6 +91,8 @@ export type ErrorCode =
   | "field-name-taken"
   | "field-name-invalid"
   | "pdfa-field-actions"
+  | "tab-order-needs-structure"
+  | "tab-order-invalid"
   | "content-id-in-use"
   | "unknown-content-object"
   | "unknown-page-mark"
@@ -294,6 +296,7 @@ export type WarningCode =
   | "attachment-still-held"
   | "xfa-removed"
   | "field-name-still-used"
+  | "field-script-replaced"
   | "summary-page-not-drawn";
 
 /**
@@ -389,6 +392,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "field-name-taken",
   "field-name-invalid",
   "pdfa-field-actions",
+  "tab-order-needs-structure",
+  "tab-order-invalid",
   "content-id-in-use",
   "unknown-content-object",
   "unknown-page-mark",
@@ -593,6 +598,7 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "attachment-still-held",
   "xfa-removed",
   "field-name-still-used",
+  "field-script-replaced",
   "summary-page-not-drawn",
 ];
 
@@ -717,6 +723,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "field-name-taken": "usage",
   "field-name-invalid": "usage",
   "pdfa-field-actions": "usage",
+  "tab-order-needs-structure": "usage",
+  "tab-order-invalid": "usage",
   "content-id-in-use": "usage",
   "unknown-content-object": "usage",
   "unknown-page-mark": "usage",
@@ -841,6 +849,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "attachment-still-held": "usage",
   "xfa-removed": "unsupported",
   "field-name-still-used": "usage",
+  "field-script-replaced": "usage",
   "summary-page-not-drawn": "unsupported",
   "builder-finished": "state",
   "disposed": "state",
@@ -989,7 +998,9 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "field-value-invalid": "read the field's kind, options, on-states and maximum length, and give a value it accepts; the data field `reason` says which rule the value broke",
   "field-name-taken": "give the field another name, or delete or rename the field that holds it",
   "field-name-invalid": "name the field with parts that hold text, joined by single periods, and not below a field that has widgets",
-  "pdfa-field-actions": "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
+  "pdfa-field-actions": "leave the ResetForm action or the helper scripts off a file that claims PDF/A; a SubmitForm button is allowed",
+  "tab-order-needs-structure": "use row or column order, tag the document first, or remove the PDF/UA-1 claim; a file that claims PDF/UA-1 keeps structure order until the structure tree can be edited",
+  "tab-order-invalid": "list each widget annotation of the page once, no more and no fewer, and none from another page",
   "content-id-in-use": "choose an ID no other added object on the page has, or update that object instead",
   "unknown-content-object": "read the page's added objects again and use an ID from that list",
   "unknown-page-mark": "read the page's marks again and use an ID from that list",
@@ -1114,6 +1125,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "attachment-still-held": "delete the annotation too to take the file out of the document",
   "xfa-removed": "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
   "field-name-still-used": "change the list or the calculation that still names the field or the group",
+  "field-script-replaced": "nothing to do if the helper call is what you meant; undo the change to keep the script",
   "summary-page-not-drawn": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
   "builder-finished": "create a new builder or page: a finished one takes no more drawing, pages, fonts or settings",
   "disposed": "free a handle only after its last use; to keep working, open the document again or create a new builder",

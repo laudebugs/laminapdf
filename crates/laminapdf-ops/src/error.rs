@@ -268,6 +268,18 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("the file claims PDF/A, which forbids this form action")]
     PdfaFieldActions,
+    /// A tab order asks for the document's structure and the file can't give it: `Structure` on a
+    /// file that isn't tagged, or a custom order on a file that claims PDF/UA-1, which needs
+    /// `/Tabs /S` on every page with annotations (ISO 14289-1 §7.18.3).
+    ///
+    /// Added in 0.7.0.
+    #[error("this tab order needs the document's structure, which the file can't give")]
+    TabOrderNeedsStructure,
+    /// A custom tab order doesn't list every widget of the page exactly once.
+    ///
+    /// Added in 0.7.0.
+    #[error("the tab order misses a widget of the page, repeats one or names one that isn't there")]
+    TabOrderInvalid,
     /// An object added to a page has an ID another object Lamina PDF added to that page already
     /// has.
     ///
@@ -485,6 +497,8 @@ impl Error {
         "field-name-taken",
         "field-name-invalid",
         "pdfa-field-actions",
+        "tab-order-needs-structure",
+        "tab-order-invalid",
         "content-id-in-use",
         "unknown-content-object",
         "unknown-page-mark",
@@ -556,6 +570,8 @@ impl Error {
             Self::FieldNameTaken(_) => "field-name-taken",
             Self::FieldNameInvalid(_) => "field-name-invalid",
             Self::PdfaFieldActions => "pdfa-field-actions",
+            Self::TabOrderNeedsStructure => "tab-order-needs-structure",
+            Self::TabOrderInvalid => "tab-order-invalid",
             Self::ContentIdInUse(_) => "content-id-in-use",
             Self::UnknownContentObject(_) => "unknown-content-object",
             Self::UnknownPageMark(_) => "unknown-page-mark",
@@ -612,6 +628,8 @@ impl Error {
             | Self::FieldNameTaken(_)
             | Self::FieldNameInvalid(_)
             | Self::PdfaFieldActions
+            | Self::TabOrderNeedsStructure
+            | Self::TabOrderInvalid
             | Self::ContentIdInUse(_)
             | Self::UnknownContentObject(_)
             | Self::UnknownPageMark(_)
@@ -734,6 +752,8 @@ impl Error {
             | Self::FieldNameTaken(_)
             | Self::FieldNameInvalid(_)
             | Self::PdfaFieldActions
+            | Self::TabOrderNeedsStructure
+            | Self::TabOrderInvalid
             | Self::ContentIdInUse(_)
             | Self::UnknownContentObject(_)
             | Self::UnknownPageMark(_)
@@ -818,6 +838,8 @@ mod tests {
             Error::FieldNameTaken("a".to_owned()),
             Error::FieldNameInvalid("the name is empty"),
             Error::PdfaFieldActions,
+            Error::TabOrderNeedsStructure,
+            Error::TabOrderInvalid,
             Error::ContentIdInUse(crate::ContentId::new("logo").unwrap()),
             Error::UnknownContentObject(crate::ContentId::new("logo").unwrap()),
             Error::UnknownPageMark(crate::ContentId::new("draft").unwrap()),

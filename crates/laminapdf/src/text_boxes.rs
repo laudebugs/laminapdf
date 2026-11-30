@@ -150,6 +150,16 @@ pub enum EditWarning {
         /// Each deleted field's name with the ID of what still names it.
         names: Vec<(String, String)>,
     },
+    /// A field's format, validation or calculation script that wasn't one of Acrobat's helper
+    /// calls was replaced by the helper call a `SetFieldBehaviour` wrote
+    /// (`field-script-replaced`).
+    ///
+    /// Added in 0.7.0.
+    FieldScriptReplaced {
+        /// Each field's fully qualified name with the `/AA` key (`K`, `F`, `V` or `C`) of the
+        /// script replaced.
+        scripts: Vec<(String, String)>,
+    },
 }
 
 impl EditWarning {
@@ -163,6 +173,7 @@ impl EditWarning {
         "attachment-still-held",
         "xfa-removed",
         "field-name-still-used",
+        "field-script-replaced",
     ];
 
     /// The stable kebab-case code.
@@ -176,6 +187,7 @@ impl EditWarning {
             Self::AttachmentStillHeld { .. } => "attachment-still-held",
             Self::XfaRemoved => "xfa-removed",
             Self::FieldNameStillUsed { .. } => "field-name-still-used",
+            Self::FieldScriptReplaced { .. } => "field-script-replaced",
         }
     }
 

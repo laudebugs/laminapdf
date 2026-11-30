@@ -21,7 +21,7 @@ mod fuzz_run;
 pub(crate) use fuzz_run::{FuzzRun, SUMMARY_DIR as FUZZ_SUMMARY_DIR};
 
 /// The fuzz targets in `fuzz/fuzz_targets/` (ADR 0018 tier 9).
-pub(crate) const FUZZ_TARGETS: [&str; 23] = [
+pub(crate) const FUZZ_TARGETS: [&str; 24] = [
     "lex",
     "parse_object",
     "flate_decode",
@@ -29,6 +29,7 @@ pub(crate) const FUZZ_TARGETS: [&str; 23] = [
     "page_tree",
     "form_tree",
     "af_script",
+    "af_write",
     "xfa_packets",
     "content",
     "content_append_scan",
@@ -856,8 +857,8 @@ fn seeds(ws: &Workspace, target: &str) -> Result<PathBuf> {
         // A template and its data, not PDFs: only fuzz/seeds/document/, copied below.
     } else if target == "engine_protocol_decode" {
         // Frames, not PDFs: only fuzz/seeds/engine_protocol_decode/, copied below.
-    } else if target == "af_script" {
-        // Scripts, not PDFs: only fuzz/seeds/af_script/, copied below.
+    } else if target == "af_script" || target == "af_write" {
+        // Scripts, not PDFs: only fuzz/seeds/<target>/, copied below.
     } else if target == "form_tree" || target == "xfa_packets" {
         // Forms: the form fixtures, the signed files (every one has a form) and the corpus;
         // for `xfa_packets`, also fuzz/seeds/xfa_packets/ (packets), copied below.

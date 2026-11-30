@@ -1,0 +1,1 @@
+total: holds 12.5, shows $12.50

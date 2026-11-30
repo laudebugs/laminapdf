@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::build::{plain, tag, widget_entries};
 use super::create::text_object;
-use super::edit::{edit_dict, field_object, mk_caption};
+use super::edit::{aa_from, edit_dict, field_object, mk_caption};
 use super::form_tree::{edit_list, link, parent_of};
 use super::mentions::{Rewrite, clean};
 use super::spec::{WidgetSpec, rect_is_valid};
@@ -524,11 +524,7 @@ fn split(doc: &mut laminapdf_model::Document, at: ObjRef, name: &str) -> Result<
     if let Some(p) = widget.remove("Parent") {
         parent.insert("Parent", p);
     }
-    let triggers = match widget.remove("AA") {
-        Some(Object::Dict(d)) => d,
-        Some(Object::Ref(r)) => object_dict(doc, r)?.unwrap_or_default(),
-        _ => Dict::new(),
-    };
+    let triggers = aa_from(doc, widget.remove("AA").as_ref())?;
     let (mut field_aa, mut widget_aa) = (Dict::new(), Dict::new());
     for (key, value) in triggers.iter() {
         let own = FIELD_TRIGGERS.iter().any(|t| t.as_bytes() == key.as_bytes());

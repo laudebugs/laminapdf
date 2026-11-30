@@ -66,6 +66,23 @@ pub(super) fn set_mk(
     }
 }
 
+/// The `/AA` dictionary an entry holds, whether direct or an object of its own; empty for none.
+pub(super) fn aa_from(doc: &laminapdf_model::Document, value: Option<&Object>) -> Result<Dict> {
+    Ok(match value {
+        Some(Object::Dict(d)) => d.clone(),
+        Some(Object::Ref(r)) => object_dict(doc, *r)?.unwrap_or_default(),
+        _ => Dict::new(),
+    })
+}
+
+/// The items of the array `value` is, or refers to; none when it isn't one.
+pub(super) fn array_items(doc: &laminapdf_model::Document, value: Option<&Object>) -> Result<Vec<Object>> {
+    let Some(value) = value else { return Ok(Vec::new()) };
+    Ok(laminapdf_cos::tolerant(doc.deref(value))?
+        .and_then(|o| o.as_array().map(<[Object]>::to_vec))
+        .unwrap_or_default())
+}
+
 /// The objects above `r`, nearest first (to a bounded depth).
 pub(super) fn ancestors(doc: &laminapdf_model::Document, r: ObjRef) -> Result<Vec<(ObjRef, Dict)>> {
     let mut out: Vec<(ObjRef, Dict)> = Vec::new();

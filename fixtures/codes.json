@@ -824,8 +824,22 @@
     {
       "code": "pdfa-field-actions",
       "kind": "usage",
-      "summary": "a push button's form action is one that PDF/A forbids",
-      "hint": "leave the ResetForm action off a file that claims PDF/A; a SubmitForm button is allowed",
+      "summary": "a push button's form action, or a field's format, validation or calculation script, is one that PDF/A forbids",
+      "hint": "leave the ResetForm action or the helper scripts off a file that claims PDF/A; a SubmitForm button is allowed",
+      "since": "0.7.0"
+    },
+    {
+      "code": "tab-order-needs-structure",
+      "kind": "usage",
+      "summary": "a tab order needs the document's structure: Structure on a file that isn't tagged, or a custom order on a file that claims PDF/UA-1",
+      "hint": "use row or column order, tag the document first, or remove the PDF/UA-1 claim; a file that claims PDF/UA-1 keeps structure order until the structure tree can be edited",
+      "since": "0.7.0"
+    },
+    {
+      "code": "tab-order-invalid",
+      "kind": "usage",
+      "summary": "a custom tab order doesn't list every widget of the page exactly once",
+      "hint": "list each widget annotation of the page once, no more and no fewer, and none from another page",
       "since": "0.7.0"
     },
     {
@@ -1718,6 +1732,13 @@
       "kind": "usage",
       "summary": "a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
       "hint": "change the list or the calculation that still names the field or the group",
+      "since": "0.7.0"
+    },
+    {
+      "code": "field-script-replaced",
+      "kind": "usage",
+      "summary": "a field's format, validation or calculation script that isn't one of Acrobat's helper calls was replaced by the helper call written",
+      "hint": "nothing to do if the helper call is what you meant; undo the change to keep the script",
       "since": "0.7.0"
     },
     {

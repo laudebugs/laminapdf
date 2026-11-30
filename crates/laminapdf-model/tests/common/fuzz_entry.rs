@@ -13,7 +13,7 @@ use laminapdf_syntax::{DecodeBudget, Dict, Lexer, Limits, Object, Parser, Token,
 pub type Entry = fn(&[u8]);
 
 /// The targets, by name.
-pub const TARGETS: [(&str, Entry); 9] = [
+pub const TARGETS: [(&str, Entry); 10] = [
     ("lex", lex),
     ("parse_object", parse_object),
     ("flate_decode", flate),
@@ -22,6 +22,7 @@ pub const TARGETS: [(&str, Entry); 9] = [
     ("form_tree", form_tree),
     ("xmp_parse", xmp_parse),
     ("af_script", af_script),
+    ("af_write", af_write),
     ("xfa_packets", xfa_packets),
 ];
 
@@ -400,6 +401,93 @@ pub fn af_script(data: &[u8]) {
         }
     }
     let _ = doc.form_scripts();
+}
+
+/// Reads `data` (up to its first NUL byte) as a field's script as `af_script` does, then writes
+/// every behaviour it reads as its helper calls (ADR 0021 §4): each must read back, under the
+/// trigger it was read from, as the same behaviour.
+pub fn af_write(data: &[u8]) {
+    af_write_text(data);
+    let script = data.split(|b| *b == 0).next().unwrap_or_default();
+    let Some(read) = behaviours_of(script) else {
+        return;
+    };
+    for (trigger, behaviour) in read {
+        let Some(calls) = behaviour.helper_calls() else {
+            continue;
+        };
+        let (_, written) = calls
+            .iter()
+            .find(|(t, _)| *t == trigger)
+            .unwrap_or_else(|| panic!("{behaviour:?} has no call for {trigger:?}"));
+        assert!(written.len() <= laminapdf_model::MAX_WRITTEN_SCRIPT);
+        // A script is a text string: stored as PDFDocEncoding or UTF-16BE, as the ops store it.
+        let again = behaviours_of(&laminapdf_syntax::text::encode_text_string(written)).unwrap_or_default();
+        assert!(
+            again.iter().any(|(t, b)| *t == trigger && *b == behaviour),
+            "{written} reads back as {again:?}, not {behaviour:?}"
+        );
+    }
+}
+
+/// Writes `data` itself, as lossy text, in every place the writer takes a string (a currency, a
+/// date pattern, a field name of a calculation): each script must read back as the behaviour
+/// written, whatever the text holds.
+fn af_write_text(data: &[u8]) {
+    use laminapdf_model::{
+        CalculateFunction, DatePattern, FieldBehaviour, NegativeStyle, NumberFormat, SeparatorStyle, SimpleCalculate,
+    };
+    let text = String::from_utf8_lossy(data).into_owned();
+    let pattern: String = text.chars().take(128).collect();
+    let mut written = vec![FieldBehaviour::NumberFormat(NumberFormat::new(
+        2,
+        SeparatorStyle::CommaDot,
+        NegativeStyle::Minus,
+        text.clone(),
+        true,
+    ))];
+    if !pattern.is_empty() {
+        written.push(FieldBehaviour::DateFormat(DatePattern::new(pattern)));
+    }
+    written.push(FieldBehaviour::SimpleCalculate(SimpleCalculate::new(
+        CalculateFunction::Sum,
+        [text.as_str(), "b"],
+    )));
+    for behaviour in written {
+        let Some(calls) = behaviour.helper_calls() else {
+            continue;
+        };
+        for (trigger, script) in calls {
+            let again = behaviours_of(&laminapdf_syntax::text::encode_text_string(&script)).unwrap_or_default();
+            assert!(
+                again.iter().any(|(t, b)| *t == trigger && *b == behaviour),
+                "{script:?} reads back as {again:?}, not {behaviour:?}"
+            );
+        }
+    }
+}
+
+/// The behaviours field `a` of `wrap_script(script)` has, each with the trigger it is read from.
+fn behaviours_of(script: &[u8]) -> Option<Vec<(laminapdf_model::FieldTrigger, laminapdf_model::FieldBehaviour)>> {
+    use laminapdf_model::{FieldBehaviour, FieldTrigger};
+    let doc = Document::open(wrap_script(script), OpenOptions::default()).ok()?;
+    let form = doc.form().ok()?;
+    let field = form.fields.first()?;
+    let behaviour = doc.field_behaviour(field).ok()?;
+    let mut out = Vec::new();
+    for (trigger, b) in [
+        (FieldTrigger::Keystroke, behaviour.keystroke),
+        (FieldTrigger::Format, behaviour.format),
+        (FieldTrigger::Validate, behaviour.validate),
+    ] {
+        out.extend(b.map(|b| (trigger, b)));
+    }
+    out.extend(
+        behaviour
+            .calculate
+            .map(|c| (FieldTrigger::Calculate, FieldBehaviour::SimpleCalculate(c))),
+    );
+    Some(out)
 }
 
 /// A one-page form whose text field `a` has `script` as its `K`, `F`, `V` and `C` action, in

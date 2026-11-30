@@ -97,7 +97,9 @@ fn string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, quote: char) -> 
     loop {
         match chars.next()? {
             c if c == quote => return Some(out),
-            '\n' | '\r' => return None,
+            // The line terminators JavaScript before ES2019 refuses inside a string literal, as an
+            // engine that old (Acrobat's) would: written as escapes, never raw.
+            '\n' | '\r' | '\u{2028}' | '\u{2029}' => return None,
             '\\' => match chars.next()? {
                 'n' => out.push('\n'),
                 't' => out.push('\t'),
@@ -148,6 +150,14 @@ mod tests {
                 Token::Punct(')'),
                 Token::Punct(';'),
             ])
+        );
+    }
+
+    #[test]
+    fn a_raw_line_or_paragraph_separator_in_a_string_is_no_token() {
+        assert_eq!(
+            ["\"a\u{2028}b\"", "\"a\u{2029}b\"", "\"a\\u2028b\""].map(tokens),
+            [None, None, Some(vec![Token::Str("a\u{2028}b".into())])]
         );
     }
 

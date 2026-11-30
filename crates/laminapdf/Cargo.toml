@@ -123,6 +123,9 @@ name = "configure_form"
 name = "prepare_signature"
 
 [[example]]
+name = "add_a_total"
+
+[[example]]
 name = "fill_form"
 
 [[example]]

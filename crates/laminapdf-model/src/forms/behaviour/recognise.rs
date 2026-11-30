@@ -9,10 +9,10 @@ use super::{
 
 /// The most decimals a number or percent format may ask for; a call asking for more is not
 /// handled.
-const MAX_DECIMALS: f64 = 20.0;
+pub(super) const MAX_DECIMALS: f64 = 20.0;
 
 /// The longest date or time pattern a call may give, in characters.
-const MAX_PATTERN: usize = 128;
+pub(super) const MAX_PATTERN: usize = 128;
 
 /// `AFDate_Format`'s patterns, by index (pdf.js's `DateFormats`).
 const DATE_FORMATS: [&str; 14] = [
@@ -33,7 +33,7 @@ const DATE_FORMATS: [&str; 14] = [
 ];
 
 /// `AFTime_Format`'s patterns, by index.
-const TIME_FORMATS: [&str; 4] = ["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"];
+pub(super) const TIME_FORMATS: [&str; 4] = ["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"];
 
 /// A literal argument.
 #[derive(Debug, Clone, PartialEq)]

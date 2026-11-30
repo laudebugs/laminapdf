@@ -295,8 +295,10 @@ pub use laminapdf_ops::{
     UpdateContentObject, UpdatePageMark, WatermarkSpec,
 };
 pub use laminapdf_ops::{
-    AddWidget, ButtonAction, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle, LockSpec, MoveWidget,
-    RemoveWidget, RenameField, SeedValue, SubmitEncoding, UpdateFieldDef, WidgetSpec,
+    AddWidget, ButtonAction, CalculateSpec, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle,
+    FormatSpec, FunctionSpec, LockSpec, MoveWidget, NegativeSpec, RemoveWidget, RenameField, SeedValue, SeparatorSpec,
+    SetCalculationOrder, SetFieldBehaviour, SetTabOrder, SpecialSpec, SubmitEncoding, TabOrderSpec, UpdateFieldDef,
+    ValidateSpec, WidgetSpec,
 };
 pub use laminapdf_ops::{
     AttachFile, AttachTarget, AttachmentHeld, DeleteAttachment, EmbeddedFileRight, UpdateAttachment,
