@@ -524,6 +524,27 @@ describe(`Form design (${BROWSER})`, () => {
     await clean(watched);
   });
 
+  it("undoes a fractional move whole after a save, and redoes it", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Text field").click();
+    await drag(page, [72, 100], [290, 120]);
+    await widget(page, "text_1").waitFor();
+    const placed = await placeOf(widget(page, "text_1"));
+    // A position the file keeps to six decimals, which a save writes and a rebase reads back.
+    const x = inspector(page).getByLabel("X", { exact: true });
+    await x.fill("100.1234567");
+    await x.press("Enter");
+    await expect.poll(async () => (await placeOf(widget(page, "text_1")))[0]).toBe(100.12);
+    await save(page);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => await placeOf(widget(page, "text_1"))).toEqual(placed);
+    expect(await page.getByText(/^Undid part of/).count()).toBe(0);
+    await page.getByRole("button", { name: /^Redo / }).click();
+    await expect.poll(async () => (await placeOf(widget(page, "text_1")))[0]).toBe(100.12);
+    await clean(watched);
+  });
+
   it("opens no question for key moves still waiting when Done is pressed", async () => {
     const watched = await design(LOCKED);
     const { page } = watched;
