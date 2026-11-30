@@ -174,6 +174,8 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "field-name-taken":
     case "field-name-invalid":
     case "pdfa-field-actions":
+    case "tab-order-needs-structure":
+    case "tab-order-invalid":
       return "usage";
     case "data-pending":
     case "repaired-base":

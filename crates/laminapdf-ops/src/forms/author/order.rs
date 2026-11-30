@@ -173,9 +173,7 @@ impl SetTabOrder {
         let page = pages
             .by_id(&self.page)
             .ok_or_else(|| Error::UnknownPage(self.page.clone()))?;
-        let at = page
-            .obj_ref()
-            .ok_or_else(|| Error::DirectPage(self.page.clone()))?;
+        let at = page.obj_ref().ok_or_else(|| Error::DirectPage(self.page.clone()))?;
         let claims_pdfua = crate::metadata::read_metadata(doc)?.pdfua.is_some();
         let (tabs, annots) = match &self.order {
             TabOrderSpec::Rows => ("R", None),

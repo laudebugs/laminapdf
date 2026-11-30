@@ -22,8 +22,8 @@ pub use actions::{
 };
 pub use behaviour::{
     Behaviour, CalculateFunction, DatePattern, FieldBehaviour, FieldTrigger, FormScript, FormValues, InvalidValue,
-    MAX_WRITTEN_SCRIPT, NegativeStyle, NumberFormat, PercentFormat, RangeValidate, ScriptLocation, ScriptState, SeparatorStyle, ShownValue,
-    SimpleCalculate, SpecialFormat,
+    MAX_WRITTEN_SCRIPT, NegativeStyle, NumberFormat, PercentFormat, RangeValidate, ScriptLocation, ScriptState,
+    SeparatorStyle, ShownValue, SimpleCalculate, SpecialFormat,
 };
 pub use names::{NameFault, partial_names};
 pub use signature::{LockAction, SeedEntry, SignatureLock, SignatureSeed};

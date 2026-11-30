@@ -765,7 +765,10 @@ fn behaviour_facts(doc: &laminapdf_model::Document) -> Vec<String> {
         .map(|name| {
             let f = form.field_named(name).unwrap();
             let b = doc.field_behaviour(f).unwrap();
-            format!("{name}: {:?} {:?} {:?} {:?}", b.format, b.keystroke, b.validate, b.calculate)
+            format!(
+                "{name}: {:?} {:?} {:?} {:?}",
+                b.format, b.keystroke, b.validate, b.calculate
+            )
         })
         .collect();
     let catalog = doc.catalog().unwrap();
@@ -775,7 +778,7 @@ fn behaviour_facts(doc: &laminapdf_model::Document) -> Vec<String> {
         .and_then(|co| doc.deref(&co).ok().and_then(|o| o.as_array().map(<[_]>::to_vec)))
         .unwrap_or_default()
         .iter()
-        .filter_map(|i| i.as_ref())
+        .filter_map(laminapdf_cos::Object::as_ref)
         .filter_map(|r| form.field(&laminapdf_model::FieldId::object(r)).map(|f| f.name.clone()))
         .collect();
     out.push(format!("order {order:?}"));
@@ -784,7 +787,13 @@ fn behaviour_facts(doc: &laminapdf_model::Document) -> Vec<String> {
     let names: Vec<String> = tabs
         .widgets
         .iter()
-        .filter_map(|w| form.fields.iter().find(|f| f.widgets.iter().any(|x| x.id.as_lamina_id().obj_ref() == Some(w.widget))))
+        .filter_map(|w| {
+            form.fields.iter().find(|f| {
+                f.widgets
+                    .iter()
+                    .any(|x| x.id.as_lamina_id().obj_ref() == Some(w.widget))
+            })
+        })
         .map(|f| f.name.clone())
         .collect();
     out.push(format!("tabs {:?} {names:?}", tabs.tabs));

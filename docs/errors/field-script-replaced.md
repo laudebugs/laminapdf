@@ -27,6 +27,6 @@ A field whose format script is `event.value = "x";`, given a number format by `S
 
 The decisions and todos behind this code:
 
-- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9g](../todos/done/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
 - [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): behaviours
 - [ADR 0021](../decisions/0021-pdf-javascript-policy.md): the policy on scripts

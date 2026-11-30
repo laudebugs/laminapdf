@@ -12,7 +12,8 @@ mod common;
 
 use common::fixtures_dir;
 use common::fuzz_entry::{
-    FLATE_SEED_PARAMS, TARGETS, af_script, af_write, flate, form_tree, page_tree, wrap_page_tree, xfa_packets, xmp_parse,
+    FLATE_SEED_PARAMS, TARGETS, af_script, af_write, flate, form_tree, page_tree, wrap_page_tree, xfa_packets,
+    xmp_parse,
 };
 
 #[test]

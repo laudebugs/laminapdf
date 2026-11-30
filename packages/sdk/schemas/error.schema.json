@@ -73,6 +73,8 @@
             "field-name-taken",
             "field-name-invalid",
             "pdfa-field-actions",
+            "tab-order-needs-structure",
+            "tab-order-invalid",
             "content-id-in-use",
             "unknown-content-object",
             "unknown-page-mark",
@@ -368,6 +370,7 @@
             "attachment-still-held",
             "xfa-removed",
             "field-name-still-used",
+            "field-script-replaced",
             "summary-page-not-drawn"
           ]
         },

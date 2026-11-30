@@ -353,3 +353,60 @@ impl WasmDocument {
         Ok(to_js(&scripts))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use laminapdf::{FunctionSpec, NegativeSpec, SeparatorSpec, SpecialSpec};
+
+    use super::*;
+
+    fn wire<T: Serialize>(value: &T) -> String {
+        serde_json::to_value(value).unwrap().as_str().unwrap().to_owned()
+    }
+
+    /// What `fieldBehaviour` says is what `setFieldBehaviour` takes: each name the reader gives a
+    /// separator, negative style, special format and function is the name the op's enum writes.
+    #[test]
+    fn the_names_fieldbehaviour_reads_are_the_names_setfieldbehaviour_writes() {
+        let separators = [
+            SeparatorStyle::CommaDot,
+            SeparatorStyle::Dot,
+            SeparatorStyle::DotComma,
+            SeparatorStyle::Comma,
+            SeparatorStyle::ApostropheDot,
+        ];
+        let negatives = [
+            NegativeStyle::Minus,
+            NegativeStyle::Red,
+            NegativeStyle::Parentheses,
+            NegativeStyle::RedParentheses,
+        ];
+        let specials = [
+            SpecialFormat::Zip,
+            SpecialFormat::ZipPlus4,
+            SpecialFormat::Phone,
+            SpecialFormat::Ssn,
+        ];
+        let functions = [
+            CalculateFunction::Sum,
+            CalculateFunction::Average,
+            CalculateFunction::Product,
+            CalculateFunction::Minimum,
+            CalculateFunction::Maximum,
+        ];
+        assert_eq!(
+            [
+                separators.map(separator).to_vec(),
+                negatives.map(negative).to_vec(),
+                specials.map(special).to_vec(),
+                functions.map(function).to_vec(),
+            ],
+            [
+                SeparatorSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+                NegativeSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+                SpecialSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+                FunctionSpec::ALL.iter().map(wire).collect::<Vec<_>>(),
+            ]
+        );
+    }
+}

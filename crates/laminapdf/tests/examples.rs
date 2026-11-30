@@ -7,6 +7,9 @@
 #![expect(clippy::panic, reason = "test helper: a panic is a test failure")]
 
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/add_a_total.rs"]
+mod add_a_total;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/add_links.rs"]
 mod add_links;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
@@ -596,7 +599,8 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 13] = [
+const READERS: [&str; 14] = [
+    "add_a_total",
     "author_form",
     "configure_form",
     "check_what_a_file_hides",
@@ -845,5 +849,14 @@ fn prepare_signature_adds_a_locked_and_an_invisible_signature_field_after_the_or
     let (report, saved) = prepare_signature::prepare(form.clone()).unwrap_or_else(|e| panic!("{e}"));
     // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
     check_text_golden("forms/examples/prepare_signature.txt", &report);
+    assert!(saved.starts_with(&form));
+}
+
+#[test]
+fn add_a_total_formats_validates_and_adds_up_two_prices_and_saves_after_the_original() {
+    let form = fixture("forms/blank-page.pdf");
+    let (report, saved) = add_a_total::add_a_total(form.clone()).unwrap_or_else(|e| panic!("{e}"));
+    // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
+    check_text_golden("forms/examples/add_a_total.txt", &report);
     assert!(saved.starts_with(&form));
 }

@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E9 plan §2.3](../../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E9c](./E9c-form-design-mode.md), [E9g](../ongoing/E9g-behaviour-and-order-ops.md) |
+| Depends on | [E9c](./E9c-form-design-mode.md), [E9g](../done/E9g-behaviour-and-order-ops.md) |
 | ADRs | Follows [0007](../../decisions/0007-save-planner.md), [0021](../../decisions/0021-pdf-javascript-policy.md), [0024](../../decisions/0024-app-shell-ux.md) |
 | Branch | `feat/e9h-behaviour-and-tab-order-ui` |
 | PR title | `feat(ui): field behaviours, tab order and labels in form design` |

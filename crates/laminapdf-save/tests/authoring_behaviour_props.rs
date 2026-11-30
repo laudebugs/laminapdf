@@ -77,7 +77,9 @@ fn op(doc: &Document, step: Step) -> Option<Op> {
                 },
                 _ => FormatSpec::Special { kind: SpecialSpec::Zip },
             };
-            SetFieldBehaviour::new(pick(at)?.id.clone()).with_format(Some(spec)).into()
+            SetFieldBehaviour::new(pick(at)?.id.clone())
+                .with_format(Some(spec))
+                .into()
         }
         Step::ClearFormat(at) => SetFieldBehaviour::new(pick(at)?.id.clone()).with_format(None).into(),
         Step::Validate(at, bounded) => SetFieldBehaviour::new(pick(at)?.id.clone())
@@ -85,13 +87,7 @@ fn op(doc: &Document, step: Step) -> Option<Op> {
             .into(),
         Step::ClearValidate(at) => SetFieldBehaviour::new(pick(at)?.id.clone()).with_validate(None).into(),
         Step::Calculate(at, which) => {
-            let function = [
-                FunctionSpec::Sum,
-                FunctionSpec::Average,
-                FunctionSpec::Product,
-                FunctionSpec::Minimum,
-                FunctionSpec::Maximum,
-            ][usize::from(which) % 5];
+            let function = FunctionSpec::ALL.get(usize::from(which) % 5).copied()?;
             let other = texts.get((at + 1) % texts.len().max(1))?.name.clone();
             SetFieldBehaviour::new(pick(at)?.id.clone())
                 .with_calculate(Some(CalculateSpec::new(function, [other])))

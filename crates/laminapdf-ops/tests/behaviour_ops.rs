@@ -76,7 +76,7 @@ fn calculation_order(doc: &Document) -> Vec<String> {
     match acro(doc).get("CO") {
         Some(Object::Array(items)) => items
             .iter()
-            .filter_map(|i| i.as_ref())
+            .filter_map(Object::as_ref)
             .filter_map(|r| form.field(&laminapdf_model::FieldId::object(r)).map(|f| f.name.clone()))
             .collect(),
         _ => Vec::new(),
@@ -149,8 +149,18 @@ fn every_kind_of_format_is_read_back_as_the_behaviour_asked_for() {
             "14:05",
             String::new(),
         ),
-        (FormatSpec::Special { kind: SpecialSpec::Phone }, "5551234567", "(555) 123-4567".to_owned()),
-        (FormatSpec::Special { kind: SpecialSpec::Zip }, "12345", "12345".to_owned()),
+        (
+            FormatSpec::Special {
+                kind: SpecialSpec::Phone,
+            },
+            "5551234567",
+            "(555) 123-4567".to_owned(),
+        ),
+        (
+            FormatSpec::Special { kind: SpecialSpec::Zip },
+            "12345",
+            "12345".to_owned(),
+        ),
     ];
     for (spec, typed, shown) in cases {
         let mut doc = scripts();
@@ -165,9 +175,12 @@ fn every_kind_of_format_is_read_back_as_the_behaviour_asked_for() {
             (FormatSpec::Percent { .. }, FieldBehaviour::PercentFormat(p)) => p.decimals == 1,
             (FormatSpec::Date { .. }, FieldBehaviour::DateFormat(d)) => d.pattern == "mmmm d, yyyy",
             (FormatSpec::Time { .. }, FieldBehaviour::TimeFormat(d)) => d.pattern == "h:MM tt",
-            (FormatSpec::Special { kind: SpecialSpec::Phone }, FieldBehaviour::SpecialFormat(k)) => {
-                *k == SpecialFormat::Phone
-            }
+            (
+                FormatSpec::Special {
+                    kind: SpecialSpec::Phone,
+                },
+                FieldBehaviour::SpecialFormat(k),
+            ) => *k == SpecialFormat::Phone,
             (FormatSpec::Special { kind: SpecialSpec::Zip }, FieldBehaviour::SpecialFormat(k)) => {
                 *k == SpecialFormat::Zip
             }
@@ -225,7 +238,10 @@ fn a_calculation_is_written_and_joins_the_end_of_the_calculation_order_until_it_
     expected.push("balance".to_owned());
     assert_eq!(calculation_order(&doc), expected);
     let read = behaviour(&doc, "balance").calculate.unwrap();
-    assert_eq!((read.function, read.fields), (CalculateFunction::Average, vec!["price".to_owned(), "qty".to_owned()]));
+    assert_eq!(
+        (read.function, read.fields),
+        (CalculateFunction::Average, vec!["price".to_owned(), "qty".to_owned()])
+    );
     // Setting it again doesn't list the field twice.
     apply(
         &mut doc,
@@ -268,8 +284,12 @@ fn a_script_that_is_not_a_helper_call_is_replaced_and_listed() {
     // A trigger the op leaves out keeps its script, handled or not.
     let mut doc = scripts();
     let id = field(&doc, "doubled").id;
-    let applied = apply(&mut doc, SetFieldBehaviour::new(id).with_validate(Some(ValidateSpec::new(Some(0.0), None)))).unwrap();
-    assert!(applied.scripts_replaced.is_empty());
+    let applied = apply(
+        &mut doc,
+        SetFieldBehaviour::new(id).with_validate(Some(ValidateSpec::new(Some(0.0), None))),
+    )
+    .unwrap();
+    assert_eq!(applied.scripts_replaced.len(), 0);
     assert_eq!(behaviour(&doc, "doubled").not_handled, [FieldTrigger::Calculate]);
 }
 
@@ -296,8 +316,14 @@ fn a_kid_widgets_own_script_would_shadow_the_field_so_it_is_taken_off() {
     )
     .unwrap();
     let read = behaviour(&doc, "kid");
-    assert!(matches!(read.format, Some(FieldBehaviour::SpecialFormat(SpecialFormat::Ssn))));
-    assert!(dict_at(&doc, widget).get("AA").is_none(), "the widget's own /AA is gone");
+    assert!(matches!(
+        read.format,
+        Some(FieldBehaviour::SpecialFormat(SpecialFormat::Ssn))
+    ));
+    assert!(
+        dict_at(&doc, widget).get("AA").is_none(),
+        "the widget's own /AA is gone"
+    );
 }
 
 #[test]
@@ -310,10 +336,22 @@ fn what_a_field_cannot_have_is_refused_before_anything_is_written() {
     let results = [
         // a push button has no format
         code(apply(&mut doc, SetFieldBehaviour::new(go).with_format(Some(money())))),
-        code(apply(&mut doc, SetFieldBehaviour::new("f999.0".parse().unwrap()).with_format(None))),
-        code(apply(&mut doc, SetFieldBehaviour::new(price.clone()).with_calculate(calc(&[])))),
-        code(apply(&mut doc, SetFieldBehaviour::new(price.clone()).with_calculate(calc(&["price"])))),
-        code(apply(&mut doc, SetFieldBehaviour::new(price.clone()).with_calculate(calc(&["a..b"])))),
+        code(apply(
+            &mut doc,
+            SetFieldBehaviour::new("f999.0".parse().unwrap()).with_format(None),
+        )),
+        code(apply(
+            &mut doc,
+            SetFieldBehaviour::new(price.clone()).with_calculate(calc(&[])),
+        )),
+        code(apply(
+            &mut doc,
+            SetFieldBehaviour::new(price.clone()).with_calculate(calc(&["price"])),
+        )),
+        code(apply(
+            &mut doc,
+            SetFieldBehaviour::new(price.clone()).with_calculate(calc(&["a..b"])),
+        )),
         code(apply(
             &mut doc,
             SetFieldBehaviour::new(price.clone()).with_validate(Some(ValidateSpec::new(Some(2.0), Some(1.0)))),
@@ -364,7 +402,10 @@ fn a_signature_field_has_no_behaviour() {
         .unwrap()
         .id
         .clone();
-    assert_eq!(code(apply(&mut doc, SetFieldBehaviour::new(sig).with_format(None))), "field-is-signature");
+    assert_eq!(
+        code(apply(&mut doc, SetFieldBehaviour::new(sig).with_format(None))),
+        "field-is-signature"
+    );
 }
 
 #[test]
@@ -373,7 +414,10 @@ fn a_file_that_claims_pdfa_takes_no_helper_script_but_can_clear_one() {
     let id = doc.form().unwrap().fields[0].id.clone();
     let before = snapshot(&doc);
     assert_eq!(
-        code(apply(&mut doc, SetFieldBehaviour::new(id.clone()).with_format(Some(money())))),
+        code(apply(
+            &mut doc,
+            SetFieldBehaviour::new(id.clone()).with_format(Some(money()))
+        )),
         "pdfa-field-actions"
     );
     assert_eq!(snapshot(&doc), before);
@@ -384,7 +428,10 @@ fn a_file_that_claims_pdfa_takes_no_helper_script_but_can_clear_one() {
 fn a_helper_a_field_above_holds_cannot_be_cleared_from_below() {
     let mut doc = open(&inherited());
     let id = doc.form().unwrap().field_named("g.leaf").unwrap().id.clone();
-    assert!(matches!(behaviour(&doc, "g.leaf").format, Some(FieldBehaviour::PercentFormat(_))));
+    assert!(matches!(
+        behaviour(&doc, "g.leaf").format,
+        Some(FieldBehaviour::PercentFormat(_))
+    ));
     let before = snapshot(&doc);
     assert_eq!(
         code(apply(&mut doc, SetFieldBehaviour::new(id.clone()).with_format(None))),
@@ -393,7 +440,10 @@ fn a_helper_a_field_above_holds_cannot_be_cleared_from_below() {
     assert_eq!(snapshot(&doc), before);
     // Setting its own shadows the parent's.
     apply(&mut doc, SetFieldBehaviour::new(id).with_format(Some(money()))).unwrap();
-    assert!(matches!(behaviour(&doc, "g.leaf").format, Some(FieldBehaviour::NumberFormat(_))));
+    assert!(matches!(
+        behaviour(&doc, "g.leaf").format,
+        Some(FieldBehaviour::NumberFormat(_))
+    ));
 }
 
 /// A group `g` whose `/AA /F` is a percent format, and a leaf `g.leaf` that has none of its own.
@@ -434,7 +484,11 @@ fn apply_then_undo_leaves_the_overlay_empty_and_redo_makes_the_same_bytes() {
     )
     .unwrap();
     let calculated = snapshot(&doc);
-    apply(&mut doc, SetFieldBehaviour::new(qty).with_format(None).with_validate(None)).unwrap();
+    apply(
+        &mut doc,
+        SetFieldBehaviour::new(qty).with_format(None).with_validate(None),
+    )
+    .unwrap();
     let cleared = snapshot(&doc);
     for expected in [&calculated, &formatted, &before] {
         doc.undo().unwrap();
@@ -449,7 +503,10 @@ fn apply_then_undo_leaves_the_overlay_empty_and_redo_makes_the_same_bytes() {
 #[test]
 fn the_calculation_order_takes_exactly_the_calculated_fields_in_any_order() {
     let mut doc = scripts();
-    let ids: Vec<_> = ["euros", "doubled", "added", "sum", "total"].iter().map(|n| field(&doc, n).id).collect();
+    let ids: Vec<_> = ["euros", "doubled", "added", "sum", "total"]
+        .iter()
+        .map(|n| field(&doc, n).id)
+        .collect();
     apply(&mut doc, SetCalculationOrder::new(ids.clone())).unwrap();
     assert_eq!(calculation_order(&doc), ["euros", "doubled", "added", "sum", "total"]);
     let mut rotated = ids.clone();
@@ -464,7 +521,8 @@ fn the_calculation_order_takes_exactly_the_calculated_fields_in_any_order() {
     extra.push(field(&doc, "qty").id);
     let mut unknown = ids;
     unknown.push("f999.0".parse().unwrap());
-    let results = [missing, twice, extra, unknown].map(|fields| code(apply(&mut doc, SetCalculationOrder::new(fields))));
+    let results =
+        [missing, twice, extra, unknown].map(|fields| code(apply(&mut doc, SetCalculationOrder::new(fields))));
     assert_eq!(results, ["invalid-op", "invalid-op", "invalid-op", "unknown-field"]);
     assert_eq!(snapshot(&doc), before);
 }
@@ -476,7 +534,10 @@ fn a_form_without_calculations_takes_an_empty_order_and_loses_its_entry() {
     for id in calculated {
         apply(&mut doc, SetFieldBehaviour::new(id).with_calculate(None)).unwrap();
     }
-    assert!(acro(&doc).get("CO").is_none(), "clearing the last calculation removes /CO");
+    assert!(
+        acro(&doc).get("CO").is_none(),
+        "clearing the last calculation removes /CO"
+    );
     let before = snapshot(&doc);
     apply(&mut doc, SetCalculationOrder::new(Vec::new())).unwrap();
     assert_eq!(snapshot(&doc), before, "nothing to change");
@@ -512,7 +573,7 @@ fn tabs_entry(doc: &Document, page: &PageId) -> Option<String> {
 fn annots(doc: &Document, page: &PageId) -> Vec<u32> {
     let d = dict_at(doc, page.as_lamina_id().obj_ref().unwrap());
     match doc.cos().deref(d.get("Annots").unwrap()).unwrap().as_array() {
-        Some(items) => items.iter().filter_map(|i| i.as_ref()).map(|r| r.num).collect(),
+        Some(items) => items.iter().filter_map(Object::as_ref).map(|r| r.num).collect(),
         None => Vec::new(),
     }
 }
@@ -523,7 +584,11 @@ fn rows_columns_and_structure_set_the_pages_tabs_and_leave_the_annotations_alone
     let page = pages(&doc)[5].clone();
     assert_eq!(tabs_entry(&doc, &page), None);
     let order = annots(&doc, &page);
-    for (spec, expected) in [(TabOrderSpec::Rows, "R"), (TabOrderSpec::Columns, "C"), (TabOrderSpec::Structure, "S")] {
+    for (spec, expected) in [
+        (TabOrderSpec::Rows, "R"),
+        (TabOrderSpec::Columns, "C"),
+        (TabOrderSpec::Structure, "S"),
+    ] {
         apply(&mut doc, SetTabOrder::new(page.clone(), spec)).unwrap();
         assert_eq!(tabs_entry(&doc, &page).as_deref(), Some(expected));
         assert_eq!(annots(&doc, &page), order);
@@ -593,7 +658,10 @@ fn a_custom_order_moves_the_widgets_in_annots_and_sets_tabs_a_keeping_other_anno
     ];
     for widgets in bad {
         assert_eq!(
-            code(apply(&mut doc, SetTabOrder::new(page.clone(), TabOrderSpec::Custom { widgets }))),
+            code(apply(
+                &mut doc,
+                SetTabOrder::new(page.clone(), TabOrderSpec::Custom { widgets })
+            )),
             "tab-order-invalid"
         );
     }
@@ -620,7 +688,10 @@ fn a_file_that_claims_pdf_ua_takes_only_structure_order() {
 fn an_unknown_page_is_refused() {
     let mut doc = tabs();
     assert_eq!(
-        code(apply(&mut doc, SetTabOrder::new("p999.0".parse().unwrap(), TabOrderSpec::Rows))),
+        code(apply(
+            &mut doc,
+            SetTabOrder::new("p999.0".parse().unwrap(), TabOrderSpec::Rows)
+        )),
         "unknown-page"
     );
 }
@@ -637,7 +708,11 @@ fn tab_order_undoes_and_redoes_byte_for_byte() {
         .map(|w| format!("a{}.0", w.widget.num).parse().unwrap())
         .collect();
     widgets.reverse();
-    apply(&mut doc, SetTabOrder::new(page.clone(), TabOrderSpec::Custom { widgets })).unwrap();
+    apply(
+        &mut doc,
+        SetTabOrder::new(page.clone(), TabOrderSpec::Custom { widgets }),
+    )
+    .unwrap();
     let custom = snapshot(&doc);
     apply(&mut doc, SetTabOrder::new(page, TabOrderSpec::Columns)).unwrap();
     let columns = snapshot(&doc);
@@ -658,12 +733,15 @@ fn the_ops_are_class_document_and_need_no_rewrite() {
     let page = pages(&doc)[0].clone();
     let calculated: Vec<_> = calculation_order(&doc).iter().map(|n| field(&doc, n).id).collect();
     let ops: [Op; 3] = [
-        SetFieldBehaviour::new(id.clone()).with_format(None).into(),
+        SetFieldBehaviour::new(id).with_format(None).into(),
         SetCalculationOrder::new(calculated).into(),
         SetTabOrder::new(page, TabOrderSpec::Rows).into(),
     ];
     for op in &ops {
-        assert_eq!((op.class(), op.requires_rewrite()), (ModificationClass::Document, false));
+        assert_eq!(
+            (op.class(), op.requires_rewrite()),
+            (ModificationClass::Document, false)
+        );
     }
     let named: Vec<_> = ops.iter().map(|op| op.authored_fields().len()).collect();
     assert_eq!(named, [1, 0, 0], "only the behaviour names a field, as E9 plan §5 says");
@@ -685,7 +763,7 @@ fn a_created_field_takes_a_behaviour_and_a_total_in_one_transaction() {
             ],
         )
         .unwrap();
-    let ids = applied.created_fields.clone();
+    let ids = applied.created_fields;
     doc.apply_all(
         Origin::Local,
         [
@@ -736,7 +814,7 @@ fn the_frozen_samples_apply_and_unknown_entries_and_variants_are_rejected() {
             .rev()
             .map(|w| format!("a{}.0", w.widget.num).parse().unwrap())
             .collect();
-        t.page = page.clone();
+        t.page = page;
         t.order = TabOrderSpec::Custom { widgets };
     }
     tabs_doc.apply_all(Origin::Local, [tab]).unwrap();

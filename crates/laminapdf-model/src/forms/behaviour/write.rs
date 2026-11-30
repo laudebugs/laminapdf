@@ -21,6 +21,8 @@ use super::{
 /// written is read back.
 ///
 /// [`Limits::max_script_length`]: laminapdf_cos::Limits::max_script_length
+///
+/// Added in 0.7.0.
 pub const MAX_WRITTEN_SCRIPT: usize = 32 * 1024;
 
 impl FieldBehaviour {
@@ -49,7 +51,7 @@ impl FieldBehaviour {
                     format!("AFNumber_Keystroke({args});"),
                 )
             }
-            Self::PercentFormat(f) => both(percent_format(f)?, percent_keystroke(f)?),
+            Self::PercentFormat(f) => both(percent_format(*f)?, percent_keystroke(*f)?),
             Self::DateFormat(p) => {
                 let pattern = pattern(&p.pattern)?;
                 both(
@@ -57,16 +59,17 @@ impl FieldBehaviour {
                     format!("AFDate_KeystrokeEx({pattern});"),
                 )
             }
-            Self::TimeFormat(p) => match TIME_FORMATS.iter().position(|t| *t == p.pattern) {
-                Some(i) => both(format!("AFTime_Format({i});"), format!("AFTime_Keystroke({i});")),
-                None => {
+            Self::TimeFormat(p) => {
+                if let Some(i) = TIME_FORMATS.iter().position(|t| *t == p.pattern) {
+                    both(format!("AFTime_Format({i});"), format!("AFTime_Keystroke({i});"))
+                } else {
                     let pattern = pattern(&p.pattern)?;
                     both(
                         format!("AFTime_FormatEx({pattern});"),
                         format!("AFTime_KeystrokeEx({pattern});"),
                     )
                 }
-            },
+            }
             Self::SpecialFormat(kind) => {
                 let i = special_index(*kind);
                 both(format!("AFSpecial_Format({i});"), format!("AFSpecial_Keystroke({i});"))
@@ -94,7 +97,7 @@ fn number_args(f: &NumberFormat) -> Option<String> {
     ))
 }
 
-fn percent_format(f: &PercentFormat) -> Option<String> {
+fn percent_format(f: PercentFormat) -> Option<String> {
     let (decimals, separator) = (decimals(f.decimals)?, separator_index(f.separator));
     Some(if f.prepend {
         format!("AFPercent_Format({decimals}, {separator}, true);")
@@ -103,7 +106,7 @@ fn percent_format(f: &PercentFormat) -> Option<String> {
     })
 }
 
-fn percent_keystroke(f: &PercentFormat) -> Option<String> {
+fn percent_keystroke(f: PercentFormat) -> Option<String> {
     Some(format!(
         "AFPercent_Keystroke({}, {});",
         decimals(f.decimals)?,
@@ -237,7 +240,10 @@ mod tests {
         assert_eq!(
             calls(&b),
             [
-                (FieldTrigger::Format, r#"AFNumber_Format(2, 0, 0, 0, "$", true);"#.to_owned()),
+                (
+                    FieldTrigger::Format,
+                    r#"AFNumber_Format(2, 0, 0, 0, "$", true);"#.to_owned()
+                ),
                 (
                     FieldTrigger::Keystroke,
                     r#"AFNumber_Keystroke(2, 0, 0, 0, "$", true);"#.to_owned()
@@ -261,13 +267,18 @@ mod tests {
         let time = FieldBehaviour::TimeFormat(DatePattern {
             pattern: "h:MM tt".into(),
         });
-        let custom_time = FieldBehaviour::TimeFormat(DatePattern { pattern: "HH.MM".into() });
+        let custom_time = FieldBehaviour::TimeFormat(DatePattern {
+            pattern: "HH.MM".into(),
+        });
         let special = FieldBehaviour::SpecialFormat(SpecialFormat::Phone);
         let range = FieldBehaviour::RangeValidate(RangeValidate {
             min: Some(0.0),
             max: Some(99.5),
         });
-        let open = FieldBehaviour::RangeValidate(RangeValidate { min: None, max: Some(-1.0) });
+        let open = FieldBehaviour::RangeValidate(RangeValidate {
+            min: None,
+            max: Some(-1.0),
+        });
         let sum = FieldBehaviour::SimpleCalculate(SimpleCalculate {
             function: CalculateFunction::Sum,
             fields: vec!["a".into(), "b.c".into()],
@@ -300,14 +311,23 @@ mod tests {
                 r#"AFSimple_Calculate("SUM", new Array ("a", "b.c"));"#,
             ]
         );
-        assert!([&percent, &date, &time, &custom_time, &special, &range, &open, &sum]
-            .into_iter()
-            .all(reads_back));
+        assert!(
+            [&percent, &date, &time, &custom_time, &special, &range, &open, &sum]
+                .into_iter()
+                .all(reads_back)
+        );
     }
 
     #[test]
     fn a_name_with_quotes_backslashes_and_line_breaks_reads_back_as_the_same_name() {
-        let names = ["say \"hi\"", "back\\slash", "two\nlines\r", "tab\t", "\u{1}ctl", "é ü 日本"];
+        let names = [
+            "say \"hi\"",
+            "back\\slash",
+            "two\nlines\r",
+            "tab\t",
+            "\u{1}ctl",
+            "é ü 日本",
+        ];
         let b = FieldBehaviour::SimpleCalculate(SimpleCalculate {
             function: CalculateFunction::Maximum,
             fields: names.iter().map(|n| (*n).to_owned()).collect(),
@@ -339,8 +359,10 @@ mod tests {
             function: CalculateFunction::Sum,
             fields: vec!["x".repeat(MAX_WRITTEN_SCRIPT)],
         });
-        assert!([too_precise, empty_pattern, nan, nothing, huge]
-            .iter()
-            .all(|b| b.helper_calls().is_none()));
+        assert!(
+            [too_precise, empty_pattern, nan, nothing, huge]
+                .iter()
+                .all(|b| b.helper_calls().is_none())
+        );
     }
 }

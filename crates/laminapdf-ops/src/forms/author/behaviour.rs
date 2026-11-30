@@ -151,7 +151,7 @@ impl From<FunctionSpec> for CalculateFunction {
 }
 
 /// How a field shows its value: one of the formats Acrobat's Format tab offers, with the
-/// parameters E8f's reader takes. The date and time patterns are `util.printd`'s (`mm/dd/yyyy`,
+/// parameters the helper reader takes. The date and time patterns are `util.printd`'s (`mm/dd/yyyy`,
 /// `h:MM tt`).
 ///
 /// On the wire: `{ "type": "number", "decimals": 2, "currency": "$", "prepend": true }`,
@@ -221,7 +221,7 @@ pub enum FormatSpec {
 }
 
 impl FormatSpec {
-    /// The behaviour the spec describes, as E8f's reader holds it.
+    /// The behaviour the spec describes, as the helper reader holds it.
     fn behaviour(&self) -> FieldBehaviour {
         match self {
             Self::Number {
@@ -320,7 +320,7 @@ impl CalculateSpec {
 /// that is present is written as Acrobat's helper calls on the field's `/AA`, and `null` removes
 /// it. A format writes its `F` (format) and `K` (keystroke) calls, a validation its `V` call and
 /// a calculation its `C` call; setting a calculation adds the field to the end of `/CO`, and
-/// clearing it takes the field out. Nothing runs: the calls are the fixed set E8f's reader
+/// clearing it takes the field out. Nothing runs: the calls are the fixed set the helper reader
 /// recognises, each argument typed and every string quoted.
 ///
 /// - A format or validation fits a text field or combo box, a calculation also a list box;
@@ -464,7 +464,7 @@ impl SetFieldBehaviour {
             if c.fields.iter().any(|n| partial_names(n).is_err()) {
                 return invalid("a calculation names its fields by fully qualified name");
             }
-            if c.fields.iter().any(|n| *n == field.name) {
+            if c.fields.contains(&field.name) {
                 return invalid("a calculation can't read its own field");
             }
         }
@@ -475,7 +475,10 @@ impl SetFieldBehaviour {
     fn changes(&self) -> Result<Vec<(FieldTrigger, Change)>> {
         let mut out = Vec::new();
         match &self.format {
-            Some(Some(spec)) => out.extend(calls(&spec.behaviour(), &[FieldTrigger::Format, FieldTrigger::Keystroke])?),
+            Some(Some(spec)) => out.extend(calls(
+                &spec.behaviour(),
+                &[FieldTrigger::Format, FieldTrigger::Keystroke],
+            )?),
             Some(None) => {
                 out.push((FieldTrigger::Format, Change::Remove));
                 out.push((FieldTrigger::Keystroke, Change::RemoveHelper));
@@ -677,4 +680,171 @@ fn ancestors_hold(doc: &laminapdf_model::Document, at: ObjRef, key: &str) -> Res
         }
     }
     Ok(false)
+}
+
+impl SeparatorSpec {
+    /// Every value, in `sepStyle`'s order.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 5] = [
+        Self::CommaDot,
+        Self::Dot,
+        Self::DotComma,
+        Self::Comma,
+        Self::ApostropheDot,
+    ];
+}
+
+impl NegativeSpec {
+    /// Every value, in `negStyle`'s order.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 4] = [Self::Minus, Self::Red, Self::Parentheses, Self::RedParentheses];
+}
+
+impl SpecialSpec {
+    /// Every value, in `AFSpecial_Format`'s order.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 4] = [Self::Zip, Self::ZipPlus4, Self::Phone, Self::Ssn];
+}
+
+impl FunctionSpec {
+    /// Every value, in the order the reader lists them.
+    ///
+    /// Added in 0.7.0.
+    pub const ALL: [Self; 5] = [Self::Sum, Self::Average, Self::Product, Self::Minimum, Self::Maximum];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The matches below have no wildcard: a new variant is a compile error here, which is the
+    // reminder to add it to `ALL` and to the wire names pinned beneath.
+    const fn separator_at(s: SeparatorSpec) -> usize {
+        match s {
+            SeparatorSpec::CommaDot => 0,
+            SeparatorSpec::Dot => 1,
+            SeparatorSpec::DotComma => 2,
+            SeparatorSpec::Comma => 3,
+            SeparatorSpec::ApostropheDot => 4,
+        }
+    }
+
+    const fn negative_at(s: NegativeSpec) -> usize {
+        match s {
+            NegativeSpec::Minus => 0,
+            NegativeSpec::Red => 1,
+            NegativeSpec::Parentheses => 2,
+            NegativeSpec::RedParentheses => 3,
+        }
+    }
+
+    const fn special_at(s: SpecialSpec) -> usize {
+        match s {
+            SpecialSpec::Zip => 0,
+            SpecialSpec::ZipPlus4 => 1,
+            SpecialSpec::Phone => 2,
+            SpecialSpec::Ssn => 3,
+        }
+    }
+
+    const fn function_at(s: FunctionSpec) -> usize {
+        match s {
+            FunctionSpec::Sum => 0,
+            FunctionSpec::Average => 1,
+            FunctionSpec::Product => 2,
+            FunctionSpec::Minimum => 3,
+            FunctionSpec::Maximum => 4,
+        }
+    }
+
+    fn names<T: Serialize>(all: &[T]) -> Vec<String> {
+        all.iter()
+            .map(|v| serde_json::to_value(v).unwrap().as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn all_lists_every_value_once_in_order() {
+        assert!(
+            SeparatorSpec::ALL
+                .iter()
+                .enumerate()
+                .all(|(i, s)| separator_at(*s) == i)
+        );
+        assert!(NegativeSpec::ALL.iter().enumerate().all(|(i, s)| negative_at(*s) == i));
+        assert!(SpecialSpec::ALL.iter().enumerate().all(|(i, s)| special_at(*s) == i));
+        assert!(FunctionSpec::ALL.iter().enumerate().all(|(i, s)| function_at(*s) == i));
+    }
+
+    /// The names are the ones the reader's `fieldBehaviour` gives (`laminapdf-wasm`'s
+    /// `form_behaviour.rs`, pinned there too), so a field reads back in the words it was set in.
+    #[test]
+    fn the_wire_names_are_pinned() {
+        assert_eq!(
+            [
+                names(&SeparatorSpec::ALL),
+                names(&NegativeSpec::ALL),
+                names(&SpecialSpec::ALL),
+                names(&FunctionSpec::ALL),
+            ],
+            [
+                ["commaDot", "dot", "dotComma", "comma", "apostropheDot"]
+                    .map(String::from)
+                    .to_vec(),
+                ["minus", "red", "parentheses", "redParentheses"]
+                    .map(String::from)
+                    .to_vec(),
+                ["zip", "zipPlus4", "phone", "ssn"].map(String::from).to_vec(),
+                ["sum", "average", "product", "minimum", "maximum"]
+                    .map(String::from)
+                    .to_vec(),
+            ]
+        );
+    }
+
+    /// Each value becomes the model value whose helper argument is its place in `ALL`.
+    #[test]
+    fn each_value_is_written_as_the_argument_at_its_place() {
+        let number = |s: SeparatorSpec, n: NegativeSpec| -> String {
+            let b = FormatSpec::Number {
+                decimals: 0,
+                separator: Some(s),
+                negative: Some(n),
+                currency: None,
+                prepend: false,
+            }
+            .behaviour();
+            b.helper_calls().unwrap().remove(0).1
+        };
+        for (i, s) in SeparatorSpec::ALL.into_iter().enumerate() {
+            assert_eq!(
+                number(s, NegativeSpec::Minus),
+                format!("AFNumber_Format(0, {i}, 0, 0, \"\", false);")
+            );
+        }
+        for (i, n) in NegativeSpec::ALL.into_iter().enumerate() {
+            assert_eq!(
+                number(SeparatorSpec::CommaDot, n),
+                format!("AFNumber_Format(0, 0, {i}, 0, \"\", false);")
+            );
+        }
+        for (i, k) in SpecialSpec::ALL.into_iter().enumerate() {
+            let call = FormatSpec::Special { kind: k }
+                .behaviour()
+                .helper_calls()
+                .unwrap()
+                .remove(0)
+                .1;
+            assert_eq!(call, format!("AFSpecial_Format({i});"));
+        }
+        for (i, f) in FunctionSpec::ALL.into_iter().enumerate() {
+            let calc = FieldBehaviour::SimpleCalculate(SimpleCalculate::new(f.into(), ["a"]));
+            let written = calc.helper_calls().unwrap().remove(0).1;
+            let name = ["SUM", "AVG", "PRD", "MIN", "MAX"][i];
+            assert_eq!(written, format!("AFSimple_Calculate(\"{name}\", new Array (\"a\"));"));
+        }
+    }
 }

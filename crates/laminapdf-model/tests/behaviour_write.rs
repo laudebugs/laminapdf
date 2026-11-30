@@ -14,8 +14,11 @@ use proptest::prelude::*;
 
 /// What field `a` of a form whose scripts are `script` does.
 fn read(script: &str) -> Behaviour {
-    let doc = Document::open(wrap_script(&laminapdf_syntax::text::encode_text_string(script)), OpenOptions::default())
-        .unwrap();
+    let doc = Document::open(
+        wrap_script(&laminapdf_syntax::text::encode_text_string(script)),
+        OpenOptions::default(),
+    )
+    .unwrap();
     let form = doc.form().unwrap();
     doc.field_behaviour(form.field_named("a").unwrap()).unwrap()
 }

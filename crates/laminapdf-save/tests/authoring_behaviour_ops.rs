@@ -3,12 +3,7 @@
 //! (`would_violate`) and at save time. A misclassified op is a security bug, so each case must
 //! agree both ways and give the verdict of the plan: a behaviour names its field and is held by
 //! the locks that cover it; a calculation or tab order names none and keeps the class rule.
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "tests: a panic is a test failure"
-)]
+#![expect(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
 
 mod common;
 
@@ -155,11 +150,16 @@ fn an_exclude_lock_holds_every_field_it_does_not_name() {
 
 #[test]
 fn a_lock_on_every_field_holds_every_behaviour() {
-    check(
-        "locked-page1.pdf",
-        &[(Format("Name"), vec![FieldMdp]), (Tabs, vec![])],
-    );
+    check("locked-page1.pdf", &[(Format("Name"), vec![FieldMdp]), (Tabs, vec![])]);
     assert_eq!(judged("locked-page1.pdf", Order), vec![]);
+}
+
+#[test]
+fn a_lock_on_every_field_of_a_signature_only_form_still_allows_a_tab_order() {
+    // `locked.pdf` has only a signature field: the lock covers every field, and a tab order names
+    // none, so it keeps the class rule an approval allows; `usage-rights.pdf` is the plain UR3 file.
+    check("locked.pdf", &[(Tabs, vec![])]);
+    check("usage-rights.pdf", &[(Tabs, vec![UsageRights])]);
 }
 
 #[test]
@@ -179,10 +179,7 @@ fn a_locked_total_is_held_but_the_calculation_order_and_the_other_fields_are_not
 #[test]
 fn certification_forbids_every_one_of_them_at_every_level() {
     let p2 = DocMdp(DocMdpPermission::FormFill);
-    check(
-        "form-certified-p2.pdf",
-        &[(Format("name"), vec![p2]), (Tabs, vec![p2])],
-    );
+    check("form-certified-p2.pdf", &[(Format("name"), vec![p2]), (Tabs, vec![p2])]);
     let p1 = DocMdp(DocMdpPermission::NoChanges);
     check("certified-p1.pdf", &[(Tabs, vec![p1])]);
     let p3 = DocMdp(DocMdpPermission::Annotate);
@@ -203,10 +200,7 @@ fn certification_forbids_every_one_of_them_at_every_level() {
 #[test]
 fn usage_rights_grant_no_right_to_change_a_behaviour_or_an_order() {
     for name in ["usage-rights-form-add.pdf", "usage-rights-form-delete.pdf"] {
-        check(
-            name,
-            &[(Format("Name"), vec![UsageRights]), (Tabs, vec![UsageRights])],
-        );
+        check(name, &[(Format("Name"), vec![UsageRights]), (Tabs, vec![UsageRights])]);
         assert_eq!(judged(name, Order), vec![UsageRights], "{name}");
     }
 }
