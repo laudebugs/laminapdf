@@ -391,7 +391,37 @@ fn a_field_with_a_lock_permission_signs_after_another_signature() {
         sign_document(&mut doc, &signer(&id)).unwrap()
     };
     keep("invoice-lock-p-second.pdf", &file);
-    assert_eq!(planner_of(file).constraint().signatures.len(), 2);
+    assert_eq!(planner_of(file.clone()).constraint().signatures.len(), 2);
+    // The form lists `Held` first, the revisions made `First` first: validation reports the
+    // revisions' order, oldest first, with each signature's own verdict.
+    let reopened = Document::open(file, Default::default()).unwrap();
+    let options = laminapdf_sign::ValidateOptions::new(1_796_083_200);
+    let reports = laminapdf_sign::validate_signatures(&reopened, &options, &laminapdf_sign::SoftwareVerifier).unwrap();
+    let seen: Vec<_> = reports
+        .iter()
+        .map(|r| (r.field_name.as_deref(), r.is_valid(), r.coverage))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                Some("First"),
+                true,
+                laminapdf_sign::SignatureCoverage::EarlierRevision {
+                    uncovered_bytes: seen_uncovered(&reports)
+                }
+            ),
+            (Some("Held"), true, laminapdf_sign::SignatureCoverage::WholeFile),
+        ]
+    );
+}
+
+/// The bytes after the first signature's revision, as its own report says.
+fn seen_uncovered(reports: &[laminapdf_sign::SignatureReport]) -> u64 {
+    match reports.first().map(|r| r.coverage) {
+        Some(laminapdf_sign::SignatureCoverage::EarlierRevision { uncovered_bytes }) => uncovered_bytes,
+        _ => 0,
+    }
 }
 
 /// A `/Lock` the library can't read is never written over, and a certification doesn't replace

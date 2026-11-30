@@ -94,10 +94,11 @@ def pyhanko(data: bytes, anchors: list[bytes], now: datetime.datetime) -> dict:
                 try:
                     status = check([a for a in anchors if a in carried])
                 except Exception as e:  # noqa: BLE001 - any failure is "not good"
-                    signatures.append({"good": False, "trusted": False, "coverage": "none", "error": type(e).__name__})
+                    signatures.append({"field": str(sig.field_name), "good": False, "trusted": False, "coverage": "none", "error": type(e).__name__})
                     continue
                 coverage = {"ENTIRE_FILE": "whole", "ENTIRE_REVISION": "earlier"}.get(status.coverage.name, "none")
                 signatures.append({
+                    "field": str(sig.field_name),
                     "good": bool(status.intact and status.valid),
                     "trusted": bool(status.trusted),
                     "coverage": coverage,
@@ -105,6 +106,19 @@ def pyhanko(data: bytes, anchors: list[bytes], now: datetime.datetime) -> dict:
             return {"unreadable": False, "signatures": signatures}
     except Exception as e:  # noqa: BLE001
         return {"unreadable": True, "signatures": [], "error": type(e).__name__}
+
+
+def pair(theirs: list[dict], ours: list[dict], key: str, failures: list[str]) -> list[dict]:
+    """Lamina's signatures in pyHanko's order, matched by field name: never by position, so two tools
+    that list signatures in another order cannot be mistaken for disagreeing, nor mis-paired."""
+    names = [s["field"] for s in theirs]
+    ours_names = [s["field"] for s in ours]
+    if len(theirs) != len(ours) or sorted(names) != sorted(ours_names) or len(set(names)) != len(names):
+        if len(theirs) == len(ours):
+            failures.append(f"{key}: the signature fields differ: {names} (pyHanko) vs {ours_names} (lamina)")
+        return ours
+    by_name = {s["field"]: s for s in ours}
+    return [by_name[n] for n in names]
 
 
 def byte_range(data: bytes) -> tuple[re.Match[bytes], list[int]]:
@@ -242,13 +256,14 @@ def main() -> int:
     stats = {"good": 0, "bad": 0, "trusted": 0, "untrusted": 0, "compared": 0}
     for key, theirs in expected.items():
         ours = lamina[key]
+        osigs = pair(theirs["signatures"], ours["signatures"], key, failures)
         a = [s["good"] for s in theirs["signatures"]]
-        b = [s["valid"] for s in ours["signatures"]]
+        b = [s["valid"] for s in osigs]
         # A file pyHanko can't read has no good signature. Lamina reads files it repairs, and an
         # earlier signature untouched by the damage stays valid (and says how many bytes follow
         # what it covers), but none may claim to cover the whole damaged file.
         if theirs["unreadable"] or not a:
-            if b and b[-1] and ours["signatures"][-1]["coverage"] == "whole":
+            if b and b[-1] and osigs[-1]["coverage"] == "whole":
                 failures.append(f"{key}: pyHanko reads no signature, lamina calls the newest valid and whole-file")
             continue
         if "@padding-garbage" in key:
@@ -259,7 +274,7 @@ def main() -> int:
         if a != b:
             failures.append(f"{key}: good {a} (pyHanko) vs valid {b} (lamina)")
             continue
-        for s, ours_sig in zip(theirs["signatures"], ours["signatures"]):
+        for s, ours_sig in zip(theirs["signatures"], osigs):
             stats["good" if s["good"] else "bad"] += 1
             if not s["good"]:
                 if ours_sig["trust"] == "trusted":
@@ -278,7 +293,7 @@ def main() -> int:
             if s["coverage"] != ours_sig["coverage"]:
                 failures.append(f"{key}: coverage {s['coverage']} (pyHanko) vs {ours_sig['coverage']} (lamina)")
         if "@first-range" in key or "@second-range" in key:
-            for ours_sig in ours["signatures"][-1:]:
+            for ours_sig in osigs[-1:]:
                 if ours_sig["valid"] or "digest mismatch" not in ours_sig["integrity"]:
                     # A byte that broke the file's syntax is a different failure, which is fine.
                     if not ours["unreadable"] and "Malformed" not in ours_sig["integrity"]:
@@ -286,7 +301,7 @@ def main() -> int:
         if "@unknown-" in key:
             # The patched signature is the newest: lamina must call it unsupported, by code, and
             # never valid; pyHanko must not call it good.
-            last = ours["signatures"][-1] if ours["signatures"] else None
+            last = osigs[-1] if osigs else None
             if last is None or last["code"] != "signature-algorithm-unsupported" or last["valid"]:
                 failures.append(f"{key}: expected the newest signature unsupported, got {last}")
             if any(x["good"] for x in theirs["signatures"][-1:]):

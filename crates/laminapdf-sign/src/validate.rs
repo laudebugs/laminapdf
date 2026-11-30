@@ -38,8 +38,8 @@ const MAX_DSS_BYTES: usize = 1 << 20;
 /// The depth the field tree is walked to when looking for a field's name.
 const MAX_FIELD_DEPTH: usize = 32;
 
-/// Validates each signature of `doc`: one report per signature, in the order the document lists
-/// them. A signature that is malformed, tampered with or uses an algorithm that cannot be
+/// Validates each signature of `doc`: one report per signature, oldest first by where each
+/// signature's bytes end (the order of the revisions, not of the form's field tree). A signature that is malformed, tampered with or uses an algorithm that cannot be
 /// checked is reported as that and never as valid; an error is returned only when the document
 /// itself cannot be read.
 ///
@@ -66,13 +66,16 @@ pub fn validate_signatures(
     let repaired = cos.was_repaired();
     let ends = revision_ends(cos, &file, repaired)?;
     let planner = SavePlanner::new(doc)?;
-    let all = &planner.constraint().signatures;
+    // The reports come oldest first, by where each signature's bytes end: the order the revisions
+    // were made in, not the order of the form's field tree, which a file may keep as it likes.
+    let mut all: Vec<&SignatureInfo> = planner.constraint().signatures.iter().collect();
+    all.sort_by_key(|info| info.covers);
     // Past the limit the signatures in the middle are listed as not checked, rather than failing
     // the whole call: the first ones and the newest are read, since the newest is the one that
     // covers the whole file.
     let covers: Vec<Option<u64>> = all.iter().map(|info| info.covers).collect();
     let chosen = selected(&covers, MAX_SIGNATURES);
-    let infos: Vec<&SignatureInfo> = chosen.iter().filter_map(|at| all.get(*at)).collect();
+    let infos: Vec<&SignatureInfo> = chosen.iter().filter_map(|at| all.get(*at).copied()).collect();
     let names = field_names(cos);
     let dss = read_dss(cos);
     let reads: Vec<Read> = infos

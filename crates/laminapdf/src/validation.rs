@@ -22,8 +22,8 @@ use crate::error::Result;
 
 impl Document {
     /// Validates every signature of the file as it was opened or last saved (pending edits are
-    /// not part of what a signature covers): one report per signature, in the order the
-    /// document lists them. A signature that is malformed, tampered with or uses an algorithm
+    /// not part of what a signature covers): one report per signature, oldest first by
+    /// where each signature's bytes end (the order of the revisions, not of the form's field tree). A signature that is malformed, tampered with or uses an algorithm
     /// that cannot be checked is reported as that and never as valid; trust is never assumed, so
     /// with no anchors in `options` no signature is `Trusted`.
     ///

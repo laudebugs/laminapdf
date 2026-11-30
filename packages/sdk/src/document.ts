@@ -2390,8 +2390,8 @@ export class Document extends Handle<BaseGlue> {
 
   /**
    * Validates every signature of the file as it was opened or last saved (an edit pending in the
-   * document is not part of what a signature covers): one {@link SignatureReport} per signature, in the order the
-   * document lists them. Intact, valid, trusted, how much of the file it covers and when it was made are
+   * document is not part of what a signature covers): one {@link SignatureReport} per signature, oldest first by where
+   * each signature's bytes end (the order of the revisions, not of the form's field tree). Intact, valid, trusted, how much of the file it covers and when it was made are
    * separate answers. A malformed, tampered or unsupported signature is reported as that, never as valid, and
    * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
    * changed after a signature is not analysed yet (`modifications` is `notChecked`).
