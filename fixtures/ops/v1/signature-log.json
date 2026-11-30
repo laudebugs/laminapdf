@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "ops": [
+    {
+      "op": "createField",
+      "args": {
+        "name": "Sig1",
+        "kind": {
+          "type": "signature",
+          "lock": { "action": "all" },
+          "seed": { "reasons": ["I approve"], "required": ["reasons"] }
+        },
+        "widgets": [{ "page": "p3.0", "rect": { "x0": 100, "y0": 100, "x1": 300, "y1": 150 } }]
+      }
+    },
+    { "op": "updateFieldDef", "args": { "field": "f12.0", "lock": { "action": "include", "fields": ["Sig2"] }, "seed": null } },
+    {
+      "op": "createField",
+      "args": {
+        "name": "Sig2",
+        "kind": { "type": "signature" },
+        "widgets": [{ "page": "p3.0", "rect": { "x0": 0, "y0": 0, "x1": 0, "y1": 0 } }]
+      }
+    },
+    { "op": "updateFieldDef", "args": { "field": "f12.0", "tooltip": "Sign here", "lock": null } }
+  ]
+}

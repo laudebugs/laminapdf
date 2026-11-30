@@ -585,3 +585,23 @@ fn the_frozen_samples_apply_and_unknown_actions_and_entries_are_rejected() {
     ];
     assert!(bad.iter().all(|json| serde_json::from_str::<Op>(json).is_err()));
 }
+
+/// The envelope seed of the `ops_json` fuzz target that runs the signature ops to success, on
+/// `blank-page.pdf`.
+#[test]
+fn the_signature_log_applies_to_the_blank_page_as_one_step() {
+    let log = laminapdf_ops::OpLog::from_json(&common::fixture_text("ops/v1/signature-log.json")).unwrap();
+    let mut doc = blank();
+    doc.apply_all(Origin::Local, log.into_ops()).unwrap();
+    let (first, second) = (field(&doc, "Sig1"), field(&doc, "Sig2"));
+    assert_eq!(
+        (
+            first.tooltip.as_deref(),
+            first.lock.is_none(),
+            first.seed.is_none(),
+            second.kind,
+            second.widgets.len(),
+        ),
+        (Some("Sign here"), true, true, FieldKind::Signature, 1)
+    );
+}
