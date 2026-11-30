@@ -171,10 +171,10 @@ function Rows({
   pageName: (index: number) => string;
 }): ReactNode {
   const state = useStoreState(controller, (s) => s);
-  const fields = new Set(controller.selectedFields().map((f) => f.id));
+  const fields = new Set(FormDesignController.selectedFields(state).map((f) => f.id));
   return (
     <DesignFieldsPanel
-      rows={state.fields === undefined ? [] : controller.rows()}
+      rows={FormDesignController.rows(state)}
       selected={fields}
       pageName={pageName}
       onSelect={(row, add) => controller.selectRow(row, add)}
@@ -196,13 +196,13 @@ export function FormDesignInspectorView({ viewer, layout }: { viewer: Viewer; la
 /** What the inspector holds: one field's settings, or the flags several share. */
 function InspectorBody({ controller }: { controller: FormDesignController }): ReactNode {
   const state = useStoreState(controller, (s) => s);
-  const count = state.selected.length === 0 ? 0 : controller.selectedFields().length;
+  const count = FormDesignController.selectedFields(state).length;
   if (count === 0) return null;
-  const field = controller.inspected();
+  const field = FormDesignController.inspected(state);
   const fail = (promise: Promise<void>) => void promise.catch(reportError);
   return (
     <DesignInspector
-      {...(field === undefined ? { shared: controller.shared() } : { field })}
+      {...(field === undefined ? { shared: FormDesignController.shared(state) } : { field })}
       count={count}
       nameError={state.nameError}
       onName={(name) => fail(controller.rename(name))}

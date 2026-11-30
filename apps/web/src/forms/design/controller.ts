@@ -220,8 +220,10 @@ export class FormDesignController {
       this.#select = undefined;
       this.#layer?.setItems(designItems(fields, locks, WORDS));
       this.#set({ fields });
+      const kept = this.#state.selected.filter((id) => fields.some((f) => f.widgets.some((w) => w.id === id)));
+      // A read that leaves the selection as it was changes nothing: a name's error stays up.
       if (first !== undefined) this.#choose([first]);
-      else this.#choose(this.#state.selected.filter((id) => fields.some((f) => f.widgets.some((w) => w.id === id))));
+      else if (kept.length !== this.#state.selected.length) this.#choose(kept);
     } catch (error) {
       reportError(error);
     }
@@ -256,27 +258,30 @@ export class FormDesignController {
     this.#layer?.focusWidget(row.widget);
   }
 
-  /** The Fields-tab rows. */
-  rows(): DesignRow[] {
-    return designRows(this.#state.fields ?? [], this.#state.locks);
+  // What the views read take the state they draw: a render that reads the controller alone would
+  // be memoised by the compiler and keep what it showed before the selection moved.
+
+  /** The Fields-tab rows for `state`. */
+  static rows(state: DesignState): DesignRow[] {
+    return designRows(state.fields ?? [], state.locks);
   }
 
-  /** The fields the selected widgets belong to. */
-  selectedFields(): FormField[] {
-    const ids = new Set(this.#state.selected);
-    return (this.#state.fields ?? []).filter((f) => f.widgets.some((w) => ids.has(w.id)));
+  /** The fields the widgets selected in `state` belong to. */
+  static selectedFields(state: DesignState): FormField[] {
+    const ids = new Set(state.selected);
+    return (state.fields ?? []).filter((f) => f.widgets.some((w) => ids.has(w.id)));
   }
 
-  /** What the inspector shows of the one selected field, undefined for none or several. */
-  inspected(): DesignFieldView | undefined {
-    const [field, ...more] = this.selectedFields();
+  /** What the inspector shows of the one field selected in `state`, undefined for none or several. */
+  static inspected(state: DesignState): DesignFieldView | undefined {
+    const [field, ...more] = FormDesignController.selectedFields(state);
     if (field === undefined || more.length > 0) return undefined;
-    return inspectorField(field, this.#state.fields ?? [], this.#state.locks, WORDS);
+    return inspectorField(field, state.fields ?? [], state.locks, WORDS);
   }
 
-  /** The flags the selected fields share. */
-  shared(): { required: boolean; readOnly: boolean } {
-    return sharedFlags(this.selectedFields());
+  /** The flags the fields selected in `state` share. */
+  static shared(state: DesignState): { required: boolean; readOnly: boolean } {
+    return sharedFlags(FormDesignController.selectedFields(state));
   }
 
   /** Escape: puts the tool down, else clears the selection. */
@@ -358,7 +363,7 @@ export class FormDesignController {
       if (page === undefined) continue;
       ops.push({ op: "moveWidget", args: { widget: change.widget, rect: userRect(page.toUser, change.rect) } } as Op);
     }
-    const [one, ...more] = this.selectedFields();
+    const [one, ...more] = FormDesignController.selectedFields(this.#state);
     const name = one?.name ?? "";
     const resized = changes.length === 1 && this.#resized(changes[0]);
     const label =
@@ -381,7 +386,7 @@ export class FormDesignController {
 
   /** The one selected field the inspector edits. */
   #only(): FormField | undefined {
-    const [field, ...more] = this.selectedFields();
+    const [field, ...more] = FormDesignController.selectedFields(this.#state);
     return more.length > 0 ? undefined : field;
   }
 
@@ -422,7 +427,7 @@ export class FormDesignController {
 
   /** Sets or clears a flag on every selected field, as one step. */
   async setFlag(bit: keyof typeof FLAGS, on: boolean): Promise<void> {
-    const fields = this.selectedFields();
+    const fields = FormDesignController.selectedFields(this.#state);
     const [first] = fields;
     if (first === undefined) return;
     const ops = fields.map((f) => updateOp(f.id, { flags: flagsWith(f, FLAGS[bit], on) }));
@@ -482,7 +487,7 @@ export class FormDesignController {
 
   /** Deletes the selected fields, as one step. */
   async deleteSelection(): Promise<void> {
-    const fields = this.selectedFields();
+    const fields = FormDesignController.selectedFields(this.#state);
     const [first] = fields;
     if (first === undefined) return;
     const ops = fields.map((f) => ({ op: "deleteField", args: { field: f.id } }) as Op);
