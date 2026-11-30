@@ -864,7 +864,7 @@ pub fn authored_behaviour(root: &Path, suite: &mut Suite) {
             || !found[0].contains("NumberFormat")
             || !found[2].contains("SimpleCalculate")
             || found[3] != "order [\"total\"]"
-            || !found[4].starts_with("tabs Some(Annotations) [\"total\", \"qty\", \"price\"]")
+            || !found[4].starts_with("tabs None [\"total\", \"qty\", \"price\"]")
             || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
             || reopened.was_repaired()
         {

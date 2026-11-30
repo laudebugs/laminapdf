@@ -6,11 +6,11 @@
 
 use std::collections::BTreeSet;
 
-use laminapdf_cos::{ObjRef, Object, tolerant};
+use laminapdf_cos::{ObjRef, Object};
 use laminapdf_model::{AnnotId, FieldId, PageId};
 use serde::{Deserialize, Serialize};
 
-use super::edit::{edit_dict, field_object};
+use super::edit::{array_items, edit_dict, field_object};
 use super::form_tree::{read_form, write_form};
 use crate::annot::object_dict;
 use crate::error::{Error, Result};
@@ -26,12 +26,7 @@ pub(super) fn edit_calculation_order(
 ) -> Result<()> {
     let (held, form) = read_form(doc)?;
     let Some(mut acro) = form else { return Ok(()) };
-    let mut items = match acro.get("CO") {
-        Some(value) => tolerant(doc.deref(value))?
-            .and_then(|o| o.as_array().map(<[Object]>::to_vec))
-            .unwrap_or_default(),
-        None => Vec::new(),
-    };
+    let mut items = array_items(doc, acro.get("CO"))?;
     let before = items.clone();
     f(&mut items);
     if items == before && (acro.get("CO").is_some() || items.is_empty()) {
@@ -136,8 +131,9 @@ pub enum TabOrderSpec {
 /// Sets the order Tab visits a page's widgets in ([E9 plan §2.3]). `Rows`, `Columns` and
 /// `Structure` set the page's `/Tabs` (`/R`, `/C`, `/S`); `Structure` on a file that isn't
 /// tagged fails `tab-order-needs-structure`. `Custom` lists the widgets and reorders them within
-/// the page's `/Annots`, keeping every other annotation where it was, and sets `/Tabs /A`; a
-/// list that misses a widget of the page, repeats one or names another fails `tab-order-invalid`.
+/// the page's `/Annots`, keeping every other annotation where it was, and sets `/Tabs /A` in a
+/// PDF 2.0 file. `/A` is new in 2.0, so a file below it loses the page's `/Tabs` instead, which
+/// every reader takes to mean `/Annots` order. A list that misses a widget of the page, repeats one or names another fails `tab-order-invalid`.
 /// A file that claims PDF/UA-1 needs `/S` on every page with annotations (ISO 14289-1 §7.18.3),
 /// so there only `Structure` is accepted, the others failing `tab-order-needs-structure`.
 ///
@@ -176,21 +172,33 @@ impl SetTabOrder {
         let at = page.obj_ref().ok_or_else(|| Error::DirectPage(self.page.clone()))?;
         let claims_pdfua = crate::metadata::read_metadata(doc)?.pdfua.is_some();
         let (tabs, annots) = match &self.order {
-            TabOrderSpec::Rows => ("R", None),
-            TabOrderSpec::Columns => ("C", None),
+            TabOrderSpec::Rows => (Some("R"), None),
+            TabOrderSpec::Columns => (Some("C"), None),
             TabOrderSpec::Structure => {
                 if doc.structure()?.is_none() {
                     return Err(Error::TabOrderNeedsStructure);
                 }
-                ("S", None)
+                (Some("S"), None)
             }
-            TabOrderSpec::Custom { widgets } => ("A", Some(self.reordered(doc, at, widgets)?)),
+            // `/A` is PDF 2.0's: a file below 2.0 takes no `/Tabs`, which every reader takes to
+            // mean the order of `/Annots` (ISO 32000-1, Table 30).
+            TabOrderSpec::Custom { widgets } => {
+                let pdf2 = doc.version()?.is_some_and(|v| v.starts_with("2."));
+                (pdf2.then_some("A"), Some(self.reordered(doc, at, widgets)?))
+            }
         };
-        if claims_pdfua && tabs != "S" {
+        if claims_pdfua && tabs != Some("S") {
             return Err(Error::TabOrderNeedsStructure);
         }
         edit_dict(doc, at, |d| {
-            d.insert("Tabs", Object::name(tabs));
+            match tabs {
+                Some(tabs) => {
+                    d.insert("Tabs", Object::name(tabs));
+                }
+                None => {
+                    d.remove("Tabs");
+                }
+            }
             if let Some(items) = annots {
                 d.insert("Annots", Object::Array(items));
             }
@@ -218,12 +226,7 @@ impl SetTabOrder {
             return Err(Error::TabOrderInvalid);
         }
         let dict = object_dict(doc, page)?.unwrap_or_default();
-        let items = match dict.get("Annots") {
-            Some(value) => tolerant(doc.deref(value))?
-                .and_then(|o| o.as_array().map(<[Object]>::to_vec))
-                .unwrap_or_default(),
-            None => Vec::new(),
-        };
+        let items = array_items(doc, dict.get("Annots"))?;
         let mut next = order.into_iter();
         // A widget the array lists twice holds two places: a page widget is read once, so the
         // places beyond the widgets listed keep what they hold.

@@ -13,7 +13,7 @@ mod golden;
 use laminapdf::{
     CalculateSpec, CreateField, Document, EditWarning, FieldBehaviour, FieldId, FieldSpec, FieldValue, FormatSpec,
     FunctionSpec, Op, OpenOptions, SaveMode, SaveOptions, SetCalculationOrder, SetFieldBehaviour, SetFieldValue,
-    SetTabOrder, TabOrderSpec, Tabs, UserSpaceRect, ValidateSpec, Warning, WidgetSpec,
+    SetTabOrder, TabOrderSpec, UserSpaceRect, ValidateSpec, Warning, WidgetSpec,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -126,10 +126,7 @@ fn a_saved_form_reads_back_its_behaviours_total_order_and_tab_order() {
         .collect();
     assert_eq!(
         (tabs.tabs, names),
-        (
-            Some(Tabs::Annotations),
-            ["total", "qty", "price"].map(String::from).to_vec()
-        )
+        (None, ["total", "qty", "price"].map(String::from).to_vec())
     );
 }
 
