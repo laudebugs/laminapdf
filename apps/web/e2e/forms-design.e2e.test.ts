@@ -6,7 +6,10 @@
 // first change asks first, and on one whose signature locks a field a change to that field does.
 // The mode passes axe with a field selected.
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
@@ -111,6 +114,8 @@ interface Widget {
   radioButton?: boolean;
   pushButton?: boolean;
   combo?: boolean;
+  alternativeText?: string;
+  rect?: number[];
 }
 
 /** The kind pdf.js's description of a widget comes to. */
@@ -122,22 +127,41 @@ function kindOf(a: Widget): string {
   return a.radioButton === true ? "radiobutton" : "button";
 }
 
-/** The form fields pdf.js finds in `bytes`, by name, with the kind of each. */
-async function fieldTypes(bytes: Uint8Array): Promise<Record<string, string>> {
+/** The form fields pdf.js finds in `bytes`, by name, with the kind, label and place of each (points from the page's top-left). */
+async function pdfjsFields(
+  bytes: Uint8Array,
+): Promise<Record<string, { kind: string; label: string | undefined; place: number[] }>> {
   const task = getDocument({ data: bytes.slice(), verbosity: 0 });
   const doc = await task.promise;
   try {
-    const kinds: Record<string, string> = {};
-    for (let n = 1; n <= doc.numPages; n++) {
-      for (const a of (await (await doc.getPage(n)).getAnnotations()) as Widget[]) {
-        if (a.subtype !== "Widget" || a.fieldName === undefined) continue;
-        kinds[a.fieldName] = kindOf(a);
-      }
+    const found: Record<string, { kind: string; label: string | undefined; place: number[] }> = {};
+    const page = await doc.getPage(1);
+    const top = page.view[3] ?? 0;
+    for (const a of (await page.getAnnotations()) as Widget[]) {
+      if (a.subtype !== "Widget" || a.fieldName === undefined || found[a.fieldName] !== undefined) continue;
+      const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = a.rect ?? [];
+      found[a.fieldName] = {
+        kind: kindOf(a),
+        label: a.alternativeText === "" ? undefined : a.alternativeText,
+        place: [x0, top - y1, x1 - x0, y1 - y0],
+      };
     }
-    return kinds;
+    return found;
   } finally {
     await task.destroy();
   }
+}
+
+/** Writes `bytes` to a file of their own, for the reader to open again. */
+function keep(bytes: Uint8Array): URL {
+  const file = join(mkdtempSync(join(tmpdir(), "lamina-design-")), "designed.pdf");
+  writeFileSync(file, bytes);
+  return pathToFileURL(file);
+}
+
+/** Whether every number of `a` is within `by` points of `b`'s. */
+function near(a: readonly number[], b: readonly number[], by = 0.6): boolean {
+  return a.length === b.length && a.every((v, i) => Math.abs(v - (b[i] ?? Number.NaN)) <= by);
 }
 
 /** Fills the text field `name` and the check box `box` in pdf.js, saves from it, and reads what the saved file holds. */
@@ -177,7 +201,7 @@ afterAll(async () => {
 });
 
 describe(`Form design (${BROWSER})`, () => {
-  it("[cap E.01 web round-trip] [cap E.02 web round-trip] [cap E.03 web round-trip] [cap E.04 web round-trip] [cap E.15 web round-trip] draws a field of every type, changes each from the inspector, the keys and the handles, and pdf.js reads the saved form", async () => {
+  it("[cap E.01 web round-trip] [cap E.02 web round-trip] [cap E.03 web round-trip] [cap E.04 web round-trip] [cap E.15 web round-trip] draws a field of every type, changes each from the inspector, the keys and the handles, and the saved form holds each in Lamina and in pdf.js", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
     // Form design is a tool of Edit: the switcher shows Edit selected.
@@ -229,24 +253,33 @@ describe(`Form design (${BROWSER})`, () => {
     await name.press("Enter");
     await widget(page, "full_name").waitFor();
     await changes(page, 8);
+    // Enter and the blur that follows are one edit, not two.
+    await inspector(page).getByLabel("Accessible label").fill("Your full name");
+    await inspector(page).getByLabel("Accessible label").press("Enter");
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await changes(page, 9);
 
     // Position: the typed way to every drag.
     const x = inspector(page).getByLabel("X", { exact: true });
     await x.fill("100");
     await x.press("Enter");
     await expect.poll(async () => (await placeOf(widget(page, "full_name")))[0]).toBe(100);
-    await changes(page, 9);
+    await changes(page, 10);
 
-    // Keys: an arrow moves the field one point, Shift ten, Alt and an arrow resizes.
+    // Keys: an arrow moves the field one point, Shift ten, Alt and an arrow resizes. Presses in a
+    // burst are one step, from where each left the field.
     await widget(page, "full_name").focus();
-    const [, top = 0, width = 0] = await placeOf(widget(page, "full_name"));
+    const [, top = 0, width = 0, height = 0] = await placeOf(widget(page, "full_name"));
     await page.keyboard.press("ArrowRight");
-    await expect.poll(async () => (await placeOf(widget(page, "full_name")))[0]).toBe(101);
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Shift+ArrowDown");
-    await expect.poll(async () => (await placeOf(widget(page, "full_name")))[1]).toBe(top + 10);
     await page.keyboard.press("Alt+ArrowRight");
-    await expect.poll(async () => (await placeOf(widget(page, "full_name")))[2]).toBe(width + 1);
-    await changes(page, 12);
+    await expect.poll(async () => await placeOf(widget(page, "full_name"))).toEqual([102, top + 10, width + 1, height]);
+    // A person who can't see the page hears where it is now.
+    await expect
+      .poll(() => page.locator(".web-form-bar [role=status]").last().textContent())
+      .toContain("full_name is at 102");
+    await changes(page, 11);
 
     // A handle resizes: dragged east, the field grows, and the whole drag is one step.
     const before = await placeOf(widget(page, "full_name"));
@@ -259,39 +292,44 @@ describe(`Form design (${BROWSER})`, () => {
     await page.mouse.move(gripX + 40, gripY, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await placeOf(widget(page, "full_name")))[2]).toBeGreaterThan((before[2] ?? 0) + 20);
-    await changes(page, 13);
+    await changes(page, 12);
     // Undo puts the size back: one step for the whole drag.
     await page.getByRole("button", { name: /^Undo / }).click();
-    await changes(page, 12);
+    await changes(page, 11);
     await expect.poll(async () => (await placeOf(widget(page, "full_name")))[2]).toBe(before[2]);
     await page.getByRole("button", { name: /^Redo / }).click();
-    await changes(page, 13);
+    await changes(page, 12);
 
     // A dropdown's options, Required, and a signature field's lock.
     await widget(page, "dropdown_1").click();
     await inspector(page).getByRole("button", { name: "Add option" }).click();
-    await changes(page, 14);
+    await changes(page, 13);
     // The switch's label covers its input, as a person sees it.
     await inspector(page).getByText("Required", { exact: true }).click();
-    await changes(page, 15);
+    await changes(page, 14);
     await widget(page, "signature_1").click();
     await inspector(page).getByText("Lock these fields when signed", { exact: true }).click();
-    await changes(page, 16);
+    await changes(page, 15);
 
     expect(await serious(page)).toEqual([]);
 
-    // Duplicate and Delete are one step each, and undoable.
+    // Duplicate and Delete are one step each, and undoable; after a delete the focus is somewhere.
     await widget(page, "check_box_1").click();
     await inspector(page).getByRole("button", { name: "Duplicate field" }).click();
     await widget(page, "check_box_2").waitFor();
-    await changes(page, 17);
+    await changes(page, 16);
     await inspector(page).getByRole("button", { name: "Delete field" }).click();
     await expect.poll(() => page.getByRole("button", { name: /^check_box_2, / }).count()).toBe(0);
-    await changes(page, 18);
+    await changes(page, 17);
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
 
-    // pdf.js lists each field with its type and fills one.
+    // The place of the text field now, in points, and the file saved.
+    const placed = await placeOf(widget(page, "full_name"));
     const bytes = await save(page);
-    expect(await fieldTypes(bytes)).toEqual({
+
+    // pdf.js reads every field with its kind, its label and its place, and fills the form.
+    const found = await pdfjsFields(bytes);
+    expect(Object.fromEntries(Object.entries(found).map(([n, f]) => [n, f.kind]))).toEqual({
       full_name: "text",
       check_box_1: "checkbox",
       radio_group_1: "radiobutton",
@@ -300,15 +338,113 @@ describe(`Form design (${BROWSER})`, () => {
       button_1: "button",
       signature_1: "signature",
     });
-    // A person fills the designed form in pdf.js, and its save holds the answers.
+    expect(found.full_name?.label).toBe("Your full name");
+    expect(near(found.full_name?.place ?? [], placed)).toBe(true);
     expect(await fillInPdfjs(bytes, "full_name", "check_box_1")).toEqual({
       full_name: "Ada Lovelace",
       check_box_1: "Yes",
     });
     await clean(watched);
+
+    // Opened again in Lamina PDF, each field is as it was left.
+    const again = await design(keep(bytes));
+    const next = again.page;
+    await widget(next, "button_1").waitFor();
+    expect(near(await placeOf(widget(next, "full_name")), placed)).toBe(true);
+    await expect.poll(() => next.getByRole("button", { name: /^radio_group_1, radio group/ }).count()).toBe(2);
+    await widget(next, "check_box_1").click();
+    expect(await inspector(next).getByText("Check box", { exact: true }).count()).toBeGreaterThan(0);
+    await widget(next, "full_name").click();
+    expect(await inspector(next).getByLabel("Accessible label").inputValue()).toBe("Your full name");
+    await widget(next, "dropdown_1").click();
+    await expect.poll(() => inspector(next).locator(".paper-design-option").count()).toBe(4);
+    expect(await inspector(next).getByRole("switch", { name: "Required" }).isChecked()).toBe(true);
+    await widget(next, "list_box_1").click();
+    await expect.poll(() => inspector(next).locator(".paper-design-option").count()).toBe(3);
+    await widget(next, "signature_1").click();
+    await expect
+      .poll(() => inspector(next).getByRole("switch", { name: "Lock these fields when signed" }).isChecked())
+      .toBe(true);
+    expect(await inspector(next).getByRole("radio", { name: "Every field", exact: true }).isChecked()).toBe(true);
+    expect(await widget(next, "button_1").getAttribute("aria-label")).toContain("button");
+    await clean(again);
   });
 
-  it("[cap E.01 web round-trip] asks before the first change to a file certified at P2, keeps it from being made when refused, and shows the banner once applied", async () => {
+  it("creates a field with the keyboard alone: a tool, the placement moved with the arrows, then Enter", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Text field").focus();
+    await page.keyboard.press("Enter");
+    // The placement takes the focus and says what it is, and where.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
+      .toContain("lamina-design-ghost");
+    expect(await page.locator(".lamina-design-ghost:focus").getAttribute("aria-label")).toContain("72, 72");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect.poll(() => page.locator(".web-form-bar [role=status]").last().textContent()).toBe("At 73, 82 pt");
+    await page.keyboard.press("Enter");
+    await widget(page, "text_1").waitFor();
+    await changes(page, 1);
+    expect((await placeOf(widget(page, "text_1"))).slice(0, 2)).toEqual([73, 82]);
+    // Escape puts a tool down without making a field.
+    await tool(page, "Check box").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => tool(page, "Check box").getAttribute("aria-pressed")).toBe("false");
+    expect(await page.getByRole("button", { name: /^check_box_1, / }).count()).toBe(0);
+    await changes(page, 1);
+    await clean(watched);
+  });
+
+  it("ends a drag that loses the window or its page, and the next drag works", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Text field").click();
+    await drag(page, [72, 100], [290, 120]);
+    await widget(page, "text_1").waitFor();
+    const x = inspector(page).getByLabel("X", { exact: true });
+    await x.fill("120");
+    await x.press("Enter");
+    await changes(page, 2);
+    const field = widget(page, "text_1");
+    await expect.poll(async () => (await placeOf(field))[0]).toBe(120);
+    const grip = async () => {
+      const box = await field.boundingBox();
+      if (box === null) throw new Error("no field");
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    // The window loses the focus mid-drag: nothing is made.
+    let at = await grip();
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 30, at.y + 30, { steps: 4 });
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.mouse.up();
+    await changes(page, 2);
+    expect((await placeOf(field))[0]).toBe(120);
+    // An undo redraws the page under the pointer: the drag ends, and nothing is stuck.
+    at = await grip();
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 30, at.y + 30, { steps: 4 });
+    await page.keyboard.press("ControlOrMeta+z");
+    await changes(page, 1);
+    await page.mouse.up();
+    await changes(page, 1);
+    await expect.poll(async () => (await placeOf(widget(page, "text_1")))[0]).not.toBe(120);
+    const settled = await placeOf(widget(page, "text_1"));
+    at = await grip();
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 40, at.y, { steps: 4 });
+    await page.mouse.up();
+    await changes(page, 2);
+    await expect.poll(async () => (await placeOf(widget(page, "text_1")))[0]).toBeGreaterThan((settled[0] ?? 0) + 20);
+    await clean(watched);
+  });
+
+  it("asks before the first change to a file certified at P2, keeps it from being made when refused, and shows the banner once applied", async () => {
     const watched = await design(CERTIFIED_P2);
     const { page } = watched;
     await tool(page, "Text field").click();
@@ -328,17 +464,47 @@ describe(`Form design (${BROWSER})`, () => {
     await clean(watched);
   });
 
-  it("[cap E.01 web round-trip] asks before a change to a field a signature locks, and not before one to another", async () => {
+  it("changes an unlocked field of a signed file without asking, and asks about a locked one each time, with no certification banner", async () => {
     const watched = await design(LOCKED);
     const { page } = watched;
-    const locked = page.getByRole("button", { name: /locked$/ }).first();
+    const locked = page.locator('.lamina-design-widget[data-locked="true"]').first();
+    const free = page.locator('.lamina-design-widget[data-locked="false"]').first();
     await locked.waitFor();
+    const dialog = page.getByRole("alertdialog", { name: "Change a locked field?" });
     await locked.focus();
     await page.keyboard.press("ArrowRight");
-    const dialog = page.getByRole("alertdialog", { name: "Change a locked field?" });
     await dialog.waitFor();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await changes(page, 0);
+    // A field no lock covers moves without a question, and the saved file holds the move.
+    const was = await placeOf(free);
+    await free.focus();
+    await page.keyboard.press("ArrowRight");
+    await changes(page, 1);
+    expect(await dialog.count()).toBe(0);
+    expect(
+      near(await placeOf(page.locator('.lamina-design-widget[data-locked="false"]').first()), [
+        (was[0] ?? 0) + 1,
+        ...was.slice(1),
+      ]),
+    ).toBe(true);
+    const bytes = await save(page);
     await clean(watched);
+    const again = await design(keep(bytes));
+    const next = again.page;
+    const freed = next.locator('.lamina-design-widget[data-locked="false"]').first();
+    await freed.waitFor();
+    expect(near(await placeOf(freed), [(was[0] ?? 0) + 1, ...was.slice(1)])).toBe(true);
+    // A lock asks again after it was agreed to, and agreeing shows no certification banner.
+    const lockedAgain = next.locator('.lamina-design-widget[data-locked="true"]').first();
+    for (let i = 1; i <= 2; i++) {
+      await lockedAgain.focus();
+      await next.keyboard.press("ArrowRight");
+      await next.getByRole("alertdialog", { name: "Change a locked field?" }).waitFor();
+      await next.getByRole("alertdialog").getByRole("button", { name: "Apply anyway" }).click();
+      await changes(next, i);
+    }
+    expect(await next.getByRole("region", { name: "Certified file" }).count()).toBe(0);
+    await clean(again);
   });
 });
