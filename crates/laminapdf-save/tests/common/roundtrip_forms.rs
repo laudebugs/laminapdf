@@ -27,6 +27,13 @@
 //! with the fields unsigned and the lock, the seed values and `/SigFlags` as written; the tools
 //! check the pages and the file's other facts, since none of them reads a signature field's lock.
 //!
+//! Then behaviours (todo E9g, E.07-E.09): `forms/blank-page.pdf` given a price, a quantity and a
+//! total, the price formatted and validated, the total formatted and calculated, then the
+//! calculation order and a custom tab order set, in one transaction. Lamina reopens each save with
+//! the helper calls read back as written, `/CO` and the tab order; the tools check the pages and
+//! the file's other facts, since none of them runs Lamina PDF's helpers (pdf.js's displayed values
+//! are compared on `forms/scripts.pdf`, `tools/differential/forms.mjs`).
+//!
 //! Then configured fields (todo E9e, E.01-E.04): `fields.pdf` with a field renamed under a new
 //! parent and given an option, a tooltip and a required flag set on a text field and a check box, a
 //! push button's caption changed, a widget moved, a text field shown a second time and a radio
@@ -724,6 +731,131 @@ pub fn authored_signatures(root: &Path, suite: &mut Suite) {
         if found != expected
             || !found[0].starts_with("approval: signature signed false Some(\"include")
             || found[2] != "sigflags Some(1)"
+            || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
+            || reopened.was_repaired()
+        {
+            suite.failures.push(format!(
+                "{id}: lamina reopened {found:?} (repaired {}), expected {expected:?}",
+                reopened.was_repaired()
+            ));
+        }
+        let file = format!("{id}.pdf");
+        suite.manifest.push(json!({
+            "file": &file,
+            "source": source,
+            "mode": format!("{:?}", report.mode()),
+            "pages": pages,
+            "rotations": rotations,
+            "title": info[0],
+            "info": null,
+            "encrypted": false,
+            "direct_info": false,
+            "invalidated": 0,
+        }));
+        suite.outputs.push((file, output));
+    }
+}
+
+/// What the behaviour case's file holds: each field's helper calls, `/CO`, and the page's tab
+/// order, as text.
+fn behaviour_facts(doc: &laminapdf_model::Document) -> Vec<String> {
+    let form = doc.form().unwrap();
+    let mut out: Vec<String> = ["price", "qty", "total"]
+        .iter()
+        .map(|name| {
+            let f = form.field_named(name).unwrap();
+            let b = doc.field_behaviour(f).unwrap();
+            format!("{name}: {:?} {:?} {:?} {:?}", b.format, b.keystroke, b.validate, b.calculate)
+        })
+        .collect();
+    let catalog = doc.catalog().unwrap();
+    let acro = catalog.get("AcroForm").and_then(|v| doc.deref(v).ok());
+    let order: Vec<String> = acro
+        .and_then(|a| a.as_dict().and_then(|d| d.get("CO").cloned()))
+        .and_then(|co| doc.deref(&co).ok().and_then(|o| o.as_array().map(<[_]>::to_vec)))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|i| i.as_ref())
+        .filter_map(|r| form.field(&laminapdf_model::FieldId::object(r)).map(|f| f.name.clone()))
+        .collect();
+    out.push(format!("order {order:?}"));
+    let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+    let tabs = doc.tab_order(&page).unwrap();
+    let names: Vec<String> = tabs
+        .widgets
+        .iter()
+        .filter_map(|w| form.fields.iter().find(|f| f.widgets.iter().any(|x| x.id.as_lamina_id().obj_ref() == Some(w.widget))))
+        .map(|f| f.name.clone())
+        .collect();
+    out.push(format!("tabs {:?} {names:?}", tabs.tabs));
+    out
+}
+
+pub fn authored_behaviour(root: &Path, suite: &mut Suite) {
+    use laminapdf_model::UserSpaceRect;
+    use laminapdf_ops::{
+        CalculateSpec, CreateField, FieldSpec, FormatSpec, FunctionSpec, SetCalculationOrder, SetFieldBehaviour,
+        SetTabOrder, TabOrderSpec, ValidateSpec, WidgetSpec,
+    };
+    let source = "forms/blank-page.pdf";
+    let bytes = std::fs::read(root.join("fixtures").join(source)).unwrap();
+    for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
+        let id = format!("forms-behaviour-{mode:?}").to_lowercase();
+        let mut doc = Document::open(bytes.clone(), OpenOptions::default())
+            .unwrap()
+            .with_appearances(laminapdf_build::AnnotationAppearances);
+        let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+        let create = |name: &str, y: f64| -> Op {
+            CreateField::new(
+                name,
+                FieldSpec::text(),
+                vec![WidgetSpec::new(
+                    page.clone(),
+                    UserSpaceRect::from_corners(140.0, y, 340.0, y + 20.0),
+                )],
+            )
+            .into()
+        };
+        let created = doc
+            .apply_all(
+                Origin::Local,
+                vec![create("price", 100.0), create("qty", 140.0), create("total", 180.0)],
+            )
+            .unwrap();
+        let ids = created.created_fields;
+        let money = FormatSpec::Number {
+            decimals: 2,
+            separator: None,
+            negative: None,
+            currency: Some("$".to_owned()),
+            prepend: true,
+        };
+        let widgets: Vec<_> = created.created_annotations.iter().rev().cloned().collect();
+        let ops: Vec<Op> = vec![
+            SetFieldBehaviour::new(ids[0].clone())
+                .with_format(Some(money.clone()))
+                .with_validate(Some(ValidateSpec::new(Some(0.0), Some(10000.0))))
+                .into(),
+            SetFieldBehaviour::new(ids[2].clone())
+                .with_format(Some(money))
+                .with_calculate(Some(CalculateSpec::new(FunctionSpec::Sum, ["price", "qty"])))
+                .into(),
+            SetCalculationOrder::new(vec![ids[2].clone()]).into(),
+            SetTabOrder::new(page, TabOrderSpec::Custom { widgets }).into(),
+        ];
+        doc.apply_all(Origin::Local, ops).unwrap();
+        let (pages, rotations, info, labels) = facts(&doc);
+        let expected = behaviour_facts(&doc);
+        let mut output = Vec::new();
+        let report = doc.save(&mut output, &SaveOptions::new().with_mode(mode)).unwrap();
+        suite.saved += 1;
+        let reopened = laminapdf_model::Document::open(output.clone(), OpenOptions::default()).unwrap();
+        let found = behaviour_facts(&reopened);
+        if found != expected
+            || !found[0].contains("NumberFormat")
+            || !found[2].contains("SimpleCalculate")
+            || found[3] != "order [\"total\"]"
+            || !found[4].starts_with("tabs Some(Annotations) [\"total\", \"qty\", \"price\"]")
             || facts(&reopened) != (pages, rotations.clone(), info.clone(), labels)
             || reopened.was_repaired()
         {

@@ -20,6 +20,25 @@ pub(crate) mod field_id {
     }
 }
 
+/// A list of [`FieldId`](laminapdf_model::FieldId)s as their strings.
+pub(crate) mod field_ids {
+    use laminapdf_model::FieldId;
+    use serde::{Deserialize, Serializer, de};
+
+    use super::Deserializer;
+
+    pub(crate) fn serialize<S: Serializer>(ids: &[FieldId], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(ids.iter().map(ToString::to_string))
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<FieldId>, D::Error> {
+        Vec::<String>::deserialize(d)?
+            .into_iter()
+            .map(|s| s.parse().map_err(de::Error::custom))
+            .collect()
+    }
+}
+
 /// A [`FieldValue`](laminapdf_model::FieldValue) as `{ "type": "text", "value": "…" }`,
 /// `{ "type": "button", "value": "Yes" }` (`null` for off), `{ "type": "choice", "value":
 /// ["…"] }` or `{ "type": "clear" }`.

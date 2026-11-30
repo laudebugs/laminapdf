@@ -206,6 +206,12 @@ pub struct Applied {
     ///
     /// Added in 0.7.0.
     pub names_still_used: Vec<(String, String)>,
+    /// The scripts that weren't helper calls and that [`SetFieldBehaviour`](crate::SetFieldBehaviour)
+    /// replaced (`field-script-replaced`): the field's fully qualified name and the `/AA` key
+    /// (`K`, `F`, `V` or `C`).
+    ///
+    /// Added in 0.7.0.
+    pub scripts_replaced: Vec<(String, String)>,
     /// The files [`DeleteAttachment`](crate::DeleteAttachment) deleted that a `FileAttachment`
     /// annotation still holds (`attachment-still-held`), each with the annotation.
     ///
@@ -276,6 +282,7 @@ pub(crate) struct TxState {
     pub(crate) created_attachments: Vec<laminapdf_model::AttachmentId>,
     pub(crate) created_fields: Vec<laminapdf_model::FieldId>,
     pub(crate) names_still_used: Vec<(String, String)>,
+    pub(crate) scripts_replaced: Vec<(String, String)>,
     /// The deleted files the ops so far left held by annotations.
     pub(crate) attachments_held: Vec<crate::AttachmentHeld>,
     pub(crate) skipped_calculations: Vec<laminapdf_model::FieldId>,
@@ -381,6 +388,7 @@ impl Tx<'_> {
             created_attachments: effect.created_attachments,
             created_fields: effect.created_fields,
             names_still_used: effect.names_still_used,
+            scripts_replaced: effect.scripts_replaced,
             attachments_held: effect.attachments_held,
             skipped_calculations: skipped,
             text_edits: effect.text_edits,
@@ -461,6 +469,9 @@ impl Tx<'_> {
                     .names_still_used
                     .extend(effect.names_still_used.iter().cloned());
                 self.state
+                    .scripts_replaced
+                    .extend(effect.scripts_replaced.iter().cloned());
+                self.state
                     .attachments_held
                     .extend(effect.attachments_held.iter().cloned());
                 self.state.text_edits.extend(effect.text_edits.iter().cloned());
@@ -512,6 +523,7 @@ impl Tx<'_> {
             self.state.attachments_held.len(),
             self.state.created_fields.len(),
             self.state.names_still_used.len(),
+            self.state.scripts_replaced.len(),
         );
         let text_edits = self.state.text_edits.len();
         let encryption = self.state.encryption.clone();
@@ -543,6 +555,7 @@ impl Tx<'_> {
             self.state.attachments_held.truncate(merged.7);
             self.state.created_fields.truncate(merged.8);
             self.state.names_still_used.truncate(merged.9);
+            self.state.scripts_replaced.truncate(merged.10);
         }
         result
     }
@@ -615,6 +628,7 @@ mod tests {
             created_attachments: Vec::new(),
             created_fields: Vec::new(),
             names_still_used: Vec::new(),
+            scripts_replaced: Vec::new(),
             attachments_held: Vec::new(),
             skipped_calculations: Vec::new(),
             text_edits: Vec::new(),

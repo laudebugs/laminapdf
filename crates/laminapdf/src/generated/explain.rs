@@ -3814,23 +3814,87 @@ None.
 
 ## What happened
 
-A push button was given a form action that a file claiming PDF/A forbids, so nothing was changed.
+A push button was given a form action, or a field was given a format, validation or calculation script, that a file claiming PDF/A forbids, so nothing was changed.
 
 ## Why
 
-PDF/A-2 and PDF/A-3 forbid some actions by type (ISO 19005-2 §6.6.1): Launch, Sound, Movie, ResetForm, ImportData, Hide, SetOCGState, Rendition, Trans, GoTo3DView and JavaScript. SubmitForm is not among them. A ResetForm button would make the file fail PDF/A validation.
+PDF/A-2 and PDF/A-3 forbid some actions by type (ISO 19005-2 §6.6.1): Launch, Sound, Movie, ResetForm, ImportData, Hide, SetOCGState, Rendition, Trans, GoTo3DView and JavaScript. SubmitForm is not among them. A ResetForm button would make the file fail PDF/A validation. So would a field's `/AA` with a JavaScript action, which is how Acrobat's format, validation and calculation helpers are written (§6.4.1 and §6.6.1).
 
 ## How to fix
 
-Leave the ResetForm action off, or add the button to a copy of the file that doesn't claim PDF/A. A SubmitForm button is allowed.
+Leave the ResetForm action off, or add the button to a copy of the file that doesn't claim PDF/A. A SubmitForm button is allowed. Clearing a behaviour from such a file works.
 
 ## Example
 
-A `CreateField` for a push button with a ResetForm action, applied to a file whose XMP metadata has `pdfaid:part` 2, fails with `pdfa-field-actions`.
+A `CreateField` for a push button with a ResetForm action, applied to a file whose XMP metadata has `pdfaid:part` 2, fails with `pdfa-field-actions`; so does a `SetFieldBehaviour` that sets a number format on a text field of that file.
 
 ## Data fields
 
 None.
+",
+        "tab-order-needs-structure" => r"# `tab-order-needs-structure`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `SetTabOrder` op asked for a tab order that needs the document's structure, and the file can't give it, so nothing was changed. Either the order was `structure` and the file isn't tagged, or the file claims PDF/UA-1 and the order wasn't `structure`.
+
+## Why
+
+Structure order follows the structure tree, so an untagged file has none to follow. PDF/UA-1 asks for `/Tabs /S` on every page that has annotations (ISO 14289-1 §7.18.3), so a row, column or custom order would make the file fail PDF/UA-1 validation. A custom order in such a file waits for editing the structure tree itself.
+
+## How to fix
+
+Use the `rows` or `columns` order, or tag the document first. For a file that claims PDF/UA-1, keep the `structure` order, or remove the claim with `RemoveConformanceClaims` if the file no longer meets it.
+
+## Example
+
+A `SetTabOrder` with a `custom` order on a tagged form whose XMP metadata has `pdfuaid:part` 1 fails with `tab-order-needs-structure`.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): tab order
+",
+        "tab-order-invalid" => r"# `tab-order-invalid`
+
+- Type: error
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `SetTabOrder` op with a `custom` order listed the page's widgets wrongly, so nothing was changed. The list misses a widget of the page, names one twice, or names an annotation that isn't a widget on that page.
+
+## Why
+
+A custom order moves the page's widgets within its `/Annots` array and keeps every other annotation where it was. A list that left a widget out would give it no place, and a list that named one twice would give it two.
+
+## How to fix
+
+List every widget of the page once, each by its annotation ID, in the order Tab should visit them. Annotations that aren't widgets are left out: they keep their places.
+
+## Example
+
+A page with three widgets and a `custom` order that lists two of them fails with `tab-order-invalid`.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): tab order
 ",
         "content-id-in-use" => r#"# `content-id-in-use`
 
@@ -7751,6 +7815,39 @@ The decisions and todos behind this code:
 - [E9b](../todos/done/E9b-field-creation-ops.md): create and delete form fields
 - [E9 plan §2.1](../plans/editor/e9-form-authoring.md#21-field-ops): field ops
 ",
+        "field-script-replaced" => r#"# `field-script-replaced`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A `SetFieldBehaviour` op replaced a script that wasn't one of Acrobat's helper calls. The field's format, keystroke, validation or calculation trigger held other JavaScript, and the op wrote the helper call it was given in its place. The change was made.
+
+## Why
+
+A trigger holds one script. Lamina PDF never runs scripts, but it does the work of the helper calls natively, so a field whose script isn't one of them gets none of that work. Writing a helper call over such a script is the only way to give the trigger a behaviour Lamina PDF handles, and the script it replaces is lost to the document.
+
+## How to fix
+
+Nothing, if the helper call is what you meant. To keep the script, undo the change and leave that trigger out of the op.
+
+## Example
+
+A field whose format script is `event.value = "x";`, given a number format by `SetFieldBehaviour`, lists `field-script-replaced` with the field's name and the trigger `F`.
+
+## Data fields
+
+- `scripts`: each replaced script's `field`, the fully qualified name, and its `trigger`, the `/AA` key (`K`, `F`, `V` or `C`).
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E9g](../todos/ongoing/E9g-behaviour-and-order-ops.md): write field behaviours, calculation and tab order
+- [E9 plan §2.3](../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order): behaviours
+- [ADR 0021](../decisions/0021-pdf-javascript-policy.md): the policy on scripts
+"#,
         "summary-page-not-drawn" => r#"# `summary-page-not-drawn`
 
 - Type: warning

@@ -145,9 +145,10 @@ pub use content::{
 pub use document::{Document, PendingRebase, SaveState};
 pub use error::{Error, Result};
 pub use forms::{
-    AddWidget, ButtonAction, CreateField, DeleteField, FieldLocks, FieldOption, FieldSpec, FieldTextStyle, Filled,
-    FlattenForm, LockSpec, MoveWidget, RemoveWidget, RemoveXfa, RenameField, SeedValue, SetFieldHidden, SetFieldValue,
-    SubmitEncoding, UpdateFieldDef, WidgetSpec,
+    AddWidget, ButtonAction, CalculateSpec, CreateField, DeleteField, FieldLocks, FieldOption, FieldSpec,
+    FieldTextStyle, Filled, FlattenForm, FormatSpec, FunctionSpec, LockSpec, MoveWidget, NegativeSpec, RemoveWidget,
+    RemoveXfa, RenameField, SeedValue, SeparatorSpec, SetCalculationOrder, SetFieldBehaviour, SetFieldHidden,
+    SetFieldValue, SetTabOrder, SpecialSpec, SubmitEncoding, TabOrderSpec, UpdateFieldDef, ValidateSpec, WidgetSpec,
 };
 pub use history::{History, Reverted, UndoOutcome};
 pub use images::{ImageXObjects, WrittenImage};

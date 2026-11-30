@@ -18,8 +18,8 @@ use crate::class::{AnnotRight, FormRight, ModificationClass};
 use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
 use crate::error::{Error, Result};
 use crate::forms::{
-    AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField, SetFieldHidden,
-    SetFieldValue, UpdateFieldDef,
+    AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField,
+    SetCalculationOrder, SetFieldBehaviour, SetFieldHidden, SetFieldValue, SetTabOrder, UpdateFieldDef,
 };
 use crate::images::ImageXObjects;
 use crate::info::SetInfo;
@@ -177,6 +177,12 @@ pub enum Op {
     AddWidget(AddWidget),
     /// Take a widget off its form field.
     RemoveWidget(RemoveWidget),
+    /// Set a form field's format, validation and calculation, written as Acrobat's helper calls.
+    SetFieldBehaviour(SetFieldBehaviour),
+    /// Set the order the form's calculations run in.
+    SetCalculationOrder(SetCalculationOrder),
+    /// Set the order Tab visits a page's widgets in.
+    SetTabOrder(SetTabOrder),
     /// Draw form fields into their pages and remove them.
     FlattenForm(FlattenForm),
     /// Remove the form's XFA part, so every viewer shows its `AcroForm` fields.
@@ -288,7 +294,10 @@ impl Op {
             | Self::RenameField(_)
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
-            | Self::RemoveWidget(_) => ModificationClass::Document,
+            | Self::RemoveWidget(_)
+            | Self::SetFieldBehaviour(_)
+            | Self::SetCalculationOrder(_)
+            | Self::SetTabOrder(_) => ModificationClass::Document,
             // A new invisible signature field is what a later signer signs into: ISO 32000-2
             // Table 257 lets P2 and P3 allow signing. A visible one is a change pyHanko refuses
             // after a certification, so stays `Document` (E9 plan §2.2 and §10).
@@ -373,6 +382,9 @@ impl Op {
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_)
+            | Self::SetFieldBehaviour(_)
+            | Self::SetCalculationOrder(_)
+            | Self::SetTabOrder(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -497,6 +509,9 @@ impl Op {
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_)
+            | Self::SetFieldBehaviour(_)
+            | Self::SetCalculationOrder(_)
+            | Self::SetTabOrder(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -622,6 +637,11 @@ impl Op {
                 Vec::new(),
                 ModificationClass::Document,
             )],
+            Self::SetFieldBehaviour(op) => vec![AuthoredField::new(
+                Some(op.field.clone()),
+                Vec::new(),
+                ModificationClass::Document,
+            )],
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.authored.clone(),
             _ => Vec::new(),
@@ -738,6 +758,9 @@ impl Op {
             Self::MoveWidget(op) => op.apply_to(doc, appearances, content.0),
             Self::AddWidget(op) => op.apply_to(doc, appearances, content.0),
             Self::RemoveWidget(op) => op.apply_to(doc),
+            Self::SetFieldBehaviour(op) => op.apply_to(doc, appearances, content.0),
+            Self::SetCalculationOrder(op) => op.apply_to(doc),
+            Self::SetTabOrder(op) => op.apply_to(doc),
             Self::AttachFile(op) => op.apply_to(doc, content.0),
             Self::UpdateAttachment(op) => op.apply_to(doc),
             Self::DeleteAttachment(op) => op.apply_to(doc),
@@ -793,6 +816,9 @@ pub(crate) struct Effect {
     pub(crate) declared: Vec<laminapdf_model::xmp::ExtensionProperty>,
     /// Annotations it deleted besides the one it names (Popups, replies, a group).
     pub(crate) also_deleted: Vec<laminapdf_model::AnnotId>,
+    /// The scripts that weren't helper calls and that it replaced, each with the fully qualified
+    /// name of the field and the `/AA` key.
+    pub(crate) scripts_replaced: Vec<(String, String)>,
     /// The form fields whose widgets it deleted, reshowed or moved.
     pub(crate) widgets: Vec<TouchedWidget>,
     /// The bookmarks it created.
@@ -924,6 +950,9 @@ op_from!(
     MoveWidget,
     AddWidget,
     RemoveWidget,
+    SetFieldBehaviour,
+    SetCalculationOrder,
+    SetTabOrder,
     FlattenForm,
     RemoveXfa,
     SetInitialView,
