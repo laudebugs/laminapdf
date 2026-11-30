@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use laminapdf_cos::{OpenOptions, Reserved, Source};
 
@@ -73,6 +74,10 @@ pub struct Document {
     /// The key the last save encrypted its output under, which [`Document::rebase`] opens the
     /// output with (the new handler's key is not in the old file).
     output_key: Option<laminapdf_cos::Encryptor>,
+    /// Which document this is, and how many times its content has changed (a commit, an undo,
+    /// a redo or a rebase): [`Document::state_token`].
+    identity: u64,
+    generation: u64,
 }
 
 /// What a save that wrote its bytes means for the rebase onto them
@@ -139,9 +144,15 @@ impl From<laminapdf_model::Document> for Document {
             encryption: None,
             signing: None,
             output_key: None,
+            identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
+            generation: 0,
         }
     }
 }
+
+/// What tells one document from another in [`Document::state_token`]: a count of the documents
+/// made in this process, never written anywhere.
+static NEXT_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
 impl ops::Deref for Document {
     type Target = laminapdf_model::Document;
@@ -336,6 +347,16 @@ impl Document {
         self.encryption.as_deref()
     }
 
+    /// Which document this is and how many times its content has changed since it was opened (a
+    /// commit, an undo, a redo, a rebase): two equal tokens mean the same document in the same
+    /// state. `laminapdf-sign` ties a prepared signature to it. Meaningless outside the process.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn state_token(&self) -> (u64, u64) {
+        (self.identity, self.generation)
+    }
+
     /// The signature the next signing save makes, when a [`Sign`](crate::Sign) was applied: its
     /// target is the field to sign into. `laminapdf-sign` reads it; a host shows "Signing…"
     /// from it. A plain save leaves it pending.
@@ -478,6 +499,7 @@ impl Document {
     ///
     /// Added in 0.2.0.
     pub fn rebase(&mut self, source: impl Into<Source>) -> Result<()> {
+        self.generation = self.generation.wrapping_add(1);
         if self.open.is_some() {
             return Err(Error::NestedTransaction);
         }
@@ -720,6 +742,7 @@ impl Document {
     ///
     /// Added in 0.2.0.
     pub fn commit(&mut self) -> Result<Applied> {
+        self.generation = self.generation.wrapping_add(1);
         let mark = self.open.as_ref().ok_or(Error::NoTransaction)?.mark;
         // Close the transaction only once its changes are taken, so a failure leaves it
         // open (and still rollback-able) instead of applied but on no stack.
@@ -821,6 +844,7 @@ impl Document {
         };
         match self.revert(&entry) {
             Ok((inverse, reverted)) => {
+                self.generation = self.generation.wrapping_add(1);
                 if let Some(inverse) = inverse {
                     self.history.redo.push(inverse);
                 }
@@ -864,6 +888,7 @@ impl Document {
         };
         match self.revert(&entry) {
             Ok((inverse, reverted)) => {
+                self.generation = self.generation.wrapping_add(1);
                 if let Some(inverse) = inverse {
                     self.history.undo.push_back(inverse);
                 }

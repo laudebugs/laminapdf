@@ -26,12 +26,16 @@ impl SignatureAlgorithm {
     /// Added in 0.7.0.
     pub const ALL: [Self; 3] = [Self::EcdsaP256, Self::EcdsaP384, Self::RsaPkcs1v15];
 
-    /// For ECDSA, the length in bytes of each of `r` and `s` (the raw form is `r ‖ s`).
-    pub(crate) const fn scalar_len(self) -> Option<usize> {
+    /// The name the bindings use: `ecdsaP256`, `ecdsaP384` or `rsaPkcs1v15`. The match is
+    /// exhaustive, so a new algorithm can't be left without one.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
-            Self::EcdsaP256 => Some(32),
-            Self::EcdsaP384 => Some(48),
-            Self::RsaPkcs1v15 => None,
+            Self::EcdsaP256 => "ecdsaP256",
+            Self::EcdsaP384 => "ecdsaP384",
+            Self::RsaPkcs1v15 => "rsaPkcs1v15",
         }
     }
 
@@ -54,6 +58,8 @@ pub(crate) struct Leaf {
     /// The serial number `INTEGER`, whole.
     pub(crate) serial: Vec<u8>,
     pub(crate) algorithm: SignatureAlgorithm,
+    /// For an RSA key, the modulus's length in bytes (a PKCS#1 v1.5 signature is that long).
+    pub(crate) modulus_len: usize,
 }
 
 const EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
@@ -98,11 +104,30 @@ pub(crate) fn read_leaf(der: &[u8]) -> Result<Leaf> {
     if serial.tag != 0x02 || issuer.tag != 0x30 || spki.tag != 0x30 {
         return Err(MALFORMED);
     }
+    let algorithm = key_algorithm(&spki)?;
+    let modulus_len = if algorithm == SignatureAlgorithm::RsaPkcs1v15 {
+        modulus_len(&spki).ok_or(MALFORMED)?
+    } else {
+        0
+    };
     Ok(Leaf {
         issuer: issuer.whole.to_vec(),
         serial: serial.whole.to_vec(),
-        algorithm: key_algorithm(&spki)?,
+        algorithm,
+        modulus_len,
     })
+}
+
+/// The length in bytes of the modulus of the RSA key in `spki`: the first INTEGER of the
+/// `RSAPublicKey` in its BIT STRING, without its sign octet.
+fn modulus_len(spki: &Element<'_>) -> Option<usize> {
+    let parts = children(spki.content)?;
+    let bits = parts.get(1).filter(|e| e.tag == 0x03)?;
+    let key = bits.content.get(1..)?;
+    let (outer, _) = read(key).filter(|(e, _)| e.tag == 0x30)?;
+    let first = children(outer.content)?.into_iter().next().filter(|e| e.tag == 0x02)?;
+    let digits = first.content.strip_prefix(&[0]).unwrap_or(first.content);
+    (!digits.is_empty()).then_some(digits.len())
 }
 
 fn key_algorithm(spki: &Element<'_>) -> Result<SignatureAlgorithm> {

@@ -24,6 +24,11 @@ use crate::wire;
 
 mod stage;
 
+/// The most bytes of CMS [`SignParams::reserve`] may ask for: 1 MiB, far above any chain.
+///
+/// Added in 0.7.0.
+pub const MAX_RESERVE: u32 = 1 << 20;
+
 pub(crate) use stage::stage;
 pub use stage::{BYTE_RANGE_WIDTH, StagedSignature};
 
@@ -35,10 +40,15 @@ pub use stage::{BYTE_RANGE_WIDTH, StagedSignature};
 #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum PadesLevel {
-    /// Baseline B-B: the signature, its certificate reference and the claimed time.
+    /// Baseline B-B: the signature, its certificate reference and the claimed time. Goes with
+    /// `ETSI.CAdES.detached`. The output is built to the profile and checked by pyHanko; the EU
+    /// DSS validator has not run on it.
     #[default]
     #[serde(rename = "bb")]
     Bb,
+    /// Not PAdES: what `adbe.pkcs7.detached` writes, for viewers without PAdES support.
+    #[serde(rename = "none")]
+    NotPades,
 }
 
 /// The signature's `/SubFilter`, which says how the CMS value is built.
@@ -96,6 +106,19 @@ impl DigestAlgorithm {
     ///
     /// Added in 0.7.0.
     pub const ALL: [Self; 3] = [Self::Sha256, Self::Sha384, Self::Sha512];
+
+    /// The name the wire and the bindings use: `sha256`, `sha384` or `sha512`. The match is
+    /// exhaustive, so a new digest can't be left without one.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sha256 => "sha256",
+            Self::Sha384 => "sha384",
+            Self::Sha512 => "sha512",
+        }
+    }
 
     /// The length of a digest in bytes.
     ///
@@ -160,14 +183,28 @@ pub struct SignParams {
     #[serde(with = "wire::date")]
     #[cfg_attr(feature = "tsify", tsify(type = "string"))]
     pub claimed_time: PdfDate,
-    /// How many bytes of CMS to reserve in `/Contents`; when absent, `prepare_signature` sizes
-    /// it from the certificate chain. Raise it after a `sign-placeholder-too-small`.
+    /// How many bytes of CMS to reserve in `/Contents` (at most [`MAX_RESERVE`]); when absent,
+    /// `prepare_signature` sizes it from the certificate chain. Raise it after a
+    /// `sign-placeholder-too-small`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub reserve: Option<u32>,
 }
 
 impl SignParams {
+    /// Refuses a reserve above [`MAX_RESERVE`] and a level that doesn't go with the sub-filter.
+    fn check(&self) -> Result<()> {
+        if self.reserve.is_some_and(|n| n > MAX_RESERVE) {
+            return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
+        }
+        match (self.level, self.subfilter) {
+            (PadesLevel::Bb, SubFilter::CadesDetached) | (PadesLevel::NotPades, SubFilter::Pkcs7Detached) => Ok(()),
+            _ => Err(Error::InvalidOp(
+                "PAdES B-B goes with ETSI.CAdES.detached, and adbe.pkcs7.detached is not PAdES",
+            )),
+        }
+    }
+
     /// Parameters for a `PAdES` B-B signature made at `claimed_time`, SHA-256, no text.
     ///
     /// Added in 0.7.0.
@@ -212,12 +249,17 @@ impl SignParams {
         self
     }
 
-    /// The same parameters with `subfilter`.
+    /// The same parameters with `subfilter`, and the level that goes with it: `adbe.pkcs7.detached`
+    /// is not PAdES.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub const fn with_subfilter(mut self, subfilter: SubFilter) -> Self {
         self.subfilter = subfilter;
+        self.level = match subfilter {
+            SubFilter::Pkcs7Detached => PadesLevel::NotPades,
+            _ => PadesLevel::Bb,
+        };
         self
     }
 
@@ -282,7 +324,9 @@ impl Eq for SignTarget {}
 /// dictionary with a fixed-size `/Contents` and `/ByteRange`, takes the signature value from
 /// the signer, and appends the signed revision last, after any rewrite ([ADR 0007] §4). The
 /// op is class `Signature` and a barrier. A target that is already signed fails with
-/// `sign-field-signed`.
+/// `sign-field-signed`. Undoing a `Sign` that made its field takes the request with it, and
+/// redoing brings the field back but not the request: apply the op again, since signing fails
+/// loudly (`invalid-op`) with nothing pending.
 ///
 /// ```
 /// use laminapdf_model::PdfDate;
@@ -361,6 +405,7 @@ impl Sign {
         appearances: Option<&dyn Appearances>,
         blobs: &BlobStore,
     ) -> Result<Effect> {
+        self.params.check()?;
         let mut effect = match &self.target {
             SignTarget::Field { field } => {
                 let form = doc.form()?;

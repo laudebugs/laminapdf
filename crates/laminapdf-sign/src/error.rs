@@ -23,17 +23,22 @@ pub enum SignError {
     /// certificate's shape.
     #[error("the signing key isn't supported: {0}")]
     KeyUnsupported(&'static str),
-    /// The signature value is not what the key's algorithm produces.
+    /// The signer's answer is not what its key's algorithm produces.
     #[error("the signature value is malformed: {0}")]
     BadSignature(&'static str),
+    /// The document changed after the signature was prepared, or isn't the document it was
+    /// prepared for: nothing was written.
+    #[error("the document changed since the signature was prepared")]
+    DocumentChanged,
     /// The document's own errors (staging, planning, rebasing).
     #[error(transparent)]
     Ops(#[from] laminapdf_ops::Error),
     /// The save planner's or a writer's refusal.
     #[error(transparent)]
     Save(#[from] laminapdf_save::SaveError),
-    /// The software signer's key could not be read or used.
-    #[error("the software signer failed: {0}")]
+    /// The signer could not sign: its key could not be read or used, a card refused, a PIN
+    /// was cancelled.
+    #[error("the signer failed: {0}")]
     Signer(&'static str),
 }
 
@@ -41,7 +46,12 @@ impl SignError {
     /// Every code, in the order the variants are declared.
     ///
     /// Added in 0.7.0.
-    pub const CODES: [&'static str; 2] = ["sign-placeholder-too-small", "sign-key-unsupported"];
+    pub const CODES: [&'static str; 4] = [
+        "sign-placeholder-too-small",
+        "sign-key-unsupported",
+        "sign-signer-failed",
+        "sign-document-changed",
+    ];
 
     /// A stable kebab-case code; the errors of the layers below report their own.
     ///
@@ -50,7 +60,9 @@ impl SignError {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::PlaceholderTooSmall { .. } => "sign-placeholder-too-small",
-            Self::KeyUnsupported(_) | Self::BadSignature(_) | Self::Signer(_) => "sign-key-unsupported",
+            Self::KeyUnsupported(_) => "sign-key-unsupported",
+            Self::BadSignature(_) | Self::Signer(_) => "sign-signer-failed",
+            Self::DocumentChanged => "sign-document-changed",
             Self::Ops(e) => e.code(),
             Self::Save(e) => e.code(),
         }
@@ -65,7 +77,9 @@ impl SignError {
     pub const fn kind(&self) -> ErrorKind {
         match self {
             Self::PlaceholderTooSmall { .. } => ErrorKind::Limit,
-            Self::KeyUnsupported(_) | Self::BadSignature(_) | Self::Signer(_) => ErrorKind::Unsupported,
+            Self::KeyUnsupported(_) => ErrorKind::Unsupported,
+            Self::BadSignature(_) | Self::Signer(_) => ErrorKind::Io,
+            Self::DocumentChanged => ErrorKind::State,
             Self::Ops(e) => e.kind(),
             Self::Save(e) => e.kind(),
         }
@@ -107,6 +121,7 @@ mod tests {
             SignError::KeyUnsupported("a key"),
             SignError::BadSignature("a value"),
             SignError::Signer("a signer"),
+            SignError::DocumentChanged,
         ]
     }
 

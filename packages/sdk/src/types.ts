@@ -1482,7 +1482,7 @@ export interface PreparedSignature {
   /** The hash the signer applies. */
   readonly digestAlgorithm: "sha256" | "sha384" | "sha512";
   /** The algorithm of the certificate's key. */
-  readonly algorithm: "ecdsaP256" | "ecdsaP384" | "rsaPkcs1v15" | "unknown";
+  readonly algorithm: "ecdsaP256" | "ecdsaP384" | "rsaPkcs1v15";
   /** The bytes of signature the file has room for. */
   readonly capacity: number;
 }

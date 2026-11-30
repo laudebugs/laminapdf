@@ -169,3 +169,56 @@ fn a_certification_that_forbids_signing_refuses_before_anything_is_made() {
     let error = doc.prepare_signature(&id.certificates).unwrap_err();
     assert_eq!(error.code(), "would-invalidate-signatures");
 }
+
+/// Undo takes a new field's request with it and redo brings back the field, not the request:
+/// signing then fails loudly, and applying the op again signs.
+#[test]
+fn redo_brings_back_the_field_but_not_the_request_and_signing_says_so() {
+    let id = p256_identity();
+    let mut doc = open("corpus/hello.pdf");
+    let op = sign_new(&mut doc, false);
+    doc.apply(vec![op.into()]).unwrap();
+    doc.undo().unwrap();
+    doc.redo().unwrap();
+    assert!(doc.form().unwrap().fields.iter().any(|f| f.name == "Countersign"));
+    let error = doc.prepare_signature(&id.certificates).unwrap_err();
+    assert_eq!(error.code(), "invalid-op");
+    let field = doc
+        .form()
+        .unwrap()
+        .fields
+        .into_iter()
+        .find(|f| f.name == "Countersign")
+        .unwrap();
+    doc.apply(vec![
+        Sign::field(field.id.parse().unwrap(), SignParams::new(when())).into(),
+    ])
+    .unwrap();
+    assert!(doc.prepare_signature(&id.certificates).is_ok());
+}
+
+/// An edit between the two calls is refused with `sign-document-changed`, and the document keeps
+/// its edit and its request.
+#[test]
+fn an_edit_between_prepare_and_finish_is_refused_in_the_facade_too() {
+    let id = p256_identity();
+    let mut doc = open("corpus/hello.pdf");
+    let op = sign_new(&mut doc, false);
+    doc.apply(vec![op.into()]).unwrap();
+    let prepared = doc.prepare_signature(&id.certificates).unwrap();
+    let value = laminapdf::Signer::sign(
+        &SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates.clone()).unwrap(),
+        prepared.to_be_signed(),
+        prepared.digest_algorithm(),
+    )
+    .unwrap();
+    let edit = laminapdf::SetMetadata::new(laminapdf::MetadataPatch::new().title(Some("Late")), None);
+    doc.apply(vec![edit.into()]).unwrap();
+    let error = doc.finish_signature(prepared, &value).unwrap_err();
+    assert_eq!(error.code(), "sign-document-changed");
+    assert!(doc.has_unsaved_changes());
+    assert!(
+        doc.sign(&SoftwareSigner::from_pkcs8_der(&id.pkcs8, id.certificates).unwrap())
+            .is_ok()
+    );
+}

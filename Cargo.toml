@@ -162,8 +162,6 @@ windows-sys = { version = "0.61.2", default-features = false }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 p384 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 signature = { version = "3.0.0", default-features = false }
-# Operating-system randomness, for laminapdf-sign's test keys. MIT OR Apache-2.0
-getrandom = "0.4"
 # Serialisable ops (ADR 0006 §1, §6): derive only. MIT OR Apache-2.0
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 # MIT OR Apache-2.0

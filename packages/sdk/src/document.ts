@@ -2300,7 +2300,9 @@ export class Document extends Handle<BaseGlue> {
    * never reaches the library: hash `toBeSigned` with `digestAlgorithm` and sign it with
    * WebCrypto, a card or a service, then hand the answer to {@link Document.finishSignature}.
    * A repaired file is rewritten first and the signature goes on top as an incremental
-   * revision. One preparation waits at a time; a new one replaces it.
+   * revision. One preparation waits at a time; a new one replaces it. The document must not
+   * change before {@link Document.finishSignature}: an edit, a save, an undo or a redo makes it
+   * fail with `sign-document-changed`.
    *
    * @example
    * ```ts
@@ -2336,8 +2338,9 @@ export class Document extends Handle<BaseGlue> {
    * document's saved file, and signing, a barrier, clears the undo history. The preparation is
    * spent whether or not this succeeds.
    *
-   * @throws {@link LaminaPdfError} `sign-placeholder-too-small` (`data.needed` is the `reserve` to
-   *   prepare again with); `sign-key-unsupported` for a signature of the wrong shape;
+   * @throws {@link LaminaPdfError} `sign-document-changed` when the document changed since
+   *   {@link Document.prepareSignature}; `sign-placeholder-too-small` (`data.needed` is the
+   *   `reserve` to prepare again with); `sign-signer-failed` for a signature of the wrong shape;
    *   `invalid-argument` with nothing prepared.
    *
    * @since 0.7.0

@@ -22,10 +22,11 @@ layer = "core"
 # A signer for keys held in memory (PKCS#8 ECDSA P-256 and P-384), for tests, the CLI and the
 # desktop's file keys. Off by default: the WASM modules sign through WebCrypto and the two-phase
 # API, and carry none of its code.
-software-signer = ["dep:p256", "dep:p384", "dep:signature", "dep:zeroize"]
-# Test keys and certificates, made in memory from the operating system's randomness; never
-# part of a published API.
-test-support = ["software-signer", "dep:getrandom"]
+software-signer = ["dep:p256", "dep:p384", "dep:signature"]
+# Test keys and certificates, made in memory from the operating system's randomness. For this
+# repository's tests (a dev-dependency on the crate itself, and the façade's and the round-trip
+# suite's); a published crate's users have no use for it.
+test-support = ["software-signer", "p256/getrandom", "p384/getrandom"]
 
 [dependencies]
 laminapdf-model = { workspace = true }
@@ -37,14 +38,14 @@ thiserror = { workspace = true }
 p256 = { workspace = true, optional = true }
 p384 = { workspace = true, optional = true }
 signature = { workspace = true, optional = true }
-zeroize = { workspace = true, optional = true }
-getrandom = { workspace = true, optional = true }
 
 [dev-dependencies]
 laminapdf-save = { path = "../laminapdf-save", features = ["test-support"] }
 # The test helpers every crate shares, by path only so `cargo publish` drops it
 # (code-organization.md §6).
 laminapdf-test-fixtures = { path = "../laminapdf-test-fixtures" }
+# The visible-signature test draws the new field's box.
+laminapdf-build = { path = "../laminapdf-build" }
 # This crate's own tests use its test keys (Cargo allows the self-dependency for tests).
 laminapdf-sign = { path = ".", features = ["test-support"] }
 

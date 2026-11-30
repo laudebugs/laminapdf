@@ -1131,8 +1131,22 @@
     {
       "code": "sign-key-unsupported",
       "kind": "unsupported",
-      "summary": "the signing key or its signature isn't one lamina signs with",
-      "hint": "use an ECDSA P-256, ECDSA P-384 or RSA key in an X.509 certificate, and give the signature in the form the key's algorithm makes",
+      "summary": "the signing certificate or its key isn't one lamina signs with",
+      "hint": "use an X.509 certificate with an ECDSA P-256, ECDSA P-384 or RSA key, the signer's own first",
+      "since": "0.7.0"
+    },
+    {
+      "code": "sign-signer-failed",
+      "kind": "io",
+      "summary": "the signer couldn't sign, or what it returned isn't a signature of its key's algorithm",
+      "hint": "try again, or check the signer: a cancelled PIN or a refusing card fails this way; give ECDSA values as DER or raw r and s, and RSA values as long as the modulus",
+      "since": "0.7.0"
+    },
+    {
+      "code": "sign-document-changed",
+      "kind": "state",
+      "summary": "the document changed after the signature was prepared, or isn't the document it was prepared for",
+      "hint": "prepare the signature again after the last edit, and finish it on the same document before editing more",
       "since": "0.7.0"
     }
   ],

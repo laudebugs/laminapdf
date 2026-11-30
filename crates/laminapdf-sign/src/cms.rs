@@ -17,43 +17,82 @@ const MESSAGE_DIGEST: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 
 const SIGNING_TIME: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x05];
 const SIGNING_CERTIFICATE_V2: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x2f];
 
-/// The digest's `AlgorithmIdentifier` content: OID only, no parameters (RFC 5754 §2).
-fn digest_oid(digest: DigestAlgorithm) -> &'static [u8] {
+/// What a digest names in the CMS: its OID, and the last arc of ecdsa-with-SHA2 and of
+/// sha2WithRSAEncryption. The one place a digest is matched, so an unknown one is an error and
+/// never SHA-256 by default.
+struct Algo {
+    oid: &'static [u8],
+    ecdsa: u8,
+    rsa: u8,
+}
+
+fn algo(digest: DigestAlgorithm) -> Result<Algo> {
     match digest {
-        DigestAlgorithm::Sha384 => &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02],
-        DigestAlgorithm::Sha512 => &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03],
-        _ => &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01],
+        DigestAlgorithm::Sha256 => Ok(Algo {
+            oid: &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01],
+            ecdsa: 0x02,
+            rsa: 0x0b,
+        }),
+        DigestAlgorithm::Sha384 => Ok(Algo {
+            oid: &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02],
+            ecdsa: 0x03,
+            rsa: 0x0c,
+        }),
+        DigestAlgorithm::Sha512 => Ok(Algo {
+            oid: &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03],
+            ecdsa: 0x04,
+            rsa: 0x0d,
+        }),
+        _ => Err(SignError::KeyUnsupported("this digest algorithm isn't supported")),
     }
 }
 
-fn digest_identifier(digest: DigestAlgorithm) -> Vec<u8> {
-    sequence([oid(digest_oid(digest)).as_slice()])
+/// The digest's `AlgorithmIdentifier`: OID only, no parameters (RFC 5754 §2).
+fn digest_identifier(digest: DigestAlgorithm) -> Result<Vec<u8>> {
+    Ok(sequence([oid(algo(digest)?.oid).as_slice()]))
 }
 
 /// The signature `AlgorithmIdentifier`: ecdsa-with-SHA2 (no parameters) or sha2WithRSAEncryption
 /// (NULL parameters).
-fn signature_identifier(algorithm: SignatureAlgorithm, digest: DigestAlgorithm) -> Vec<u8> {
-    let (ecdsa, rsa): (u8, u8) = match digest {
-        DigestAlgorithm::Sha384 => (0x03, 0x0c),
-        DigestAlgorithm::Sha512 => (0x04, 0x0d),
-        _ => (0x02, 0x0b),
-    };
-    match algorithm {
+fn signature_identifier(algorithm: SignatureAlgorithm, digest: DigestAlgorithm) -> Result<Vec<u8>> {
+    let Algo { ecdsa, rsa, .. } = algo(digest)?;
+    Ok(match algorithm {
         SignatureAlgorithm::RsaPkcs1v15 => sequence([
             oid(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, rsa]).as_slice(),
             null().as_slice(),
         ]),
         _ => sequence([oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, ecdsa]).as_slice()]),
-    }
+    })
+}
+
+/// The concatenation of `parts` hashed with `digest`.
+///
+/// # Errors
+/// [`SignError::KeyUnsupported`] for a digest this crate doesn't know.
+pub(crate) fn hash_parts(digest: DigestAlgorithm, parts: &[&[u8]]) -> Result<Vec<u8>> {
+    algo(digest)?;
+    Ok(match digest {
+        DigestAlgorithm::Sha384 => parts
+            .iter()
+            .fold(Sha384::new(), Digest::chain_update)
+            .finalize()
+            .to_vec(),
+        DigestAlgorithm::Sha512 => parts
+            .iter()
+            .fold(Sha512::new(), Digest::chain_update)
+            .finalize()
+            .to_vec(),
+        _ => parts
+            .iter()
+            .fold(Sha256::new(), Digest::chain_update)
+            .finalize()
+            .to_vec(),
+    })
 }
 
 /// `data` hashed with `digest`.
-pub(crate) fn hash(digest: DigestAlgorithm, data: &[u8]) -> Vec<u8> {
-    match digest {
-        DigestAlgorithm::Sha384 => Sha384::digest(data).to_vec(),
-        DigestAlgorithm::Sha512 => Sha512::digest(data).to_vec(),
-        _ => Sha256::digest(data).to_vec(),
-    }
+pub(crate) fn hash(digest: DigestAlgorithm, data: &[u8]) -> Result<Vec<u8>> {
+    hash_parts(digest, &[data])
 }
 
 fn attribute(kind: &[u8], value: &[u8]) -> Vec<u8> {
@@ -63,29 +102,36 @@ fn attribute(kind: &[u8], value: &[u8]) -> Vec<u8> {
 /// The signing-certificate-v2 attribute value (RFC 5035): one `ESSCertIDv2` with the hash of the
 /// certificate and its issuer and serial number. The hash algorithm is left out for SHA-256, its
 /// DER default.
-fn signing_certificate_v2(certificate: &[u8], leaf: &Leaf, digest: DigestAlgorithm) -> Vec<u8> {
+fn signing_certificate_v2(certificate: &[u8], leaf: &Leaf, digest: DigestAlgorithm) -> Result<Vec<u8>> {
     // GeneralNames holding one directoryName: [4] EXPLICIT Name.
     let issuer = tlv(0x30, &tlv(0xa4, &leaf.issuer));
     let issuer_serial = sequence([issuer.as_slice(), leaf.serial.as_slice()]);
-    let cert_hash = octets(&hash(digest, certificate));
+    let cert_hash = octets(&hash(digest, certificate)?);
     let id = if digest == DigestAlgorithm::Sha256 {
         sequence([cert_hash.as_slice(), issuer_serial.as_slice()])
     } else {
         sequence([
-            digest_identifier(digest).as_slice(),
+            digest_identifier(digest)?.as_slice(),
             cert_hash.as_slice(),
             issuer_serial.as_slice(),
         ])
     };
     // SigningCertificateV2 ::= SEQUENCE { certs SEQUENCE OF ESSCertIDv2 }.
-    sequence([sequence([id.as_slice()]).as_slice()])
+    Ok(sequence([sequence([id.as_slice()]).as_slice()]))
 }
 
-/// `date` as a `UTCTime` in UTC.
-fn utc_time(date: &PdfDate) -> Vec<u8> {
+/// `date` as the `Time` of RFC 5652 §11.3: a `UTCTime` for 1950 to 2049, a `GeneralizedTime`
+/// outside them, in UTC.
+fn signing_time(date: &PdfDate) -> Vec<u8> {
     let (y, mo, d, h, mi, s) = to_utc(date);
-    let text = format!("{:02}{mo:02}{d:02}{h:02}{mi:02}{s:02}Z", y % 100);
-    tlv(0x17, text.as_bytes())
+    if (1950..2050).contains(&y) {
+        tlv(
+            0x17,
+            format!("{:02}{mo:02}{d:02}{h:02}{mi:02}{s:02}Z", y % 100).as_bytes(),
+        )
+    } else {
+        tlv(0x18, format!("{y:04}{mo:02}{d:02}{h:02}{mi:02}{s:02}Z").as_bytes())
+    }
 }
 
 /// The fields of `date` moved to UTC by its offset (a date without one is taken as UTC).
@@ -130,7 +176,7 @@ pub(crate) fn signed_attributes(
     digest: DigestAlgorithm,
     subfilter: SubFilter,
     claimed_time: &PdfDate,
-) -> Attributes {
+) -> Result<Attributes> {
     let mut attributes = vec![
         attribute(CONTENT_TYPE, &oid(ID_DATA)),
         attribute(MESSAGE_DIGEST, &octets(message_digest)),
@@ -139,44 +185,89 @@ pub(crate) fn signed_attributes(
         // PAdES carries the claimed time in `/M`, and no signing-time attribute.
         SubFilter::CadesDetached => attributes.push(attribute(
             SIGNING_CERTIFICATE_V2,
-            &signing_certificate_v2(certificate, leaf, digest),
+            &signing_certificate_v2(certificate, leaf, digest)?,
         )),
-        _ => attributes.push(attribute(SIGNING_TIME, &utc_time(claimed_time))),
+        _ => attributes.push(attribute(SIGNING_TIME, &signing_time(claimed_time))),
     }
-    Attributes {
+    Ok(Attributes {
         to_be_signed: set_of(attributes),
+    })
+}
+
+/// The group order of P-256, big-endian (SEC 2 §2.4.2).
+const ORDER_P256: [u8; 32] = [
+    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xbc, 0xe6, 0xfa,
+    0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+];
+/// The group order of P-384, big-endian (SEC 2 §2.5.1).
+const ORDER_P384: [u8; 48] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xc7, 0x63, 0x4d, 0x81, 0xf4, 0x37, 0x2d, 0xdf, 0x58, 0x1a, 0x0d, 0xb2, 0x48, 0xb0,
+    0xa7, 0x7a, 0xec, 0xec, 0x19, 0x6a, 0xcc, 0xc5, 0x29, 0x73,
+];
+
+/// Whether the big-endian `n` (leading zeros dropped) is in `1..order`.
+fn in_scalar_range(n: &[u8], order: &[u8]) -> bool {
+    let skip = n.iter().take_while(|b| **b == 0).count();
+    let n = n.get(skip..).unwrap_or_default();
+    !n.is_empty() && n.len() <= order.len() && {
+        let mut padded = vec![0u8; order.len() - n.len()];
+        padded.extend_from_slice(n);
+        padded.as_slice() < order
     }
 }
 
-/// Converts an ECDSA signature value to DER `Ecdsa-Sig-Value`: a raw `r ‖ s` (WebCrypto's IEEE
-/// P1363 form) is wrapped, a DER one is checked and kept. `finish_signature` does this itself;
-/// it is public for a signer that wants the DER of its own answer.
+/// `r` and `s` of a strict DER `Ecdsa-Sig-Value`: two minimal positive INTEGERs and nothing else,
+/// which re-encode to the same bytes.
+fn der_scalars(value: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let (outer, rest) = asn1::read(value)?;
+    if outer.tag != 0x30 || !rest.is_empty() {
+        return None;
+    }
+    let [r, s] = asn1::children(outer.content)?.try_into().ok()?;
+    if r.tag != 0x02 || s.tag != 0x02 {
+        return None;
+    }
+    let (r, s) = (r.content.to_vec(), s.content.to_vec());
+    let again = sequence([asn1::unsigned(&r).as_slice(), asn1::unsigned(&s).as_slice()]);
+    (again == value && r.first().is_some_and(|b| b & 0x80 == 0) && s.first().is_some_and(|b| b & 0x80 == 0))
+        .then_some((r, s))
+}
+
+/// Converts an ECDSA signature value to DER `Ecdsa-Sig-Value`. A strict DER value (minimal
+/// positive INTEGERs, nothing after, `r` and `s` between 1 and the group order) is kept; failing
+/// that, a raw `r ‖ s` of twice the scalar length (WebCrypto's IEEE P1363 form) with both in
+/// range is wrapped. DER is tried first, since a DER value can be as long as a raw one.
+/// `finish_signature` does this itself; it is public for a signer that wants the DER of its own
+/// answer.
 ///
 /// # Errors
 /// [`SignError::BadSignature`] for a value of neither form, and for an RSA `algorithm`.
 ///
 /// Added in 0.7.0.
 pub fn ecdsa_signature_to_der(algorithm: SignatureAlgorithm, value: &[u8]) -> Result<Vec<u8>> {
-    let Some(scalar) = algorithm.scalar_len() else {
-        return Err(SignError::BadSignature("not an ECDSA key"));
+    let (scalar, order): (usize, &[u8]) = match algorithm {
+        SignatureAlgorithm::EcdsaP256 => (32, &ORDER_P256),
+        SignatureAlgorithm::EcdsaP384 => (48, &ORDER_P384),
+        _ => return Err(SignError::BadSignature("not an ECDSA key")),
     };
+    if let Some((r, s)) = der_scalars(value) {
+        return if in_scalar_range(&r, order) && in_scalar_range(&s, order) {
+            Ok(value.to_vec())
+        } else {
+            Err(SignError::BadSignature("an ECDSA value outside the group order"))
+        };
+    }
     if value.len() == 2 * scalar {
         let (r, s) = value.split_at(scalar);
-        return Ok(sequence([asn1::unsigned(r).as_slice(), asn1::unsigned(s).as_slice()]));
+        if in_scalar_range(r, order) && in_scalar_range(s, order) {
+            return Ok(sequence([asn1::unsigned(r).as_slice(), asn1::unsigned(s).as_slice()]));
+        }
+        return Err(SignError::BadSignature("an ECDSA value outside the group order"));
     }
-    let der = asn1::read(value)
-        .filter(|(e, rest)| e.tag == 0x30 && rest.is_empty())
-        .and_then(|(e, _)| asn1::children(e.content))
-        .filter(|parts| {
-            parts.len() == 2
-                && parts
-                    .iter()
-                    .all(|p| p.tag == 0x02 && p.content.first().is_some_and(|b| b & 0x80 == 0))
-        });
-    if der.is_none() {
-        return Err(SignError::BadSignature("neither a DER nor a raw r and s signature"));
-    }
-    Ok(value.to_vec())
+    Err(SignError::BadSignature(
+        "neither a strict DER nor a raw r and s signature",
+    ))
 }
 
 /// The CMS `ContentInfo` for a detached signature: the signer's signature value inside a
@@ -192,7 +283,11 @@ pub(crate) fn signed_data(
     value: &[u8],
 ) -> Result<Vec<u8>> {
     let signature = match leaf.algorithm {
-        SignatureAlgorithm::RsaPkcs1v15 => value.to_vec(),
+        // PKCS#1 v1.5 makes a value as long as the modulus, no more and no less.
+        SignatureAlgorithm::RsaPkcs1v15 if value.len() == leaf.modulus_len => value.to_vec(),
+        SignatureAlgorithm::RsaPkcs1v15 => {
+            return Err(SignError::BadSignature("an RSA value as long as the key's modulus"));
+        }
         algorithm => ecdsa_signature_to_der(algorithm, value)?,
     };
     // The attributes go in the SignerInfo under [0] IMPLICIT: the SET's tag replaced.
@@ -204,15 +299,15 @@ pub(crate) fn signed_data(
     let signer_info = sequence([
         asn1::small(1).as_slice(),
         sid.as_slice(),
-        digest_identifier(digest).as_slice(),
+        digest_identifier(digest)?.as_slice(),
         implicit.as_slice(),
-        signature_identifier(leaf.algorithm, digest).as_slice(),
+        signature_identifier(leaf.algorithm, digest)?.as_slice(),
         octets(&signature).as_slice(),
     ]);
     let certs = tlv(0xa0, &certificates.concat());
     let signed_data = sequence([
         asn1::small(1).as_slice(),
-        set_of(vec![digest_identifier(digest)]).as_slice(),
+        set_of(vec![digest_identifier(digest)?]).as_slice(),
         sequence([oid(ID_DATA).as_slice()]).as_slice(),
         certs.as_slice(),
         set_of(vec![signer_info]).as_slice(),
@@ -229,24 +324,79 @@ mod tests {
 
     #[test]
     fn utc_conversion_applies_the_offset_across_midnight_and_year() {
-        let d: PdfDate = "D:20261231233000-0200".parse().unwrap();
+        let d: PdfDate = "D:20261231233000-02'00'".parse().unwrap();
         assert_eq!(to_utc(&d), (2027, 1, 1, 1, 30, 0));
-        let d: PdfDate = "D:20240229000000+0100".parse().unwrap();
+        let d: PdfDate = "D:20240229000000+01'00'".parse().unwrap();
         assert_eq!(to_utc(&d), (2024, 2, 28, 23, 0, 0));
         let d: PdfDate = "D:20261130120000Z".parse().unwrap();
-        assert_eq!(utc_time(&d), tlv(0x17, b"261130120000Z"));
+        assert_eq!(signing_time(&d), tlv(0x17, b"261130120000Z"));
+    }
+
+    /// RFC 5652 §11.3: a `UTCTime` from 1950 to 2049, a `GeneralizedTime` outside it.
+    #[test]
+    fn the_signing_time_changes_form_at_the_boundaries_of_utc_time() {
+        let at = |s: &str| signing_time(&s.parse::<PdfDate>().unwrap());
+        assert_eq!(at("D:19500101000000Z"), tlv(0x17, b"500101000000Z"));
+        assert_eq!(at("D:20491231235959Z"), tlv(0x17, b"491231235959Z"));
+        assert_eq!(at("D:20500101000000Z"), tlv(0x18, b"20500101000000Z"));
+        assert_eq!(at("D:19491231235959Z"), tlv(0x18, b"19491231235959Z"));
+        // An offset that carries the instant over the boundary moves the form with it.
+        assert_eq!(at("D:20491231235959-01'00'"), tlv(0x18, b"20500101005959Z"));
+    }
+
+    fn raw(r: u8, s: u8) -> Vec<u8> {
+        let mut v = vec![0u8; 64];
+        v[31] = r;
+        v[63] = s;
+        v
     }
 
     #[test]
-    fn a_raw_signature_is_wrapped_and_a_bad_one_refused() {
-        let raw = [0x80u8; 64];
-        let der = ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP256, &raw).unwrap();
-        assert_eq!(der.get(..2), Some(&[0x30, 0x46][..]));
-        assert_eq!(
-            ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP256, &der).unwrap(),
-            der
+    fn a_raw_signature_is_wrapped_and_a_der_one_kept() {
+        let p256 = SignatureAlgorithm::EcdsaP256;
+        let der = ecdsa_signature_to_der(p256, &raw(7, 9)).unwrap();
+        assert_eq!(der, [0x30, 6, 2, 1, 7, 2, 1, 9]);
+        assert_eq!(ecdsa_signature_to_der(p256, &der).unwrap(), der);
+        // A DER value as long as a raw one is read as DER.
+        let mut long_r = vec![0x7f; 31];
+        long_r.insert(0, 0x7f);
+        let body = [asn1::unsigned(&long_r), asn1::unsigned(&[5])].concat();
+        let longest = tlv(0x30, &body);
+        assert_eq!(ecdsa_signature_to_der(p256, &longest).unwrap(), longest);
+    }
+
+    #[test]
+    fn what_is_not_a_strict_signature_is_refused() {
+        let p256 = SignatureAlgorithm::EcdsaP256;
+        let bad: [&[u8]; 9] = [
+            &[1, 2, 3],
+            &[0x30, 6, 2, 1, 7, 2, 1, 9, 0],    // trailing byte
+            &[0x30, 0x81, 6, 2, 1, 7, 2, 1, 9], // long-form length for a short one
+            &[0x30, 7, 2, 2, 0, 7, 2, 1, 9],    // a padded INTEGER
+            &[0x30, 6, 2, 1, 0x87, 2, 1, 9],    // negative
+            &[0x30, 6, 2, 1, 0, 2, 1, 9],       // r is zero
+            &[0x30, 8, 2, 1, 7, 2, 1, 9, 5, 0], // a third element
+            &[0x30, 5, 2, 1, 7, 2, 0],          // an empty INTEGER
+            &[0x31, 6, 2, 1, 7, 2, 1, 9],       // a SET
+        ];
+        for value in bad {
+            assert!(ecdsa_signature_to_der(p256, value).is_err(), "{value:?}");
+        }
+        assert!(ecdsa_signature_to_der(p256, &raw(0, 9)).is_err(), "r is zero");
+        assert!(
+            ecdsa_signature_to_der(p256, &[0xff; 64]).is_err(),
+            "r is above the order"
         );
-        assert!(ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP256, &[1, 2, 3]).is_err());
-        assert!(ecdsa_signature_to_der(SignatureAlgorithm::RsaPkcs1v15, &raw).is_err());
+        assert!(ecdsa_signature_to_der(SignatureAlgorithm::EcdsaP384, &[0xff; 96]).is_err());
+        assert!(ecdsa_signature_to_der(SignatureAlgorithm::RsaPkcs1v15, &raw(7, 9)).is_err());
+    }
+
+    #[test]
+    fn an_unknown_digest_is_an_error_not_sha_256() {
+        assert_eq!(hash(DigestAlgorithm::Sha384, b"x").unwrap().len(), 48);
+        assert_eq!(
+            hash_parts(DigestAlgorithm::Sha256, &[b"a", b"b"]).unwrap(),
+            hash(DigestAlgorithm::Sha256, b"ab").unwrap()
+        );
     }
 }

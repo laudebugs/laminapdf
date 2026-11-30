@@ -4,7 +4,7 @@
 use laminapdf_ops::Document;
 
 use crate::error::Result;
-use crate::prepare::{adopt_signature, finish_signature, prepare_signature};
+use crate::prepare::{finish_and_adopt, prepare_signature};
 
 /// Something that holds a key and signs with it at once: a key in memory, a PKCS#12 import, a
 /// test key. A key that answers late (a smart card with a PIN prompt, WebCrypto, a service)
@@ -30,14 +30,12 @@ pub trait Signer {
 /// the document's base: prepare, sign, finish, adopt. Returns the signed file's bytes.
 ///
 /// # Errors
-/// What [`prepare_signature`], [`Signer::sign`], [`finish_signature`] and [`adopt_signature`]
+/// What [`prepare_signature`], [`Signer::sign`] and [`finish_and_adopt`]
 /// return.
 ///
 /// Added in 0.7.0.
 pub fn sign_document(doc: &mut Document, signer: &dyn Signer) -> Result<Vec<u8>> {
     let prepared = prepare_signature(doc, signer.certificates())?;
     let value = signer.sign(prepared.to_be_signed(), prepared.digest_algorithm())?;
-    let file = finish_signature(prepared, &value)?;
-    adopt_signature(doc, file.clone())?;
-    Ok(file)
+    finish_and_adopt(doc, prepared, &value)
 }

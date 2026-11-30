@@ -7,7 +7,7 @@
 //! [E10 plan §2.4]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e10-signatures.md#24-the-two-phase-api-f11
 
 use js_sys::{Array, Uint8Array};
-use laminapdf::{DigestAlgorithm, PreparedSignature, SignatureAlgorithm};
+use laminapdf::PreparedSignature;
 use wasm_bindgen::prelude::*;
 
 use crate::document::WasmDocument;
@@ -46,12 +46,7 @@ impl WasmPreparedSignature {
     /// `invalid-argument` when the signature was finished.
     #[wasm_bindgen(js_name = digestAlgorithm, unchecked_return_type = "\"sha256\" | \"sha384\" | \"sha512\"")]
     pub fn digest_algorithm(&self) -> JsResult<String> {
-        Ok(match self.get()?.digest_algorithm() {
-            DigestAlgorithm::Sha384 => "sha384",
-            DigestAlgorithm::Sha512 => "sha512",
-            _ => "sha256",
-        }
-        .to_owned())
+        Ok(self.get()?.digest_algorithm().name().to_owned())
     }
 
     /// The signature algorithm the certificate's key calls for: `ecdsaP256`, `ecdsaP384` or
@@ -59,15 +54,9 @@ impl WasmPreparedSignature {
     ///
     /// # Errors
     /// `invalid-argument` when the signature was finished.
-    #[wasm_bindgen(js_name = algorithm, unchecked_return_type = "\"ecdsaP256\" | \"ecdsaP384\" | \"rsaPkcs1v15\" | \"unknown\"")]
+    #[wasm_bindgen(js_name = algorithm, unchecked_return_type = "\"ecdsaP256\" | \"ecdsaP384\" | \"rsaPkcs1v15\"")]
     pub fn algorithm(&self) -> JsResult<String> {
-        Ok(match self.get()?.algorithm() {
-            SignatureAlgorithm::EcdsaP256 => "ecdsaP256",
-            SignatureAlgorithm::EcdsaP384 => "ecdsaP384",
-            SignatureAlgorithm::RsaPkcs1v15 => "rsaPkcs1v15",
-            _ => "unknown",
-        }
-        .to_owned())
+        Ok(self.get()?.algorithm().name().to_owned())
     }
 
     /// The bytes of signature the file has room for.
@@ -110,8 +99,9 @@ impl WasmDocument {
     /// or not this succeeds: prepare again after an error.
     ///
     /// # Errors
+    /// `sign-document-changed` when the document changed since `prepareSignature`,
     /// `sign-placeholder-too-small` (with `data.needed`: prepare again with a larger `reserve`),
-    /// `sign-key-unsupported` for a signature of the wrong shape.
+    /// `sign-signer-failed` for a signature of the wrong shape.
     #[wasm_bindgen(js_name = finishSignature, unchecked_return_type = "Uint8Array<ArrayBuffer>")]
     pub fn finish_signature(&self, prepared: &mut WasmPreparedSignature, signature: &[u8]) -> JsResult<Uint8Array> {
         let value = prepared
@@ -124,5 +114,31 @@ impl WasmDocument {
             .finish_signature(value, signature)
             .map_err(|e| lamina_error(&e))?;
         Ok(Uint8Array::from(signed.as_slice()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laminapdf::{DigestAlgorithm, SignatureAlgorithm};
+
+    /// The unions this file declares for the generated types list every name the library has: a
+    /// new digest or algorithm fails here until the unions (and the SDK's) name it.
+    #[test]
+    fn the_declared_unions_name_every_digest_and_algorithm() {
+        let source = include_str!("signing.rs");
+        for digest in DigestAlgorithm::ALL {
+            assert!(
+                source.contains(&format!("\\\"{}\\\"", digest.name())),
+                "{}",
+                digest.name()
+            );
+        }
+        for algorithm in SignatureAlgorithm::ALL {
+            assert!(
+                source.contains(&format!("\\\"{}\\\"", algorithm.name())),
+                "{}",
+                algorithm.name()
+            );
+        }
     }
 }

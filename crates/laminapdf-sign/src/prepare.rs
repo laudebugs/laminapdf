@@ -5,9 +5,8 @@
 //! [ADR 0020]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0020-signatures-and-crypto-backends.md
 //! [ADR 0007]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0007-save-planner.md
 
-use laminapdf_ops::{BYTE_RANGE_WIDTH, DigestAlgorithm, Document, Origin, Sign};
+use laminapdf_ops::{BYTE_RANGE_WIDTH, DigestAlgorithm, Document, MAX_RESERVE, Origin, Sign};
 use laminapdf_save::{IncrementalWriter, Save, SaveMode, SaveOptions, SavePlanner};
-use sha2::{Digest, Sha256, Sha384, Sha512};
 
 use crate::cert::{self, Leaf, SignatureAlgorithm};
 use crate::cms::{self, Attributes};
@@ -35,13 +34,17 @@ struct Layout {
 /// whose `/Contents` is still empty, and the bytes the signer signs.
 ///
 /// Hand [`PreparedSignature::to_be_signed`] to the signer (a smart card, WebCrypto, a service),
-/// then give its answer to [`finish_signature`]. The value holds the whole file, so it can wait
-/// for a signer that takes minutes, and the document can go on being edited meanwhile; the
-/// signature is of the file as it stood.
+/// then give its answer to [`finish_signature`] (a file made apart from any document) or
+/// [`finish_and_adopt`] (the document it was prepared from). The value holds the whole file, so
+/// it can wait for a signer that takes minutes, but the document must not change meanwhile:
+/// the signature is of the file as it stood, and [`finish_and_adopt`] refuses a document that
+/// has changed since, or another one, with `sign-document-changed`.
 ///
 /// Added in 0.7.0.
-#[derive(Debug, Clone)]
 pub struct PreparedSignature {
+    /// Which document, in which state, the signature was prepared from
+    /// ([`Document::state_token`]).
+    token: (u64, u64),
     file: Vec<u8>,
     layout: Layout,
     attributes: Attributes,
@@ -49,6 +52,16 @@ pub struct PreparedSignature {
     certificates: Vec<Vec<u8>>,
     digest: DigestAlgorithm,
     message_digest: Vec<u8>,
+}
+
+impl core::fmt::Debug for PreparedSignature {
+    /// Names the sizes, never the file or the attributes.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PreparedSignature")
+            .field("file_len", &self.file.len())
+            .field("capacity", &self.capacity())
+            .finish_non_exhaustive()
+    }
 }
 
 impl PreparedSignature {
@@ -134,15 +147,23 @@ pub fn prepare_signature(doc: &mut Document, certificates: &[Vec<u8>]) -> Result
         .first()
         .ok_or(SignError::KeyUnsupported("the signer holds no certificate"))?;
     let leaf = cert::read_leaf(first)?;
-    check_and_rewrite(doc)?;
+    // Everything that can refuse comes before the rewrite a repaired base needs.
     let contents_len = match sign.params.reserve {
         Some(n) => usize::try_from(n).unwrap_or(usize::MAX),
         None => estimate(certificates, leaf.algorithm),
     };
+    if contents_len > MAX_RESERVE as usize {
+        return Err(SignError::Ops(laminapdf_ops::Error::InvalidOp(
+            "a signature's reserve is at most 1 MiB",
+        )));
+    }
+    cms::hash(sign.params.digest, &[])?;
+    check_and_rewrite(doc)?;
+    let token = doc.state_token();
     let (mut file, appended_at) = write_revision(doc, contents_len)?;
     let layout = locate(&file, appended_at, contents_len)?;
     fix_byte_range(&mut file, &layout)?;
-    let message_digest = digest_ranges(&file, &layout, sign.params.digest);
+    let message_digest = digest_ranges(&file, &layout, sign.params.digest)?;
     let attributes = cms::signed_attributes(
         &message_digest,
         first,
@@ -150,8 +171,9 @@ pub fn prepare_signature(doc: &mut Document, certificates: &[Vec<u8>]) -> Result
         sign.params.digest,
         sign.params.subfilter,
         &sign.params.claimed_time,
-    );
+    )?;
     Ok(PreparedSignature {
+        token,
         file,
         layout,
         attributes,
@@ -265,27 +287,10 @@ fn fix_byte_range(file: &mut [u8], layout: &Layout) -> Result<()> {
 }
 
 /// The hash of `file` outside the `/Contents` string: `[0, b)` and `[c, end)`.
-fn digest_ranges(file: &[u8], layout: &Layout, digest: DigestAlgorithm) -> Vec<u8> {
+fn digest_ranges(file: &[u8], layout: &Layout, digest: DigestAlgorithm) -> Result<Vec<u8>> {
     let end = layout.contents + layout.hex_len + 2;
     let (head, tail) = (file.get(..layout.contents), file.get(end..));
-    let parts = [head.unwrap_or_default(), tail.unwrap_or_default()];
-    match digest {
-        DigestAlgorithm::Sha384 => parts
-            .iter()
-            .fold(Sha384::new(), Digest::chain_update)
-            .finalize()
-            .to_vec(),
-        DigestAlgorithm::Sha512 => parts
-            .iter()
-            .fold(Sha512::new(), Digest::chain_update)
-            .finalize()
-            .to_vec(),
-        _ => parts
-            .iter()
-            .fold(Sha256::new(), Digest::chain_update)
-            .finalize()
-            .to_vec(),
-    }
+    cms::hash_parts(digest, &[head.unwrap_or_default(), tail.unwrap_or_default()])
 }
 
 /// Builds the CMS around the signer's `signature` value and injects it into `/Contents`; returns
@@ -333,16 +338,40 @@ const fn hex_digit(nibble: u8) -> u8 {
     }
 }
 
-/// Makes `signed`, the bytes [`finish_signature`] returned, the document's new base and drops
-/// the pending signature. Signing is a barrier ([ADR 0006] §5): the undo history is cleared.
+/// Whether `doc` is the document `prepared` was made from, in the state it was made in, with the
+/// request still pending.
 ///
 /// # Errors
-/// The rebase's errors, when `signed` doesn't open.
+/// [`SignError::DocumentChanged`] when it differs (an edit, a save, an undo or another
+/// document), and `invalid-op` when no signature is pending.
+fn check_unchanged(doc: &Document, prepared: &PreparedSignature) -> Result<()> {
+    doc.pending_signing().ok_or_else(SignError::nothing_pending)?;
+    if doc.state_token() == prepared.token {
+        Ok(())
+    } else {
+        Err(SignError::DocumentChanged)
+    }
+}
+
+/// [`finish_signature`] for the document `prepared` was made from: refuses a document that has
+/// changed since (`sign-document-changed`, nothing written), builds the signature, makes the
+/// signed file the document's new base and drops the pending request. Signing is a barrier
+/// ([ADR 0006] §5): the undo history is cleared. Returns the signed file.
+///
+/// # Errors
+/// As [`finish_signature`], and [`SignError::DocumentChanged`]; the rebase's errors.
 ///
 /// [ADR 0006]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0006-op-log-and-undo.md
 ///
 /// Added in 0.7.0.
-pub fn adopt_signature(doc: &mut Document, signed: Vec<u8>) -> Result<()> {
+pub fn finish_and_adopt(doc: &mut Document, prepared: PreparedSignature, signature: &[u8]) -> Result<Vec<u8>> {
+    check_unchanged(doc, &prepared)?;
+    let signed = finish_signature(prepared, signature)?;
+    adopt_signature(doc, signed.clone())?;
+    Ok(signed)
+}
+
+fn adopt_signature(doc: &mut Document, signed: Vec<u8>) -> Result<()> {
     doc.adopt_copy(signed.into(), true)?;
     doc.cancel_signing()?;
     Ok(())

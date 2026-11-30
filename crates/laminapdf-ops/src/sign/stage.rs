@@ -47,6 +47,9 @@ pub(crate) fn stage(doc: &mut laminapdf_model::Document, sign: &Sign, contents_l
     let Some(mut holder) = object_dict(doc, field_ref)? else {
         return Err(Error::UnknownField(field.clone()));
     };
+    if contents_len > super::MAX_RESERVE as usize {
+        return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
+    }
     let params = &sign.params;
     let big = Object::Integer(10_i64.pow(u32::try_from(BYTE_RANGE_WIDTH).unwrap_or(10)) - 1);
     let mut sig = Dict::new();

@@ -3627,7 +3627,7 @@ dependencies = [
 name = "laminapdf-sign"
 version = "0.7.0"
 dependencies = [
- "getrandom 0.4.3",
+ "laminapdf-build",
  "laminapdf-model",
  "laminapdf-ops",
  "laminapdf-save",
@@ -3639,7 +3639,6 @@ dependencies = [
  "sha2 0.11.1",
  "signature",
  "thiserror 2.0.21",
- "zeroize",
 ]
 
 [[package]]

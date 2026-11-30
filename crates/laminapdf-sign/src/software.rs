@@ -56,7 +56,7 @@ impl Signer for SoftwareSigner {
     }
 
     fn sign(&self, to_be_signed: &[u8], digest: DigestAlgorithm) -> Result<Vec<u8>> {
-        let prehash = hash(digest, to_be_signed);
+        let prehash = hash(digest, to_be_signed)?;
         let failed = |_| SignError::Signer("the key could not sign");
         match &self.key {
             Key::P256(key) => {

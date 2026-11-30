@@ -144,8 +144,21 @@ describe("two-phase signing", () => {
     doc.apply([signOp(doc)]);
     expect(code(() => doc.prepareSignature([new Uint8Array([1, 2, 3])]))).toBe("sign-key-unsupported");
     doc.prepareSignature([certificate]);
-    expect(code(() => doc.finishSignature(new Uint8Array([1, 2, 3])))).toBe("sign-key-unsupported");
+    expect(code(() => doc.finishSignature(new Uint8Array([1, 2, 3])))).toBe("sign-signer-failed");
     expect(code(() => doc.finishSignature(new Uint8Array(64)))).toBe("invalid-argument");
+  });
+
+  it("[cap F.11 pdf write] refuses to finish a signature after the document was edited, and leaves it as it was", async () => {
+    const { key, certificate } = await identity();
+    using doc = blank();
+    doc.apply([signOp(doc)]);
+    const prepared = doc.prepareSignature([certificate]);
+    const value = await sign(key, prepared.toBeSigned);
+    doc.setMetadata({ title: "Late" });
+    expect(code(() => doc.finishSignature(value))).toBe("sign-document-changed");
+    // Nothing was written and the request waits: prepare again on the edited document.
+    const again = doc.prepareSignature([certificate]);
+    expect(doc.finishSignature(await sign(key, again.toBeSigned)).length).toBeGreaterThan(0);
   });
 
   it("[cap F.03 pdf write] refuses to sign into a signed field, and a certified file's signature at P1", async () => {

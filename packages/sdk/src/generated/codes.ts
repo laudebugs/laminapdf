@@ -114,6 +114,8 @@ export type ErrorCode =
   | "encryption-no-entropy"
   | "sign-placeholder-too-small"
   | "sign-key-unsupported"
+  | "sign-signer-failed"
+  | "sign-document-changed"
   | "invalid-font"
   | "collection-index"
   | "unknown-axis"
@@ -418,6 +420,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "encryption-no-entropy",
   "sign-placeholder-too-small",
   "sign-key-unsupported",
+  "sign-signer-failed",
+  "sign-document-changed",
   "invalid-font",
   "collection-index",
   "unknown-axis",
@@ -772,6 +776,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "encryption-no-entropy": "usage",
   "sign-placeholder-too-small": "limit",
   "sign-key-unsupported": "unsupported",
+  "sign-signer-failed": "io",
+  "sign-document-changed": "state",
   "invalid-font": "input",
   "collection-index": "usage",
   "unknown-axis": "usage",
@@ -1050,7 +1056,9 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "encryption-incomplete": "report this as a bug with the file that triggers it; a file encrypted in part would leak its plain parts",
   "encryption-no-entropy": "pass an entropy seed of 32 bytes from crypto.getRandomValues or getrandom when you save",
   "sign-placeholder-too-small": "prepare the signature again with the reserve the error reports; nothing was written",
-  "sign-key-unsupported": "use an ECDSA P-256, ECDSA P-384 or RSA key in an X.509 certificate, and give the signature in the form the key's algorithm makes",
+  "sign-key-unsupported": "use an X.509 certificate with an ECDSA P-256, ECDSA P-384 or RSA key, the signer's own first",
+  "sign-signer-failed": "try again, or check the signer: a cancelled PIN or a refusing card fails this way; give ECDSA values as DER or raw r and s, and RSA values as long as the modulus",
+  "sign-document-changed": "prepare the signature again after the last edit, and finish it on the same document before editing more",
   "invalid-font": "pass the complete bytes of a .ttf, .otf, .ttc or .otc file",
   "collection-index": "use an index below Font::collection_len",
   "unknown-axis": "check the font's axes before choosing coordinates, or use a variable font",

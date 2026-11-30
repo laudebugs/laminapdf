@@ -199,7 +199,9 @@ A PR that adds a code adds:
 | Code | Kind | Summary |
 | --- | --- | --- |
 | [`sign-placeholder-too-small`](sign-placeholder-too-small.md) | `limit` | the signature doesn't fit the space reserved for it in the file |
-| [`sign-key-unsupported`](sign-key-unsupported.md) | `unsupported` | the signing key or its signature isn't one lamina signs with |
+| [`sign-key-unsupported`](sign-key-unsupported.md) | `unsupported` | the signing certificate or its key isn't one lamina signs with |
+| [`sign-signer-failed`](sign-signer-failed.md) | `io` | the signer couldn't sign, or what it returned isn't a signature of its key's algorithm |
+| [`sign-document-changed`](sign-document-changed.md) | `state` | the document changed after the signature was prepared, or isn't the document it was prepared for |
 
 ## Text errors (`laminapdf-text`)
 

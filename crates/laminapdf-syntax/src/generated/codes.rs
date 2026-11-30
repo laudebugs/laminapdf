@@ -224,8 +224,12 @@ pub enum ErrorCode {
     EncryptionNoEntropy,
     /// `sign-placeholder-too-small`: the signature doesn't fit the space reserved for it in the file.
     SignPlaceholderTooSmall,
-    /// `sign-key-unsupported`: the signing key or its signature isn't one lamina signs with.
+    /// `sign-key-unsupported`: the signing certificate or its key isn't one lamina signs with.
     SignKeyUnsupported,
+    /// `sign-signer-failed`: the signer couldn't sign, or what it returned isn't a signature of its key's algorithm.
+    SignSignerFailed,
+    /// `sign-document-changed`: the document changed after the signature was prepared, or isn't the document it was prepared for.
+    SignDocumentChanged,
     /// `invalid-font`: font bytes could not be read as a font.
     InvalidFont,
     /// `collection-index`: a font collection member past the end of the collection was asked for.
@@ -492,6 +496,8 @@ impl ErrorCode {
         Self::EncryptionNoEntropy,
         Self::SignPlaceholderTooSmall,
         Self::SignKeyUnsupported,
+        Self::SignSignerFailed,
+        Self::SignDocumentChanged,
         Self::InvalidFont,
         Self::CollectionIndex,
         Self::UnknownAxis,
@@ -690,6 +696,8 @@ impl ErrorCode {
             Self::EncryptionNoEntropy => "encryption-no-entropy",
             Self::SignPlaceholderTooSmall => "sign-placeholder-too-small",
             Self::SignKeyUnsupported => "sign-key-unsupported",
+            Self::SignSignerFailed => "sign-signer-failed",
+            Self::SignDocumentChanged => "sign-document-changed",
             Self::InvalidFont => "invalid-font",
             Self::CollectionIndex => "collection-index",
             Self::UnknownAxis => "unknown-axis",
@@ -874,6 +882,8 @@ impl ErrorCode {
             Self::EncryptionNoEntropy => ErrorKind::Usage,
             Self::SignPlaceholderTooSmall => ErrorKind::Limit,
             Self::SignKeyUnsupported => ErrorKind::Unsupported,
+            Self::SignSignerFailed => ErrorKind::Io,
+            Self::SignDocumentChanged => ErrorKind::State,
             Self::InvalidFont => ErrorKind::Input,
             Self::CollectionIndex => ErrorKind::Usage,
             Self::UnknownAxis => ErrorKind::Usage,
@@ -1057,7 +1067,9 @@ impl ErrorCode {
             Self::EncryptionIncomplete => "a string or stream could not be encrypted, so the save wrote nothing",
             Self::EncryptionNoEntropy => "a save that encrypts the file was given no random bytes to encrypt with",
             Self::SignPlaceholderTooSmall => "the signature doesn't fit the space reserved for it in the file",
-            Self::SignKeyUnsupported => "the signing key or its signature isn't one lamina signs with",
+            Self::SignKeyUnsupported => "the signing certificate or its key isn't one lamina signs with",
+            Self::SignSignerFailed => "the signer couldn't sign, or what it returned isn't a signature of its key's algorithm",
+            Self::SignDocumentChanged => "the document changed after the signature was prepared, or isn't the document it was prepared for",
             Self::InvalidFont => "font bytes could not be read as a font",
             Self::CollectionIndex => "a font collection member past the end of the collection was asked for",
             Self::UnknownAxis => "an instance was asked for on a variation axis the font does not have",
@@ -1241,7 +1253,9 @@ impl ErrorCode {
             Self::EncryptionIncomplete => "report this as a bug with the file that triggers it; a file encrypted in part would leak its plain parts",
             Self::EncryptionNoEntropy => "pass an entropy seed of 32 bytes from crypto.getRandomValues or getrandom when you save",
             Self::SignPlaceholderTooSmall => "prepare the signature again with the reserve the error reports; nothing was written",
-            Self::SignKeyUnsupported => "use an ECDSA P-256, ECDSA P-384 or RSA key in an X.509 certificate, and give the signature in the form the key's algorithm makes",
+            Self::SignKeyUnsupported => "use an X.509 certificate with an ECDSA P-256, ECDSA P-384 or RSA key, the signer's own first",
+            Self::SignSignerFailed => "try again, or check the signer: a cancelled PIN or a refusing card fails this way; give ECDSA values as DER or raw r and s, and RSA values as long as the modulus",
+            Self::SignDocumentChanged => "prepare the signature again after the last edit, and finish it on the same document before editing more",
             Self::InvalidFont => "pass the complete bytes of a .ttf, .otf, .ttc or .otc file",
             Self::CollectionIndex => "use an index below Font::collection_len",
             Self::UnknownAxis => "check the font's axes before choosing coordinates, or use a variable font",

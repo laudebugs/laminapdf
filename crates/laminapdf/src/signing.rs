@@ -24,7 +24,8 @@ impl Document {
     /// The save is planned first, as [`Document::save`] does: a repaired base is rewritten and
     /// the signature goes on top as an incremental revision, and a certification or lock that
     /// forbids the signature refuses it before anything is made. The returned value holds the
-    /// file as it stood, so it can wait for a signer that takes minutes.
+    /// file as it stood, so it can wait for a signer that takes minutes, but the document must
+    /// not change meanwhile.
     ///
     /// # Errors
     /// `invalid-op` when no `Sign` op is pending; `sign-key-unsupported` for a certificate that
@@ -45,15 +46,18 @@ impl Document {
     /// signing request is done; returns the signed bytes. Signing is a barrier: the undo history
     /// is cleared.
     ///
+    /// The document must not change between the two calls: an edit, a save or another document
+    /// is refused with `sign-document-changed` and nothing is written.
+    ///
     /// # Errors
-    /// `sign-placeholder-too-small` when the signature doesn't fit: prepare again with
+    /// `sign-document-changed` as above. `sign-placeholder-too-small` when the signature
+    /// doesn't fit: prepare again with
     /// [`SignParams::with_reserve`](crate::SignParams::with_reserve) at the `needed` it reports.
-    /// `sign-key-unsupported` for a signature of the wrong shape. The document is unchanged.
+    /// `sign-signer-failed` for a signature of the wrong shape. The document is unchanged.
     ///
     /// Added in 0.7.0.
     pub fn finish_signature(&mut self, prepared: PreparedSignature, signature: &[u8]) -> Result<Vec<u8>> {
-        let signed = laminapdf_sign::finish_signature(prepared, signature)?;
-        laminapdf_sign::adopt_signature(&mut self.inner, signed.clone())?;
+        let signed = laminapdf_sign::finish_and_adopt(&mut self.inner, prepared, signature)?;
         self.bump();
         Ok(signed)
     }

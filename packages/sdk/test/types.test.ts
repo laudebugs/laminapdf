@@ -43,6 +43,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "render-backend-unavailable":
     case "input-unreadable":
     case "output-unwritable":
+    case "sign-signer-failed":
       return "io";
     case "encrypted-base":
     case "unsupported-security-handler":
@@ -201,6 +202,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "disposed":
     case "instance-reset":
     case "overwrite-refused":
+    case "sign-document-changed":
       return "state";
     case "cancelled":
       return "cancelled";

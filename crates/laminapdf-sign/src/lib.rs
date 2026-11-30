@@ -19,9 +19,9 @@
 //! let prepared = laminapdf_sign::prepare_signature(&mut doc, &[certificate])?;
 //! // A smart card, WebCrypto or a service signs them; the key never reaches this crate.
 //! let value = sign_elsewhere(prepared.to_be_signed());
-//! // Phase two: the CMS goes into the placeholder, and the signed file becomes the base.
-//! let signed = laminapdf_sign::finish_signature(prepared, &value)?;
-//! laminapdf_sign::adopt_signature(&mut doc, signed)?;
+//! // Phase two: the CMS goes into the placeholder, and the signed file becomes the base. A
+//! // document edited since phase one is refused (`sign-document-changed`).
+//! let signed = laminapdf_sign::finish_and_adopt(&mut doc, prepared, &value)?;
 //! # Ok(()) }
 //! ```
 //!
@@ -30,7 +30,7 @@
 //!   memory, hashes its byte ranges and builds the signed attributes: content type, message
 //!   digest and `signing-certificate-v2` for PAdES; a signing time instead for
 //!   `adbe.pkcs7.detached`.
-//! * [`finish_signature`]: builds the `SignedData` from the signer's value (ECDSA as DER or the
+//! * [`finish_signature`] (for a file made apart from a document) and [`finish_and_adopt`] (for the document): builds the `SignedData` from the signer's value (ECDSA as DER or the
 //!   raw `r ‖ s` WebCrypto returns), checks it fits, and writes it as hex into the placeholder.
 //!   `SignError::PlaceholderTooSmall` carries the size to reserve on a second prepare.
 //! * [`Signer`] and [`sign_document`]: the one-call form for keys that answer at once.
@@ -57,7 +57,7 @@ pub mod test_support;
 pub use cert::{SignatureAlgorithm, certificate_algorithm};
 pub use cms::ecdsa_signature_to_der;
 pub use error::{Result, SignError};
-pub use prepare::{PreparedSignature, adopt_signature, finish_signature, prepare_signature};
+pub use prepare::{PreparedSignature, finish_and_adopt, finish_signature, prepare_signature};
 pub use signer::{Signer, sign_document};
 #[cfg(feature = "software-signer")]
 pub use software::SoftwareSigner;

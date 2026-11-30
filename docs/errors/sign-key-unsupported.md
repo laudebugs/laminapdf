@@ -5,15 +5,15 @@
 
 ## What happened
 
-The signer's certificate holds a key that lamina doesn't sign with, or the signature value the signer returned isn't of a shape its algorithm makes, so nothing was signed.
+The signer's certificate holds a key that lamina doesn't sign with, or isn't an X.509 certificate lamina can read, so nothing was signed.
 
 ## Why
 
-lamina builds the signature for ECDSA keys on P-256 and P-384, and for RSA keys with PKCS#1 v1.5. It refuses everything else before it reaches the file. That means any other key, a certificate that doesn't read as X.509 and a signer that holds no certificate. It also means an ECDSA value that is neither DER nor the raw `r` and `s` that WebCrypto returns. lamina never writes a signature it can't describe.
+lamina builds the signature for ECDSA keys on P-256 and P-384, and for RSA keys with PKCS#1 v1.5. It refuses everything else before anything is written. That means any other key, a certificate that doesn't read as X.509, a signer that holds no certificate and a digest it doesn't know. lamina never writes a signature it can't describe.
 
 ## How to fix
 
-Use a certificate with an ECDSA P-256, ECDSA P-384 or RSA key, give the signer's own certificate first, and return ECDSA signatures as DER or as the raw `r` followed by `s`. The software signer reads ECDSA PKCS#8 keys; an RSA key signs through the two-phase API, with the key in the operating system, a card or WebCrypto.
+Use a certificate with an ECDSA P-256, ECDSA P-384 or RSA key, and give the signer's own certificate first. The software signer reads ECDSA PKCS#8 keys. An RSA key signs through the two-phase API, with the key in the operating system, a card or WebCrypto. A signer that fails or answers wrongly is a different error, `sign-signer-failed`.
 
 ## Example
 
