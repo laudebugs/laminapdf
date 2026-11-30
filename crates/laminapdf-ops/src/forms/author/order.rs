@@ -132,8 +132,10 @@ pub enum TabOrderSpec {
 /// `Structure` set the page's `/Tabs` (`/R`, `/C`, `/S`); `Structure` on a file that isn't
 /// tagged fails `tab-order-needs-structure`. `Custom` lists the widgets and reorders them within
 /// the page's `/Annots`, keeping every other annotation where it was, and sets `/Tabs /A` in a
-/// PDF 2.0 file. `/A` is new in 2.0, so a file below it loses the page's `/Tabs` instead, which
-/// every reader takes to mean `/Annots` order. A list that misses a widget of the page, repeats one or names another fails `tab-order-invalid`.
+/// PDF 2.0 file. `/A` is new in 2.0, so a file below it loses the page's `/Tabs` instead, and the
+/// widgets keep the order of `/Annots`, which is where Lamina PDF's reader and, by the standard's
+/// default, other readers put them. A list that misses a widget of the page, repeats one or names
+/// another fails `tab-order-invalid`.
 /// A file that claims PDF/UA-1 needs `/S` on every page with annotations (ISO 14289-1 §7.18.3),
 /// so there only `Structure` is accepted, the others failing `tab-order-needs-structure`.
 ///
@@ -183,7 +185,7 @@ impl SetTabOrder {
             // `/A` is PDF 2.0's: a file below 2.0 takes no `/Tabs`, which every reader takes to
             // mean the order of `/Annots` (ISO 32000-1, Table 30).
             TabOrderSpec::Custom { widgets } => {
-                let pdf2 = doc.version()?.is_some_and(|v| v.starts_with("2."));
+                let pdf2 = doc.is_pdf2()?;
                 (pdf2.then_some("A"), Some(self.reordered(doc, at, widgets)?))
             }
         };

@@ -27,10 +27,10 @@ pub(crate) enum FieldBehaviourJs {
         decimals: u8,
         /// `commaDot` (1,234.56), `dot` (1234.56), `dotComma` (1.234,56), `comma` (1234,56) or
         /// `apostropheDot` (1'234.56).
-        #[tsify(type = "\"commaDot\" | \"dot\" | \"dotComma\" | \"comma\" | \"apostropheDot\"")]
+        #[tsify(type = "\"commaDot\" | \"dot\" | \"dotComma\" | \"comma\" | \"apostropheDot\" | \"unknown\"")]
         separator: &'static str,
         /// `minus`, `red`, `parentheses` or `redParentheses`.
-        #[tsify(type = "\"minus\" | \"red\" | \"parentheses\" | \"redParentheses\"")]
+        #[tsify(type = "\"minus\" | \"red\" | \"parentheses\" | \"redParentheses\" | \"unknown\"")]
         negative: &'static str,
         /// The currency symbol, empty for none.
         currency: String,
@@ -42,7 +42,7 @@ pub(crate) enum FieldBehaviourJs {
         /// Digits after the point.
         decimals: u8,
         /// As a number's.
-        #[tsify(type = "\"commaDot\" | \"dot\" | \"dotComma\" | \"comma\" | \"apostropheDot\"")]
+        #[tsify(type = "\"commaDot\" | \"dot\" | \"dotComma\" | \"comma\" | \"apostropheDot\" | \"unknown\"")]
         separator: &'static str,
         /// Whether the `%` comes first.
         prepend: bool,
@@ -60,7 +60,7 @@ pub(crate) enum FieldBehaviourJs {
     /// `AFSpecial_Format`: `zip`, `zipPlus4`, `phone` or `ssn`.
     Special {
         /// The kind.
-        #[tsify(type = "\"zip\" | \"zipPlus4\" | \"phone\" | \"ssn\"")]
+        #[tsify(type = "\"zip\" | \"zipPlus4\" | \"phone\" | \"ssn\" | \"unknown\"")]
         kind: &'static str,
     },
     /// `AFRange_Validate`.
@@ -77,7 +77,7 @@ pub(crate) enum FieldBehaviourJs {
     /// `AFSimple_Calculate`.
     Calculate {
         /// `sum`, `average`, `product`, `minimum` or `maximum`.
-        #[tsify(type = "\"sum\" | \"average\" | \"product\" | \"minimum\" | \"maximum\"")]
+        #[tsify(type = "\"sum\" | \"average\" | \"product\" | \"minimum\" | \"maximum\" | \"unknown\"")]
         function: &'static str,
         /// The fields it reads, by full name.
         fields: Vec<String>,

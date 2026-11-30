@@ -39,9 +39,29 @@ function made(): Document {
   return doc;
 }
 
-/** The `format` an edit takes, from what `fieldBehaviour` reads: the same shape for a format, so a narrowing of the union. */
-function asFormat(read: unknown): NonNullable<Extract<Op, { op: "setFieldBehaviour" }>["args"]["format"]> {
-  return read as NonNullable<Extract<Op, { op: "setFieldBehaviour" }>["args"]["format"]>;
+type Format = NonNullable<Extract<Op, { op: "setFieldBehaviour" }>["args"]["format"]>;
+
+/** A name `fieldBehaviour` reads, as the edit takes it: only a style a later version adds is "unknown". */
+function known<T>(name: T): Exclude<T, "unknown"> {
+  if (name === "unknown") throw new Error("a style this version doesn't write");
+  return name as Exclude<T, "unknown">;
+}
+
+/** The `format` an edit takes, from what `fieldBehaviour` reads: the same shape, the names checked. */
+function asFormat(read: NonNullable<ReturnType<Document["fieldBehaviour"]>["format"]>): Format {
+  switch (read.type) {
+    case "number":
+      return { ...read, separator: known(read.separator), negative: known(read.negative) };
+    case "percent":
+      return { ...read, separator: known(read.separator) };
+    case "date":
+    case "time":
+      return read;
+    case "special":
+      return { ...read, kind: known(read.kind) };
+    default:
+      throw new Error(`${read.type} is no format`);
+  }
 }
 
 const dollars = { type: "number" as const, decimals: 2, currency: "$", prepend: true };

@@ -537,7 +537,7 @@ impl SetFieldBehaviour {
         for (trigger, change) in &changes {
             // Clearing a trigger the field doesn't hold leaves what it inherits in force.
             let clears = matches!(change, Change::Remove | Change::RemoveHelper);
-            if clears && !holds(*trigger) && ancestors_hold(doc, at, trigger.key())? {
+            if clears && !holds(*trigger) && ancestors_hold(doc, at, *trigger)? {
                 return Err(Error::InvalidOp(
                     "a field above this one holds the script, which the field would inherit: change it there",
                 ));
@@ -670,10 +670,12 @@ fn write_aa(doc: &mut laminapdf_model::Document, r: ObjRef, create: bool, edit: 
     })
 }
 
-/// Whether a field above `at` holds `key` in its `/AA`.
-fn ancestors_hold(doc: &laminapdf_model::Document, at: ObjRef, key: &str) -> Result<bool> {
-    for (_, dict) in ancestors(doc, at)? {
-        if aa_of(doc, &dict)?.get(key).is_some() {
+/// Whether a field above `at` holds a helper call for `trigger` in its `/AA`.
+fn ancestors_hold(doc: &laminapdf_model::Document, at: ObjRef, trigger: FieldTrigger) -> Result<bool> {
+    // Only a helper call stays in force once the field is cleared: a script that isn't one is
+    // never run, so a field above holding one is no reason to refuse.
+    for (r, _) in ancestors(doc, at)? {
+        if doc.own_triggers(r)?.iter().any(|(k, helper)| *k == trigger && *helper) {
             return Ok(true);
         }
     }

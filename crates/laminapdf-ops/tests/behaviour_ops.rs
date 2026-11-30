@@ -510,10 +510,10 @@ fn clearing_a_validation_removes_a_script_on_any_widget_and_reports_it() {
     assert_eq!(widget_triggers(&doc, 7), Vec::new());
 }
 
-#[test]
-fn a_keystroke_a_field_above_holds_cannot_be_cleared_with_the_format_either() {
-    // The leaf holds its own format; only the group's keystroke is inherited.
-    let mut doc = open(&common::classic(
+/// A leaf `g.leaf` holding its own percent format, under a group `g` whose `/AA /K` is `script`.
+fn leaf_under_keystroke(script: &str) -> Document {
+    let group = format!("<< /T (g) /Kids [6 0 R] /AA << /K << /S /JavaScript /JS ({script}) >> >> >>");
+    open(&common::classic(
         &[
             b"<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -521,10 +521,16 @@ fn a_keystroke_a_field_above_holds_cannot_be_cleared_with_the_format_either() {
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
             b"<< /Fields [7 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 4 0 R >> >> >>",
             b"<< /FT /Tx /T (leaf) /Parent 7 0 R /Subtype /Widget /Rect [10 10 100 30] /P 3 0 R /AA << /F << /S /JavaScript /JS (AFPercent_Format\\(1, 0\\);) >> >> >>",
-            b"<< /T (g) /Kids [6 0 R] /AA << /K << /S /JavaScript /JS (AFPercent_Keystroke\\(1, 0\\);) >> >> >>",
+            group.as_bytes(),
         ],
         "<< /Size 8 /Root 1 0 R >>",
-    ));
+    ))
+}
+
+#[test]
+fn a_keystroke_helper_a_field_above_holds_cannot_be_cleared_with_the_format_either() {
+    // The leaf holds its own format; only the group's keystroke is inherited.
+    let mut doc = leaf_under_keystroke("AFPercent_Keystroke\\(1, 0\\);");
     let id = doc.form().unwrap().field_named("g.leaf").unwrap().id.clone();
     let before = snapshot(&doc);
     assert_eq!(
@@ -532,6 +538,16 @@ fn a_keystroke_a_field_above_holds_cannot_be_cleared_with_the_format_either() {
         "invalid-op"
     );
     assert_eq!(snapshot(&doc), before);
+}
+
+#[test]
+fn a_keystroke_script_a_field_above_holds_that_is_no_helper_call_does_not_stop_a_clear() {
+    // Nothing runs that script and the clear leaves it alone, so it is no reason to refuse.
+    let mut doc = leaf_under_keystroke("event.rc = true;");
+    let id = doc.form().unwrap().field_named("g.leaf").unwrap().id.clone();
+    apply(&mut doc, SetFieldBehaviour::new(id).with_format(None)).unwrap();
+    assert_eq!(behaviour(&doc, "g.leaf").format, None);
+    assert_eq!(behaviour(&doc, "g.leaf").not_handled, [FieldTrigger::Keystroke]);
 }
 
 #[test]
