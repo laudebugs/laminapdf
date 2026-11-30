@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9f` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §2.2](../../plans/editor/e9-form-authoring.md#22-signature-fields) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9e](../done/E9e-field-configuration-ops.md) |
