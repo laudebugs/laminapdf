@@ -57,7 +57,9 @@ const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, private
 const signed = doc.finishSignature(new Uint8Array(raw)); // the file, signed
 ```
 
-The signature is a PAdES B-B one, appended after the original bytes, so earlier signatures stay valid. `claimedTime` is the time your clock gave: Lamina PDF reads no clock. A `rect` with no area makes an invisible field. Signing clears the undo history, since a signature can't be undone, and a file that a certification forbids changing refuses with `would-invalidate-signatures`. If the signature doesn't fit the room reserved for it, `finishSignature` fails with `sign-placeholder-too-small`: apply the edit again with `reserve` set to the `data.needed` it reports.
+The signature follows the PAdES B-B profile (pyHanko validates it; the EU DSS validator has not been run on it) and is appended after the original bytes, so earlier signatures stay valid. `claimedTime` is the time your clock gave: Lamina PDF reads no clock. A `rect` with no area makes an invisible field.
+
+Signing clears the undo history, since a signature can't be undone, and a file that a certification forbids changing refuses with `would-invalidate-signatures`. If the signature doesn't fit the room reserved for it, `finishSignature` fails with `sign-placeholder-too-small`: apply the edit again with `reserve` set to the `data.needed` it reports. Don't edit the document between `prepareSignature` and `finishSignature`: `finishSignature` refuses with `sign-document-changed`.
 
 ## Stamp the time of the save
 

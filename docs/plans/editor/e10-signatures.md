@@ -71,7 +71,7 @@ The payload types:
 - `SignAppearance` is `Invisible` or `Visible { text: TextStyle, image: Option<BlobId>, show: Vec<AppearanceField> }`, drawn in the same op through E9's text builders. A visible signature built in the base WebAssembly module fails with `appearance-needs-text`, as fills do.
 - `LockSpec` is E9f's, the `/Lock` action and field list. `Sign` writes it as the signature's FieldMDP transform (§12.8.2.4) and the planner enforces it from then on.
 
-Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewrite` false). Both are barriers (ADR 0006 §5): before a save they undo like any op, and the save that commits one drops the undo entries from before it. `Sign { target: NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
+Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewrite` false). Both are barriers (ADR 0006 §5): before a save they undo like any op, and the save that commits one drops the undo entries from before it. `Sign` has one asymmetry: undoing a `Sign` that made its field takes the request with it, and redoing brings the field back but not the request, so a signature then fails with `invalid-op` until the op is applied again (E10d). `Sign { target: NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
 
 The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function in `laminapdf-sign`, `is_ltv_only`, that decides this. E10f's `allowed_changes` (§5) and E10h's classifier both call it, so signing and validation cannot disagree.
 
@@ -94,7 +94,9 @@ Each new error code gets a `docs/errors` page from the todo that adds it:
 | --- | --- | --- |
 | `sign-field-signed` | E10d | The target field already holds a signature |
 | `sign-placeholder-too-small` | E10d | The CMS doesn't fit the `/Contents` placeholder; the error carries the size needed |
-| `sign-key-unsupported` | E10d | The key's algorithm isn't one ADR 0020 §2 allows |
+| `sign-key-unsupported` | E10d | The certificate's key isn't one ADR 0020 §2 allows |
+| `sign-signer-failed` | E10d | The signer failed, or its answer isn't a signature of its key's algorithm |
+| `sign-document-changed` | E10d | The document changed between `prepare_signature` and `finish_signature`, or isn't the one prepared |
 | `sign-certify-not-first` | E10f | A certification was asked for on a file that already has a signature |
 | `timestamp-failed` | E10e | The TSA's answer failed a check (status, imprint, nonce, key usage or signature) |
 | `signature-malformed` | E10g | A signature dictionary, `/ByteRange` or `/Contents` breaks a structural rule |
