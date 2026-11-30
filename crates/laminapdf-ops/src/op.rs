@@ -289,10 +289,11 @@ impl Op {
             | Self::MoveWidget(_)
             | Self::AddWidget(_)
             | Self::RemoveWidget(_) => ModificationClass::Document,
-            // A new signature field is what a later signer signs into: ISO 32000-2 Table 257
-            // lets P2 and P3 allow signing (E9 plan §2.2).
+            // A new invisible signature field is what a later signer signs into: ISO 32000-2
+            // Table 257 lets P2 and P3 allow signing. A visible one is a change pyHanko refuses
+            // after a certification, so stays `Document` (E9 plan §2.2 and §10).
             Self::CreateField(op) => {
-                if op.is_signature() {
+                if op.is_invisible_signature() {
                     ModificationClass::Signature
                 } else {
                     ModificationClass::Document
@@ -650,7 +651,7 @@ impl Op {
 
     /// Whether a UR3 signature judges this op by a right of its own instead of by its class:
     /// an attachment op by `/EF` ([`Op::embedded_file_right`]), and a field creation or
-    /// deletion (class `Document`, or `Signature` for a new signature field) by `/Form`
+    /// deletion (class `Document`, or `Signature` for a new invisible signature field) by `/Form`
     /// ([`Op::form_right`]). One rule for the save
     /// planner before the op applies and for [`PendingChanges`](crate::PendingChanges) after.
     ///

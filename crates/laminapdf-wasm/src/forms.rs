@@ -4,7 +4,7 @@
 //! changes a value, `setFieldValue`, crosses through `apply` in every module.
 
 use js_sys::{Array, Object, Reflect, Uint8Array};
-use laminapdf::{FieldInfo, FieldValue, FormFields, LockSpec, SeedValue, PageTabOrder, Tabs, WidgetInfo, Xfa};
+use laminapdf::{FieldInfo, FieldValue, FormFields, LockSpec, PageTabOrder, SeedValue, Tabs, WidgetInfo, Xfa};
 use serde::Serialize;
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;

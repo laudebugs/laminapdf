@@ -325,10 +325,13 @@ fn signature_form(lock: &str, sv: &str) -> Form {
         lock,
         sv,
     ];
-    Document::open(laminapdf_test_fixtures::classic_with_root(&objects, ""), OpenOptions::default())
-        .unwrap()
-        .form()
-        .unwrap()
+    Document::open(
+        laminapdf_test_fixtures::classic_with_root(&objects, ""),
+        OpenOptions::default(),
+    )
+    .unwrap()
+    .form()
+    .unwrap()
 }
 
 /// A field's lock as `(action, fields, permission)`.
@@ -339,9 +342,15 @@ fn lock_of(f: &TerminalField) -> Option<(LockAction, Vec<String>, Option<u8>)> {
 /// A field's seed values as `(filter, sub-filters, reasons, mdp, required)`.
 #[expect(clippy::type_complexity, reason = "a tuple to compare, in one test helper")]
 fn seed_of(f: &TerminalField) -> Option<(Option<String>, Vec<String>, Vec<String>, Option<u8>, Vec<SeedEntry>)> {
-    f.seed
-        .as_ref()
-        .map(|s| (s.filter.clone(), s.sub_filters.clone(), s.reasons.clone(), s.mdp, s.required.clone()))
+    f.seed.as_ref().map(|s| {
+        (
+            s.filter.clone(),
+            s.sub_filters.clone(),
+            s.reasons.clone(),
+            s.mdp,
+            s.required.clone(),
+        )
+    })
 }
 
 fn names(list: &[&str]) -> Vec<String> {

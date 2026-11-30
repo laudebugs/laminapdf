@@ -28,6 +28,10 @@ fn visible() -> WidgetSpec {
     WidgetSpec::new(page(), UserSpaceRect::from_corners(100.0, 100.0, 300.0, 150.0))
 }
 
+fn visible_widget() -> WidgetSpec {
+    visible()
+}
+
 fn invisible() -> WidgetSpec {
     WidgetSpec::new(page(), UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0))
 }
@@ -170,7 +174,10 @@ fn the_first_signature_field_sets_sig_flags_bit_one_and_keeps_the_signers_bit() 
         ),
     )
     .unwrap();
-    assert_eq!((first, acro(&other).get_int("SigFlags").map(|f| f & 1), before), (Some(1), Some(1), before));
+    assert_eq!(
+        (first, acro(&other).get_int("SigFlags").map(|f| f & 1), before),
+        (Some(1), Some(1), before)
+    );
 }
 
 fn page_of(doc: &Document) -> PageId {
@@ -252,7 +259,10 @@ fn a_lock_on_every_field_and_an_exclude_lock_are_written_with_the_right_entries(
     .unwrap();
     let all = field(&doc, "all").lock.unwrap();
     let except = field(&doc, "except").lock.unwrap();
-    let all_dict = dict_at(&doc, field_dict(&doc, "all").get("Lock").and_then(Object::as_ref).unwrap());
+    let all_dict = dict_at(
+        &doc,
+        field_dict(&doc, "all").get("Lock").and_then(Object::as_ref).unwrap(),
+    );
     assert_eq!(
         (
             all.action,
@@ -304,9 +314,7 @@ fn what_a_signature_field_cannot_have_is_refused_before_anything_is_written() {
             refuse(sig(None, Some(SeedValue::new().with_filter("")))),
             refuse(two),
             refuse(signature("s", FieldSpec::signature(), visible()).with_flags(FieldFlags::REQUIRED)),
-            refuse(
-                signature("s", FieldSpec::signature(), visible()).with_style(sized(f64::NAN))
-            ),
+            refuse(signature("s", FieldSpec::signature(), visible()).with_style(sized(f64::NAN))),
             refuse(signature("s", FieldSpec::signature(), visible()).with_value(FieldValue::Text("x".into()))),
         ],
         [
@@ -351,7 +359,13 @@ fn update_field_def_sets_changes_and_removes_a_lock_and_seed_values_in_place() {
     let in_place = field_dict(&doc, "s").get("Lock").and_then(Object::as_ref) == Some(lock_ref);
     apply(&mut doc, UpdateFieldDef::new(id.clone()).with_lock(None)).unwrap();
     let after_removal = field(&doc, "s");
-    apply(&mut doc, UpdateFieldDef::new(id).with_lock(Some(LockSpec::include(["x"]))).with_seed(None)).unwrap();
+    apply(
+        &mut doc,
+        UpdateFieldDef::new(id)
+            .with_lock(Some(LockSpec::include(["x"])))
+            .with_seed(None),
+    )
+    .unwrap();
     let last = field(&doc, "s");
     assert_eq!(
         (
@@ -379,18 +393,47 @@ fn update_field_def_sets_changes_and_removes_a_lock_and_seed_values_in_place() {
 fn update_field_def_refuses_a_lock_on_other_fields_and_other_entries_on_a_signature() {
     let mut doc = blank();
     apply(&mut doc, signature("s", FieldSpec::signature(), visible())).unwrap();
-    apply(&mut doc, CreateField::new("t", FieldSpec::text(), vec![WidgetSpec::new(page(), UserSpaceRect::from_corners(100.0, 300.0, 200.0, 320.0))])).unwrap();
+    apply(
+        &mut doc,
+        CreateField::new(
+            "t",
+            FieldSpec::text(),
+            vec![WidgetSpec::new(
+                page(),
+                UserSpaceRect::from_corners(100.0, 300.0, 200.0, 320.0),
+            )],
+        ),
+    )
+    .unwrap();
     let (s, t) = (field(&doc, "s").id, field(&doc, "t").id);
     let size = sized(9.0);
     assert_eq!(
         [
-            code(apply(&mut doc, UpdateFieldDef::new(t.clone()).with_lock(Some(LockSpec::all())))),
-            code(apply(&mut doc, UpdateFieldDef::new(t).with_seed(Some(SeedValue::new())))),
+            code(apply(
+                &mut doc,
+                UpdateFieldDef::new(t.clone()).with_lock(Some(LockSpec::all()))
+            )),
+            code(apply(
+                &mut doc,
+                UpdateFieldDef::new(t).with_seed(Some(SeedValue::new()))
+            )),
             code(apply(&mut doc, UpdateFieldDef::new(s.clone()).with_style(size))),
-            code(apply(&mut doc, UpdateFieldDef::new(s.clone()).with_flags(FieldFlags::REQUIRED))),
-            code(apply(&mut doc, UpdateFieldDef::new(s).with_lock(Some(LockSpec::include(["a..b"]))))),
+            code(apply(
+                &mut doc,
+                UpdateFieldDef::new(s.clone()).with_flags(FieldFlags::REQUIRED)
+            )),
+            code(apply(
+                &mut doc,
+                UpdateFieldDef::new(s).with_lock(Some(LockSpec::include(["a..b"])))
+            )),
         ],
-        ["invalid-op", "invalid-op", "field-is-signature", "field-is-signature", "invalid-op"]
+        [
+            "invalid-op",
+            "invalid-op",
+            "field-is-signature",
+            "field-is-signature",
+            "invalid-op"
+        ]
     );
 }
 
@@ -409,7 +452,14 @@ fn renaming_a_field_a_lock_names_follows_in_the_lock_of_the_unsigned_field() {
     let mut doc = blank();
     apply(
         &mut doc,
-        CreateField::new("name", FieldSpec::text(), vec![WidgetSpec::new(page(), UserSpaceRect::from_corners(100.0, 300.0, 200.0, 320.0))]),
+        CreateField::new(
+            "name",
+            FieldSpec::text(),
+            vec![WidgetSpec::new(
+                page(),
+                UserSpaceRect::from_corners(100.0, 300.0, 200.0, 320.0),
+            )],
+        ),
     )
     .unwrap();
     apply(
@@ -426,32 +476,44 @@ fn renaming_a_field_a_lock_names_follows_in_the_lock_of_the_unsigned_field() {
     .unwrap();
     let name = field(&doc, "name").id;
     apply(&mut doc, RenameField::new(name, "full_name")).unwrap();
-    assert_eq!(field(&doc, "s").lock.map(|l| l.fields), Some(vec!["full_name".to_owned()]));
+    assert_eq!(
+        field(&doc, "s").lock.map(|l| l.fields),
+        Some(vec!["full_name".to_owned()])
+    );
 }
 
 #[test]
-fn a_signature_field_is_class_signature_and_every_other_create_is_document() {
-    let sig = Op::from(signature("s", locked_and_seeded(), visible()));
-    let text = Op::from(CreateField::new("t", FieldSpec::text(), vec![visible()]));
+fn an_invisible_signature_field_is_class_signature_and_every_other_create_is_document() {
+    let invisible = Op::from(signature("s", locked_and_seeded(), invisible()));
+    let visible = Op::from(signature("s", locked_and_seeded(), visible()));
+    let text = Op::from(CreateField::new("t", FieldSpec::text(), vec![visible_widget()]));
     let update = Op::from(UpdateFieldDef::new("f1.0".parse().unwrap()).with_lock(None));
+    let classes = |op: &Op| op.authored_fields().iter().map(|a| a.class).collect::<Vec<_>>();
     assert_eq!(
         (
-            sig.class(),
-            text.class(),
-            update.class(),
-            sig.requires_rewrite() || update.requires_rewrite(),
-            sig.form_right(),
-            sig.judged_by_own_right(),
-            sig.authored_fields().iter().map(|a| (a.class, a.names.clone())).collect::<Vec<_>>(),
+            [invisible.class(), visible.class(), text.class(), update.class()],
+            invisible.requires_rewrite() || visible.requires_rewrite() || update.requires_rewrite(),
+            [invisible.form_right(), visible.form_right()],
+            [invisible.judged_by_own_right(), visible.judged_by_own_right()],
+            (classes(&invisible), classes(&visible)),
+            invisible
+                .authored_fields()
+                .iter()
+                .map(|a| a.names.clone())
+                .collect::<Vec<_>>(),
         ),
         (
-            ModificationClass::Signature,
-            ModificationClass::Document,
-            ModificationClass::Document,
+            [
+                ModificationClass::Signature,
+                ModificationClass::Document,
+                ModificationClass::Document,
+                ModificationClass::Document
+            ],
             false,
-            Some(FormRight::Add),
-            true,
-            vec![(ModificationClass::Signature, vec!["s".to_owned()])],
+            [Some(FormRight::Add), Some(FormRight::Add)],
+            [true, true],
+            (vec![ModificationClass::Signature], vec![ModificationClass::Document]),
+            vec![vec!["s".to_owned()]],
         )
     );
 }
@@ -463,7 +525,11 @@ fn undo_leaves_the_overlay_empty_and_redo_makes_the_same_bytes_for_create_update
     apply(&mut doc, signature("s", locked_and_seeded(), visible())).unwrap();
     let created = snapshot(&doc);
     let id = field(&doc, "s").id;
-    apply(&mut doc, UpdateFieldDef::new(id.clone()).with_lock(None).with_seed(None)).unwrap();
+    apply(
+        &mut doc,
+        UpdateFieldDef::new(id.clone()).with_lock(None).with_seed(None),
+    )
+    .unwrap();
     let removed = snapshot(&doc);
     apply(&mut doc, UpdateFieldDef::new(id).with_lock(Some(LockSpec::all()))).unwrap();
     let relocked = snapshot(&doc);
@@ -490,7 +556,8 @@ fn deleting_a_signature_field_removes_it_and_its_widget() {
 fn the_frozen_samples_apply_and_unknown_actions_and_entries_are_rejected() {
     let sample = |name: &str| -> Op { serde_json::from_slice(&fixture(&format!("ops/v1/{name}.json"))).unwrap() };
     let mut doc = blank();
-    doc.apply_all(Origin::Local, [sample("create-field-signature")]).unwrap();
+    doc.apply_all(Origin::Local, [sample("create-field-signature")])
+        .unwrap();
     let id = field(&doc, "Sig1").id;
     let mut update = sample("update-field-def-lock");
     if let Op::UpdateFieldDef(op) = &mut update {

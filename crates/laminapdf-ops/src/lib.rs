@@ -146,8 +146,8 @@ pub use document::{Document, PendingRebase, SaveState};
 pub use error::{Error, Result};
 pub use forms::{
     AddWidget, ButtonAction, CreateField, DeleteField, FieldLocks, FieldOption, FieldSpec, FieldTextStyle, Filled,
-    FlattenForm, LockSpec, MoveWidget, RemoveWidget, RemoveXfa, RenameField, SeedValue, SetFieldHidden,
-    SetFieldValue, SubmitEncoding, UpdateFieldDef, WidgetSpec,
+    FlattenForm, LockSpec, MoveWidget, RemoveWidget, RemoveXfa, RenameField, SeedValue, SetFieldHidden, SetFieldValue,
+    SubmitEncoding, UpdateFieldDef, WidgetSpec,
 };
 pub use history::{History, Reverted, UndoOutcome};
 pub use images::{ImageXObjects, WrittenImage};

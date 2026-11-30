@@ -194,6 +194,12 @@ impl CreateField {
         matches!(self.kind, FieldSpec::Signature { .. })
     }
 
+    /// Whether the spec makes a signature field whose widget has no size: an invisible
+    /// signature, which a certification that allows signing lets through.
+    pub(crate) const fn is_invisible_signature(&self) -> bool {
+        self.is_signature() && matches!(self.widgets.as_slice(), [w] if w.is_hidden())
+    }
+
     /// The `/Ff` bits: the kind's and the extra ones.
     pub(crate) fn field_flags(&self) -> u32 {
         let own = match &self.kind {

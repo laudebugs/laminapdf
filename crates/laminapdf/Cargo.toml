@@ -120,6 +120,9 @@ name = "author_form"
 name = "configure_form"
 
 [[example]]
+name = "prepare_signature"
+
+[[example]]
 name = "fill_form"
 
 [[example]]

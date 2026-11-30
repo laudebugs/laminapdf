@@ -336,12 +336,8 @@ mod action {
 
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<LockAction, D::Error> {
         let name = String::deserialize(d)?;
-        LockAction::from_name(&name).ok_or_else(|| {
-            serde::de::Error::unknown_variant(
-                &name,
-                &["all", "include", "exclude"],
-            )
-        })
+        LockAction::from_name(&name)
+            .ok_or_else(|| serde::de::Error::unknown_variant(&name, &["all", "include", "exclude"]))
     }
 }
 

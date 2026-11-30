@@ -1,0 +1,222 @@
+//! The planner's verdicts on a new signature field (E9f, E9 plan §2.2 and §5, ADR 0007 §13) and
+//! on `UpdateFieldDef`'s lock and seed values, on the signed fixtures, before the op applies
+//! (`would_violate`) and at save time. A new invisible signature field is class `Signature`:
+//! certification at P2 and P3 allows it, P1 doesn't, a UR3 signature holds it to `/Form /Add`
+//! alone, and the field locks hold its name. A visible one is class `Document`, since pyHanko's
+//! difference analysis refuses it after a certification (E9 plan §10). An unsigned signature field
+//! is an ordinary field, whatever its own `/Lock` says. A misclassified op is a security bug, so
+//! each case must agree both ways.
+#![allow(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
+
+mod common;
+
+use common::fixture;
+use common::save::editable;
+use laminapdf_build::AnnotationAppearances;
+use laminapdf_model::UserSpaceRect;
+use laminapdf_ops::{
+    CreateField, Document, FieldSpec, LockSpec, ModificationClass, Op, Origin, SeedValue, UpdateFieldDef, WidgetSpec,
+};
+use laminapdf_save::{ConstraintKind, DocMdpPermission, Restriction, Save, SaveMode, SaveOptions, SavePlanner};
+
+fn signed(name: &str) -> Document {
+    editable(&fixture(&format!("signed/{name}"))).with_appearances(AnnotationAppearances)
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Real {
+    /// A visible signature field of that name.
+    Visible(&'static str),
+    /// An invisible one.
+    Invisible(&'static str),
+    /// A text field, for comparison.
+    Text(&'static str),
+    /// `UpdateFieldDef` giving the field a lock and seed values.
+    Lock(&'static str),
+}
+
+use Real::{Invisible, Lock, Text, Visible};
+
+fn op(doc: &Document, real: Real) -> Op {
+    let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+    let rect = UserSpaceRect::from_corners(50.0, 40.0, 200.0, 80.0);
+    let none = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
+    match real {
+        Visible(name) => CreateField::new(name, FieldSpec::signature(), vec![WidgetSpec::new(page, rect)]).into(),
+        Invisible(name) => CreateField::new(name, FieldSpec::signature(), vec![WidgetSpec::new(page, none)]).into(),
+        Text(name) => CreateField::new(name, FieldSpec::text(), vec![WidgetSpec::new(page, rect)]).into(),
+        Lock(name) => {
+            let id = doc.form().unwrap().field_named(name).unwrap().id.clone();
+            UpdateFieldDef::new(id)
+                .with_lock(Some(LockSpec::include(["a"])))
+                .with_seed(Some(SeedValue::new().with_reasons(["r"])))
+                .into()
+        }
+    }
+}
+
+fn agreed(name: &str, real: Real) -> Vec<Restriction> {
+    let doc = signed(name);
+    let made = op(&doc, real);
+    let class = if matches!(real, Invisible(_)) {
+        ModificationClass::Signature
+    } else {
+        ModificationClass::Document
+    };
+    assert_eq!((made.class(), made.requires_rewrite()), (class, false), "{real:?}");
+    let before = SavePlanner::new(&doc).unwrap().would_violate(&made);
+    let mut applied = signed(name);
+    let made = op(&applied, real);
+    applied.apply_all(Origin::Local, [made]).unwrap();
+    let after = SavePlanner::new(&applied).unwrap().constraint().violations.clone();
+    assert_eq!(before, after, "{name} {real:?}: would_violate and the save disagree");
+    after.iter().map(|v| v.restriction).collect()
+}
+
+fn check(name: &str, cases: &[(Real, Vec<Restriction>)]) {
+    let wrong: Vec<_> = cases
+        .iter()
+        .filter_map(|(real, expected)| {
+            let got = agreed(name, *real);
+            (&got != expected).then(|| format!("{real:?}: got {got:?}, expected {expected:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{name}:\n{}", wrong.join("\n"));
+}
+
+use Restriction::{DocMdp, FieldMdp, SignedWidget, UsageRights};
+
+#[test]
+fn an_approval_signature_allows_a_new_signature_field_and_holds_only_the_signed_one() {
+    check(
+        "approval.pdf",
+        &[
+            (Visible("extra"), vec![]),
+            (Invisible("extra"), vec![]),
+            (Lock("Sig1"), vec![SignedWidget]),
+        ],
+    );
+}
+
+#[test]
+fn certification_at_p2_and_p3_allows_a_new_invisible_signature_field_and_p1_does_not() {
+    for (name, permission) in [
+        ("certified-p2.pdf", DocMdpPermission::FormFill),
+        ("certified-p3.pdf", DocMdpPermission::Annotate),
+    ] {
+        check(
+            name,
+            &[
+                (Invisible("extra"), vec![]),
+                // A visible signature field and any other field are changes the certification
+                // doesn't allow.
+                (Visible("extra"), vec![DocMdp(permission)]),
+                (Text("extra"), vec![DocMdp(permission)]),
+            ],
+        );
+    }
+    let p1 = DocMdp(DocMdpPermission::NoChanges);
+    check(
+        "certified-p1.pdf",
+        &[
+            (Visible("extra"), vec![p1]),
+            (Invisible("extra"), vec![p1]),
+            (Text("extra"), vec![p1]),
+        ],
+    );
+    check(
+        "form-certified-p2.pdf",
+        &[
+            (Invisible("extra"), vec![]),
+            (Visible("extra"), vec![DocMdp(DocMdpPermission::FormFill)]),
+            (Text("extra"), vec![DocMdp(DocMdpPermission::FormFill)]),
+        ],
+    );
+}
+
+#[test]
+fn a_field_lock_holds_the_name_of_a_new_signature_field_as_it_holds_any_new_field() {
+    check(
+        "locked.pdf",
+        &[(Visible("extra"), vec![FieldMdp]), (Invisible("extra"), vec![FieldMdp])],
+    );
+    check(
+        "form-locked-include.pdf",
+        &[
+            (Visible("extra"), vec![]),
+            // `agree` is listed, and a field with it as a run of whole components counts.
+            (Invisible("grp.agree"), vec![FieldMdp]),
+        ],
+    );
+    check(
+        "form-locked-exclude.pdf",
+        &[(Visible("extra"), vec![FieldMdp]), (Invisible("extra"), vec![FieldMdp])],
+    );
+}
+
+#[test]
+fn a_ur3_signature_holds_a_new_signature_field_to_form_add_and_not_to_signature_modify() {
+    // `usage-rights.pdf` grants no /Form /Add; the two others grant /Signature /Modify, and
+    // one of them /Form /Add.
+    check("usage-rights.pdf", &[(Visible("extra"), vec![UsageRights])]);
+    check(
+        "usage-rights-form-add.pdf",
+        &[(Visible("extra"), vec![]), (Invisible("extra"), vec![])],
+    );
+    check(
+        "usage-rights-form-delete.pdf",
+        &[
+            (Visible("extra"), vec![UsageRights]),
+            (Invisible("extra"), vec![UsageRights]),
+        ],
+    );
+}
+
+#[test]
+fn an_unsigned_signature_field_with_a_lock_locks_nothing() {
+    // No signature is in the file: the field's own /Lock binds nothing until E10 signs it, and
+    // everything is allowed, the locked fields and the field itself too.
+    let doc = signed("signature-field-locked.pdf");
+    let planner = SavePlanner::new(&doc).unwrap();
+    assert_eq!(planner.constraint().kind(), ConstraintKind::Free);
+    check(
+        "signature-field-locked.pdf",
+        &[
+            (Lock("Sig1"), vec![]),
+            (Visible("extra"), vec![]),
+            (Text("name2"), vec![]),
+        ],
+    );
+}
+
+#[test]
+fn a_new_signature_field_saves_after_the_signed_bytes_without_invalidating_anything() {
+    for (file, real) in [
+        ("approval.pdf", Visible("extra")),
+        ("certified-p2.pdf", Invisible("extra")),
+    ] {
+        let mut doc = signed(file);
+        let made = op(&doc, real);
+        doc.apply_all(Origin::Local, [made]).unwrap();
+        let mut out = Vec::new();
+        let report = doc.save(&mut out, &SaveOptions::new()).unwrap();
+        assert_eq!(
+            (
+                report.mode(),
+                report.invalidated().len(),
+                out.starts_with(&fixture(&format!("signed/{file}")))
+            ),
+            (SaveMode::Incremental, 0, true),
+            "{file}"
+        );
+    }
+}
+
+#[test]
+fn a_new_signature_field_that_a_certification_forbids_is_refused_without_the_override() {
+    let mut doc = signed("certified-p1.pdf");
+    let made = op(&doc, Visible("extra"));
+    doc.apply_all(Origin::Local, [made]).unwrap();
+    let refused = doc.save(&mut Vec::new(), &SaveOptions::new()).map_err(|e| e.code());
+    assert_eq!(refused, Err("would-invalidate-signatures"));
+}

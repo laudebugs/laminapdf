@@ -55,6 +55,9 @@ mod edit_metadata;
 #[path = "../examples/place_content.rs"]
 mod place_content;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/prepare_signature.rs"]
+mod prepare_signature;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/stamp_and_attach.rs"]
 mod stamp_and_attach;
 
@@ -593,7 +596,7 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 12] = [
+const READERS: [&str; 13] = [
     "author_form",
     "configure_form",
     "check_what_a_file_hides",
@@ -604,6 +607,7 @@ const READERS: [&str; 12] = [
     "extract_text",
     "fill_form",
     "fill_form_from_json",
+    "prepare_signature",
     "react_to_error_codes",
     "snapshot_test",
 ];
@@ -832,5 +836,14 @@ fn configure_form_labels_moves_and_shows_a_field_again_and_saves_after_the_origi
     let (report, saved) = configure_form::configure(form.clone()).unwrap_or_else(|e| panic!("{e}"));
     // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
     check_text_golden("forms/examples/configure_form.txt", &report);
+    assert!(saved.starts_with(&form));
+}
+
+#[test]
+fn prepare_signature_adds_a_locked_and_an_invisible_signature_field_after_the_original() {
+    let form = fixture("forms/fields.pdf");
+    let (report, saved) = prepare_signature::prepare(form.clone()).unwrap_or_else(|e| panic!("{e}"));
+    // The report is a golden, the example's output. `UPDATE_GOLDEN=1` rewrites it.
+    check_text_golden("forms/examples/prepare_signature.txt", &report);
     assert!(saved.starts_with(&form));
 }

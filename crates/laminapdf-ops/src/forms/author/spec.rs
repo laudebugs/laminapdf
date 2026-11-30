@@ -6,8 +6,8 @@
 use laminapdf_model::{PageId, UserSpaceRect};
 use serde::{Deserialize, Serialize};
 
-use crate::annot::{AnnotColor, Border, BorderStyle, StandardFamily, TextAlign};
 use super::signature::{LockSpec, SeedValue};
+use crate::annot::{AnnotColor, Border, BorderStyle, StandardFamily, TextAlign};
 use crate::wire;
 
 /// What kind of field [`CreateField`](crate::CreateField) makes, and the entries only that kind
@@ -81,7 +81,8 @@ pub enum FieldSpec {
     },
     /// An unsigned signature field (`/Sig`) that a signing flow signs later ([E9 plan §2.2]). Its
     /// widget may have a rectangle of no size, which makes it an invisible signature. Creating
-    /// it sets the form's `/SigFlags` bit 1 and, in a signed file, is class `Signature`.
+    /// it sets the form's `/SigFlags` bit 1; an invisible one is class `Signature`, a visible one
+    /// `Document`.
     ///
     /// [E9 plan §2.2]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#22-signature-fields
     Signature {
@@ -378,9 +379,16 @@ impl WidgetSpec {
 
 impl WidgetSpec {
     /// Whether the rectangle has no size at all: how an invisible signature is written.
-    pub(super) fn is_hidden(&self) -> bool {
+    pub(super) const fn is_hidden(&self) -> bool {
         let r = &self.rect;
-        [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite()) && r.x1.total_cmp(&r.x0).is_eq() && r.y1.total_cmp(&r.y0).is_eq()
+        r.x0.is_finite()
+            && r.y0.is_finite()
+            && r.x1.is_finite()
+            && r.y1.is_finite()
+            && r.x1 <= r.x0
+            && r.x1 >= r.x0
+            && r.y1 <= r.y0
+            && r.y1 >= r.y0
     }
 }
 

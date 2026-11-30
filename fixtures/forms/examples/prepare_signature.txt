@@ -1,0 +1,2 @@
+approval: locks 17 field(s), offers 2 reason(s)
+countersign: locks 0 field(s), offers 0 reason(s)

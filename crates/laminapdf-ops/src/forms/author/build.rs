@@ -37,7 +37,9 @@ impl Look {
         let signature = kind == FieldKind::Signature;
         Self {
             background: w.background.or_else(|| push.then_some(AnnotColor::Gray(0.75))),
-            border: w.border_color.or_else(|| (push || signature).then_some(AnnotColor::Gray(0.0))),
+            border: w
+                .border_color
+                .or_else(|| (push || signature).then_some(AnnotColor::Gray(0.0))),
             border_width: w.border.as_ref().map_or(1.0, |b| b.width),
         }
     }

@@ -22,10 +22,10 @@ use std::fmt;
 use laminapdf::{
     AddAnnot, AnnotId, AnnotSpec, ConstraintKind, CreateField, CropMargins, CropPages, DeleteAnnot, DeleteField,
     DeletePages, DocMdpPermission, Document, DuplicatePages, FieldSpec, InsertBlankPages, InsertPagesFrom, LabelStyle,
-    MergeDocuments, MergeSource, MovePages, Note, NoteIcon, Op, OpenOptions, OrientationMethod, PageBoxes, PageId,
-    PageLabelRange, PageOrientation, PagePosition, PageSize, ReplacePages, ResizePages, Restriction, ReversePages,
-    RotatePages, Rotation, SaveMode, SaveOptions, SetOrientation, SetPageBoxes, SetPageLabels, UpdateAnnot,
-    UserSpaceRect, Violation, WidgetSpec,
+    LockSpec, MergeDocuments, MergeSource, MovePages, Note, NoteIcon, Op, OpenOptions, OrientationMethod, PageBoxes,
+    PageId, PageLabelRange, PageOrientation, PagePosition, PageSize, ReplacePages, ResizePages, Restriction,
+    ReversePages, RotatePages, Rotation, SaveMode, SaveOptions, SeedEntry, SeedValue, SetOrientation, SetPageBoxes,
+    SetPageLabels, UpdateAnnot, UserSpaceRect, Violation, WidgetSpec,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -564,5 +564,131 @@ fn creating_and_deleting_a_field_on_an_approval_signed_file_saves_after_the_sign
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join(format!("{name}-{make}.pdf")), &saved.bytes).unwrap();
         }
+    }
+}
+
+/// A new signature field on the file certified at P2 and on the approval file (todo E9f, E9 plan
+/// §2.2 and §10, question 10): each appends after the signed bytes, for `check_saved.py` to
+/// validate in pyHanko, whose difference analysis must accept the new revision. pyHanko 0.38.0
+/// accepts an invisible field after the certification (level `FORM_FILLING`) and refuses a visible
+/// one (`OTHER`, "stricter than Acrobat"), so only the invisible one is saved there; the approval
+/// file takes both.
+#[test]
+fn creating_a_signature_field_on_a_certified_or_approval_signed_file_saves_after_the_signed_bytes() {
+    let visible = UserSpaceRect::from_corners(50.0, 40.0, 250.0, 90.0);
+    let invisible = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
+    for (name, kind, rect) in [
+        ("certified-p2.pdf", "invisible", invisible),
+        ("approval.pdf", "visible", visible),
+        ("approval.pdf", "invisible", invisible),
+    ] {
+        let bytes = fixture(&format!("signed/{name}"));
+        let mut doc = Document::open_bytes(bytes.clone(), OpenOptions::default()).unwrap();
+        let page = doc.page_info(0).unwrap().id;
+        let spec = FieldSpec::Signature {
+            lock: Some(LockSpec::all()),
+            seed: Some(SeedValue::new().with_reasons(["I approve"])),
+        };
+        let op = CreateField::new("Sig2", spec, vec![WidgetSpec::new(page, rect)]);
+        doc.apply(vec![op.into()]).unwrap();
+        let saved = doc.save(&SaveOptions::new()).unwrap();
+        assert_eq!(
+            (
+                saved.report.mode(),
+                saved.report.invalidated().len(),
+                saved.bytes.starts_with(&bytes)
+            ),
+            (SaveMode::Incremental, 0, true),
+            "{kind} on {name}"
+        );
+        if let Some(dir) = std::env::var_os("LAMINA_SIGNED_GATING_OUT") {
+            let dir = std::path::Path::new(&dir).join("allowed");
+            std::fs::create_dir_all(&dir).unwrap();
+            let stem = name.trim_end_matches(".pdf");
+            std::fs::write(
+                dir.join(format!("{stem}-CreateSignatureField-{kind}.pdf")),
+                &saved.bytes,
+            )
+            .unwrap();
+        }
+    }
+}
+
+/// A visible signature field on the file certified at P2 isn't saved incrementally: certification
+/// forbids it (E9 plan §10, question 10), where an invisible one is allowed.
+#[test]
+fn a_visible_signature_field_on_a_file_certified_at_p2_needs_the_override() {
+    let mut doc = Document::open_bytes(fixture("signed/certified-p2.pdf"), OpenOptions::default()).unwrap();
+    let page = doc.page_info(0).unwrap().id;
+    let rect = UserSpaceRect::from_corners(50.0, 40.0, 250.0, 90.0);
+    doc.apply(vec![
+        CreateField::new("Sig2", FieldSpec::signature(), vec![WidgetSpec::new(page, rect)]).into(),
+    ])
+    .unwrap();
+    assert_eq!(
+        doc.save(&SaveOptions::new()).map_err(|e| e.code()).err(),
+        Some("would-invalidate-signatures")
+    );
+}
+
+/// Two new signature fields on `forms/blank-page.pdf`, beside a text field and a check box the
+/// visible one locks and with seed values, and an invisible one (todo E9f): with `LAMINA_SIGNED_GATING_OUT` set, the saved file goes to
+/// `created/`, where `check_saved.py` reads the `/Lock` and `/SV` in pyHanko, signs each field
+/// (following the seed values) and validates the signatures.
+#[test]
+fn a_form_with_new_signature_fields_is_written_for_pyhanko_to_read_and_sign() {
+    let mut doc = Document::open_bytes(fixture("forms/blank-page.pdf"), OpenOptions::default()).unwrap();
+    let page = doc.page_info(0).unwrap().id;
+    let seed = SeedValue::new()
+        .with_sub_filters(["ETSI.CAdES.detached"])
+        .with_reasons(["I approve this form"])
+        .requiring(SeedEntry::SubFilter)
+        .requiring(SeedEntry::Reasons);
+    let visible = FieldSpec::Signature {
+        lock: Some(LockSpec::include(["name", "agree"])),
+        seed: Some(seed),
+    };
+    let at = |y: f64| WidgetSpec::new(page.clone(), UserSpaceRect::from_corners(100.0, y, 260.0, y + 20.0));
+    let ops: Vec<Op> = vec![
+        CreateField::new("name", FieldSpec::text(), vec![at(700.0)]).into(),
+        CreateField::new("agree", FieldSpec::CheckBox, vec![at(660.0)]).into(),
+        CreateField::new(
+            "ApprovalSignature",
+            visible,
+            vec![WidgetSpec::new(
+                page.clone(),
+                UserSpaceRect::from_corners(300.0, 40.0, 500.0, 90.0),
+            )],
+        )
+        .into(),
+        CreateField::new(
+            "CountersignSignature",
+            FieldSpec::signature(),
+            vec![WidgetSpec::new(page, UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0))],
+        )
+        .into(),
+    ];
+    doc.apply(ops).unwrap();
+    let saved = doc.save(&SaveOptions::new()).unwrap();
+    let again = Document::open_bytes(saved.bytes.clone(), OpenOptions::default()).unwrap();
+    let kinds: Vec<(String, bool)> = again
+        .form()
+        .unwrap()
+        .fields
+        .into_iter()
+        .filter(|f| f.name.ends_with("Signature"))
+        .map(|f| (f.name, f.lock.is_some() && f.seed.is_some()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("ApprovalSignature".to_owned(), true),
+            ("CountersignSignature".to_owned(), false)
+        ]
+    );
+    if let Some(dir) = std::env::var_os("LAMINA_SIGNED_GATING_OUT") {
+        let dir = std::path::Path::new(&dir).join("created");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("blank-page-signature-fields.pdf"), &saved.bytes).unwrap();
     }
 }
