@@ -2,10 +2,9 @@
 //! above zero, and a total that adds them up and shows the sum the same way.
 //!
 //! The ops write the helper calls Acrobat writes (`AFNumber_Format`, `AFRange_Validate`,
-//! `AFSimple_Calculate`) on each field and list the total in the form's calculation order, so the
-//! total adds up in Acrobat, pdf.js and Lamina PDF alike. Nothing is run: Lamina PDF does the
-//! work of each helper itself. Setting a price then recalculates the total. The save appends the
-//! changes after the original bytes.
+//! `AFSimple_Calculate`) and list the total in the form's calculation order, so it adds up in
+//! Acrobat, pdf.js and Lamina PDF alike. Nothing is run: Lamina PDF does each helper's work
+//! itself, and setting a price recalculates the total. The save appends after the original bytes.
 //!
 //! ```sh
 //! cargo run -p laminapdf --example add_a_total -- form.pdf [out-dir]
