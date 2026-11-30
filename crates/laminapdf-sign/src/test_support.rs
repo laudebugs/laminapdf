@@ -699,6 +699,8 @@ pub struct DistributionPoint {
     pub only_user: bool,
     /// `onlyContainsCACerts`.
     pub only_ca: bool,
+    /// Write TRUE as BER may, `01`, instead of DER's `ff`.
+    pub ber_true: bool,
 }
 
 /// A CRL for the CA of `id` with `others` entries (serials from 1000 up) and the end entity placed
@@ -736,10 +738,10 @@ pub fn big_crl(
     if let Some(point) = scope {
         let mut parts = Vec::new();
         if point.only_user {
-            parts.push(vec![0x81, 0x01, 0xff]);
+            parts.push(vec![0x81, 0x01, if point.ber_true { 0x01 } else { 0xff }]);
         }
         if point.only_ca {
-            parts.push(vec![0x82, 0x01, 0xff]);
+            parts.push(vec![0x82, 0x01, if point.ber_true { 0x01 } else { 0xff }]);
         }
         let idp = extension(&[0x55, 0x1d, 0x1c], true, &sequence(parts.iter().map(Vec::as_slice)));
         fields.push(tlv(0xa0, &sequence([idp.as_slice()])));

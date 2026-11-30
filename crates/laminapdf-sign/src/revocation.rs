@@ -271,7 +271,7 @@ fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
 fn read_scope(body: &Element<'_>) -> Option<Scope> {
     let mut scope = Scope::default();
     for field in parts(body, 0x30)? {
-        let flag = field.content == [0xff];
+        let flag = field.content != [0];
         match field.tag {
             0xa0 => {
                 // distributionPoint: fullName [0] GeneralNames; a relative name is not understood.
@@ -373,6 +373,8 @@ struct Work {
     limit: usize,
     /// Something in the data could not be walked: what was read is not all there is.
     broken: Cell<bool>,
+    /// Entries of revoked lists walked: a count for tests, which no decision reads.
+    scanned: Cell<usize>,
 }
 
 impl Work {
@@ -381,6 +383,7 @@ impl Work {
             spent: Cell::new(0),
             limit,
             broken: Cell::new(false),
+            scanned: Cell::new(0),
         }
     }
 
@@ -435,6 +438,9 @@ pub(crate) struct Evidence {
     /// The work spent, a count that does not depend on the clock.
     #[cfg_attr(not(test), expect(dead_code, reason = "read by the test that bounds the work"))]
     pub(crate) work: usize,
+    /// Entries of CRLs walked.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the tests that bound the walking"))]
+    pub(crate) scanned: usize,
     /// Usable items were left out, or a work budget ran out: some data was not read. Partial
     /// evidence never clears a certificate: only a revocation counts then.
     pub(crate) incomplete: bool,
@@ -499,6 +505,7 @@ impl Evidence {
                 || file.broken.get(),
             unreadable: flags.unreadable,
             work: caller.spent.get() + file.spent.get(),
+            scanned: caller.scanned.get() + file.scanned.get(),
         }
     }
 
@@ -677,7 +684,12 @@ fn check_crl(
     verifier: &dyn SignatureVerifier,
 ) {
     let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(list.tbs), Arc::from(list.signature));
-    work.add(1 + list.tbs.len() / 64);
+    // What reading the list costs is charged before any signature is checked, from its size alone
+    // (an entry takes at least 20 bytes): the answers must not decide how much work is left, or
+    // the checks asked would depend on them (see `crate::verify`). A list the budget cannot cover
+    // is not walked, and clears nothing.
+    work.add(1 + list.tbs.len() / 64 + list.revoked.len() / 16);
+    let walkable = !work.spent();
     for &issuer in pool.with_subject(list.issuer) {
         let Some(issuer_entry) = pool.entries.get(issuer) else {
             continue;
@@ -704,7 +716,11 @@ fn check_crl(
             .iter()
             .filter_map(|at| pool.entries.get(*at).map(|e| e.cert.serial))
             .collect();
-        let (found, complete) = scan_revoked(list.revoked, &wanted, work);
+        let (found, complete) = if walkable {
+            scan_revoked(list.revoked, &wanted, work)
+        } else {
+            (BTreeMap::new(), false)
+        };
         for subject in subjects {
             let Some(entry) = pool.entries.get(subject) else {
                 continue;
@@ -727,18 +743,15 @@ fn check_crl(
     }
 }
 
-/// Walks the entries of a revoked list once, one unit of work each, and returns when each of the
+/// Walks the entries of a revoked list once (its cost was charged beforehand) and returns when each of the
 /// `wanted` serial numbers was revoked (the first entry of a serial wins), and whether the whole
-/// list was read: not when the budget ran out or an entry is malformed. Nothing is kept of the
+/// list was read: not when an entry is malformed. Nothing is kept of the
 /// entries that are not wanted.
 fn scan_revoked<'a>(entries: &[u8], wanted: &[&'a [u8]], work: &Work) -> (BTreeMap<&'a [u8], Option<i64>>, bool) {
     let mut found: BTreeMap<&[u8], Option<i64>> = BTreeMap::new();
     let mut rest = entries;
     while !rest.is_empty() {
-        work.add(1);
-        if work.spent() {
-            return (found, false);
-        }
+        work.scanned.set(work.scanned.get() + 1);
         let Some((entry, tail)) = read(rest) else {
             work.broken.set(true);
             return (found, false);
@@ -948,7 +961,13 @@ mod crl_tests {
 
     #[test]
     fn a_critical_distribution_point_is_honoured_and_only_a_list_that_covers_a_certificate_clears_it() {
-        let scope = |only_user, only_ca| Some(DistributionPoint { only_user, only_ca });
+        let scope = |only_user, only_ca| {
+            Some(DistributionPoint {
+                only_user,
+                only_ca,
+                ber_true: false,
+            })
+        };
         // Revoked is revoked, whatever the list's scope.
         let revoked = with_identity(
             |id| vec![big_crl(id, 10, LeafAt::Last, true, scope(true, false))],
@@ -973,20 +992,32 @@ mod crl_tests {
         assert_eq!(other.status(0, AT), RevocationStatus::NotChecked);
         let whole = with_identity(|id| vec![big_crl(id, 10, LeafAt::Nowhere, true, None)], super::MAX_WORK);
         assert_eq!(whole.status(0, AT), RevocationStatus::Good);
+        // TRUE written the BER way, `01`, is still true: a list for CAs does not clear an end entity.
+        let ber = Some(DistributionPoint {
+            only_user: false,
+            only_ca: true,
+            ber_true: true,
+        });
+        let ber_list = with_identity(|id| vec![big_crl(id, 10, LeafAt::Nowhere, true, ber)], super::MAX_WORK);
+        assert_eq!(ber_list.status(0, AT), RevocationStatus::NotChecked);
     }
 
-    /// A CA's list longer than the budget lists the signer last: the list is not all read, so its
-    /// silence about anyone else clears nothing, and the signer is not called good. Listed first,
-    /// the signer is found at once.
+    /// A CA's list the budget cannot cover is not walked, wherever it lists the signer: its cost
+    /// is charged before any signature is checked, so what the answers are cannot decide it. It
+    /// clears nothing. Within the budget the whole list is read and its silence counts.
     #[test]
-    fn a_list_longer_than_the_budget_is_walked_to_the_budget_and_clears_nothing() {
-        let last = with_identity(|id| vec![big_crl(id, 40_000, LeafAt::Last, true, None)], 15_000);
-        assert!(last.incomplete);
-        assert_eq!(last.status(0, AT), RevocationStatus::NotChecked);
-        assert!(last.work <= 15_100, "{} units", last.work);
-        let first = with_identity(|id| vec![big_crl(id, 40_000, LeafAt::First, true, None)], 15_000);
+    fn a_list_longer_than_the_budget_is_not_walked_and_clears_nothing() {
+        for leaf in [LeafAt::Last, LeafAt::First] {
+            let long = with_identity(|id| vec![big_crl(id, 40_000, leaf, true, None)], 15_000);
+            assert!(long.incomplete);
+            assert_eq!(long.status(0, AT), RevocationStatus::NotChecked);
+            assert_eq!(long.scanned, 0);
+        }
+        let first = with_identity(
+            |id| vec![big_crl(id, 2_000, LeafAt::First, true, None)],
+            super::MAX_WORK,
+        );
         assert!(matches!(first.status(0, AT), RevocationStatus::Revoked { .. }));
-        // Within the budget the whole list is read and its silence counts.
         let none = with_identity(
             |id| vec![big_crl(id, 2_000, LeafAt::Nowhere, true, None)],
             super::MAX_WORK,
@@ -1008,8 +1039,8 @@ mod crl_tests {
             },
             super::MAX_WORK,
         );
-        assert!(eight.work < 600_000, "{} units", eight.work);
-        assert!(!eight.incomplete && eight.status(0, AT) == RevocationStatus::NotChecked);
+        assert_eq!(eight.scanned, 0, "nobody signed them, so no entry was looked at");
+        assert_eq!(eight.status(0, AT), RevocationStatus::NotChecked);
         // Each is 1.6 MB: eleven fit in 16 MiB, the rest are left out.
         let many = with_identity(
             |id| {
@@ -1027,7 +1058,132 @@ mod crl_tests {
             super::MAX_WORK,
         );
         assert!(many.incomplete, "items past the byte limit are said to be left out");
-        assert!(many.work < 1_500_000, "{} units", many.work);
+        assert_eq!(many.scanned, 0);
         let _ = run;
+    }
+}
+
+#[cfg(test)]
+mod request_tests {
+    use std::cell::RefCell;
+
+    use super::{Evidence, Sources};
+    use crate::chain::Pool;
+    use crate::test_support::{
+        DistributionPoint, LeafAt, OcspAnswer, TestIdentity, big_crl, crl, delegated_ocsp_response, ocsp_response,
+        p256_identity, work_flood,
+    };
+    use crate::verify::{SignatureVerifier, SoftwareVerifier, VerifyOutcome, VerifyRequest};
+
+    /// How a test verifier answers, given the check's position and the check.
+    type Policy<'a> = &'a dyn Fn(usize, &VerifyRequest) -> VerifyOutcome;
+
+    /// Answers by `policy` on the call's position and keeps what was asked.
+    struct Asked<'a>(
+        RefCell<Vec<[u8; 32]>>,
+        &'a dyn Fn(usize, &VerifyRequest) -> VerifyOutcome,
+    );
+
+    impl SignatureVerifier for Asked<'_> {
+        fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+            let at = self.0.borrow().len();
+            self.0.borrow_mut().push(request.fingerprint());
+            (self.1)(at, request)
+        }
+    }
+
+    /// The checks asked, in order, under each way a verifier can answer: all valid (the browser's
+    /// first run), the truth, all invalid, and valid and invalid by turns.
+    fn asked(pool: &Pool<'_>, ocsp: &[&[u8]], crls: &[&[u8]], budget: usize) -> Vec<Vec<[u8; 32]>> {
+        let policies: [Policy<'_>; 4] = [
+            &|_, _| VerifyOutcome::Valid,
+            &|_, r| SoftwareVerifier.verify(r),
+            &|_, _| VerifyOutcome::Invalid,
+            &|at, _| {
+                if at % 2 == 0 {
+                    VerifyOutcome::Valid
+                } else {
+                    VerifyOutcome::Invalid
+                }
+            },
+        ];
+        policies
+            .iter()
+            .map(|policy| {
+                let verifier = Asked(RefCell::default(), *policy);
+                let _ = Evidence::gather_within(
+                    pool,
+                    Sources {
+                        caller: ocsp,
+                        file: &[],
+                    },
+                    Sources {
+                        caller: crls,
+                        file: &[],
+                    },
+                    &verifier,
+                    budget,
+                );
+                verifier.0.into_inner()
+            })
+            .collect()
+    }
+
+    fn pool_of(id: &TestIdentity, more: &[Vec<u8>]) -> Pool<'static> {
+        // The certificates outlive the pool by being leaked: this is a test.
+        let all: &'static [Vec<u8>] = Box::leak([id.certificates.clone(), more.to_vec()].concat().into_boxed_slice());
+        let mut entries = Vec::new();
+        for der in all {
+            Pool::add(&mut entries, der, None);
+        }
+        Pool::link(entries, &SoftwareVerifier)
+    }
+
+    fn same_everywhere(lists: &[Vec<[u8; 32]>]) {
+        assert!(!lists[0].is_empty(), "the case asks for no checks at all");
+        for other in &lists[1..] {
+            assert_eq!(&lists[0], other);
+        }
+    }
+
+    /// A forged list (the right issuer, nobody's signature) used to be walked by the recording run,
+    /// which believes every signature, and not by the replay, which does not: the first run spent the
+    /// budget and never asked for the checks of what came after, the second asked for them, and the
+    /// browser refused the reports. What decides the checks asked is the data and the budget, charged
+    /// before any signature is looked at.
+    #[test]
+    fn the_checks_asked_do_not_depend_on_how_they_are_answered() {
+        let id = p256_identity();
+        let other = p256_identity();
+        let genuine = crl(&id, &[2], "261125000000Z", "261120000000Z", "270101000000Z");
+        let forged = big_crl(&id, 40_000, LeafAt::Last, false, None);
+        let forged_ocsp = ocsp_response(&other, OcspAnswer::Good, "261120000000Z", "270101000000Z");
+        let delegated = delegated_ocsp_response(&id, OcspAnswer::Good, "261120000000Z", "270101000000Z");
+        let partial = big_crl(
+            &id,
+            10,
+            LeafAt::Nowhere,
+            true,
+            Some(DistributionPoint {
+                only_user: false,
+                only_ca: true,
+                ber_true: true,
+            }),
+        );
+        let (flood_certs, flood) = work_flood(8, 8, 2_000);
+        let pool = pool_of(&id, &flood_certs);
+        let flood: Vec<&[u8]> = flood.iter().map(Vec::as_slice).collect();
+
+        // A forged long list, then a genuine one, under the budget that the forged one spends.
+        let crls = [forged.as_slice(), genuine.as_slice()];
+        for budget in [15_000, 150_000, super::MAX_WORK] {
+            same_everywhere(&asked(&pool, &[], &crls, budget));
+        }
+        // Forged and delegated responses, a flood, and a list of partial scope, with each budget.
+        let ocsp = [forged_ocsp.as_slice(), delegated.as_slice()];
+        let mixed: Vec<&[u8]> = ocsp.iter().copied().chain(flood.iter().copied()).collect();
+        for budget in [3_000, 30_000, super::MAX_WORK] {
+            same_everywhere(&asked(&pool, &mixed, &[partial.as_slice(), genuine.as_slice()], budget));
+        }
     }
 }

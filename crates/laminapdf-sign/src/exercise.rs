@@ -67,11 +67,16 @@ pub fn signature_parse(data: &[u8]) {
         let options = ValidateOptions::new(1_796_083_200);
         // The checks asked do not depend on the answers: a verifier that says "no" to everything
         // is asked the same ones, in the same order, as one that says "yes".
-        if let (Ok(listed), refuser) = (collect_checks(&doc, &options), Refuser::default()) {
-            let _ = validate_signatures(&doc, &options, &refuser);
-            let asked: Vec<[u8; 32]> = refuser.0.into_inner();
+        if let Ok(listed) = collect_checks(&doc, &options) {
             let expected: Vec<[u8; 32]> = listed.iter().map(VerifyRequest::fingerprint).collect();
-            assert_eq!(asked, expected);
+            for every in [true, false] {
+                let verifier = Turns {
+                    asked: core::cell::RefCell::default(),
+                    every,
+                };
+                let _ = validate_signatures(&doc, &options, &verifier);
+                assert_eq!(verifier.asked.into_inner(), expected);
+            }
         }
         // With a verifier that vouches for nothing, no signature validates.
         if let Ok(reports) = validate_signatures(&doc, &options, &ReplayVerifier::new(Vec::new())) {
@@ -80,13 +85,21 @@ pub fn signature_parse(data: &[u8]) {
     }
 }
 
-/// Answers "invalid" to every check and keeps what it was asked.
-#[derive(Default)]
-struct Refuser(core::cell::RefCell<Vec<[u8; 32]>>);
+/// Answers "invalid" to every check (`every`), or "valid" and "invalid" by turns, and keeps what it
+/// was asked.
+struct Turns {
+    asked: core::cell::RefCell<Vec<[u8; 32]>>,
+    every: bool,
+}
 
-impl SignatureVerifier for Refuser {
+impl SignatureVerifier for Turns {
     fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
-        self.0.borrow_mut().push(request.fingerprint());
-        VerifyOutcome::Invalid
+        let at = self.asked.borrow().len();
+        self.asked.borrow_mut().push(request.fingerprint());
+        if self.every || at % 2 == 1 {
+            VerifyOutcome::Invalid
+        } else {
+            VerifyOutcome::Valid
+        }
     }
 }

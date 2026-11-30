@@ -233,17 +233,49 @@ fn the_unsigned_decoy_of_a_file_full_of_certificates_cannot_hide_the_anchors() {
     );
 }
 
-/// capability: F.04 core read
-#[test]
-fn the_checks_the_browser_is_asked_are_the_ones_a_native_verifier_sees_on_every_signed_fixture() {
-    use laminapdf_sign::{SignatureVerifier, VerifyOutcome, VerifyRequest, collect_checks};
-    struct Spy(std::cell::RefCell<Vec<[u8; 32]>>);
-    impl SignatureVerifier for Spy {
+use laminapdf_sign::{VerifyOutcome, VerifyRequest};
+
+/// How a test verifier answers, given the check's position and the check.
+type Policy<'a> = &'a dyn Fn(usize, &VerifyRequest) -> VerifyOutcome;
+
+/// What a verifier is asked, in order, under each way of answering: all valid (the browser's first
+/// run), the truth, all invalid, and valid and invalid by turns.
+fn asked_under_every_policy(doc: &Document, options: &ValidateOptions) -> Vec<Vec<[u8; 32]>> {
+    use laminapdf_sign::SignatureVerifier;
+    struct Asked<'a>(std::cell::RefCell<Vec<[u8; 32]>>, Policy<'a>);
+    impl SignatureVerifier for Asked<'_> {
         fn verify(&self, request: &VerifyRequest) -> VerifyOutcome {
+            let at = self.0.borrow().len();
             self.0.borrow_mut().push(request.fingerprint());
-            SoftwareVerifier.verify(request)
+            (self.1)(at, request)
         }
     }
+    let policies: [Policy<'_>; 4] = [
+        &|_, _| VerifyOutcome::Valid,
+        &|_, r| SoftwareVerifier.verify(r),
+        &|_, _| VerifyOutcome::Invalid,
+        &|at, _| {
+            if at % 2 == 0 {
+                VerifyOutcome::Valid
+            } else {
+                VerifyOutcome::Invalid
+            }
+        },
+    ];
+    policies
+        .iter()
+        .map(|policy| {
+            let verifier = Asked(std::cell::RefCell::default(), *policy);
+            validate_signatures(doc, options, &verifier).unwrap();
+            verifier.0.into_inner()
+        })
+        .collect()
+}
+
+/// capability: F.04 core read
+#[test]
+fn the_checks_the_browser_is_asked_are_the_same_whatever_the_answers_on_every_signed_fixture() {
+    use laminapdf_sign::{VerifyRequest, collect_checks};
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/signed");
     let mut seen = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -255,17 +287,54 @@ fn the_checks_the_browser_is_asked_are_the_ones_a_native_verifier_sees_on_every_
             continue;
         };
         let options = ValidateOptions::new(NOW);
-        let spy = Spy(Default::default());
-        validate_signatures(&doc, &options, &spy).unwrap();
+        let lists = asked_under_every_policy(&doc, &options);
         let listed: Vec<[u8; 32]> = collect_checks(&doc, &options)
             .unwrap()
             .iter()
             .map(VerifyRequest::fingerprint)
             .collect();
-        assert_eq!(spy.0.into_inner(), listed, "{}", path.display());
+        for list in &lists {
+            assert_eq!(list, &listed, "{}", path.display());
+        }
         seen += 1;
     }
     assert!(seen >= 10);
+}
+
+/// The same, with hostile revocation data in the options: a forged long list ahead of a genuine
+/// one, a flood of certificates and answers, and a delegated responder beside a forged one.
+#[test]
+fn the_checks_asked_do_not_depend_on_the_answers_with_hostile_revocation_data_either() {
+    use laminapdf_sign::test_support::{LeafAt, OcspAnswer, big_crl, crl, delegated_ocsp_response, ocsp_response};
+    let id = p256_identity();
+    let file = sign("corpus/hello.pdf", "Signature1", &id);
+    let doc = Document::open(file, Default::default()).unwrap();
+    let (certificates, flood) = fan_out_flood();
+    let mut ocsp_list = vec![flood];
+    ocsp_list.push(delegated_ocsp_response(
+        &id,
+        OcspAnswer::Good,
+        "261120000000Z",
+        "270101000000Z",
+    ));
+    ocsp_list.push(ocsp_response(
+        &p256_identity(),
+        OcspAnswer::Good,
+        "261120000000Z",
+        "270101000000Z",
+    ));
+    let crls = vec![
+        big_crl(&id, 40_000, LeafAt::Last, false, None),
+        crl(&id, &[2], "261125000000Z", "261120000000Z", "270101000000Z"),
+    ];
+    let options = anchored(&id)
+        .with_certificates(certificates)
+        .with_revocation(RevocationData::new(ocsp_list, crls));
+    let lists = asked_under_every_policy(&doc, &options);
+    assert!(lists[0].len() > 10);
+    for list in &lists[1..] {
+        assert_eq!(&lists[0], list);
+    }
 }
 
 // ---- hostile inputs that would multiply the checks, and certificates for other purposes ----
@@ -275,7 +344,7 @@ use laminapdf_sign::test_support::{
     PURPOSE_EMAIL_PROTECTION, PURPOSE_MICROSOFT_DOCUMENT_SIGNING, PURPOSE_OCSP_SIGNING, PURPOSE_TIME_STAMPING,
     fan_out_flood, p256_identity_with_purposes,
 };
-use laminapdf_sign::{RevocationData, SignatureVerifier, VerifyOutcome, VerifyRequest};
+use laminapdf_sign::{RevocationData, SignatureVerifier};
 
 /// Counts the checks that reach it.
 struct Counting(std::cell::Cell<usize>);

@@ -491,6 +491,7 @@ fn a_critical_distribution_point_does_not_make_a_crl_unusable_and_its_scope_is_k
     let users = Some(DistributionPoint {
         only_user: true,
         only_ca: false,
+        ber_true: false,
     });
     let revoking = big_crl(&id, 20, LeafAt::Last, true, users);
     let report = report_of(&file, &id, &anchored_options(&id).with_revocation(crls(revoking)));
@@ -499,6 +500,7 @@ fn a_critical_distribution_point_does_not_make_a_crl_unusable_and_its_scope_is_k
     let cas = Some(DistributionPoint {
         only_user: false,
         only_ca: true,
+        ber_true: false,
     });
     let silent = big_crl(&id, 20, LeafAt::Nowhere, true, cas);
     let report = report_of(&file, &id, &anchored_options(&id).with_revocation(crls(silent)));
