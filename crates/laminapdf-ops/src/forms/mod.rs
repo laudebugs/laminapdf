@@ -16,6 +16,7 @@ mod hidden;
 mod xfa;
 
 use appearance::Redraw;
+pub(crate) use author::or_sig_flags;
 pub use author::{
     AddWidget, ButtonAction, CalculateSpec, CreateField, DeleteField, FieldOption, FieldSpec, FieldTextStyle,
     FormatSpec, FunctionSpec, LockSpec, MoveWidget, NegativeSpec, RemoveWidget, RenameField, SeedValue, SeparatorSpec,

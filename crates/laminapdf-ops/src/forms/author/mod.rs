@@ -29,6 +29,7 @@ pub use behaviour::{
 };
 pub use create::CreateField;
 pub use delete::DeleteField;
+pub(crate) use form_tree::or_sig_flags;
 pub use order::{SetCalculationOrder, SetTabOrder, TabOrderSpec};
 pub use rename::RenameField;
 pub use signature::{LockSpec, SeedValue};

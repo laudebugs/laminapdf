@@ -41,6 +41,7 @@ use crate::pages::{
 };
 use crate::rotate::RotatePage;
 use crate::security::SetEncryption;
+use crate::sign::Sign;
 #[cfg(feature = "test-support")]
 use crate::test_support::Declared;
 use crate::widgets::{AuthoredField, PageChange, TouchedWidget, WidgetChange};
@@ -185,6 +186,9 @@ pub enum Op {
     SetTabOrder(SetTabOrder),
     /// Draw form fields into their pages and remove them.
     FlattenForm(FlattenForm),
+    /// Sign the document: a request, completed by the two-phase signing API when the file is
+    /// saved. A barrier.
+    Sign(Sign),
     /// Remove the form's XFA part, so every viewer shows its `AcroForm` fields.
     RemoveXfa(RemoveXfa),
     /// Remove the file's PDF/A or PDF/UA claim from its XMP metadata: the only op that may.
@@ -309,6 +313,7 @@ impl Op {
                 }
             }
             Self::SetFieldValue(_) => ModificationClass::FormFill,
+            Self::Sign(_) => ModificationClass::Signature,
             Self::FlattenAnnots(_)
             | Self::FlattenForm(_)
             | Self::AddContentObject(_)
@@ -385,6 +390,7 @@ impl Op {
             | Self::SetFieldBehaviour(_)
             | Self::SetCalculationOrder(_)
             | Self::SetTabOrder(_)
+            | Self::Sign(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -512,6 +518,7 @@ impl Op {
             | Self::SetFieldBehaviour(_)
             | Self::SetCalculationOrder(_)
             | Self::SetTabOrder(_)
+            | Self::Sign(_)
             | Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -590,6 +597,10 @@ impl Op {
         match self {
             Self::SetFieldValue(op) => Some(&op.field),
             Self::SetFieldHidden(op) => Some(&op.field),
+            Self::Sign(op) => match &op.target {
+                crate::sign::SignTarget::Field { field } => Some(field),
+                crate::sign::SignTarget::NewField { .. } => None,
+            },
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.op.form_field(),
             _ => None,
@@ -642,6 +653,16 @@ impl Op {
                 Vec::new(),
                 ModificationClass::Document,
             )],
+            Self::Sign(op) => match &op.target {
+                crate::sign::SignTarget::NewField { name, .. } => {
+                    vec![AuthoredField::new(
+                        None,
+                        vec![name.clone()],
+                        ModificationClass::Signature,
+                    )]
+                }
+                crate::sign::SignTarget::Field { .. } => Vec::new(),
+            },
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.authored.clone(),
             _ => Vec::new(),
@@ -760,6 +781,7 @@ impl Op {
             Self::RemoveWidget(op) => op.apply_to(doc),
             Self::SetFieldBehaviour(op) => op.apply_to(doc, appearances, content.0),
             Self::SetCalculationOrder(op) => op.apply_to(doc),
+            Self::Sign(op) => op.apply_to(doc, appearances, content.0),
             Self::SetTabOrder(op) => op.apply_to(doc),
             Self::AttachFile(op) => op.apply_to(doc, content.0),
             Self::UpdateAttachment(op) => op.apply_to(doc),
@@ -805,6 +827,8 @@ pub(crate) struct AfOwners {
 pub(crate) struct Effect {
     /// The protection it asks the save to write ([`SetEncryption`]).
     pub(crate) encryption: Option<Box<SetEncryption>>,
+    /// The signature it asks the save to make ([`Sign`]), its target resolved to a field.
+    pub(crate) signing: Option<Box<Sign>>,
     /// The pages it touched.
     pub(crate) pages: Vec<PageId>,
     /// It rewrote the XMP packet whole, losing its layout and comments

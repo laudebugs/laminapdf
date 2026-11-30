@@ -67,6 +67,9 @@ pub struct Document {
     /// The protection the next save writes ([`SetEncryption`](crate::SetEncryption)): held
     /// outside the overlay, since it changes no object, and never undone, as a barrier.
     encryption: Option<Box<crate::SetEncryption>>,
+    /// The signature the next signing save makes ([`Sign`](crate::Sign)): held outside the
+    /// overlay, since it changes no object, and never undone, as a barrier.
+    signing: Option<Box<crate::Sign>>,
     /// The key the last save encrypted its output under, which [`Document::rebase`] opens the
     /// output with (the new handler's key is not in the old file).
     output_key: Option<laminapdf_cos::Encryptor>,
@@ -134,6 +137,7 @@ impl From<laminapdf_model::Document> for Document {
             images: None,
             locks: None,
             encryption: None,
+            signing: None,
             output_key: None,
         }
     }
@@ -319,7 +323,7 @@ impl Document {
     /// Added in 0.2.0.
     #[must_use]
     pub fn has_unsaved_changes(&self) -> bool {
-        self.history.is_modified() || self.encryption.is_some()
+        self.history.is_modified() || self.encryption.is_some() || self.signing.is_some()
     }
 
     /// The protection the next save writes, when a [`SetEncryption`](crate::SetEncryption)
@@ -330,6 +334,53 @@ impl Document {
     #[must_use]
     pub fn pending_encryption(&self) -> Option<&crate::SetEncryption> {
         self.encryption.as_deref()
+    }
+
+    /// The signature the next signing save makes, when a [`Sign`](crate::Sign) was applied: its
+    /// target is the field to sign into. `laminapdf-sign` reads it; a host shows "Signing…"
+    /// from it. A plain save leaves it pending.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn pending_signing(&self) -> Option<&crate::Sign> {
+        self.signing.as_deref()
+    }
+
+    /// Drops a pending [`Sign`](crate::Sign) (the person cancelled before signing). Signing is a
+    /// barrier, so undo does not reach it.
+    ///
+    /// # Errors
+    /// [`Error::NestedTransaction`] while a transaction is open.
+    ///
+    /// Added in 0.7.0.
+    pub fn cancel_signing(&mut self) -> Result<()> {
+        if self.open.is_some() {
+            return Err(Error::NestedTransaction);
+        }
+        self.signing = None;
+        self.forget_pending_when_clean();
+        Ok(())
+    }
+
+    /// Writes the signature dictionary of the pending [`Sign`](crate::Sign) into the open
+    /// transaction's overlay: `/ByteRange` and a zeroed `/Contents` of `contents_len` bytes as
+    /// placeholders, the field's `/V` and `/SigFlags`. `laminapdf-sign` writes the revision
+    /// from it, then rolls it back with [`Document::rollback`].
+    ///
+    /// # Errors
+    /// [`Error::InvalidOp`] when no signing is pending; [`Error::NoTransaction`] without an open
+    /// transaction; [`Error::UnknownField`] when the field is gone.
+    ///
+    /// Added in 0.7.0.
+    pub fn stage_signature(&mut self, contents_len: usize) -> Result<crate::StagedSignature> {
+        if self.open.is_none() {
+            return Err(Error::NoTransaction);
+        }
+        let sign = self
+            .signing
+            .as_deref()
+            .ok_or(Error::InvalidOp("no signature is pending"))?;
+        crate::sign::stage(&mut self.model, sign, contents_len)
     }
 
     /// Records the key the next [`Document::rebase`] opens the saved bytes with: the encryptor
@@ -449,7 +500,7 @@ impl Document {
 
     /// An empty overlay has nothing left to save: no pending class applies any more.
     fn forget_pending_when_clean(&mut self) {
-        if !self.model.is_dirty() && self.encryption.is_none() {
+        if !self.model.is_dirty() && self.encryption.is_none() && self.signing.is_none() {
             self.pending.clear();
         }
     }
@@ -633,6 +684,7 @@ impl Document {
             skipped_calculations: Vec::new(),
             text_edits: Vec::new(),
             encryption: None,
+            signing: None,
         });
         Ok(())
     }
@@ -675,6 +727,11 @@ impl Document {
         let state = self.open.take().ok_or(Error::NoTransaction)?;
         let undo = UndoRecord::from_changes(&changes);
         let widgets = state.pending.widgets().iter().cloned().collect();
+        if let Some(signing) = state.signing {
+            // A barrier too: the signature is made by the signing save, which clears it.
+            self.signing = Some(signing);
+            self.pending.merge(&state.pending);
+        }
         if let Some(encryption) = state.encryption {
             // A barrier: it changes no object, so it has no undo entry of its own; the save
             // writes it and clears it.

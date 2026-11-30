@@ -38,6 +38,7 @@ laminapdf-model = { version = "0.7.0", path = "crates/laminapdf-model", default-
 laminapdf-ops = { version = "0.7.0", path = "crates/laminapdf-ops" }
 laminapdf-source = { version = "0.7.0", path = "crates/laminapdf-source" }
 laminapdf-save = { version = "0.7.0", path = "crates/laminapdf-save", default-features = false }
+laminapdf-sign = { version = "0.7.0", path = "crates/laminapdf-sign" }
 laminapdf-content = { version = "0.7.0", path = "crates/laminapdf-content" }
 laminapdf-text = { version = "0.7.0", path = "crates/laminapdf-text" }
 laminapdf-extract = { version = "0.7.0", path = "crates/laminapdf-extract", default-features = false }
@@ -156,6 +157,13 @@ landlock = "0.4.7"
 seccompiler = { version = "0.5.0", default-features = false }
 # Windows: restricted tokens, job objects, process attributes and mitigation policies. MIT OR Apache-2.0
 windows-sys = { version = "0.61.2", default-features = false }
+# Software signing keys (laminapdf-sign's `software-signer` feature, ADR 0020 §7): RustCrypto's ECDSA
+# curves, from PKCS#8 keys. Off in the WASM modules, where keys stay in WebCrypto. MIT OR Apache-2.0
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
+p384 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
+signature = { version = "3.0.0", default-features = false }
+# Operating-system randomness, for laminapdf-sign's test keys. MIT OR Apache-2.0
+getrandom = "0.4"
 # Serialisable ops (ADR 0006 §1, §6): derive only. MIT OR Apache-2.0
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 # MIT OR Apache-2.0
