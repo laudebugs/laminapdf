@@ -5,9 +5,11 @@
 
 use laminapdf_cos::{Dict, ObjRef, Object, PdfString};
 
+use super::certify::{doc_mdp_reference, field_mdp_reference, set_doc_mdp};
 use super::Sign;
 use crate::annot::object_dict;
 use crate::error::{Error, Result};
+use crate::forms::LockSpec;
 
 /// The digits each `/ByteRange` number holds before it is known: ten, so the real numbers fit
 /// (a file of up to 9,999,999,999 bytes) and the array keeps its length.
@@ -34,8 +36,28 @@ fn text(s: &str) -> Object {
     Object::String(PdfString::literal(laminapdf_syntax::text::encode_text_string(s)))
 }
 
+/// The lock the signature writes: the one the request gives, or else the `/Lock` the field
+/// holds. A request's lock the field lacks is written as the field's `/Lock` too.
+fn effective_lock(
+    doc: &mut laminapdf_model::Document,
+    sign: &Sign,
+    field: &laminapdf_model::FieldId,
+    holder: &mut Dict,
+) -> Result<Option<LockSpec>> {
+    let held = doc.form()?.field(field).and_then(|f| f.lock.as_ref().map(LockSpec::from));
+    let Some(given) = sign.params.lock.clone() else {
+        return Ok(held);
+    };
+    if held.is_none() {
+        let lock = doc.cos_mut().edit().create(Object::Dict(given.dict()))?;
+        holder.insert("Lock", Object::Ref(lock));
+    }
+    Ok(Some(given))
+}
+
 /// Writes the signature dictionary with a zeroed `contents_len`-byte `/Contents`, makes it the
-/// field's `/V` and sets `/SigFlags`.
+/// field's `/V` and sets `/SigFlags`. A certification adds a `DocMDP` reference and the
+/// catalog's `/Perms /DocMDP`; a lock adds a `FieldMDP` reference (and the field's `/Lock`).
 pub(crate) fn stage(doc: &mut laminapdf_model::Document, sign: &Sign, contents_len: usize) -> Result<StagedSignature> {
     let super::SignTarget::Field { field } = &sign.target else {
         return Err(Error::InvalidOp("the request names no signature field"));
@@ -51,11 +73,25 @@ pub(crate) fn stage(doc: &mut laminapdf_model::Document, sign: &Sign, contents_l
         return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
     }
     let params = &sign.params;
+    let lock = effective_lock(doc, sign, field, &mut holder)?;
+    let catalog = doc.cos().trailer().get("Root").and_then(Object::as_ref);
+    let mut references = Vec::new();
+    if let Some(level) = params.certify {
+        references.push(doc_mdp_reference(level, catalog));
+    }
+    if let Some(lock) = &lock {
+        references.push(field_mdp_reference(lock.transform_params(), catalog));
+    }
     let big = Object::Integer(10_i64.pow(u32::try_from(BYTE_RANGE_WIDTH).unwrap_or(10)) - 1);
     let mut sig = Dict::new();
     sig.insert("Type", Object::name("Sig"));
     sig.insert("Filter", Object::name("Adobe.PPKLite"));
     sig.insert("SubFilter", Object::name(params.subfilter.pdf_name()));
+    // Before `/ByteRange`, so that no name or string in a transform can pass for the placeholders
+    // the writer looks for after it.
+    if !references.is_empty() {
+        sig.insert("Reference", Object::Array(references));
+    }
     sig.insert(
         "ByteRange",
         Object::Array(vec![Object::Integer(0), big.clone(), big.clone(), big]),
@@ -77,6 +113,9 @@ pub(crate) fn stage(doc: &mut laminapdf_model::Document, sign: &Sign, contents_l
     let signature = doc.cos_mut().edit().create(Object::Dict(sig))?;
     holder.insert("V", Object::Ref(signature));
     doc.cos_mut().edit().set(field_ref, Object::Dict(holder))?;
+    if params.certify.is_some() {
+        set_doc_mdp(doc, signature)?;
+    }
     crate::forms::or_sig_flags(doc, SIG_FLAGS)?;
     Ok(StagedSignature {
         signature,

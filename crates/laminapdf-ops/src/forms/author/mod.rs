@@ -32,6 +32,7 @@ pub use delete::DeleteField;
 pub(crate) use form_tree::or_sig_flags;
 pub use order::{SetCalculationOrder, SetTabOrder, TabOrderSpec};
 pub use rename::RenameField;
+pub(crate) use signature::has_signature;
 pub use signature::{LockSpec, SeedValue};
 pub use spec::{ButtonAction, FieldOption, FieldSpec, FieldTextStyle, SubmitEncoding, WidgetSpec};
 pub use update::UpdateFieldDef;

@@ -192,6 +192,12 @@ fn check_and_rewrite(doc: &mut Document) -> Result<()> {
     // The pending `Sign` is among the document's pending changes, so the plan refuses it
     // where a certification or a lock forbids it.
     let planner = SavePlanner::new(doc)?;
+    // A certification is the first signature: the request was checked when it was applied, and
+    // a base that gained a signature since (a repaired file's scan finds one) refuses it here.
+    let certifies = doc.pending_signing().is_some_and(|s| s.params.certify.is_some());
+    if certifies && !planner.constraint().signatures.is_empty() {
+        return Err(SignError::Ops(laminapdf_ops::Error::SignCertifyNotFirst));
+    }
     let plan = planner.plan(&SaveOptions::new())?;
     if plan.mode() == SaveMode::FullRewrite {
         doc.save_and_rebase(Vec::new(), &SaveOptions::new().with_mode(SaveMode::FullRewrite))?;

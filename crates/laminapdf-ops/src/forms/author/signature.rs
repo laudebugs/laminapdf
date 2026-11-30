@@ -87,7 +87,7 @@ impl LockSpec {
 
     /// Refuses a lock the standard doesn't describe: names with a period problem, a list on
     /// `all`, or a permission other than 1 to 3.
-    pub(super) fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         if self.action == LockAction::All && !self.fields.is_empty() {
             return Err(Error::InvalidOp("a lock on every field names no fields"));
         }
@@ -100,8 +100,26 @@ impl LockSpec {
         Ok(())
     }
 
+    /// The transform parameters of the `FieldMDP` signature reference that makes this lock bind
+    /// (§12.8.2.4, Table 258): the action and the field names, without the `/P` a `/Lock` may
+    /// also hold.
+    pub(crate) fn transform_params(&self) -> Dict {
+        let mut d = dict_of([
+            ("Type", Object::name("TransformParams")),
+            ("Action", Object::name(self.action.pdf_name())),
+            ("V", Object::name("1.2")),
+        ]);
+        if self.action != LockAction::All {
+            d.insert(
+                "Fields",
+                Object::Array(self.fields.iter().map(|f| text_object(f)).collect()),
+            );
+        }
+        d
+    }
+
     /// The `/Lock` dictionary.
-    fn dict(&self) -> Dict {
+    pub(crate) fn dict(&self) -> Dict {
         let mut d = dict_of([
             ("Type", Object::name("SigFieldLock")),
             ("Action", Object::name(self.action.pdf_name())),
@@ -465,13 +483,7 @@ pub(super) fn check_certification(
     if !asks {
         return Ok(());
     }
-    let already = doc
-        .catalog()?
-        .get("Perms")
-        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
-        .and_then(|p| p.as_dict().map(|d| d.contains_key("DocMDP")))
-        .unwrap_or(false);
-    if already || form.fields.iter().any(|f| f.signed) {
+    if has_signature(doc, form)? {
         return Err(Error::InvalidOp(
             "a certification signature is the first and only one: this file is certified or signed already",
         ));
@@ -557,4 +569,16 @@ mod tests {
         assert!(serde_json::from_str::<LockSpec>(r#"{"action":"some"}"#).is_err());
         assert!(serde_json::from_str::<SeedValue>(r#"{"required":["certificate"]}"#).is_err());
     }
+}
+
+/// Whether the file holds a signature or a certification already: a signed signature field, or
+/// a `/Perms` entry for a certification (`/DocMDP`) or usage rights (`/UR3`, the older `/UR`).
+pub(crate) fn has_signature(doc: &laminapdf_model::Document, form: &laminapdf_model::Form) -> Result<bool> {
+    let perms = doc
+        .catalog()?
+        .get("Perms")
+        .and_then(|p| laminapdf_cos::tolerant(doc.deref(p)).ok().flatten())
+        .and_then(|p| p.as_dict().cloned());
+    let in_perms = perms.is_some_and(|p| ["DocMDP", "UR3", "UR"].iter().any(|k| p.contains_key(*k)));
+    Ok(in_perms || form.fields.iter().any(|f| f.signed))
 }

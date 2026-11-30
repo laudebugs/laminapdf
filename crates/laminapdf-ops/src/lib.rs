@@ -182,7 +182,7 @@ pub use record::{Change, Field, Property, PropertyValue, SkipReason, Skipped, Ta
 pub use rotate::RotatePage;
 pub use security::{EncryptionPermissions, PrintPermission, Secret, SetEncryption};
 pub use sign::{
-    BYTE_RANGE_WIDTH, DigestAlgorithm, MAX_RESERVE, PadesLevel, Sign, SignParams, SignTarget, StagedSignature,
+    BYTE_RANGE_WIDTH, DigestAlgorithm, DocMdpLevel, MAX_RESERVE, PadesLevel, Sign, SignParams, SignTarget, StagedSignature,
     SubFilter,
 };
 pub use template::fill_template;

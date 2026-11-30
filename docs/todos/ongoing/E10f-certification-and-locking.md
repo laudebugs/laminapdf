@@ -11,7 +11,7 @@
 | Branch | `feat/e10f-certification-and-locking` |
 | PR title | `feat(sign): certification signatures and field locking` |
 | Size | M (200–600) |
-| PR | — |
+| PR | [#887](https://github.com/laudebugs/laminapdf/pull/887) |
 
 ## Goal
 

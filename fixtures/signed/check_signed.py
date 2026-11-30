@@ -1,8 +1,9 @@
-"""Validates the files `crates/laminapdf-sign/tests/sign.rs` signs (todo E10d).
+"""Validates the files `crates/laminapdf-sign/tests/sign.rs` and `certify.rs` sign (todos E10d
+and E10f).
 
 Run the tests with `LAMINA_SIGNED_OUT=<dir>`, then this script on `<dir>`:
 
-    cargo test -p laminapdf-sign --test sign   # with LAMINA_SIGNED_OUT=<dir>
+    cargo test -p laminapdf-sign --test sign --test certify   # with LAMINA_SIGNED_OUT=<dir>
     .venv/bin/python -I fixtures/signed/check_signed.py <dir>
 
 Every signature in every file must validate in pyHanko 0.38.0 as intact and valid, with the
@@ -13,11 +14,19 @@ file with no modification after it. `pdfsig` (poppler-utils) must call each file
 valid: its trust verdict is not read, since the test keys are throwaway and no anchor is
 supplied. `qpdf --check` must be clean too. A missing tool fails the run: nothing is skipped.
 
+The certified and locked files (`SEMANTICS`) are also held to what they promise (ISO 32000-2
+§12.8.2.2 and §12.8.2.4): pyHanko must read the `DocMDP` level or the `FieldMDP` lock the file
+was signed with, and a change appended after the signature must be accepted or refused as the
+level and the lock say. The probes fill in a form field, the locked one and a free one, and
+rotate the page: filling needs level 2 or 3 and a field no lock covers; rotating is never
+allowed. pyHanko 0.38.0 does not accept a new annotation at level 3, so none is probed.
+
 Exits non-zero, listing each file that fails. Needs this folder's requirements.txt and `pdfsig`.
 """
 
 from __future__ import annotations
 
+import io
 import logging
 import shutil
 import subprocess
@@ -25,9 +34,93 @@ import sys
 from pathlib import Path
 
 from pyhanko.pdf_utils.reader import PdfFileReader
+from pyhanko.pdf_utils import generic
+from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.diff_analysis import ModificationLevel
 from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko_certvalidator import ValidationContext
+
+
+# What each certified or locked file was signed with: the certification level (`/P`, or None)
+# and the lock as (action, fields, or None), for a file with one signature the probes can
+# append to. A file that holds an approval after its certification is read for its first
+# signature only (`AFTER`).
+DECOY = "/ByteRange [0 9999999999 9999999999 9999999999] /Contents <00>"
+SEMANTICS: dict[str, tuple[int | None, tuple[str, tuple[str, ...]] | None]] = {
+    "invoice-certified-p1.pdf": (1, None),
+    "invoice-certified-p2.pdf": (2, None),
+    "invoice-certified-p3.pdf": (3, None),
+    "invoice-certified-p2-locked.pdf": (2, ("/Include", ("number",))),
+    "invoice-locked-include.pdf": (None, ("/Include", ("number", "date"))),
+    "invoice-locked-exclude.pdf": (None, ("/Exclude", ("item1",))),
+    "invoice-locked-all.pdf": (None, ("/All", ())),
+    "invoice-field-lock-held.pdf": (None, ("/Include", ("number",))),
+    # A lock's field names are text in the signature dictionary, whatever they say.
+    "invoice-locked-decoy.pdf": (None, ("/Include", (DECOY,))),
+}
+AFTER = {"invoice-certified-p2-then-approval.pdf": 2}
+
+
+def append(data: bytes, change: str) -> bytes:
+    """`data` with an incremental revision that fills in `change`'s field or rotates the page."""
+    writer = IncrementalPdfFileWriter(io.BytesIO(data))
+    if change == "rotate":
+        page = writer.root["/Pages"]["/Kids"][0].get_object()
+        page["/Rotate"] = generic.NumberObject(90)
+        writer.update_container(page)
+    else:
+        for ref in writer.root["/AcroForm"]["/Fields"]:
+            field = ref.get_object()
+            if field.get("/T") == change:
+                field["/V"] = generic.TextStringObject("7")
+                writer.mark_update(ref)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def accepted(data: bytes) -> bool:
+    """Whether pyHanko finds every signature in `data` intact and its changes allowed."""
+    signatures = PdfFileReader(io.BytesIO(data)).embedded_signatures
+    for sig in signatures:
+        status = validate_pdf_signature(sig, ValidationContext(allow_fetching=False))
+        if not (status.intact and status.valid and status.docmdp_ok is not False and status.docmdp_ok is not None):
+            return False
+    return True
+
+
+def semantics(path: Path) -> str | None:
+    """Reads the certification and lock back through pyHanko and probes what they allow."""
+    data = path.read_bytes()
+    if path.name in AFTER:
+        sig = PdfFileReader(io.BytesIO(data)).embedded_signatures[0]
+        status = validate_pdf_signature(sig, ValidationContext(allow_fetching=False))
+        ok = sig.docmdp_level is not None and sig.docmdp_level.value == AFTER[path.name]
+        if not (ok and status.docmdp_ok and status.modification_level == ModificationLevel.FORM_FILLING):
+            return f"the certification at {AFTER[path.name]} didn't allow the signature after it"
+        return None
+    if path.name not in SEMANTICS:
+        return None
+    level, lock = SEMANTICS[path.name]
+    sig = PdfFileReader(io.BytesIO(data)).embedded_signatures[0]
+    if (sig.docmdp_level.value if sig.docmdp_level else None) != level:
+        return f"pyHanko reads the certification as {sig.docmdp_level}, not {level}"
+    read = sig.fieldmdp
+    if (None if read is None else (str(read.action.value), tuple(read.fields or ()))) != lock:
+        return f"pyHanko reads the lock as {read}, not {lock}"
+    if path.name == "invoice-locked-decoy.pdf":
+        return None  # no field has that name: nothing more to probe
+    locked = {
+        None: lambda name: False,
+        "/All": lambda name: True,
+        "/Include": lambda name: name in (lock[1] if lock else ()),
+        "/Exclude": lambda name: name not in (lock[1] if lock else ()),
+    }[lock[0] if lock else None]
+    for change in ("number", "item1", "rotate"):
+        expected = change != "rotate" and (level is None or level >= 2) and not locked(change)
+        if accepted(append(data, change)) != expected:
+            return f"{change} appended after the signature: pyHanko {'refuses' if expected else 'accepts'} it"
+    return None
 
 
 def check(path: Path) -> str | None:
@@ -61,6 +154,8 @@ def check(path: Path) -> str | None:
                 return f"{who}: the newest signature covers {status.coverage.name}, {status.modification_level}"
             if not last and status.coverage.name != "ENTIRE_REVISION":
                 return f"{who}: covers {status.coverage.name}"
+    if (why := semantics(path)) is not None:
+        return why
     out = subprocess.run(["pdfsig", str(path)], capture_output=True, text=True).stdout
     if "Signature is Valid." not in out or "Signature is Invalid" in out:
         return "pdfsig: " + " ".join(line.strip() for line in out.splitlines() if "Validation" in line)

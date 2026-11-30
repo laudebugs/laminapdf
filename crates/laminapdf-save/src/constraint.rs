@@ -219,11 +219,18 @@ pub enum Restriction {
     ///
     /// Added in 0.2.0.
     SignedWidget,
+    /// A certification the document can no longer take: the signature that asks to certify
+    /// isn't the first (§12.8.2.2), because the file holds this one already. Each signature
+    /// the file holds is named.
+    ///
+    /// Added in 0.7.0.
+    CertifyNotFirst,
 }
 
 impl Restriction {
     /// The restriction's name where a save plan is written as JSON: `docMdp`, `fieldMdp`,
-    /// `usageRights`, `signedBytes` or `signedWidget`. Every binding names it so, from here.
+    /// `usageRights`, `signedBytes`, `signedWidget` or `certifyNotFirst`. Every binding names it so,
+    /// from here.
     ///
     /// Added in 0.6.0.
     #[must_use]
@@ -234,6 +241,7 @@ impl Restriction {
             Self::UsageRights => "usageRights",
             Self::SignedBytes => "signedBytes",
             Self::SignedWidget => "signedWidget",
+            Self::CertifyNotFirst => "certifyNotFirst",
         }
     }
 }
@@ -384,10 +392,11 @@ mod tests {
             Restriction::UsageRights,
             Restriction::SignedBytes,
             Restriction::SignedWidget,
+            Restriction::CertifyNotFirst,
         ];
         assert_eq!(
             restrictions.map(Restriction::name),
-            ["docMdp", "fieldMdp", "usageRights", "signedBytes", "signedWidget"]
+            ["docMdp", "fieldMdp", "usageRights", "signedBytes", "signedWidget", "certifyNotFirst"]
         );
     }
 }

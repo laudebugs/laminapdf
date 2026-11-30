@@ -243,6 +243,12 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("form field {} already holds a signature", ShownField(.0))]
     SignFieldSigned(FieldId),
+    /// A [`Sign`](crate::Sign) asks to certify a document that holds a signature already: a
+    /// certification must be the first signature (ISO 32000-2 §12.8.2.2).
+    ///
+    /// Added in 0.7.0.
+    #[error("the document holds a signature already, so it can't be certified")]
+    SignCertifyNotFirst,
     /// A [`SetFieldValue`](crate::SetFieldValue)'s value doesn't fit the field:
     /// [`reason`](Error::FieldValueInvalid::reason) says how.
     ///
@@ -509,6 +515,7 @@ impl Error {
         "unknown-field",
         "field-is-signature",
         "sign-field-signed",
+        "sign-certify-not-first",
         "field-value-invalid",
         "field-name-taken",
         "field-name-invalid",
@@ -583,6 +590,7 @@ impl Error {
             Self::UnknownField(_) => "unknown-field",
             Self::FieldIsSignature(_) => "field-is-signature",
             Self::SignFieldSigned(_) => "sign-field-signed",
+            Self::SignCertifyNotFirst => "sign-certify-not-first",
             Self::FieldValueInvalid { .. } => "field-value-invalid",
             Self::FieldNameTaken(_) => "field-name-taken",
             Self::FieldNameInvalid(_) => "field-name-invalid",
@@ -642,6 +650,7 @@ impl Error {
             | Self::UnknownField(_)
             | Self::FieldIsSignature(_)
             | Self::SignFieldSigned(_)
+            | Self::SignCertifyNotFirst
             | Self::FieldValueInvalid { .. }
             | Self::FieldNameTaken(_)
             | Self::FieldNameInvalid(_)
@@ -761,6 +770,7 @@ impl Error {
             | Self::NoPagesLeft
             | Self::InvalidOp(_)
             | Self::InvalidLabelRanges { .. }
+            | Self::SignCertifyNotFirst
             | Self::FieldValueInvalid { .. }
             | Self::FieldNameTaken(_)
             | Self::FieldNameInvalid(_)
@@ -848,6 +858,7 @@ mod tests {
             Error::UnknownField("f5.0".parse().unwrap()),
             Error::FieldIsSignature("f5.0".parse().unwrap()),
             Error::SignFieldSigned("f5.0".parse().unwrap()),
+            Error::SignCertifyNotFirst,
             Error::FieldValueInvalid { reason: "kind" },
             Error::FieldNameTaken("a".to_owned()),
             Error::FieldNameInvalid("the name is empty"),

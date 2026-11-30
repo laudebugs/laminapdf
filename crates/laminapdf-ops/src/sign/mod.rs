@@ -18,10 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::annot::Appearances;
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
-use crate::forms::{CreateField, FieldSpec, WidgetSpec};
+use crate::forms::{CreateField, FieldSpec, LockSpec, WidgetSpec};
 use crate::op::Effect;
 use crate::wire;
 
+mod certify;
 mod stage;
 
 /// The most bytes of CMS [`SignParams::reserve`] may ask for: 1 MiB, far above any chain.
@@ -29,6 +30,7 @@ mod stage;
 /// Added in 0.7.0.
 pub const MAX_RESERVE: u32 = 1 << 20;
 
+pub use certify::DocMdpLevel;
 pub(crate) use stage::stage;
 pub use stage::{BYTE_RANGE_WIDTH, StagedSignature};
 
@@ -191,13 +193,36 @@ pub struct SignParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub reserve: Option<u32>,
+    /// Certifies the document (ISO 32000-2 §12.8.2.2): this must be the first signature, and
+    /// the level says what a later change may be. The signature is written with a `DocMDP`
+    /// transform and the catalog's `/Perms /DocMDP` names it. On a file that holds a signature
+    /// already, applying the op fails with `sign-certify-not-first`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub certify: Option<DocMdpLevel>,
+    /// Locks fields once signed (§12.8.2.4): the signature is written with a `FieldMDP`
+    /// transform, and the field gets the `/Lock` when it has none. Left out, a `/Lock` the
+    /// field already holds (E9's signature fields) binds all the same. A lock that carries a
+    /// `permission` must go with `certify`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub lock: Option<LockSpec>,
 }
 
 impl SignParams {
-    /// Refuses a reserve above [`MAX_RESERVE`] and a level that doesn't go with the sub-filter.
+    /// Refuses a reserve above [`MAX_RESERVE`], a lock the standard doesn't describe or whose
+    /// permission isn't the certification's, and a level that doesn't go with the sub-filter.
     fn check(&self) -> Result<()> {
         if self.reserve.is_some_and(|n| n > MAX_RESERVE) {
             return Err(Error::InvalidOp("a signature's reserve is at most 1 MiB"));
+        }
+        if let Some(lock) = &self.lock {
+            lock.check()?;
+            if lock.permission.is_some() && lock.permission != self.certify.map(DocMdpLevel::p) {
+                return Err(Error::InvalidOp(
+                    "a lock's permission certifies the document: ask for the same level in certify",
+                ));
+            }
         }
         match self.level {
             Some(level) if level != self.level() => Err(Error::InvalidOp(
@@ -205,6 +230,22 @@ impl SignParams {
             )),
             _ => Ok(()),
         }
+    }
+
+    /// Refuses a signature that and the `/Lock` its field holds disagree about: a different
+    /// lock, or a lock that certifies at a level other than `certify`.
+    fn check_field_lock(&self, held: Option<&laminapdf_model::SignatureLock>) -> Result<()> {
+        let Some(held) = held else { return Ok(()) };
+        let held = LockSpec::from(held);
+        if self.lock.as_ref().is_some_and(|given| *given != held) {
+            return Err(Error::InvalidOp("the field already holds a different lock"));
+        }
+        if held.permission != self.certify.map(DocMdpLevel::p) && held.permission.is_some() {
+            return Err(Error::InvalidOp(
+                "the field's lock certifies the document: ask for the same level in certify",
+            ));
+        }
+        Ok(())
     }
 
     /// The level the signature has: the one given, which [`Sign`] checks goes with the
@@ -233,6 +274,8 @@ impl SignParams {
             contact: None,
             claimed_time,
             reserve: None,
+            certify: None,
+            lock: None,
         }
     }
 
@@ -279,6 +322,25 @@ impl SignParams {
     #[must_use]
     pub const fn with_digest(mut self, digest: DigestAlgorithm) -> Self {
         self.digest = digest;
+        self
+    }
+
+    /// The same parameters certifying the document at `level`: this must be the first
+    /// signature.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn with_certify(mut self, level: DocMdpLevel) -> Self {
+        self.certify = Some(level);
+        self
+    }
+
+    /// The same parameters locking the fields `lock` describes once the signature is made.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn with_lock(mut self, lock: LockSpec) -> Self {
+        self.lock = Some(lock);
         self
     }
 
@@ -416,6 +478,9 @@ impl Sign {
         blobs: &BlobStore,
     ) -> Result<Effect> {
         self.params.check()?;
+        if self.params.certify.is_some() && crate::forms::has_signature(doc, &doc.form()?)? {
+            return Err(Error::SignCertifyNotFirst);
+        }
         let mut effect = match &self.target {
             SignTarget::Field { field } => {
                 let form = doc.form()?;
@@ -426,6 +491,7 @@ impl Sign {
                 if found.signed {
                     return Err(Error::SignFieldSigned(field.clone()));
                 }
+                self.params.check_field_lock(found.lock.as_ref())?;
                 Effect::default()
             }
             SignTarget::NewField { .. } => self
