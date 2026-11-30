@@ -46,7 +46,7 @@ const MAX_FIELD_DEPTH: usize = 32;
 /// `verifier` checks signature values (`SoftwareVerifier` natively;
 /// in the browser, [`collect_checks`], WebCrypto and [`ReplayVerifier`](crate::ReplayVerifier)).
 ///
-/// At most 512 signatures are read, the first 511 and the newest; the ones between are listed with a
+/// At most 512 signatures are read, the oldest 511 and the newest by revision; the ones between are listed with a
 /// [`NotChecked`](crate::SignatureIntegrity::NotChecked) integrity.
 ///
 /// # Errors
@@ -70,7 +70,8 @@ pub fn validate_signatures(
     // Past the limit the signatures in the middle are listed as not checked, rather than failing
     // the whole call: the first ones and the newest are read, since the newest is the one that
     // covers the whole file.
-    let chosen = selected(all.len(), MAX_SIGNATURES);
+    let covers: Vec<Option<u64>> = all.iter().map(|info| info.covers).collect();
+    let chosen = selected(&covers, MAX_SIGNATURES);
     let infos: Vec<&SignatureInfo> = chosen.iter().filter_map(|at| all.get(*at)).collect();
     let names = field_names(cos);
     let dss = read_dss(cos);
@@ -167,7 +168,7 @@ fn annotate(reports: &mut [SignatureReport], checks: &Checks<'_>, evidence: &Evi
             "the file asks for more signature checks than one validation makes; some were not made",
         ),
         (
-            evidence.incomplete,
+            evidence.limited,
             "more revocation data was given than one validation reads, or it took too much work: some was not read",
         ),
         (
@@ -350,16 +351,24 @@ struct Context<'a, 'p> {
     verifier: &'a dyn SignatureVerifier,
 }
 
-/// Which of `count` signatures are read when at most `limit` can be: all of them, or the first
-/// `limit - 1` and the newest, which covers the whole file.
-fn selected(count: usize, limit: usize) -> Vec<usize> {
-    if count <= limit {
-        (0..count).collect()
-    } else {
-        (0..limit.saturating_sub(1))
-            .chain(core::iter::once(count - 1))
-            .collect()
+/// Which signatures are read when at most `limit` can be, given where each one's bytes end (the
+/// document lists them in field order, which is not revision order): all of them, or the oldest
+/// `limit - 1` and the newest by revision, which covers the most of the file. Ascending positions.
+fn selected(covers: &[Option<u64>], limit: usize) -> Vec<usize> {
+    if covers.len() <= limit {
+        return (0..covers.len()).collect();
     }
+    let mut order: Vec<usize> = (0..covers.len()).collect();
+    order.sort_by_key(|at| (covers.get(*at).copied().flatten(), *at));
+    let mut keep: Vec<usize> = order
+        .iter()
+        .copied()
+        .take(limit.saturating_sub(1))
+        .chain(order.last().copied())
+        .collect();
+    keep.sort_unstable();
+    keep.dedup();
+    keep
 }
 
 /// The report of a signature past the limit of one validation: listed, not looked at.
@@ -739,13 +748,17 @@ mod tests {
     use super::{not_checked, selected, trailer_end};
 
     #[test]
-    fn past_the_limit_the_first_and_the_newest_signatures_are_read() {
-        assert_eq!(selected(3, 512), [0, 1, 2]);
-        let chosen = selected(600, 512);
-        assert_eq!(
-            (chosen.len(), chosen.first(), chosen.get(510), chosen.last()),
-            (512, Some(&0), Some(&510), Some(&599))
-        );
+    fn past_the_limit_the_oldest_and_the_newest_by_revision_are_read_whatever_the_field_order() {
+        assert_eq!(selected(&[Some(1), Some(2), Some(3)], 512), [0, 1, 2]);
+        // 600 signatures in field order, ends rising, but the field tree lists the newest (the one
+        // that covers the whole file) late in the list, at position 550.
+        let mut covers: Vec<Option<u64>> = (0..600u64).map(|n| Some(1_000 + n * 10)).collect();
+        covers[550] = Some(1_000_000);
+        let chosen = selected(&covers, 512);
+        assert_eq!(chosen.len(), 512);
+        assert!(chosen.contains(&550), "the newest by revision is read");
+        assert!(!chosen.contains(&599), "the second newest is the one left out");
+        assert!(chosen.contains(&0) && chosen.contains(&510));
     }
 
     #[test]

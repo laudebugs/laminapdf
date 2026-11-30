@@ -2396,10 +2396,12 @@ export class Document extends Handle<BaseGlue> {
    * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
    * changed after a signature is not analysed yet (`modifications` is `notChecked`).
    *
-   * Limits: at most 512 signatures are read: the first 511 and the newest, which covers the whole
+   * Limits: at most 512 signatures are read: the oldest 511 and the newest by revision, which covers the whole
    * file (the ones between are listed with `integrity` `notChecked` and the reason
-   * `too-many-signatures`). At most 32 OCSP responses and 32 CRLs are read from `options`, all of
-   * them before any from the file's own DSS (32 of each), each with a budget of work of its own.
+   * `too-many-signatures`; "newest" is by where a signature's bytes end). At most 32 OCSP
+   * responses and 32 CRLs, within 16 MiB, are read from `options`, all of them before any from the
+   * file's own DSS (32 of each, 16 MiB), each with a budget of work of its own; a CRL's list is
+   * walked entry by entry within it.
    * Items that are not valid responses take no room and are reported as unread. Revocation data
    * left out never clears a certificate: only a revocation counts then. When data is left out or
    * unread, or the file's cross-reference data was repaired, each report's `warnings` say so. A file

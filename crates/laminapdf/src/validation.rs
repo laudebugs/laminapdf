@@ -40,10 +40,11 @@ impl Document {
     /// # Ok(()) }
     /// ```
     ///
-    /// At most 512 signatures are read, the first 511 and the newest (which covers the whole file);
-    /// the ones between are listed with a `NotChecked` integrity. At most 32 OCSP responses and 32
-    /// CRLs are read from `options`, all before any from the file's own `/DSS` (32 of each), each
-    /// with a work budget of its own; items that are not valid responses take no room. Data left
+    /// At most 512 signatures are read, the oldest 511 and the newest by revision (which covers the whole file);
+    /// the ones between are listed with a `NotChecked` integrity ("newest" is by where a signature's
+    /// bytes end). At most 32 OCSP responses and 32 CRLs, within 16 MiB, are read from `options`,
+    /// all before any from the file's own `/DSS` (32 of each, 16 MiB), each with a work budget of
+    /// its own; a CRL's list is walked entry by entry within it; items that are not valid responses take no room. Data left
     /// out never clears a certificate: only a revocation counts then. Each report's `warnings` say
     /// when data was left out or unread, or the file had to be repaired.
     ///

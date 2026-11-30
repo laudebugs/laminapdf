@@ -461,3 +461,53 @@ fn a_crl_of_thousands_of_entries_revokes_the_signer_and_a_corrupt_one_is_said_to
     assert!(report.warnings.contains(&UNREAD_WARNING), "{:?}", report.warnings);
     assert_eq!(report.revocation, RevocationStatus::NotChecked);
 }
+
+// ---- lists a validator cannot read to the end, and lists with a scope ----
+
+use laminapdf_sign::test_support::{DistributionPoint, LeafAt, big_crl};
+
+/// The caller's CRL lists 2.1 million serial numbers and the signer last: more than the work budget
+/// reads. The file's DSS holds a current "good" for the signer. Partial evidence clears nothing, so
+/// the signer is not called good; it used to be, with only a note that something could not be read.
+#[test]
+fn a_crl_too_long_to_read_leaves_a_good_answer_beside_it_unbelieved() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let good = ocsp_response(&id, OcspAnswer::Good, FRESH.0, FRESH.1);
+    let dss = with_dss(&file, &[good], &[]);
+    let long = big_crl(&id, 2_100_000, LeafAt::Last, true, None);
+    let report = report_of(&dss, &id, &anchored_options(&id).with_revocation(crls(long)));
+    assert_ne!(report.revocation, RevocationStatus::Good);
+    assert_eq!(report.revocation, RevocationStatus::NotChecked);
+    assert!(report.warnings.contains(&JUNK_WARNING), "{:?}", report.warnings);
+}
+
+/// A partitioned CA's CRL carries a critical `issuingDistributionPoint` (RFC 5280 requires it).
+/// One that lists the signer revokes it; one for CA certificates only does not clear an end entity.
+#[test]
+fn a_critical_distribution_point_does_not_make_a_crl_unusable_and_its_scope_is_kept() {
+    let id = p256_identity();
+    let file = signed(&id);
+    let users = Some(DistributionPoint {
+        only_user: true,
+        only_ca: false,
+    });
+    let revoking = big_crl(&id, 20, LeafAt::Last, true, users);
+    let report = report_of(&file, &id, &anchored_options(&id).with_revocation(crls(revoking)));
+    assert_eq!(report.trust, SignatureTrust::Revoked);
+    assert!(!report.warnings.contains(&UNREAD_WARNING), "{:?}", report.warnings);
+    let cas = Some(DistributionPoint {
+        only_user: false,
+        only_ca: true,
+    });
+    let silent = big_crl(&id, 20, LeafAt::Nowhere, true, cas);
+    let report = report_of(&file, &id, &anchored_options(&id).with_revocation(crls(silent)));
+    assert_eq!(
+        report.revocation,
+        RevocationStatus::NotChecked,
+        "a list for CAs says nothing of an end entity"
+    );
+    let covering = big_crl(&id, 20, LeafAt::Nowhere, true, users);
+    let report = report_of(&file, &id, &anchored_options(&id).with_revocation(crls(covering)));
+    assert_eq!(report.revocation, RevocationStatus::Good);
+}

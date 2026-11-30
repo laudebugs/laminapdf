@@ -5,7 +5,7 @@
 //! worth nothing; and the checks asked of the verifier cover every pair of certificates whose
 //! names fit, not just the ones a chain ends up using (see [`crate::verify`]).
 
-use crate::asn1::{Element, bit_string, parts, read, time, unsigned_integer, whole};
+use crate::asn1::{Element, bit_string, children, parts, read, time, unsigned_integer, whole};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -22,6 +22,10 @@ const ID_PKIX_OCSP_BASIC: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x
 /// `id-kp-OCSPSigning`.
 const KP_OCSP_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x09];
 const CRL_NUMBER: &[u8] = &[0x55, 0x1d, 0x14];
+/// `issuingDistributionPoint`: what a CRL covers (RFC 5280 §5.2.5), critical by rule.
+const ISSUING_DISTRIBUTION_POINT: &[u8] = &[0x55, 0x1d, 0x1c];
+/// `deltaCRLIndicator`: a delta lists changes only, and is not complete evidence.
+const DELTA_CRL_INDICATOR: &[u8] = &[0x55, 0x1d, 0x1b];
 const AUTHORITY_KEY_ID: &[u8] = &[0x55, 0x1d, 0x23];
 
 /// What names an answer: its certificate's serial number, the hash algorithm, and the hashes of the
@@ -155,7 +159,35 @@ fn read_single<'a>(single: &Element<'a>) -> Option<Single<'a>> {
     })
 }
 
-/// A CRL whose structure was read.
+/// What a CRL covers, from its `issuingDistributionPoint`.
+#[derive(Debug, Default)]
+struct Scope {
+    only_user_certificates: bool,
+    only_ca_certificates: bool,
+    /// The distribution point's URLs, when it names some: the CRL covers the certificates that
+    /// list one of them.
+    names: Option<Vec<String>>,
+}
+
+impl Scope {
+    /// Whether the list's silence about `cert` means it is not revoked.
+    fn covers(&self, cert: &Certificate<'_>) -> bool {
+        let ca = matches!(cert.basic_constraints, Some((true, _)));
+        let kind_covered = if ca {
+            !self.only_user_certificates
+        } else {
+            !self.only_ca_certificates
+        };
+        kind_covered
+            && self
+                .names
+                .as_ref()
+                .is_none_or(|names| cert.crl_urls.iter().any(|u| names.contains(u)))
+    }
+}
+
+/// A CRL whose structure was read, but not its list of revoked certificates: that is walked once,
+/// entry by entry, and only for the serial numbers wanted.
 #[derive(Debug)]
 struct Crl<'a> {
     tbs: &'a [u8],
@@ -164,21 +196,18 @@ struct Crl<'a> {
     issuer: &'a [u8],
     this_update: i64,
     next_update: Option<i64>,
-    /// Serial numbers revoked, with when (the first entry of a serial wins).
-    revoked: BTreeMap<&'a [u8], Option<i64>>,
-    /// A critical extension this reader does not know: the list is not used.
+    /// The content of `revokedCertificates`: the entries, undecoded.
+    revoked: &'a [u8],
+    /// An extension this reader cannot honour (a critical one it does not know, a delta, a scope
+    /// it does not process): the list is not used.
     unusable: bool,
+    scope: Scope,
 }
 
-/// A CRL this reader may use: readable, and with no critical extension it does not know.
-fn read_usable_crl(der: &[u8]) -> Option<Crl<'_>> {
-    read_crl(der).filter(|list| !list.unusable)
-}
-
+/// Reads a CRL's header and extensions, skipping the revoked list by its length, so no work
+/// grows with the list's size: an item with an extension it cannot honour is found before any entry
+/// is looked at.
 fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
-    if der.len() > MAX_CRL_BYTES {
-        return None;
-    }
     let list = whole(der, false)?;
     let top = parts(&list, 0x30)?;
     let [tbs, algorithm, value] = top.as_slice() else {
@@ -199,34 +228,24 @@ fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
     if fields.peek().is_some_and(|e| e.tag == 0x17 || e.tag == 0x18) {
         next_update = time(&fields.next()?);
     }
-    let mut revoked = BTreeMap::new();
+    let mut revoked: &[u8] = &[];
     let mut unusable = false;
+    let mut scope = Scope::default();
     for field in fields {
         match field.tag {
-            0x30 => {
-                // A CA's list holds many thousands of entries: read them one by one, bounded by
-                // the list's size and by `MAX_REVOKED`, not by the low limit on other values.
-                let mut rest = field.content;
-                let mut count = 0usize;
-                while !rest.is_empty() {
-                    count += 1;
-                    if count > MAX_REVOKED {
-                        return None;
-                    }
-                    let (entry, tail) = read(rest)?;
-                    let items = parts(&entry, 0x30)?;
-                    revoked
-                        .entry(unsigned_integer(items.first()?)?)
-                        .or_insert_with(|| items.get(1).and_then(time));
-                    rest = tail;
-                }
-            }
+            0x30 => revoked = field.content,
             0xa0 => {
                 for extension in parts(&whole(field.content, false)?, 0x30)? {
                     let items = parts(&extension, 0x30)?;
                     let critical = items.get(1).is_some_and(|e| e.tag == 0x01 && e.content != [0]);
                     let id = items.first()?.content;
-                    if critical && id != CRL_NUMBER && id != AUTHORITY_KEY_ID {
+                    if id == ISSUING_DISTRIBUTION_POINT {
+                        let body = whole(items.last()?.content, false)?;
+                        match read_scope(&body) {
+                            Some(read) => scope = read,
+                            None => unusable = true,
+                        }
+                    } else if id == DELTA_CRL_INDICATOR || (critical && id != CRL_NUMBER && id != AUTHORITY_KEY_ID) {
                         unusable = true;
                     }
                 }
@@ -243,7 +262,41 @@ fn read_crl(der: &[u8]) -> Option<Crl<'_>> {
         next_update,
         revoked,
         unusable,
+        scope,
     })
+}
+
+/// `IssuingDistributionPoint` (RFC 5280 §5.2.5). `None` for one that limits the list to reasons, to
+/// attribute certificates or to an indirect issuer: those lists are not used.
+fn read_scope(body: &Element<'_>) -> Option<Scope> {
+    let mut scope = Scope::default();
+    for field in parts(body, 0x30)? {
+        let flag = field.content == [0xff];
+        match field.tag {
+            0xa0 => {
+                // distributionPoint: fullName [0] GeneralNames; a relative name is not understood.
+                let names = whole(field.content, false).filter(|n| n.tag == 0xa0)?;
+                scope.names = Some(
+                    children(names.content)?
+                        .iter()
+                        .filter(|g| g.tag == 0x86)
+                        .map(|g| String::from_utf8_lossy(g.content).into_owned())
+                        .collect(),
+                );
+            }
+            0x81 => scope.only_user_certificates = flag,
+            0x82 => scope.only_ca_certificates = flag,
+            0x83 | 0x85 => return None,
+            0x84 if flag => return None,
+            _ => {}
+        }
+    }
+    Some(scope)
+}
+
+/// A CRL this reader may use: readable, and with no critical extension it does not know.
+fn read_usable_crl(der: &[u8]) -> Option<Crl<'_>> {
+    read_crl(der).filter(|list| !list.unusable)
 }
 
 /// The items once each, in order: the same response given twice (a file's DSS and the caller's)
@@ -261,9 +314,9 @@ fn distinct<'a>(items: &[&'a [u8]]) -> Vec<&'a [u8]> {
 /// The most revocation items of one kind looked at, from the caller and from the file each: junk
 /// that fails to parse is skipped without using the budget of usable ones, but the looking is bounded.
 const MAX_SCAN: usize = 256;
-/// The most entries a CRL may list, and the longest CRL read, in bytes.
-const MAX_REVOKED: usize = 2_000_000;
-const MAX_CRL_BYTES: usize = 64 << 20;
+/// The most bytes of revocation items read from the caller, and from the file, each: an item that
+/// would pass it is left out and the reports say so.
+const MAX_SOURCE_BYTES: usize = 16 << 20;
 /// The most work one validation spends on revocation data: each answer looked at counts one, each
 /// hash one per 64 bytes. Past it the rest is not read and the reports say so.
 const MAX_WORK: usize = 2_000_000;
@@ -285,15 +338,21 @@ struct Flags {
     unreadable: bool,
 }
 
-/// The usable items of `list` in order, at most [`MAX_ITEMS`] of them; items that fail to parse
-/// take no room but are counted in `flags`.
-fn usable<'a, T>(list: &[&'a [u8]], parse: fn(&'a [u8]) -> Option<T>, flags: &mut Flags) -> Vec<T> {
+/// The usable items of `list` in order, at most [`MAX_ITEMS`] of them and within `bytes` in all
+/// (an item past it is left out); items that fail to parse take no room but are counted in
+/// `flags`. Only the headers of CRLs are read here, so the cost is the bytes looked at.
+fn usable<'a, T>(list: &[&'a [u8]], parse: fn(&'a [u8]) -> Option<T>, flags: &mut Flags, bytes: &mut usize) -> Vec<T> {
     let mut out = Vec::new();
     let items = distinct(list);
     if items.len() > MAX_SCAN {
         flags.dropped = true;
     }
     for item in items.into_iter().take(MAX_SCAN) {
+        if item.len() > *bytes {
+            flags.dropped = true;
+            continue;
+        }
+        *bytes -= item.len();
         let Some(parsed) = parse(item) else {
             flags.unreadable = true;
             continue;
@@ -312,6 +371,8 @@ fn usable<'a, T>(list: &[&'a [u8]], parse: fn(&'a [u8]) -> Option<T>, flags: &mu
 struct Work {
     spent: Cell<usize>,
     limit: usize,
+    /// Something in the data could not be walked: what was read is not all there is.
+    broken: Cell<bool>,
 }
 
 impl Work {
@@ -319,6 +380,7 @@ impl Work {
         Self {
             spent: Cell::new(0),
             limit,
+            broken: Cell::new(false),
         }
     }
 
@@ -376,6 +438,9 @@ pub(crate) struct Evidence {
     /// Usable items were left out, or a work budget ran out: some data was not read. Partial
     /// evidence never clears a certificate: only a revocation counts then.
     pub(crate) incomplete: bool,
+    /// Data was left out, or a limit or a malformed list stopped the reading (not merely items that
+    /// are no revocation data).
+    pub(crate) limited: bool,
     /// Some item is not an OCSP response or CRL this reader accepts.
     pub(crate) unreadable: bool,
 }
@@ -406,8 +471,9 @@ impl Evidence {
         let hashes = Hashes::default();
         let (caller, file) = (Work::new(budget), Work::new(budget));
         for (ocsp_items, crl_items, work) in [(ocsp.caller, crls.caller, &caller), (ocsp.file, crls.file, &file)] {
-            let responses = usable(ocsp_items, read_ocsp, &mut flags);
-            let lists = usable(crl_items, read_usable_crl, &mut flags);
+            let mut bytes = MAX_SOURCE_BYTES;
+            let responses = usable(ocsp_items, read_ocsp, &mut flags, &mut bytes);
+            let lists = usable(crl_items, read_usable_crl, &mut flags, &mut bytes);
             for response in &responses {
                 if work.spent() {
                     break;
@@ -418,13 +484,19 @@ impl Evidence {
                 if work.spent() {
                     break;
                 }
-                work.add(list.revoked.len() + 1);
-                check_crl(pool, list, &mut answers, verifier);
+                check_crl(pool, list, &mut answers, work, verifier);
             }
         }
         Self {
             answers,
-            incomplete: flags.dropped || caller.spent() || file.spent(),
+            // Anything left out, unread or unusable means the data is not all there is.
+            limited: flags.dropped || caller.spent() || file.spent() || caller.broken.get() || file.broken.get(),
+            incomplete: flags.dropped
+                || flags.unreadable
+                || caller.spent()
+                || file.spent()
+                || caller.broken.get()
+                || file.broken.get(),
             unreadable: flags.unreadable,
             work: caller.spent.get() + file.spent.get(),
         }
@@ -597,8 +669,15 @@ fn authorised_responder(pool: &Pool<'_>, responder: usize, issuer: usize, at: i6
             .is_some_and(|e| e.cert.ext_key_usage.contains(&KP_OCSP_SIGNING) && e.cert.valid_at(at))
 }
 
-fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verifier: &dyn SignatureVerifier) {
+fn check_crl(
+    pool: &Pool<'_>,
+    list: &Crl<'_>,
+    answers: &mut [Vec<Answer>],
+    work: &Work,
+    verifier: &dyn SignatureVerifier,
+) {
     let (tbs, signature): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(list.tbs), Arc::from(list.signature));
+    work.add(1 + list.tbs.len() / 64);
     for &issuer in pool.with_subject(list.issuer) {
         let Some(issuer_entry) = pool.entries.get(issuer) else {
             continue;
@@ -606,17 +685,37 @@ fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verif
         if issuer_entry.cert.key_usage.is_some_and(|u| u & KU_CRL_SIGN == 0) {
             continue;
         }
+        // The signature is checked before a single entry is looked at: a list nobody signed costs
+        // nothing more.
         if !verify_with(issuer_entry, &list.algorithm, &tbs, &signature, verifier) {
             continue;
         }
-        for (subject, entry) in pool.entries.iter().enumerate() {
-            if entry.anchor.is_some() || entry.cert.issuer != list.issuer || !pool.issued(subject, issuer) {
+        let subjects: Vec<usize> = pool
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(at, e)| e.anchor.is_none() && e.cert.issuer == list.issuer && pool.issued(*at, issuer))
+            .map(|(at, _)| at)
+            .collect();
+        if subjects.is_empty() {
+            continue;
+        }
+        let wanted: Vec<&[u8]> = subjects
+            .iter()
+            .filter_map(|at| pool.entries.get(*at).map(|e| e.cert.serial))
+            .collect();
+        let (found, complete) = scan_revoked(list.revoked, &wanted, work);
+        for subject in subjects {
+            let Some(entry) = pool.entries.get(subject) else {
                 continue;
-            }
-            let status = list
-                .revoked
-                .get(entry.cert.serial)
-                .map_or(RevocationStatus::Good, |when| RevocationStatus::Revoked { at: *when });
+            };
+            // A listed serial counts whatever the list's scope; silence counts as "not revoked"
+            // only when the whole list was read and its scope covers the certificate.
+            let status = match found.get(entry.cert.serial) {
+                Some(when) => RevocationStatus::Revoked { at: *when },
+                None if complete && list.scope.covers(&entry.cert) => RevocationStatus::Good,
+                None => continue,
+            };
             if let Some(slot) = answers.get_mut(subject) {
                 slot.push(Answer {
                     status,
@@ -626,6 +725,36 @@ fn check_crl(pool: &Pool<'_>, list: &Crl<'_>, answers: &mut [Vec<Answer>], verif
             }
         }
     }
+}
+
+/// Walks the entries of a revoked list once, one unit of work each, and returns when each of the
+/// `wanted` serial numbers was revoked (the first entry of a serial wins), and whether the whole
+/// list was read: not when the budget ran out or an entry is malformed. Nothing is kept of the
+/// entries that are not wanted.
+fn scan_revoked<'a>(entries: &[u8], wanted: &[&'a [u8]], work: &Work) -> (BTreeMap<&'a [u8], Option<i64>>, bool) {
+    let mut found: BTreeMap<&[u8], Option<i64>> = BTreeMap::new();
+    let mut rest = entries;
+    while !rest.is_empty() {
+        work.add(1);
+        if work.spent() {
+            return (found, false);
+        }
+        let Some((entry, tail)) = read(rest) else {
+            work.broken.set(true);
+            return (found, false);
+        };
+        let Some((serial, after)) = read(entry.content).filter(|(e, _)| entry.tag == 0x30 && e.tag == 0x02) else {
+            work.broken.set(true);
+            return (found, false);
+        };
+        if let Some(wanted) = unsigned_integer(&serial).and_then(|n| wanted.iter().find(|w| **w == n)) {
+            found
+                .entry(wanted)
+                .or_insert_with(|| read(after).and_then(|(when, _)| time(&when)));
+        }
+        rest = tail;
+    }
+    (found, true)
 }
 
 /// The certificates an OCSP response carries (delegated responders), to build chains with.
@@ -758,5 +887,147 @@ mod budget_tests {
         );
         assert!(!alone.incomplete);
         assert_eq!(alone.status(leaf, AT), RevocationStatus::Good);
+    }
+}
+
+#[cfg(test)]
+mod crl_tests {
+    use super::{Evidence, Sources};
+    use crate::chain::Pool;
+    use crate::report::RevocationStatus;
+    use crate::test_support::{DistributionPoint, LeafAt, big_crl, p256_identity};
+    use crate::verify::SoftwareVerifier;
+
+    const AT: i64 = 1_796_083_200;
+
+    fn run(crls: &[Vec<u8>], file: &[Vec<u8>], budget: usize) -> (Evidence, crate::test_support::TestIdentity) {
+        let id = p256_identity();
+        let mut entries = Vec::new();
+        for der in &id.certificates {
+            Pool::add(&mut entries, der, None);
+        }
+        let pool = Pool::link(entries, &SoftwareVerifier);
+        let caller: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        let file: Vec<&[u8]> = file.iter().map(Vec::as_slice).collect();
+        let none = Sources { caller: &[], file: &[] };
+        let evidence = Evidence::gather_within(
+            &pool,
+            none,
+            Sources {
+                caller: &caller,
+                file: &file,
+            },
+            &SoftwareVerifier,
+            budget,
+        );
+        (evidence, id)
+    }
+
+    /// The crate's identity is made in `run`; its CRLs must be the same CA's, so these build them
+    /// from the identity `run` returns and give them back to a second run.
+    fn with_identity(make: impl Fn(&crate::test_support::TestIdentity) -> Vec<Vec<u8>>, budget: usize) -> Evidence {
+        let id = p256_identity();
+        let mut entries = Vec::new();
+        for der in &id.certificates {
+            Pool::add(&mut entries, der, None);
+        }
+        let pool = Pool::link(entries, &SoftwareVerifier);
+        let crls = make(&id);
+        let caller: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        Evidence::gather_within(
+            &pool,
+            Sources { caller: &[], file: &[] },
+            Sources {
+                caller: &caller,
+                file: &[],
+            },
+            &SoftwareVerifier,
+            budget,
+        )
+    }
+
+    #[test]
+    fn a_critical_distribution_point_is_honoured_and_only_a_list_that_covers_a_certificate_clears_it() {
+        let scope = |only_user, only_ca| Some(DistributionPoint { only_user, only_ca });
+        // Revoked is revoked, whatever the list's scope.
+        let revoked = with_identity(
+            |id| vec![big_crl(id, 10, LeafAt::Last, true, scope(true, false))],
+            super::MAX_WORK,
+        );
+        assert!(matches!(revoked.status(0, AT), RevocationStatus::Revoked { .. }));
+        let revoked = with_identity(
+            |id| vec![big_crl(id, 10, LeafAt::Last, true, scope(false, true))],
+            super::MAX_WORK,
+        );
+        assert!(matches!(revoked.status(0, AT), RevocationStatus::Revoked { .. }));
+        // Silence clears the end entity only when the list covers end entities.
+        let covers = with_identity(
+            |id| vec![big_crl(id, 10, LeafAt::Nowhere, true, scope(true, false))],
+            super::MAX_WORK,
+        );
+        assert_eq!(covers.status(0, AT), RevocationStatus::Good);
+        let other = with_identity(
+            |id| vec![big_crl(id, 10, LeafAt::Nowhere, true, scope(false, true))],
+            super::MAX_WORK,
+        );
+        assert_eq!(other.status(0, AT), RevocationStatus::NotChecked);
+        let whole = with_identity(|id| vec![big_crl(id, 10, LeafAt::Nowhere, true, None)], super::MAX_WORK);
+        assert_eq!(whole.status(0, AT), RevocationStatus::Good);
+    }
+
+    /// A CA's list longer than the budget lists the signer last: the list is not all read, so its
+    /// silence about anyone else clears nothing, and the signer is not called good. Listed first,
+    /// the signer is found at once.
+    #[test]
+    fn a_list_longer_than_the_budget_is_walked_to_the_budget_and_clears_nothing() {
+        let last = with_identity(|id| vec![big_crl(id, 40_000, LeafAt::Last, true, None)], 15_000);
+        assert!(last.incomplete);
+        assert_eq!(last.status(0, AT), RevocationStatus::NotChecked);
+        assert!(last.work <= 15_100, "{} units", last.work);
+        let first = with_identity(|id| vec![big_crl(id, 40_000, LeafAt::First, true, None)], 15_000);
+        assert!(matches!(first.status(0, AT), RevocationStatus::Revoked { .. }));
+        // Within the budget the whole list is read and its silence counts.
+        let none = with_identity(
+            |id| vec![big_crl(id, 2_000, LeafAt::Nowhere, true, None)],
+            super::MAX_WORK,
+        );
+        assert!(!none.incomplete);
+        assert_eq!(none.status(0, AT), RevocationStatus::Good);
+    }
+
+    /// Lists nobody signed, millions of entries in all: the signature fails before an entry is
+    /// looked at, so they cost the digest of their header (1 unit per 64 bytes), and what does not fit the byte limit is
+    /// left out unread.
+    #[test]
+    fn lists_nobody_signed_are_not_walked_and_what_passes_the_byte_limit_is_left_out() {
+        let eight = with_identity(
+            |id| {
+                (0..8)
+                    .map(|_| big_crl(id, 200_000, LeafAt::Last, false, None))
+                    .collect()
+            },
+            super::MAX_WORK,
+        );
+        assert!(eight.work < 600_000, "{} units", eight.work);
+        assert!(!eight.incomplete && eight.status(0, AT) == RevocationStatus::NotChecked);
+        // Each is 1.6 MB: eleven fit in 16 MiB, the rest are left out.
+        let many = with_identity(
+            |id| {
+                let mut one = big_crl(id, 200_000, LeafAt::Last, false, None);
+                (0..16)
+                    .map(|n: u8| {
+                        // Distinct items: a different update time changes a byte of each.
+                        let at = one.windows(13).position(|w| w == b"261120000000Z").unwrap_or(0);
+                        one[at + 5] = b'0' + n % 10;
+                        one[at + 4] = b'0' + n / 10;
+                        one.clone()
+                    })
+                    .collect()
+            },
+            super::MAX_WORK,
+        );
+        assert!(many.incomplete, "items past the byte limit are said to be left out");
+        assert!(many.work < 1_500_000, "{} units", many.work);
+        let _ = run;
     }
 }

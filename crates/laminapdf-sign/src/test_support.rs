@@ -680,3 +680,76 @@ pub fn responder_flood(count: usize, n: usize, key_len: usize) -> (Vec<Vec<u8>>,
         .collect();
     (certs, responses)
 }
+
+/// Where the end entity sits in a [`big_crl`]'s list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeafAt {
+    /// Not listed.
+    Nowhere,
+    /// The first entry.
+    First,
+    /// The last entry, after every other.
+    Last,
+}
+
+/// What a CRL's `issuingDistributionPoint` says.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DistributionPoint {
+    /// `onlyContainsUserCerts`.
+    pub only_user: bool,
+    /// `onlyContainsCACerts`.
+    pub only_ca: bool,
+}
+
+/// A CRL for the CA of `id` with `others` entries (serials from 1000 up) and the end entity placed
+/// at `leaf`; its signature is the CA's when `signed` and otherwise made of the list's own digest,
+/// which no key made. `scope`, when given, adds a critical `issuingDistributionPoint`.
+#[must_use]
+pub fn big_crl(
+    id: &TestIdentity,
+    others: u32,
+    leaf: LeafAt,
+    signed: bool,
+    scope: Option<DistributionPoint>,
+) -> Vec<u8> {
+    use sha2::{Digest as _, Sha256};
+    let algorithm = sequence([oid(ECDSA_SHA256).as_slice()]);
+    let entry = |serial: &[u8]| sequence([unsigned(serial).as_slice(), tlv(0x17, b"261125000000Z").as_slice()]);
+    let mut revoked: Vec<Vec<u8>> = Vec::new();
+    if leaf == LeafAt::First {
+        revoked.push(entry(&[LEAF_SERIAL]));
+    }
+    revoked.extend((0..others).map(|n| entry(&(1000 + n).to_be_bytes())));
+    if leaf == LeafAt::Last {
+        revoked.push(entry(&[LEAF_SERIAL]));
+    }
+    let mut fields = vec![
+        small(1),
+        algorithm.clone(),
+        name("Lamina test CA"),
+        tlv(0x17, b"261120000000Z"),
+        tlv(0x17, b"270101000000Z"),
+    ];
+    if !revoked.is_empty() {
+        fields.push(sequence(revoked.iter().map(Vec::as_slice)));
+    }
+    if let Some(point) = scope {
+        let mut parts = Vec::new();
+        if point.only_user {
+            parts.push(vec![0x81, 0x01, 0xff]);
+        }
+        if point.only_ca {
+            parts.push(vec![0x82, 0x01, 0xff]);
+        }
+        let idp = extension(&[0x55, 0x1d, 0x1c], true, &sequence(parts.iter().map(Vec::as_slice)));
+        fields.push(tlv(0xa0, &sequence([idp.as_slice()])));
+    }
+    let tbs = sequence(fields.iter().map(Vec::as_slice));
+    let made = if signed {
+        ca_sign(id, &tbs)
+    } else {
+        Sha256::digest(&tbs).to_vec()
+    };
+    let value = tlv(0x03, &[&[0u8][..], made.as_slice()].concat());
+    sequence([tbs.as_slice(), algorithm.as_slice(), value.as_slice()])
+}
