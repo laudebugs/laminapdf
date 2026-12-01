@@ -799,10 +799,7 @@ impl ContentOps {
         let mut written: Vec<Written> = Vec::with_capacity(edits.len());
         let mut anchors: Vec<usize> = Vec::with_capacity(edits.len());
         let mut out: Vec<ContentOp> = Vec::with_capacity(old.len());
-        let write = |edit: Splice,
-                     out: &mut Vec<ContentOp>,
-                     written: &mut Vec<Written>,
-                     anchors: &mut Vec<usize>| {
+        let write = |edit: Splice, out: &mut Vec<ContentOp>, written: &mut Vec<Written>, anchors: &mut Vec<usize>| {
             written.push((out.len(), edit.new.len(), edit.keep));
             anchors.push(edit.anchor);
             out.extend(edit.new.into_iter().map(|mut w| {

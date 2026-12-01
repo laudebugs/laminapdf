@@ -1200,7 +1200,7 @@
           "target": "write",
           "surfaces": {
             "core": null,
-            "pdf": null,
+            "pdf": "write",
             "web": null,
             "desktop": null
           }

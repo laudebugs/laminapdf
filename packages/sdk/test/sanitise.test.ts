@@ -18,7 +18,7 @@ describe("sanitise", () => {
     expect(sanitised?.schema).toBe("laminapdf.sanitise/1");
     // Every category the base module takes ran; hidden content, which needs the extract or text
     // module, is reported as kept.
-    expect(sanitised?.kept).toEqual([]);
+    expect(sanitised?.kept).toEqual(["hidden-content"]);
     expect(sanitised?.warnings).toContainEqual({ code: "hidden-content-kept" });
     expect(sanitised?.metadata.some((r) => r.kind === "info")).toBe(true);
     expect(sanitised?.attachments.filter((r) => r.kind === "embedded-file").map((r) => r.object)).toEqual([21, 22]);
@@ -37,7 +37,7 @@ describe("sanitise", () => {
   it("keeps the categories it isn't given and says so", () => {
     using doc = hidden();
     const { sanitised } = doc.sanitise(["metadata"]);
-    expect(sanitised?.kept).toEqual(["attachments", "active-content", "annotations"]);
+    expect(sanitised?.kept).toEqual(["attachments", "active-content", "annotations", "hidden-content"]);
     expect(sanitised?.annotations).toEqual([]);
   });
 

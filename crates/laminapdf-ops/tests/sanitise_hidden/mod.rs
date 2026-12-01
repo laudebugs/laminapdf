@@ -200,7 +200,7 @@ fn covered_words_inside_one_show_go_and_the_rest_of_the_line_keeps_its_place() {
 #[test]
 fn an_undecided_membership_keeps_its_content_and_its_group() {
     let mut doc = page(
-        "/OC /m BDC BT /F1 12 Tf 72 700 Td (maybe) Tj ET EMC",
+        "/OC /m BDC BT /F1 12 Tf 72 700 Td (maybe) Tj ET 10 10 20 20 re f EMC",
         "/Properties << /m 7 0 R >>",
         OFF,
         "",
@@ -208,7 +208,9 @@ fn an_undecided_membership_keeps_its_content_and_its_group() {
     );
     let report = strip(&mut doc);
     assert_eq!(lines(&doc), [vec!["maybe".to_owned()]]);
-    assert_eq!(kept(&report, KeptKind::UndecidedLayer), 1);
+    let content = doc.page_content(doc.pages().unwrap().get(0).unwrap().cos()).unwrap();
+    assert!(String::from_utf8_lossy(&content).contains("10 10 20 20 re f"));
+    assert_eq!(kept(&report, KeptKind::UndecidedLayer), 2);
     assert!(
         report
             .hidden_kept

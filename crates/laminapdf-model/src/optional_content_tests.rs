@@ -64,11 +64,16 @@ fn each_policy_decides_a_membership_of_one_on_and_one_off_group() {
             "<< /Type /OCMD /OCGs 4 0 R /P 13 0 R >>",
             "<< /Type /OCMD /OCGs [3 0 R 4 0 R] /P /SomeOn >>",
             "/AllOn",
+            "<< /Type /OCMD /OCGs [3 0 R] /P /AnyOff >>",
+            "<< /Type /OCMD /OCGs [4 0 R] /P /AllOff >>",
         ],
     );
-    let verdicts: Vec<_> = (7..=12).map(|n| of(&d, n)).collect();
+    let verdicts: Vec<_> = (7..=12).chain(14..=15).map(|n| of(&d, n)).collect();
     // A policy read through a reference; one no standard defines is unknown.
-    assert_eq!(verdicts, [Visible, Hidden, Visible, Hidden, Hidden, Unknown]);
+    assert_eq!(
+        verdicts,
+        [Visible, Hidden, Visible, Hidden, Hidden, Unknown, Hidden, Visible]
+    );
 }
 
 #[test]

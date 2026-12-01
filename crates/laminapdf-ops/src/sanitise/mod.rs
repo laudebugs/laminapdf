@@ -59,19 +59,18 @@ pub enum SanitiseCategory {
     /// redactions ([`StripAnnotations`]).
     Annotations,
     /// Content in optional content groups that are off, content wholly outside the page, and
-    /// low-contrast, tiny and covered text ([`StripHiddenContent`]). Only in builds with content
-    /// editing (the `content-edit` feature), since it edits content streams and measures glyphs.
+    /// low-contrast, tiny and covered text ([`StripHiddenContent`]). It needs content editing
+    /// (the `content-edit` feature): a build without it leaves hidden content in place, lists
+    /// the category as kept and warns `hidden-content-kept`.
     ///
     /// Added in 0.7.0.
-    #[cfg(feature = "content-edit")]
     HiddenContent,
 }
 
 impl SanitiseCategory {
-    /// Every category this build can remove, in report order.
+    /// Every category, in report order.
     ///
     /// Added in 0.7.0.
-    #[cfg(feature = "content-edit")]
     pub const ALL: [Self; 6] = [
         Self::History,
         Self::Metadata,
@@ -79,18 +78,6 @@ impl SanitiseCategory {
         Self::ActiveContent,
         Self::Annotations,
         Self::HiddenContent,
-    ];
-
-    /// Every category this build can remove, in report order.
-    ///
-    /// Added in 0.7.0.
-    #[cfg(not(feature = "content-edit"))]
-    pub const ALL: [Self; 5] = [
-        Self::History,
-        Self::Metadata,
-        Self::Attachments,
-        Self::ActiveContent,
-        Self::Annotations,
     ];
 }
 
@@ -250,6 +237,13 @@ impl Sanitise {
 /// will leave out besides. `sanitise` is set for [`Sanitise`], whose report says, in a build
 /// without content editing, that hidden content stayed.
 fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory], sanitise: bool) -> Result<Effect> {
+    // A build without content editing can't remove hidden content: the report lists it as kept.
+    let categories: Vec<SanitiseCategory> = categories
+        .iter()
+        .copied()
+        .filter(|c| cfg!(feature = "content-edit") || *c != SanitiseCategory::HiddenContent)
+        .collect();
+    let categories = categories.as_slice();
     let mut report = SanitiseReport::new(categories);
     let mut pages: BTreeSet<PageId> = BTreeSet::new();
     let budget = Budget::new();
@@ -395,7 +389,6 @@ fn residue(
                 .filter(|a| !a.is_plain() && a.subtype != "Redact")
                 .count(),
             // `hidden::residue` checks it, against the groups it kept.
-            #[cfg(feature = "content-edit")]
             SanitiseCategory::HiddenContent => 0,
         })
         .sum()

@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11h` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E7c](../done/E7c-content-ir.md), [E11d](../done/E11d-sanitiser.md) |
+| Depends on | [E7c](./E7c-content-ir.md), [E11d](./E11d-sanitiser.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0022](../../decisions/0022-content-stream-editing.md) |
 | Branch | `feat/e11h-strip-hidden-content` |
 | PR title | `feat(ops): strip hidden layers and off-page content` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#922](https://github.com/laudebugs/laminapdf/pull/922) |
 
 ## Goal
 
@@ -41,20 +41,20 @@ The fifth strip op, split out of [E11d](../done/E11d-sanitiser.md) as the [E11 p
 
 ## Tasks
 
-- [ ] The op over page content and form XObjects (each owner edited once, bounded), with the report items
-- [ ] The off-group clean-up in `/OCProperties`
-- [ ] The scan's `hidden-content` check (both of E11d's scans: the disclosure one and the one over what the save writes)
-- [ ] `SanitiseCategory::HiddenContent` in `Sanitise::all()`; drop the `hidden-content-kept` warning when the category runs, and report what stays (invisible and clipped runs, unapplied redactions) as items or counts in the report's kept section, which is category-level today
-- [ ] The SDK: `"hidden-content"` in `transaction.ts`'s `EVERY_CATEGORY`, and `packages/sdk/test/sanitise.test.ts`'s unknown-category test moved to another name
-- [ ] The frozen sample (`fixtures/ops/v1/strip-hidden-content.json`, and `sanitise.json` with the category), the capability row `G.13` and the docs (the guide's "Remove what a file hides")
-- [ ] Gating: off-page and hidden-text detection need glyph widths (`laminapdf-text`, the `content-edit` feature, off in the WebAssembly base module). Decide whether the op is behind `content-edit` (then `Sanitise::all()` takes the category only in builds that have it, and the SDK loads the text module for it) or whether the base build gets a width-free fallback
-- [ ] Fixtures and tests
+- [x] The op over page content and form XObjects (each owner edited once, bounded), with the report items
+- [x] The off-group clean-up in `/OCProperties`
+- [x] The scan's `hidden-content` check (both of E11d's scans: the disclosure one and the one over what the save writes)
+- [x] `SanitiseCategory::HiddenContent` in `Sanitise::all()`; drop the `hidden-content-kept` warning when the category runs, and report what stays (invisible and clipped runs, unapplied redactions) as items or counts in the report's kept section, which is category-level today
+- [x] The SDK: `"hidden-content"` in `transaction.ts`'s `EVERY_CATEGORY`, and `packages/sdk/test/sanitise.test.ts`'s unknown-category test moved to another name
+- [x] The frozen sample (`fixtures/ops/v1/strip-hidden-content.json`, and `sanitise.json` with the category), the capability row `G.13` and the docs (the guide's "Remove what a file hides")
+- [x] Gating: off-page and hidden-text detection need glyph widths (`laminapdf-text`, the `content-edit` feature, off in the WebAssembly base module). Decide whether the op is behind `content-edit` (then `Sanitise::all()` takes the category only in builds that have it, and the SDK loads the text module for it) or whether the base build gets a width-free fallback
+- [x] Fixtures and tests
 
 ## Acceptance criteria
 
-- [ ] After `Sanitise(all)`, `laminapdf reveal --fail-on hidden-content` exits 0 on the fixtures, apart from the invisible and clipped text and the unapplied redactions (#907) the report lists as kept
-- [ ] Text extraction before and after is equal on every page outside the removed content
-- [ ] `would_violate` is a conflict on every signed fixture; apply then undo leaves the next save byte-identical
+- [x] After `Sanitise(all)`, `laminapdf reveal --fail-on hidden-content` exits 0 on the fixtures, apart from the invisible and clipped text and the unapplied redactions (#907) the report lists as kept
+- [x] Text extraction before and after is equal on every page outside the removed content
+- [x] `would_violate` is a conflict on every signed fixture; apply then undo leaves the next save byte-identical
 
 ## Post-merge checks
 
@@ -74,10 +74,22 @@ None.
 - **Which hidden text counts?** Decided by the owner ([#908](https://github.com/laudebugs/laminapdf/issues/908)): off layers, off-page content, low-contrast, tiny and covered text go; invisible text stays, since OCR'd scans draw their whole text layer invisible. `reveal --fail-on hidden-content` can therefore still exit 6 on a file with invisible or clipped text or unapplied redactions (#907, which `reveal` counts under hidden content), which the report lists as kept.
 - Form XObjects shared between pages with different layers on: edit a copy per page or leave the shared form and report it.
 
+## As built
+
+- **Gating: behind `content-edit`.** `StripHiddenContent` exists only in builds with content editing (the façade's default, the CLI, the extract and text WebAssembly modules). `SanitiseCategory::HiddenContent` is in every build, so the modules' TypeScript types stay supersets of the base module's: a build without content editing lists it as kept and warns `hidden-content-kept`. No width-free fallback: off-page and hidden text need the glyphs' boxes, and a fallback that guessed would either miss hidden text or remove visible text. The SDK doesn't load a module itself: `doc.sanitise()` (and `tx.sanitise()`) take the category when the document was opened in the extract or text module, and naming `"hidden-content"` in the base module throws `extract-module-not-loaded`. The `hidden-content-kept` warning now appears only in builds without content editing (its `unsupported` kind still fits).
+- **What goes**, per the owner's decision ([#908](https://github.com/laudebugs/laminapdf/issues/908)): marked content in an off group (`BDC /OC`), a `Do` of an XObject whose `/OC` is off, an annotation whose `/OC` is off, any page-content object whose box lies wholly outside the CropBox, and the glyphs `laminapdf-extract`'s flags call low contrast, tiny or covered. Text is judged glyph by glyph (`laminapdf_extract::hidden_glyphs`, the same flags `reveal` reports, read in the same walk as the IR's recorder). A glyph that goes becomes a `TJ` gap as wide as its advance, so the rest of the line stays where it was; the gap keeps the removed text's width (fine for hidden content; E12 decides for redaction, ADR 0022 §8). Invisible text goes only with an off layer or an off-page object, never by its own flag.
+- **Optional content** is decided by a new evaluator in `laminapdf-model` (`OptionalContent::visibility` → `Visibility::{Visible, Hidden, Unknown}`): `/VE` first (Kleene logic over `And`, `Or`, `Not`, at most 1,024 items and 32 levels), else `/OCGs` under `/P`; a group outside the configuration's `/Intent`, one `/OCGs` doesn't list, a policy or operator no standard defines, or a name `/Properties` lacks is undecided, and its content stays and is listed (fail closed). `/AS` usage dictionaries aren't applied. `optional_content_off` goes through it, so the builder's page copy now honours `/VE` too.
+- **Shared forms are edited in place**, not copied per page: a group's state belongs to the document, so a form drawn on two pages loses the same run on both (tested on `only-hidden.pdf`). Hidden *text* inside a form stays and is listed (`hidden-text-in-form`): its flags depend on where the form is drawn.
+- **One pass per owner.** `ContentOps::remove_content` applies every removal of a page or form in one pass over its operators (`splice_many`; `splice` now delegates to it), so the work is linear; `PageTags::untag` groups MCIDs in a map for the same reason. A counted test checks that twice the objects take about twice the budget's steps.
+- **What stays is listed** in `SanitiseReport::hidden_kept` (`KeptItem { kind, object, index, count }`): invisible and clipped runs, unapplied redactions, undecided layers, content that clips or whose glyphs can't be measured (a direct or unreadable font, vertical text, size 0), widgets in off groups, hidden text in forms, unreadable content, and off groups still named by something kept (`layer-in-use`), which stay off. A clip inside an off layer keeps the layer's marked content around it.
+- **The check** (`hidden::residue`) re-plans every page and form against the configuration as it was before the removals and also counts any off group the document still reaches or still turns off, but for the kept ones.
+- **Fixtures.** `only-hidden.pdf` (two pages: an off layer with text and an image, off-page, white, tiny and covered text, a form drawn on both pages with an off-layer run, invisible OCR text), folded into `hidden-everything.pdf`; marker `SENTINEL-HIDDEN-7f3a`, kept OCR text `LAMINA-OCR-7f3a`. `reveal` after `Sanitise(all)` finds only that invisible text.
+- **Not covered:** annotations whose rectangle lies wholly off the page ([#923](https://github.com/laudebugs/laminapdf/issues/923)), optional content inside tiling patterns and Type 3 glyph procedures ([#924](https://github.com/laudebugs/laminapdf/issues/924)), and a form whose text clips in a mode set outside the text object, since no recorder runs on forms ([#925](https://github.com/laudebugs/laminapdf/issues/925)). The fuzz, pdf.js and veraPDF tests of plan §9 stay in [#912](https://github.com/laudebugs/laminapdf/issues/912).
+
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

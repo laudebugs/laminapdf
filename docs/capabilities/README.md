@@ -15,7 +15,7 @@ Rows per surface by best proven status (of the rows that target the surface).
 | Surface | Rows | 🟢 round-trip | 🔵 write | 🟡 read | 🔴 unsupported | — none | At target |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | core | 169 | 86 | 9 | 22 | 0 | 52 | 112 |
-| pdf | 169 | 66 | 10 | 15 | 0 | 78 | 85 |
+| pdf | 169 | 66 | 11 | 15 | 0 | 77 | 86 |
 | web | 167 | 68 | 5 | 18 | 0 | 76 | 88 |
 | desktop | 167 | 20 | 3 | 1 | 0 | 143 | 23 |
 
@@ -149,7 +149,7 @@ Rows per surface by best proven status (of the rows that target the surface).
 | G.10 | Remove attachments & scripts | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture`](../../crates/laminapdf/tests/sanitise.rs) pdf round-trip<br>[`sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[removes every category, reports each item, and saves one clean revision](../../packages/sdk/test/sanitise.test.ts) pdf round-trip |
 | G.11 | Inspect encryption | 🟡 read | 🟡 read | — | — | E11 read | [`a_plain_file_has_no_encryption_info`](../../crates/laminapdf/tests/encryption.rs) pdf read<br>[`the_info_names_the_handler_and_no_key`](../../crates/laminapdf/tests/encryption.rs) pdf read<br>[`encryption_matches_the_encrypt_dictionary`](../../crates/laminapdf-cos/tests/encryption.rs) core read<br>[reports the handler, ciphers and key length, and no key](../../packages/sdk/test/encryption.test.ts) pdf read |
 | G.12 | Certificate-based security | — | — | — | — | E11 read |  |
-| G.13 | Remove hidden layers/information | — | — | — | — | E11 write |  |
+| G.13 | Remove hidden layers/information | — | 🔵 write | — | — | E11 write | [`reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture`](../../crates/laminapdf/tests/sanitise.rs) pdf write<br>[removes off layers, content off the page and hidden text, and keeps the OCR layer](../../packages/sdk/test/sanitise-hidden.test.ts) pdf write |
 
 ## H. Conversion & extraction
 

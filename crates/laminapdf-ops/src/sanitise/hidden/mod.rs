@@ -28,11 +28,12 @@ use laminapdf_content::{
 };
 use laminapdf_cos::{Dict, ObjRef, Object, Stream, tolerant};
 use laminapdf_extract::{DropReason, ExtractError, HiddenGlyphs};
-use laminapdf_model::{AnnotId, AnnotSubtype, Kind, LaminaPdfId, OptionalContent, PageId, Visibility};
+use laminapdf_model::{AnnotSubtype, Kind, LaminaPdfId, OptionalContent, PageId, Visibility};
 use laminapdf_syntax::CancelToken;
 use laminapdf_text::TextExtractor;
 
-use super::annotations;
+mod layers;
+
 use super::report::{KeptItem, KeptKind, Removed, RemovedKind, SanitiseReport};
 use super::walk::{self, Budget};
 use crate::annot::every_annotation;
@@ -760,170 +761,6 @@ fn write_form(
     Ok(true)
 }
 
-/// Removes the annotations an off group hides, but for form fields' widgets, which stay;
-/// unapplied redactions are listed as kept (#907).
-fn annotations(
-    doc: &mut laminapdf_model::Document,
-    layers: &mut Layers,
-    report: &mut SanitiseReport,
-    pages: &mut BTreeSet<PageId>,
-    budget: &Budget,
-) -> Result<()> {
-    let all = every_annotation(doc)?;
-    let mut doomed: BTreeSet<AnnotId> = BTreeSet::new();
-    for (index, (_, links)) in all.iter().enumerate() {
-        let index = u32::try_from(index).ok();
-        for link in links {
-            budget.charge()?;
-            let object = link.id.as_lamina_id().obj_ref();
-            let number = object.map(|r| r.num);
-            if link.subtype == AnnotSubtype::Redact {
-                report
-                    .hidden_kept
-                    .push(KeptItem::new(KeptKind::RedactionMark, number, index, 1));
-            }
-            let Some(r) = object else { continue };
-            let Some(dict) = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
-                continue;
-            };
-            let Some(oc) = dict.get("OC") else { continue };
-            match layers.state(doc, oc, budget)? {
-                Visibility::Hidden if link.subtype == AnnotSubtype::Widget => {
-                    report
-                        .hidden_kept
-                        .push(KeptItem::new(KeptKind::FormField, number, index, 1));
-                }
-                Visibility::Hidden => {
-                    doomed.insert(link.id.clone());
-                }
-                Visibility::Unknown => {
-                    report
-                        .hidden_kept
-                        .push(KeptItem::new(KeptKind::UndecidedLayer, number, index, 1));
-                }
-                _ => {}
-            }
-        }
-    }
-    if doomed.is_empty() {
-        return Ok(());
-    }
-    let (removed, touched) = annotations::remove(doc, |l| doomed.contains(&l.id), false, budget)?;
-    report.hidden_content.extend(removed);
-    pages.extend(touched);
-    Ok(())
-}
-
-/// Takes the groups `gone` out of `/OCProperties`: `/OCGs`, and each configuration's `/ON`,
-/// `/OFF`, `/Order` (an order's nested arrays left without a group go too), `/RBGroups`,
-/// `/Locked` and `/AS` usage lists. The pieces are written back as direct objects of a new
-/// `/OCProperties`; without a group left, `/OCProperties` goes.
-fn prune_properties(doc: &mut laminapdf_model::Document, gone: &BTreeSet<u32>, budget: &Budget) -> Result<()> {
-    if gone.is_empty() {
-        return Ok(());
-    }
-    let catalog = doc.catalog()?;
-    let Some(value) = catalog.get("OCProperties") else {
-        return Ok(());
-    };
-    let Some(Object::Dict(mut properties)) = tolerant(doc.cos().deref(value))?.as_deref().cloned() else {
-        return Ok(());
-    };
-    let resolve = |doc: &laminapdf_model::Document, value: &Object| -> Result<Option<Object>> {
-        Ok(tolerant(doc.cos().deref(value))?.as_deref().cloned())
-    };
-    let groups = match properties.get("OCGs").map(|v| resolve(doc, v)).transpose()?.flatten() {
-        Some(Object::Array(items)) => prune_array(doc, &items, gone, budget, 0)?,
-        _ => Vec::new(),
-    };
-    if groups.is_empty() {
-        laminapdf_model::set_catalog_entry(&mut doc.cos_mut().edit(), "OCProperties", None)?;
-        return Ok(());
-    }
-    properties.insert("OCGs", Object::Array(groups));
-    let prune_config = |doc: &laminapdf_model::Document, config: &Object| -> Result<Object> {
-        let Some(Object::Dict(mut d)) = resolve(doc, config)? else {
-            return Ok(config.clone());
-        };
-        for key in ["ON", "OFF", "Order", "RBGroups", "Locked"] {
-            if let Some(Some(Object::Array(items))) = d.get(key).map(|v| resolve(doc, v)).transpose()? {
-                d.insert(key, Object::Array(prune_array(doc, &items, gone, budget, 0)?));
-            }
-        }
-        if let Some(Some(Object::Array(usages))) = d.get("AS").map(|v| resolve(doc, v)).transpose()? {
-            let mut out = Vec::with_capacity(usages.len());
-            for usage in usages {
-                budget.charge()?;
-                if let Some(Object::Dict(mut u)) = resolve(doc, &usage)? {
-                    if let Some(Some(Object::Array(items))) = u.get("OCGs").map(|v| resolve(doc, v)).transpose()? {
-                        u.insert("OCGs", Object::Array(prune_array(doc, &items, gone, budget, 0)?));
-                    }
-                    out.push(Object::Dict(u));
-                }
-            }
-            d.insert("AS", Object::Array(out));
-        }
-        Ok(Object::Dict(d))
-    };
-    if let Some(d) = properties.get("D").cloned() {
-        let d = prune_config(doc, &d)?;
-        properties.insert("D", d);
-    }
-    if let Some(Some(Object::Array(configs))) = properties.get("Configs").map(|v| resolve(doc, v)).transpose()? {
-        let mut out = Vec::with_capacity(configs.len());
-        for config in configs {
-            budget.charge()?;
-            out.push(prune_config(doc, &config)?);
-        }
-        properties.insert("Configs", Object::Array(out));
-    }
-    laminapdf_model::set_catalog_entry(
-        &mut doc.cos_mut().edit(),
-        "OCProperties",
-        Some(Object::Dict(properties)),
-    )?;
-    Ok(())
-}
-
-/// `items` without references to `gone`; a nested array is pruned too, and goes when no group is
-/// left in it (a label alone names nothing).
-fn prune_array(
-    doc: &laminapdf_model::Document,
-    items: &[Object],
-    gone: &BTreeSet<u32>,
-    budget: &Budget,
-    depth: usize,
-) -> Result<Vec<Object>> {
-    budget.charge()?;
-    if depth > 64 {
-        return Err(Error::SanitiseLimit);
-    }
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
-        if item.as_ref().is_some_and(|r| gone.contains(&r.num)) {
-            continue;
-        }
-        let nested = match item {
-            Object::Array(inner) => Some(inner.clone()),
-            Object::Ref(_) => match tolerant(doc.cos().deref(item))?.as_deref() {
-                Some(Object::Array(inner)) => Some(inner.clone()),
-                _ => None,
-            },
-            _ => None,
-        };
-        match nested {
-            Some(inner) => {
-                let pruned = prune_array(doc, &inner, gone, budget, depth + 1)?;
-                if pruned.iter().any(|o| !matches!(o, Object::String(_))) {
-                    out.push(Object::Array(pruned));
-                }
-            }
-            None => out.push(item.clone()),
-        }
-    }
-    Ok(out)
-}
-
 /// Removes the hidden content, listing what it removed and what it kept in `report`, and
 /// returns what the check after the removals needs.
 pub(super) fn strip(
@@ -951,7 +788,7 @@ pub(super) fn strip(
             None => report.hidden_kept.extend(plan.kept),
         }
     }
-    annotations(doc, &mut layers, report, pages, budget)?;
+    layers::annotations(doc, &mut layers, report, pages, budget)?;
     if forms_edited {
         pages.extend(doc.pages()?.iter().map(|p| p.id().clone()));
     }
@@ -959,7 +796,7 @@ pub(super) fn strip(
     let reached = walk::reachable(doc, budget, Some("OCProperties"))?;
     let kept_groups: BTreeSet<u32> = off.intersection(&reached).copied().collect();
     let gone: BTreeSet<u32> = off.difference(&kept_groups).copied().collect();
-    prune_properties(doc, &gone, budget)?;
+    layers::prune_properties(doc, &gone, budget)?;
     report.hidden_content.extend(
         gone.iter()
             .map(|n| Removed::new(RemovedKind::OptionalContentGroup, Some(*n))),

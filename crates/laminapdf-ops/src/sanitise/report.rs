@@ -347,13 +347,11 @@ pub struct SanitiseReport {
     /// and the off groups themselves.
     ///
     /// Added in 0.7.0.
-    #[serde(default)]
     pub hidden_content: Vec<Removed>,
     /// What hidden content stayed, and why: invisible and clipped text, unapplied redactions,
     /// and what couldn't be decided or taken out.
     ///
     /// Added in 0.7.0.
-    #[serde(default)]
     pub hidden_kept: Vec<KeptItem>,
     /// Earlier revisions and unreferenced objects, which the full rewrite leaves out.
     pub history: Vec<Removed>,

@@ -43,7 +43,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #     Appearances hook laminapdf-build's AnnotationAppearances implements), AddLink, UpdateLink and
 │                        #     DeleteLink (link/, E3c: tagged links as Link elements over the content they cover),
 │                        #     RotatePage, the deprecated SetInfo; sanitise/ (E11d, E11h): the strip ops, Sanitise and SanitiseReport (active.rs,
-│                        #     attachments.rs, annotations.rs, metadata.rs, hidden.rs (content-edit), walk.rs, report.rs); outline/: the bookmark and named-destination ops; added/: AddContentObject,
+│                        #     attachments.rs, annotations.rs, metadata.rs, hidden/ (content-edit: mod.rs plans and writes, layers.rs annotations and /OCProperties), walk.rs, report.rs); outline/: the bookmark and named-destination ops; added/: AddContentObject,
 │                        #     UpdateContentObject and DeleteContentObject (E6b: an image, a shape or a page of another PDF as a Form
 │                        #     XObject of its own, drawn by one `q … cm [gs] [BDC] /FmN Do [EMC] Q` stream and named by its /PieceInfo
 │                        #     /LaminaPDF /Private /Id; place.rs's scanner finds them again, `added_objects`; tags.rs makes a Figure or an
