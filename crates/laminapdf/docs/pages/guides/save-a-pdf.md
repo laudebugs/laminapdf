@@ -1,7 +1,7 @@
 ---
 title: "Save a PDF"
 description: "Save edits as a revision appended to the original bytes or as a whole new file, and see when a file refuses a save."
-version: "0.7.0"
+version: "0.8.0"
 url: "https://docs.laminapdf.com/guides/save-a-pdf/"
 ---
 
@@ -148,12 +148,13 @@ Every save makes a plan before it writes. The plan reads the file's save constra
 
 - **A signed file** saves only incrementally, and only with edits its signatures allow. Anything else fails with `would-invalidate-signatures`. Pass `invalidateSignatures: true` to save anyway, which removes the broken signatures from the output.
 - **A repaired file**, one Lamina PDF had to fix as it opened, can't safely take an appended revision. It needs a full rewrite, so asking for `incremental` fails with `requires-rewrite`.
-- **An edited encrypted file** saves only as a full rewrite without its encryption, and only when you pass `removeEncryption: true`. Otherwise every mode fails with `encrypted-base`.
-- **An unchanged document**, even a signed, repaired or encrypted one, saves incrementally in `auto` and `incremental` mode and returns the bytes you opened. Passing `removeEncryption: true` rewrites it instead.
+- **An edited encrypted file** keeps its encryption: an incremental save encrypts what it appends, and a full rewrite encrypts everything again, under the key the file opened with. `doc.removeEncryption()`, or `removeEncryption: true`, writes a plaintext full rewrite instead, for whoever may lift the protection (otherwise `owner-password-required`).
+- **A file you protect with `setEncryption`** saves only as a full rewrite, since an incremental save would leave the earlier revisions in plain text. So does a file whose protection you remove.
+- **An unchanged document**, even a signed, repaired or encrypted one, saves incrementally in `auto` and `incremental` mode and returns the bytes you opened. Passing `removeEncryption: true` rewrites it without its encryption instead, again only for whoever may lift the protection.
 
 *What a file allows, and the options you pass, decide its save mode or the error the save fails with.*
 
-Every save plans before it writes, and an unchanged document comes first: in `auto` and `incremental` mode it saves incrementally and returns the bytes you opened, whatever else is true of it. A signed file saves incrementally, with the edits its signatures allow. Any other save fails with `would-invalidate-signatures` unless you pass `invalidateSignatures: true`, which saves anyway and removes the signatures that no longer hold. A repaired file needs a full rewrite: `auto` picks `fullRewrite`, and asking for `incremental` fails with `requires-rewrite`. An encrypted file you edited saves as `fullRewrite` without its encryption when you pass `removeEncryption: true`; otherwise every mode fails with `encrypted-base`. An edited file in two of these states meets both rules: a signed file that was repaired fails until you pass `invalidateSignatures: true`.
+Every save plans before it writes, and an unchanged document comes first: in `auto` and `incremental` mode it saves incrementally and returns the bytes you opened, whatever else is true of it. A signed file saves incrementally, with the edits its signatures allow. Any other save fails with `would-invalidate-signatures` unless you pass `invalidateSignatures: true`, which saves anyway and removes the signatures that no longer hold. A repaired file needs a full rewrite: `auto` picks `fullRewrite`, and asking for `incremental` fails with `requires-rewrite`. An encrypted file keeps its protection in every mode. Removing it (`removeEncryption: true` or `doc.removeEncryption()`) saves as `fullRewrite`, and fails with `owner-password-required` when the file was opened with an open password that sets limits. An edited file in two of these states meets both rules: a signed file that was repaired fails until you pass `invalidateSignatures: true`.
 
 ## See the plan before you save
 
@@ -162,6 +163,34 @@ Every save plans before it writes, and an unchanged document comes first: in `au
 ## Write a copy, then adopt it
 
 `doc.saveCopy(options)` writes what a save would and leaves the document as it was: its edits stay unsaved, and a later plan still sees them. Use it for Download a copy, and for a save whose write can fail, such as one to the user's disk. Write the copy first, then call `doc.adoptCopy(bytes, report.historyCleared)`, which makes it the document's saved file. If the write fails, don't adopt it: every edit stays unsaved.
+
+## Sign a file
+
+A `sign` edit asks for a digital signature, and two calls make it. The key never reaches Lamina PDF: a WebCrypto key, a smart card or a signing service signs the bytes in between, wherever it runs.
+
+```ts
+doc.apply([{ op: "sign", args: { target: { kind: "newField", page, rect: { x0: 0, y0: 0, x1: 0, y1: 0 }, name: "Signature1" }, params: { claimedTime: "D:20261130120000Z" } } }]); // your clock's time
+const prepared = doc.prepareSignature([certificate]); // DER, the signer's own first
+const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, prepared.toBeSigned);
+const signed = doc.finishSignature(new Uint8Array(raw)); // the file, signed
+```
+
+The signature follows the PAdES B-B profile (pyHanko validates it; the EU DSS validator has not been run on it) and is appended after the original bytes, so earlier signatures stay valid. `claimedTime` is the time your clock gave: Lamina PDF reads no clock. A `rect` with no area makes an invisible field.
+
+Signing clears the undo history, since a signature can't be undone, and a file that a certification forbids changing refuses with `would-invalidate-signatures`. If the signature doesn't fit the room reserved for it, `finishSignature` fails with `sign-placeholder-too-small`: apply the edit again with `reserve` set to the `data.needed` it reports. Don't edit the document between `prepareSignature` and `finishSignature`: `finishSignature` refuses with `sign-document-changed`.
+
+## Certify a file and lock fields
+
+Two more parameters of the `sign` edit say what may change after the signature. `certify` makes it the document's certification, the author's signature that a viewer shows as "certified". `"noChanges"` allows nothing after it, `"formFill"` allows filling in form fields and signing, and `"annotate"` also allows comments. Validators built on pyHanko, 0.38.0 included, refuse a new comment even at that level, so test the file with the validators your readers use. A certification must be the first signature, so the edit fails with `sign-certify-not-first` on a file that has any.
+
+```ts
+const edit = { op: "sign", args: { target, params: { claimedTime, certify: "formFill", lock: { action: "include", fields: ["total"] } } } };
+if (doc.wouldViolate(edit).length === 0) doc.apply([edit]); // a signed file reports "certifyNotFirst"
+```
+
+`lock` locks form fields once the signature is made: `"all"` of them, the ones `fields` lists (`"include"`), or every one but those (`"exclude"`). A signature field that already holds a `/Lock` locks the same way without it. A `permission` (1 to 3) in a lock limits later changes even for a signature that doesn't certify. A field whose seed values (`/SV /MDP`) ask for a certification needs `certify` at that level. Where a lock's `permission` is stricter than `certify`, the stricter level is written.
+
+Afterwards `doc.wouldViolate(edit)` names the lock or the level an edit would break, and `doc.plan().docMdp` is the certification's level (1, 2 or 3). Acrobat Reader's display of the certification has not been checked. pyHanko reads each level and lock back and accepts or refuses a later change as the standard says.
 
 ## Stamp the time of the save
 

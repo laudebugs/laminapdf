@@ -1,5 +1,47 @@
 # @laminapdf/viewer
 
+## 0.8.0
+
+### Minor Changes
+
+- 22350a2: An app whose document model runs outside the document worker, such as Lamina PDF's desktop app, can now search a document's pages the way the worker does. The new entry point `@laminapdf/viewer/find` exports `findPages`, which takes a page source (a page's glyphs, and a cache of searchable text) and returns each page's matches as quads with snippets, so a match lands on the same words in both.
+- 7d9ac90: Add `FormDesignLayer`, the layer that draws a form's fields for design. Each widget is a button in design style, a dashed edge, a tint and the field's name; the selected one has eight handles and a size chip. A drag moves or resizes it, a tool draws a new one, and the arrow keys move it one point (ten with Shift), or resize it with Alt. A drag snaps to a six-point grid and to other fields' edges, which `setSnap` turns off, and Alt held turns off for the drag. The layer only shows and reports: the host makes each change as one edit.
+- 103e949: `client.addedObjects(index)` lists the objects Lamina PDF added to a page as page content (text, pictures and shapes), as the open document's edits leave them, in the order they paint. An editor reads it to select them and show their handles.
+- 2a790a3: `client.exportComments()`, `client.previewImport()`, `client.importComments()` and `client.commentSummary()` give the open document's comments to other apps and bring theirs back, in the document worker. An import is one undoable edit that a restarted worker imports again; the summary is a new document the worker saves and lets go, so the page only holds its bytes.
+- e04b61b: Push buttons work in Fill & Sign. `client.formActions(id)` and `client.submitRequest(id, index)` read a button's actions and the request a submit would make. The form layer draws a button target over each push button and calls `onPress`.
+- e78b490: The form layer follows a form's own rules. It filters keystrokes, sets `inputmode` for a field's format, and formats a value when the field is left. `setForm` takes `rules` (each field's helper calls and shown text); the `check` option decides an entry when its visit ends, and a refused entry keeps its text with a message (`aria-invalid`, `role="alert"` the first time) instead of being handed over. Escape puts the last valid value back; `discardProblems()` drops every refused entry. A calculated field is an `<output>` linked to its inputs. The client reads `formBehaviours()`, `formShown()`, `validateField(id, text)` and `formScripts()`.
+- c210930: `client.pageMarks()` lists the page marks (watermarks, backgrounds, headers and footers, Bates numbers) Lamina PDF added to every page, and `client.textRuns(index)` the runs of text a page shows with their boxes, both as the open document's edits leave them. An editor reads them to manage the marks and to warn of text a new header or footer would run into.
+- 9b17cde: `client.contentObjects(index)` lists the objects a page draws, in painting order, with each one's box in page space and why it can't be changed, as the open document's edits leave them. An editor reads it to select the images, shapes and text a file already had.
+- 04ed4cb: `client.planEditText(index, run, text, fonts)` says what an `editText` would do without doing it: the characters the run's font can't draw, the font that would draw each and how much wider the line would grow. An editor shows it before it commits, so a font never changes silently.
+- 0c835b0: `client.xfa()` says whether the open document's form has an XFA part and whether it is `"static"` or `"dynamic"`, without its packets. Fill & Sign reads it to name an XFA form plainly.
+
+### Patch Changes
+
+- Updated dependencies [06845d3]
+- Updated dependencies [ab52e28]
+- Updated dependencies [d402fd7]
+- Updated dependencies [f9dd5f8]
+- Updated dependencies [13bba9e]
+- Updated dependencies [e04b61b]
+- Updated dependencies [9fbffe3]
+- Updated dependencies [e446d1c]
+- Updated dependencies [ba8f61f]
+- Updated dependencies [863469d]
+- Updated dependencies [5d3f653]
+- Updated dependencies [9b17cde]
+- Updated dependencies [88d1136]
+- Updated dependencies [2d20351]
+- Updated dependencies [04ed4cb]
+- Updated dependencies [4caf8cb]
+- Updated dependencies [7d9ac90]
+- Updated dependencies [14535e8]
+- Updated dependencies [0c835b0]
+  - @laminapdf/sdk@0.8.0
+  - @laminapdf/wasm@0.8.0
+  - @laminapdf/render-hayro@0.8.0
+  - @laminapdf/render@0.8.0
+  - @laminapdf/render-pdfium@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

@@ -1,7 +1,7 @@
 ---
 title: "Extract text and Markdown"
 description: "Get a PDF's text out in reading order as plain text, Markdown, JSON with a box for every block, or chunks for retrieval, in TypeScript and Rust."
-version: "0.7.0"
+version: "0.8.0"
 url: "https://docs.laminapdf.com/guides/extract-text/"
 ---
 
@@ -423,6 +423,16 @@ Each image carries its page, its size, its colour space and its file's `extensio
 ## Get the links and the outline
 
 `linksJson()` and `outlineJson()` give every page's links and the outline (the bookmarks a reader lists in its sidebar) as JSON, in the formats `laminapdf.links/1` and `laminapdf.outline/1`. A link's page and rectangle are in points from the page's top-left, and each says where it goes: a page here, a web address or another file. `linksCsv()` and `outlineCsv()` give the same as CSV for a spreadsheet, one row a link or an outline item, each item with its level. In Rust they are `links_json`, `outline_json`, `links_csv` and `outline_csv` on `Document`.
+
+## Find the fields of a flat form
+
+A form saved flat as a vector PDF has no fields, only boxes, lines and labels. `suggestFields(page)` (`suggest_fields` in Rust) reads one page and lists the fields it seems to ask for. Each suggestion has a kind (`"text"`, `"date"`, `"checkBox"`, `"radio"` or `"signature"`), a box in points from the page's top-left, and the label beside it. It also says why it was suggested: a closed box, a ruled line, a run of underscores or a small square. The buttons of one radio group share a `group`.
+
+A suggestion changes nothing in the document. To accept one, create the field with a `createField` edit at its box. Areas an existing field covers get no suggestion.
+
+The rules are fixed, so a page always gives the same list. They don't see round radio buttons, and they can mistake a table of text for fields. A scanned page has no lines or text to read, so it gets no suggestions.
+
+On the third-party forms in Lamina PDF's test set, about 84% of the real fields are found and 84% of the suggestions are right; on IRS forms alone, about 75%. Those forms were used to tune the rules. On an IRS form they weren't tuned on, 75% of the fields were found and 73% of the suggestions were right. Expect to reject some.
 
 ## Reading order
 

@@ -1,6 +1,6 @@
 ---
 title: "summary-page-not-drawn"
-version: "0.7.0"
+version: "0.8.0"
 url: "https://docs.laminapdf.com/reference/codes/summary-page-not-drawn/"
 ---
 
@@ -22,9 +22,11 @@ A comment summary is a PDF/UA-1 document, and the copy of a page has to keep it 
 
 Lamina PDF leaves the drawing out instead.
 
+The summary also has no password, so the copy of a page would take it out of the file's protection. When the file was opened with a password whose limits forbid copying, no page is drawn (decided by the owner, [#900](https://github.com/laudebugs/laminapdf/issues/900)).
+
 ## How to fix
 
-Nothing, if the list of comments is enough. To see a page set in fonts the file doesn't embed beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again. The list layout (`layout: "list"`, in Rust `SummaryLayout::List`) never draws pages and never raises this warning.
+Nothing, if the list of comments is enough. For a protected file, give its permissions password (`authenticateOwner`) and make the summary again. To see a page set in fonts the file doesn't embed beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again. The list layout (`layout: "list"`, in Rust `SummaryLayout::List`) never draws pages and never raises this warning.
 
 ## Example
 
@@ -38,4 +40,4 @@ for (const warning of summary.warnings) {
 ## Data fields
 
 - `page`: the page of the summarised document whose drawing was left out, from 0. The warning has no location of its own, since the page belongs to the summarised document, not to the summary.
-- `reason`: `fonts-not-embedded` or `content-unreadable`.
+- `reason`: `fonts-not-embedded`, `content-unreadable` or `copying-not-allowed`.
