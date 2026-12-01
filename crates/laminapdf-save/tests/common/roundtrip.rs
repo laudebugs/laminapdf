@@ -1460,14 +1460,17 @@ fn outlines(root: &Path, suite: &mut Suite) {
 /// and reopened with the pages, rotations and labels it was given. The tools check them like any
 /// other output.
 fn extracted(root: &Path, suite: &mut Suite) {
+    // The fixtures whose empty open password forbids copying, named here rather than asked of
+    // `may_copy_out`, so the check going wrong either way fails (E11c, Proposed, pending owner
+    // decision, #900).
+    const NO_COPYING: &[&str] = &["corpus/enc.pdf"];
+    let mut refused = Vec::new();
     for (name, bytes, _) in fixtures(root) {
         let Ok(doc) = Document::open(bytes, OpenOptions::default()) else {
             continue;
         };
         let (_, rotations, _, labels) = facts(&doc);
-        if !doc.cos().may_copy_out(laminapdf_cos::Permissions::extract) {
-            // An open password that forbids copying (`corpus/enc.pdf`): refused, and nothing to
-            // check (E11c, Proposed, pending owner decision, #900).
+        if NO_COPYING.contains(&name.as_str()) {
             let ids: Vec<PageId> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
             let code = doc.extract_pages(&ids).map(drop).map_err(|e| e.code());
             if code != Err("owner-password-required") {
@@ -1475,6 +1478,7 @@ fn extracted(root: &Path, suite: &mut Suite) {
                     .failures
                     .push(format!("{name}: extracting a restricted file gave {code:?}"));
             }
+            refused.push(name);
             suite.refused += 1;
             continue;
         }
@@ -1538,6 +1542,11 @@ fn extracted(root: &Path, suite: &mut Suite) {
             }));
             suite.outputs.push((file, output));
         }
+    }
+    if refused != NO_COPYING {
+        suite
+            .failures
+            .push(format!("refused {refused:?}, expected exactly {NO_COPYING:?}"));
     }
 }
 

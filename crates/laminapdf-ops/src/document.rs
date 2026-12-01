@@ -253,6 +253,11 @@ impl Document {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
+    /// Bytes already held return the same ID. Given again with the permissions (owner)
+    /// password, they lift the limits of a source first added with its open password, so ops
+    /// that copy from it ([`InsertPagesFrom`](crate::InsertPagesFrom) and the others, which ask
+    /// for [`laminapdf_cos::Document::may_copy_out`]) may; any other password changes nothing.
+    ///
     /// # Errors
     /// As [`laminapdf_cos::Document::open`]: `wrong-password` and `password-required` for an
     /// encrypted file, `not-pdf` and the others for one that doesn't open. The session is
@@ -262,7 +267,18 @@ impl Document {
     pub fn add_source(&mut self, bytes: impl Into<Arc<[u8]>>, password: Option<&str>) -> Result<SourceId> {
         let bytes: Arc<[u8]> = bytes.into();
         let id = SourceId::of(&bytes);
-        if self.sources.contains_key(&id) {
+        if let Some(held) = self.sources.get_mut(&id) {
+            // The same bytes with another password: the permissions password lifts the limits
+            // of a source first added with its open password. Any other password changes
+            // nothing.
+            if let Some(password) = password
+                && !held.cos().may_change_security()
+            {
+                match held.cos_mut().authenticate_owner(password.as_bytes()) {
+                    Ok(()) | Err(laminapdf_cos::Error::WrongPassword) => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
             return Ok(id);
         }
         let mut options = OpenOptions::default().with_limits(*self.model.limits());

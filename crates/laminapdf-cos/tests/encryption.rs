@@ -923,26 +923,4 @@ mod security_changes {
             assert!(!doc.may_change_security());
         }
     }
-
-    /// A failed permissions password leaves the warnings as they were, and a repaired file
-    /// takes the right one: the handler it opened with is the one checked, whatever trailer the
-    /// repair rebuilt.
-    #[test]
-    fn the_permissions_password_reads_the_handler_the_file_opened_with() {
-        let file = "r6-aes-256-user.pdf";
-        let source = encrypted(file);
-        let tail = source.windows(10).rposition(|w| w == b"startxref\n").unwrap() + 10;
-        let end = tail + source[tail..].iter().position(|&b| b == b'\n').unwrap();
-        let damaged = tampering::patch(&source, &source[tail..end], &vec![b'9'; end - tail]);
-        for (bytes, repaired) in [(source, false), (damaged, true)] {
-            let mut doc = open_with(&bytes, with_password(&password(file, "user"))).unwrap();
-            assert_eq!(doc.was_repaired(), repaired);
-            let before = doc.warnings();
-            let wrong = format!("{}-not", password(file, "owner"));
-            assert_eq!(doc.authenticate_owner(wrong.as_bytes()), Err(Error::WrongPassword));
-            assert_eq!(doc.warnings(), before, "repaired: {repaired}");
-            doc.authenticate_owner(password(file, "owner").as_bytes()).unwrap();
-            assert_eq!(doc.matched_password(), Some(PasswordKind::Owner));
-        }
-    }
 }

@@ -125,8 +125,9 @@ pub struct Document {
     security: Option<Security>,
     /// What this session changed (ADR 0005 §3); resolution reads it before the base.
     overlay: Overlay,
-    /// The password the document was opened with, to open the same bytes again.
-    open_password: Option<Vec<u8>>,
+    /// The password the document was opened with, to open the same bytes again; overwritten
+    /// when the document is dropped. The copies [`Document::reopen_options`] hands out are not.
+    open_password: Option<zeroize::Zeroizing<Vec<u8>>>,
 }
 
 // ADR 0005 §7: `Document` (and what it hands out) can move between threads.
@@ -385,7 +386,7 @@ impl Document {
             };
             match checked {
                 Ok(_) if !damaged() => {
-                    doc.open_password = options.password().map(<[u8]>::to_vec);
+                    doc.open_password = options.password().map(|p| zeroize::Zeroizing::new(p.to_vec()));
                     return Ok(doc);
                 }
                 // A cycle is a broken catalog like any other: repair may still find one.
@@ -417,7 +418,7 @@ impl Document {
             doc.warn(Warning::AesPaddingInvalid { object })?;
         }
         doc.repaired = true;
-        doc.open_password = options.password().map(<[u8]>::to_vec);
+        doc.open_password = options.password().map(|p| zeroize::Zeroizing::new(p.to_vec()));
         Ok(doc)
     }
 
@@ -429,7 +430,7 @@ impl Document {
     pub fn reopen_options(&self) -> OpenOptions {
         let options = OpenOptions::new().with_limits(self.limits).with_strict(self.strict);
         match &self.open_password {
-            Some(password) => options.with_password(password.clone()),
+            Some(password) => options.with_password(password.to_vec()),
             None => options,
         }
     }
@@ -713,9 +714,9 @@ impl Document {
         self.security.as_ref().is_none_or(Security::may_change)
     }
 
-    /// Whether whoever opened this document may copy its content into a new, unprotected
-    /// document (extracting or splitting its pages, merging it into another file), an operation
-    /// that `granted` says the permissions allow (Proposed, pending owner decision, #900): true
+    /// Whether whoever opened this document may copy its content into any other document
+    /// (extracting or splitting its pages, merging it into another file), when `granted` says
+    /// the permissions allow it (the callers ask for copying, [`Permissions::extract`]) (Proposed, pending owner decision, #900): true
     /// for an unencrypted document and for one opened with the owner password; for one opened
     /// with a user password, only when `granted` holds for its `/P` (read under its revision, as
     /// [`Permissions`] does) and, for R5/R6, its `/Perms` is present and agrees with that `/P`.

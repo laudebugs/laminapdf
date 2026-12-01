@@ -28,11 +28,13 @@ use crate::wire;
 /// continue the range each copy lands in, and the document's version rises to the source's
 /// when that is newer.
 ///
-/// A source that is encrypted and was added with a password that may not change its
-/// protection is refused with [`Error::OwnerPasswordRequired`] unless its permissions allow
-/// assembly ([`laminapdf_cos::Document::may_copy_out`]; Proposed, pending owner decision,
-/// #900). [`ReplacePages`] and [`MergeDocuments`](crate::MergeDocuments) check their sources
-/// the same way.
+/// The source is checked first, before its pages: one that is encrypted and was added with a
+/// password that may not change its protection is refused with
+/// [`Error::OwnerPasswordRequired`] unless its permissions allow copying (bit 5;
+/// [`laminapdf_cos::Document::may_copy_out`]; Proposed, pending owner decision, #900), whatever
+/// this document's own protection, and even when the source is this document's own bytes.
+/// [`ReplacePages`] and [`MergeDocuments`](crate::MergeDocuments) check their sources the same
+/// way, before anything else.
 ///
 /// On the wire: `{ "op": "insertPagesFrom", "args": { "source": "<64 hex digits>", "pages":
 /// ["p3.0"], "at": "end" } }`, with `carry` optional.
@@ -88,7 +90,7 @@ impl InsertPagesFrom {
 
     pub(crate) fn apply_to(&self, doc: &mut laminapdf_model::Document, sources: &Sources) -> Result<Effect> {
         let src = sources.get(&self.source).ok_or(Error::UnknownSource(self.source))?;
-        crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::assemble)?;
+        crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::extract)?;
         let before = pages_before(doc)?;
         let mut names = names_in_use(doc, &before)?;
         let tags = tags_for(doc, &before, src)?;
@@ -212,7 +214,7 @@ impl ReplacePages {
 
     pub(crate) fn apply_to(&self, doc: &mut laminapdf_model::Document, sources: &Sources) -> Result<Effect> {
         let src = sources.get(&self.source).ok_or(Error::UnknownSource(self.source))?;
-        crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::assemble)?;
+        crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::extract)?;
         if let Some(direct) = self.targets.iter().find(|p| p.as_lamina_id().obj_ref().is_none()) {
             return Err(Error::DirectPage(direct.clone()));
         }

@@ -7,10 +7,13 @@
 
 A request to remove a file's protection, or to change its passwords or limits, came from a file that was opened with a password that restricts what the file allows. That includes the empty password a file opens with when it asks for none.
 
-Copying pages out of such a file into a document without its protection is refused the same way, unless the file's own limits allow that operation (Proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)):
+Copying pages out of such a file into any other document is refused the same way, unless the file allows copying (Proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)). The other document's own protection isn't looked at. That covers:
 
-- extracting, exporting or splitting its pages needs the file to allow copying;
-- merging it into another file, or inserting or replacing pages from it, needs the file to allow assembling pages.
+- extracting, exporting or splitting the file's pages;
+- merging it into another file, or inserting or replacing pages from it, including into itself through its own bytes added as a source;
+- placing one of its pages as a picture (a form object).
+
+Allowing assembly isn't enough: it lets a reader rearrange the file itself, not take its content elsewhere. Only these page copies are checked. Extracting text, converting to Markdown and the viewer's copy layer don't ask.
 
 ## Why
 
@@ -20,7 +23,7 @@ The check stops a limit edited by hand. It does not stop someone who holds the o
 
 ## How to fix
 
-Ask for the file's permissions password and give it before the change or the copy (`authenticateOwner` in the SDK), or open the file with that password; open the source of a merge with it. If nobody has it, the protection stays.
+Ask for the file's permissions password and give it before the change or the copy (`authenticateOwner` in the SDK), or open the file with that password; for a source, add its bytes again with the permissions password (`addSource`). If nobody has it, the protection stays.
 
 ## Example
 

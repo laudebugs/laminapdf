@@ -138,7 +138,7 @@ impl Document {
     /// # Errors
     /// `no-pages-left` for no inputs; `wrong-password`, `password-required` and the errors of a
     /// file that doesn't open; `owner-password-required` for an encrypted file opened with a
-    /// password that may not change its protection whose permissions don't allow assembly
+    /// password that may not change its protection whose permissions don't allow copying
     /// (Proposed, pending owner decision, #900); limits passed by the copy.
     ///
     /// Added in 0.3.0.

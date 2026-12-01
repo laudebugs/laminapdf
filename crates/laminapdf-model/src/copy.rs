@@ -100,6 +100,11 @@ impl Copied {
 /// # Ok::<(), laminapdf_cos::Error>(())
 /// ```
 ///
+/// The copier doesn't check the source's protection: objects of an encrypted file are copied
+/// decrypted, into a target that may have none. Whether a caller may copy them
+/// ([`laminapdf_cos::Document::may_copy_out`]) is decided in `laminapdf-ops` and `laminapdf`,
+/// never here.
+///
 /// [ADR 0005]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0005-document-model.md
 ///
 /// Added in 0.2.0.

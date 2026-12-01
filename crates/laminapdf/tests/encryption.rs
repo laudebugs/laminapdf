@@ -205,3 +205,95 @@ fn splitting_or_merging_a_restricted_file_needs_the_permissions_password() {
         1
     );
 }
+
+/// A file whose open password forbids copying and assembly: its bytes and both passwords.
+fn restricted() -> (Vec<u8>, String, String) {
+    let (user, owner) = (runtime_password("open"), runtime_password("owner"));
+    let limits = EncryptionPermissions::default().with_copy(false).with_assemble(false);
+    (
+        protected(SetEncryption::new(&user, &owner).with_permissions(limits)),
+        user,
+        owner,
+    )
+}
+
+/// The export job steps through the same check as `extract_pages` (E11c round 3).
+#[test]
+fn the_export_job_needs_the_permissions_password_too() {
+    use laminapdf::{Budget, Secret};
+    let (bytes, user, owner) = restricted();
+    let mut doc = Document::open_bytes(bytes, OpenOptions::new().with_password(user.as_str())).unwrap();
+    let ranges = vec![doc.page_infos().unwrap().into_iter().map(|p| p.id).collect()];
+    let err = doc.export_job(ranges.clone()).step(&doc, Budget::units(8)).unwrap_err();
+    assert_eq!(err.code(), "owner-password-required");
+    doc.authenticate_owner(&Secret::new(&owner)).unwrap();
+    assert!(doc.export_job(ranges).step(&doc, Budget::units(8)).is_ok());
+}
+
+/// `page_at` places a page of a PDF as a form: a file that forbids copying is refused.
+#[test]
+fn placing_a_page_of_a_restricted_file_is_refused() {
+    use laminapdf::{ContentId, PdfDate, Pt, RectPt};
+    let (bytes, ..) = restricted();
+    let empty_open = protected(
+        SetEncryption::new("", "owner-pw").with_permissions(EncryptionPermissions::default().with_copy(false)),
+    );
+    let mut doc = plain();
+    let area = RectPt::from_xywh(Pt::new(10.0), Pt::new(10.0), Pt::new(50.0), Pt::new(50.0));
+    let date: PdfDate = "D:20261130120000Z".parse().unwrap();
+    let place = doc
+        .page_at(0, ContentId::new("seal").unwrap(), area, empty_open, 0, date)
+        .unwrap();
+    assert_eq!(
+        doc.apply(vec![Op::from(place)]).unwrap_err().code(),
+        "owner-password-required"
+    );
+    // A file that needs a password doesn't open with the empty one at all.
+    let place = doc
+        .page_at(0, ContentId::new("seal").unwrap(), area, bytes, 0, date)
+        .unwrap();
+    assert_eq!(
+        doc.apply(vec![Op::from(place)]).unwrap_err().code(),
+        "content-object-invalid"
+    );
+}
+
+/// A comment summary beside the pages copies each page: for a file whose open password
+/// forbids copying it lists the comments without the pages and says why, until the
+/// permissions password is given.
+#[test]
+fn a_comment_summary_of_a_restricted_file_lists_without_the_pages() {
+    use laminapdf::{Font, NoteIcon, PageNotDrawn, PointPt, Pt, Secret, SummaryOptions, SummaryWarning, Warning};
+    let (bytes, user, owner) = restricted();
+    let mut doc = Document::open_bytes(bytes, OpenOptions::new().with_password(user.as_str())).unwrap();
+    let note = doc
+        .note_at(
+            0,
+            PointPt::new(Pt::new(20.0), Pt::new(20.0)),
+            "Check",
+            NoteIcon::Comment,
+        )
+        .unwrap();
+    doc.apply(vec![Op::from(note)]).unwrap();
+    let font = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/fonts/NotoSans-Regular.ttf"
+    ))
+    .unwrap();
+    let options = SummaryOptions::new(Font::from_bytes(font).unwrap()).with_empty_pages(true);
+    let not_drawn = |doc: &Document| -> Vec<PageNotDrawn> {
+        let summary = doc.comment_summary(&options).unwrap();
+        summary
+            .warnings()
+            .next_batch(u32::MAX)
+            .into_iter()
+            .filter_map(|w| match w {
+                Warning::Summary(SummaryWarning::PageNotDrawn { reason, .. }) => Some(reason),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(not_drawn(&doc), [PageNotDrawn::CopyingNotAllowed]);
+    doc.authenticate_owner(&Secret::new(&owner)).unwrap();
+    assert_eq!(not_drawn(&doc), []);
+}

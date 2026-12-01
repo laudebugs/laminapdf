@@ -530,8 +530,8 @@ export class Document extends Handle<BaseGlue> {
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
    *   that doesn't open; `owner-password-required` for an encrypted file opened with a password
-   *   that restricts what it allows, unless it allows assembling pages (proposed, pending owner
-   *   decision, #900): give its permissions password instead.
+   *   that restricts what it allows, unless it allows copying (proposed, pending owner decision,
+   *   #900): give its permissions password instead.
    *
    * @since 0.3.0
    */
@@ -2988,7 +2988,9 @@ export class Document extends Handle<BaseGlue> {
    * {@link Document.replacePages}: its ID (the SHA-256 of its bytes, so the same file gets the
    * same ID everywhere and is added once) and its page IDs in order, which those ops name its
    * pages by. An encrypted file opens with `options.password`, which no op ever holds. Adding a
-   * source changes nothing to save or undo.
+   * source changes nothing to save or undo. Copying from a source whose open password forbids
+   * copying fails with `owner-password-required`; adding the same bytes again with the
+   * permissions password lifts that (any other password changes nothing).
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
    *   that doesn't open.
@@ -3025,10 +3027,10 @@ export class Document extends Handle<BaseGlue> {
    * role, class or element ID already used another way renamed (`structureRenamed`); in an
    * untagged one they come without them (`tagsDropped`).
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; `owner-password-required`
-   *   when the source is encrypted, was added with a password that restricts what it allows, and
-   *   doesn't allow assembling pages (proposed, pending owner decision, #900); as
-   *   {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `owner-password-required`, checked first, when the source is
+   *   encrypted, was added with a password that restricts what it allows, and doesn't allow
+   *   copying (proposed, pending owner decision, #900; add its bytes again with the permissions
+   *   password to lift that); `unknown-source`, `unknown-page`; as {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3043,8 +3045,9 @@ export class Document extends Handle<BaseGlue> {
    * pages left over follow the last copy. The copies come in as with
    * {@link Document.insertPagesFrom}.
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`, `no-pages-left`;
-   *   `owner-password-required` as {@link Document.insertPagesFrom}; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `owner-password-required` first, as
+   *   {@link Document.insertPagesFrom}; `unknown-source`, `unknown-page`, `no-pages-left`; as
+   *   {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3061,8 +3064,9 @@ export class Document extends Handle<BaseGlue> {
    * `renamedDestinations`), layers and page labels. Bookmarks to pages left behind are dropped
    * (`bookmarksDropped`).
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; `owner-password-required` as
-   *   {@link Document.insertPagesFrom}, for any of the sources; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `owner-password-required` first, as
+   *   {@link Document.insertPagesFrom}, for any of the sources; `unknown-source`, `unknown-page`;
+   *   as {@link Document.apply}.
    *
    * @since 0.3.0
    */

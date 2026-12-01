@@ -26,6 +26,7 @@ saslprep = ["laminapdf-syntax/saslprep"]
 [dependencies]
 laminapdf-syntax = { workspace = true }
 thiserror = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 # Workspace crates by path only, without a version: `cargo publish` drops such dev-dependencies,

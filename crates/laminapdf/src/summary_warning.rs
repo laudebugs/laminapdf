@@ -13,10 +13,16 @@ pub enum PageNotDrawn {
     /// The page's content can't be read to its end within the document's limits, so its
     /// marked content can't all be taken out of the drawing.
     ContentUnreadable,
+    /// The document is encrypted and was opened with a password whose limits forbid copying
+    /// its content, so its pages aren't copied into the summary, which has no protection.
+    ///
+    /// Added in 0.7.0.
+    CopyingNotAllowed,
 }
 
 impl PageNotDrawn {
-    /// `fonts-not-embedded` or `content-unreadable`, as the warning's data names it.
+    /// `fonts-not-embedded`, `content-unreadable` or `copying-not-allowed`, as the warning's
+    /// data names it.
     ///
     /// Added in 0.6.0.
     #[must_use]
@@ -24,6 +30,7 @@ impl PageNotDrawn {
         match self {
             Self::FontsNotEmbedded => "fonts-not-embedded",
             Self::ContentUnreadable => "content-unreadable",
+            Self::CopyingNotAllowed => "copying-not-allowed",
         }
     }
 }

@@ -175,7 +175,7 @@ impl RenamedDestination {
 /// ([`Applied::renamed_destinations`](crate::Applied::renamed_destinations)).
 ///
 /// Every source is checked first as [`InsertPagesFrom`](crate::InsertPagesFrom) checks its
-/// own: an encrypted one that may not change its protection and doesn't allow assembly is
+/// own: an encrypted one that may not change its protection and doesn't allow copying is
 /// refused with [`Error::OwnerPasswordRequired`] (Proposed, pending owner decision, #900).
 ///
 /// On the wire: `{ "op": "mergeDocuments", "args": { "sources": [{ "source": "<64 hex
@@ -235,7 +235,7 @@ impl MergeDocuments {
         let mut all_sources = Vec::with_capacity(self.sources.len());
         for part in &self.sources {
             let src = sources.get(&part.source).ok_or(Error::UnknownSource(part.source))?;
-            crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::assemble)?;
+            crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::extract)?;
             all_sources.push(src);
         }
         let keep_tags = Tags::kept(doc, before.is_empty(), &all_sources)?;

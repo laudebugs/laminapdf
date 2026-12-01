@@ -344,7 +344,7 @@ A PR that adds a code adds:
 | [`xfa-removed`](xfa-removed.md) | `unsupported` | flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form |
 | [`field-name-still-used`](field-name-still-used.md) | `usage` | a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left |
 | [`field-script-replaced`](field-script-replaced.md) | `usage` | a field's format, validation or calculation script that isn't one of Acrobat's helper calls was replaced by the helper call written |
-| [`summary-page-not-drawn`](summary-page-not-drawn.md) | `unsupported` | a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end |
+| [`summary-page-not-drawn`](summary-page-not-drawn.md) | `unsupported` | a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, has content Lamina PDF can't read to its end, or belongs to a protected file whose open password forbids copying |
 
 ## Binding errors (`laminapdf-wasm`)
 

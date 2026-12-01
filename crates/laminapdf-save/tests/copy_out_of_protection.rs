@@ -3,8 +3,9 @@
 //! merging the file into another, inserting or replacing pages from it, write a document with no
 //! `/Encrypt`. Whoever may not change the file's protection
 //! ([`laminapdf_cos::Document::may_change_security`]) may do so only when the file's own `/P`
-//! grants that operation (bit 5 to extract; bit 11 from R3, bit 4 at R2, to assemble), with a
-//! matching `/Perms` at R5/R6; otherwise `owner-password-required`. Passwords come from the
+//! grants copying (bit 5), with a matching `/Perms` at R5/R6; otherwise
+//! `owner-password-required`. Assembly (bit 11) is about restructuring the file itself, so it
+//! allows none of these. Passwords come from the
 //! fixtures' sidecars, never literals.
 #![allow(
     clippy::unwrap_used,
@@ -17,9 +18,11 @@ mod common;
 
 use common::fixture;
 use laminapdf_cos::OpenOptions;
+use laminapdf_model::Matrix;
 use laminapdf_model::{PageId, PagePosition};
 use laminapdf_ops::{
-    Document, InsertPagesFrom, MergeDocuments, MergeInput, MergeOptions, MergeSource, Op, Origin, ReplacePages, Secret,
+    AddContentObject, BlobId, ContentId, ContentObjectSpec, Document, InsertPagesFrom, MergeDocuments, MergeInput,
+    MergeOptions, MergeSource, MetadataPatch, Op, Origin, ReplacePages, Secret, SetMetadata,
 };
 use laminapdf_save::{Save, SaveOptions};
 use laminapdf_syntax::crypt::PasswordKind;
@@ -149,9 +152,9 @@ fn an_edited_p_grants_no_extraction() {
 }
 
 #[test]
-fn merging_needs_the_assemble_permission_or_the_owner_password() {
-    // Bit 11 clear (R4), though bit 5 is set: the permission is the operation's own.
-    for file in ["r4-rc4-128-user.pdf", "r4-aes-128-cleartext-metadata-user.pdf"] {
+fn merging_needs_the_extract_permission_or_the_owner_password() {
+    // Bit 5 clear, whatever bit 11 says: R6, R4 and R2 allow assembly but not copying.
+    for file in ["r6-aes-256-user.pdf", "r4-aes-128-user.pdf", "r2-rc4-40-user.pdf"] {
         let path = format!("encrypted/{file}");
         let user = password(file, "user");
         for op in [merge, insert, replace] {
@@ -166,14 +169,20 @@ fn merging_needs_the_assemble_permission_or_the_owner_password() {
         let err = Document::merge(vec![input], MergeOptions::default()).unwrap_err();
         assert_eq!(err.code(), "owner-password-required", "{file}");
     }
-    // R6 with an empty user password: printing and accessibility only.
-    assert_eq!(import_into_plaintext("corpus/enc.pdf", "", merge), REFUSED);
+    // Empty user passwords: printing and accessibility only, and assembly without copying.
+    for path in ["corpus/enc.pdf", "encrypted/written/r6-owner-permissions.pdf"] {
+        assert_eq!(import_into_plaintext(path, "", merge), REFUSED, "{path}");
+    }
 }
 
 #[test]
-fn a_user_password_whose_p_grants_assembly_may_merge() {
-    // R6 and R4 with bit 11 set though bit 5 is clear; R2, where bit 4 is assembly.
-    for file in ["r6-aes-256-user.pdf", "r4-aes-128-user.pdf", "r2-rc4-40-user.pdf"] {
+fn a_user_password_whose_p_grants_copying_may_merge() {
+    // Bit 5 set: R5, and R4 files whose bit 11 is clear (assembly concerns the source itself).
+    for file in [
+        "r5-aes-256-user.pdf",
+        "r4-rc4-128-user.pdf",
+        "r4-aes-128-cleartext-metadata-user.pdf",
+    ] {
         let user = password(file, "user");
         for op in [merge, insert, replace] {
             assert_eq!(
@@ -183,10 +192,91 @@ fn a_user_password_whose_p_grants_assembly_may_merge() {
             );
         }
     }
-    // Written by lamina at R6 with an empty user password, copying forbidden, assembly allowed.
-    let written = "encrypted/written/r6-owner-permissions.pdf";
-    assert_eq!(extract_all(&open(written, "")).map(drop), REFUSED);
-    assert_eq!(import_into_plaintext(written, "", merge), Ok(()));
+}
+
+/// An R6 source with bit 5 set by hand: `/Perms` no longer agrees, so a merge is refused.
+#[test]
+fn an_edited_p_grants_no_merge() {
+    let file = "r6-aes-256-user.pdf";
+    let bytes = fixture(&format!("encrypted/{file}"));
+    let at = bytes.windows(8).position(|w| w == b"/P -2324").unwrap();
+    let edited = [&bytes[..at], b"/P -0004", &bytes[at + 8..]].concat();
+    let mut target = open("encrypted/source.pdf", "");
+    let id = target.add_source(edited, Some(&password(file, "user"))).unwrap();
+    let err = target.apply_all(Origin::Local, [merge(id, &[], &[])]).unwrap_err();
+    assert_eq!(err.code(), "owner-password-required");
+}
+
+/// A source refused with the open password is accepted once the same bytes are added again
+/// with the permissions password.
+#[test]
+fn a_source_added_again_with_the_permissions_password_may_be_merged() {
+    let file = "r6-aes-256-user.pdf";
+    let bytes = fixture(&format!("encrypted/{file}"));
+    let mut target = open("encrypted/source.pdf", "");
+    let id = target.add_source(bytes.clone(), Some(&password(file, "user"))).unwrap();
+    let err = target.apply_all(Origin::Local, [merge(id, &[], &[])]).unwrap_err();
+    assert_eq!(err.code(), "owner-password-required");
+    let wrong = format!("{}-not", password(file, "owner"));
+    assert_eq!(target.add_source(bytes.clone(), Some(&wrong)).unwrap(), id);
+    assert!(target.apply_all(Origin::Local, [merge(id, &[], &[])]).is_err());
+    assert_eq!(target.add_source(bytes, Some(&password(file, "owner"))).unwrap(), id);
+    target.apply_all(Origin::Local, [merge(id, &[], &[])]).unwrap();
+}
+
+/// A refused copy inside a transaction of several ops leaves the target and its history as
+/// they were.
+#[test]
+fn a_refused_copy_applies_none_of_its_transaction() {
+    let file = "r6-aes-256-user.pdf";
+    let mut target = open("encrypted/source.pdf", "");
+    let id = target
+        .add_source(fixture(&format!("encrypted/{file}")), Some(&password(file, "user")))
+        .unwrap();
+    let pages = target.page_count().unwrap();
+    let title = SetMetadata::new(MetadataPatch::new().title(Some("Changed")), None);
+    for copy in [merge(id, &[], &[]), insert(id, &page_ids(&opened(file, "user")), &[])] {
+        let err = target
+            .apply_all(Origin::Local, [Op::from(title.clone()), copy])
+            .unwrap_err();
+        assert_eq!(err.code(), "owner-password-required");
+        assert_eq!(target.page_count().unwrap(), pages);
+        assert!(!target.has_unsaved_changes() && !target.history().can_undo());
+    }
+}
+
+/// A page of a PDF placed as a form (`AddContentObject`) is a copy too. The bytes open with
+/// the empty password, from a blob or from a source's bytes; copying must be allowed.
+#[test]
+fn a_page_placed_as_a_form_needs_the_extract_permission() {
+    let place = |doc: &Document, blob: BlobId| {
+        let page = doc.pages().unwrap().get(0).unwrap().id().clone();
+        let spec = ContentObjectSpec::Form { blob, page: 0 };
+        let at = Matrix::new([100.0, 0.0, 0.0, 100.0, 72.0, 72.0]);
+        let date = "D:20261130120000Z".parse().unwrap();
+        Op::from(AddContentObject::new(
+            ContentId::new("seal").unwrap(),
+            page,
+            spec,
+            at,
+            date,
+        ))
+    };
+    let target = || open("encrypted/source.pdf", "").with_appearances(laminapdf_build::AnnotationAppearances);
+    for path in ["corpus/enc.pdf", "encrypted/written/r6-owner-permissions.pdf"] {
+        let mut doc = target();
+        let blob = doc.add_blob(fixture(path));
+        let err = doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap_err();
+        assert_eq!(err.code(), "owner-password-required", "{path}: blob");
+        let mut doc = target();
+        doc.add_source(fixture(path), Some("")).unwrap();
+        let blob = BlobId::of(&fixture(path));
+        let err = doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap_err();
+        assert_eq!(err.code(), "owner-password-required", "{path}: source bytes");
+    }
+    let mut doc = target();
+    let blob = doc.add_blob(fixture("encrypted/r6-aes-256-empty.pdf"));
+    doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap();
 }
 
 /// A password that is both the user's and the owner's opens an R4 file as the user's; given
