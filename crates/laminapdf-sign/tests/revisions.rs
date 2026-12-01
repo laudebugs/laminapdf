@@ -2,7 +2,7 @@
 //! are allowed, a second signature and a form fill are reported as what they are, and the report
 //! lists each change.
 //!
-//! [E10h]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/ongoing/E10h-revision-diff-and-attacks.md
+//! [E10h]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/done/E10h-revision-diff-and-attacks.md
 #![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
