@@ -314,7 +314,7 @@
     },
     "extract": {
       "glueGzip": 7160,
-      "wasmGzip": 2331800
+      "wasmGzip": 2334800
     },
     "render_hayro": {
       "glueGzip": 5000,
@@ -326,7 +326,7 @@
     },
     "text": {
       "glueGzip": 7880,
-      "wasmGzip": 2781200
+      "wasmGzip": 2784200
     }
   },
   "packages": {
