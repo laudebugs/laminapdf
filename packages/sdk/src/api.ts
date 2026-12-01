@@ -286,6 +286,8 @@ export type {
   Revision,
   RevisionChange,
   RichText,
+  SanitiseCategory,
+  SanitiseReport,
   SaveOptions,
   SaveReport,
   ShapeKind,

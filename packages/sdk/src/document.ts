@@ -59,6 +59,7 @@ import {
   resizePagesOp,
   reversePagesOp,
   rotatePagesOp,
+  sanitiseOp,
   setEncryptionOp,
   setInitialViewOp,
   setMetadataOp,
@@ -142,6 +143,7 @@ import type {
   Revision,
   RevisionChange,
   RichText,
+  SanitiseCategory,
   SaveOptions,
   SaveReport,
   ShapeKind,
@@ -2323,6 +2325,32 @@ export class Document extends Handle<BaseGlue> {
    */
   removeEncryption(): Edited {
     return this.apply([removeEncryptionOp()]);
+  }
+
+  /**
+   * Removes what the document holds beyond its visible pages (`sanitise`): every category by default,
+   * or those named: `"metadata"` (Info, XMP, metadata streams, application data, thumbnails),
+   * `"attachments"` (embedded files, file attachment comments), `"active-content"` (scripts, actions
+   * that run on their own, launch, submit or leave the file, and XFA) and `"annotations"` (comments
+   * and markup; links, form fields and unapplied redactions stay). `"history"` always runs: the next
+   * save rewrites the whole file, so no earlier revision or orphaned object survives. The returned
+   * {@link Edited}'s `sanitised` lists every item removed by its object number. One undo puts it all
+   * back.
+   *
+   * ```ts
+   * const { sanitised } = doc.sanitise();
+   * console.log(`${sanitised?.metadata.length} metadata items removed`);
+   * const clean = doc.save();
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `sanitise-incomplete` when the check after the removals still
+   *   finds something (nothing is removed then); as {@link Document.apply}. A save of a signed file
+   *   refuses with `would-invalidate-signatures`.
+   *
+   * @since 0.7.0
+   */
+  sanitise(categories?: readonly SanitiseCategory[]): Edited {
+    return this.apply([sanitiseOp(categories)]);
   }
 
   /**

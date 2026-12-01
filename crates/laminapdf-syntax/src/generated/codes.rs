@@ -214,6 +214,8 @@ pub enum ErrorCode {
     OwnerPasswordRequired,
     /// `not-encrypted`: a request to remove the protection of a file that isn't encrypted.
     NotEncrypted,
+    /// `sanitise-incomplete`: a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone.
+    SanitiseIncomplete,
     /// `sink`: the sink failed to take the bytes or could not give them back.
     Sink,
     /// `not-rebased`: the output was written, but rebasing the document onto it failed.
@@ -500,6 +502,7 @@ impl ErrorCode {
         Self::SecretMissing,
         Self::OwnerPasswordRequired,
         Self::NotEncrypted,
+        Self::SanitiseIncomplete,
         Self::Sink,
         Self::NotRebased,
         Self::SinkNotEmpty,
@@ -705,6 +708,7 @@ impl ErrorCode {
             Self::SecretMissing => "secret-missing",
             Self::OwnerPasswordRequired => "owner-password-required",
             Self::NotEncrypted => "not-encrypted",
+            Self::SanitiseIncomplete => "sanitise-incomplete",
             Self::Sink => "sink",
             Self::NotRebased => "not-rebased",
             Self::SinkNotEmpty => "sink-not-empty",
@@ -896,6 +900,7 @@ impl ErrorCode {
             Self::SecretMissing => ErrorKind::Usage,
             Self::OwnerPasswordRequired => ErrorKind::Security,
             Self::NotEncrypted => ErrorKind::State,
+            Self::SanitiseIncomplete => ErrorKind::Internal,
             Self::Sink => ErrorKind::Io,
             Self::NotRebased => ErrorKind::State,
             Self::SinkNotEmpty => ErrorKind::Usage,
@@ -1087,6 +1092,7 @@ impl ErrorCode {
             Self::SecretMissing => "an operation needs a password that an op log left out, since logs never store passwords",
             Self::OwnerPasswordRequired => "a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows",
             Self::NotEncrypted => "a request to remove the protection of a file that isn't encrypted",
+            Self::SanitiseIncomplete => "a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone",
             Self::Sink => "the sink failed to take the bytes or could not give them back",
             Self::NotRebased => "the output was written, but rebasing the document onto it failed",
             Self::SinkNotEmpty => "the sink already held bytes before the save started",
@@ -1278,6 +1284,7 @@ impl ErrorCode {
             Self::SecretMissing => "give the password again when you apply the operation",
             Self::OwnerPasswordRequired => "ask for the file's permissions (owner) password and give it before changing the protection",
             Self::NotEncrypted => "check whether the file is encrypted before offering to remove its protection",
+            Self::SanitiseIncomplete => "report the file: nothing was removed or saved; the other sanitising options may still work on it",
             Self::Sink => "check the destination and retry the save; the document is unchanged",
             Self::NotRebased => "retry rebase with the saved output carried by the error",
             Self::SinkNotEmpty => "pass an empty sink: output offsets count from the sink's first byte",

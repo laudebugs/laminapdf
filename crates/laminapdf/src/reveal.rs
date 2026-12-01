@@ -173,7 +173,7 @@ impl Reveal {
                     || !d.thumbnails.is_empty()
             }
             Category::Attachments => !d.attachments.is_empty(),
-            Category::ActiveContent => d.xfa || d.actions.iter().any(counts),
+            Category::ActiveContent => d.xfa || d.actions.iter().any(Action::is_active_content),
             Category::Annotations => d.annotations.iter().any(|a| !a.is_plain()),
             Category::Forms => d.fields.iter().any(|f| f.value.is_some()),
             Category::HiddenContent => {
@@ -181,18 +181,6 @@ impl Reveal {
             }
         }
     }
-}
-
-/// Whether an action counts as active content: a script, one that launches, submits or
-/// imports, or one a trigger fires on its own. Links a reader follows don't count.
-fn counts(action: &Action) -> bool {
-    matches!(
-        action.kind,
-        ActionKind::JavaScript | ActionKind::Launch | ActionKind::SubmitForm | ActionKind::ImportData
-    ) || matches!(
-        action.trigger,
-        Trigger::OpenAction | Trigger::Additional(_) | Trigger::NamedScript(_)
-    )
 }
 
 /// `bytes` in lowercase hexadecimal.

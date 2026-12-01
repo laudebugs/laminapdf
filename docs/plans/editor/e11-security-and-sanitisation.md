@@ -40,7 +40,7 @@ Eleven manifest rows, eight new ops. The strip ops are small and independent so 
 | G.10 | Remove attachments and scripts | `StripAttachments`, `StripActiveContent` | round-trip | E11d · E11g · E11g |
 | G.11 | Inspect encryption | `encryption_info()` (a read) | read | E11b · E11f · E11f |
 | G.12 | Certificate-based security | `SetEncryption` with recipients (the write half, behind `experimental_pubsec`) | read | E11e · E11e · E11e |
-| G.13 | Remove hidden layers and information | `StripHiddenContent` | write | E11d · E11g · E11g |
+| G.13 | Remove hidden layers and information | `StripHiddenContent` | write | E11h (split from E11d, §7) · E11g · E11g |
 
 A row's column flips in the todo that completes it. This plan changes two targets in the manifest, to match what the todos already say: G.13 becomes `write`, as E11d says, and G.12 becomes `read`, since the write half is experimental and ships off by default. The write half is tested all the same, and the README says "experimental".
 
@@ -50,7 +50,7 @@ Every op below is a barrier that requires a rewrite and has class `Document` (AD
 | --- | --- | --- |
 | `SetEncryption` | `user`, `owner` (`Secret`s), `permissions`, `encrypt_metadata`, optional `recipients` | E11b, E11e |
 | `RemoveEncryption` | none: authorisation is read from the open document's `matched_password()` and `/P` (§2.2) | E11c |
-| `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` | none: each acts on the whole file | E11d |
+| `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` | none: each acts on the whole file | E11d (`StripHiddenContent`: E11h) |
 | `Sanitise` | `categories` (reveal's names); expands to the strip ops it names, so it adds no class of its own | E11d |
 
 ### 2.1 Encryption (G.01 to G.04, G.11)
@@ -110,6 +110,15 @@ Five strip ops, each requiring a rewrite, class `Document`, each returning the i
 - **Hidden content needs the IR.** An OCG-off content run can be dropped only by editing the content stream, so `StripHiddenContent` depends on E7c's content IR. Off-page content is cut at the CropBox. Neither flattens a page to an image: text stays text, which is what the Hacker News research (R8) asked for, and a test extracts text before and after.
 - **The report.** `SanitiseReport` is JSON, schema `laminapdf.sanitise/1`, with one section per category, each removed item named by the object number `laminapdf reveal` lists, a "kept" section for unticked categories and a post-removal scan: `reveal` run on the result must list nothing in the removed categories. The scan runs inside the op, and a non-empty result is `sanitise-incomplete`, so a bug in a strip op shows up as a failed save. The report holds object numbers and counts, not document text.
 
+As built in E11d, and how it differs from the bullets above:
+
+- **One op, not an expansion.** `Sanitise { categories }` is one op in the log that runs the strip ops' removals itself, so undo takes them together, as planned. Its class is `Document` and it needs a rewrite, like each strip op.
+- **The scan runs inside the op only.** After its removals the op runs `laminapdf-model`'s disclosure scan (the one `laminapdf reveal` reads) on the categories it ran; anything left fails the op with `sanitise-incomplete`, the transaction rolls back, and nothing is saved. The save does not scan its output again: the full rewrite keeps only what the trailer reaches, so `history` needs no check, and the tests run `reveal` on every saved fixture and scan its bytes, decoded streams included. A save after a metadata strip skips the save-time metadata stamp, which would write Info and XMP back.
+- **A file with nothing to remove** still asks the next save for a full rewrite (`Document::rewrite_requested`), so a sanitised file is one revision even when no category found anything.
+- **What `StripActiveContent` takes.** The `/JavaScript` name tree, an `/OpenAction` action (a destination array stays), every `/AA`, every `/A` or `/PA` whose chain holds a script, a launch, a submission, an import, a `GoToR` or a `URI` (or a rendition with a `/JS`), and XFA. Internal links and other actions stay.
+- **Unapplied Redact annotations stay.** `StripAnnotations` keeps them and the report names them (`redaction-marks-kept`): removing one hides nothing and drops the only sign that a redaction never happened. Decided by the owner ([#907](https://github.com/laudebugs/laminapdf/issues/907)).
+- **`StripHiddenContent` and the `hidden-content` category** moved to [E11h](../../todos/ready/E11h-strip-hidden-content.md) (§7's watch item): they edit content streams and need glyph widths, which only the `content-edit` build has.
+
 ### 2.4 Certificate-based security (G.12)
 
 `SetEncryption` takes optional `recipients` (certificates and each one's permissions) and writes `/Adobe.PubSec` with `adbe.pkcs7.s5`, one CMS `EnvelopedData` per recipient group. It is gated by `experimental_pubsec` in `SaveOptions`, off in the UI unless the person turns on Experimental features. Reading needs a private key through E10i's key stores, so E11e depends on E10g and E10i and ships last. The algorithm limits per platform are in the E11e todo and stay there.
@@ -131,8 +140,8 @@ Five strip ops, each requiring a rewrite, class `Document`, each returning the i
 | `laminapdf-syntax` | `crypt::authenticate_owner` (the owner password only), file keys zeroised when dropped | E11c |
 | `laminapdf-cos` | `may_change_security`, `may_copy_out`, `authenticate_owner` | E11c |
 | `laminapdf-ops` | `SetEncryption`, `RemoveEncryption`, `Secret`, the `requires_rewrite` arms; the copy-out check on extract, split and merge | E11b, E11c |
-| `laminapdf-save` | The planner keeps encryption on an encrypted base, writes it on `SetEncryption`, adds `Restriction::Permissions` for the advisory check, and runs the post-sanitise scan | E11b, E11c, E11d |
-| `laminapdf-ops`, `laminapdf` | The five strip ops, `Sanitise`, `SanitiseReport`, serde samples in `fixtures/ops/v1/` | E11d |
+| `laminapdf-save` | The planner keeps encryption on an encrypted base, writes it on `SetEncryption`, adds `Restriction::Permissions` for the advisory check, rewrites after a sanitise that found nothing, and skips the metadata stamp after `StripMetadata` (the post-sanitise scan runs in the op, §2.3) | E11b, E11c, E11d |
+| `laminapdf-ops`, `laminapdf` | The strip ops, `Sanitise`, `SanitiseReport`, serde samples in `fixtures/ops/v1/` | E11d, E11h (`StripHiddenContent`) |
 | `laminapdf`, `@laminapdf/sdk`, `laminapdf-wasm` | The ops, `encryption_info()`, the entropy hand-off, the report type | each todo for its own ops |
 | `laminapdf-sign` (E10) | The CMS `EnvelopedData` writer and the `Decryptor` trait | E11e |
 | `@laminapdf/ui` | The Protect dialog with its Certificates tab, the remove-protection dialog, the status-bar security item, the encryption inspector, the permission-based tool disabling | E11f, E11e |
@@ -179,14 +188,15 @@ Each todo is one reviewable pull request under about 1,500 changed lines, on the
 | --- | --- | --- | --- |
 | [E11b](../../todos/done/E11b-encrypt-on-write.md) | `crypt::encrypt`, `Entropy`, `SetEncryption` (no recipients), the planner's keep-encryption rule, `encryption_info()`, the PDFex checks, the permission-based disabling in Comment mode, the SDK surface. The Protect dialog and inspector panel move to E11f | B2b, E11a | L |
 | [E11c](../../todos/done/E11c-remove-security.md) | `RemoveEncryption`, the authorisation check, the SDK surface. The remove-protection and change flows moved to E11f (owner notice [#899](https://github.com/laudebugs/laminapdf/issues/899); if the owner reverses it, E11c returns from `done/`), whose status-bar security item they share | E11b | L (estimated S; about 2,700 changed lines with both review rounds) |
-| [E11d](../../todos/ongoing/E11d-sanitiser.md) | The five strip ops, `Sanitise`, `SanitiseReport`, the post-removal scan, the SDK surface. The dialog and panel move to E11g. **New dependency on E11b**, so a sanitise of an encrypted file re-encrypts instead of refusing | E3f, E5b, E7c, E11a, E11b, T2c | L |
+| [E11d](../../todos/done/E11d-sanitiser.md) | The five strip ops, `Sanitise`, `SanitiseReport`, the post-removal scan, the SDK surface. The dialog and panel move to E11g. **New dependency on E11b**, so a sanitise of an encrypted file re-encrypts instead of refusing | E3f, E5b, E7c, E11a, E11b, T2c | L |
 | [E11e](../../todos/ready/E11e-public-key-security.md) | Public-key read and the flagged write, the `Decryptor` trait, the Certificates tab | E10g, E10i, E11b, E11f | M |
 | [E11f](../../todos/ready/E11f-protect-dialog-and-inspector.md) (new) | The Protect dialog (Password tab), its signed-file notice and **Save a protected copy…**, the remove-protection dialog and **Change passwords or limits…** (from E11c, owner notice [#899](https://github.com/laudebugs/laminapdf/issues/899); if the owner reverses it, E11c returns from `done/`), lifting the reader's block on editing encrypted files, the status-bar security item, the encryption inspector panel, the document-open password flow's copy, e2e on web and desktop | E11b, E11c | XL |
 | [E11g](../../todos/ready/E11g-sanitise-dialog-and-report.md) (new) | The Sanitise dialog with presets and counts, the report panel, Export report and Copy as text, e2e on web and desktop | E11d | M |
+| [E11h](../../todos/ready/E11h-strip-hidden-content.md) (split from E11d) | `StripHiddenContent` and the `hidden-content` category of `Sanitise` | E11d, E7c | L |
 
 E11c's design has the remove dialog and E11f's has the protect one, and both end up in the same `security/` folder of `@laminapdf/ui`. E11c shipped the core and SDK half only, since the reader can't edit an encrypted file until E11f lifts that block, so E11f builds both dialogs (owner notice [#899](https://github.com/laudebugs/laminapdf/issues/899); if the owner reverses it, E11c returns from `done/`). The order that matters is E11b first, then E11c, E11d and E11f in parallel, then E11g, then E11e last because it waits on E10.
 
-**Watch items.** Two checks for the E11b and E11d authors: E11b's size depends on how much of the permission-based tool disabling is already in E4f's session block (if it only needs a bit table, it stays), and E11d's `StripHiddenContent` is the riskiest op because it edits content streams (if it grows past the PR's budget, it splits out as E11h and the other four strip ops ship without it).
+**Watch items.** Two checks for the E11b and E11d authors: E11b's size depends on how much of the permission-based tool disabling is already in E4f's session block (if it only needs a bit table, it stays), and E11d's `StripHiddenContent` is the riskiest op because it edits content streams (if it grows past the PR's budget, it splits out as E11h and the other four strip ops ship without it). E11d took that split.
 
 ## 8. Fixtures
 

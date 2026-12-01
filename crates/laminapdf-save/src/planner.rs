@@ -56,6 +56,8 @@ pub struct SavePlanner {
     constraint: SaveConstraint,
     conformance: Vec<ConformanceWarning>,
     packet_rewritten: bool,
+    /// A sanitising op removed the metadata, which the save-time stamp must not write back.
+    metadata_stripped: bool,
     /// Under usage rights, the attachments whose deletion would rewrite a page's `/AF`, then
     /// those whose deletion would rewrite an annotation's (read only when a usage-rights
     /// signature exists; a list, as documents hold few).
@@ -134,7 +136,9 @@ impl SavePlanner {
         // something to write.
         let encrypting = doc.pending_encryption().is_some();
         let removing = doc.removes_encryption();
-        let dirty = cos.is_dirty() || encrypting || removing;
+        // A sanitising op that found nothing to remove still asks for the rewrite that drops the
+        // file's history.
+        let dirty = cos.is_dirty() || encrypting || removing || doc.rewrite_requested();
         if dirty && pending.requires_rewrite() {
             rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
         }
@@ -187,6 +191,7 @@ impl SavePlanner {
             constraint,
             conformance,
             packet_rewritten: dirty && pending.packet_rewritten(),
+            metadata_stripped: pending.sanitised().contains(&laminapdf_ops::SanitiseCategory::Metadata),
             held_by_pages,
             held_by_annotations,
             field_names,
@@ -264,7 +269,8 @@ impl SavePlanner {
     ///
     /// [E1 plan §2]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e1-editing-foundation.md#2-the-operations
     fn metadata_update(&self, options: &SaveOptions, invalidated: &[SignatureInfo]) -> MetadataUpdate {
-        if !options.stamps_metadata() || self.constraint.unchanged {
+        // The stamp would write back the metadata a sanitising op removed.
+        if !options.stamps_metadata() || self.constraint.unchanged || self.metadata_stripped {
             return MetadataUpdate::None;
         }
         let added: Vec<Violation> = self

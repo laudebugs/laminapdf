@@ -108,6 +108,7 @@ export type ErrorCode =
   | "secret-missing"
   | "owner-password-required"
   | "not-encrypted"
+  | "sanitise-incomplete"
   | "sink"
   | "not-rebased"
   | "sink-not-empty"
@@ -419,6 +420,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "secret-missing",
   "owner-password-required",
   "not-encrypted",
+  "sanitise-incomplete",
   "sink",
   "not-rebased",
   "sink-not-empty",
@@ -760,6 +762,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "secret-missing": "usage",
   "owner-password-required": "security",
   "not-encrypted": "state",
+  "sanitise-incomplete": "internal",
   "pdfa-one-author": "usage",
   "pdfua-title-missing": "usage",
   "pdfa-info-mismatch": "input",
@@ -1046,6 +1049,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "secret-missing": "give the password again when you apply the operation",
   "owner-password-required": "ask for the file's permissions (owner) password and give it before changing the protection",
   "not-encrypted": "check whether the file is encrypted before offering to remove its protection",
+  "sanitise-incomplete": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
   "pdfa-one-author": "keep one author (join the names into one), or save knowing the file no longer meets PDF/A-1",
   "pdfua-title-missing": "give the document a title before saving, or save knowing the file no longer meets PDF/UA-1",
   "pdfa-info-mismatch": "edit the metadata with setMetadata, which writes both, or remove the Info entries that differ",

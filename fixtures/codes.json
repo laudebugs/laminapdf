@@ -946,6 +946,13 @@
       "summary": "a request to remove the protection of a file that isn't encrypted",
       "hint": "check whether the file is encrypted before offering to remove its protection",
       "since": "0.7.0"
+    },
+    {
+      "code": "sanitise-incomplete",
+      "kind": "internal",
+      "summary": "a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone",
+      "hint": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
+      "since": "0.7.0"
     }
   ],
   "opWarnings": [

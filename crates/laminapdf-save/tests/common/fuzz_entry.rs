@@ -84,9 +84,12 @@ pub fn ops_json(data: &[u8]) {
         for _ in 0..applied {
             let _ = doc.undo();
         }
-        // Protection is a barrier, which undo doesn't reach: a person cancels it before saving.
+        // Protection, and the rewrite a sanitise that found nothing asks for, are barriers, which
+        // undo doesn't reach: a person cancels them before saving.
         doc.cancel_encryption()
             .unwrap_or_else(|e| panic!("cancelling a pending encryption: {e}"));
+        doc.cancel_rewrite()
+            .unwrap_or_else(|e| panic!("cancelling a pending rewrite: {e}"));
         let mut out = Vec::new();
         doc.save(&mut out, &SaveOptions::new().with_mode(SaveMode::Incremental))
             .unwrap_or_else(|e| panic!("saving after undoing everything: {e}"));

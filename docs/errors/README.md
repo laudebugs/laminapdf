@@ -159,6 +159,7 @@ A PR that adds a code adds:
 | [`secret-missing`](secret-missing.md) | `usage` | an operation needs a password that an op log left out, since logs never store passwords |
 | [`owner-password-required`](owner-password-required.md) | `security` | a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows |
 | [`not-encrypted`](not-encrypted.md) | `state` | a request to remove the protection of a file that isn't encrypted |
+| [`sanitise-incomplete`](sanitise-incomplete.md) | `internal` | a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone |
 
 ## Op warnings
 

@@ -42,7 +42,7 @@ The first user-visible write ops: set title/author/subject/keywords, dates, prod
 
 - UI for editing metadata → [E1f](../done/E1f-metadata-ui-capability-page.md)
 - Custom/extension schema editing → [E3e](../done/E3e-xmp-editor.md)
-- Stripping all hidden metadata as sanitisation (G.08) → [E11d](../ongoing/E11d-sanitiser.md)
+- Stripping all hidden metadata as sanitisation (G.08) → [E11d](../done/E11d-sanitiser.md)
 
 **Editor facts**
 

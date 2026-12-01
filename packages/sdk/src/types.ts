@@ -133,6 +133,8 @@ import type {
   RevisionChangeJs,
   RevisionJs,
   RichText as RichTextJs,
+  SanitiseCategory as SanitiseCategoryJs,
+  SanitiseReport as SanitiseReportJs,
   SaveOptionsInit,
   SaveReportJs,
   SetEncryption as SetEncryptionJs,
@@ -978,6 +980,27 @@ export type ContentTextRun = ContentTextRunJs;
  * @since 0.7.0
  */
 export type TextEditReport = TextEditReportJs;
+
+/**
+ * What a sanitising edit removes, by `laminapdf reveal`'s category names: `"history"` (earlier
+ * revisions and objects nothing references, which every sanitising save drops), `"metadata"`,
+ * `"attachments"`, `"active-content"` and `"annotations"`.
+ *
+ * @since 0.7.0
+ */
+export type SanitiseCategory = SanitiseCategoryJs;
+
+/**
+ * What {@link Document.sanitise} (or a strip op) removed, in {@link Edited}'s `sanitised`
+ * (`laminapdf.sanitise/1`): one list per category, each item with its `kind`, its `object` number as
+ * `laminapdf reveal` lists it or the `holder` it was in, the categories `kept`, and `warnings` for
+ * what the removals changed besides (fields that lose their formatting, an XFA-only form, a
+ * conformance claim that went with the metadata, unapplied redactions kept). It holds object numbers
+ * and names, never document text.
+ *
+ * @since 0.7.0
+ */
+export type SanitiseReport = SanitiseReportJs;
 
 /**
  * How faithful a text edit's result is: `"exact"`, `"reflowed"` (the glyphs after it moved) or

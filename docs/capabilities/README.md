@@ -14,8 +14,8 @@ Rows per surface by best proven status (of the rows that target the surface).
 
 | Surface | Rows | 🟢 round-trip | 🔵 write | 🟡 read | 🔴 unsupported | — none | At target |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| core | 169 | 83 | 9 | 22 | 0 | 55 | 109 |
-| pdf | 169 | 63 | 10 | 15 | 0 | 81 | 82 |
+| core | 169 | 86 | 9 | 22 | 0 | 52 | 112 |
+| pdf | 169 | 66 | 10 | 15 | 0 | 78 | 85 |
 | web | 167 | 68 | 5 | 18 | 0 | 76 | 88 |
 | desktop | 167 | 20 | 3 | 1 | 0 | 143 | 23 |
 
@@ -144,9 +144,9 @@ Rows per surface by best proven status (of the rows that target the surface).
 | G.05 | Remove security with authorisation | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`removing_the_protection_needs_the_permissions_password`](../../crates/laminapdf/tests/encryption.rs) pdf round-trip<br>[`metadata_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[removes the protection once the permissions password is given](../../packages/sdk/test/encryption.test.ts) pdf round-trip |
 | G.06 | Permanent redaction | — | — | — | — | E12 round-trip |  |
 | G.07 | Search sensitive content to redact | — | — | — | — | E12 round-trip |  |
-| G.08 | Remove hidden metadata & comments | — | — | — | — | E11 round-trip |  |
-| G.09 | Sanitise embedded content | — | — | — | — | E11 round-trip |  |
-| G.10 | Remove attachments & scripts | — | — | — | — | E11 round-trip |  |
+| G.08 | Remove hidden metadata & comments | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture`](../../crates/laminapdf/tests/sanitise.rs) pdf round-trip<br>[`sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[removes every category, reports each item, and saves one clean revision](../../packages/sdk/test/sanitise.test.ts) pdf round-trip |
+| G.09 | Sanitise embedded content | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture`](../../crates/laminapdf/tests/sanitise.rs) pdf round-trip<br>[`sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[removes every category, reports each item, and saves one clean revision](../../packages/sdk/test/sanitise.test.ts) pdf round-trip |
+| G.10 | Remove attachments & scripts | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture`](../../crates/laminapdf/tests/sanitise.rs) pdf round-trip<br>[`sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[removes every category, reports each item, and saves one clean revision](../../packages/sdk/test/sanitise.test.ts) pdf round-trip |
 | G.11 | Inspect encryption | 🟡 read | 🟡 read | — | — | E11 read | [`a_plain_file_has_no_encryption_info`](../../crates/laminapdf/tests/encryption.rs) pdf read<br>[`the_info_names_the_handler_and_no_key`](../../crates/laminapdf/tests/encryption.rs) pdf read<br>[`encryption_matches_the_encrypt_dictionary`](../../crates/laminapdf-cos/tests/encryption.rs) core read<br>[reports the handler, ciphers and key length, and no key](../../packages/sdk/test/encryption.test.ts) pdf read |
 | G.12 | Certificate-based security | — | — | — | — | E11 read |  |
 | G.13 | Remove hidden layers/information | — | — | — | — | E11 write |  |

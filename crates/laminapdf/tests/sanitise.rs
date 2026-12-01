@@ -1,0 +1,149 @@
+//! Sanitising and saving (E11d): after `Sanitise(all)` and a save, `laminapdf reveal` finds
+//! nothing in the removed categories on every sanitiser fixture, and no removed byte survives
+//! anywhere in the output: no earlier revision, no orphaned object, no packet or script, in the
+//! raw bytes or in any decoded stream.
+#![cfg(feature = "extract")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "tests: a panic is a test failure"
+)]
+
+use laminapdf::reveal::{Category, Reveal};
+use laminapdf::{CancelToken, Document, Op, OpenOptions, Sanitise, SaveMode, SaveOptions};
+use laminapdf_test_fixtures::{disclosing, fixture};
+
+/// Every sanitiser fixture.
+const FILES: [&str; 8] = [
+    "hidden-everything.pdf",
+    "only-metadata.pdf",
+    "only-annotations.pdf",
+    "only-attachments.pdf",
+    "only-scripts.pdf",
+    "xfa-static.pdf",
+    "xfa-dynamic.pdf",
+    "sanitise-clean.pdf",
+];
+
+/// What `--fail-on metadata,annotations,attachments,active-content,hidden-content,history`
+/// checks.
+const REMOVED: [Category; 6] = [
+    Category::History,
+    Category::Metadata,
+    Category::Attachments,
+    Category::ActiveContent,
+    Category::Annotations,
+    Category::HiddenContent,
+];
+
+/// The markers of what the sanitiser removes (`tools/fixtures/sanitise.py`).
+const GONE: [&[u8]; 8] = [
+    b"SENTINEL-META-7f3a",
+    b"SENTINEL-NOTE-7f3a",
+    b"SENTINEL-FILE-7f3a",
+    b"SENTINEL-SCRIPT-7f3a",
+    b"SENTINEL-LINK-7f3a",
+    b"SENTINEL-XFA-7f3a",
+    b"SENTINEL-OLD-7f3a",
+    b"SENTINEL-ORPHAN-7f3a",
+];
+
+fn sanitised(bytes: Vec<u8>) -> Vec<u8> {
+    let mut doc = Document::open_bytes(bytes, OpenOptions::default()).unwrap();
+    doc.apply(vec![Op::from(Sanitise::all())]).unwrap();
+    let saved = doc.save(&SaveOptions::new()).unwrap();
+    assert_eq!(saved.report.mode(), SaveMode::FullRewrite);
+    saved.bytes
+}
+
+fn reveal(bytes: Vec<u8>) -> Reveal {
+    let doc = Document::open_bytes(bytes, OpenOptions::default()).unwrap();
+    doc.reveal(&OpenOptions::default(), &CancelToken::new()).unwrap()
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The raw file, then every object as written and every stream decoded.
+fn every_byte(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let doc = laminapdf_cos::Document::open(bytes.to_vec(), OpenOptions::default()).unwrap();
+    let mut out = vec![bytes.to_vec()];
+    let numbers: Vec<u32> = doc.object_numbers().collect();
+    for num in numbers {
+        let object = doc.object(num).unwrap();
+        out.push(object.to_bytes());
+        if let laminapdf_syntax::Object::Stream(s) = &*object {
+            out.push(doc.decode_stream(s).unwrap());
+        }
+    }
+    out
+}
+
+/// capability: G.08 pdf round-trip
+/// capability: G.09 pdf round-trip
+/// capability: G.10 pdf round-trip
+#[test]
+fn reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture() {
+    for name in FILES {
+        let out = sanitised(fixture(&format!("sanitise/{name}")));
+        let found = reveal(out).found();
+        assert!(REMOVED.iter().all(|c| !found.contains(c)), "{name}: {found:?}");
+    }
+}
+
+#[test]
+fn no_removed_byte_survives_anywhere_in_the_output() {
+    for name in FILES {
+        let out = sanitised(fixture(&format!("sanitise/{name}")));
+        let pieces = every_byte(&out);
+        for marker in GONE {
+            assert!(
+                !pieces.iter().any(|p| contains(p, marker)),
+                "{name}: {} survived",
+                String::from_utf8_lossy(marker)
+            );
+        }
+        assert!(
+            pieces.iter().any(|p| contains(p, b"LAMINA-SENTINEL-7f3a")),
+            "{name}: the page text stays"
+        );
+        assert_eq!(
+            out.windows(9).filter(|w| *w == b"startxref").count(),
+            1,
+            "{name}: one revision"
+        );
+    }
+}
+
+#[test]
+fn the_raw_input_holds_every_marker_the_output_loses() {
+    let raw = fixture("sanitise/hidden-everything.pdf");
+    for marker in GONE {
+        assert!(contains(&raw, marker), "{}", String::from_utf8_lossy(marker));
+    }
+}
+
+#[test]
+fn a_file_built_to_disclose_keeps_only_its_form_values_and_hidden_text() {
+    let found = reveal(sanitised(disclosing())).found();
+    assert_eq!(found, [Category::Forms, Category::HiddenContent]);
+}
+
+#[test]
+fn a_clean_file_still_loses_its_earlier_revisions() {
+    let incremental = fixture("corpus/hello-incremental.pdf");
+    assert_eq!(reveal(incremental.clone()).revisions.len(), 2);
+    let out = sanitised(incremental);
+    assert_eq!(reveal(out).revisions.len(), 1);
+}
+
+#[test]
+fn the_save_after_a_metadata_strip_writes_no_info_or_xmp_back() {
+    let mut doc = Document::open_bytes(fixture("sanitise/only-metadata.pdf"), OpenOptions::default()).unwrap();
+    doc.apply(vec![Op::from(laminapdf::StripMetadata::new())]).unwrap();
+    let options = SaveOptions::new().with_metadata_date("D:20261201000000Z".parse().unwrap());
+    let saved = doc.save(&options).unwrap();
+    assert!(!reveal(saved.bytes).found().contains(&Category::Metadata));
+}

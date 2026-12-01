@@ -220,6 +220,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "model-failed":
     case "flow-layout-unstable":
     case "export-failed":
+    case "sanitise-incomplete":
       return "internal";
     default: {
       const unhandled: never = code;

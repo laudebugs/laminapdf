@@ -90,6 +90,7 @@
             "secret-missing",
             "owner-password-required",
             "not-encrypted",
+            "sanitise-incomplete",
             "sink",
             "not-rebased",
             "sink-not-empty",

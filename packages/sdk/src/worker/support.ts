@@ -157,6 +157,7 @@ export const DOCUMENT_METHODS = {
   revisionCount: 0,
   revisions: 0,
   rotatePages: 3,
+  sanitise: 1,
   save: 1,
   saveCopy: 1,
   saveWithReport: 1,

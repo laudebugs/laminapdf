@@ -1,0 +1,263 @@
+//! [`SanitiseReport`]: what a sanitising op removed, item by item, by the object numbers
+//! `laminapdf reveal` lists (E11 plan §2.3). It holds object numbers, names and counts, never
+//! document text.
+
+use serde::{Deserialize, Serialize};
+
+use super::SanitiseCategory;
+
+/// What kind of thing a sanitising op removed.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub enum RemovedKind {
+    /// The document information dictionary (the trailer's `/Info`), with every entry.
+    Info,
+    /// The catalog's XMP metadata packet.
+    Xmp,
+    /// A metadata stream of an object other than the catalog (§14.3.2).
+    MetadataStream,
+    /// An object's `/PieceInfo` dictionary (§14.5): data an application keeps for itself.
+    PieceInfo,
+    /// A page's thumbnail image (`/Thumb`, §12.3.4).
+    Thumbnail,
+    /// An annotation: a comment, markup or file attachment, with its popup and replies.
+    Annotation,
+    /// An embedded file: a file specification with an `/EF` entry (§7.11.4).
+    EmbeddedFile,
+    /// An `/AF` entry: the files associated with an object (§14.13).
+    AssociatedFiles,
+    /// The catalog's `/Collection`: a portfolio's layout (§12.3.5).
+    Collection,
+    /// An action that runs a script, launches, submits, imports, follows a link out of the
+    /// file, or fires on its own (`/OpenAction`, `/AA`, the `/JavaScript` name tree).
+    Action,
+    /// The interactive form's XFA part (`/XFA`, §12.7.9).
+    Xfa,
+    /// One of the XFA part's packet streams (template, datasets, config, …).
+    XfaPacket,
+    /// An earlier revision of the file, which the full rewrite leaves out.
+    Revision,
+    /// An object nothing in the document references, which the full rewrite leaves out.
+    UnreferencedObject,
+}
+
+/// One thing a sanitising op removed.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub struct Removed {
+    /// What it was.
+    pub kind: RemovedKind,
+    /// Its object number, as `laminapdf reveal` lists it; absent for a direct object (then
+    /// [`holder`](Self::holder) says where it was).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub object: Option<u32>,
+    /// The object that held it (the page, annotation, field or catalog), when that is an
+    /// object of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub holder: Option<u32>,
+    /// The 0-based page it was on, for an annotation; the revision's 0-based index, oldest
+    /// first, for a revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub index: Option<u32>,
+    /// An annotation's `/Subtype` or an action's `/S`, as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub subtype: Option<String>,
+    /// What fired an action: `OpenAction`, `A` (activating its owner), `AA/<key>` or
+    /// `JavaScript` (the document's named scripts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub trigger: Option<String>,
+}
+
+impl Removed {
+    /// An item of `kind` at `object`.
+    pub(crate) const fn new(kind: RemovedKind, object: Option<u32>) -> Self {
+        Self {
+            kind,
+            object,
+            holder: None,
+            index: None,
+            subtype: None,
+            trigger: None,
+        }
+    }
+
+    pub(crate) const fn held_by(mut self, holder: Option<u32>) -> Self {
+        self.holder = holder;
+        self
+    }
+
+    pub(crate) const fn at(mut self, index: Option<u32>) -> Self {
+        self.index = index;
+        self
+    }
+
+    pub(crate) fn of_subtype(mut self, subtype: Option<String>) -> Self {
+        self.subtype = subtype;
+        self
+    }
+
+    pub(crate) fn fired_by(mut self, trigger: String) -> Self {
+        self.trigger = Some(trigger);
+        self
+    }
+}
+
+/// Something a sanitising op did that changes more than the data it names.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "code", rename_all = "kebab-case", deny_unknown_fields)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub enum SanitiseWarning {
+    /// The form was XFA only (no `AcroForm` fields to fall back on), so it won't show as it
+    /// did: what the XFA part drew is gone.
+    XfaOnlyContentRemoved,
+    /// These form fields lost their format and keystroke scripts with the rest of the active
+    /// content, so their values no longer format as typed (ADR 0021 §3): fully qualified
+    /// names, in the form's order.
+    FieldFormattingRemoved {
+        /// The fields' fully qualified names.
+        fields: Vec<String>,
+    },
+    /// Unapplied redactions stayed when the comments went: removing one would hide nothing and
+    /// drop the only sign that the redaction never happened. Apply them, then sanitise
+    /// (decided by the owner, #907).
+    RedactionMarksKept {
+        /// The `Redact` annotations' object numbers.
+        annotations: Vec<u32>,
+    },
+    /// The XMP packet went with the metadata, and with it the file's PDF/A or PDF/UA claim:
+    /// the file no longer says it conforms.
+    ConformanceClaimRemoved {
+        /// The PDF/A part the packet claimed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        pdfa: Option<u8>,
+        /// The PDF/UA part the packet claimed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        pdfua: Option<u8>,
+    },
+}
+
+/// What a sanitising op removed (`laminapdf.sanitise/1`, E11 plan §2.3): one list per
+/// category, each item named by its object number as `laminapdf reveal` lists it; the
+/// categories it left alone; and what the removals changed besides.
+///
+/// Every sanitising op needs a full rewrite, which keeps only what the document references, so
+/// [`history`](Self::history) always lists the earlier revisions and the unreferenced objects
+/// the save leaves out, whichever categories ran. Before the op returns it checks the document
+/// again, and finding anything left in a category it ran fails it with `sanitise-incomplete`.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub struct SanitiseReport {
+    /// [`SanitiseReport::SCHEMA`].
+    pub schema: String,
+    /// The categories that ran, in report order.
+    pub categories: Vec<SanitiseCategory>,
+    /// The categories left alone.
+    pub kept: Vec<SanitiseCategory>,
+    /// Info, XMP, metadata streams, `/PieceInfo` and thumbnails.
+    pub metadata: Vec<Removed>,
+    /// Comments and markup, with their popups and replies.
+    pub annotations: Vec<Removed>,
+    /// Embedded files, `/AF` entries and a portfolio's collection.
+    pub attachments: Vec<Removed>,
+    /// Actions and scripts, and the XFA part with its packets.
+    pub active_content: Vec<Removed>,
+    /// Earlier revisions and unreferenced objects, which the full rewrite leaves out.
+    pub history: Vec<Removed>,
+    /// What the removals changed besides.
+    pub warnings: Vec<SanitiseWarning>,
+}
+
+impl SanitiseReport {
+    /// The report's schema id.
+    ///
+    /// Added in 0.7.0.
+    pub const SCHEMA: &'static str = "laminapdf.sanitise/1";
+
+    /// An empty report for a run of `categories`.
+    pub(crate) fn new(categories: &[SanitiseCategory]) -> Self {
+        let mut report = Self {
+            schema: Self::SCHEMA.to_owned(),
+            categories: Vec::new(),
+            kept: Vec::new(),
+            metadata: Vec::new(),
+            annotations: Vec::new(),
+            attachments: Vec::new(),
+            active_content: Vec::new(),
+            history: Vec::new(),
+            warnings: Vec::new(),
+        };
+        report.add_categories(categories);
+        report
+    }
+
+    fn add_categories(&mut self, categories: &[SanitiseCategory]) {
+        for c in categories.iter().copied().chain([SanitiseCategory::History]) {
+            if !self.categories.contains(&c) {
+                self.categories.push(c);
+            }
+        }
+        self.categories.sort_unstable();
+        self.kept = SanitiseCategory::ALL
+            .into_iter()
+            .filter(|c| !self.categories.contains(c))
+            .collect();
+    }
+
+    /// How many items it lists as removed.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn removed_count(&self) -> usize {
+        self.metadata.len()
+            + self.annotations.len()
+            + self.attachments.len()
+            + self.active_content.len()
+            + self.history.len()
+    }
+
+    /// Whether it removed nothing: the "Nothing hidden to remove" state.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.removed_count() == 0
+    }
+
+    /// Adds what a later op of the same transaction removed. The history is the later op's,
+    /// since it describes the document as the save will find it.
+    pub(crate) fn merge(&mut self, other: &Self) {
+        self.add_categories(&other.categories);
+        self.metadata.extend(other.metadata.iter().cloned());
+        self.annotations.extend(other.annotations.iter().cloned());
+        self.attachments.extend(other.attachments.iter().cloned());
+        self.active_content.extend(other.active_content.iter().cloned());
+        self.history.clone_from(&other.history);
+        for w in &other.warnings {
+            if !self.warnings.contains(w) {
+                self.warnings.push(w.clone());
+            }
+        }
+    }
+}

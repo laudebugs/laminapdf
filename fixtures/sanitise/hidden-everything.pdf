@@ -1,0 +1,236 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Metadata 50 0 R /AF [21 0 R] /Collection << /Type /Collection /View /D >> /OpenAction 30 0 R /AA << /WC 31 0 R >> /NeedsRendering true /AcroForm 40 0 R /Names 20 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Metadata 51 0 R /Thumb 6 0 R /PieceInfo << /Lamina << /Private (SENTINEL-META-7f3a) /LastModified (D:20260101) >> >> /AA << /O 32 0 R >> /Annots [10 0 R 11 0 R 12 0 R 13 0 R 16 0 R 15 0 R 14 0 R 41 0 R 42 0 R] >>
+endobj
+4 0 obj
+<<  /Length 69 >>
+stream
+BT /F1 12 Tf 72 700 Td (LAMINA-SENTINEL-7f3a SENTINEL-OLD-7f3a) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 1 >>
+stream
+Ä
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Text /Rect [72 600 92 620] /T (Reviewer) /Contents (SENTINEL-NOTE-7f3a) /Popup 11 0 R /P 3 0 R >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Popup /Rect [100 560 300 640] /Parent 10 0 R /P 3 0 R >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Text /Rect [72 600 92 620] /T (Author) /Contents (SENTINEL-NOTE-7f3a reply) /IRT 10 0 R /P 3 0 R >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [70 695 240 715] /QuadPoints [70 715 240 715 70 695 240 695] /Contents (SENTINEL-NOTE-7f3a mark) /P 3 0 R >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 450 272 470] /Border [0 0 0] /A << /S /URI /URI (https://example.com/SENTINEL-LINK-7f3a) >> >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [500 700 520 720] /FS 22 0 R /Name /PushPin /P 3 0 R >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 500 172 520] /Border [0 0 0] /Dest [3 0 R /Fit] >>
+endobj
+20 0 obj
+<< /EmbeddedFiles << /Names [(notes.txt) 21 0 R] >> /JavaScript << /Names [(init) 33 0 R] >> >>
+endobj
+21 0 obj
+<< /Type /Filespec /F (notes.txt) /UF (notes.txt) /EF << /F 23 0 R >> /AFRelationship /Data >>
+endobj
+22 0 obj
+<< /Type /Filespec /F (pinned.txt) /UF (pinned.txt) /EF << /F 24 0 R >> >>
+endobj
+23 0 obj
+<< /Type /EmbeddedFile /Subtype /text#2Fplain /Length 22 >>
+stream
+SENTINEL-FILE-7f3a one
+endstream
+endobj
+24 0 obj
+<< /Type /EmbeddedFile /Subtype /text#2Fplain /Length 22 >>
+stream
+SENTINEL-FILE-7f3a two
+endstream
+endobj
+30 0 obj
+<< /S /JavaScript /JS (app.alert("SENTINEL-SCRIPT-7f3a open");) >>
+endobj
+31 0 obj
+<< /S /JavaScript /JS (app.alert("SENTINEL-SCRIPT-7f3a will close");) >>
+endobj
+32 0 obj
+<< /S /Launch /F (calc.exe) >>
+endobj
+33 0 obj
+<< /S /JavaScript /JS 34 0 R >>
+endobj
+34 0 obj
+<<  /Length 46 >>
+stream
+console.println("SENTINEL-SCRIPT-7f3a named");
+endstream
+endobj
+35 0 obj
+<< /S /JavaScript /JS (AFNumber_Keystroke(2, 0, 0, 0, \(\), true);) >>
+endobj
+36 0 obj
+<< /S /JavaScript /JS (AFNumber_Format(2, 0, 0, 0, \(\), true);) >>
+endobj
+40 0 obj
+<< /Fields [41 0 R 42 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> /XFA [(template) 43 0 R (datasets) 44 0 R (config) 45 0 R] >>
+endobj
+41 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (amount) /V (12.50) /Rect [72 300 222 320] /P 3 0 R /DA (/Helv 0 Tf 0 g) /AA << /K 35 0 R /F 36 0 R >> >>
+endobj
+42 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (send) /Rect [72 250 172 270] /P 3 0 R /A << /S /SubmitForm /F << /FS /URL /F (https://example.com/SENTINEL-SCRIPT-7f3a) >> /Flags 4 >> >>
+endobj
+43 0 obj
+<<  /Length 332 >>
+stream
+<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form"><field name="amount"><event activity="click"><script contentType="application/x-javascript">app.alert("SENTINEL-XFA-7f3a");</script></event><event activity="exit"><script>$.rawValue = "SENTINEL-XFA-7f3a"</script></event></field></subform></template>
+endstream
+endobj
+44 0 obj
+<<  /Length 115 >>
+stream
+<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><amount>SENTINEL-XFA-7f3a</amount></xfa:datasets>
+endstream
+endobj
+45 0 obj
+<<  /Length 125 >>
+stream
+<config xmlns="http://www.xfa.org/schema/xci/3.1/"><present><pdf><renderPolicy>client</renderPolicy></pdf></present></config>
+endstream
+endobj
+50 0 obj
+<< /Type /Metadata /Subtype /XML /Length 380 >>
+stream
+<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">SENTINEL-META-7f3a</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>
+endstream
+endobj
+51 0 obj
+<< /Type /Metadata /Subtype /XML /Length 385 >>
+stream
+<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">SENTINEL-META-7f3a page</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>
+endstream
+endobj
+60 0 obj
+<< /Title (SENTINEL-OLD-7f3a) /Author (SENTINEL-META-7f3a) /Custom (SENTINEL-META-7f3a) >>
+endobj
+61 0 obj
+<< /Note (SENTINEL-ORPHAN-7f3a) >>
+endobj
+xref
+0 62
+0000000000 65535 f
+0000000015 00000 n
+0000000231 00000 n
+0000000288 00000 n
+0000000625 00000 n
+0000000745 00000 n
+0000000842 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000986 00000 n
+0000001126 00000 n
+0000001225 00000 n
+0000001367 00000 n
+0000001534 00000 n
+0000001686 00000 n
+0000001805 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000001913 00000 n
+0000002025 00000 n
+0000002136 00000 n
+0000002227 00000 n
+0000002343 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000002459 00000 n
+0000002542 00000 n
+0000002631 00000 n
+0000002678 00000 n
+0000002726 00000 n
+0000002824 00000 n
+0000002911 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000002995 00000 n
+0000003155 00000 n
+0000003321 00000 n
+0000003531 00000 n
+0000003916 00000 n
+0000004084 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000004262 00000 n
+0000004724 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000005191 00000 n
+0000005298 00000 n
+trailer
+<< /Size 62 /Root 1 0 R /Info 60 0 R >>
+startxref
+5349
+%%EOF
+60 0 obj
+<< /Title (SENTINEL-OLD-7f3a two) /Author (SENTINEL-META-7f3a) >>
+endobj
+xref
+60 1
+0000006668 00000 n
+trailer
+<< /Size 62 /Root 1 0 R /Info 60 0 R /Prev 5349 >>
+startxref
+6750
+%%EOF
+4 0 obj
+<<  /Length 51 >>
+stream
+BT /F1 12 Tf 72 700 Td (LAMINA-SENTINEL-7f3a) Tj ET
+endstream
+endobj
+60 0 obj
+<< /Title (SENTINEL-META-7f3a) /Author (SENTINEL-META-7f3a) /Custom (SENTINEL-META-7f3a) >>
+endobj
+xref
+4 1
+0000006860 00000 n
+60 1
+0000006962 00000 n
+trailer
+<< /Size 62 /Root 1 0 R /Info 60 0 R /Prev 6750 >>
+startxref
+7070
+%%EOF

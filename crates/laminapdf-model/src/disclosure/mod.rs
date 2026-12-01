@@ -120,6 +120,25 @@ pub struct Action {
     pub script_bytes: Option<u64>,
 }
 
+impl Action {
+    /// Whether it counts as active content: a script, an action that launches, submits or
+    /// imports, or one a trigger fires on its own (`/OpenAction`, `/AA`, a named script).
+    /// Links a reader follows (`URI`, `GoToR`, `GoToE` and the rest, fired by activating
+    /// their annotation) don't count.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn is_active_content(&self) -> bool {
+        matches!(
+            self.kind,
+            ActionKind::JavaScript | ActionKind::Launch | ActionKind::SubmitForm | ActionKind::ImportData
+        ) || matches!(
+            self.trigger,
+            Trigger::OpenAction | Trigger::Additional(_) | Trigger::NamedScript(_)
+        )
+    }
+}
+
 /// An annotation on a page (§12.5).
 ///
 /// Added in 0.2.0.

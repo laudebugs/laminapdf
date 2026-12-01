@@ -15,7 +15,7 @@
 
 ## Goal
 
-A new read-only command, `laminapdf reveal`, and its MCP tool, `laminapdf_reveal`, list what a PDF holds beyond its visible pages. That covers earlier revisions and what changed in each, Info and XMP metadata, attachments, JavaScript and actions, annotations and their comments, form values, layers that are off, and hidden text counted by flag. The report is versioned JSON (`laminapdf.reveal/1`) with a committed schema, or text a person can read. With `--fail-on`, the command exits 6 when the file holds anything in the named categories, so a publisher can stop a release in CI. The categories are the ones [E11d](../ongoing/E11d-sanitiser.md)'s sanitiser removes, so whatever `reveal` lists, the sanitiser can take out.
+A new read-only command, `laminapdf reveal`, and its MCP tool, `laminapdf_reveal`, list what a PDF holds beyond its visible pages. That covers earlier revisions and what changed in each, Info and XMP metadata, attachments, JavaScript and actions, annotations and their comments, form values, layers that are off, and hidden text counted by flag. The report is versioned JSON (`laminapdf.reveal/1`) with a committed schema, or text a person can read. With `--fail-on`, the command exits 6 when the file holds anything in the named categories, so a publisher can stop a release in CI. The categories are the ones [E11d](../done/E11d-sanitiser.md)'s sanitiser removes, so whatever `reveal` lists, the sanitiser can take out.
 
 On Hacker News, the forensics and leak threads (Manafort, the Snowden and Epstein PDFs, Elsevier's per-download identifier, X-ray and others) hold 1,414 comments. A study of the Snowden PDFs' metadata versions drew 324 points ([46564762](https://news.ycombinator.com/item?id=46564762)), and Elsevier's hash, unique to each download, drew 343 ([30082138](https://news.ycombinator.com/item?id=30082138)). Users ask for the tool directly: "There needs to be better tooling for inspecting PDF documents" ([46565528](https://news.ycombinator.com/item?id=46565528)). The report's gap for R8 is "a 'what this file reveals' report in `laminapdf check` and the read-only MCP tools" ([report R8](../../research/hacker-news/pdf-users-on-hacker-news.md#r8-sanitise-without-flattening-and-report-what-a-file-reveals)).
 
@@ -37,7 +37,7 @@ On Hacker News, the forensics and leak threads (Manafort, the Snowden and Epstei
 **In scope**
 
 - **The command.** `laminapdf reveal <inputs…> [--fail-on CATEGORY,…|all] [--fields a,b] [--include-hidden-text]`, over one input or a batch like `info` and `check`. It reads every object of the latest revision within the `Limits`, as `check` does, so it also finds objects nothing references any more.
-- **Seven categories**, which [E11d](../ongoing/E11d-sanitiser.md)'s `Sanitise { categories }` takes as its own (all but `forms`, whose values [E8g](../done/E8g-form-data-and-flatten.md) clears or flattens):
+- **Seven categories**, which [E11d](../done/E11d-sanitiser.md)'s `Sanitise { categories }` takes as its own (all but `forms`, whose values [E8g](../done/E8g-form-data-and-flatten.md) clears or flattens):
 
   | Category | What the report lists | Counts as found when |
   | --- | --- | --- |
@@ -70,7 +70,7 @@ On Hacker News, the forensics and leak threads (Manafort, the Snowden and Epstei
 
 **Out of scope** (and which todo covers it)
 
-- Removing anything: [E11d](../ongoing/E11d-sanitiser.md) (the sanitiser, by these categories) and [E12d](../ready/E12d-scrub-and-rewrite.md) (redaction scrubbing). `reveal` only reads.
+- Removing anything: [E11d](../done/E11d-sanitiser.md) (the sanitiser, by these categories) and [E12d](../ready/E12d-scrub-and-rewrite.md) (redaction scrubbing). `reveal` only reads.
 - XMP properties beyond their namespaces: [E1b](../done/E1b-xmp-packet-model.md)'s packet model; port the scan to it when it lands.
 - Text drawn in layers that are off: no ADR 0030 flag finds it yet, so the report names those layers without counting their text.
 - Classifying what each revision changed under a signature's rules, and the panels: [E10h](../ongoing/E10h-revision-diff-and-attacks.md), [E14b](../ready/E14b-revision-browser.md), [E3g](../done/E3g-inspectors.md).
@@ -89,7 +89,7 @@ On Hacker News, the forensics and leak threads (Manafort, the Snowden and Epstei
 - [x] **MCP.** In `src/mcp/tools.rs`, add `laminapdf_reveal` with the description "List what a PDF holds beyond its visible pages: earlier revisions, metadata, attachments, scripts and actions, annotations, form values, hidden layers and counts of hidden text." Give the tool its own argument type, `RevealToolArgs` (`input` and `fields`, with `deny_unknown_fields`), for its input schema and for parsing, and keep `tools/list` in name order (`laminapdf_reveal` after `laminapdf_pages_rotate` when that is listed). In `src/mcp/mod.rs`, add a `run_tool` arm before the write tool's catch-all that builds `RevealArgs` from it with `include_hidden_text` off.
 - [x] **ADR 0031.** Add `laminapdf.reveal/1` to §6's list, and this amendment after the batch one:
   > **Amendment (T2c, <date of merge>): `reveal` and exit code 6.** `laminapdf reveal` lists what a file holds beyond its visible pages, as `laminapdf.reveal/1`, and `laminapdf mcp` serves it as the read-only `laminapdf_reveal`. With `--fail-on CATEGORY,…` (or `all`), it exits `6` when the file holds anything in those categories, and prints its report as usual. `6` ranks between `1` and `3` (**2 > 5 > 4 > 1 > 6 > 3 > 0**), and only `--fail-on` returns it, so no other command's exit codes change. A batch exits 6 when some input holds what `--fail-on` names and none failed, and its summary line counts those inputs as `found`. Exit 3 wasn't reused: it also means "repaired", and `--warnings-ok`, which many wrappers pass, turns it into 0.
-- [x] **E11d's categories.** Check that [E11d](../ongoing/E11d-sanitiser.md)'s scope uses these category names, so its sanitiser removes what `reveal` lists; if it doesn't yet, edit it in this PR.
+- [x] **E11d's categories.** Check that [E11d](../done/E11d-sanitiser.md)'s scope uses these category names, so its sanitiser removes what `reveal` lists; if it doesn't yet, edit it in this PR.
 - [x] **Capability matrix.** Tag the revision-index test `/// capability: M.12 core read` and regenerate `docs/capabilities/README.md` with `cargo xtask capabilities`.
 - [x] **Docs.** `crates/laminapdf-cli/README.md`: `reveal` in Commands with the categories, exit code 6 in Exit codes, a CI example (`laminapdf reveal dist/*.pdf --fail-on history,hidden-content,active-content,attachments`) and the MCP tool. CLAUDE.md: the CLI paragraph (commands, exit codes 0–6, the MCP tools), the façade's `reveal`, `laminapdf-model`'s `disclosure`.
 
@@ -130,7 +130,7 @@ None.
 
 - [x] ADR 0031 (the amendment and §6)
 - [x] `crates/laminapdf-cli/README.md`, CLAUDE.md, `docs/capabilities/README.md` (regenerated)
-- [x] [E11d](../ongoing/E11d-sanitiser.md)'s scope, if it doesn't use these category names yet
+- [x] [E11d](../done/E11d-sanitiser.md)'s scope, if it doesn't use these category names yet
 - [x] [Trust and proof §T2](../../plans/trust-and-proof.md#t2-find-what-files-hide): tick T2c
 
 ## Risks and open questions

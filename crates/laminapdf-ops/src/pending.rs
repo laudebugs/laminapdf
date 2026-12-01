@@ -64,6 +64,7 @@ pub struct PendingChanges {
     document_besides_attachments: bool,
     attached: BTreeSet<AttachmentId>,
     changed_attachments: BTreeSet<AttachmentId>,
+    sanitised: BTreeSet<crate::SanitiseCategory>,
 }
 
 impl PendingChanges {
@@ -122,6 +123,7 @@ impl PendingChanges {
             document_besides_attachments: true,
             attached: BTreeSet::new(),
             changed_attachments: BTreeSet::new(),
+            sanitised: BTreeSet::new(),
         }
     }
 
@@ -382,6 +384,16 @@ impl PendingChanges {
         &self.changed_attachments
     }
 
+    /// The categories sanitising ops removed ([`Sanitise`](crate::Sanitise) and the strip ops):
+    /// a save that would write some of them back, such as the save-time metadata stamp after
+    /// [`StripMetadata`](crate::StripMetadata), leaves that out.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn sanitised(&self) -> &BTreeSet<crate::SanitiseCategory> {
+        &self.sanitised
+    }
+
     /// Whether there are none.
     ///
     /// Added in 0.2.0.
@@ -417,6 +429,9 @@ impl PendingChanges {
         self.changed_attachments
             .extend(effect.changed_attachments.iter().cloned());
         self.requires_rewrite |= op.requires_rewrite();
+        if let Some(report) = &effect.sanitised {
+            self.sanitised.extend(report.categories.iter().copied());
+        }
         self.packet_rewritten |= effect.packet_rewritten;
         self.widgets.extend(effect.widgets.iter().cloned());
         match op {
@@ -473,6 +488,7 @@ impl PendingChanges {
         self.changed_attachments
             .extend(other.changed_attachments.iter().cloned());
         self.requires_rewrite |= other.requires_rewrite;
+        self.sanitised.extend(other.sanitised.iter().copied());
         self.unknown |= other.unknown;
         self.packet_rewritten |= other.packet_rewritten;
         self.widgets.extend(other.widgets.iter().cloned());

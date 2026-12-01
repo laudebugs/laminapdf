@@ -336,11 +336,14 @@ pub enum OpFamily {
     Attachments,
     /// A file protected with a password and permissions (G.01–G.04).
     Encryption,
+    /// Everything hidden sanitised away (G.08–G.10): a full rewrite that keeps an encrypted
+    /// file's protection.
+    Sanitise,
 }
 
 impl OpFamily {
     /// Every family, in the order [`run`] runs them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::PageOrder,
         Self::RotationAndLabels,
         Self::Import,
@@ -353,6 +356,7 @@ impl OpFamily {
         Self::PageMarks,
         Self::Attachments,
         Self::Encryption,
+        Self::Sanitise,
     ];
 
     /// The family's ops, by their wire names.
@@ -389,6 +393,7 @@ impl OpFamily {
             ],
             Self::Attachments => &["attachFile"],
             Self::Encryption => &["setEncryption"],
+            Self::Sanitise => &["sanitise"],
         }
     }
 }
@@ -418,6 +423,7 @@ fn op(doc: &Document, name: &str, rotation: Rotation, source: SourceId) -> Optio
     let ids: Vec<PageId> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
     Some(match name {
         "setEncryption" => laminapdf_ops::SetEncryption::new(OPEN_PASSWORD, "owner-pw").into(),
+        "sanitise" => laminapdf_ops::Sanitise::all().into(),
         "setInfo" => SetInfo::patch(
             InfoPatch::new()
                 .title(title)
@@ -764,6 +770,35 @@ fn colour_first_run(doc: &Document) -> Option<Op> {
     Some(style.into())
 }
 
+/// How a sanitising case saves: a full rewrite, which keeps an encrypted file's protection (so
+/// only removing it is held to the owner check) and invalidates any signature.
+fn sanitised(category: Category, mode: SaveMode, invalidate: bool, remove: bool) -> Result<SaveMode, &'static str> {
+    use Category as C;
+    use SaveMode::{FullRewrite as Full, Incremental as Inc};
+    match (category, mode) {
+        (C::Encrypted, _) if remove => Err("owner-password-required"),
+        (C::Plain | C::Repaired | C::Encrypted | C::EncryptedOpen, Inc) => Err("requires-rewrite"),
+        (C::Plain | C::Repaired | C::Encrypted | C::EncryptedOpen, _) => Ok(Full),
+        (_, _) if !invalidate => Err("would-invalidate-signatures"),
+        (_, Inc) => Err("requires-rewrite"),
+        (_, _) => Ok(Full),
+    }
+}
+
+/// How `op_name`'s case saves: [`sanitised`] for a sanitise, [`expected`] for the rest.
+fn want(
+    op_name: &str,
+    category: Category,
+    mode: SaveMode,
+    (invalidate, remove): (bool, bool),
+) -> Result<SaveMode, &'static str> {
+    if op_name == "sanitise" {
+        sanitised(category, mode, invalidate, remove)
+    } else {
+        expected(category, mode, invalidate, remove, op_name == "setEncryption")
+    }
+}
+
 /// The ops a case applies: `op`, after the edit a removal removes, or with the custom XMP
 /// property beside the title. A removal from a file with nothing to remove would change
 /// nothing, so it follows the metadata edit, in the same transaction.
@@ -804,7 +839,7 @@ fn after_op(op: &Op, rotation: Rotation, pages: &mut usize, rotations: &mut Vec<
             *info = INFO.iter().map(|(_, v)| Some((*v).to_owned())).collect();
         }
         Op::SetXmpProperty(_) => info[0] = Some(INFO[0].1.to_owned()),
-        Op::RemoveMetadata(_) => *info = vec![None; INFO.len()],
+        Op::RemoveMetadata(_) | Op::Sanitise(_) => *info = vec![None; INFO.len()],
         Op::RotatePage(_) => {
             if let Some(first) = rotations.first_mut() {
                 *first = rotation.degrees();
@@ -1056,7 +1091,7 @@ pub fn op_cases(root: &Path, family: OpFamily, suite: &mut Suite) {
                     let disagreed = read_metadata(&doc).map(|m| m.disagreements).unwrap_or_default();
                     after_op(&op, rotation, &mut pages, &mut rotations, &mut info);
                     let ops = case_ops(&doc, op_name, op, rotation);
-                    let want = expected(category, mode, invalidate, remove, op_name == "setEncryption");
+                    let want = want(op_name, category, mode, (invalidate, remove));
                     if let Err(e) = doc.apply_all(Origin::Local, ops) {
                         refused_on_apply(suite, &id, e.code(), want);
                         continue;

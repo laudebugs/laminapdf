@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11d` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E3f](../done/E3f-attachments-and-associated-files.md), [E5b](../done/E5b-comment-threads-and-review.md), [E7c](../done/E7c-content-ir.md), [E11a](../done/E11a-security-and-sanitisation-feature-plan.md), [E11b](../done/E11b-encrypt-on-write.md), [T2c](../done/T2c-reveal-command.md) |
+| Depends on | [E3f](./E3f-attachments-and-associated-files.md), [E5b](./E5b-comment-threads-and-review.md), [E7c](./E7c-content-ir.md), [E11a](./E11a-security-and-sanitisation-feature-plan.md), [E11b](./E11b-encrypt-on-write.md), [T2c](./T2c-reveal-command.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e11d-sanitiser` |
 | PR title | `feat(ops): document sanitisation with a removal report` |
@@ -45,22 +45,22 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
 - **Web vs desktop:** identical
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** `G.08`, `G.09`, `G.10` → `round-trip` (core, pdf); `G.13` → `write` (core, pdf). The web and desktop columns flip in E11g
+- **Capability-matrix rows to flip:** `G.08`, `G.09`, `G.10` → `round-trip` (core, pdf); `G.13` → `write` (core, pdf), now in E11h. The web and desktop columns flip in E11g
 
 ## Tasks
 
-- [ ] Ops
-- [ ] Report
-- [ ] The post-removal scan inside `Sanitise`, failing the save with `sanitise-incomplete`
-- [ ] Fixtures with every active-content location, including XFA forms with `<script>` in the template packet
+- [x] Ops (`StripHiddenContent` split into [E11h](../ready/E11h-strip-hidden-content.md), see below)
+- [x] Report
+- [x] The post-removal scan inside `Sanitise` and each strip op, failing the op with `sanitise-incomplete` (so nothing reaches the save)
+- [x] Fixtures with every active-content location, including XFA forms with `<script>` in the template packet (`fixtures/sanitise/`, `tools/fixtures/sanitise.py`)
 
 ## Acceptance criteria
 
-- [ ] After `Sanitise(all)`, `laminapdf reveal --fail-on metadata,annotations,attachments,active-content,hidden-content,history` exits 0 on every sanitiser fixture
-- [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is exposed in `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc/TSDoc, a runnable example, tsify-generated TS types, and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
-- [ ] Every new op reports exactly one `ModificationClass` and `requires_rewrite` (ADR 0006 §1); a test per op runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts the verdict ([ADR 0007](../../decisions/0007-save-planner.md) §2), because a misclassified op is a security bug. Expected for the sanitiser ops (`requires_rewrite`): `Conflict` on every signed fixture
-- [ ] After `Sanitise(all)` a scan finds no JS, Launch, EmbeddedFiles, `/AA` or `/OpenAction` actions anywhere, and no `/XFA` entry in `/AcroForm` and no orphaned XFA packet stream (template, datasets, config) left in the file (test over fixtures, including a static and a dynamic XFA form with scripts)
-- [ ] Report lists every removed item
+- [x] After `Sanitise(all)`, `laminapdf reveal --fail-on metadata,annotations,attachments,active-content,hidden-content,history` exits 0 on every sanitiser fixture
+- [x] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is exposed in `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc/TSDoc, a runnable example, tsify-generated TS types, and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
+- [x] Every new op reports exactly one `ModificationClass` and `requires_rewrite` (ADR 0006 §1); a test per op runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts the verdict ([ADR 0007](../../decisions/0007-save-planner.md) §2), because a misclassified op is a security bug. Expected for the sanitiser ops (`requires_rewrite`): `Conflict` on every signed fixture
+- [x] After `Sanitise(all)` a scan finds no JS, Launch, EmbeddedFiles, `/AA` or `/OpenAction` actions anywhere, and no `/XFA` entry in `/AcroForm` and no orphaned XFA packet stream (template, datasets, config) left in the file (test over fixtures, including a static and a dynamic XFA form with scripts)
+- [x] Report lists every removed item
 
 ## Post-merge checks
 
@@ -81,10 +81,18 @@ None.
 
 - `StripHiddenContent` edits content streams and is the riskiest op; if it outgrows the PR, it splits out as E11h (plan §7)
 
+## As built
+
+- **Split.** `StripHiddenContent` and the `hidden-content` category moved to [E11h](../ready/E11h-strip-hidden-content.md): the four strip ops, `Sanitise`, the report, the SDK surface and the tests already passed the PR's size, and off-page text needs glyph widths, which only the `content-edit` build has. The sanitiser fixtures hide no layers or off-page content, so `reveal --fail-on …,hidden-content,…` exits 0 on them; `G.13` stays for E11h. Which hidden text E11h removes was decided by the owner in [#908](https://github.com/laudebugs/laminapdf/issues/908): off layers, off-page, low-contrast, tiny and covered text, never invisible text.
+- **The scan runs in the op, not the save.** A residue fails the op, which rolls back; the save needs no check of its own, since the full rewrite keeps only what the trailer reaches. The tests run `reveal` on every saved fixture and scan its raw bytes and decoded streams for each removed marker.
+- **A sanitise that removes nothing** still asks for the rewrite (`Document::rewrite_requested`, dropped by `cancel_rewrite`), so the file ends up one revision. A save after `StripMetadata` skips the save-time metadata stamp.
+- **Unapplied Redact annotations stay** (warning `redaction-marks-kept`): decided by the owner [#907](https://github.com/laudebugs/laminapdf/issues/907).
+- **`URI` and `GoToR` links** are removed with the active content, as the plan says; internal links stay.
+
 ## Definition of done
 
-- [ ] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
-- [ ] Work PR opened from a fresh worktree; **PR** field filled in
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

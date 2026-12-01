@@ -369,6 +369,14 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("the file isn't encrypted, so there is no protection to remove")]
     NotEncrypted,
+    /// A sanitising op ([`Sanitise`](crate::Sanitise) or a strip op) checked the document after
+    /// its removals and found something it should have removed: a bug in the op, which is
+    /// rolled back so nothing claims a removal that didn't happen (E11 plan §2.3). The count is
+    /// how many items remained.
+    ///
+    /// Added in 0.7.0.
+    #[error("sanitising left {0} item(s) it should have removed")]
+    SanitiseIncomplete(usize),
 }
 
 /// Where a form field is: its object and ID, when the ID names an object.
@@ -549,6 +557,7 @@ impl Error {
         "secret-missing",
         "owner-password-required",
         "not-encrypted",
+        "sanitise-incomplete",
     ];
 
     /// A stable kebab-case code for this error; COS errors report [`laminapdf_cos::Error::code`].
@@ -626,6 +635,7 @@ impl Error {
             Self::SecretMissing => "secret-missing",
             Self::OwnerPasswordRequired => "owner-password-required",
             Self::NotEncrypted => "not-encrypted",
+            Self::SanitiseIncomplete(_) => "sanitise-incomplete",
         }
     }
 
@@ -694,6 +704,7 @@ impl Error {
             | Self::EncryptionPdfaConflict
             | Self::NotEncrypted => ErrorKind::State,
             Self::OwnerPasswordRequired => ErrorKind::Security,
+            Self::SanitiseIncomplete(_) => ErrorKind::Internal,
             Self::DirectPage(_)
             | Self::UnsupportedVersion(_)
             | Self::DirectOutlineItem(_)
@@ -810,6 +821,7 @@ impl Error {
             | Self::SecretMissing
             | Self::OwnerPasswordRequired
             | Self::NotEncrypted
+            | Self::SanitiseIncomplete(_)
             | Self::ContentObjectStale { .. }
             | Self::ContentNotEditable { .. } => Location::NONE,
         }
@@ -900,6 +912,7 @@ mod tests {
             Error::SecretMissing,
             Error::OwnerPasswordRequired,
             Error::NotEncrypted,
+            Error::SanitiseIncomplete(1),
         ]
     }
 

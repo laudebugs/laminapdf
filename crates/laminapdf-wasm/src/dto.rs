@@ -409,6 +409,10 @@ pub(crate) struct EditedJs {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[tsify(optional)]
     pub text_edits: Vec<laminapdf::TextEditReport>,
+    /// What a sanitising edit removed, item by item; left out for other edits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional)]
+    pub sanitised: Option<laminapdf::SanitiseReport>,
     /// An outline edit found the outline's links broken and rewrote them whole; bookmarks
     /// stored inside others have new IDs.
     pub outline_repaired: bool,
@@ -594,6 +598,7 @@ impl From<laminapdf::Edited> for EditedJs {
             created_fields: e.created_fields.iter().map(ToString::to_string).collect(),
             skipped_calculations: e.skipped_calculations,
             text_edits: e.text_edits,
+            sanitised: e.sanitised,
             outline_repaired: e.outline_repaired,
             destination_uses: e.destination_uses,
             page_order: e.page_order.map(|o| o.iter().map(ToString::to_string).collect()),
