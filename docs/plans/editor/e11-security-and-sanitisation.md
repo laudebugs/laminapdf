@@ -117,7 +117,7 @@ As built in E11d, and how it differs from the bullets above:
 - **A file with nothing to remove** still asks the next save for a full rewrite (`Document::rewrite_requested`), so a sanitised file is one revision even when no category found anything.
 - **What `StripActiveContent` takes.** The `/JavaScript` name tree, an `/OpenAction` action (a destination array stays), every `/AA`, every `/A` or `/PA` whose chain holds a script, a launch, a submission, an import, a `GoToR` or a `URI` (or a rendition with a `/JS`), and XFA. Internal links and other actions stay.
 - **Unapplied Redact annotations stay.** `StripAnnotations` keeps them and the report names them (`redaction-marks-kept`): removing one hides nothing and drops the only sign that a redaction never happened. Decided by the owner ([#907](https://github.com/laudebugs/laminapdf/issues/907)).
-- **`StripHiddenContent` and the `hidden-content` category** moved to [E11h](../../todos/ready/E11h-strip-hidden-content.md) (§7's watch item): they edit content streams and need glyph widths, which only the `content-edit` build has.
+- **`StripHiddenContent` and the `hidden-content` category** moved to [E11h](../../todos/ongoing/E11h-strip-hidden-content.md) (§7's watch item): they edit content streams and need glyph widths, which only the `content-edit` build has.
 
 ### 2.4 Certificate-based security (G.12)
 
@@ -192,7 +192,7 @@ Each todo is one reviewable pull request under about 1,500 changed lines, on the
 | [E11e](../../todos/ready/E11e-public-key-security.md) | Public-key read and the flagged write, the `Decryptor` trait, the Certificates tab | E10g, E10i, E11b, E11f | M |
 | [E11f](../../todos/ready/E11f-protect-dialog-and-inspector.md) (new) | The Protect dialog (Password tab), its signed-file notice and **Save a protected copy…**, the remove-protection dialog and **Change passwords or limits…** (from E11c, decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done), lifting the reader's block on editing encrypted files, the status-bar security item, the encryption inspector panel, the document-open password flow's copy, e2e on web and desktop | E11b, E11c | XL |
 | [E11g](../../todos/ready/E11g-sanitise-dialog-and-report.md) (new) | The Sanitise dialog with presets and counts, the report panel, Export report and Copy as text, e2e on web and desktop; needs a preview API for the counts ([#911](https://github.com/laudebugs/laminapdf/issues/911)) | E11d, E11h | M |
-| [E11h](../../todos/ready/E11h-strip-hidden-content.md) (split from E11d) | `StripHiddenContent` and the `hidden-content` category of `Sanitise` | E11d, E7c | L |
+| [E11h](../../todos/ongoing/E11h-strip-hidden-content.md) (split from E11d) | `StripHiddenContent` and the `hidden-content` category of `Sanitise` | E11d, E7c | L |
 
 E11c's design has the remove dialog and E11f's has the protect one, and both end up in the same `security/` folder of `@laminapdf/ui`. E11c shipped the core and SDK half only, since the reader can't edit an encrypted file until E11f lifts that block, so E11f builds both dialogs (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done). The order that matters is E11b first, then E11c, E11d and E11f in parallel, then E11g, then E11e last because it waits on E10.
 

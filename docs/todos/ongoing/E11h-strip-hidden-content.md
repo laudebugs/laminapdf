@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E7c](../done/E7c-content-ir.md), [E11d](../done/E11d-sanitiser.md) |
@@ -37,7 +37,7 @@ The fifth strip op, split out of [E11d](../done/E11d-sanitiser.md) as the [E11 p
 **Out of scope** (and which todo covers it)
 
 - Removing invisible (render mode 3) text: never, so OCR text layers survive ([#908](https://github.com/laudebugs/laminapdf/issues/908))
-- The dialog: [E11g](E11g-sanitise-dialog-and-report.md)
+- The dialog: [E11g](../ready/E11g-sanitise-dialog-and-report.md)
 
 ## Tasks
 
