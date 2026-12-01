@@ -4,9 +4,7 @@
 //! arrays, duplicate parent-tree keys, and coalesced sanitises.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
-mod common;
-
-use common::{classic_with_root, open};
+use crate::common::{classic_with_root, open};
 use laminapdf_model::{Action, TargetCheck};
 use laminapdf_ops::{Document, Origin, Sanitise, SanitiseReport, StripActiveContent, StripAnnotations, StripMetadata};
 
@@ -198,7 +196,7 @@ fn a_duplicate_parent_tree_key_resolves_to_the_first() {
 /// F12: two sanitises coalesced under one key are one undo step, which forgets both.
 #[test]
 fn coalesced_sanitises_are_forgotten_by_one_undo() {
-    let mut doc = open(&common::fixture("sanitise/hidden-everything.pdf"));
+    let mut doc = open(&crate::common::fixture("sanitise/hidden-everything.pdf"));
     // An edit of its own, so the document stays dirty after the undo.
     let label = laminapdf_ops::SetMetadata::new(laminapdf_ops::MetadataPatch::new().subject(Some("x")), None);
     doc.apply_all(Origin::Local, [label.into()]).unwrap();

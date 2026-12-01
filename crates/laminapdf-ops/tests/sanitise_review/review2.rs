@@ -4,9 +4,7 @@
 //! and reports of two strip ops in one transaction.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
-mod common;
-
-use common::{classic_with_root, open};
+use crate::common::{classic_with_root, open};
 use laminapdf_ops::{
     Document, Origin, RemovedKind, Sanitise, SanitiseReport, StripActiveContent, StripAnnotations, StripMetadata,
 };
@@ -226,7 +224,7 @@ fn two_strip_ops_in_one_transaction_keep_the_trailer_entries() {
 /// pending changes.
 #[test]
 fn undoing_a_strip_forgets_its_categories() {
-    let mut doc = common::corpus("hello.pdf");
+    let mut doc = crate::common::corpus("hello.pdf");
     let title = laminapdf_ops::SetMetadata::new(laminapdf_ops::MetadataPatch::new().title(Some("x")), None);
     doc.apply_all(Origin::Local, [title.into()]).unwrap();
     doc.apply_all(Origin::Local, [StripMetadata::new().into()]).unwrap();

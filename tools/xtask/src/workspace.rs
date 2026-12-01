@@ -96,6 +96,9 @@ pub(crate) struct Workspace {
     /// `<root>/target`, where the workflows upload them from.
     pub(crate) target_dir: PathBuf,
     crates: Vec<Crate>,
+    /// Every workspace member with the length of its targets' source paths, which `cargo fmt`
+    /// passes to rustfmt on one command line.
+    fmt_packages: Vec<(String, usize)>,
 }
 
 impl Workspace {
@@ -112,6 +115,7 @@ impl Workspace {
         }
         let metadata: Value = serde_json::from_slice(&output.stdout).context("cargo metadata returned bad JSON")?;
         let target_dir = target_directory(&metadata, &root);
+        let fmt_packages = fmt_packages(&metadata);
         let crates_dir = root.join("crates");
         let mut crates = Vec::new();
         let members: BTreeSet<&str> = metadata
@@ -136,7 +140,14 @@ impl Workspace {
             root,
             target_dir,
             crates,
+            fmt_packages,
         })
+    }
+
+    /// The workspace members in groups for `cargo fmt -p …`, each group's target paths within
+    /// [`FMT_COMMAND_LINE`] characters (see [`fmt_chunks`]).
+    pub(crate) fn fmt_chunks(&self) -> Vec<Vec<&str>> {
+        fmt_chunks(&self.fmt_packages, FMT_COMMAND_LINE)
     }
 
     /// The crates `cargo publish --workspace` uploads (ADR 0017 §7).
@@ -519,8 +530,89 @@ fn rust_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// How many characters of target paths one `cargo fmt` call may pass to rustfmt. Windows caps a
+/// command line at 32,767 characters (os error 206 past it), and `cargo fmt --all` passes every
+/// workspace target's path in one; half the cap leaves room for longer checkout paths than the
+/// ones measured here.
+const FMT_COMMAND_LINE: usize = 16_000;
+
+/// Each workspace member's name with the summed length of its targets' source paths (one
+/// separator each), in `cargo metadata`'s order.
+fn fmt_packages(metadata: &Value) -> Vec<(String, usize)> {
+    let members: BTreeSet<&str> = metadata
+        .get("workspace_members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    metadata
+        .get("packages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|p| members.contains(str_field(p, "/id")))
+        .map(|p| {
+            let paths = p
+                .get("targets")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|t| str_field(t, "/src_path").len() + 1)
+                .sum();
+            (str_field(p, "/name").to_owned(), paths)
+        })
+        .collect()
+}
+
+/// `packages` (name and target-path length) in order, grouped so each group's lengths add up to
+/// at most `limit`; a package longer than `limit` alone is a group of its own.
+fn fmt_chunks(packages: &[(String, usize)], limit: usize) -> Vec<Vec<&str>> {
+    let mut chunks: Vec<Vec<&str>> = Vec::new();
+    let mut used = 0;
+    for (name, len) in packages {
+        match chunks.last_mut() {
+            Some(chunk) if used + len <= limit => {
+                chunk.push(name);
+                used += len;
+            }
+            _ => {
+                chunks.push(vec![name]);
+                used = *len;
+            }
+        }
+    }
+    chunks
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fmt_chunks_should_keep_each_group_within_the_limit_in_order() {
+        let packages: Vec<(String, usize)> = [("a", 6), ("b", 4), ("c", 3), ("big", 25), ("d", 1)]
+            .iter()
+            .map(|(n, l)| ((*n).to_owned(), *l))
+            .collect();
+        assert_eq!(
+            super::fmt_chunks(&packages, 10),
+            [vec!["a", "b"], vec!["c"], vec!["big"], vec!["d"]]
+        );
+        assert_eq!(super::fmt_chunks(&packages, 100), [vec!["a", "b", "c", "big", "d"]]);
+        assert_eq!(super::fmt_chunks(&[], 10), Vec::<Vec<&str>>::new());
+    }
+
+    #[test]
+    fn fmt_packages_should_list_members_with_their_target_paths() {
+        let metadata = serde_json::json!({
+            "workspace_members": ["m 1"],
+            "packages": [
+                { "id": "m 1", "name": "member", "targets": [{ "src_path": "/a/lib.rs" }, { "src_path": "/a/t.rs" }] },
+                { "id": "d 1", "name": "dependency", "targets": [{ "src_path": "/d/lib.rs" }] }
+            ]
+        });
+        assert_eq!(super::fmt_packages(&metadata), [("member".to_owned(), 10 + 8)]);
+    }
+
     #[test]
     fn code_lines_should_skip_raw_string_bodies() {
         let source =

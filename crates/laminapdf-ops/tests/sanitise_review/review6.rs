@@ -2,9 +2,7 @@
 //! whose cycles share members, and the names beside an embedded copy that stay internal.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
-mod common;
-
-use common::{classic, classic_with_root, open, stream_body};
+use crate::common::{classic, classic_with_root, open, stream_body};
 use laminapdf_model::{Action, TargetCheck};
 use laminapdf_ops::{Document, Origin, SanitiseReport, StripActiveContent, StripMetadata};
 

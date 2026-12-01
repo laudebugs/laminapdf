@@ -4,11 +4,9 @@
 //! every object the trailer reaches, as the full writer does, and looks for it.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
-mod common;
-
 use std::collections::BTreeSet;
 
-use common::{classic_with_root, open};
+use crate::common::{classic_with_root, open};
 use laminapdf_cos::Object;
 use laminapdf_model::ActionKind;
 use laminapdf_ops::{

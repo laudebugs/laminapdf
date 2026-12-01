@@ -3,9 +3,7 @@
 //! embedded file specifications that still name a file elsewhere.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
-mod common;
-
-use common::{classic_with_root, fixtures_dir, open};
+use crate::common::{classic_with_root, fixtures_dir, open};
 use laminapdf_model::{Action, TargetCheck};
 use laminapdf_ops::{Document, Origin, Sanitise, SanitiseReport, StripActiveContent, StripMetadata};
 

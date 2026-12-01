@@ -3,9 +3,7 @@
 //! names given through references, and an allow-list for the names beside an embedded copy.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
-mod common;
-
-use common::{classic_with_root, open, snapshot};
+use crate::common::{classic_with_root, open, snapshot};
 use laminapdf_model::{Action, TargetCheck};
 use laminapdf_ops::{
     Document, Origin, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, StripActiveContent, StripMetadata,
