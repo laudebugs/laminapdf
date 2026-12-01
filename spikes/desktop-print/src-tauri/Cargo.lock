@@ -406,9 +406,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "time",
  "version_check",
@@ -1314,6 +1314,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
+name = "hayro-ccitt"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2866f0d976e76497480b853d5e258dab6e4b89ecfe991124e08f15dfa8fd03ad"
+
+[[package]]
+name = "hayro-jbig2"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "000e025850f4592ddcaee85640db70704151f2bafd43b6f431aa5b6a2c6a35a9"
+dependencies = [
+ "hayro-ccitt",
+]
+
+[[package]]
 name = "heck"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1864,11 +1879,14 @@ name = "laminapdf"
 version = "0.7.0"
 dependencies = [
  "laminapdf-build",
+ "laminapdf-content",
  "laminapdf-cos",
  "laminapdf-extract",
+ "laminapdf-interchange",
  "laminapdf-model",
  "laminapdf-ops",
  "laminapdf-save",
+ "laminapdf-sign",
  "laminapdf-syntax",
  "laminapdf-text",
  "serde",
@@ -1880,6 +1898,7 @@ dependencies = [
 name = "laminapdf-build"
 version = "0.7.0"
 dependencies = [
+ "laminapdf-content",
  "laminapdf-cos",
  "laminapdf-model",
  "laminapdf-ops",
@@ -1888,6 +1907,9 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "pdf-writer",
  "pulldown-cmark",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
  "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
@@ -1907,12 +1929,15 @@ version = "0.7.0"
 dependencies = [
  "laminapdf-syntax",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
 name = "laminapdf-extract"
 version = "0.7.0"
 dependencies = [
+ "hayro-ccitt",
+ "hayro-jbig2",
  "laminapdf-content",
  "laminapdf-cos",
  "laminapdf-model",
@@ -1924,11 +1949,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "laminapdf-interchange"
+version = "0.7.0"
+dependencies = [
+ "laminapdf-cos",
+ "laminapdf-model",
+ "laminapdf-ops",
+ "laminapdf-syntax",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "laminapdf-model"
 version = "0.7.0"
 dependencies = [
  "laminapdf-cos",
  "laminapdf-syntax",
+ "md-5",
+ "quick-xml",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
 
@@ -1936,12 +1977,16 @@ dependencies = [
 name = "laminapdf-ops"
 version = "0.7.0"
 dependencies = [
+ "laminapdf-content",
  "laminapdf-cos",
  "laminapdf-model",
  "laminapdf-syntax",
+ "laminapdf-text",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -1952,6 +1997,20 @@ dependencies = [
  "laminapdf-model",
  "laminapdf-ops",
  "laminapdf-syntax",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "laminapdf-sign"
+version = "0.7.0"
+dependencies = [
+ "laminapdf-cos",
+ "laminapdf-model",
+ "laminapdf-ops",
+ "laminapdf-save",
+ "laminapdf-syntax",
+ "sha1",
  "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
@@ -1968,6 +2027,7 @@ dependencies = [
  "sha2 0.11.1",
  "stringprep",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -3189,6 +3249,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_path_to_error"
+version = "0.1.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
+dependencies = [
+ "itoa",
+ "serde",
+ "serde_core",
+]
+
+[[package]]
 name = "serde_repr"
 version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3279,6 +3350,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "170fb83ab34de17dc69aa7c67482b22218ddb85da56546f9bd6b929e32a05930"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -4904,6 +4986,12 @@ dependencies = [
  "syn 3.0.10",
  "synstructure",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zerotrie"
