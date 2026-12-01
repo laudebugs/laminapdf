@@ -30,7 +30,7 @@ export const DIAGRAMS = {
       "Every save plans before it writes, and an unchanged document comes first: in `auto` and `incremental` mode it saves incrementally and returns the bytes you opened, whatever else is true of it. " +
       "A signed file saves incrementally, with the edits its signatures allow. Any other save fails with `would-invalidate-signatures` unless you pass `invalidateSignatures: true`, which saves anyway and removes the signatures that no longer hold. " +
       "A repaired file needs a full rewrite: `auto` picks `fullRewrite`, and asking for `incremental` fails with `requires-rewrite`. " +
-      "An encrypted file you edited saves as `fullRewrite` without its encryption when you pass `removeEncryption: true`; otherwise every mode fails with `encrypted-base`. " +
+      "An encrypted file keeps its protection in every mode. Removing it (`removeEncryption: true` or `doc.removeEncryption()`) saves as `fullRewrite`, and fails with `owner-password-required` when the file was opened with an open password that sets limits. " +
       "An edited file in two of these states meets both rules: a signed file that was repaired fails until you pass `invalidateSignatures: true`.",
   },
   "package-map": {

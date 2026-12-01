@@ -140,7 +140,10 @@ pub(crate) struct SaveOptionsInit {
     /// Save even when it invalidates signatures (removing them from the output).
     #[tsify(optional)]
     pub invalidate_signatures: Option<bool>,
-    /// Write an encrypted document as a plaintext full rewrite.
+    /// Write an encrypted document as a plaintext full rewrite. Only for a document opened
+    /// with its permissions (owner) password, or with an open password that allows everything:
+    /// otherwise the plan's `refusal` and the save's error are `owner-password-required`
+    /// (`authenticateOwner` gives the permissions password first).
     #[tsify(optional)]
     pub remove_encryption: Option<bool>,
     /// What an incremental save returns.

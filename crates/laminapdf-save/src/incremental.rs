@@ -133,8 +133,8 @@ impl<'d> IncrementalWriter<'d> {
     /// Before anything is written: [`SinkError::NotEmpty`](crate::SinkError::NotEmpty);
     /// [`laminapdf_cos::Error::RepairedBase`] when there is something to append,
     /// [`SaveError::EncryptionNoEntropy`] for an encrypted base without a seed;
-    /// [`SaveError::RequiresRewrite`] for an encrypted base whose options remove the encryption,
-    /// which only a full rewrite can do; [`laminapdf_cos::Error::DataPending`] /
+    /// [`SaveError::RequiresRewrite`] for an encrypted base whose options remove the encryption
+    /// (changed or not), which only a full rewrite can do; [`laminapdf_cos::Error::DataPending`] /
     /// [`laminapdf_cos::Error::Source`] for base bytes or objects that can't be read;
     /// [`laminapdf_cos::Error::InvalidStructure`] when object numbers run out. While writing:
     /// [`SaveError::Sink`], and source errors from the copy pass.
@@ -147,15 +147,16 @@ impl<'d> IncrementalWriter<'d> {
         let whole = self.options.output() == IncrementalOutput::Whole;
         require_empty(sink, (!whole).then_some(base_len))?;
         let patched = self.patches.is_some_and(|p| !p.is_empty());
+        if doc.is_encrypted() && self.options.remove_encryption() {
+            // Appending plaintext to an encrypted file would leave it encrypted in part (PDFex),
+            // and handing back the unchanged base would keep what the caller asked to drop;
+            // only a full rewrite drops the protection.
+            return Err(SaveError::RequiresRewrite {
+                reasons: vec![crate::constraint::RewriteReason::EncryptedBase],
+            });
+        }
         let (appended, freed, append_offset) = if doc.is_dirty() || patched {
             let prev = doc.startxref().ok_or(laminapdf_cos::Error::RepairedBase)?;
-            if doc.is_encrypted() && self.options.remove_encryption() {
-                // Appending plaintext to an encrypted file would leave it encrypted in part
-                // (PDFex); only a full rewrite drops the protection.
-                return Err(SaveError::RequiresRewrite {
-                    reasons: vec![crate::constraint::RewriteReason::EncryptedBase],
-                });
-            }
             let chosen;
             let seal = if let Some(seal) = self.seal {
                 Some(seal)

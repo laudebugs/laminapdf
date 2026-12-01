@@ -170,6 +170,20 @@ describe("removeEncryption", () => {
     expect(doc.removesEncryption()).toBe(true);
   });
 
+  it("takes a permissions password typed in another Unicode form", () => {
+    const [user, owner] = [crypto.randomUUID(), `Pässwört-${crypto.randomUUID()}`.normalize("NFC")];
+    using doc = Document.open(protect({ user, owner, permissions: { copy: false } }), { password: user });
+    doc.authenticateOwner(owner.normalize("NFD"));
+    expect(doc.encryptionInfo()?.openedWith).toBe("owner");
+  });
+
+  it("plans a refusal where the save would refuse", () => {
+    const { bytes, user } = restricted();
+    using doc = Document.open(bytes, { password: user });
+    const planned = doc.plan({ removeEncryption: true });
+    expect([planned.refusal, planned.removesEncryption]).toEqual(["owner-password-required", false]);
+  });
+
   it("refuses a password changed without the permissions password, and a file with nothing to remove", () => {
     const { bytes, user } = restricted();
     using doc = Document.open(bytes, { password: user });

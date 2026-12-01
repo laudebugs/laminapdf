@@ -2325,13 +2325,26 @@ export class Document extends Handle<BaseGlue> {
    * ({@link Document.removeEncryption}) or changed ({@link Document.setEncryption}) after it was opened
    * with its open password. The password is not kept, and nothing changes when it is wrong.
    *
-   * @throws {@link LaminaPdfError} `wrong-password` when it isn't the permissions password (the open
-   *   password included); `not-encrypted` for a file that isn't encrypted.
+   * As {@link Document.open}, the password is tried as given and then, after `wrong-password`, in
+   * its NFKC form when that differs.
+   *
+   * @throws {@link LaminaPdfError} `wrong-password` when it isn't the permissions password (an open
+   *   password that isn't also the permissions password included); `invalid-structure` when the
+   *   file's owner entry unwraps another key (a crafted file); `not-encrypted` for a file that
+   *   isn't encrypted; `nested-transaction` inside a transaction.
    *
    * @since 0.7.0
    */
   authenticateOwner(password: string): void {
-    this.call(() => this.#doc.authenticateOwner(password));
+    const attempts = passwordAttempts({ password });
+    for (const [attempt, { password: tried }] of attempts.entries()) {
+      try {
+        this.call(() => this.#doc.authenticateOwner(tried as string));
+        return;
+      } catch (e) {
+        if (!tryNext(e, attempt, attempts.length)) throw e;
+      }
+    }
   }
 
   /**

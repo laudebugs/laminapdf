@@ -799,6 +799,7 @@ dependencies = [
  "sha2",
  "stringprep",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

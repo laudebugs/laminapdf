@@ -187,9 +187,18 @@ impl SaveOptions {
     /// Save an encrypted document as a plaintext full rewrite: every string and stream
     /// decrypted, no `/Encrypt` (`/ID` kept). Without it a save keeps the document's
     /// protection (an incremental save encrypts what it appends under the key the file was
-    /// opened with, a rewrite encrypts everything under it again). Anyone who could open the
-    /// document can already read it decrypted; whether the editor asks for the owner password
-    /// first is the caller's check. No effect on an unencrypted document.
+    /// opened with, a rewrite encrypts everything under it again). A pending
+    /// [`RemoveEncryption`](laminapdf_ops::RemoveEncryption) does the same. No effect on an
+    /// unencrypted document.
+    ///
+    /// Only whoever may change the protection can drop it (E11 plan §2.2): a document opened
+    /// with its owner password, or with a user password that grants every permission. The
+    /// planner and every writer check it, so a caller can't skip it.
+    ///
+    /// # Errors
+    /// The plan and the save fail with `owner-password-required` for a document opened with a
+    /// user password that restricts anything; give the owner password first with
+    /// [`Document::authenticate_owner`](laminapdf_ops::Document::authenticate_owner).
     ///
     /// Added in 0.2.0.
     #[must_use]

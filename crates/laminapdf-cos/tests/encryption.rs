@@ -147,9 +147,14 @@ fn check_all(password: impl Fn(&Value) -> Option<String>, matched: PasswordKind)
                         .into_iter()
                         .map(|m| format!("{name}: {m}")),
                 );
-                // A password that is both is the owner's (ISO 32000-2 Algorithm 2.A).
+                // A password that is both is the owner's at R5/R6 (ISO 32000-2 Algorithm 2.A),
+                // the user's at R2–R4 (ISO 32000-1 §7.6.3.4 tries the user password first).
                 let matched = if facts["user_password"] == facts["owner_password"] {
-                    PasswordKind::Owner
+                    if facts["R"].as_u64() >= Some(5) {
+                        PasswordKind::Owner
+                    } else {
+                        PasswordKind::User
+                    }
                 } else {
                     matched
                 };
@@ -807,6 +812,40 @@ mod security_changes {
         let doc = open_with(&bytes, with_password(&password("r6-aes-256-user.pdf", "user"))).unwrap();
         assert_eq!(doc.permissions().map(|p| p.raw()), Some(u32::MAX - 3));
         assert!(!doc.may_change_security());
+    }
+
+    /// `r6-aes-256-user.pdf` with `/P` edited to grant everything and its `/Perms` entry
+    /// `perms` replaced by `with` (the same length, so offsets stay valid).
+    fn granting_everything_without_perms(with: &[u8]) -> Vec<u8> {
+        let bytes = tampering::patch(&encrypted("r6-aes-256-user.pdf"), b"/P -2324", b"/P -0004");
+        let at = bytes.windows(7).position(|w| w == b"/Perms ").unwrap();
+        let end = at + bytes[at..].iter().position(|&b| b == b'>').unwrap() + 1;
+        let replacement: Vec<u8> = if with.is_empty() {
+            vec![b' '; end - at]
+        } else {
+            [with, &bytes[at + with.len()..end]].concat()
+        };
+        tampering::patch(&bytes, &bytes[at..end], &replacement)
+    }
+
+    /// ISO 32000-2 requires `/Perms` for R6: without it (deleted, or under another name) an
+    /// edited `/P` can't be told from a real one, so it grants nothing.
+    #[test]
+    fn a_p_edited_to_grant_everything_without_perms_does_not_count() {
+        for (what, with) in [("deleted", &b""[..]), ("renamed", &b"/Xerms"[..])] {
+            let bytes = granting_everything_without_perms(with);
+            let doc = open_with(&bytes, with_password(&password("r6-aes-256-user.pdf", "user"))).unwrap();
+            assert_eq!(doc.permissions().map(|p| p.raw()), Some(u32::MAX - 3), "{what}");
+            assert!(!doc.may_change_security(), "/Perms {what}");
+        }
+    }
+
+    /// The owner password needs no `/Perms` to change the protection.
+    #[test]
+    fn the_owner_password_needs_no_perms() {
+        let bytes = granting_everything_without_perms(b"");
+        let doc = open_with(&bytes, with_password(&password("r6-aes-256-user.pdf", "owner"))).unwrap();
+        assert!(doc.may_change_security());
     }
 
     #[test]

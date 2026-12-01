@@ -68,12 +68,22 @@ pub struct SavePlanner {
     /// Under the same condition, the field each widget belongs to, for authoring ops that name a
     /// widget (`MoveWidget`, `RemoveWidget`).
     widget_fields: BTreeMap<AnnotId, FieldId>,
+    /// What the document's encryption allows the save.
+    protection: Protection,
+}
+
+/// The document's encryption as the planner sees it (E11 plan §2.2, §5).
+#[derive(Debug, Clone, Copy)]
+struct Protection {
     /// The document is encrypted and no new handler is pending: dropping the protection
     /// (`remove_encryption`) then needs a full rewrite.
-    keeps_encryption: bool,
+    kept: bool,
     /// A [`RemoveEncryption`](laminapdf_ops::RemoveEncryption) is pending: the save drops the
     /// protection whatever the options say.
     removing: bool,
+    /// The document is encrypted and whoever opened it may not change its protection
+    /// ([`laminapdf_cos::Document::may_change_security`]).
+    locked: bool,
 }
 
 impl SavePlanner {
@@ -181,8 +191,11 @@ impl SavePlanner {
             held_by_annotations,
             field_names,
             widget_fields,
-            keeps_encryption: cos.is_encrypted() && !encrypting,
-            removing,
+            protection: Protection {
+                kept: cos.is_encrypted() && !encrypting,
+                removing,
+                locked: cos.is_encrypted() && !cos.may_change_security(),
+            },
         })
     }
 
@@ -210,6 +223,9 @@ impl SavePlanner {
     /// lock permits, so those signatures are invalidated (and removed) too.
     ///
     /// # Errors
+    /// `owner-password-required` ([`SaveError::Ops`](crate::SaveError::Ops)) when the save
+    /// would drop or replace the protection of an encrypted document whoever opened it may not
+    /// change, as the writers would;
     /// [`SaveError::WouldInvalidateSignatures`](crate::SaveError::WouldInvalidateSignatures)
     /// and [`SaveError::RequiresRewrite`](crate::SaveError::RequiresRewrite) as the table says.
     ///
@@ -217,8 +233,13 @@ impl SavePlanner {
     ///
     /// Added in 0.2.0.
     pub fn plan(&self, options: &SaveOptions) -> Result<SavePlan> {
+        let Protection { kept, removing, locked } = self.protection;
+        if locked && (options.remove_encryption() || removing || !kept) {
+            // What the writers refuse (E11 plan §2.2), said before a mode is picked.
+            return Err(SaveError::Ops(laminapdf_ops::Error::OwnerPasswordRequired));
+        }
         let mut constraint = self.constraint.clone();
-        if (options.remove_encryption() || self.removing) && self.keeps_encryption {
+        if (options.remove_encryption() || removing) && kept {
             // Only a rewrite can drop the protection.
             constraint.rewrite_reasons.push(RewriteReason::EncryptedBase);
         }

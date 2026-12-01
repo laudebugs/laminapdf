@@ -972,7 +972,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "invalid-structure": "use another copy of the file, or repair it with another tool",
   "unset-object": "this is a bug in Lamina PDF: report it with the steps that led to it",
   "repaired-base": "save with a full rewrite instead of an incremental update",
-  "encrypted-base": "saving encrypted documents is not supported yet; use another tool to decrypt or re-encrypt",
+  "encrypted-base": "save through Save::save with an entropy seed to keep the protection, or apply RemoveEncryption to drop it",
   "password-required": "pass the document's password in OpenOptions",
   "wrong-password": "ask for the password again and retry with the correct one",
   "unsupported-security-handler": "use a tool that supports this encryption to decrypt the file first",

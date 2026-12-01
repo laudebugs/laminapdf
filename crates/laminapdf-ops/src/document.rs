@@ -368,11 +368,17 @@ impl Document {
     /// Nothing changes when it fails.
     ///
     /// # Errors
-    /// [`Error::NotEncrypted`] for a file that isn't encrypted; `wrong-password`
-    /// ([`Error::Cos`]) when it is not the owner password (the user password included).
+    /// [`Error::NestedTransaction`] while a transaction is open; [`Error::NotEncrypted`] for a
+    /// file that isn't encrypted; [`Error::SecretMissing`] for a password an op log left out;
+    /// `wrong-password` ([`Error::Cos`]) when it is not the owner password (a user password
+    /// that isn't also the owner's included); `invalid-structure` when the owner entry unwraps
+    /// a different file key (a crafted file).
     ///
     /// Added in 0.7.0.
     pub fn authenticate_owner(&mut self, password: &crate::Secret) -> Result<()> {
+        if self.open.is_some() {
+            return Err(Error::NestedTransaction);
+        }
         if !self.model.cos().is_encrypted() {
             return Err(Error::NotEncrypted);
         }

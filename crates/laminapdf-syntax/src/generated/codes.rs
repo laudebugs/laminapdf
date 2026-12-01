@@ -1204,7 +1204,7 @@ impl ErrorCode {
             Self::InvalidStructure => "use another copy of the file, or repair it with another tool",
             Self::UnsetObject => "this is a bug in Lamina PDF: report it with the steps that led to it",
             Self::RepairedBase => "save with a full rewrite instead of an incremental update",
-            Self::EncryptedBase => "saving encrypted documents is not supported yet; use another tool to decrypt or re-encrypt",
+            Self::EncryptedBase => "save through Save::save with an entropy seed to keep the protection, or apply RemoveEncryption to drop it",
             Self::PasswordRequired => "pass the document's password in OpenOptions",
             Self::WrongPassword => "ask for the password again and retry with the correct one",
             Self::UnsupportedSecurityHandler => "use a tool that supports this encryption to decrypt the file first",

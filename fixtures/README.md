@@ -497,6 +497,7 @@ python3 -m venv .venv && .venv/bin/pip install pypdf==6.21.3 cryptography==50.0.
 | `identity-stmf.pdf` | `make.py` (AES-128 via pypdf's Algorithms 2/3/5 and `cryptography`) | `/StmF /Identity` with AESV2 strings; one stream selecting `/StdCF` through `/Filter [/Crypt …]` |
 | `crypt-filter-identity.pdf` | `make.py`, as above | `/StmF /StdCF`; one stream left plaintext with `/Crypt` `/Name /Identity` |
 | `r6-aes-256-same.pdf` | `qpdf --encrypt --user-password=same-pw --owner-password=same-pw --bits=256 --` | A password that is both user and owner is reported as the owner's (ISO 32000-2 Algorithm 2.A) |
+| `r4-aes-128-same.pdf` | `qpdf --encrypt --user-password=same-pw --owner-password=same-pw --bits=128 --use-aes=y --extract=n --` (E11c) | At R4 a password that is both is reported as the user's (ISO 32000-1 §7.6.3.4's user-first order); `authenticate_owner` still finds it is the owner's, so its protection can be removed |
 | `v4-aes-128-cf-length.pdf` | `make.py` | V4 AESV2 with top-level `/Length 40` and `/CF/StdCF/Length 16`: the key length comes from the crypt filter (qpdf 12 reads the top-level one and can't open it) |
 | `v4-rc4-40-cf-length.pdf` | `make.py` | V4 `/V2` with no top-level `/Length` and `/CF/StdCF/Length 5` (bytes): a 40-bit key |
 | `objstm-catalog-aes-128.pdf` | `make.py` | The catalog inside an encrypted object stream, with an xref stream: repair has to decrypt the object stream to find `/Root` |

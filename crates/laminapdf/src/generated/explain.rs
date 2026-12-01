@@ -1945,7 +1945,7 @@ Only the small helper writers that Lamina PDF's own tests use can't encrypt the 
 
 ## How to fix
 
-Save through `Save::save`, with an entropy seed (`SaveOptions::with_entropy_seed`), to keep the protection. `SaveOptions::with_remove_encryption(true)` writes a plaintext full rewrite instead (every string and stream decrypted, no `/Encrypt`). A signed and encrypted document also needs `with_invalidate_signatures(true)` for a rewrite.
+Save through `Save::save`, with an entropy seed (`SaveOptions::with_entropy_seed`), to keep the protection. To drop the protection, apply `RemoveEncryption` (or save with `SaveOptions::with_remove_encryption(true)`): a plaintext full rewrite, every string and stream decrypted, no `/Encrypt`. It needs the owner password, or a user password that allows everything, else `owner-password-required`. A signed and encrypted document also needs `with_invalidate_signatures(true)` for a rewrite.
 
 ## Example
 
@@ -4381,7 +4381,7 @@ The decisions and todos behind this code:
 
 ## What happened
 
-A `removeEncryption` operation, or a permissions password, was given for a file that isn't encrypted.
+A `removeEncryption` operation, or a permissions password (`authenticateOwner`, `Document::authenticate_owner` in `laminapdf` and `laminapdf-ops`), was given for a file that isn't encrypted. The low-level `laminapdf_cos::Document::authenticate_owner` raises no error here: it returns without changing anything, and the layers above report this code.
 
 ## Why
 

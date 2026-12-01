@@ -164,10 +164,12 @@ impl WasmDocument {
     /// removed or changed; it is not kept, and nothing changes when it is wrong.
     ///
     /// # Errors
-    /// `wrong-password` when it isn't the owner password; `not-encrypted`.
+    /// `wrong-password` when it isn't the owner password; `invalid-structure` when the file's
+    /// owner entry unwraps another key (a crafted file); `not-encrypted`; `nested-transaction`.
     #[wasm_bindgen(js_name = authenticateOwner)]
     pub fn authenticate_owner(&self, password: String) -> JsResult<()> {
-        let secret = laminapdf::Secret::new(password);
+        // Takes the string's buffer, which the secret overwrites when it is dropped.
+        let secret = laminapdf::Secret::from(password);
         self.shared()
             .borrow_mut()
             .authenticate_owner(&secret)

@@ -131,6 +131,8 @@ fn the_owner_password_removes_every_handler_to_one_plaintext_revision() {
     for file in files() {
         let source = fixture(&format!("encrypted/{file}"));
         let mut doc = opened(&file, "owner");
+        // At R2–R4 a password that is the user's too opens as the user's (`r4-aes-128-same.pdf`).
+        doc.authenticate_owner(&Secret::new(password(&file, "owner"))).unwrap();
         let before = plaintext(&doc);
         let out = remove(&mut doc);
         assert!(!contains(&out, b"/Encrypt"), "{file}: no /Encrypt");
@@ -174,6 +176,8 @@ fn a_restricting_user_password_is_refused_and_nothing_is_pending() {
         "r6-aes-256-user.pdf",
         "r5-aes-256-user.pdf",
         "r4-aes-128-user.pdf",
+        "r4-rc4-128-user.pdf",
+        "r3-rc4-128-user.pdf",
         "r2-rc4-40-user.pdf",
     ] {
         let mut doc = opened(file, "user");
@@ -193,6 +197,60 @@ fn an_empty_user_password_that_restricts_is_refused() {
         .apply_all(Origin::Local, [Op::from(RemoveEncryption::new())])
         .unwrap_err();
     assert_eq!(err.code(), "owner-password-required");
+}
+
+/// `bytes` with the first `from` replaced by `to` (the same length, so offsets stay valid).
+fn patch(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    let at = bytes.windows(from.len()).position(|w| w == from).unwrap();
+    [&bytes[..at], to, &bytes[at + to.len()..]].concat()
+}
+
+/// A `/P` edited to grant everything stays refused after saves that keep the encryption: the
+/// rebase onto the output must not read the permissions or the `/Perms` verdict again from the
+/// file as if it were new.
+#[test]
+fn an_edited_p_stays_refused_after_saves_that_keep_the_protection() {
+    let file = "r6-aes-256-user.pdf";
+    let bytes = patch(&fixture(&format!("encrypted/{file}")), b"/P -2324", b"/P -0004");
+    let mut doc = Document::open(bytes, OpenOptions::default().with_password(password(file, "user"))).unwrap();
+    assert!(!doc.cos().may_change_security());
+    for round in 0..2 {
+        set_title(&mut doc, "Changed");
+        let options = SaveOptions::new().with_entropy_seed(runtime_seed());
+        doc.save_and_rebase(Vec::new(), &options).unwrap();
+        assert!(doc.is_encrypted(), "round {round}");
+        assert!(
+            !doc.cos().may_change_security(),
+            "round {round}: the rebase granted the right"
+        );
+        let err = doc
+            .apply_all(Origin::Local, [Op::from(RemoveEncryption::new())])
+            .unwrap_err();
+        assert_eq!(err.code(), "owner-password-required", "round {round}");
+    }
+}
+
+/// The plan says what the save would do: a refusal, not a full rewrite that removes the
+/// encryption, for whoever may not change the protection.
+#[test]
+fn the_plan_refuses_as_the_save_does() {
+    let file = "r6-aes-256-user.pdf";
+    let doc = opened(file, "user");
+    let planner = SavePlanner::new(&doc).unwrap();
+    let options = SaveOptions::new().with_remove_encryption(true);
+    assert_eq!(
+        planner.plan(&options).map_err(|e| e.code()).err(),
+        Some("owner-password-required")
+    );
+    assert_eq!(
+        doc.plan(&options).map_err(|e| e.code()).err(),
+        Some("owner-password-required")
+    );
+    let mut doc = opened(file, "owner");
+    doc.apply_all(Origin::Local, [Op::from(RemoveEncryption::new())])
+        .unwrap();
+    assert!(doc.plan(&SaveOptions::new()).unwrap().removes_encryption());
 }
 
 #[test]
@@ -229,6 +287,17 @@ fn an_incremental_writer_never_appends_plaintext_to_an_encrypted_file() {
     assert_eq!((err.code(), out.len()), ("requires-rewrite", 0));
 }
 
+/// An unchanged encrypted document asked to drop its protection isn't handed back encrypted:
+/// the incremental writer refuses as it does for an edited one.
+#[test]
+fn an_incremental_writer_refuses_to_drop_the_protection_of_an_unchanged_file_too() {
+    let doc = opened("r6-aes-256-user.pdf", "owner");
+    let mut out = Vec::new();
+    let options = SaveOptions::new().with_remove_encryption(true);
+    let err = IncrementalWriter::new(doc.cos(), options).write(&mut out).unwrap_err();
+    assert_eq!((err.code(), out.len()), ("requires-rewrite", 0));
+}
+
 #[test]
 fn the_owner_password_given_after_opening_authorises_the_removal() {
     let file = "r6-aes-256-user.pdf";
@@ -247,6 +316,32 @@ fn the_owner_password_given_after_opening_authorises_the_removal() {
     doc.authenticate_owner(&Secret::new(password(file, "owner"))).unwrap();
     assert_eq!(doc.cos().matched_password(), Some(PasswordKind::Owner));
     assert!(!contains(&remove(&mut doc), b"/Encrypt"));
+}
+
+/// At R2 to R4 a password that is both the user's and the owner's opens the file as the
+/// user's (with its limits); given as the permissions password, it is found to be the owner's.
+#[test]
+fn a_password_that_is_both_is_the_owners_when_given_as_such() {
+    let file = "r4-aes-128-same.pdf";
+    let mut doc = opened(file, "user");
+    assert_eq!(doc.cos().matched_password(), Some(PasswordKind::User));
+    assert!(!doc.cos().may_change_security());
+    doc.authenticate_owner(&Secret::new(password(file, "owner"))).unwrap();
+    assert_eq!(doc.cos().matched_password(), Some(PasswordKind::Owner));
+    assert!(!contains(&remove(&mut doc), b"/Encrypt"));
+}
+
+/// The permissions password can't be given halfway through a transaction, as cancelling can't.
+#[test]
+fn the_permissions_password_waits_for_an_open_transaction() {
+    let file = "r6-aes-256-user.pdf";
+    let mut doc = opened(file, "user");
+    doc.begin(Origin::Local).unwrap();
+    let err = doc
+        .authenticate_owner(&Secret::new(password(file, "owner")))
+        .unwrap_err();
+    assert_eq!(err.code(), "nested-transaction");
+    assert_eq!(doc.cos().matched_password(), Some(PasswordKind::User));
 }
 
 /// A password an op log left out (`null`) is not the empty password: it is refused as missing.
@@ -274,7 +369,7 @@ fn an_unencrypted_file_has_nothing_to_remove() {
         .apply_all(Origin::Local, [Op::from(RemoveEncryption::new())])
         .unwrap_err();
     assert_eq!(err.code(), "not-encrypted");
-    let err = doc.authenticate_owner(&Secret::new("")).unwrap_err();
+    let err = doc.authenticate_owner(&Secret::new(String::new())).unwrap_err();
     assert_eq!(err.code(), "not-encrypted");
 }
 
@@ -386,7 +481,7 @@ fn a_failed_transaction_leaves_nothing_pending() {
     let mut doc = opened("r6-aes-256-user.pdf", "owner");
     let result = doc.transact(Origin::Local, |tx| {
         tx.apply(RemoveEncryption::new())?;
-        tx.apply(SetEncryption::new("", ""))?;
+        tx.apply(SetEncryption::new(String::new(), String::new()))?;
         Ok(())
     });
     assert!(result.is_err() && !doc.removes_encryption() && !doc.has_unsaved_changes());

@@ -150,6 +150,12 @@ impl FileKey {
     }
 }
 
+impl Drop for FileKey {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
+
 impl fmt::Debug for FileKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "FileKey(<{} bits redacted>)", self.bits())
@@ -261,6 +267,25 @@ fn candidates(password: &[u8], revision: u8) -> Vec<Vec<u8>> {
 /// Added in 0.2.0.
 #[must_use]
 pub fn authenticate(sec: &StandardSecurity<'_>, password: &[u8]) -> Option<Authenticated> {
+    authenticate_as(sec, password, false)
+}
+
+/// Authenticates `password` as the owner password only (ISO 32000-1 Algorithm 7, ISO 32000-2
+/// Algorithm 12): for a password given as the permissions password. Unlike [`authenticate`],
+/// a password that is also the user password is found to be the owner's at R2–R4 too, whose
+/// user-first order would report it as the user's.
+///
+/// Returns `None` when it isn't the owner password, or for a revision outside 2–6.
+///
+/// Added in 0.7.0.
+#[must_use]
+pub fn authenticate_owner(sec: &StandardSecurity<'_>, password: &[u8]) -> Option<Authenticated> {
+    authenticate_as(sec, password, true)
+}
+
+/// [`authenticate`], or with `owner_only` [`authenticate_owner`]. The password candidates are
+/// overwritten before they are dropped.
+fn authenticate_as(sec: &StandardSecurity<'_>, password: &[u8], owner_only: bool) -> Option<Authenticated> {
     let modern = match sec.revision {
         2..=4 => false,
         5 | 6 => true,
@@ -280,7 +305,7 @@ pub fn authenticate(sec: &StandardSecurity<'_>, password: &[u8]) -> Option<Authe
             auth::owner_r2_r4(sec, pw)
         }
     };
-    let candidates = candidates(password, sec.revision);
+    let mut candidates = candidates(password, sec.revision);
     let as_user = || {
         candidates
             .iter()
@@ -293,11 +318,14 @@ pub fn authenticate(sec: &StandardSecurity<'_>, password: &[u8]) -> Option<Authe
     };
     // ISO 32000-2 Algorithm 2.A checks the owner password first, so a password that is both is
     // reported as the owner's; R2–R4 keep the user-first order of ISO 32000-1 §7.6.3.4.
-    let found = if modern {
+    let found = if owner_only {
+        as_owner()
+    } else if modern {
         as_owner().or_else(as_user)
     } else {
         as_user().or_else(as_owner)
     };
+    zeroize::Zeroize::zeroize(&mut candidates);
     let (key, matched) = found?;
     let perms_valid = (sec.revision >= 5)
         .then_some(sec.perms)

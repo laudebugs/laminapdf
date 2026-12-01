@@ -5,7 +5,7 @@
 
 ## What happened
 
-A `removeEncryption` operation, or a permissions password, was given for a file that isn't encrypted.
+A `removeEncryption` operation, or a permissions password (`authenticateOwner`, `Document::authenticate_owner` in `laminapdf` and `laminapdf-ops`), was given for a file that isn't encrypted. The low-level `laminapdf_cos::Document::authenticate_owner` raises no error here: it returns without changing anything, and the layers above report this code.
 
 ## Why
 

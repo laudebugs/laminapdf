@@ -85,6 +85,16 @@ impl Secret {
     }
 }
 
+impl From<String> for Secret {
+    /// A secret that takes `text`'s buffer, so no copy of the password is left behind.
+    fn from(text: String) -> Self {
+        Self {
+            bytes: text.into_bytes(),
+            missing: false,
+        }
+    }
+}
+
 impl Default for Secret {
     /// A password that is not set.
     fn default() -> Self {

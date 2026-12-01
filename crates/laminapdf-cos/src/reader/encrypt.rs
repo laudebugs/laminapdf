@@ -35,6 +35,16 @@ pub struct Encryption {
     pub encrypt_metadata: bool,
 }
 
+/// The password a handler is unlocked with: the one an open was given (user or owner, the empty
+/// user password when none), or one given as the owner password only.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Password<'a> {
+    /// As [`crypt::authenticate`] tries it.
+    Any(Option<&'a [u8]>),
+    /// As [`crypt::authenticate_owner`] tries it.
+    Owner(&'a [u8]),
+}
+
 /// An authenticated standard security handler.
 #[derive(Debug, Clone)]
 pub(crate) struct Security {
@@ -188,9 +198,13 @@ impl Security {
         encrypt: &Dict,
         encrypt_object: Option<u32>,
         id0: &[u8],
-        password: Option<&[u8]>,
+        password: Password<'_>,
         known: Option<&Security>,
     ) -> Result<Self> {
+        let (password, owner_only) = match password {
+            Password::Any(password) => (password, false),
+            Password::Owner(password) => (Some(password), true),
+        };
         let (version, r) = handler_revision(encrypt)?;
         let modern = r >= 5;
 
@@ -229,11 +243,19 @@ impl Security {
             id0,
             encrypt_metadata,
         };
-        // A save's own output opens with the key the writer encrypted it under.
+        // A save's own output opens with the key the writer encrypted it under, and keeps what
+        // that key's handler already established: who opened it, its permissions and whether
+        // `/Perms` agreed. Read from the output again, an edited `/P` kept through the save would
+        // pass for a new, unchecked one.
         let (key, matched, perms_valid) = if let Some(known) = known {
-            (known.key.clone(), known.matched, None)
+            (known.key.clone(), known.matched, known.perms_valid)
         } else {
-            let auth = crypt::authenticate(&sec, password.unwrap_or_default()).ok_or_else(|| {
+            let authenticate = if owner_only {
+                crypt::authenticate_owner
+            } else {
+                crypt::authenticate
+            };
+            let auth = authenticate(&sec, password.unwrap_or_default()).ok_or_else(|| {
                 if user_encryption.is_none() {
                     invalid("bad /UE")
                 } else if owner_encryption.is_none() {
@@ -258,7 +280,7 @@ impl Security {
                 key_bits,
                 encrypt_metadata,
             },
-            permissions,
+            permissions: known.map_or(permissions, |k| k.permissions),
             matched,
             perms_valid,
             filters,
@@ -286,14 +308,17 @@ impl Security {
 
     /// Whether whoever opened the file may change or remove its protection (E11 plan §2.2): it
     /// was opened with the owner password, or with a user password whose `/P` grants every
-    /// defined permission and, for R5/R6, a `/Perms` entry that agrees with that `/P` (an edited
-    /// `/P` must not grant the right).
+    /// defined permission and, for R5/R6, a `/Perms` entry that is present and agrees with that
+    /// `/P` (ISO 32000-2 §7.6.4.4 requires it for R6). This stops a `/P` edited by hand; it can't
+    /// stop a holder of the user password, who has the file key and can forge a matching
+    /// `/Perms` (research 04 §7.5).
     pub(crate) fn may_change(&self) -> bool {
         match self.matched {
             PasswordKind::Owner => true,
             PasswordKind::User => {
                 let everything = Permissions::new(-1, self.info.revision).bits();
-                self.perms_valid() && self.permissions.bits() == everything
+                let perms_checked = self.info.revision < 5 || self.perms_valid == Some(true);
+                perms_checked && self.permissions.bits() == everything
             }
         }
     }
@@ -685,7 +710,7 @@ mod tests {
             ("R", 4.into()),
         ]);
         assert_eq!(
-            Security::unlock(&encrypt, None, b"", None, None)
+            Security::unlock(&encrypt, None, b"", Password::Any(None), None)
                 .err()
                 .map(|e| e.code()),
             Some("unsupported-security-handler")
@@ -700,7 +725,7 @@ mod tests {
             ("R", 7.into()),
         ]);
         assert!(matches!(
-            Security::unlock(&encrypt, None, b"", None, None),
+            Security::unlock(&encrypt, None, b"", Password::Any(None), None),
             Err(Error::UnsupportedSecurityHandler {
                 version: Some(5),
                 revision: Some(7),
@@ -717,7 +742,7 @@ mod tests {
             ("R", 3.into()),
         ]);
         assert_eq!(
-            Security::unlock(&encrypt, None, b"", None, None)
+            Security::unlock(&encrypt, None, b"", Password::Any(None), None)
                 .err()
                 .map(|e| e.code()),
             Some("invalid-structure")

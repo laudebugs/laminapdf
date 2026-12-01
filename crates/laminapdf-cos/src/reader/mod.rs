@@ -24,8 +24,8 @@ use std::fmt;
 use std::ops;
 use std::sync::Arc;
 
-use encrypt::Security;
 pub use encrypt::{Encryption, Encryptor};
+use encrypt::{Password, Security};
 use load::ObjStmMembers;
 pub use load::Resolved;
 pub use location::ObjectLocation;
@@ -361,7 +361,7 @@ impl Document {
             let mut doc = Self::new(base(), table, startxref, log.clone())?;
             // A password problem or an unsupported handler is never repaired around; an
             // `/Encrypt` that is merely damaged is, like a broken catalog.
-            let unlocked = match doc.read_security(options.password(), known) {
+            let unlocked = match doc.read_security(Password::Any(options.password()), known) {
                 Ok(security) => security.map_or(Ok(()), |s| doc.install_security(s)),
                 Err(e) => Err(e),
             };
@@ -401,7 +401,7 @@ impl Document {
         let scan = repair::scan(&source, &limits)?;
         let security = {
             let in_file = Self::new(base(), scan.in_file_table(), None, WarningLog::default())?;
-            let security = in_file.read_security(options.password(), known)?;
+            let security = in_file.read_security(Password::Any(options.password()), known)?;
             // Reading `/Encrypt` may have warned (a skipped key, a recovered length).
             for warning in in_file.warnings() {
                 log.raise(warning, &limits, strict)?;
@@ -528,7 +528,7 @@ impl Document {
     /// `/Encrypt`, or one that is `null` or resolves to `null`, which counts as absent, §7.3.10).
     /// Objects resolved on the way (an indirect `/Encrypt`, its `/CF`, the `/ID`) are read
     /// without decryption, which is what the spec asks for them.
-    fn read_security(&self, password: Option<&[u8]>, known: Option<&Security>) -> Result<Option<Security>> {
+    fn read_security(&self, password: Password<'_>, known: Option<&Security>) -> Result<Option<Security>> {
         let Some(encrypt) = self.trailer.get("Encrypt") else {
             return Ok(None);
         };
@@ -689,9 +689,14 @@ impl Document {
     /// Whether the protection of this document may be changed or removed by whoever opened it
     /// (E11 plan §2.2): true for an unencrypted document, for one opened with the owner
     /// password, and for one opened with a user password that grants every permission (a file
-    /// protected only to be opened), whose R5/R6 `/Perms` agrees with its `/P`. A file opened
-    /// with a user password that restricts anything, the empty one included, needs the owner
-    /// password ([`Document::authenticate_owner`]).
+    /// protected only to be opened), whose R5/R6 `/Perms` is present and agrees with its `/P`;
+    /// a save that keeps the encryption carries that verdict to the document it rebases onto. A
+    /// file opened with a user password that restricts anything, the empty one included, needs
+    /// the owner password ([`Document::authenticate_owner`]).
+    ///
+    /// The check stops a `/P` edited by hand, not a determined holder of the user password: an
+    /// R6 file's user password unwraps its file key, so that person can forge a matching
+    /// `/Perms`, or a new `/O` and `/OE` that unwrap the same key (research ch. 04 §7.5).
     ///
     /// ```
     /// use laminapdf_cos::{Document, OpenOptions};
@@ -711,20 +716,26 @@ impl Document {
     /// Authenticates `password` as the owner (permissions) password of a document opened with
     /// its user password, so [`Document::matched_password`] says
     /// [`PasswordKind::Owner`](laminapdf_syntax::crypt::PasswordKind::Owner) from now on and
-    /// [`Document::may_change_security`] holds. Nothing changes when it fails. The password is
-    /// not kept. An unencrypted document has no owner password: it is left as it is.
+    /// [`Document::may_change_security`] holds. The password is checked as the owner password
+    /// only, so one that is both the user's and the owner's counts as the owner's even at
+    /// R2–R4. Nothing changes when it fails. The password is not kept. An unencrypted document
+    /// has no owner password: the call returns `Ok(())` and changes nothing (`laminapdf-ops`
+    /// reports `not-encrypted` instead).
     ///
     /// # Errors
-    /// [`Error::WrongPassword`] when `password` is not the owner password (the user password
-    /// included); [`Error::InvalidStructure`] when the owner entry unlocks a different file key
-    /// than the one the document was opened with; errors reading `/Encrypt` again.
+    /// [`Error::WrongPassword`] when `password` is not the owner password (a user password
+    /// that isn't also the owner's included); [`Error::InvalidStructure`] when the owner entry
+    /// unlocks a different file key than the one the document was opened with; errors reading
+    /// `/Encrypt` again.
     ///
     /// Added in 0.7.0.
     pub fn authenticate_owner(&mut self, password: &[u8]) -> Result<()> {
         if self.security.is_none() {
             return Ok(());
         }
-        let other = self.read_security(Some(password), None)?.ok_or(Error::WrongPassword)?;
+        let other = self
+            .read_security(Password::Owner(password), None)?
+            .ok_or(Error::WrongPassword)?;
         match self.security.as_mut() {
             Some(security) => security.confirm_owner(&other),
             None => Ok(()),

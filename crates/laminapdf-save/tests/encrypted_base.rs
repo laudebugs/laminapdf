@@ -179,7 +179,8 @@ fn a_rewrite_keeps_the_protection_so_the_next_save_needs_no_password() {
 
 #[test]
 fn the_planner_calls_an_encrypted_base_free_and_removing_it_a_rewrite() {
-    let doc = open("corpus/enc.pdf", "");
+    // An empty user password that grants everything may remove the protection.
+    let doc = open("encrypted/r6-aes-256-empty.pdf", "");
     let planner = SavePlanner::new(&doc).unwrap();
     assert_eq!(
         (
@@ -197,7 +198,7 @@ fn the_planner_calls_an_encrypted_base_free_and_removing_it_a_rewrite() {
 
 #[test]
 fn an_incremental_save_with_remove_encryption_requires_a_rewrite() {
-    let mut doc = dirty("corpus/enc.pdf", "");
+    let mut doc = dirty("encrypted/r6-aes-256-empty.pdf", "");
     let options = SaveOptions::new()
         .with_mode(SaveMode::Incremental)
         .with_remove_encryption(true);
@@ -228,6 +229,8 @@ fn auto_with_remove_encryption_writes_a_plaintext_full_rewrite_of_every_fixture(
         };
         let original = open(&path, &password);
         let mut doc = dirty(&path, &password);
+        // At R2–R4 a password that is the user's too opens as the user's.
+        doc.authenticate_owner(&laminapdf_ops::Secret::new(&password)).unwrap();
         let mut out = Vec::new();
         let report = doc
             .save(&mut out, &SaveOptions::new().with_remove_encryption(true))

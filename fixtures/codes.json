@@ -417,7 +417,7 @@
       "code": "encrypted-base",
       "kind": "unsupported",
       "summary": "a save of an encrypted document was requested",
-      "hint": "saving encrypted documents is not supported yet; use another tool to decrypt or re-encrypt",
+      "hint": "save through Save::save with an entropy seed to keep the protection, or apply RemoveEncryption to drop it",
       "since": "0.1.0"
     },
     {
