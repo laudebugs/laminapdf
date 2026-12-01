@@ -347,11 +347,11 @@ pub(super) fn put(
         ocg::rename_group(doc, group, &put.mark.group_name())?;
     }
     let tagged = ParentTree::read(doc)?.is_some();
-    // The forms drawn so far, so the same text on many pages is drawn once. A font given by its
-    // bytes is still embedded as a subset by each distinct text drawn, so a text that differs on
-    // every page (a page number, a Bates number) embeds one subset a page: the generator embeds
-    // a subset for each box it draws and has no way to share a font between boxes.
+    // The forms drawn so far, so the same text on many pages is drawn once. A text that differs
+    // on every page (a page number, a Bates number) is drawn on each, and the boxes share the
+    // fonts given by their bytes: one subset of each, written after the last box.
     let mut drawn: BTreeMap<String, ObjRef> = BTreeMap::new();
+    let mut fonts = crate::annot::FontSet::new();
     for (ordinal, target) in targets.iter().enumerate() {
         let context = PageContext {
             sheet: target.sheet,
@@ -372,7 +372,7 @@ pub(super) fn put(
             let form = if let Some(form) = drawn.get(&key) {
                 *form
             } else {
-                let form = draw(doc, appearances, blobs, &child.spec)?;
+                let form = draw(doc, appearances, blobs, &child.spec, Some(&mut fonts))?;
                 drawn.insert(key, form);
                 form
             };
@@ -406,6 +406,7 @@ pub(super) fn put(
             }
         }
     }
+    generator.finish_fonts(&mut doc.cos_mut().edit(), &mut fonts)?;
     // A group no form names any more (a mark made unhideable) leaves the document's layers.
     for group in old_groups {
         release(doc, group)?;

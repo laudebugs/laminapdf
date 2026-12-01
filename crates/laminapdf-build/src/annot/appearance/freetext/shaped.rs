@@ -4,8 +4,10 @@
 //! [`simple`](super::simple) encodes them. Bold and italic in a font given by its bytes are drawn
 //! bolder (filled and outlined) and slanted.
 
+use std::collections::BTreeMap;
+
 use laminapdf_cos::CosMut;
-use laminapdf_ops::{AnnotFont, AppearanceRefusal, BlobStore, FreeText, RichText};
+use laminapdf_ops::{AnnotFont, AppearanceRefusal, BlobId, BlobStore, FreeText, RichText};
 use laminapdf_text::{
     Alignment, EmbedPolicy, Font, FontKey, FontRegistry, HarfRust, LayoutOptions, Line, PdfPiece, Standard14,
     StyledSpan, break_spans, pdf_line_run,
@@ -33,6 +35,18 @@ pub(in crate::annot::appearance) struct Fonts {
     pub(in crate::annot::appearance) faces: Vec<Face>,
     /// The fonts given by their bytes, in the order `Face::Embedded` numbers them.
     pub(in crate::annot::appearance) embedded: Vec<Font>,
+    /// The session's bytes each of those came from, by the same index.
+    pub(in crate::annot::appearance) ids: Vec<Option<BlobId>>,
+}
+
+/// The fonts given by their bytes that the boxes of one op share (`Appearances::content_in`): one
+/// registry, so a font is embedded once, however many boxes draw with it.
+#[derive(Default)]
+pub(in crate::annot::appearance) struct Shared {
+    /// Taken by the box being drawn and put back after it; `None` before the first box.
+    pub(in crate::annot::appearance) registry: Option<FontRegistry>,
+    /// The font each of the session's byte sets was registered as.
+    keys: BTreeMap<BlobId, FontKey>,
 }
 
 /// Whether the box needs this module: a font given by its bytes, or a character the standard 14
@@ -51,7 +65,7 @@ pub(in crate::annot::appearance) fn fonts(
     text: &FreeText,
     blobs: Option<&BlobStore>,
 ) -> Result<Fonts, AppearanceRefusal> {
-    let load = |id: &laminapdf_ops::BlobId| -> Result<Font, AppearanceRefusal> {
+    let load = |id: &BlobId| -> Result<Font, AppearanceRefusal> {
         let bytes = blobs.and_then(|b| b.get(id)).ok_or(AppearanceRefusal::NeedsText)?;
         let font = Font::from_bytes(bytes.clone()).map_err(|_| AppearanceRefusal::FontInvalid)?;
         // A licence that forbids embedding refuses here rather than when the subset is written.
@@ -67,10 +81,12 @@ pub(in crate::annot::appearance) fn fonts(
         list: Vec::new(),
         faces: Vec::new(),
         embedded: Vec::new(),
+        ids: Vec::new(),
     };
-    let push_embedded = |font: Font, out: &mut Fonts| {
+    let push_embedded = |id: &BlobId, font: Font, out: &mut Fonts| {
         let index = out.embedded.len();
         out.embedded.push(font.clone());
+        out.ids.push(Some(*id));
         for style in 0..STYLES {
             out.list.push(font.clone());
             out.faces.push(Face::Embedded {
@@ -88,11 +104,11 @@ pub(in crate::annot::appearance) fn fonts(
                 out.faces.push(Face::Standard(face));
             }
         }
-        AnnotFont::Font(ref id) => push_embedded(load(id)?, &mut out),
+        AnnotFont::Font(ref id) => push_embedded(id, load(id)?, &mut out),
         _ => return Err(AppearanceRefusal::NeedsText),
     }
     for id in &text.fallbacks {
-        push_embedded(load(id)?, &mut out);
+        push_embedded(id, load(id)?, &mut out);
     }
     Ok(out)
 }
@@ -181,16 +197,32 @@ pub(in crate::annot::appearance) struct Registered {
     pub(in crate::annot::appearance) keys: Vec<FontKey>,
 }
 
-/// Registers `fonts`' embedded fonts and reserves their objects.
+/// Registers `fonts`' embedded fonts and reserves their objects. With `shared`, a font an earlier
+/// box registered keeps its key and object, and the registry goes back to `shared` after the box
+/// instead of being finished with it.
 pub(in crate::annot::appearance) fn register(
     fonts: &Fonts,
     cos: &CosMut<'_>,
+    mut shared: Option<&mut Shared>,
 ) -> laminapdf_text::Result<(Registered, Vec<laminapdf_cos::ObjRef>)> {
-    let mut registry = FontRegistry::new();
+    let mut registry = shared
+        .as_deref_mut()
+        .and_then(|s| s.registry.take())
+        .unwrap_or_default();
     let mut keys = Vec::new();
     let mut refs = Vec::new();
-    for font in &fonts.embedded {
-        let key = registry.add(font.clone(), EmbedPolicy::Respect)?;
+    for (i, font) in fonts.embedded.iter().enumerate() {
+        let id = fonts.ids.get(i).copied().flatten();
+        let known = shared.as_deref().zip(id).and_then(|(s, id)| s.keys.get(&id).copied());
+        let key = if let Some(key) = known {
+            key
+        } else {
+            let key = registry.add(font.clone(), EmbedPolicy::Respect)?;
+            if let (Some(s), Some(id)) = (shared.as_deref_mut(), id) {
+                s.keys.insert(id, key);
+            }
+            key
+        };
         refs.push(registry.reference(key, cos.document())?);
         keys.push(key);
     }
@@ -227,6 +259,7 @@ mod tests {
             list: vec![Font::standard(Standard14::Helvetica); 2 * STYLES],
             faces: [[standard; STYLES], [fallback; STYLES]].concat(),
             embedded: Vec::new(),
+            ids: Vec::new(),
         };
         let (joined, spans) = spans(&RichText::plain("aŁb"), &fonts);
         let lists: Vec<(&str, Vec<usize>)> = spans

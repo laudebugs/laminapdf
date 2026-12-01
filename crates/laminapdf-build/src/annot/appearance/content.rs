@@ -44,6 +44,37 @@ pub(super) fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
 
 /// Writes `request`'s form into the overlay.
 pub(super) fn draw(cos: &mut CosMut<'_>, request: &ContentRequest<'_>) -> laminapdf_cos::Result<ObjRef> {
+    draw_with(cos, request, None)
+}
+
+/// [`draw`] for one of several boxes that share `fonts`; [`finish_fonts`] writes the fonts.
+pub(super) fn draw_in(
+    cos: &mut CosMut<'_>,
+    request: &ContentRequest<'_>,
+    fonts: &mut laminapdf_ops::FontSet,
+) -> laminapdf_cos::Result<ObjRef> {
+    draw_with(cos, request, Some(fonts))
+}
+
+/// Writes the fonts the boxes drawn with `fonts` share: one subset of each.
+#[cfg_attr(
+    not(feature = "freetext"),
+    expect(clippy::unnecessary_wraps, reason = "the same signature with and without text boxes")
+)]
+pub(super) fn finish_fonts(cos: &mut CosMut<'_>, fonts: &mut laminapdf_ops::FontSet) -> laminapdf_cos::Result<()> {
+    #[cfg(feature = "freetext")]
+    if !fonts.is_empty() {
+        return super::freetext::finish_shared(cos, fonts.state());
+    }
+    let _ = (cos, fonts);
+    Ok(())
+}
+
+fn draw_with(
+    cos: &mut CosMut<'_>,
+    request: &ContentRequest<'_>,
+    fonts: Option<&mut laminapdf_ops::FontSet>,
+) -> laminapdf_cos::Result<ObjRef> {
     match request.spec {
         ContentObjectSpec::Image { blob, crop } => {
             let image = request.blobs.get(blob).and_then(|bytes| image_writer::decode(bytes));
@@ -111,7 +142,7 @@ pub(super) fn draw(cos: &mut CosMut<'_>, request: &ContentRequest<'_>) -> lamina
             dict.insert("Resources", Dict::new());
             cos.create(Object::Stream(Stream::flate(dict, &content)))
         }
-        ContentObjectSpec::Text(block) => draw_text(cos, block, request),
+        ContentObjectSpec::Text(block) => draw_text(cos, block, request, fonts),
         _ => Err(invalid("an added object of a kind this version can't draw")),
     }
 }
@@ -148,18 +179,34 @@ fn check_text(_: &TextBlock, _: &ContentRequest<'_>) -> Result<(), AppearanceRef
 /// Draws added text through the text box generator: shaped, wrapped and clipped to the block's
 /// box, each font embedded as a subset with its `ToUnicode` map.
 #[cfg(feature = "freetext")]
-fn draw_text(cos: &mut CosMut<'_>, block: &TextBlock, request: &ContentRequest<'_>) -> laminapdf_cos::Result<ObjRef> {
+fn draw_text(
+    cos: &mut CosMut<'_>,
+    block: &TextBlock,
+    request: &ContentRequest<'_>,
+    fonts: Option<&mut laminapdf_ops::FontSet>,
+) -> laminapdf_cos::Result<ObjRef> {
     let paint = Paint {
         color: block.color.and_then(DeviceColor::of),
         opacity: 1.0,
         intent: request.intent,
     };
-    let (form, _) = super::freetext::draw(cos, &as_text_box(block), &paint, Some(request.blobs))?;
+    let (form, _) = super::freetext::draw(
+        cos,
+        &as_text_box(block),
+        &paint,
+        Some(request.blobs),
+        fonts.map(laminapdf_ops::FontSet::state),
+    )?;
     Ok(form)
 }
 
 #[cfg(not(feature = "freetext"))]
-fn draw_text(_: &mut CosMut<'_>, _: &TextBlock, _: &ContentRequest<'_>) -> laminapdf_cos::Result<ObjRef> {
+fn draw_text(
+    _: &mut CosMut<'_>,
+    _: &TextBlock,
+    _: &ContentRequest<'_>,
+    _: Option<&mut laminapdf_ops::FontSet>,
+) -> laminapdf_cos::Result<ObjRef> {
     Err(invalid("this build draws no text"))
 }
 
