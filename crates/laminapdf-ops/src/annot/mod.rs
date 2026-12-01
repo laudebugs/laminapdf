@@ -27,7 +27,7 @@ pub use add::{AddAnnot, AnnotCommon, PopupSpec};
 pub(crate) use appearance::Generator;
 pub use appearance::{
     Appearance, AppearanceRefusal, AppearanceRequest, Appearances, FieldAppearance, FieldAppearanceRequest,
-    FieldContent, IntentSpace,
+    FieldContent, FontSet, IntentSpace,
 };
 #[cfg(feature = "content-edit")]
 pub(crate) use conformance::all_embedded;

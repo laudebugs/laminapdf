@@ -5,6 +5,7 @@
 //! needs an appearance fails with `appearance-unavailable`, so no path writes an annotation
 //! without one.
 
+use std::any::Any;
 use std::fmt;
 
 use laminapdf_cos::{CosMut, ObjRef};
@@ -102,6 +103,39 @@ pub trait Appearances {
         })
     }
 
+    /// [`content`](Self::content) for one of several boxes that share `fonts`: a font given by its
+    /// bytes is embedded once for all of them, written by [`finish_fonts`](Self::finish_fonts)
+    /// after the last box, as one subset of the glyphs they all use. The default draws as
+    /// [`content`](Self::content) does, one subset per box, and ignores `fonts`.
+    ///
+    /// The forms made here name font objects that don't exist until `finish_fonts` writes them.
+    ///
+    /// # Errors
+    /// The overlay's errors.
+    ///
+    /// Added in 0.7.0.
+    fn content_in(
+        &self,
+        cos: &mut CosMut<'_>,
+        request: &crate::ContentRequest<'_>,
+        fonts: &mut FontSet,
+    ) -> laminapdf_cos::Result<ObjRef> {
+        let _ = fonts;
+        self.content(cos, request)
+    }
+
+    /// Writes the fonts the boxes drawn by [`content_in`](Self::content_in) with `fonts` share.
+    /// The default writes nothing: its boxes embedded their own.
+    ///
+    /// # Errors
+    /// The overlay's errors.
+    ///
+    /// Added in 0.7.0.
+    fn finish_fonts(&self, cos: &mut CosMut<'_>, fonts: &mut FontSet) -> laminapdf_cos::Result<()> {
+        let _ = (cos, fonts);
+        Ok(())
+    }
+
     /// Whether [`content`](Self::content) can draw `request`, asked before anything is written:
     /// an image whose bytes it can't read is [`AppearanceRefusal::ImageInvalid`]. The default
     /// refuses: a generator draws added content only when it says it can.
@@ -123,6 +157,53 @@ pub trait Appearances {
     fn image_size(&self, bytes: &[u8]) -> Option<(u32, u32)> {
         let _ = bytes;
         None
+    }
+}
+
+/// The fonts that several boxes drawn by one op share ([`Appearances::content_in`]): what the
+/// generator keeps between boxes, which this crate doesn't look into.
+///
+/// Added in 0.7.0.
+#[derive(Default)]
+pub struct FontSet {
+    state: Option<Box<dyn Any + Send>>,
+}
+
+impl FontSet {
+    /// An empty session.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The generator's state, made by `T::default()` on first use. A session holds one type: the
+    /// generator that began it asks for the same one each time.
+    ///
+    /// Added in 0.7.0.
+    pub fn state<T: Any + Send + Default>(&mut self) -> &mut T {
+        if !self.state.as_ref().is_some_and(|s| s.is::<T>()) {
+            self.state = Some(Box::<T>::default());
+        }
+        self.state
+            .as_mut()
+            .and_then(|s| s.downcast_mut::<T>())
+            .unwrap_or_else(|| unreachable!("the state was just set to a T"))
+    }
+
+    /// Whether the generator kept anything.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.state.is_none()
+    }
+}
+
+impl fmt::Debug for FontSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FontSet").field("used", &self.state.is_some()).finish()
     }
 }
 

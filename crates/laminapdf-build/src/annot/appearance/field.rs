@@ -487,7 +487,7 @@ fn shaped_text(
     let synthetic = synthetic(request, value, size);
     let list = shaped::fonts(&synthetic, request.blobs).map_err(refused)?;
     let (joined, lines) = shaped::lay_out(&synthetic, &list, width).map_err(refused)?;
-    let (mut registered, refs) = shaped::register(&list, cos).map_err(text_error)?;
+    let (mut registered, refs) = shaped::register(&list, cos, None).map_err(text_error)?;
     let mut embedded = Vec::new();
     for (i, r) in refs.into_iter().enumerate() {
         fonts.embedded(i, r);

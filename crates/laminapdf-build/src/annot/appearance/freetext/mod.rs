@@ -68,12 +68,42 @@ pub(super) fn check(text: &FreeText, blobs: Option<&BlobStore>) -> Result<(), Ap
     }
 }
 
+/// The fonts the text boxes of one op share (`Appearances::content_in`).
+#[cfg(feature = "text")]
+pub(super) use shaped::Shared as SharedFonts;
+/// Without text layout a box embeds no font, so there is nothing to share.
+#[cfg(not(feature = "text"))]
+#[derive(Default)]
+pub(super) struct SharedFonts;
+
+/// Writes the fonts the boxes drawn with `shared` use: one subset of each, of the glyphs of all
+/// the boxes.
+#[cfg_attr(
+    not(feature = "text"),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "the same signature with and without text layout"
+    )
+)]
+pub(super) fn finish_shared(cos: &mut CosMut<'_>, shared: &mut SharedFonts) -> laminapdf_cos::Result<()> {
+    #[cfg(feature = "text")]
+    if let Some(registry) = shared.registry.take() {
+        registry.finish_fonts(cos).map_err(text_error)?;
+    }
+    let _ = (cos, shared);
+    Ok(())
+}
+
 /// Draws `text` and writes its form, with the fonts it uses, into the overlay.
+///
+/// With `shared`, the fonts given by their bytes go into the session's registry and are written
+/// by [`finish_shared`], not here.
 pub(super) fn draw(
     cos: &mut CosMut<'_>,
     text: &FreeText,
     paint: &Paint,
     blobs: Option<&BlobStore>,
+    shared: Option<&mut SharedFonts>,
 ) -> laminapdf_cos::Result<(ObjRef, UserSpaceRect)> {
     let color = paint.color_or(DeviceColor::Gray(0.0));
     let mut drawn = super::drawing::freetext_frame(text, paint, color);
@@ -99,17 +129,23 @@ pub(super) fn draw(
     let mut fonts = FontNames::default();
     #[cfg(feature = "text")]
     if shaped::needed(text) {
-        let (registered, extent) = text_tier(c, text, &frame, &mut fonts, blobs, cos)?;
+        let mut shared = shared;
+        let (registered, extent) = text_tier(c, text, &frame, &mut fonts, blobs, cos, shared.as_deref_mut())?;
         c.restore_state();
         grow(&mut drawn.bbox, text, &frame, extent);
         drawn.fonts = fonts.write(cos)?;
         let written = drawn.write(cos)?;
         if let Some(registered) = registered {
-            registered.registry.finish_fonts(cos).map_err(text_error)?;
+            match shared {
+                Some(shared) => shared.registry = Some(registered.registry),
+                None => {
+                    registered.registry.finish_fonts(cos).map_err(text_error)?;
+                }
+            }
         }
         return Ok(written);
     }
-    let _ = blobs;
+    let _ = (blobs, shared);
     let extent = standard_tier(c, text, &frame, &mut fonts);
     c.restore_state();
     grow(&mut drawn.bbox, text, &frame, extent);
@@ -221,6 +257,7 @@ fn text_tier(
     fonts: &mut FontNames,
     blobs: Option<&BlobStore>,
     cos: &CosMut<'_>,
+    session: Option<&mut shaped::Shared>,
 ) -> laminapdf_cos::Result<(Option<shaped::Registered>, Extent)> {
     let refused = |_| laminapdf_cos::Error::InvalidStructure {
         kind: "text box",
@@ -231,7 +268,7 @@ fn text_tier(
     let room = frame.width - 2.0 * pad;
     let (joined, lines) = shaped::lay_out(text, &list, wraps(text).then_some(room)).map_err(refused)?;
     let mut extent = None;
-    let (mut registered, refs) = shaped::register(&list, cos).map_err(text_error)?;
+    let (mut registered, refs) = shaped::register(&list, cos, session).map_err(text_error)?;
     for (i, r) in refs.into_iter().enumerate() {
         fonts.embedded(i, r);
     }

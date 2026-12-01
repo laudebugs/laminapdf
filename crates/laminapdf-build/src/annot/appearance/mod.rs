@@ -59,7 +59,7 @@ impl laminapdf_ops::Appearances for AnnotationAppearances {
         };
         #[cfg(feature = "freetext")]
         if let AnnotSpec::FreeText(text) = request.spec {
-            let (form, rect) = freetext::draw(cos, text, &paint, request.blobs)?;
+            let (form, rect) = freetext::draw(cos, text, &paint, request.blobs, None)?;
             return Ok(laminapdf_ops::Appearance::new(form, rect));
         }
         if let AnnotSpec::Stamp(stamp) = request.spec {
@@ -127,6 +127,19 @@ impl laminapdf_ops::Appearances for AnnotationAppearances {
         request: &laminapdf_ops::ContentRequest<'_>,
     ) -> laminapdf_cos::Result<ObjRef> {
         content::draw(cos, request)
+    }
+
+    fn content_in(
+        &self,
+        cos: &mut CosMut<'_>,
+        request: &laminapdf_ops::ContentRequest<'_>,
+        fonts: &mut laminapdf_ops::FontSet,
+    ) -> laminapdf_cos::Result<ObjRef> {
+        content::draw_in(cos, request, fonts)
+    }
+
+    fn finish_fonts(&self, cos: &mut CosMut<'_>, fonts: &mut laminapdf_ops::FontSet) -> laminapdf_cos::Result<()> {
+        content::finish_fonts(cos, fonts)
     }
 
     fn check_content(
