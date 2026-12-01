@@ -73,6 +73,19 @@ pub(super) fn findings(
     work: &mut Work,
     opener: &Opener<'_>,
 ) -> Vec<RevisionChange> {
+    findings_with(old, new, bytes, covers, work, opener, MAX_HEADERS)
+}
+
+/// [`findings`] reading at most `max_headers` object headers in each revision.
+pub(super) fn findings_with(
+    old: &Cos,
+    new: &Cos,
+    bytes: &[u8],
+    covers: usize,
+    work: &mut Work,
+    opener: &Opener<'_>,
+    max_headers: usize,
+) -> Vec<RevisionChange> {
     let mut out = Vec::new();
     if old.was_repaired() || new.was_repaired() {
         out.push(RevisionChange::new(None, ChangeReason::Repaired));
@@ -87,7 +100,7 @@ pub(super) fn findings(
     {
         out.push(RevisionChange::new(None, ChangeReason::PrevSkipsSignedRevision));
     }
-    out.extend(unlisted(new, bytes, covers, work, opener));
+    out.extend(unlisted(new, bytes, covers, work, opener, max_headers));
     out
 }
 
@@ -95,7 +108,14 @@ pub(super) fn findings(
 /// sit in does not list, and, in the newest revision, that are not where the section puts the
 /// object. A viewer that rebuilds a damaged file's index by scanning takes the last body it
 /// finds, so an unlisted one is how content shows that the index does not.
-fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Opener<'_>) -> Vec<RevisionChange> {
+fn unlisted(
+    new: &Cos,
+    bytes: &[u8],
+    covers: usize,
+    work: &mut Work,
+    opener: &Opener<'_>,
+    max_headers: usize,
+) -> Vec<RevisionChange> {
     let Ok(revisions) = new.revision_index() else {
         return vec![RevisionChange::new(None, ChangeReason::Unreadable)];
     };
@@ -156,7 +176,15 @@ fn unlisted(new: &Cos, bytes: &[u8], covers: usize, work: &mut Work, opener: &Op
             out.push(RevisionChange::new(None, ChangeReason::Unreadable));
             continue;
         }
-        for (at, num) in headers(bytes, from, end).take(MAX_HEADERS) {
+        let mut met = headers(bytes, from, end)
+            .take(max_headers.saturating_add(1))
+            .collect::<Vec<_>>();
+        if met.len() > max_headers {
+            // The rest is not read: that is said, not left out.
+            met.truncate(max_headers);
+            out.push(RevisionChange::new(None, ChangeReason::LimitReached));
+        }
+        for (at, num) in met {
             let listed = revision.in_use.binary_search(&num).is_ok();
             let in_place = match &earlier {
                 Some(section) => section.in_place.contains(&(num, at as u64)),

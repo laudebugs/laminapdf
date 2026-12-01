@@ -1999,6 +1999,72 @@ fn kid_signed_visibly(b: &Base) -> Vec<Case> {
     )]
 }
 
+/// The kid-widget signature written the way Acrobat's incremental saves do: the changed field or
+/// widget packed in a new object stream, the signature dictionary beside it.
+fn packed_kids(b: &Base) -> Vec<Case> {
+    let p2 = b.p2.clone();
+    let appearance = stream(
+        vec![
+            ("Type", name("XObject")),
+            ("Subtype", name("Form")),
+            ("BBox", nums(&[0.0, 0.0, 200.0, 50.0])),
+        ],
+        "0 g 0 0 200 50 re f",
+    );
+    let parts = kid_parts(&p2, [0.0; 4], false);
+    let pack = |packed: u32| {
+        let (members, fresh): (Vec<_>, Vec<_>) = parts.iter().cloned().partition(|(n, _)| *n == packed);
+        bind(with_xref_stream(&p2, 800, &members, &fresh))
+    };
+    // The widget is rewritten, with a box and an appearance, in an object stream of a later update.
+    let quiet = bind(append(&p2, &kid_parts(&p2, [0.0; 4], false)));
+    let (_, widget) = kid_parts(&p2, [72.0, 72.0, 272.0, 122.0], true).remove(1);
+    let late = with_xref_stream(&quiet, 810, &[(601, widget)], &[(603, appearance)]);
+    let case = |name: &'static str,
+                bytes: Vec<u8>,
+                level: &'static str,
+                reasons: &'static [ChangeReason],
+                note: &'static str| Case {
+        name,
+        family: "objectStreamShadow",
+        paper: "ISO 32000-2 §7.5.7, §12.7.4.5",
+        bytes,
+        level,
+        reasons,
+        pyhanko: "FORM_FILLING",
+        patterns: &[],
+        milder_because: "",
+        note,
+    };
+    vec![
+        case(
+            "kid-widget-in-an-object-stream-signed-at-p2",
+            pack(601),
+            "formFill",
+            &[ChangeReason::SignatureAdded],
+            "A kid widget packed in the update's own object stream is still written in that update.",
+        ),
+        case(
+            "signature-field-in-an-object-stream-signed-at-p2",
+            pack(600),
+            "formFill",
+            &[ChangeReason::SignatureAdded],
+            "The field packed in the update's own object stream is still written in that update.",
+        ),
+        Case {
+            pyhanko: "OTHER",
+            patterns: &["sneakySignature"],
+            ..case(
+                "kid-widget-packed-after-its-signature-at-p2",
+                late,
+                "other",
+                &[ChangeReason::SignatureNotBound],
+                "An object stream written after the signature holds what the signature does not cover.",
+            )
+        },
+    ]
+}
+
 /// Six text fields signed, then every field's `/Kids` pointed at one array of all six widgets.
 fn pooled_kids(b: &Base) -> Vec<Case> {
     let plain = fixture(FORM);
@@ -2224,6 +2290,7 @@ fn corpus() -> Vec<Case> {
         late_kids(&base),
         kid_signed_visibly(&base),
         pooled_kids(&base),
+        packed_kids(&base),
         lock_permission(&base),
         object_streams(&base),
         xref(&base),

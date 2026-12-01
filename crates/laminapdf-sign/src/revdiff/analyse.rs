@@ -70,7 +70,7 @@ impl ByteSource for Prefix {
 /// Where the sections of the prefixes already read put the objects whose headers the scans meet,
 /// by the prefix's length (the revision's start is the end of the one before, so the length is
 /// the key): each prefix is read once for all the signatures, and only that is kept, never the
-/// documents; at most `MAX_CACHED` of them, the shortest evicted first.
+/// documents; the first `MAX_CACHED` of them, the rest read again where they are needed.
 type Cache = std::cell::RefCell<BTreeMap<usize, Option<Rc<structure::Section>>>>;
 const MAX_CACHED: usize = 128;
 
@@ -98,10 +98,11 @@ fn cached(
     // The document is dropped here: what is kept of it is the section.
     let read = open(bytes, end, options()).map(|prefix| Rc::new(structure::Section::of(&prefix, bytes, start, end)));
     let mut held = cache.borrow_mut();
-    if held.len() >= MAX_CACHED {
-        held.pop_first();
+    // The first prefixes stay: a later signature reads them again for nothing, and the ones past
+    // the cap again at their own cost (a scan over more would evict what the next one needs).
+    if held.len() < MAX_CACHED {
+        held.insert(end, read.clone());
     }
-    held.insert(end, read.clone());
     read
 }
 
@@ -134,6 +135,7 @@ pub(crate) fn analyse_with(
         return infos.iter().map(|_| failed(ChangeReason::Unreadable)).collect();
     };
     let cache = Cache::default();
+    let da = std::cell::RefCell::default();
     let mut state = State {
         cache: &cache,
         bytes: &bytes,
@@ -142,6 +144,7 @@ pub(crate) fn analyse_with(
         locks,
         permissions,
         work: Work::new(limits),
+        da: &da,
     };
     // Reading the signatures' locks and permissions is work too.
     state.work.begin_signature();
@@ -208,9 +211,17 @@ struct State<'a> {
     locks: Vec<laminapdf_save::SignatureFieldLock>,
     permissions: Vec<SignaturePermission>,
     work: Work,
+    /// The `/DA` names, read once for all the signatures.
+    da: &'a std::cell::RefCell<super::defaults::DaCache>,
 }
 
 impl State<'_> {
+    /// Charges what reading the `/DA` names cost since the last time; `false` past a limit.
+    fn pay_da_names(&mut self) -> bool {
+        let unpaid = self.da.borrow_mut().take_unpaid();
+        self.work.charge(unpaid)
+    }
+
     fn one(&mut self, old: &Cos, covers: usize, info: &SignatureInfo, doc_mdp: Option<&DocMdp>) -> Analysis {
         let mut found: BTreeSet<RevisionChange> = BTreeSet::new();
         let (cache, bytes, options) = (self.cache, self.bytes, self.options);
@@ -265,6 +276,7 @@ impl State<'_> {
             self.new,
             (u64::try_from(covers).unwrap_or(0), length),
             !mine.is_empty(),
+            (self.da, self.work.remaining().min(super::defaults::DA_UNITS)),
         );
         let mut owners: BTreeMap<u32, Owner> = BTreeMap::new();
         let mut judged: BTreeSet<Item> = BTreeSet::new();
@@ -311,8 +323,11 @@ impl State<'_> {
         if judge.dss_touched {
             found.insert(self.dss_finding(old));
         }
-        // Reading the resource names the `/DA`s use is work too.
-        self.work.charge(judge.da_spent());
+        // Reading the resource names the `/DA`s use is work too, charged before what was found is
+        // built into the answer.
+        if !self.pay_da_names() {
+            found.insert(RevisionChange::new(None, ChangeReason::LimitReached));
+        }
         found.extend(judge.into_changes());
         finish(found, permission_of(info, covers, doc_mdp, &self.permissions))
     }

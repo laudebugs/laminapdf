@@ -58,6 +58,14 @@ impl Work {
         self.used
     }
 
+    /// What may still be charged before a limit is passed: the least of the whole analysis's and
+    /// this signature's.
+    pub(super) const fn remaining(&self) -> u64 {
+        let whole = self.limits.work.saturating_sub(self.used);
+        let slice = self.limits.per_signature.saturating_sub(self.slice);
+        if whole < slice { whole } else { slice }
+    }
+
     /// Starts the account of one signature's analysis.
     pub(super) const fn begin_signature(&mut self) {
         self.slice = 0;

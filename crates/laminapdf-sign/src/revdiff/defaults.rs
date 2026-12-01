@@ -68,11 +68,45 @@ pub(super) fn additions(new_cos: &Cos, old: &Object, new: &Object, level: u8, ad
     true
 }
 
+/// The resource names the `/DA`s use: `None` when there are too many to tell.
+pub(super) type DaNames = Option<BTreeSet<Vec<u8>>>;
+
+/// What reading the resource names the `/DA`s use may cost, in work units.
+pub(super) const DA_UNITS: u64 = 200_000;
+
+/// The `/DA` names of the file, read once for all the signatures of an analysis, and what that
+/// cost and is not yet charged to the work counter.
+#[derive(Default)]
+pub(super) struct DaCache {
+    names: Option<DaNames>,
+    unpaid: u64,
+}
+
+impl DaCache {
+    /// The names, read within `allowance` units the first time they are asked for.
+    pub(super) fn names(&mut self, cos: &Cos, allowance: u64) -> &DaNames {
+        self.names.get_or_insert_with(|| {
+            let (names, spent) = da_names(cos, allowance);
+            self.unpaid = spent;
+            names
+        })
+    }
+
+    /// The cost not yet charged.
+    pub(super) const fn take_unpaid(&mut self) -> u64 {
+        let unpaid = self.unpaid;
+        self.unpaid = 0;
+        unpaid
+    }
+}
+
 /// The resource names any `/DA` of the form uses: the form's own and every field's (a field a
 /// lock does not cover as well: a name that restyles any of them is held back, which is the
 /// safe side), read within `allowance` units (a node, and a `/DA`'s bytes 64 to the unit, once
 /// for each distinct string). `None` when that is not enough to tell. Also how many were spent.
 pub(super) fn da_names(cos: &Cos, allowance: u64) -> (Option<BTreeSet<Vec<u8>>>, u64) {
+    #[cfg(test)]
+    super::live::da_read();
     let mut reader = Reader {
         cos,
         left: allowance,
@@ -94,6 +128,9 @@ pub(super) fn da_names(cos: &Cos, allowance: u64) -> (Option<BTreeSet<Vec<u8>>>,
     let spent = allowance - reader.left;
     (complete.then_some(reader.names), spent)
 }
+
+/// The most distinct names kept: a form uses a handful, and more is a flood.
+const MAX_NAMES: usize = 4096;
 
 /// The deepest direct nesting of fields followed.
 const MAX_DEPTH: usize = 64;
@@ -169,7 +206,7 @@ impl Reader<'_> {
             return false;
         }
         names_in(&s.bytes, &mut self.names);
-        true
+        self.names.len() <= MAX_NAMES
     }
 }
 
@@ -204,5 +241,8 @@ fn names_in(da: &[u8], out: &mut BTreeSet<Vec<u8>>) {
             name.push(b);
         }
         out.insert(name);
+        if out.len() > MAX_NAMES {
+            return;
+        }
     }
 }

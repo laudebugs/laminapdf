@@ -683,7 +683,7 @@ impl TapCerts for Dict {
 }
 
 #[test]
-fn many_signatures_each_followed_by_dozens_of_updates_read_each_prefix_once() {
+fn many_signatures_each_followed_by_dozens_of_updates_read_each_cached_prefix_once() {
     // A base whose cross-reference section lists thousands of objects, then 60 small updates.
     let mut w = Writer::new(1, 7);
     let root = w.reserve();
@@ -817,16 +817,6 @@ fn signatures_over_many_revisions_hold_a_few_documents_at_a_time() {
     assert!(peak <= 4, "{peak} documents held at once");
 }
 
-/// Runs `work` on another thread and fails, rather than hangs, when it does not end in `seconds`.
-fn within<T: Send + 'static>(seconds: u64, work: impl FnOnce() -> T + Send + 'static) -> T {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(work());
-    });
-    rx.recv_timeout(std::time::Duration::from_secs(seconds))
-        .unwrap_or_else(|_| panic!("did not end within {seconds} s"))
-}
-
 /// A form of `fields` text fields, each with one widget kid: the field is object `fields_at + i`,
 /// its widget `widgets_at + i`; the page lists the widgets.
 fn many_fields(count: u32) -> Vec<u8> {
@@ -919,7 +909,15 @@ fn many_parents_pointing_at_one_new_array_are_judged_in_work_proportional_to_it(
     // Four hundred fields, every `/Kids` redirected to one array of four hundred: judging each
     // parent's old list against the new array once is 160,000 steps, not a cube.
     let (signed, file) = kids_pooled(400);
-    let verdict = within(20, move || level(&file, signed.len(), Limits::STANDARD));
+    super::live::reset();
+    let verdict = level(&file, signed.len(), Limits::STANDARD);
+    // The pooled array is reached once for each parent that names it, each judged against one
+    // counterpart: four hundred, not their square.
+    assert!(
+        super::live::lists_judged() <= 400,
+        "{} lists",
+        super::live::lists_judged()
+    );
     assert!(reasons(&verdict).contains(&ChangeReason::FieldCreated), "{verdict:?}");
 }
 
@@ -950,11 +948,11 @@ fn a_cycle_of_arrays_in_the_field_tree_ends_in_the_names_a_da_uses() {
         ]),
     );
     let file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
-    let names = within(10, move || {
-        let cos = laminapdf_cos::Document::open(file, OpenOptions::default()).unwrap();
-        super::defaults::da_names(&cos, 100_000).0
-    });
+    let cos = laminapdf_cos::Document::open(file, OpenOptions::default()).unwrap();
+    // Each array is followed once: a handful of units, not the whole allowance.
+    let (names, spent) = super::defaults::da_names(&cos, 100_000);
     assert!(names.is_some_and(|n| n.is_empty()));
+    assert!(spent < 20, "{spent} units");
 }
 
 #[test]
@@ -988,25 +986,13 @@ fn many_fields_sharing_one_large_da_are_not_read_one_by_one_without_end() {
         ]),
     );
     let file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
-    let cos = std::sync::Arc::new(file);
-    let (shared, tight) = {
-        let (for_all, for_few) = (std::sync::Arc::clone(&cos), std::sync::Arc::clone(&cos));
-        (
-            within(30, move || {
-                let cos = laminapdf_cos::Document::open(for_all.to_vec(), OpenOptions::default()).unwrap();
-                super::defaults::da_names(&cos, 200_000)
-            }),
-            within(30, move || {
-                let cos = laminapdf_cos::Document::open(for_few.to_vec(), OpenOptions::default()).unwrap();
-                super::defaults::da_names(&cos, 1_000)
-            }),
-        )
-    };
+    let cos = laminapdf_cos::Document::open(file, OpenOptions::default()).unwrap();
     // The string is read once, not once for each field; and where the allowance is spent nothing
     // is known.
-    assert_eq!(shared.0, Some(std::collections::BTreeSet::new()));
-    assert!(shared.1 < 100_000, "{}", shared.1);
-    assert_eq!(tight.0, None);
+    let (names, spent) = super::defaults::da_names(&cos, 200_000);
+    assert_eq!(names, Some(std::collections::BTreeSet::new()));
+    assert!(spent < 100_000, "{spent}");
+    assert_eq!(super::defaults::da_names(&cos, 1_000).0, None);
 }
 
 #[test]
@@ -1079,6 +1065,97 @@ fn a_resource_that_is_no_category_is_not_extended_even_when_direct() {
     assert!(extended("Font", "F2", &mut added));
     assert_eq!(added, [b"F2".to_vec()]);
     assert!(!extended("Encoding", "B", &mut Vec::new()));
+}
+
+#[test]
+fn the_da_names_are_read_once_for_all_the_judges_of_an_analysis() {
+    // A lock is in force and a name is added to the form's defaults: each signature's judge asks
+    // which names the `/DA`s use, and the answer is the same for all of them.
+    let signed = base();
+    let new = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    super::live::reset();
+    let before = Object::Dict(d(vec![("Font", Object::Dict(d(vec![])))]));
+    let after = Object::Dict(d(vec![("Font", Object::Dict(d(vec![("F9", Object::Integer(1))])))]));
+    let cache = std::cell::RefCell::default();
+    for _ in 0..3 {
+        let mut judge = super::judge::Judge::new(&new, &new, (0, signed.len() as u64), true, (&cache, 100_000));
+        judge.object(
+            super::context::Ctx::FormDr,
+            super::judge::Owner::default(),
+            5,
+            &before,
+            &after,
+        );
+    }
+    assert_eq!(super::live::da_reads(), 1);
+}
+
+#[test]
+fn a_da_naming_thousands_of_distinct_resources_is_not_held_name_by_name() {
+    let mut da = Vec::new();
+    for n in 0..20_000 {
+        da.extend_from_slice(format!("/n{n} 1 Tf ").as_bytes());
+    }
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let field = w.add(Object::Dict(d(vec![
+        ("FT", Object::name("Tx")),
+        ("DA", Object::String(laminapdf_cos::PdfString::literal(da))),
+    ])));
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Pages", pages.into()),
+            (
+                "AcroForm",
+                Object::Dict(d(vec![("Fields", Object::Array(vec![field.into()]))])),
+            ),
+        ]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![])),
+            ("Count", Object::Integer(0)),
+        ]),
+    );
+    let file = w.finish(&[("Root", root)].into_iter().collect()).unwrap();
+    let cos = laminapdf_cos::Document::open(file, OpenOptions::default()).unwrap();
+    // Past what a form plausibly uses nothing is known, and a lock then holds.
+    assert_eq!(super::defaults::da_names(&cos, 200_000).0, None);
+}
+
+#[test]
+fn the_headers_of_a_revision_past_the_cap_are_a_limit_not_silence() {
+    let signed = base();
+    let mut file = signed.clone();
+    // One revision that writes thirty objects.
+    let changes: Vec<(u32, Object)> = (0..30u32).map(|n| (100 + n, Object::Integer(i64::from(n)))).collect();
+    file = update(&file, &changes);
+    let new = laminapdf_cos::Document::open(file.clone(), OpenOptions::default()).unwrap();
+    let old = laminapdf_cos::Document::open(signed.clone(), OpenOptions::default()).unwrap();
+    let mut work = super::walk::Work::new(Limits::STANDARD);
+    let known = |_: usize| false;
+    let open = |_: usize, _: usize| None;
+    let found = super::structure::findings_with(
+        &old,
+        &new,
+        &file,
+        signed.len(),
+        &mut work,
+        &super::structure::Opener {
+            known: &known,
+            open: &open,
+        },
+        10,
+    );
+    assert!(
+        found.iter().any(|c| c.reason == ChangeReason::LimitReached),
+        "{found:?}"
+    );
 }
 
 /// Three pages: one and two share the annotation list (object 6, with notes 8 and 9), three has

@@ -1,6 +1,7 @@
 //! The rules: what may differ between the signed revision's object and the file's, by the
 //! context the object is reached in ([`Ctx`]). Anything a rule does not name is forbidden.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Dict, Document as Cos, ObjRef, Object};
@@ -10,8 +11,6 @@ use laminapdf_syntax::text::decode_text_string;
 use super::context::{Ctx, is_widget};
 use super::{ChangeReason, RevisionChange};
 
-/// What reading the resource names the `/DA`s use may cost, in work units.
-const DA_UNITS: u64 = 200_000;
 /// The most changes one analysis lists; the rest are counted as `LimitReached`.
 pub(super) const MAX_CHANGES: usize = 256;
 /// The deepest direct nesting compared; deeper is a change.
@@ -48,9 +47,6 @@ pub(super) struct Owner {
 /// shape, a redaction.
 const COVERING: [&[u8]; 5] = [b"FreeText", b"Stamp", b"Redact", b"Square", b"Circle"];
 
-/// The resource names the `/DA`s use: `None` when there are too many fields to tell.
-type DaNames = Option<BTreeSet<Vec<u8>>>;
-
 /// What the rules decided so far, and what they read the new file's fields with.
 pub(super) struct Judge<'a> {
     /// The signed revision.
@@ -71,14 +67,20 @@ pub(super) struct Judge<'a> {
     pub(super) dss_touched: bool,
     /// More changes than [`MAX_CHANGES`] were found.
     pub(super) overflow: bool,
-    /// The resource names the fields' and the form's `/DA`s use, once read (`None`: too many to tell).
-    da_names: Option<DaNames>,
-    /// What reading them cost, to be charged to the work counter.
-    da_spent: u64,
+    /// The resource names the fields' and the form's `/DA`s use, read once for the analysis.
+    da: &'a RefCell<super::defaults::DaCache>,
+    /// What reading them may cost.
+    da_allowance: u64,
 }
 
 impl<'a> Judge<'a> {
-    pub(super) const fn new(old: &'a Cos, new: &'a Cos, (covers, length): (u64, u64), has_locks: bool) -> Self {
+    pub(super) const fn new(
+        old: &'a Cos,
+        new: &'a Cos,
+        (covers, length): (u64, u64),
+        has_locks: bool,
+        (da, da_allowance): (&'a RefCell<super::defaults::DaCache>, u64),
+    ) -> Self {
         Self {
             old,
             new,
@@ -89,14 +91,9 @@ impl<'a> Judge<'a> {
             has_locks,
             dss_touched: false,
             overflow: false,
-            da_names: None,
-            da_spent: 0,
+            da,
+            da_allowance,
         }
-    }
-
-    /// The work reading the `/DA` names cost.
-    pub(super) const fn da_spent(&self) -> u64 {
-        self.da_spent
     }
 
     pub(super) fn into_changes(self) -> BTreeSet<RevisionChange> {
@@ -128,6 +125,10 @@ impl<'a> Judge<'a> {
     }
 
     fn object_against(&mut self, ctx: Ctx, locked: Owner, num: u32, old: &Object, new: &Object) {
+        #[cfg(test)]
+        if ctx == Ctx::FieldList && !same(old, new, 0) {
+            super::live::list_judged();
+        }
         if same(old, new, 0) {
             return;
         }
@@ -180,12 +181,8 @@ impl<'a> Judge<'a> {
         let mut added = Vec::new();
         let pure = super::defaults::additions(self.new, old, new, level, &mut added);
         let named = self.has_locks && {
-            if self.da_names.is_none() {
-                let (names, spent) = super::defaults::da_names(self.new, DA_UNITS);
-                self.da_spent = spent;
-                self.da_names = Some(names);
-            }
-            let used = self.da_names.get_or_insert(None);
+            let mut cache = self.da.borrow_mut();
+            let used = cache.names(self.new, self.da_allowance);
             used.as_ref().is_none_or(|used| added.iter().any(|n| used.contains(n)))
         };
         if pure && !named {
@@ -547,10 +544,18 @@ impl<'a> Judge<'a> {
         // same update: a kid given its box or appearance, or added, after the signature is not
         // what the signature covers.
         let owner_in_place = owner.is_none_or(|num| {
-            matches!(
-                self.new.object_location(num),
-                Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) if holder(offset) == Some(end)
-            )
+            // An object packed in an object stream was written with the stream that holds it.
+            let written = match self.new.object_location(num) {
+                Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) => Some(offset),
+                Some(laminapdf_cos::ObjectLocation::ObjectStream { stream, .. }) => {
+                    match self.new.object_location(stream) {
+                        Some(laminapdf_cos::ObjectLocation::Offset { offset, .. }) => Some(offset),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            written.is_some_and(|offset| holder(offset) == Some(end))
         });
         owner_in_place && offset < first && holder(offset) == Some(end)
     }
