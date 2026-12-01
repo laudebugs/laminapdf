@@ -121,11 +121,12 @@ impl Scan<'_> {
             }
             // A merged field and widget's actions are listed with the annotation.
             let direct = obj.as_ref().is_none();
-            if dict.get_name("Subtype") != Some(b"Widget") || direct {
+            let widget = self.doc.name_entry(dict, "Subtype")?.as_deref() == Some(b"Widget");
+            if !widget || direct {
                 self.additional(dict, &Owner::FormField(name.clone()))?;
             }
             if direct
-                && dict.get_name("Subtype") == Some(b"Widget")
+                && widget
                 && let Some(a) = dict.get("A")
             {
                 self.actions(a, &Trigger::Activate, &Owner::FormField(name.clone()))?;

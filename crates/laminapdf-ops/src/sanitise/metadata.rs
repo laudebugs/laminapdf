@@ -9,7 +9,7 @@ use laminapdf_model::set_catalog_entry;
 use laminapdf_model::xmp::PacketState;
 
 use super::report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
-use super::walk::{Budget, delete, dict_of, edit_every_dict, every_object, exists, number, reference_counts};
+use super::walk::{Budget, delete, dict_of, edit_every_dict, every_object, exists, name, number, reference_counts};
 use crate::error::Result;
 
 pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport, budget: &Budget) -> Result<()> {
@@ -99,10 +99,11 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
             .unwrap_or(0)
             .saturating_sub(dropped.get(&num).copied().unwrap_or(0));
         let packet = match &*object {
-            Object::Stream(st) => {
-                st.dict.get_name("Type") == Some(b"Metadata") || st.dict.get_name("Subtype") == Some(b"XML")
-            }
-            other => dict_of(other).is_some_and(|d| d.get_name("Type") == Some(b"Metadata")),
+            Object::Stream(_) => is(doc, num, Holds::Metadata)?,
+            other => match dict_of(other) {
+                Some(d) => name(doc, d, "Type")?.as_deref() == Some(b"Metadata"),
+                None => false,
+            },
         };
         // One still referenced elsewhere stays, and the scan after the removals fails the op.
         if left == 0 && packet {
@@ -115,8 +116,8 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
     still_named(doc, &named, &counts, &dropped)
 }
 
-/// Fails when a metadata stream a removed `/Metadata` key named is still named by something
-/// else: the save would write its packet.
+/// Fails when a stream a removed `/Metadata` key named is still named by something else and
+/// holds a packet (it is typed as metadata, or its data reads as XMP): the save would write it.
 fn still_named(
     doc: &mut laminapdf_model::Document,
     named: &BTreeSet<u32>,
@@ -130,7 +131,7 @@ fn still_named(
             .copied()
             .unwrap_or(0)
             .saturating_sub(dropped.get(&num).copied().unwrap_or(0));
-        if left > 0 && exists(doc, num)? && is(doc, num, Holds::Metadata)? {
+        if left > 0 && exists(doc, num)? && (is(doc, num, Holds::Metadata)? || holds_xmp(doc, num)?) {
             kept += 1;
         }
     }
@@ -138,6 +139,21 @@ fn still_named(
         return Err(crate::error::Error::SanitiseIncomplete(kept));
     }
     Ok(())
+}
+
+/// Whether stream `num`'s data (decoded, else as stored) reads as an XMP packet.
+fn holds_xmp(doc: &laminapdf_model::Document, num: u32) -> Result<bool> {
+    let Some(object) = tolerant(doc.object(num))? else {
+        return Ok(false);
+    };
+    let Object::Stream(st) = &*object else {
+        return Ok(false);
+    };
+    let decoded = tolerant(doc.decode_stream(st))?;
+    let data = decoded.as_deref().unwrap_or(&st.data);
+    Ok([b"xmpmeta".as_slice(), b"<?xpacket", b"adobe:ns:meta"]
+        .iter()
+        .any(|marker| data.windows(marker.len()).any(|w| w == *marker)))
 }
 
 /// What a removed key says its object holds.
@@ -151,7 +167,8 @@ enum Holds {
     Image,
 }
 
-/// Whether object `num` is what `holds` says.
+/// Whether object `num` is what `holds` says, its `/Type` and `/Subtype` read through a
+/// reference.
 fn is(doc: &laminapdf_model::Document, num: u32, holds: Holds) -> Result<bool> {
     let Some(object) = tolerant(doc.object(num))? else {
         return Ok(false);
@@ -159,11 +176,12 @@ fn is(doc: &laminapdf_model::Document, num: u32, holds: Holds) -> Result<bool> {
     Ok(match (holds, &*object) {
         (Holds::Info, Object::Dict(d)) => d.get("Type").is_none(),
         (Holds::Metadata, Object::Stream(st)) => {
-            st.dict.get_name("Type") == Some(b"Metadata") || st.dict.get_name("Subtype") == Some(b"XML")
+            name(doc, &st.dict, "Type")?.as_deref() == Some(b"Metadata")
+                || name(doc, &st.dict, "Subtype")?.as_deref() == Some(b"XML")
         }
         (Holds::Image, Object::Stream(st)) => {
-            matches!(st.dict.get_name("Type"), None | Some(b"XObject"))
-                && matches!(st.dict.get_name("Subtype"), None | Some(b"Image"))
+            matches!(name(doc, &st.dict, "Type")?.as_deref(), None | Some(b"XObject"))
+                && matches!(name(doc, &st.dict, "Subtype")?.as_deref(), None | Some(b"Image"))
         }
         _ => false,
     })

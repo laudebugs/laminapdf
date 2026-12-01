@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use laminapdf_cos::{Dict, Object, Result, tolerant};
 
+use super::actions::EXTERNAL_DATA;
 use super::{Scan, XmpPacket, len};
 use crate::document::Document;
 use crate::values::find_bytes as find;
@@ -29,17 +30,20 @@ impl Scan<'_> {
             if matches!(&*obj, Object::Stream(_)) && dict.get_int("S").is_some() && dict.get("Type").is_none() {
                 hints.push(num);
             }
-            if dict.get_name("Type") == Some(b"Metadata") && Some(num) != xmp_object {
+            let kind = self.doc.name_entry(dict, "Type")?;
+            if kind.as_deref() == Some(b"Metadata") && Some(num) != xmp_object {
                 self.out.metadata_streams.push(num);
             }
-            // Its own dictionary or a direct one inside it (an annotation in `/Annots`).
-            if holds_active(&obj, 0) {
+            // Its own dictionary or a direct one inside it (an annotation in `/Annots`), or a
+            // stream whose data is read from another file.
+            let external = matches!(&*obj, Object::Stream(s) if EXTERNAL_DATA.iter().any(|k| s.dict.contains_key(k)));
+            if external || self.holds_active(&obj, 0)? {
                 self.out.active_holders.push(num);
             }
             if dict.get("PieceInfo").is_some() {
                 self.out.piece_info.push(num);
             }
-            if dict.get("Thumb").is_some() && dict.get_name("Type") == Some(b"Page") {
+            if dict.get("Thumb").is_some() && kind.as_deref() == Some(b"Page") {
                 self.out.thumbnails.push(num);
             }
         }
@@ -73,31 +77,70 @@ impl Scan<'_> {
     }
 }
 
-/// How deep [`holds_active`] looks into an object's own dictionaries and arrays.
+/// How deep [`Scan::holds_active`] looks into an object's own dictionaries and arrays.
 const MAX_HOLDER_DEPTH: usize = 32;
 
-/// Whether `obj`, or a direct dictionary inside it, holds active content outside an action: a
-/// 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or `/RichMediaContent`, named
-/// renditions (`/Names /Renditions`), or a reference XObject's external file (a form with
-/// `/Ref`). Past [`MAX_HOLDER_DEPTH`] it looks no further: what a sanitise removes there it
-/// finds through its own walk.
-fn holds_active(obj: &Object, depth: usize) -> bool {
-    if depth > MAX_HOLDER_DEPTH {
-        return false;
-    }
-    let dict = match obj {
-        Object::Dict(d) => d,
-        Object::Stream(s) => &s.dict,
-        Object::Array(items) => return items.iter().any(|i| holds_active(i, depth + 1)),
-        _ => return false,
-    };
-    ["OnInstantiate", "Scripts", "RichMediaContent", "Renditions"]
-        .iter()
-        .any(|k| dict.contains_key(k))
-        || (dict.contains_key("Ref") && dict.get_name("Subtype") == Some(b"Form"))
-        || dict
+impl Scan<'_> {
+    /// Whether `obj`, or a direct dictionary inside it, holds active content outside an action:
+    /// a 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or `/RichMediaContent`, named
+    /// renditions (`/Names /Renditions`), a reference XObject's external file (a form with
+    /// `/Ref`), or a movie annotation whose movie is another file or on the web. `/Subtype` is
+    /// read through a reference. Past [`MAX_HOLDER_DEPTH`] it looks no further: what a sanitise
+    /// removes there it finds through its own walk.
+    fn holds_active(&mut self, obj: &Object, depth: usize) -> Result<bool> {
+        if depth > MAX_HOLDER_DEPTH {
+            return Ok(false);
+        }
+        let dict = match obj {
+            Object::Dict(d) => d,
+            Object::Stream(s) => &s.dict,
+            Object::Array(items) => {
+                for item in items {
+                    if self.holds_active(item, depth + 1)? {
+                        return Ok(true);
+                    }
+                }
+                return Ok(false);
+            }
+            _ => return Ok(false),
+        };
+        if ["OnInstantiate", "Scripts", "RichMediaContent", "Renditions"]
             .iter()
-            .any(|(_, v)| matches!(v, Object::Dict(_) | Object::Array(_)) && holds_active(v, depth + 1))
+            .any(|k| dict.contains_key(k))
+        {
+            return Ok(true);
+        }
+        let subtype = if dict.contains_key("Ref") || dict.contains_key("Movie") {
+            self.doc.name_entry(dict, "Subtype")?
+        } else {
+            None
+        };
+        match subtype.as_deref() {
+            Some(b"Form") if dict.contains_key("Ref") => return Ok(true),
+            Some(b"Movie") if self.outward_movie(dict)? => return Ok(true),
+            _ => {}
+        }
+        for (_, v) in dict.iter() {
+            if matches!(v, Object::Dict(_) | Object::Array(_)) && self.holds_active(v, depth + 1)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether a movie annotation's movie (`/Movie /F`, §13.4) is another file or on the web.
+    fn outward_movie(&mut self, annot: &Dict) -> Result<bool> {
+        let Some(movie) = annot.get("Movie") else {
+            return Ok(false);
+        };
+        let Some(movie) = self.read(movie)? else {
+            return Ok(false);
+        };
+        let Some(file) = movie.as_dict().and_then(|m| m.get("F")) else {
+            return Ok(false);
+        };
+        self.doc.file_reaches_outside(file, &mut self.targets)
+    }
 }
 
 /// The namespace URIs `xmlns:prefix="…"` attributes declare in `xml`, once each, in order.

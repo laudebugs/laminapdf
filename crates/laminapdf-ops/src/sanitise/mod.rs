@@ -142,7 +142,11 @@ strip_op!(
 strip_op!(
     /// Removes active content (§12.6, §12.7.9; ADR 0021): the `/JavaScript` name tree, an
     /// `/OpenAction` action (a destination stays), every `/AA` dictionary, every `/A` whose
-    /// actions run a script, launch, submit, import or go out of the file (`GoToR`, `URI`), and
+    /// actions run a script, launch, submit, import or go out of the file (`GoToR`, `URI`, or a
+    /// target that is another file or the web), rich media (`/RichMediaContent`, its settings and
+    /// scripts) and 3D scripts, the named renditions (`/Names /Renditions`), what a viewer would
+    /// fetch from elsewhere (a reference XObject's `/Ref`, a stream's external data `/F`,
+    /// `/FFilter` and `/FDecodeParms`, a movie stored in another file), and
     /// the form's XFA part whole, with its packet streams and the catalog's `/NeedsRendering`.
     /// The `AcroForm` fields stay as the XFA form's static fallback. The report's warnings name
     /// the fields that lose their format and keystroke scripts, and say when the form was XFA

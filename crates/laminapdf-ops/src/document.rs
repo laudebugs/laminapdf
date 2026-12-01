@@ -900,9 +900,15 @@ impl Document {
                     .history
                     .push(undo.clone(), state.touched.clone(), state.pending, state.coalesce);
                 // Transactions that cancel out leave no undo step: what they sanitised no longer
-                // counts.
+                // counts as undoable, but the rewrite it asked for stays held, as for a sanitise
+                // that changed nothing, so the file's earlier revisions still go.
                 if let Some(dropped) = dropped {
                     self.count_sanitised(&dropped, false);
+                    if !dropped.sanitised().is_empty() {
+                        self.rewrite
+                            .get_or_insert_default()
+                            .extend(dropped.sanitised().iter().copied());
+                    }
                 }
             } else {
                 // A remote or system change ends coalescing: merging across it would let

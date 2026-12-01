@@ -237,7 +237,7 @@ fn every_fixture_sanitises() {
                     done += 1;
                     let left = doc
                         .disclosure()
-                        .map(|d| d.actions.iter().any(Action::is_active_content));
+                        .map(|d| d.actions.iter().any(Action::is_active_content) || !d.active_holders.is_empty());
                     assert!(!left.unwrap_or(false), "{}: active content left", path.display());
                 }
                 Err(e) => failed.push(format!("{}: {}", path.display(), e.code())),

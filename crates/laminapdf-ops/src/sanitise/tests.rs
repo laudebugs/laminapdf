@@ -62,3 +62,20 @@ fn an_object_nested_too_deep_fails_as_a_limit() {
     let err = super::walk::each_dict(&mut object, &Budget::new(), &mut |_| Ok(false)).unwrap_err();
     assert_eq!((err.code(), err.kind().as_str()), ("sanitise-limit", "limit"));
 }
+
+/// The check reads what the strip left on its own: a stream whose data is read from the web and
+/// a movie annotation whose movie is, each found without the strip having run.
+#[test]
+fn the_check_finds_external_stream_data_and_outward_movies() {
+    let file = doc(&[
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Annots [4 0 R] /Resources << /XObject << /I 5 0 R >> >> >>",
+        "<< /Type /Annot /Subtype /Movie /Rect [0 0 1 1] /Movie << /F (m.mov) >> >>",
+        "<< /Type /XObject /Subtype /Image /F << /FS /URL /F (http://x/i) >> /Length 0 >> stream\n\nendstream",
+    ]);
+    assert_eq!(
+        scan::residue(&file, &[SanitiseCategory::ActiveContent], &Budget::new()).unwrap(),
+        2
+    );
+}

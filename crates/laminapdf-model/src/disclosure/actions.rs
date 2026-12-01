@@ -160,8 +160,6 @@ impl Scan<'_> {
     }
 }
 
-/// The standard named actions (ISO 32000-2 Table 203): page moves. Any other name is a viewer's
-/// own command (`/Print`, `/SaveAs`), which acts outside the page.
 /// What checking action targets has learned and cost, kept across the actions of one scan: the
 /// verdict for each target object already read, so many actions sharing one target read it once,
 /// and the steps taken (each value looked at), which a caller may charge to a budget.
@@ -172,9 +170,9 @@ pub struct TargetCheck {
     steps: u64,
     /// Past this many steps every check answers yes (`u64::MAX` unless a caller sets one).
     limit: Option<u64>,
-    verdict: BTreeMap<u32, bool>,
-    /// An indirect array's verdict, by object and whether a string in it is a file name.
-    arrays: BTreeMap<(u32, bool), bool>,
+    /// Each target object's verdict: a dictionary's by object, an array's by object and what a
+    /// string in it is.
+    verdict: BTreeMap<(u32, Slot), bool>,
 }
 
 impl TargetCheck {
@@ -210,18 +208,23 @@ impl TargetCheck {
     }
 }
 
-/// Whether a file name (a file specification string) names a file elsewhere than beside the
-/// document: a UNC or network path (`\\host`, `//host`), a URL (`scheme://`), an absolute path
-/// (`/…`, `C:…`), or anything that can't be read as text.
+/// Whether a file name (a file specification string) beside an embedded copy may name a file
+/// elsewhere: anything but a plain relative name. A plain one is printable text (letters, digits,
+/// spaces and `-_.,()[]{}+=~!@#$&'`), its segments split at `/` or `\\` none of them empty,
+/// `.` or `..`, so it has no leading separator, no colon (a drive, a URL scheme, a classic Mac
+/// path), no percent escape, no control or invisible character, and no text that can't be read.
 fn names_elsewhere(bytes: &[u8]) -> bool {
     let text = laminapdf_syntax::text::decode_text_string(bytes);
-    let t = text.trim_start();
-    t.starts_with('\\')
-        || t.starts_with('/')
-        || t.contains("://")
-        || t.as_bytes().get(1) == Some(&b':')
-        || t.contains('\u{fffd}')
+    let plain_char = |c: char| c.is_alphanumeric() || " -_.,()[]{}+=~!@#$&'".contains(c);
+    // An empty name is one empty segment.
+    let plain = text
+        .split(['/', '\\'])
+        .all(|segment| !segment.is_empty() && segment != "." && segment != ".." && segment.chars().all(plain_char));
+    !plain
 }
+
+/// The keys of a stream dictionary that read its data from another file (§7.3.8.2).
+pub(super) const EXTERNAL_DATA: [&str; 3] = ["F", "FFilter", "FDecodeParms"];
 
 /// The standard named actions (ISO 32000-2 Table 203): page moves. Any other name is a viewer's
 /// own command (`/Print`, `/SaveAs`), which acts outside the page.
@@ -267,16 +270,31 @@ const TARGET_KEYS: [&str; 12] = [
 const MAX_TARGET_OBJECTS: usize = 64;
 const MAX_TARGET_DEPTH: usize = 16;
 
-/// One action's target walk.
+/// What a cached verdict is for: a dictionary (or stream), whose verdict is its own, or an array,
+/// whose verdict depends on what a string in it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Slot {
+    Dict,
+    Array(FileName),
+}
+
+/// One action's target walk. Objects are cached as in Tarjan's algorithm: an object met again
+/// while its walk is under way answers no for now and marks the objects since it as part of a
+/// cycle; those wait, and get their verdict when the walk returns to the object the cycle
+/// started at, which has then seen everything any of them reaches. So each object is walked
+/// once per [`TargetCheck`], cycles or not.
 struct Target<'a> {
     doc: &'a Document,
     check: &'a mut TargetCheck,
     objects: usize,
-    /// Objects whose walk is under way: met again, they answer no for now, and nothing decided
-    /// while one is open is kept unless it is yes.
-    open: std::collections::BTreeSet<u32>,
-    /// How many times the walk met an object under way.
-    cycles: usize,
+    /// Objects whose walk is under way, by their place on the walk's path.
+    open: BTreeMap<(u32, Slot), usize>,
+    /// The lowest place on the path an object under way was met again at, since the current
+    /// object's walk began.
+    back: usize,
+    /// Objects decided while a cycle above them was open: they take the verdict of the object
+    /// the cycle started at.
+    waiting: Vec<(u32, Slot)>,
 }
 
 impl Target<'_> {
@@ -319,7 +337,7 @@ impl Target<'_> {
             }
             let Some(value) = d.get(key) else { continue };
             let file_name = if FILE_KEYS.contains(key) {
-                // Beside an embedded copy, only a name that points elsewhere still reaches out.
+                // Beside an embedded copy, only a name that may point elsewhere still reaches out.
                 if embedded { FileName::Elsewhere } else { FileName::Any }
             } else if *key == "D" && data {
                 FileName::Any
@@ -348,20 +366,23 @@ impl Target<'_> {
         }
     }
 
-    /// [`Target::value`] for a reference: each object read once per check, its verdict kept
-    /// unless a cycle was open while it was decided (then only a yes is kept).
+    /// The verdict kept for object `num` read as a dictionary or as an array under `file_name`.
+    fn known(&self, num: u32, file_name: FileName) -> Option<bool> {
+        [Slot::Dict, Slot::Array(file_name)]
+            .iter()
+            .find_map(|slot| self.check.verdict.get(&(num, *slot)).copied())
+    }
+
+    /// [`Target::value`] for a reference: each object walked once per check (see [`Target`]).
     fn reference(&mut self, num: u32, value: &Object, file_name: FileName, depth: usize) -> Result<bool> {
-        let array_key = (num, file_name != FileName::No);
-        if let Some(&known) = self
-            .check
-            .verdict
-            .get(&num)
-            .or_else(|| self.check.arrays.get(&array_key))
-        {
+        if let Some(known) = self.known(num, file_name) {
             return Ok(known);
         }
-        if self.open.contains(&num) {
-            self.cycles += 1;
+        if let Some(&at) = [Slot::Dict, Slot::Array(file_name)]
+            .iter()
+            .find_map(|slot| self.open.get(&(num, *slot)))
+        {
+            self.back = self.back.min(at);
             return Ok(false);
         }
         self.objects += 1;
@@ -371,26 +392,37 @@ impl Target<'_> {
         let Some(read) = self.doc.read(value)? else {
             return Ok(false);
         };
-        let cycles = self.cycles;
-        self.open.insert(num);
-        let out = match &*read {
-            Object::Dict(d) => self.dict(d, false, depth + 1)?,
-            Object::Stream(st) => self.dict(&st.dict, false, depth + 1)?,
-            Object::String(s) => file_name.reaches(&s.bytes),
-            Object::Array(items) => self.array(items, file_name, depth + 1)?,
-            _ => false,
+        let slot = match &*read {
+            Object::Dict(_) | Object::Stream(_) => Slot::Dict,
+            Object::Array(_) => Slot::Array(file_name),
+            Object::String(s) => return Ok(file_name.reaches(&s.bytes)),
+            _ => return Ok(false),
         };
-        self.open.remove(&num);
-        if out || self.cycles == cycles {
-            match &*read {
-                Object::Dict(_) | Object::Stream(_) => {
-                    self.check.verdict.insert(num, out);
-                }
-                Object::Array(_) => {
-                    self.check.arrays.insert(array_key, out);
-                }
-                _ => {}
+        let key = (num, slot);
+        let place = self.open.len();
+        self.open.insert(key, place);
+        let outer = std::mem::replace(&mut self.back, usize::MAX);
+        let waiting = self.waiting.len();
+        let out = match &*read {
+            Object::Dict(d) => self.dict(d, false, depth + 1),
+            Object::Stream(st) => self.dict(&st.dict, false, depth + 1),
+            Object::Array(items) => self.array(items, file_name, depth + 1),
+            _ => Ok(false),
+        };
+        self.open.remove(&key);
+        let out = out?;
+        let back = std::mem::replace(&mut self.back, outer);
+        if out || back >= place {
+            // A yes holds for whatever reaches this object; a no, once the walk is back where
+            // every cycle through it started, holds for all it reached.
+            for waiting in self.waiting.drain(waiting..) {
+                self.check.verdict.insert(waiting, out);
             }
+            self.check.verdict.insert(key, out);
+        } else {
+            // A cycle through an object above this one is still open.
+            self.back = self.back.min(back);
+            self.waiting.push(key);
         }
         Ok(out)
     }
@@ -426,7 +458,7 @@ impl Target<'_> {
                     return Ok(Embeds::Outside);
                 }
                 if let Some(Object::Stream(st)) = self.doc.read(file)?.as_deref() {
-                    if st.dict.contains_key("F") {
+                    if EXTERNAL_DATA.iter().any(|k| st.dict.contains_key(k)) {
                         return Ok(Embeds::Outside);
                     }
                     embedded = Embeds::Yes;
@@ -447,8 +479,8 @@ enum Embeds {
 }
 
 /// What a string under a key is: no file name, any file name (reaches outside), or a file name
-/// beside an embedded copy (reaches outside only when it [names a place elsewhere](names_elsewhere)).
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// beside an embedded copy (reaches outside unless it is [a plain relative name](names_elsewhere)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum FileName {
     No,
     Any,
@@ -466,12 +498,44 @@ impl FileName {
 }
 
 impl Document {
+    /// Whether the file specification `spec` (a string, a dictionary or a reference to one)
+    /// names a file outside the document, as an action's target file would
+    /// ([`Document::action_reaches_outside`]): a file name with no embedded copy, a URL, or an
+    /// embedded copy beside a name that isn't plain, or whose data is read from elsewhere.
+    ///
+    /// # Errors
+    /// The reading errors that must propagate.
+    ///
+    /// Added in 0.7.0.
+    pub fn file_reaches_outside(&self, spec: &Object, check: &mut TargetCheck) -> Result<bool> {
+        if check.tick() {
+            return Ok(true);
+        }
+        Target {
+            doc: self,
+            check,
+            objects: 0,
+            open: BTreeMap::new(),
+            back: usize::MAX,
+            waiting: Vec::new(),
+        }
+        .value(spec, FileName::Any, 0)
+    }
+
+    /// The name at `key` of `dict`, read through a reference as a viewer would.
+    pub(crate) fn name_entry(&self, dict: &Dict, key: &str) -> Result<Option<Vec<u8>>> {
+        let Some(value) = dict.get(key) else { return Ok(None) };
+        Ok(match self.read(value)?.as_deref() {
+            Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
+            _ => None,
+        })
+    }
+
     /// Whether `action`, an action dictionary whose type stays in the document (`GoTo`,
     /// `GoToE`, `Thread`, `Rendition`, `Movie`, `Sound`, `GoToDp`, `Named`), still reaches
     /// outside it: a target file (a file specification's `/F`, `/UF`, `/Unix`, `/DOS` or `/Mac`
-    /// with no embedded copy, the action's own `/EF` aside; beside an embedded copy, one that
-    /// names a share, a URL or an absolute path, or an embedded stream read from elsewhere), a
-    /// URL file specification
+    /// with no embedded copy, the action's own `/EF` aside; beside an embedded copy, any but a
+    /// plain relative name, or an embedded stream read from elsewhere), a URL file specification
     /// (`/FS /URL`), a media clip whose data is another file or the web (a selector rendition's
     /// choices included), a rendition carrying a script (`/JS`), or a named action no standard
     /// defines (`/Print`). Other types answer false: whether they act outside the page is their
@@ -510,8 +574,9 @@ impl Document {
             doc: self,
             check,
             objects: 0,
-            open: std::collections::BTreeSet::new(),
-            cycles: 0,
+            open: BTreeMap::new(),
+            back: usize::MAX,
+            waiting: Vec::new(),
         }
         .dict(action, true, 0)
     }

@@ -48,8 +48,10 @@ pub enum RemovedKind {
     /// (its assets and how they start), or the named renditions only a script can start
     /// (`/Names /Renditions`); the key is the `subtype`.
     Script,
-    /// A reference XObject's `/Ref`: the external file a form draws from (§8.10.4); the form
-    /// keeps its own content.
+    /// Something a viewer would fetch from another file or the web: a reference XObject's
+    /// `/Ref` (§8.10.4; the form keeps its own content), a stream's external data (`/F`,
+    /// `/FFilter`, `/FDecodeParms`, §7.3.8.2; `object` is the stream, `subtype` `F`), or a movie
+    /// annotation's `/Movie` stored elsewhere (§13.4; `subtype` `Movie`).
     ExternalReference,
     /// The interactive form's XFA part (`/XFA`, §12.7.9).
     Xfa,

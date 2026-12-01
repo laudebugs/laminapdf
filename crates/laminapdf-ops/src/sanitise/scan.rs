@@ -9,7 +9,7 @@ use laminapdf_cos::{Dict, Object, tolerant};
 use laminapdf_model::TargetCheck;
 
 use super::SanitiseCategory;
-use super::walk::{Budget, number};
+use super::walk::{Budget, EXTERNAL_DATA, name, number};
 use crate::error::Result;
 
 /// The trailer keys the format defines (ISO 32000-2 §7.5.5, §7.5.8.2): the document's own and
@@ -100,6 +100,10 @@ pub(super) fn residue(
                 stack.extend(d.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             Object::Stream(s) => {
+                // Data read from another file, whatever the stream is.
+                if has(SanitiseCategory::ActiveContent) && EXTERNAL_DATA.iter().any(|k| s.dict.contains_key(k)) {
+                    left += 1;
+                }
                 left += found(doc, &s.dict, &has, &mut targets, budget)?;
                 stack.extend(s.dict.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
@@ -119,16 +123,7 @@ fn found(
 ) -> Result<usize> {
     let keys = |keys: &[&str]| keys.iter().filter(|k| d.contains_key(k)).count();
     // Names are read through a reference, as a viewer would.
-    let name = |key: &str| -> Result<Option<Vec<u8>>> {
-        Ok(match d.get(key) {
-            Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
-            Some(other) => match tolerant(doc.cos().deref(other))?.as_deref() {
-                Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
-                _ => None,
-            },
-            None => None,
-        })
-    };
+    let name = |key: &str| name(doc, d, key);
     let (kind, subtype) = (name("Type")?, name("Subtype")?);
     let mut left = 0;
     if has(SanitiseCategory::Metadata) {
@@ -177,6 +172,7 @@ fn found(
                 left += 1;
             }
         }
+        left += usize::from(super::active::outward_movie(doc, d, targets, budget)?);
     }
     if has(SanitiseCategory::Annotations)
         && d.contains_key("Rect")

@@ -1017,8 +1017,8 @@ export type Removed = RemovedJs;
 /**
  * What kind of thing a sanitise removed: `"info"`, `"xmp"`, `"metadata-stream"`, `"piece-info"`,
  * `"thumbnail"`, `"last-modified"`, `"annotation"`, `"embedded-file"`, `"associated-files"`,
- * `"collection"`, `"action"`, `"trigger"`, `"script"`, `"xfa"`, `"xfa-packet"`, `"revision"`,
- * `"unreferenced-object"` or `"trailer-entry"`.
+ * `"collection"`, `"action"`, `"trigger"`, `"script"`, `"external-reference"`, `"xfa"`,
+ * `"xfa-packet"`, `"revision"`, `"unreferenced-object"` or `"trailer-entry"`.
  *
  * @since 0.7.0
  */

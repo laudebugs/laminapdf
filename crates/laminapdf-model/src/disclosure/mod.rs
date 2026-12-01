@@ -247,7 +247,8 @@ pub struct Disclosure {
     /// Objects that hold active content outside any action, in their own dictionary or a direct
     /// one inside it: a 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or
     /// `/RichMediaContent`, named renditions (`/Names /Renditions`), a reference XObject's
-    /// external file (`/Ref`).
+    /// external file (`/Ref`), a movie annotation whose movie is stored elsewhere; and streams
+    /// whose data is read from another file (`/F`, `/FFilter`, `/FDecodeParms`).
     ///
     /// Added in 0.7.0.
     pub active_holders: Vec<u32>,
@@ -343,11 +344,18 @@ impl Document {
     ///
     /// Added in 0.2.0.
     pub fn disclosure(&self) -> Result<Disclosure> {
+        self.disclosure_within(TARGET_STEPS)
+    }
+
+    /// [`Document::disclosure`] with the action target checks bounded at `target_steps`.
+    fn disclosure_within(&self, target_steps: u64) -> Result<Disclosure> {
+        let mut targets = TargetCheck::new();
+        targets.set_limit(target_steps);
         let mut scan = Scan {
             doc: self,
             out: Disclosure::default(),
             seen_actions: BTreeSet::new(),
-            targets: TargetCheck::new(),
+            targets,
         };
         let catalog = self.catalog()?;
         scan.objects(&catalog)?;
@@ -360,6 +368,11 @@ impl Document {
         Ok(scan.out)
     }
 }
+
+/// The most steps the action target checks of one scan take in all
+/// ([`TargetCheck::set_limit`]): past it, every action whose type may leave the file counts as
+/// reaching outside, so reveal fails closed on a file built to make the checks slow.
+const TARGET_STEPS: u64 = 16_000_000;
 
 /// The scan's state.
 struct Scan<'d> {
@@ -389,4 +402,38 @@ fn name_of(obj: &Object) -> Option<String> {
 /// `n` as a byte count.
 fn len(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use laminapdf_test_fixtures::classic_with_root;
+
+    use crate::document::Document;
+
+    /// Past the scan's bound on target checks, an action whose type may leave the file counts
+    /// as reaching outside: reveal fails closed.
+    #[test]
+    fn past_its_bound_the_target_check_answers_yes() {
+        let doc = Document::open(
+            classic_with_root(
+                &[
+                    "<< /Type /Catalog /Pages 2 0 R /OpenAction 3 0 R >>",
+                    "<< /Type /Pages /Kids [] /Count 0 >>",
+                    "<< /S /Rendition /OP 0 /R << /S /MR /C << /S /MCD /CT (video/mp4) >> >> >>",
+                ],
+                "",
+            ),
+            laminapdf_cos::OpenOptions::default(),
+        )
+        .unwrap();
+        let reaches = |steps| {
+            doc.disclosure_within(steps)
+                .unwrap()
+                .actions
+                .iter()
+                .map(|a| a.reaches_outside)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!((reaches(2), reaches(1_000)), (vec![true], vec![false]));
+    }
 }

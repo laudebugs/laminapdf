@@ -15,7 +15,7 @@ use laminapdf_cos::{Dict, Object, tolerant};
 use laminapdf_model::{TargetCheck, set_catalog_entry, set_names_entry};
 
 use super::report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
-use super::walk::{Budget, MAX_CHAIN, delete, edit_every_dict, number};
+use super::walk::{Budget, EXTERNAL_DATA, MAX_CHAIN, delete, edit_every_dict, every_object, name, number, object_ref};
 use crate::error::Result;
 use crate::pages::edit_form;
 
@@ -42,13 +42,7 @@ const INTERNAL: [&[u8]; 13] = [
 /// The `/S` of `dict` (an action: it has one) as a name, resolved through a reference; `None`
 /// when it can't be read as a name.
 fn kind(doc: &laminapdf_model::Document, dict: &Dict) -> Result<Option<Vec<u8>>> {
-    let Some(s) = dict.get("S") else {
-        return Ok(None);
-    };
-    Ok(match tolerant(doc.cos().deref(s))?.as_deref() {
-        Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
-        _ => None,
-    })
+    name(doc, dict, "S")
 }
 
 /// Whether an action of type `kind` (`None`: unreadable) with dictionary `dict` acts outside
@@ -80,6 +74,36 @@ pub(super) fn reaches_outside(
     let before = targets.steps();
     targets.set_limit(before.saturating_add(budget.left()));
     let out = doc.action_reaches_outside(dict, targets)?;
+    for _ in before..targets.steps() {
+        budget.charge()?;
+    }
+    Ok(out)
+}
+
+/// Whether a movie annotation's movie (`/Movie /F`, §13.4) is another file or on the web, with
+/// the op's shared check charged as [`reaches_outside`] charges it.
+pub(super) fn outward_movie(
+    doc: &laminapdf_model::Document,
+    annot: &Dict,
+    targets: &mut TargetCheck,
+    budget: &Budget,
+) -> Result<bool> {
+    let Some(movie) = annot.get("Movie") else {
+        return Ok(false);
+    };
+    if name(doc, annot, "Subtype")?.as_deref() != Some(b"Movie") {
+        return Ok(false);
+    }
+    budget.charge()?;
+    let Some(movie) = tolerant(doc.cos().deref(movie))? else {
+        return Ok(false);
+    };
+    let Some(file) = movie.as_dict().and_then(|m| m.get("F")) else {
+        return Ok(false);
+    };
+    let before = targets.steps();
+    targets.set_limit(before.saturating_add(budget.left()));
+    let out = doc.file_reaches_outside(file, targets)?;
     for _ in before..targets.steps() {
         budget.charge()?;
     }
@@ -249,14 +273,24 @@ fn strip_dict(
     }
     // A reference XObject's external file (§8.10.4): the form keeps its own content.
     if dict.contains_key("Ref")
-        && let Some(subtype) = dict.get("Subtype")
-        && matches!(tolerant(doc.cos().deref(subtype))?.as_deref(), Some(Object::Name(n)) if n.as_bytes() == b"Form")
+        && name(doc, dict, "Subtype")?.as_deref() == Some(b"Form")
         && let Some(reference) = dict.remove("Ref")
     {
         found
             .report
             .active_content
             .push(Removed::new(RemovedKind::ExternalReference, number(&reference)).held_by(Some(holder)));
+        changed = true;
+    }
+    // A movie annotation whose movie is another file or on the web (§13.4): it shows no movie.
+    if outward_movie(doc, dict, &mut actions.targets, actions.budget)?
+        && let Some(movie) = dict.remove("Movie")
+    {
+        found.report.active_content.push(
+            Removed::new(RemovedKind::ExternalReference, number(&movie))
+                .held_by(Some(holder))
+                .of_subtype(Some("Movie".to_owned())),
+        );
         changed = true;
     }
     // Named renditions (`/Names /Renditions`) only a script can start, and the scripts go.
@@ -355,12 +389,39 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
     for n in actions.doomed.keys() {
         delete(doc, *n)?;
     }
+    strip_external_data(doc, found.report, budget)?;
     if !found.losing_format.is_empty() {
         let fields = found.losing_format.into_iter().collect();
         found
             .report
             .warnings
             .push(SanitiseWarning::FieldFormattingRemoved { fields });
+    }
+    Ok(())
+}
+
+/// Takes out of every stream the keys that read its data from another file (`/F`, `/FFilter`,
+/// `/FDecodeParms`, §7.3.8.2): a viewer would fetch it, from a share or the web. The stream keeps
+/// the data it holds itself.
+fn strip_external_data(
+    doc: &mut laminapdf_model::Document,
+    report: &mut SanitiseReport,
+    budget: &Budget,
+) -> Result<()> {
+    for (num, object) in every_object(doc, budget)? {
+        let Object::Stream(stream) = &*object else { continue };
+        if !EXTERNAL_DATA.iter().any(|k| stream.dict.contains_key(k)) {
+            continue;
+        }
+        let mut stream = stream.clone();
+        for key in EXTERNAL_DATA {
+            stream.dict.remove(key);
+        }
+        report
+            .active_content
+            .push(Removed::new(RemovedKind::ExternalReference, Some(num)).of_subtype(Some("F".to_owned())));
+        let r = object_ref(doc, num);
+        doc.cos_mut().edit().set(r, Object::Stream(stream))?;
     }
     Ok(())
 }

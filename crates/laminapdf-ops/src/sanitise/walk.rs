@@ -229,6 +229,18 @@ pub(super) fn delete(doc: &mut laminapdf_model::Document, num: u32) -> Result<()
     Ok(())
 }
 
+/// The keys of a stream dictionary that read its data from another file (ISO 32000-2 §7.3.8.2).
+pub(super) const EXTERNAL_DATA: [&str; 3] = ["F", "FFilter", "FDecodeParms"];
+
+/// The name at `key` of `dict`, read through a reference as a viewer would.
+pub(super) fn name(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> Result<Option<Vec<u8>>> {
+    let Some(value) = dict.get(key) else { return Ok(None) };
+    Ok(match tolerant(doc.cos().deref(value))?.as_deref() {
+        Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
+        _ => None,
+    })
+}
+
 /// The object number `value` names, when it is a reference.
 pub(super) fn number(value: &Object) -> Option<u32> {
     value.as_ref().map(|r| r.num)
