@@ -1,7 +1,7 @@
 // Organise's dialogs across files in the built reader (todo E2m, Paper O07 and O08), in this run's
 // browser, as a person uses them: insert two pages of another PDF after a page, by range; insert
 // from an encrypted PDF after typing its password (the pages come in, the result isn't
-// encrypted); replace a page with a file's page; merge two files into the document; split it
+// encrypted), and see one whose open password forbids copying refused; replace a page with a file's page; merge two files into the document; split it
 // every two pages (a folder the person picks in Chromium, its picker stubbed; one zip in Firefox
 // and WebKit, which can't write folders); and extract the selected pages as one file. Each edit is
 // one undo step, saved and read back by Lamina PDF's SDK. The dialogs pass axe, and nothing breaks
@@ -59,7 +59,14 @@ function pdf(count: number, width: number): Buffer {
   return Buffer.from(doc.save());
 }
 
-const ENCRYPTED = new URL("../../../fixtures/encrypted/r4-aes-128-user.pdf", import.meta.url);
+/** An encrypted file whose open password (`user-pw`) allows copying its pages out. */
+const ENCRYPTED = new URL("../../../fixtures/encrypted/r4-rc4-128-user.pdf", import.meta.url);
+/**
+ * An encrypted file whose open password (`user-pw`) forbids copying: its pages need the
+ * permissions password to leave it (`owner-password-required`, E11c; the app asking for it is
+ * #904).
+ */
+const NO_COPYING = new URL("../../../fixtures/encrypted/r4-aes-128-user.pdf", import.meta.url);
 
 /** Opens `bytes` in the reader and switches to Organise. */
 async function organise(page: Page, bytes: Buffer, count: number): Promise<void> {
@@ -159,6 +166,19 @@ describe(`organising across files in ${BROWSER}`, () => {
     await insert.getByRole("combobox", { name: "Insert" }).selectOption({ label: "At the start" });
     await insert.getByRole("button", { name: "Insert 1 page" }).click();
     await unsaved(page, 2);
+
+    // A file whose open password forbids copying: the insert is refused, as a failed edit.
+    await page.locator(".paper-page-tile").nth(0).click({ position: OFF_CENTRE });
+    await picks(page, () => command(page, "Insert", "Insert pages from a file…"), NO_COPYING.pathname);
+    await insert.getByRole("button", { name: "Choose another…" }).waitFor();
+    await picks(page, () => insert.getByRole("button", { name: "Choose another…" }).click(), NO_COPYING.pathname);
+    await password.fill("user-pw");
+    await insert.getByRole("button", { name: "Open", exact: true }).click();
+    await insert.getByRole("textbox", { name: "Pages to insert" }).fill("1");
+    await insert.getByRole("button", { name: "Insert 1 page" }).click();
+    await expect.poll(() => page.getByText(/Couldn.t insert 1 page from a file/).count()).toBe(1);
+    await unsaved(page, 2);
+    await expect.poll(() => page.locator(".paper-page-tile").count()).toBe(7);
 
     // Replace the last page with page 3 of a third file.
     await page.locator(".paper-page-tile").nth(6).click({ position: OFF_CENTRE });
