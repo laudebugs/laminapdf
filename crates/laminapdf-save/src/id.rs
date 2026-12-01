@@ -8,8 +8,9 @@
 //!
 //! [ADR 0007]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0007-save-planner.md
 
-use laminapdf_cos::{Dict, Document, Object, OverlayEntry, PdfString};
+use laminapdf_cos::{ByteSource, Dict, Document, Object, OverlayEntry, PdfString};
 use std::fmt::Write as _;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use sha2::{Digest, Sha256};
 
@@ -31,6 +32,54 @@ impl ContentHash {
     fn finish(self) -> Vec<u8> {
         self.0.finalize().iter().take(ID_LEN).copied().collect()
     }
+}
+
+/// How many bases' hashes are kept: a session edits one file at a time, and a redraw after a save
+/// reads a new base.
+const KEPT_BASES: usize = 4;
+
+/// A base that has been read to its end, with the hash state after its last byte.
+struct KeptBase {
+    source: Weak<dyn ByteSource>,
+    len: u64,
+    hash: ContentHash,
+}
+
+static KEPT: Mutex<Vec<KeptBase>> = Mutex::new(Vec::new());
+
+/// The hash state after every byte of `source`, which `read` computes on a miss.
+///
+/// An incremental save of an edited document hashes its whole base for `/ID[1]`, and a viewer
+/// saves a copy at every redraw (about 5 ms per MB in WebAssembly, so 0.5 s for 100 MB). A base
+/// never changes, so the state is kept per source: only the first save of a base reads it. The
+/// output is the same bytes either way. A `read` that fails keeps nothing.
+pub(crate) fn base_hash(
+    source: &Arc<dyn ByteSource>,
+    read: impl FnOnce(&mut ContentHash) -> Result<()>,
+) -> Result<ContentHash> {
+    let len = source.len();
+    let found = {
+        let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|k| k.source.strong_count() > 0);
+        kept.iter()
+            .find(|k| k.len == len && std::ptr::addr_eq(k.source.as_ptr(), Arc::as_ptr(source)))
+            .map(|k| k.hash.clone())
+    };
+    if let Some(hash) = found {
+        return Ok(hash);
+    }
+    let mut hash = ContentHash::default();
+    read(&mut hash)?;
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if kept.len() >= KEPT_BASES {
+        kept.remove(0);
+    }
+    kept.push(KeptBase {
+        source: Arc::downgrade(source),
+        len,
+        hash: hash.clone(),
+    });
+    Ok(hash)
 }
 
 /// The document's `/ID[0]`, when its trailer (`trailer`, as it is now) has an `/ID` array

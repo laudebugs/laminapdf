@@ -7,7 +7,7 @@ use laminapdf_cos::{ByteSource, Dict, Document, Name, Object, OverlayEntry, merg
 
 use crate::detect::Patches;
 use crate::error::{Result, SaveError};
-use crate::id::{ContentHash, id_array, permanent_id};
+use crate::id::{ContentHash, base_hash, id_array, permanent_id};
 use crate::options::{IncrementalOutput, MetadataFlags, SaveMode, SaveOptions, SaveReport};
 use crate::seal::Seal;
 use crate::sink::{CountingSink, WriteSink, require_empty};
@@ -164,8 +164,7 @@ impl<'d> IncrementalWriter<'d> {
                 chosen = Seal::choose(doc, &self.options, None)?;
                 chosen.as_ref()
             };
-            let mut hash = ContentHash::default();
-            check_and_hash(source, Some(&mut hash))?;
+            let hash = base_hash(doc.source(), |hash| check_and_hash(source, Some(hash)))?;
             let (appended, freed) = self.revision(base_len, prev, hash, seal)?;
             (appended, freed, Some(base_len))
         } else {
