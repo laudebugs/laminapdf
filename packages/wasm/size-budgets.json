@@ -326,7 +326,7 @@
     },
     "text": {
       "glueGzip": 7880,
-      "wasmGzip": 2829000
+      "wasmGzip": 2830300
     }
   },
   "packages": {
