@@ -108,6 +108,8 @@ export type ErrorCode =
   | "secret-missing"
   | "owner-password-required"
   | "not-encrypted"
+  | "sanitise-incomplete"
+  | "sanitise-limit"
   | "sink"
   | "not-rebased"
   | "sink-not-empty"
@@ -291,6 +293,11 @@ export type WarningCode =
   | "pdfa-attachment-incomplete"
   | "pdfa-color-space"
   | "pdfa-optional-content"
+  | "field-formatting-removed"
+  | "xfa-only-content-removed"
+  | "conformance-claim-removed"
+  | "redaction-marks-kept"
+  | "hidden-content-kept"
   | "tounicode-conflict"
   | "whole-font-rebuilt"
   | "flow-keep-broken"
@@ -419,6 +426,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "secret-missing",
   "owner-password-required",
   "not-encrypted",
+  "sanitise-incomplete",
+  "sanitise-limit",
   "sink",
   "not-rebased",
   "sink-not-empty",
@@ -603,6 +612,11 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "pdfa-attachment-incomplete",
   "pdfa-color-space",
   "pdfa-optional-content",
+  "field-formatting-removed",
+  "xfa-only-content-removed",
+  "conformance-claim-removed",
+  "redaction-marks-kept",
+  "hidden-content-kept",
   "tounicode-conflict",
   "whole-font-rebuilt",
   "flow-keep-broken",
@@ -760,6 +774,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "secret-missing": "usage",
   "owner-password-required": "security",
   "not-encrypted": "state",
+  "sanitise-incomplete": "internal",
+  "sanitise-limit": "limit",
   "pdfa-one-author": "usage",
   "pdfua-title-missing": "usage",
   "pdfa-info-mismatch": "input",
@@ -780,6 +796,11 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "pdfa-attachment-incomplete": "usage",
   "pdfa-color-space": "usage",
   "pdfa-optional-content": "usage",
+  "field-formatting-removed": "usage",
+  "xfa-only-content-removed": "usage",
+  "conformance-claim-removed": "usage",
+  "redaction-marks-kept": "usage",
+  "hidden-content-kept": "unsupported",
   "sink": "io",
   "not-rebased": "state",
   "sink-not-empty": "usage",
@@ -1046,6 +1067,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "secret-missing": "give the password again when you apply the operation",
   "owner-password-required": "ask for the file's permissions (owner) password and give it before changing the protection",
   "not-encrypted": "check whether the file is encrypted before offering to remove its protection",
+  "sanitise-incomplete": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
+  "sanitise-limit": "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
   "pdfa-one-author": "keep one author (join the names into one), or save knowing the file no longer meets PDF/A-1",
   "pdfua-title-missing": "give the document a title before saving, or save knowing the file no longer meets PDF/UA-1",
   "pdfa-info-mismatch": "edit the metadata with setMetadata, which writes both, or remove the Info entries that differ",
@@ -1066,6 +1089,11 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "pdfa-attachment-incomplete": "attach the file to the document, a page or an annotation, with its modification date and MIME type",
   "pdfa-color-space": "convert the image to the output intent's colour space (RGB for an RGB intent, CMYK for a CMYK intent), or give it an ICC profile, before you add it; or save without the PDF/A claim (removeConformanceClaims)",
   "pdfa-optional-content": "add the mark without hideable, or save without the PDF/A claim (removeConformanceClaims)",
+  "field-formatting-removed": "tell the person; fill those fields with values already formatted, or keep the active content",
+  "xfa-only-content-removed": "keep the active content to keep the form, or convert the form before sanitising",
+  "conformance-claim-removed": "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
+  "redaction-marks-kept": "apply the redactions first, then sanitise",
+  "hidden-content-kept": "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
   "sink": "check the destination and retry the save; the document is unchanged",
   "not-rebased": "retry rebase with the saved output carried by the error",
   "sink-not-empty": "pass an empty sink: output offsets count from the sink's first byte",

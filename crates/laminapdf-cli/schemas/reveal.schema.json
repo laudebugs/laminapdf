@@ -17,7 +17,7 @@
           ]
         },
         "owner": {
-          "description": "What it belongs to: `document`, `page`, `annotation` or `field`.",
+          "description": "What it belongs to: `document`, `page`, `annotation`, `field` or `outline`.",
           "type": "string"
         },
         "page": {

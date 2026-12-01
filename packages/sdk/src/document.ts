@@ -59,6 +59,7 @@ import {
   resizePagesOp,
   reversePagesOp,
   rotatePagesOp,
+  sanitiseOp,
   setEncryptionOp,
   setInitialViewOp,
   setMetadataOp,
@@ -142,6 +143,7 @@ import type {
   Revision,
   RevisionChange,
   RichText,
+  SanitiseCategory,
   SaveOptions,
   SaveReport,
   ShapeKind,
@@ -2326,6 +2328,40 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * Removes what the document holds beyond its visible pages (`sanitise`): every category by default,
+   * or those named: `"metadata"` (Info, XMP, metadata streams, application data, modification dates,
+   * thumbnails), `"attachments"` (embedded files, file attachment comments), `"active-content"`
+   * (scripts, actions that run on their own, launch, submit or leave the file, and XFA) and
+   * `"annotations"` (comments and markup; links, form fields and unapplied redactions stay).
+   * `"history"` always runs: the next save rewrites the whole file, so no earlier revision or
+   * orphaned object survives. Form values and hidden content (layers that are off, hidden text) stay,
+   * and the report says hidden content was kept. The returned {@link Edited}'s `sanitised` lists every
+   * item removed by its object number. Each category is also an op of its own for
+   * {@link Document.apply}: `{ op: "stripMetadata", args: {} }`, `stripAttachments`,
+   * `stripActiveContent` and `stripAnnotations`.
+   *
+   * One undo puts back what it removed. A sanitise that found nothing to remove leaves no step to
+   * undo, but still asks the next save to rewrite the file ({@link Document.rewriteRequested});
+   * {@link Document.cancelRewrite} drops that.
+   *
+   * ```ts
+   * const { sanitised } = doc.sanitise();
+   * console.log(`${sanitised?.metadata.length} metadata items removed`);
+   * const clean = doc.save();
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `sanitise-incomplete` when the check after the removals still
+   *   finds something; `sanitise-limit` when the file is too large or too deeply nested to sanitise
+   *   within the limits (nothing is removed either way); as {@link Document.apply}. A save of a
+   *   signed file refuses with `would-invalidate-signatures` unless signatures may be invalidated.
+   *
+   * @since 0.7.0
+   */
+  sanitise(categories?: readonly SanitiseCategory[]): Edited {
+    return this.apply([sanitiseOp(categories)]);
+  }
+
+  /**
    * Checks `password` as the file's permissions (owner) password, so its protection may be removed
    * ({@link Document.removeEncryption}) or changed ({@link Document.setEncryption}) after it was opened
    * with its open password. The password is not kept, and nothing changes when it is wrong.
@@ -2559,6 +2595,29 @@ export class Document extends Handle<BaseGlue> {
    */
   removesEncryption(): boolean {
     return this.call(() => this.#doc.removesEncryption());
+  }
+
+  /**
+   * Whether a {@link Document.sanitise} that found nothing to remove waits for the next save to
+   * rewrite the file whole (so its earlier revisions go). Such a sanitise leaves no step to undo:
+   * {@link Document.cancelRewrite} drops the request.
+   *
+   * @since 0.7.0
+   */
+  rewriteRequested(): boolean {
+    return this.call(() => this.#doc.rewriteRequested());
+  }
+
+  /**
+   * Drops the full rewrite a {@link Document.sanitise} that found nothing asked for (the person
+   * cancelled before saving). The other unsaved edits stay as they were.
+   *
+   * @throws {@link LaminaPdfError} `nested-transaction` inside {@link Document.transact}.
+   *
+   * @since 0.7.0
+   */
+  cancelRewrite(): void {
+    this.call(() => this.#doc.cancelRewrite());
   }
 
   /**

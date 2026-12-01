@@ -183,6 +183,9 @@ mod resize_pages;
 #[path = "../examples/review_comments.rs"]
 mod review_comments;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/sanitise_a_file.rs"]
+mod sanitise_a_file;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/set_initial_view.rs"]
 mod set_initial_view;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
@@ -603,7 +606,7 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 15] = [
+const READERS: [&str; 16] = [
     "add_a_total",
     "author_form",
     "configure_form",
@@ -617,6 +620,7 @@ const READERS: [&str; 15] = [
     "fill_form_from_json",
     "prepare_signature",
     "react_to_error_codes",
+    "sanitise_a_file",
     "sign_document",
     "snapshot_test",
 ];
@@ -661,6 +665,16 @@ fn check_what_a_file_hides_finds_an_old_revision_hidden_text_and_metadata() {
     // files under the names the guide gives them. `UPDATE_GOLDEN=1` rewrites it.
     let printed = report("letter.pdf", &letter) + &report("brochure.pdf", &brochure);
     check_text_golden("reveal/examples/check_what_a_file_hides.txt", &printed);
+}
+
+#[test]
+fn sanitise_a_file_reports_what_it_removed_and_saves_one_revision() {
+    let (report, clean) =
+        sanitise_a_file::sanitise(fixture("sanitise/hidden-everything.pdf")).unwrap_or_else(|e| panic!("{e}"));
+    // The report is a golden, the example's output, which the TypeScript twin prints too.
+    // `UPDATE_GOLDEN=1` rewrites it.
+    check_text_golden("reveal/examples/sanitise_a_file.txt", &report);
+    assert_eq!(clean.windows(9).filter(|w| *w == b"startxref").count(), 1);
 }
 
 #[test]

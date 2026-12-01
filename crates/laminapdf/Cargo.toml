@@ -160,6 +160,9 @@ name = "check_what_a_file_hides"
 required-features = ["extract"]
 
 [[example]]
+name = "sanitise_a_file"
+
+[[example]]
 name = "extract_markdown"
 required-features = ["extract"]
 

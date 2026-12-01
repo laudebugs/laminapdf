@@ -1,0 +1,97 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm 40 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [41 0 R] >>
+endobj
+4 0 obj
+<<  /Length 51 >>
+stream
+BT /F1 12 Tf 72 700 Td (LAMINA-SENTINEL-7f3a) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+40 0 obj
+<< /Fields [41 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> /XFA [(template) 43 0 R (datasets) 44 0 R (config) 45 0 R] >>
+endobj
+41 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (amount) /V (12.50) /Rect [72 300 222 320] /P 3 0 R /DA (/Helv 0 Tf 0 g) >>
+endobj
+43 0 obj
+<<  /Length 426 >>
+stream
+<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form"><field name="amount"><event activity="click"><script contentType="application/x-javascript">app.alert("SENTINEL-XFA-7f3a");</script></event><event activity="exit"><script>$.rawValue = "SENTINEL-XFA-7f3a"</script></event></field></subform></template><script contentType="application/x-formcalc">xfa.host.messageBox("SENTINEL-XFA-7f3a")</script>
+endstream
+endobj
+44 0 obj
+<<  /Length 115 >>
+stream
+<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><amount>SENTINEL-XFA-7f3a</amount></xfa:datasets>
+endstream
+endobj
+45 0 obj
+<<  /Length 125 >>
+stream
+<config xmlns="http://www.xfa.org/schema/xci/3.1/"><present><pdf><renderPolicy>client</renderPolicy></pdf></present></config>
+endstream
+endobj
+xref
+0 46
+0000000000 65535 f
+0000000015 00000 n
+0000000081 00000 n
+0000000138 00000 n
+0000000281 00000 n
+0000000383 00000 n
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000000 65535 f
+0000000480 00000 n
+0000000633 00000 n
+0000000000 65535 f
+0000000769 00000 n
+0000001248 00000 n
+0000001416 00000 n
+trailer
+<< /Size 46 /Root 1 0 R >>
+startxref
+1594
+%%EOF

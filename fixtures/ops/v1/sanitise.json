@@ -1,0 +1,1 @@
+{ "op": "sanitise", "args": { "categories": ["history", "metadata", "attachments", "active-content", "annotations"] } }

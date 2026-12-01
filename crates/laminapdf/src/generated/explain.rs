@@ -4418,6 +4418,70 @@ The decisions and todos behind this code:
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
 - [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
 "#,
+        "sanitise-incomplete" => r#"# `sanitise-incomplete`
+
+- Type: error
+- Kind: `internal` (a bug in Lamina PDF)
+
+## What happened
+
+A sanitising edit (`sanitise`, or one of `stripMetadata`, `stripAnnotations`, `stripAttachments` and `stripActiveContent`) removed what it found, then checked the document again and found something it should have removed. The edit was undone: nothing was removed, and nothing is saved.
+
+## Why
+
+The check is the same scan `laminapdf reveal` runs. Finding something after the removals means the sanitiser missed a place that data can hide in this file, so it refuses rather than report a removal that didn't happen. The message says how many items were left.
+
+## How to fix
+
+Report the file, or a copy with its content replaced, so the sanitiser can learn the place it missed. Meanwhile, run the categories one at a time to see which one fails; the others still work on the file.
+
+## Example
+
+Applying `{ "op": "sanitise", "args": { "categories": ["active-content"] } }` to a file whose scripts sit somewhere the sanitiser doesn't yet reach.
+
+## Data fields
+
+None: the number of items left is in the message.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3 and §10 item 7
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and the post-removal scan
+"#,
+        "sanitise-limit" => r"# `sanitise-limit`
+
+- Type: error
+- Kind: `limit` (a `Limits` value or another resource bound was hit)
+
+## What happened
+
+A sanitising edit (`sanitise`, or one of `stripMetadata`, `stripAnnotations`, `stripAttachments` and `stripActiveContent`) stopped before it finished: the file needed more work than one sanitise may do, or held an object nested deeper than the sanitiser reads. The edit was undone, so nothing was removed and nothing is saved.
+
+## Why
+
+Every walk of a sanitise counts its steps (each object, dictionary, array and action it reads) against one budget, so a crafted file can't keep it busy without end. Ordinary files use a small part of it. Stopping halfway would leave a file that claims to be sanitised but isn't, so the edit refuses instead.
+
+## How to fix
+
+Sanitise the categories one at a time, which needs less work each. A file this large or deep is unusual: rewrite it with another tool first, or check what it holds with `laminapdf reveal`.
+
+## Example
+
+Sanitising a file whose objects are nested hundreds of levels deep.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their work budget
+",
         "pdfa-one-author" => r#"# `pdfa-one-author`
 
 - Type: warning
@@ -5069,6 +5133,167 @@ A watermark added with `hideable: true` to a PDF/A-1b file, then `doc.plan()`, l
 The decisions and todos behind this code:
 
 - [E6d](../todos/done/E6d-watermarks-headers-footers.md): watermarks, backgrounds, headers, footers and Bates numbers
+",
+        "field-formatting-removed" => r"# `field-formatting-removed`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripActiveContent`, removed form fields' format and keystroke scripts with the rest of the file's scripts. Those scripts turned what someone typed into `$1,234.50` or a date; without them the values stay as typed.
+
+## Why
+
+Every script goes when active content is removed, the harmless ones too: Lamina PDF can't tell a formatting helper from any other script once it is gone, and keeping some would let a script through.
+
+## How to fix
+
+Fill the fields with values already formatted before you share the file, or leave active content out of the sanitise if the form must keep formatting.
+
+## Example
+
+Sanitising a form whose `amount` field formats its value as a number.
+
+## Data fields
+
+- `fields`: the object numbers of the fields (or their widgets) that lost their formatting.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "xfa-only-content-removed" => r"# `xfa-only-content-removed`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripActiveContent`, removed the form's XFA part, and the form had no ordinary form fields to fall back on. Viewers that drew the XFA form now show what the PDF's pages hold, often a placeholder page asking the reader to wait.
+
+## Why
+
+XFA forms carry their own scripts, so active-content removal takes the whole XFA part. A static XFA form keeps its ordinary fields; a dynamic one has none.
+
+## How to fix
+
+Leave active content out of the sanitise to keep the form, or convert the form to an ordinary PDF form first.
+
+## Example
+
+Sanitising a dynamic XFA form, whose `/AcroForm /Fields` is empty.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "conformance-claim-removed" => r"# `conformance-claim-removed`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripMetadata`, removed the XMP metadata, which held the file's PDF/A or PDF/UA claim. The saved file no longer says it conforms.
+
+## Why
+
+PDF/A and PDF/UA put their claim in the XMP metadata, and the metadata category removes all of it.
+
+## How to fix
+
+Leave metadata out of the sanitise if the file must keep its claim, or treat the saved file as an ordinary PDF.
+
+## Example
+
+Sanitising a PDF/A-2b file with `stripMetadata`.
+
+## Data fields
+
+- `pdfa`: the PDF/A part claimed, when there was one.
+- `pdfua`: the PDF/UA part claimed, when there was one.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "redaction-marks-kept" => r"# `redaction-marks-kept`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripAnnotations`, kept redaction marks that were drawn but never applied. The text and images under them are still in the file.
+
+## Why
+
+Removing a mark would hide nothing: what it covers stays either way. Keeping it keeps the only sign that a redaction never happened.
+
+## How to fix
+
+Apply the redactions first, so what they cover is removed, then sanitise.
+
+## Example
+
+Sanitising a file with a Redact annotation that was never applied.
+
+## Data fields
+
+- `annotations`: the object numbers of the redaction marks.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "hidden-content-kept" => r"# `hidden-content-kept`
+
+- Type: warning
+- Kind: `unsupported` (valid input that Lamina PDF can't handle yet)
+
+## What happened
+
+A sanitise left hidden content in place: layers that are turned off, content outside the page, and text drawn so no one sees it. It didn't look for any.
+
+## Why
+
+Removing hidden content means editing what pages draw. Removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release; invisible text and unapplied redactions are kept.
+
+## How to fix
+
+Run `laminapdf reveal` on the saved file to see what hidden content it holds.
+
+## Example
+
+Any `sanitise` edit.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
 ",
         "sink" => r"# `sink`
 

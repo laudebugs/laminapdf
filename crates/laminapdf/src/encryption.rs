@@ -113,6 +113,27 @@ impl Document {
         self.ops().removes_encryption()
     }
 
+    /// Whether a sanitise that found nothing to remove waits for the next save to rewrite the
+    /// file whole, so its earlier revisions and orphaned objects go. It left no step to undo;
+    /// [`Document::cancel_rewrite`] drops it.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn rewrite_requested(&self) -> bool {
+        self.ops().rewrite_requested().is_some()
+    }
+
+    /// Drops the full rewrite a sanitise that found nothing asked for (the person cancelled
+    /// before saving); the other unsaved edits stay as they were.
+    ///
+    /// # Errors
+    /// `nested-transaction` while a transaction is open.
+    ///
+    /// Added in 0.7.0.
+    pub fn cancel_rewrite(&mut self) -> crate::Result<()> {
+        Ok(self.ops_mut().cancel_rewrite()?)
+    }
+
     /// Gives the permissions (owner) password of a file opened with its user password, so its
     /// protection may be removed or changed ([`RemoveEncryption`](crate::RemoveEncryption), or
     /// [`SetEncryption`](crate::SetEncryption) over it): the remove-protection dialog's

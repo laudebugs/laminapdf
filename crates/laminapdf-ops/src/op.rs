@@ -40,6 +40,7 @@ use crate::pages::{
     SetPageBoxes, StructureRename,
 };
 use crate::rotate::RotatePage;
+use crate::sanitise::{Sanitise, StripActiveContent, StripAnnotations, StripAttachments, StripMetadata};
 use crate::security::{RemoveEncryption, SecurityChange, SetEncryption};
 use crate::sign::Sign;
 #[cfg(feature = "test-support")]
@@ -84,6 +85,16 @@ pub enum Op {
     SetEncryption(SetEncryption),
     /// Remove the document's encryption when it is saved (a plaintext full rewrite).
     RemoveEncryption(RemoveEncryption),
+    /// Remove the document's metadata: Info, XMP, metadata streams, `/PieceInfo`, thumbnails.
+    StripMetadata(StripMetadata),
+    /// Remove comments and markup (every annotation but links, widgets and popups).
+    StripAnnotations(StripAnnotations),
+    /// Remove attachments: embedded files, `/AF` entries, file attachment annotations.
+    StripAttachments(StripAttachments),
+    /// Remove scripts, actions that act on their own or leave the file, and XFA.
+    StripActiveContent(StripActiveContent),
+    /// Remove the categories it names in one op, with a report of what went.
+    Sanitise(Sanitise),
     /// Edit the document's metadata in Info and XMP together.
     SetMetadata(SetMetadata),
     /// Remove metadata fields from Info and XMP.
@@ -282,6 +293,11 @@ impl Op {
             | Self::DeleteNamedDestination(_)
             | Self::SetEncryption(_)
             | Self::RemoveEncryption(_)
+            | Self::StripMetadata(_)
+            | Self::StripAnnotations(_)
+            | Self::StripAttachments(_)
+            | Self::StripActiveContent(_)
+            | Self::Sanitise(_)
             | Self::AttachFile(_)
             | Self::UpdateAttachment(_)
             | Self::DeleteAttachment(_) => ModificationClass::Document,
@@ -348,13 +364,20 @@ impl Op {
     }
 
     /// Whether saving this op needs a full rewrite rather than an incremental update
-    /// (redaction and encryption changes: [`Op::SetEncryption`] and [`Op::RemoveEncryption`]).
+    /// (encryption changes, [`Op::SetEncryption`] and [`Op::RemoveEncryption`], and the
+    /// sanitising ops, whose rewrite drops earlier revisions and orphaned objects).
     ///
     /// Added in 0.2.0.
     #[must_use]
     pub const fn requires_rewrite(&self) -> bool {
         match self {
-            Self::SetEncryption(_) | Self::RemoveEncryption(_) => true,
+            Self::SetEncryption(_)
+            | Self::RemoveEncryption(_)
+            | Self::StripMetadata(_)
+            | Self::StripAnnotations(_)
+            | Self::StripAttachments(_)
+            | Self::StripActiveContent(_)
+            | Self::Sanitise(_) => true,
             Self::SetInfo(_)
             | Self::RotatePage(_)
             | Self::SetMetadata(_)
@@ -552,7 +575,12 @@ impl Op {
             | Self::UpdatePageMark(_)
             | Self::DeletePageMark(_)
             | Self::SetEncryption(_)
-            | Self::RemoveEncryption(_) => Vec::new(),
+            | Self::RemoveEncryption(_)
+            | Self::StripMetadata(_)
+            | Self::StripAnnotations(_)
+            | Self::StripAttachments(_)
+            | Self::StripActiveContent(_)
+            | Self::Sanitise(_) => Vec::new(),
             #[cfg(feature = "content-edit")]
             Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) | Self::SetAlt(_) => Vec::new(),
             Self::ReplacePages(op) => each(&op.targets, WidgetChange::Deleted),
@@ -736,16 +764,12 @@ impl Op {
             Self::SetInfo(op) => op.apply_to(doc),
             Self::SetEncryption(op) => op.apply_to(doc),
             Self::RemoveEncryption(_) => RemoveEncryption::apply_to(doc),
-            Self::RotatePage(op) => {
-                let pages = op.apply_to(doc)?;
-                let widgets =
-                    crate::pages::widgets_on(doc, &pages, WidgetChange::Reshown, ModificationClass::PageStructure)?;
-                Ok(Effect {
-                    pages,
-                    widgets,
-                    ..Effect::default()
-                })
-            }
+            Self::StripMetadata(_) => StripMetadata::apply_to(doc),
+            Self::StripAnnotations(_) => StripAnnotations::apply_to(doc),
+            Self::StripAttachments(_) => StripAttachments::apply_to(doc),
+            Self::StripActiveContent(_) => StripActiveContent::apply_to(doc),
+            Self::Sanitise(op) => op.apply_to(doc),
+            Self::RotatePage(op) => rotate_page(op, doc),
             Self::InsertBlankPages(op) => op.apply_to(doc),
             Self::DeletePages(op) => op.apply_to(doc),
             Self::MovePages(op) => op.apply_to(doc),
@@ -830,6 +854,17 @@ impl Op {
             Self::Declared(op) => op.apply_to(doc, sources, self.class(), content),
         }
     }
+}
+
+/// [`RotatePage`]'s writes, with the widgets on the page it reshows.
+fn rotate_page(op: &RotatePage, doc: &mut laminapdf_model::Document) -> Result<Effect> {
+    let pages = op.apply_to(doc)?;
+    let widgets = crate::pages::widgets_on(doc, &pages, WidgetChange::Reshown, ModificationClass::PageStructure)?;
+    Ok(Effect {
+        pages,
+        widgets,
+        ..Effect::default()
+    })
 }
 
 /// Which kinds of dictionary an op rewrote the `/AF` of: a page's, which no usage right covers,
@@ -938,6 +973,8 @@ pub(crate) struct Effect {
     pub(crate) rewrote_af: AfOwners,
     /// The files it deleted that `FileAttachment` annotations still hold.
     pub(crate) attachments_held: Vec<crate::AttachmentHeld>,
+    /// What a sanitising op removed.
+    pub(crate) sanitised: Option<crate::SanitiseReport>,
 }
 
 /// A list of ops with its schema version ([ADR 0006] §6): `{ "v": 1, "ops": [ … ] }`, used
