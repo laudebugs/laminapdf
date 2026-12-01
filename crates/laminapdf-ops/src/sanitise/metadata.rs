@@ -9,7 +9,7 @@ use laminapdf_model::set_catalog_entry;
 use laminapdf_model::xmp::PacketState;
 
 use super::report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
-use super::walk::{Budget, delete, dict_of, edit_every_dict, every_object, number, reference_counts};
+use super::walk::{Budget, delete, dict_of, edit_every_dict, every_object, exists, number, reference_counts};
 use crate::error::Result;
 
 pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport, budget: &Budget) -> Result<()> {
@@ -30,6 +30,9 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
     let counts = reference_counts(doc, budget)?;
     let mut dropped: BTreeMap<u32, usize> = BTreeMap::new();
     let mut doomed: BTreeSet<u32> = BTreeSet::new();
+    // The streams a `/Metadata` key named: each must be gone once nothing else names it, and one
+    // something else still names fails the op rather than ship its packet.
+    let mut named: BTreeSet<u32> = BTreeSet::new();
     let mut trailer = doc.trailer().clone();
     if let Some(info) = trailer.remove("Info") {
         doc.cos_mut().edit().set_trailer(trailer);
@@ -48,6 +51,7 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
             .metadata
             .push(Removed::new(RemovedKind::Xmp, number(&xmp)).held_by(catalog_num));
         if let Some(num) = number(&xmp) {
+            named.insert(num);
             *dropped.entry(num).or_default() += 1;
             if counts.get(&num) == Some(&1) && is(doc, num, Holds::Metadata)? {
                 doomed.insert(num);
@@ -66,7 +70,10 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
             if let Some(n) = object {
                 *dropped.entry(n).or_default() += 1;
                 match kind {
-                    RemovedKind::MetadataStream => candidates.push((n, Holds::Metadata)),
+                    RemovedKind::MetadataStream => {
+                        named.insert(n);
+                        candidates.push((n, Holds::Metadata));
+                    }
                     RemovedKind::Thumbnail => candidates.push((n, Holds::Image)),
                     _ => {}
                 }
@@ -104,6 +111,31 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
                 .push(Removed::new(RemovedKind::MetadataStream, Some(num)));
             delete(doc, num)?;
         }
+    }
+    still_named(doc, &named, &counts, &dropped)
+}
+
+/// Fails when a metadata stream a removed `/Metadata` key named is still named by something
+/// else: the save would write its packet.
+fn still_named(
+    doc: &mut laminapdf_model::Document,
+    named: &BTreeSet<u32>,
+    counts: &BTreeMap<u32, usize>,
+    dropped: &BTreeMap<u32, usize>,
+) -> Result<()> {
+    let mut kept = 0;
+    for &num in named {
+        let left = counts
+            .get(&num)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(dropped.get(&num).copied().unwrap_or(0));
+        if left > 0 && exists(doc, num)? && is(doc, num, Holds::Metadata)? {
+            kept += 1;
+        }
+    }
+    if kept > 0 {
+        return Err(crate::error::Error::SanitiseIncomplete(kept));
     }
     Ok(())
 }

@@ -170,7 +170,11 @@ impl Scan<'_> {
 #[derive(Debug, Default)]
 pub struct TargetCheck {
     steps: u64,
+    /// Past this many steps every check answers yes (`u64::MAX` unless a caller sets one).
+    limit: Option<u64>,
     verdict: BTreeMap<u32, bool>,
+    /// An indirect array's verdict, by object and whether a string in it is a file name.
+    arrays: BTreeMap<(u32, bool), bool>,
 }
 
 impl TargetCheck {
@@ -183,13 +187,40 @@ impl TargetCheck {
     }
 
     /// How many steps the checks have taken so far: one for each dictionary, reference and
-    /// array item looked at.
+    /// array item looked at, counted before it is read.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub const fn steps(&self) -> u64 {
         self.steps
     }
+
+    /// Sets the step count past which every check answers yes without reading further, so a
+    /// caller's work budget bounds the checks as they run.
+    ///
+    /// Added in 0.7.0.
+    pub const fn set_limit(&mut self, limit: u64) {
+        self.limit = Some(limit);
+    }
+
+    /// Takes one step; true when the limit is passed.
+    fn tick(&mut self) -> bool {
+        self.steps += 1;
+        self.limit.is_some_and(|limit| self.steps > limit)
+    }
+}
+
+/// Whether a file name (a file specification string) names a file elsewhere than beside the
+/// document: a UNC or network path (`\\host`, `//host`), a URL (`scheme://`), an absolute path
+/// (`/…`, `C:…`), or anything that can't be read as text.
+fn names_elsewhere(bytes: &[u8]) -> bool {
+    let text = laminapdf_syntax::text::decode_text_string(bytes);
+    let t = text.trim_start();
+    t.starts_with('\\')
+        || t.starts_with('/')
+        || t.contains("://")
+        || t.as_bytes().get(1) == Some(&b':')
+        || t.contains('\u{fffd}')
 }
 
 /// The standard named actions (ISO 32000-2 Table 203): page moves. Any other name is a viewer's
@@ -241,24 +272,60 @@ struct Target<'a> {
     doc: &'a Document,
     check: &'a mut TargetCheck,
     objects: usize,
+    /// Objects whose walk is under way: met again, they answer no for now, and nothing decided
+    /// while one is open is kept unless it is yes.
+    open: std::collections::BTreeSet<u32>,
+    /// How many times the walk met an object under way.
+    cycles: usize,
 }
 
 impl Target<'_> {
+    /// The name at `key` of `d`, resolved through a reference.
+    fn name(&mut self, d: &Dict, key: &str) -> Result<Option<Vec<u8>>> {
+        let Some(value) = d.get(key) else { return Ok(None) };
+        if let Object::Name(n) = value {
+            return Ok(Some(n.as_bytes().to_vec()));
+        }
+        Ok(match self.doc.read(value)?.as_deref() {
+            Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
+            _ => None,
+        })
+    }
+
     /// Whether `d` (the action itself when `action`) reaches outside the document.
     fn dict(&mut self, d: &Dict, action: bool, depth: usize) -> Result<bool> {
-        self.check.steps += 1;
-        if depth > MAX_TARGET_DEPTH || d.get_name("FS") == Some(b"URL") {
+        if self.check.tick() || depth > MAX_TARGET_DEPTH {
             return Ok(true);
         }
+        if self.name(d, "FS")?.as_deref() == Some(b"URL") {
+            return Ok(true);
+        }
+        let s = self.name(d, "S")?;
         // A media clip or section names its data in `/D`; elsewhere `/D` is a destination.
-        let clip = matches!(d.get_name("S"), Some(b"MCD" | b"MCS"));
-        let embedded = !action && !d.contains_key("S") && self.embeds(d)?;
+        let clip = matches!(s.as_deref(), Some(b"MCD" | b"MCS"));
+        let data = s.as_deref() == Some(b"MCD");
+        let embedded = if action || d.contains_key("S") {
+            false
+        } else {
+            match self.embeds(d)? {
+                Embeds::Outside => return Ok(true),
+                Embeds::Yes => true,
+                Embeds::No => false,
+            }
+        };
         for key in TARGET_KEYS.iter().chain(&FILE_KEYS[2..]) {
             if *key == "D" && !clip {
                 continue;
             }
             let Some(value) = d.get(key) else { continue };
-            let file_name = FILE_KEYS.contains(key) && !embedded || (*key == "D" && d.get_name("S") == Some(b"MCD"));
+            let file_name = if FILE_KEYS.contains(key) {
+                // Beside an embedded copy, only a name that points elsewhere still reaches out.
+                if embedded { FileName::Elsewhere } else { FileName::Any }
+            } else if *key == "D" && data {
+                FileName::Any
+            } else {
+                FileName::No
+            };
             if self.value(value, file_name, depth)? {
                 return Ok(true);
             }
@@ -266,50 +333,70 @@ impl Target<'_> {
         Ok(false)
     }
 
-    /// Whether `value`, under a key where a string is a file name when `file_name`, reaches
+    /// Whether `value`, under a key where a string is a file name as `file_name` says, reaches
     /// outside the document.
-    fn value(&mut self, value: &Object, file_name: bool, depth: usize) -> Result<bool> {
-        self.check.steps += 1;
+    fn value(&mut self, value: &Object, file_name: FileName, depth: usize) -> Result<bool> {
+        if self.check.tick() {
+            return Ok(true);
+        }
         match value {
-            Object::String(_) => Ok(file_name),
+            Object::String(s) => Ok(file_name.reaches(&s.bytes)),
             Object::Dict(d) => self.dict(d, false, depth + 1),
             Object::Array(items) => self.array(items, file_name, depth + 1),
-            Object::Ref(r) => {
-                if let Some(&known) = self.check.verdict.get(&r.num) {
-                    return Ok(known);
-                }
-                self.objects += 1;
-                if self.objects > MAX_TARGET_OBJECTS {
-                    return Ok(true);
-                }
-                let Some(read) = self.doc.read(value)? else {
-                    return Ok(false);
-                };
-                match &*read {
-                    // A dictionary's verdict doesn't depend on where it was met: kept, and set
-                    // first, so a cycle back to it ends.
-                    Object::Dict(_) | Object::Stream(_) => {
-                        self.check.verdict.insert(r.num, false);
-                        let d = match &*read {
-                            Object::Stream(st) => &st.dict,
-                            Object::Dict(d) => d,
-                            _ => return Ok(false),
-                        };
-                        let out = self.dict(d, false, depth + 1)?;
-                        self.check.verdict.insert(r.num, out);
-                        Ok(out)
-                    }
-                    Object::String(_) => Ok(file_name),
-                    Object::Array(items) => self.array(items, file_name, depth + 1),
-                    _ => Ok(false),
-                }
-            }
+            Object::Ref(r) => self.reference(r.num, value, file_name, depth),
             _ => Ok(false),
         }
     }
 
+    /// [`Target::value`] for a reference: each object read once per check, its verdict kept
+    /// unless a cycle was open while it was decided (then only a yes is kept).
+    fn reference(&mut self, num: u32, value: &Object, file_name: FileName, depth: usize) -> Result<bool> {
+        let array_key = (num, file_name != FileName::No);
+        if let Some(&known) = self
+            .check
+            .verdict
+            .get(&num)
+            .or_else(|| self.check.arrays.get(&array_key))
+        {
+            return Ok(known);
+        }
+        if self.open.contains(&num) {
+            self.cycles += 1;
+            return Ok(false);
+        }
+        self.objects += 1;
+        if self.objects > MAX_TARGET_OBJECTS {
+            return Ok(true);
+        }
+        let Some(read) = self.doc.read(value)? else {
+            return Ok(false);
+        };
+        let cycles = self.cycles;
+        self.open.insert(num);
+        let out = match &*read {
+            Object::Dict(d) => self.dict(d, false, depth + 1)?,
+            Object::Stream(st) => self.dict(&st.dict, false, depth + 1)?,
+            Object::String(s) => file_name.reaches(&s.bytes),
+            Object::Array(items) => self.array(items, file_name, depth + 1)?,
+            _ => false,
+        };
+        self.open.remove(&num);
+        if out || self.cycles == cycles {
+            match &*read {
+                Object::Dict(_) | Object::Stream(_) => {
+                    self.check.verdict.insert(num, out);
+                }
+                Object::Array(_) => {
+                    self.check.arrays.insert(array_key, out);
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
     /// Whether any item of an array under a target key reaches outside the document.
-    fn array(&mut self, items: &[Object], file_name: bool, depth: usize) -> Result<bool> {
+    fn array(&mut self, items: &[Object], file_name: FileName, depth: usize) -> Result<bool> {
         if depth > MAX_TARGET_DEPTH {
             return Ok(true);
         }
@@ -322,21 +409,59 @@ impl Target<'_> {
     }
 
     /// Whether the file specification `d` embeds its file: an `/EF` whose `/F` or `/UF` is a
-    /// stream.
-    fn embeds(&mut self, d: &Dict) -> Result<bool> {
-        let Some(ef) = d.get("EF") else { return Ok(false) };
-        self.check.steps += 1;
-        let Some(ef) = self.doc.read(ef)? else { return Ok(false) };
-        let Some(ef) = ef.as_dict() else { return Ok(false) };
+    /// stream; [`Embeds::Outside`] when that stream's own data is read from elsewhere (`/F`).
+    fn embeds(&mut self, d: &Dict) -> Result<Embeds> {
+        let Some(ef) = d.get("EF") else { return Ok(Embeds::No) };
+        if self.check.tick() {
+            return Ok(Embeds::Outside);
+        }
+        let Some(ef) = self.doc.read(ef)? else {
+            return Ok(Embeds::No);
+        };
+        let Some(ef) = ef.as_dict() else { return Ok(Embeds::No) };
+        let mut embedded = Embeds::No;
         for key in ["F", "UF"] {
             if let Some(file) = ef.get(key) {
-                self.check.steps += 1;
-                if matches!(self.doc.read(file)?.as_deref(), Some(Object::Stream(_))) {
-                    return Ok(true);
+                if self.check.tick() {
+                    return Ok(Embeds::Outside);
+                }
+                if let Some(Object::Stream(st)) = self.doc.read(file)?.as_deref() {
+                    if st.dict.contains_key("F") {
+                        return Ok(Embeds::Outside);
+                    }
+                    embedded = Embeds::Yes;
                 }
             }
         }
-        Ok(false)
+        Ok(embedded)
+    }
+}
+
+/// Whether a file specification embeds its file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Embeds {
+    No,
+    Yes,
+    /// The embedded stream's data is itself read from another file (its `/F`).
+    Outside,
+}
+
+/// What a string under a key is: no file name, any file name (reaches outside), or a file name
+/// beside an embedded copy (reaches outside only when it [names a place elsewhere](names_elsewhere)).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileName {
+    No,
+    Any,
+    Elsewhere,
+}
+
+impl FileName {
+    fn reaches(self, bytes: &[u8]) -> bool {
+        match self {
+            Self::No => false,
+            Self::Any => true,
+            Self::Elsewhere => names_elsewhere(bytes),
+        }
     }
 }
 
@@ -344,7 +469,9 @@ impl Document {
     /// Whether `action`, an action dictionary whose type stays in the document (`GoTo`,
     /// `GoToE`, `Thread`, `Rendition`, `Movie`, `Sound`, `GoToDp`, `Named`), still reaches
     /// outside it: a target file (a file specification's `/F`, `/UF`, `/Unix`, `/DOS` or `/Mac`
-    /// with no embedded copy, the action's own `/EF` aside), a URL file specification
+    /// with no embedded copy, the action's own `/EF` aside; beside an embedded copy, one that
+    /// names a share, a URL or an absolute path, or an embedded stream read from elsewhere), a
+    /// URL file specification
     /// (`/FS /URL`), a media clip whose data is another file or the web (a selector rendition's
     /// choices included), a rendition carrying a script (`/JS`), or a named action no standard
     /// defines (`/Print`). Other types answer false: whether they act outside the page is their
@@ -383,6 +510,8 @@ impl Document {
             doc: self,
             check,
             objects: 0,
+            open: std::collections::BTreeSet::new(),
+            cycles: 0,
         }
         .dict(action, true, 0)
     }

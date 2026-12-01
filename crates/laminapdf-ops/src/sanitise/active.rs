@@ -67,9 +67,9 @@ fn outward(
     })
 }
 
-/// [`laminapdf_model::Document::action_reaches_outside`] with the op's shared check, its steps
-/// charged to the op's budget (one before, the rest after: one call reads a bounded number of
-/// objects, and each object once per op).
+/// [`laminapdf_model::Document::action_reaches_outside`] with the op's shared check. The check
+/// may take at most what the op's budget has left (past it, it answers yes without reading
+/// further); its steps are then charged to the budget.
 pub(super) fn reaches_outside(
     doc: &laminapdf_model::Document,
     dict: &Dict,
@@ -78,6 +78,7 @@ pub(super) fn reaches_outside(
 ) -> Result<bool> {
     budget.charge()?;
     let before = targets.steps();
+    targets.set_limit(before.saturating_add(budget.left()));
     let out = doc.action_reaches_outside(dict, targets)?;
     for _ in before..targets.steps() {
         budget.charge()?;
@@ -246,7 +247,26 @@ fn strip_dict(
         dict.remove("OpenAction");
         changed = true;
     }
-    for key in ["OnInstantiate", "Scripts", "RichMediaContent", "RichMediaSettings"] {
+    // A reference XObject's external file (§8.10.4): the form keeps its own content.
+    if dict.contains_key("Ref")
+        && let Some(subtype) = dict.get("Subtype")
+        && matches!(tolerant(doc.cos().deref(subtype))?.as_deref(), Some(Object::Name(n)) if n.as_bytes() == b"Form")
+        && let Some(reference) = dict.remove("Ref")
+    {
+        found
+            .report
+            .active_content
+            .push(Removed::new(RemovedKind::ExternalReference, number(&reference)).held_by(Some(holder)));
+        changed = true;
+    }
+    // Named renditions (`/Names /Renditions`) only a script can start, and the scripts go.
+    for key in [
+        "OnInstantiate",
+        "Scripts",
+        "RichMediaContent",
+        "RichMediaSettings",
+        "Renditions",
+    ] {
         if let Some(script) = dict.remove(key) {
             if let Some(n) = number(&script) {
                 actions.doomed.insert(n, key.to_owned());

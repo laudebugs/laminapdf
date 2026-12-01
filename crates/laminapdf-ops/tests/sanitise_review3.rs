@@ -113,7 +113,11 @@ fn a_shared_target_is_checked_once() {
                 .unwrap()
         );
     }
-    assert!(check.steps() < 10_000 + 20 * u64::from(actions), "{} steps", check.steps());
+    assert!(
+        check.steps() < 10_000 + 20 * u64::from(actions),
+        "{} steps",
+        check.steps()
+    );
 }
 
 /// F6: an XMP stream without `/Type /Metadata`, referenced from a second key too: the op fails

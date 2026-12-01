@@ -96,11 +96,11 @@ pub(super) fn residue(
         match value {
             Object::Array(items) => stack.extend(items.into_iter().filter(container)),
             Object::Dict(d) => {
-                left += found(doc, &d, false, &has, &mut targets, budget)?;
+                left += found(doc, &d, &has, &mut targets, budget)?;
                 stack.extend(d.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             Object::Stream(s) => {
-                left += found(doc, &s.dict, true, &has, &mut targets, budget)?;
+                left += found(doc, &s.dict, &has, &mut targets, budget)?;
                 stack.extend(s.dict.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             _ => {}
@@ -113,23 +113,32 @@ pub(super) fn residue(
 fn found(
     doc: &laminapdf_model::Document,
     d: &Dict,
-    stream: bool,
     has: &dyn Fn(SanitiseCategory) -> bool,
     targets: &mut TargetCheck,
     budget: &Budget,
 ) -> Result<usize> {
     let keys = |keys: &[&str]| keys.iter().filter(|k| d.contains_key(k)).count();
+    // Names are read through a reference, as a viewer would.
+    let name = |key: &str| -> Result<Option<Vec<u8>>> {
+        Ok(match d.get(key) {
+            Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
+            Some(other) => match tolerant(doc.cos().deref(other))?.as_deref() {
+                Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
+                _ => None,
+            },
+            None => None,
+        })
+    };
+    let (kind, subtype) = (name("Type")?, name("Subtype")?);
     let mut left = 0;
     if has(SanitiseCategory::Metadata) {
         left += keys(&["Metadata", "PieceInfo", "Thumb", "LastModified"]);
-        left += usize::from(d.get_name("Type") == Some(b"Metadata"));
-        // An XMP packet without its `/Type`.
-        left += usize::from(stream && d.get_name("Subtype") == Some(b"XML"));
+        left += usize::from(kind.as_deref() == Some(b"Metadata"));
     }
     if has(SanitiseCategory::Attachments) {
         left += keys(&["EF", "AF", "Collection", "EmbeddedFiles"]);
-        left += usize::from(d.get_name("Type") == Some(b"EmbeddedFile"));
-        left += usize::from(d.get_name("Subtype") == Some(b"FileAttachment"));
+        left += usize::from(kind.as_deref() == Some(b"EmbeddedFile"));
+        left += usize::from(subtype.as_deref() == Some(b"FileAttachment"));
     }
     if has(SanitiseCategory::ActiveContent) {
         left += keys(&[
@@ -139,43 +148,41 @@ fn found(
             "Scripts",
             "RichMediaContent",
             "RichMediaSettings",
+            "Renditions",
             "XFA",
             "NeedsRendering",
             "JavaScript",
         ]);
-        // Checked here on their own, besides the shared target check below: a URL file
-        // specification, a media clip whose data is a file name, a named action no standard
-        // defines.
-        left += usize::from(d.get_name("FS") == Some(b"URL"));
-        left += usize::from(d.get_name("S") == Some(b"MCD") && matches!(d.get("D"), Some(Object::String(_))));
-        if d.get_name("S") == Some(b"Named")
-            && !matches!(
-                d.get_name("N"),
-                Some(b"NextPage" | b"PrevPage" | b"FirstPage" | b"LastPage")
-            )
-        {
-            left += 1;
-        }
-        if d.contains_key("S") && super::active::reaches_outside(doc, d, targets, budget)? {
-            left += 1;
-        }
+        left += usize::from(subtype.as_deref() == Some(b"Form") && d.contains_key("Ref"));
         if let Some(open) = d.get("OpenAction")
             && tolerant(doc.cos().deref(open))?.is_some_and(|o| o.as_dict().is_some())
         {
             left += 1;
         }
-        if let Some(s) = d.get("S")
-            && let Some(Object::Name(n)) = tolerant(doc.cos().deref(s))?.as_deref()
-            && OUTWARD.contains(&n.as_bytes())
-        {
-            left += 1;
+        // What the strip removes from the chains it walks: an outward type, a named action no
+        // standard defines (checked here on its own), an internal type whose target leaves the
+        // file (the shared target check).
+        let s = name("S")?;
+        if let Some(s) = &s {
+            left += usize::from(OUTWARD.contains(&s.as_slice()));
+            if s == b"Named"
+                && !matches!(
+                    name("N")?.as_deref(),
+                    Some(b"NextPage" | b"PrevPage" | b"FirstPage" | b"LastPage")
+                )
+            {
+                left += 1;
+            }
+            if super::active::reaches_outside(doc, d, targets, budget)? {
+                left += 1;
+            }
         }
     }
     if has(SanitiseCategory::Annotations)
         && d.contains_key("Rect")
-        && let Some(subtype) = d.get_name("Subtype")
+        && let Some(subtype) = &subtype
     {
-        let kept = KEPT_ANNOTATIONS.contains(&subtype);
+        let kept = KEPT_ANNOTATIONS.contains(&subtype.as_slice());
         // A popup stays only for a parent that stays, which the walk then checks itself.
         let orphan = subtype == b"Popup" && d.get("Parent").and_then(number).is_none();
         left += usize::from(!kept || orphan);

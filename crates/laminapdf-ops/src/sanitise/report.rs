@@ -44,9 +44,13 @@ pub enum RemovedKind {
     /// themselves are listed as [`RemovedKind::Action`] only when they were deleted.
     Trigger,
     /// Active content held outside an action: a 3D stream's `/OnInstantiate`, a rich-media
-    /// `/Scripts` list, or a rich-media annotation's `/RichMediaContent` and
-    /// `/RichMediaSettings` (its assets and how they start); the key is the `subtype`.
+    /// `/Scripts` list, a rich-media annotation's `/RichMediaContent` and `/RichMediaSettings`
+    /// (its assets and how they start), or the named renditions only a script can start
+    /// (`/Names /Renditions`); the key is the `subtype`.
     Script,
+    /// A reference XObject's `/Ref`: the external file a form draws from (§8.10.4); the form
+    /// keeps its own content.
+    ExternalReference,
     /// The interactive form's XFA part (`/XFA`, §12.7.9).
     Xfa,
     /// One of the XFA part's packet streams (template, datasets, config, …).

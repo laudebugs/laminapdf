@@ -896,8 +896,14 @@ impl Document {
             self.count_categories(&new, true);
             self.pending.merge(&state.pending);
             if state.origin == Origin::Local {
-                self.history
+                let dropped = self
+                    .history
                     .push(undo.clone(), state.touched.clone(), state.pending, state.coalesce);
+                // Transactions that cancel out leave no undo step: what they sanitised no longer
+                // counts.
+                if let Some(dropped) = dropped {
+                    self.count_sanitised(&dropped, false);
+                }
             } else {
                 // A remote or system change ends coalescing: merging across it would let
                 // undo overwrite it (ADR 0006 §4).

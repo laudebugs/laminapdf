@@ -77,11 +77,13 @@ impl Scan<'_> {
 const MAX_HOLDER_DEPTH: usize = 32;
 
 /// Whether `obj`, or a direct dictionary inside it, holds active content outside an action: a
-/// 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or `/RichMediaContent`. Past
-/// [`MAX_HOLDER_DEPTH`] it answers yes.
+/// 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or `/RichMediaContent`, named
+/// renditions (`/Names /Renditions`), or a reference XObject's external file (a form with
+/// `/Ref`). Past [`MAX_HOLDER_DEPTH`] it looks no further: what a sanitise removes there it
+/// finds through its own walk.
 fn holds_active(obj: &Object, depth: usize) -> bool {
     if depth > MAX_HOLDER_DEPTH {
-        return true;
+        return false;
     }
     let dict = match obj {
         Object::Dict(d) => d,
@@ -89,9 +91,10 @@ fn holds_active(obj: &Object, depth: usize) -> bool {
         Object::Array(items) => return items.iter().any(|i| holds_active(i, depth + 1)),
         _ => return false,
     };
-    ["OnInstantiate", "Scripts", "RichMediaContent"]
+    ["OnInstantiate", "Scripts", "RichMediaContent", "Renditions"]
         .iter()
         .any(|k| dict.contains_key(k))
+        || (dict.contains_key("Ref") && dict.get_name("Subtype") == Some(b"Form"))
         || dict
             .iter()
             .any(|(_, v)| matches!(v, Object::Dict(_) | Object::Array(_)) && holds_active(v, depth + 1))

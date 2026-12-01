@@ -177,14 +177,16 @@ impl History {
 
     /// Records a committed local transaction: merged into the top entry when it has the
     /// same coalescing `key` and the chain is still open (nothing was undone or redone and
-    /// no other origin changed the document since), else pushed. Clears redo.
+    /// no other origin changed the document since), else pushed. Clears redo. Returns the
+    /// pending changes of an entry the merge left empty and so dropped: the transactions in it
+    /// cancel out.
     pub(crate) fn push(
         &mut self,
         record: UndoRecord,
         touched: BTreeSet<PageId>,
         pending: PendingChanges,
         key: Option<String>,
-    ) {
+    ) -> Option<PendingChanges> {
         let serial = self.serial();
         let coalesce = self.chain_open && key.is_some() && self.undo.back().is_some_and(|top| top.key == key);
         self.redo.clear();
@@ -195,7 +197,7 @@ impl History {
             top.pending.merge(&pending);
             top.serial = serial;
             if top.record.is_empty() {
-                self.undo.pop_back();
+                return self.undo.pop_back().map(|e| e.pending);
             }
         } else {
             self.undo.push_back(Entry {
@@ -207,6 +209,7 @@ impl History {
             });
             self.trim();
         }
+        None
     }
 
     /// A fresh serial.
@@ -271,6 +274,23 @@ mod tests {
             h.push(record(n), BTreeSet::new(), PendingChanges::default(), None);
         }
         assert_eq!(h.undo.front().map(|e| e.serial), Some(2));
+    }
+
+    #[test]
+    fn a_merge_that_cancels_out_hands_back_the_dropped_entrys_pending_changes() {
+        let mut h = History::default();
+        let key = Some("k".to_owned());
+        let create = record(1);
+        let undo_create = UndoRecord::from_changes([&CosChange::Delete {
+            r: ObjRef::new(10, 0),
+            before: Arc::new(Object::Integer(1)),
+        }]);
+        assert!(
+            h.push(create, BTreeSet::new(), PendingChanges::default(), key.clone())
+                .is_none()
+        );
+        let dropped = h.push(undo_create, BTreeSet::new(), PendingChanges::default(), key);
+        assert!(dropped.is_some() && !h.can_undo());
     }
 
     #[test]

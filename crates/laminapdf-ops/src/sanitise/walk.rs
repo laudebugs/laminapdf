@@ -44,6 +44,11 @@ impl Budget {
         Self { left: Cell::new(steps) }
     }
 
+    /// The steps left.
+    pub(super) fn left(&self) -> u64 {
+        u64::try_from(self.left.get()).unwrap_or(u64::MAX)
+    }
+
     /// Takes one step.
     ///
     /// # Errors

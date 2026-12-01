@@ -244,8 +244,10 @@ pub struct Disclosure {
     pub actions_truncated: bool,
     /// Whether the interactive form holds an XFA form (`/XFA`).
     pub xfa: bool,
-    /// Objects that hold active content outside any action: a 3D stream's `/OnInstantiate`, a
-    /// rich-media `/Scripts` list or `/RichMediaContent`.
+    /// Objects that hold active content outside any action, in their own dictionary or a direct
+    /// one inside it: a 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or
+    /// `/RichMediaContent`, named renditions (`/Names /Renditions`), a reference XObject's
+    /// external file (`/Ref`).
     ///
     /// Added in 0.7.0.
     pub active_holders: Vec<u32>,
