@@ -530,8 +530,8 @@ export class Document extends Handle<BaseGlue> {
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
    *   that doesn't open; `owner-password-required` for an encrypted file opened with a password
-   *   that restricts what it allows, unless it allows copying (proposed, pending owner decision,
-   *   #900): give its permissions password instead.
+   *   that restricts what it allows, unless it allows copying (decided by the owner, #900):
+   *   give its permissions password instead.
    *
    * @since 0.3.0
    */
@@ -3029,8 +3029,8 @@ export class Document extends Handle<BaseGlue> {
    *
    * @throws {@link LaminaPdfError} `unknown-source`; then `owner-password-required`, before the
    *   pages are looked at, when the source is encrypted, was added with a password that
-   *   restricts what it allows, and doesn't allow copying (proposed, pending owner decision,
-   *   #900; add its bytes again with the permissions password to lift that); `unknown-page`; as
+   *   restricts what it allows, and doesn't allow copying (decided by the owner, #900; add its
+   *   bytes again with the permissions password to lift that); `unknown-page`; as
    *   {@link Document.apply}.
    *
    * @since 0.3.0
@@ -3085,8 +3085,8 @@ export class Document extends Handle<BaseGlue> {
    *
    * @throws {@link LaminaPdfError} `unknown-page`; `no-pages-left` for no pages;
    *   `owner-password-required` when this document is encrypted, was opened with a password that
-   *   restricts what it allows, and doesn't allow copying (proposed, pending owner decision,
-   *   #900): give the permissions password with {@link Document.authenticateOwner} first.
+   *   restricts what it allows, and doesn't allow copying (decided by the owner, #900): give the
+   *   permissions password with {@link Document.authenticateOwner} first.
    *
    * @since 0.3.0
    */

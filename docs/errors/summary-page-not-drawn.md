@@ -16,7 +16,7 @@ A comment summary is a PDF/UA-1 document, and the copy of a page has to keep it 
 
 Lamina PDF leaves the drawing out instead.
 
-The summary also has no password, so the copy of a page would take it out of the file's protection. When the file was opened with a password whose limits forbid copying, no page is drawn (proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)).
+The summary also has no password, so the copy of a page would take it out of the file's protection. When the file was opened with a password whose limits forbid copying, no page is drawn (decided by the owner, [#900](https://github.com/laudebugs/laminapdf/issues/900)).
 
 ## How to fix
 

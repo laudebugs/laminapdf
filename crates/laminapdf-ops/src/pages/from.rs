@@ -31,7 +31,7 @@ use crate::wire;
 /// The source is checked once it is found (`unknown-source` comes first), before its pages: one
 /// that is encrypted and was added with a password that may not change its protection is
 /// refused with [`Error::OwnerPasswordRequired`] unless its permissions allow copying (bit 5;
-/// [`laminapdf_cos::Document::may_copy_out`]; Proposed, pending owner decision, #900), whatever
+/// [`laminapdf_cos::Document::may_copy_out`]; Decided by the owner, #900), whatever
 /// this document's own protection, and even when the source is this document's own bytes.
 /// [`ReplacePages`] and [`MergeDocuments`](crate::MergeDocuments) check their sources the same
 /// way, before the pages.
