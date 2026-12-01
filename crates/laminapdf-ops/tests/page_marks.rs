@@ -15,7 +15,7 @@ use laminapdf_build::AnnotationAppearances;
 use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{PageId, PdfDate};
 use laminapdf_ops::{
-    AddBackground, AddContentObject, AddText, AddWatermark, AnnotColor, Applied, ApplyBates, ContentId,
+    AddBackground, AddContentObject, AddText, AddWatermark, AnnotColor, AnnotFont, Applied, ApplyBates, ContentId,
     ContentObjectSpec, DeleteContentObject, DeletePageMark, Document, MarkContent, MarkMargins, Op, Origin, PageMark,
     SetHeaderFooter, Slot, UpdateContentObject, UpdatePageMark, added_objects, page_marks,
 };
@@ -465,6 +465,39 @@ mod bates {
         let overflow = ApplyBates::new(id("c"), all, u64::MAX, Slot::TopLeft, date());
         // One page: the number is u64::MAX, which fits; a second page would overflow.
         doc.applied(overflow);
+    }
+
+    /// The fonts the overlay holds, by `/Subtype`: each embedded subset is a Type 0 font.
+    fn fonts_written(doc: &Document, subtype: &[u8]) -> usize {
+        doc.overlay()
+            .iter()
+            .filter(|(_, entry)| match entry {
+                laminapdf_cos::OverlayEntry::New(object) => {
+                    matches!(&**object, Object::Dict(d) if d.get_name("Subtype") == Some(subtype))
+                }
+                _ => false,
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_font_given_by_its_bytes_is_embedded_once_for_every_page_that_differs() {
+        let mut doc = doc("corpus/outline.pdf");
+        let all = pages(&doc);
+        let noto = AnnotFont::Font(doc.add_blob(fixture("fonts/NotoSans-Regular.ttf")));
+        doc.applied(
+            ApplyBates::new(id("bates"), all.clone(), 1, Slot::BottomRight, date()).with_fonts(vec![noto], 10.0),
+        );
+        // Three pages, three different numbers, one subset of the font that draws them.
+        assert_eq!(fonts_written(&doc, b"Type0"), 1);
+        let shown: Vec<String> = (0..all.len()).map(|i| shown(&doc, i).join("")).collect();
+        assert_eq!(shown.len(), 3);
+        assert!(shown.windows(2).all(|w| w[0] != w[1]), "{shown:?}");
+        // Undo takes the font out with the forms, and the op again puts one back.
+        doc.undo().unwrap();
+        assert_eq!(fonts_written(&doc, b"Type0"), 0);
+        doc.redo().unwrap();
+        assert_eq!(fonts_written(&doc, b"Type0"), 1);
     }
 
     #[test]

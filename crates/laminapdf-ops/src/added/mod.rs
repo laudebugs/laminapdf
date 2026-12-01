@@ -252,7 +252,7 @@ pub(crate) fn add_object(
     if picture && add.tagging.alt().is_none() && crate::pages::claims_pdfua(doc)? {
         return Err(Error::ContentNeedsAltText);
     }
-    let form = draw(doc, appearances, blobs, add.object)?;
+    let form = draw(doc, appearances, blobs, add.object, None)?;
     let private = Private {
         id: add.id.clone(),
         kind: add.object.kind().to_owned(),
@@ -591,7 +591,7 @@ impl UpdateContentObject {
             if let (true, ContentObjectSpec::Image { crop, .. }) = (crop_only, &spec) {
                 set_bbox(doc, form, crop.unwrap_or(ContentObjectSpec::UNIT))?;
             } else {
-                form = draw(doc, appearances, blobs, &spec)?;
+                form = draw(doc, appearances, blobs, &spec, None)?;
             }
             private.spec = Some(spec);
         }
@@ -809,6 +809,7 @@ fn draw(
     appearances: Option<&dyn Appearances>,
     blobs: &BlobStore,
     spec: &ContentObjectSpec,
+    fonts: Option<&mut crate::annot::FontSet>,
 ) -> Result<ObjRef> {
     let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
     let source = match spec {
@@ -845,7 +846,11 @@ fn draw(
         intent: crate::annot::add::intent_space(doc)?,
     };
     generator.check_content(&request).map_err(content_error)?;
-    Ok(generator.content(&mut doc.cos_mut().edit(), &request)?)
+    let cos = &mut doc.cos_mut().edit();
+    Ok(match fonts {
+        Some(fonts) => generator.content_in(cos, &request, fonts)?,
+        None => generator.content(cos, &request)?,
+    })
 }
 
 /// How far an object's matrix moves, in the box's own space, to keep added text's top edge where

@@ -219,5 +219,11 @@ jobs:
               --raw-field ref="$1" --raw-field sha="$signed_sha" >/dev/null \
               || test "$(api "repos/$GITHUB_REPOSITORY/git/${1/#refs\//ref/}" | jq -er .object.sha)" = "$signed_sha"
           }
+          # TEMPORARY probe: print the full answer to the ref request that returns 403.
+          curl -sS -i -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs" \
+            -d "{\"ref\":\"refs/heads/release-debug-probe\",\"sha\":\"$signed_sha\"}" || true
+          curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs/heads/release-debug-probe" || true
           create_ref "refs/heads/$BRANCH"
           create_ref "refs/tags/$TAG"
