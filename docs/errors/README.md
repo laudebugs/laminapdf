@@ -159,6 +159,8 @@ A PR that adds a code adds:
 | [`secret-missing`](secret-missing.md) | `usage` | an operation needs a password that an op log left out, since logs never store passwords |
 | [`owner-password-required`](owner-password-required.md) | `security` | a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows |
 | [`not-encrypted`](not-encrypted.md) | `state` | a request to remove the protection of a file that isn't encrypted |
+| [`sanitise-incomplete`](sanitise-incomplete.md) | `internal` | a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone |
+| [`sanitise-limit`](sanitise-limit.md) | `limit` | a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing |
 
 ## Op warnings
 
@@ -184,6 +186,11 @@ A PR that adds a code adds:
 | [`pdfa-attachment-incomplete`](pdfa-attachment-incomplete.md) | `usage` | the file claims PDF/A-3, and an attached file lacks an association with the document, a page or an annotation, a modification date or a MIME type |
 | [`pdfa-color-space`](pdfa-color-space.md) | `usage` | the file claims PDF/A, and something the edits added paints in a device colour space its output intent doesn't allow, such as a CMYK photo in a file with an RGB intent |
 | [`pdfa-optional-content`](pdfa-optional-content.md) | `usage` | the file claims PDF/A-1, and a watermark or background the edits added is in an optional content group, which PDF/A-1 forbids |
+| [`field-formatting-removed`](field-formatting-removed.md) | `usage` | a sanitise removed form fields' format and keystroke scripts with the rest of the active content, so their values no longer format as typed |
+| [`xfa-only-content-removed`](xfa-only-content-removed.md) | `usage` | a sanitise removed an XFA form that had no AcroForm fields to fall back on, so the form no longer shows as it did |
+| [`conformance-claim-removed`](conformance-claim-removed.md) | `usage` | a sanitise removed the XMP metadata and with it the file's PDF/A or PDF/UA claim |
+| [`redaction-marks-kept`](redaction-marks-kept.md) | `usage` | a sanitise kept redaction marks that were never applied, so the text under them is still in the file |
+| [`hidden-content-kept`](hidden-content-kept.md) | `unsupported` | a sanitise left hidden content in place: layers that are off, content outside the page and hidden text |
 
 ## Save errors
 

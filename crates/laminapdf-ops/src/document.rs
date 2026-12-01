@@ -72,6 +72,14 @@ pub struct Document {
     /// The signature the next signing save makes ([`Sign`](crate::Sign)): held outside the
     /// overlay, since it changes no object, and never undone, as a barrier.
     signing: Option<Box<crate::Sign>>,
+    /// A sanitising op found nothing to remove, yet asks the next save for a full rewrite so
+    /// earlier revisions and orphaned objects go: held outside the overlay, since it changes no
+    /// object, and never undone, as a barrier ([`Document::cancel_rewrite`] drops it).
+    rewrite: Option<BTreeSet<crate::SanitiseCategory>>,
+    /// How many applied transactions removed each category (commits and redos add, undos take
+    /// away), so an undone sanitise stops counting in the pending changes while another that
+    /// stays applied still does.
+    sanitised: BTreeMap<crate::SanitiseCategory, usize>,
     /// The key the last save encrypted its output under, which [`Document::rebase`] opens the
     /// output with (the new handler's key is not in the old file).
     output_key: Option<laminapdf_cos::Encryptor>,
@@ -144,6 +152,8 @@ impl From<laminapdf_model::Document> for Document {
             locks: None,
             encryption: None,
             signing: None,
+            rewrite: None,
+            sanitised: BTreeMap::new(),
             output_key: None,
             identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
             generation: 0,
@@ -357,7 +367,7 @@ impl Document {
     /// Added in 0.2.0.
     #[must_use]
     pub fn has_unsaved_changes(&self) -> bool {
-        self.history.is_modified() || self.encryption.is_some() || self.signing.is_some()
+        self.history.is_modified() || self.encryption.is_some() || self.signing.is_some() || self.rewrite.is_some()
     }
 
     /// The protection the next save writes, when a [`SetEncryption`](crate::SetEncryption)
@@ -475,6 +485,33 @@ impl Document {
         self.output_key = key;
     }
 
+    /// The categories of a sanitising op ([`Sanitise`](crate::Sanitise) or a strip op) that
+    /// changed no object and asks the next save for a full rewrite anyway, so the file's earlier
+    /// revisions and orphaned objects go; `None` when none asks. The save planner reads it (a
+    /// save after a metadata sanitise writes no metadata stamp); a save clears it.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn rewrite_requested(&self) -> Option<&BTreeSet<crate::SanitiseCategory>> {
+        self.rewrite.as_ref()
+    }
+
+    /// Drops the full rewrite a sanitising op that changed nothing asked for (the person
+    /// cancelled before saving). It is a barrier, so undo does not reach it.
+    ///
+    /// # Errors
+    /// [`Error::NestedTransaction`] while a transaction is open.
+    ///
+    /// Added in 0.7.0.
+    pub fn cancel_rewrite(&mut self) -> Result<()> {
+        if self.open.is_some() {
+            return Err(Error::NestedTransaction);
+        }
+        self.rewrite = None;
+        self.forget_pending_when_clean();
+        Ok(())
+    }
+
     /// Drops a pending [`SetEncryption`](crate::SetEncryption) or
     /// [`RemoveEncryption`](crate::RemoveEncryption) (the person cancelled before saving); the
     /// passwords are zeroised. Both are barriers, so undo does not reach them.
@@ -497,8 +534,9 @@ impl Document {
     /// Added in 0.2.0.
     pub fn mark_saved(&mut self) {
         self.history.mark_saved();
-        // The save wrote the protection it asked for.
+        // The save wrote the protection it asked for, and the rewrite a sanitising op asked for.
         self.encryption = None;
+        self.rewrite = None;
     }
 
     /// The kinds of change not yet saved (ADR 0007 §2): what the save planner checks against
@@ -577,6 +615,7 @@ impl Document {
         self.output_key = None;
         self.unrebased = None;
         self.pending.clear();
+        self.sanitised.clear();
         if pending == PendingRebase::ClearHistory {
             self.history = History::new(self.history.depth());
             self.history.mark_saved();
@@ -586,8 +625,9 @@ impl Document {
 
     /// An empty overlay has nothing left to save: no pending class applies any more.
     fn forget_pending_when_clean(&mut self) {
-        if !self.model.is_dirty() && self.encryption.is_none() && self.signing.is_none() {
+        if !self.model.is_dirty() && self.encryption.is_none() && self.signing.is_none() && self.rewrite.is_none() {
             self.pending.clear();
+            self.sanitised.clear();
         }
     }
 
@@ -771,6 +811,7 @@ impl Document {
             text_edits: Vec::new(),
             encryption: None,
             signing: None,
+            sanitised: None,
         });
         Ok(())
     }
@@ -814,7 +855,7 @@ impl Document {
         let undo = UndoRecord::from_changes(&changes);
         // The content changed only when something was written or a request recorded: a commit
         // of nothing leaves `state_token` alone.
-        if !undo.is_empty() || state.signing.is_some() || state.encryption.is_some() {
+        if !undo.is_empty() || state.signing.is_some() || state.encryption.is_some() || state.sanitised.is_some() {
             self.generation = self.generation.wrapping_add(1);
         }
         let widgets = state.pending.widgets().iter().cloned().collect();
@@ -829,11 +870,46 @@ impl Document {
             self.encryption = Some(encryption);
             self.pending.merge(&state.pending);
         }
+        if undo.is_empty() && state.sanitised.is_some() {
+            // Nothing to remove but the history, which only the rewrite takes away.
+            // Held apart from the pending changes, which it doesn't join, so cancelling it leaves
+            // them as they were; the planner reads both.
+            if let Some(report) = &state.sanitised {
+                self.rewrite
+                    .get_or_insert_default()
+                    .extend(report.categories.iter().copied());
+            }
+        }
         if !undo.is_empty() {
+            // A transaction coalesced into the entry before is one undo step with it: a category
+            // that entry already counts isn't counted again.
+            let counted: BTreeSet<crate::SanitiseCategory> = match state.origin {
+                Origin::Local => self
+                    .history
+                    .coalesces_into(state.coalesce.as_ref())
+                    .map(|top| top.pending.sanitised().clone())
+                    .unwrap_or_default(),
+                _ => BTreeSet::new(),
+            };
+            let new: BTreeSet<crate::SanitiseCategory> =
+                state.pending.sanitised().difference(&counted).copied().collect();
+            self.count_categories(&new, true);
             self.pending.merge(&state.pending);
             if state.origin == Origin::Local {
-                self.history
+                let dropped = self
+                    .history
                     .push(undo.clone(), state.touched.clone(), state.pending, state.coalesce);
+                // Transactions that cancel out leave no undo step: what they sanitised no longer
+                // counts as undoable, but the rewrite it asked for stays held, as for a sanitise
+                // that changed nothing, so the file's earlier revisions still go.
+                if let Some(dropped) = dropped {
+                    self.count_sanitised(&dropped, false);
+                    if !dropped.sanitised().is_empty() {
+                        self.rewrite
+                            .get_or_insert_default()
+                            .extend(dropped.sanitised().iter().copied());
+                    }
+                }
             } else {
                 // A remote or system change ends coalescing: merging across it would let
                 // undo overwrite it (ADR 0006 §4).
@@ -873,6 +949,7 @@ impl Document {
             attachments_held: state.attachments_held,
             skipped_calculations: state.skipped_calculations,
             text_edits: state.text_edits,
+            sanitised: state.sanitised,
         })
     }
 
@@ -916,6 +993,7 @@ impl Document {
                 if let Some(inverse) = inverse {
                     self.history.redo.push(inverse);
                 }
+                self.count_sanitised(&entry.pending, false);
                 self.drop_orphaned_signing();
                 Ok(Some(reverted))
             }
@@ -924,6 +1002,32 @@ impl Document {
                 Err(e)
             }
         }
+    }
+
+    /// Counts the categories `pending` sanitised as applied (`applied`) or taken back, and keeps
+    /// the pending changes' sanitised categories and rewrite need to what stays applied: undoing
+    /// a sanitise forgets it, unless another still holds the category.
+    fn count_sanitised(&mut self, pending: &PendingChanges, applied: bool) {
+        self.count_categories(pending.sanitised(), applied);
+    }
+
+    /// [`Document::count_sanitised`] for the categories themselves.
+    fn count_categories(&mut self, categories: &BTreeSet<crate::SanitiseCategory>, applied: bool) {
+        if categories.is_empty() {
+            return;
+        }
+        for category in categories {
+            let n = self.sanitised.entry(*category).or_default();
+            *n = if applied {
+                n.saturating_add(1)
+            } else {
+                n.saturating_sub(1)
+            };
+        }
+        self.sanitised.retain(|_, n| *n > 0);
+        let still: BTreeSet<crate::SanitiseCategory> = self.sanitised.keys().copied().collect();
+        let rewrite = !still.is_empty() || self.encryption.is_some();
+        self.pending.keep_sanitised(&still, rewrite);
     }
 
     /// Drops a pending signing whose field an undo took away: the request for a new field goes
@@ -960,6 +1064,7 @@ impl Document {
                 if let Some(inverse) = inverse {
                     self.history.undo.push_back(inverse);
                 }
+                self.count_sanitised(&entry.pending, true);
                 Ok(Some(reverted))
             }
             Err(e) => {

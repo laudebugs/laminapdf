@@ -160,6 +160,25 @@ impl WasmDocument {
         self.shared().borrow().removes_encryption()
     }
 
+    /// Whether a sanitise that found nothing to remove waits for the next save's full rewrite.
+    #[wasm_bindgen(js_name = rewriteRequested)]
+    #[must_use]
+    pub fn rewrite_requested(&self) -> bool {
+        self.shared().borrow().rewrite_requested()
+    }
+
+    /// Drops the full rewrite a sanitise that found nothing asked for.
+    ///
+    /// # Errors
+    /// `nested-transaction`.
+    #[wasm_bindgen(js_name = cancelRewrite)]
+    pub fn cancel_rewrite(&self) -> JsResult<()> {
+        self.shared()
+            .borrow_mut()
+            .cancel_rewrite()
+            .map_err(|e| lamina_error(&e))
+    }
+
     /// Checks `password` as the file's permissions (owner) password, so its protection may be
     /// removed or changed; it is not kept, and nothing changes when it is wrong. The Rust-side
     /// buffer is overwritten when dropped; the JavaScript string and the copy `wasm-bindgen`

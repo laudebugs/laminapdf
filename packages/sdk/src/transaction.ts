@@ -10,6 +10,7 @@ import type {
   MetadataPatch,
   Op,
   PageLabelRange,
+  SanitiseCategory,
   XmpValue,
 } from "./types.js";
 
@@ -394,6 +395,19 @@ export const setMetadataOp = (patch: MetadataPatch, options?: MetadataEditOption
 /** @internal The `removeEncryption` op. */
 export const removeEncryptionOp = (): Op => ({ op: "removeEncryption", args: {} }) as Op;
 
+/** Every category a sanitise removes, in report order. */
+const EVERY_CATEGORY: readonly SanitiseCategory[] = [
+  "history",
+  "metadata",
+  "attachments",
+  "active-content",
+  "annotations",
+];
+
+/** @internal The `sanitise` op. */
+export const sanitiseOp = (categories: readonly SanitiseCategory[] = EVERY_CATEGORY): Op =>
+  ({ op: "sanitise", args: { categories: [...categories] } }) as Op;
+
 /** @internal The `setEncryption` op. */
 export const setEncryptionOp = (options: EncryptionOptions): Op => ({ op: "setEncryption", args: options }) as Op;
 
@@ -691,6 +705,17 @@ export class Transaction {
    */
   removeEncryption(): this {
     return this.apply(removeEncryptionOp());
+  }
+
+  /**
+   * Removes what the document hides in `categories` (`sanitise`), as {@link Document.sanitise}.
+   *
+   * @throws {@link LaminaPdfError} `no-transaction` after `transact` returned.
+   *
+   * @since 0.7.0
+   */
+  sanitise(categories?: readonly SanitiseCategory[]): this {
+    return this.apply(sanitiseOp(categories));
   }
 
   /**

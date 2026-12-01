@@ -101,6 +101,7 @@ mod parent_tree;
 mod pending;
 mod record;
 mod rotate;
+mod sanitise;
 mod security;
 mod sign;
 mod structure;
@@ -180,6 +181,10 @@ pub use pages::{
 pub use pending::PendingChanges;
 pub use record::{Change, Field, Property, PropertyValue, SkipReason, Skipped, Target, UndoRecord};
 pub use rotate::RotatePage;
+pub use sanitise::{
+    Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning, StripActiveContent,
+    StripAnnotations, StripAttachments, StripMetadata,
+};
 pub use security::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};
 pub use sign::{
     BYTE_RANGE_WIDTH, DigestAlgorithm, DocMdpLevel, MAX_RESERVE, PadesLevel, Sign, SignParams, SignTarget,

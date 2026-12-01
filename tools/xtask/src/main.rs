@@ -392,12 +392,21 @@ fn fmt(ws: &Workspace, check: bool) -> Result<()> {
     }
 }
 
+/// `cargo fmt` over every workspace member, as `--all` would, in groups of packages
+/// ([`Workspace::fmt_chunks`]): one `--all` call passes every target's path on one command line,
+/// which the workspace's tests made longer than Windows allows.
 fn fmt_rust(ws: &Workspace, check: bool) -> Result<()> {
-    if check {
-        ws.cargo(&["fmt", "--all", "--check"])
-    } else {
-        ws.cargo(&["fmt", "--all"])
+    for chunk in ws.fmt_chunks() {
+        let mut args = vec!["fmt"];
+        if check {
+            args.push("--check");
+        }
+        for name in chunk {
+            args.extend(["-p", name]);
+        }
+        ws.cargo(&args)?;
     }
+    Ok(())
 }
 
 /// Clippy twice, because cfg-gated code is only linted when compiled (rust.md: Lints).

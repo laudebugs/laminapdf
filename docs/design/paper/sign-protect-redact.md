@@ -238,7 +238,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G07-sanitise.dc.html`, `G07-sanitise-report.dc.html`.
 
-**Todos.** [E11d](../../todos/ready/E11d-sanitiser.md) (the ops and report), [E11g](../../todos/ready/E11g-sanitise-dialog-and-report.md) (the dialog and panel).
+**Todos.** [E11d](../../todos/done/E11d-sanitiser.md) (the ops and report), [E11g](../../todos/ready/E11g-sanitise-dialog-and-report.md) (the dialog and panel).
 
 ## G08 Redact mode: mark and review
 

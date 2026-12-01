@@ -228,6 +228,11 @@ pub struct Edited {
     ///
     /// Added in 0.7.0.
     pub text_edits: Vec<laminapdf_ops::TextEditReport>,
+    /// What a sanitising edit removed ([`Sanitise`](crate::Sanitise) and the strip ops), item by
+    /// item; `None` for other edits.
+    ///
+    /// Added in 0.7.0.
+    pub sanitised: Option<laminapdf_ops::SanitiseReport>,
 }
 
 /// One reference to a deleted page and what the deletion did to it.
@@ -616,6 +621,7 @@ impl Document {
             created_fields: applied.created_fields,
             skipped_calculations: applied.skipped_calculations.iter().map(ToString::to_string).collect(),
             text_edits: applied.text_edits,
+            sanitised: applied.sanitised,
         }
     }
 

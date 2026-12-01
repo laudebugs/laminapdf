@@ -10,6 +10,8 @@ mod actions;
 mod forms;
 mod objects;
 
+pub use actions::TargetCheck;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Object, Result};
@@ -99,6 +101,10 @@ pub enum Owner {
     },
     /// A form field, by its full name.
     FormField(String),
+    /// A bookmark (an outline item), by its object.
+    ///
+    /// Added in 0.7.0.
+    Outline(Option<u32>),
 }
 
 /// An action reached from a trigger, directly or through `/Next` (§12.6.4).
@@ -118,6 +124,51 @@ pub struct Action {
     /// For a JavaScript action, the script's length in bytes (a stream that can't be decoded
     /// counts its stored length).
     pub script_bytes: Option<u64>,
+    /// An action of a type that stays in the document (a page move, a thread, a rendition, a
+    /// movie or sound) whose target is another file or the web, or a named action no standard
+    /// defines ([`Document::action_reaches_outside`]).
+    ///
+    /// Added in 0.7.0.
+    pub reaches_outside: bool,
+}
+
+/// The action types besides `ActionKind`'s own that stay in the document or play its own media.
+const KNOWN_INTERNAL: [&[u8]; 8] = [
+    b"Hide",
+    b"SetOCGState",
+    b"Trans",
+    b"GoTo3DView",
+    b"Sound",
+    b"Movie",
+    b"Rendition",
+    b"GoToDp",
+];
+
+impl Action {
+    /// Whether it counts as active content: a script, an action that launches, submits or
+    /// imports, one of a type no standard defines, one a trigger fires on its own
+    /// (`/OpenAction`, `/AA`, a named script), or one whose type stays in the document but whose
+    /// target doesn't ([`Action::reaches_outside`]). Links a person follows by activating them
+    /// (`URI` to a web address, `GoToR` to another file) are listed but don't count, as
+    /// `laminapdf reveal`'s contract says, although the sanitiser's active-content removal takes
+    /// them out too.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn is_active_content(&self) -> bool {
+        self.reaches_outside
+            || matches!(
+                self.kind,
+                ActionKind::JavaScript | ActionKind::Launch | ActionKind::SubmitForm | ActionKind::ImportData
+            )
+            // A type no one knows, or one that runs something (`RichMediaExecute`): what the
+            // sanitiser removes.
+            || matches!(&self.kind, ActionKind::Other(name) if !KNOWN_INTERNAL.contains(&name.as_slice()))
+            || matches!(
+                self.trigger,
+                Trigger::OpenAction | Trigger::Additional(_) | Trigger::NamedScript(_)
+            )
+    }
 }
 
 /// An annotation on a page (§12.5).
@@ -183,10 +234,24 @@ pub struct Disclosure {
     pub thumbnails: Vec<u32>,
     /// Embedded files, indirect ones by object number, then direct ones.
     pub attachments: Vec<EmbeddedFile>,
-    /// Every action reached from a trigger, once each.
+    /// Every action reached from a trigger, once each, up to 10,000.
     pub actions: Vec<Action>,
+    /// Past the 10,000 it lists, the walk found an action that counts as active content
+    /// ([`Action::is_active_content`]), or the bookmark walk reached its bound: count it as active
+    /// content. Many internal links alone never set it.
+    ///
+    /// Added in 0.7.0.
+    pub actions_truncated: bool,
     /// Whether the interactive form holds an XFA form (`/XFA`).
     pub xfa: bool,
+    /// Objects that hold active content outside any action, in their own dictionary or a direct
+    /// one inside it: a 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or
+    /// `/RichMediaContent`, named renditions (`/Names /Renditions`), a reference XObject's
+    /// external file (`/Ref`), a movie annotation whose movie is stored elsewhere; and streams
+    /// whose data is read from another file (`/F`, `/FFilter`, `/FDecodeParms`).
+    ///
+    /// Added in 0.7.0.
+    pub active_holders: Vec<u32>,
     /// Annotations, page by page.
     pub annotations: Vec<Annotation>,
     /// Terminal form fields, in the form's order.
@@ -279,21 +344,35 @@ impl Document {
     ///
     /// Added in 0.2.0.
     pub fn disclosure(&self) -> Result<Disclosure> {
+        self.disclosure_within(TARGET_STEPS)
+    }
+
+    /// [`Document::disclosure`] with the action target checks bounded at `target_steps`.
+    fn disclosure_within(&self, target_steps: u64) -> Result<Disclosure> {
+        let mut targets = TargetCheck::new();
+        targets.set_limit(target_steps);
         let mut scan = Scan {
             doc: self,
             out: Disclosure::default(),
             seen_actions: BTreeSet::new(),
+            targets,
         };
         let catalog = self.catalog()?;
         scan.objects(&catalog)?;
         scan.document_actions(&catalog)?;
         scan.pages()?;
         scan.fields(&catalog)?;
+        scan.outlines(&catalog)?;
         scan.layers(&catalog)?;
         scan.out.attachments = self.embedded_files()?;
         Ok(scan.out)
     }
 }
+
+/// The most steps the action target checks of one scan take in all
+/// ([`TargetCheck::set_limit`]): past it, every action whose type may leave the file counts as
+/// reaching outside, so reveal fails closed on a file built to make the checks slow.
+const TARGET_STEPS: u64 = 16_000_000;
 
 /// The scan's state.
 struct Scan<'d> {
@@ -301,6 +380,8 @@ struct Scan<'d> {
     out: Disclosure,
     /// Action objects already listed.
     seen_actions: BTreeSet<u32>,
+    /// What checking action targets has learned.
+    targets: TargetCheck,
 }
 
 impl Scan<'_> {
@@ -321,4 +402,38 @@ fn name_of(obj: &Object) -> Option<String> {
 /// `n` as a byte count.
 fn len(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use laminapdf_test_fixtures::classic_with_root;
+
+    use crate::document::Document;
+
+    /// Past the scan's bound on target checks, an action whose type may leave the file counts
+    /// as reaching outside: reveal fails closed.
+    #[test]
+    fn past_its_bound_the_target_check_answers_yes() {
+        let doc = Document::open(
+            classic_with_root(
+                &[
+                    "<< /Type /Catalog /Pages 2 0 R /OpenAction 3 0 R >>",
+                    "<< /Type /Pages /Kids [] /Count 0 >>",
+                    "<< /S /Rendition /OP 0 /R << /S /MR /C << /S /MCD /CT (video/mp4) >> >> >>",
+                ],
+                "",
+            ),
+            laminapdf_cos::OpenOptions::default(),
+        )
+        .unwrap();
+        let reaches = |steps| {
+            doc.disclosure_within(steps)
+                .unwrap()
+                .actions
+                .iter()
+                .map(|a| a.reaches_outside)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!((reaches(2), reaches(1_000)), (vec![true], vec![false]));
+    }
 }

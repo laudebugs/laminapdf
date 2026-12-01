@@ -227,6 +227,11 @@ pub struct Applied {
     ///
     /// Added in 0.7.0.
     pub text_edits: Vec<crate::text_edit::TextEditReport>,
+    /// What the sanitising ops ([`Sanitise`](crate::Sanitise), [`StripMetadata`](crate::StripMetadata)
+    /// and the other strip ops) removed, one report for the transaction; `None` when none ran.
+    ///
+    /// Added in 0.7.0.
+    pub sanitised: Option<crate::SanitiseReport>,
 }
 
 /// The state of the open transaction, kept on the [`Document`](crate::Document) so the
@@ -292,6 +297,8 @@ pub(crate) struct TxState {
     pub(crate) encryption: Option<crate::security::SecurityChange>,
     /// The signature the transaction asks the save to make.
     pub(crate) signing: Option<Box<crate::Sign>>,
+    /// What the sanitising ops so far removed.
+    pub(crate) sanitised: Option<crate::SanitiseReport>,
 }
 
 /// An open transaction ([ADR 0006] §2), handed to the closure of
@@ -394,6 +401,7 @@ impl Tx<'_> {
             attachments_held: effect.attachments_held,
             skipped_calculations: skipped,
             text_edits: effect.text_edits,
+            sanitised: effect.sanitised,
         })
     }
 
@@ -483,6 +491,12 @@ impl Tx<'_> {
                 if effect.signing.is_some() {
                     self.state.signing.clone_from(&effect.signing);
                 }
+                if let Some(report) = &effect.sanitised {
+                    match &mut self.state.sanitised {
+                        Some(all) => all.merge(report),
+                        None => self.state.sanitised = Some(report.clone()),
+                    }
+                }
                 Ok(effect)
             }
             Err(e) => {
@@ -533,11 +547,13 @@ impl Tx<'_> {
         let text_edits = self.state.text_edits.len();
         let encryption = self.state.encryption.clone();
         let signing = self.state.signing.clone();
+        let sanitised = self.state.sanitised.clone();
         let result = f(self);
         if result.is_err() {
             self.doc.cos_mut().rollback_to(mark)?;
             self.state.encryption = encryption;
             self.state.signing = signing;
+            self.state.sanitised = sanitised;
             self.state.text_edits.truncate(text_edits);
             self.state.touched = touched;
             self.state.pending = pending;
@@ -641,6 +657,7 @@ mod tests {
             text_edits: Vec::new(),
             encryption: None,
             signing: None,
+            sanitised: None,
         }
     }
 

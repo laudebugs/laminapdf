@@ -55,6 +55,8 @@ pub use spec::{
 pub use stamp::{DynamicStamp, Stamp, StampKind, StampName, StampStyle};
 pub(crate) use tags::insert_kid;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use laminapdf_cos::{Dict, ObjRef, Object, PdfString};
 use laminapdf_model::{AnnotFlags, AnnotId, AnnotLink, AnnotSubtype, PageId, PdfDate};
 use laminapdf_syntax::text::encode_text_string;
@@ -455,29 +457,39 @@ pub(crate) fn remove_annotations(
     doomed: &[AnnotId],
 ) -> Result<Vec<PageId>> {
     let parent_tree = parent_tree(doc)?;
+    // Sets and maps, so many annotations take time in proportion to their number.
+    let doomed_set: BTreeSet<&AnnotId> = doomed.iter().collect();
+    // A key listed twice resolves to its first entry, as a search from the start would.
+    let keyed: Option<BTreeMap<i64, &Object>> = parent_tree.as_ref().map(|(_, entries)| {
+        let mut map = BTreeMap::new();
+        for (k, e) in entries {
+            map.entry(*k).or_insert(e);
+        }
+        map
+    });
     let mut pages = Vec::new();
-    let mut arrays = Vec::new();
+    let mut arrays = BTreeSet::new();
     for (page, annots) in all {
-        let gone: Vec<usize> = annots
+        let gone: BTreeSet<usize> = annots
             .iter()
-            .filter(|a| doomed.contains(&a.id))
+            .filter(|a| doomed_set.contains(&a.id))
             .map(|a| a.index)
             .collect();
         if !gone.is_empty() {
             unlink(doc, page, &gone, &mut arrays)?;
             pages.push(page.clone());
         }
-        for annot in annots.iter().filter(|a| !doomed.contains(&a.id)) {
-            if annot.popup.as_ref().is_some_and(|p| doomed.contains(p)) {
+        for annot in annots.iter().filter(|a| !doomed_set.contains(&a.id)) {
+            if annot.popup.as_ref().is_some_and(|p| doomed_set.contains(p)) {
                 drop_entry(doc, annot, "Popup")?;
             }
         }
     }
-    let mut freed_keys = Vec::new();
+    let mut freed_keys = BTreeSet::new();
     for id in doomed {
         if let Some(r) = id.as_lamina_id().obj_ref() {
-            if let Some(key) = untag(doc, parent_tree.as_ref(), r)? {
-                freed_keys.push(key);
+            if let Some(key) = untag(doc, keyed.as_ref(), r)? {
+                freed_keys.insert(key);
             }
             doc.cos_mut().edit().delete(r)?;
         }
@@ -602,7 +614,12 @@ fn doomed(target: &AnnotLink, all: &[(PageId, Vec<AnnotLink>)]) -> Vec<AnnotId> 
 /// when it is indirect, else in the page's own dictionary. Positions, not references, so a
 /// direct dictionary goes too. An indirect array that several pages share is edited once:
 /// `arrays` holds the ones already edited, since each page lists the same entries.
-fn unlink(doc: &mut laminapdf_model::Document, page: &PageId, gone: &[usize], arrays: &mut Vec<ObjRef>) -> Result<()> {
+fn unlink(
+    doc: &mut laminapdf_model::Document,
+    page: &PageId,
+    gone: &BTreeSet<usize>,
+    arrays: &mut BTreeSet<ObjRef>,
+) -> Result<()> {
     let page_ref = page
         .as_lamina_id()
         .obj_ref()
@@ -621,10 +638,9 @@ fn unlink(doc: &mut laminapdf_model::Document, page: &PageId, gone: &[usize], ar
     };
     match value {
         Object::Ref(array) => {
-            if arrays.contains(&array) {
+            if !arrays.insert(array) {
                 return Ok(());
             }
-            arrays.push(array);
             let current = laminapdf_cos::tolerant(doc.cos().resolve(array))?;
             let items = current.as_deref().and_then(Object::as_array).unwrap_or_default();
             let items = kept(items);
@@ -675,15 +691,19 @@ fn parent_tree(doc: &laminapdf_model::Document) -> Result<Option<ParentTree>> {
 /// direct or indirect, among the `/K` of the element its `/StructParent` names in the parent
 /// tree, and the element itself from its parent when nothing else is left in it. Returns the
 /// `/StructParent` key, for the parent tree to drop.
-fn untag(doc: &mut laminapdf_model::Document, tree: Option<&ParentTree>, r: ObjRef) -> Result<Option<i64>> {
-    let Some((_, entries)) = tree else { return Ok(None) };
+fn untag(
+    doc: &mut laminapdf_model::Document,
+    entries: Option<&BTreeMap<i64, &Object>>,
+    r: ObjRef,
+) -> Result<Option<i64>> {
+    let Some(entries) = entries else { return Ok(None) };
     let Some(annot) = object_dict(doc, r)? else {
         return Ok(None);
     };
     let Some(key) = annot.get("StructParent").and_then(Object::as_int) else {
         return Ok(None);
     };
-    let Some(elem) = entries.iter().find(|(k, _)| *k == key).and_then(|(_, e)| e.as_ref()) else {
+    let Some(elem) = entries.get(&key).and_then(|e| e.as_ref()) else {
         return Ok(Some(key));
     };
     let Some(mut dict) = object_dict(doc, elem)? else {
@@ -742,19 +762,18 @@ fn drop_parent_tree_keys(
     doc: &mut laminapdf_model::Document,
     root: ObjRef,
     entries: &[(i64, Object)],
-    keys: &[i64],
+    keys: &BTreeSet<i64>,
 ) -> Result<()> {
     if !entries.iter().any(|(k, _)| keys.contains(k)) {
         return Ok(());
     }
     let depth = doc.cos().limits().max_nesting_depth();
-    let mut seen: Vec<ObjRef> = Vec::new();
+    let mut seen: BTreeSet<ObjRef> = BTreeSet::new();
     let mut next = vec![(root, 0_usize)];
     while let Some((node, level)) = next.pop() {
-        if level > depth || seen.contains(&node) {
+        if level > depth || !seen.insert(node) {
             continue;
         }
-        seen.push(node);
         let Some(mut dict) = object_dict(doc, node)? else {
             continue;
         };

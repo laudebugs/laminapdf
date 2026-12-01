@@ -946,6 +946,20 @@
       "summary": "a request to remove the protection of a file that isn't encrypted",
       "hint": "check whether the file is encrypted before offering to remove its protection",
       "since": "0.7.0"
+    },
+    {
+      "code": "sanitise-incomplete",
+      "kind": "internal",
+      "summary": "a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone",
+      "hint": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
+      "since": "0.7.0"
+    },
+    {
+      "code": "sanitise-limit",
+      "kind": "limit",
+      "summary": "a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing",
+      "hint": "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
+      "since": "0.7.0"
     }
   ],
   "opWarnings": [
@@ -1087,6 +1101,41 @@
       "kind": "usage",
       "summary": "the file claims PDF/A-1, and a watermark or background the edits added is in an optional content group, which PDF/A-1 forbids",
       "hint": "add the mark without hideable, or save without the PDF/A claim (removeConformanceClaims)",
+      "since": "0.7.0"
+    },
+    {
+      "code": "field-formatting-removed",
+      "kind": "usage",
+      "summary": "a sanitise removed form fields' format and keystroke scripts with the rest of the active content, so their values no longer format as typed",
+      "hint": "tell the person; fill those fields with values already formatted, or keep the active content",
+      "since": "0.7.0"
+    },
+    {
+      "code": "xfa-only-content-removed",
+      "kind": "usage",
+      "summary": "a sanitise removed an XFA form that had no AcroForm fields to fall back on, so the form no longer shows as it did",
+      "hint": "keep the active content to keep the form, or convert the form before sanitising",
+      "since": "0.7.0"
+    },
+    {
+      "code": "conformance-claim-removed",
+      "kind": "usage",
+      "summary": "a sanitise removed the XMP metadata and with it the file's PDF/A or PDF/UA claim",
+      "hint": "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
+      "since": "0.7.0"
+    },
+    {
+      "code": "redaction-marks-kept",
+      "kind": "usage",
+      "summary": "a sanitise kept redaction marks that were never applied, so the text under them is still in the file",
+      "hint": "apply the redactions first, then sanitise",
+      "since": "0.7.0"
+    },
+    {
+      "code": "hidden-content-kept",
+      "kind": "unsupported",
+      "summary": "a sanitise left hidden content in place: layers that are off, content outside the page and hidden text",
+      "hint": "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
       "since": "0.7.0"
     }
   ],

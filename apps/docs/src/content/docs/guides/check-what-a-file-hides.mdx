@@ -49,8 +49,36 @@ The example reads these warnings from the `Reveal` with `Reveal::redaction_warni
 
 Each warning names its page when it has one. Remove the text itself with a tool that deletes what a redaction covers, then save a [full rewrite](/reference/glossary/#full-rewrite), so no earlier revision keeps it.
 
+## Remove what a file hides
+
+Once you know what a file holds, you can take it out. `Sanitise` removes the categories you name, or all of them with `Sanitise::all()`, and reports each item it removed by the object number `reveal` lists:
+
+| Category | What goes |
+| --- | --- |
+| `metadata` | The document information, the XMP metadata, metadata on single objects, application data, modification dates and page thumbnails |
+| `attachments` | Embedded files and the comments that hold them |
+| `active-content` | Scripts, actions that run on their own, actions that launch a program, submit a form, import data or open a link outside the file, XFA forms, rich media, named renditions, and what a viewer would fetch from another file or the web: a reference XObject's `/Ref`, a stream's external data, a movie stored elsewhere |
+| `annotations` | Comments and markup; links, form fields and redaction marks never applied stay |
+| `history` | Earlier revisions and objects nothing refers to |
+
+`reveal` lists plain links (`URI` to a web address, `GoToR` to another file) without counting them as active content, since a person follows them only by choosing to; the sanitiser removes them all the same. Other actions whose target is another file or the web, such as an embedded-file jump, a thread or a rendition reading a file from elsewhere, do count.
+
+Form values stay, and so does hidden content: layers that are turned off, content outside the page and hidden text. The report says hidden content was kept. Removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release; invisible text and unapplied redactions are kept.
+
+This example removes every category and prints how many items went from each:
+
+<Example ts="packages/sdk/examples/sanitise-a-file.ts" rust="crates/laminapdf/examples/sanitise_a_file.rs" output="fixtures/reveal/examples/sanitise_a_file.txt" />
+
+The save after it always rewrites the whole file, so a sanitised file is one revision and nothing removed survives in it. If the file is protected, it stays protected. On a signed file the rewrite invalidates every signature, so the save refuses unless you allow that.
+
+Each category also has its own edit: `StripMetadata`, `StripAnnotations`, `StripAttachments` and `StripActiveContent`. The report's warnings say what else changed. Form fields can lose their number and date formatting with their scripts, an XFA form may not show as it did, and a PDF/A or PDF/UA claim goes with the metadata. Redaction marks that were never applied stay.
+
+Undo puts back what a sanitise removed. A sanitise that found nothing to remove leaves no step to undo, but the next save still rewrites the file; `cancel_rewrite` (`cancelRewrite()` in TypeScript) drops that.
+
+The rewrite keeps the first half of the file's ID (`/ID`), which stays the same across saves so signatures and caches can recognise the file. It also links the sanitised file to the original, so anyone holding both can tell they are one document.
+
 ## From TypeScript and the command line
 
-`@laminapdf/sdk` doesn't have `reveal` or the redaction warnings yet. The command line runs the same checks: `laminapdf reveal` reports each category, and `laminapdf check` reports failed redactions with its other warnings. [Inspect and check PDFs](/cli/inspect/) shows both.
+`@laminapdf/sdk` doesn't have `reveal` or the redaction warnings yet, though it can sanitise. The command line runs the same checks: `laminapdf reveal` reports each category, and `laminapdf check` reports failed redactions with its other warnings. [Inspect and check PDFs](/cli/inspect/) shows both.
 
 Next: [open files you don't trust](/guides/untrusted-files/), with limits on the work an uploaded file can make Lamina PDF do.

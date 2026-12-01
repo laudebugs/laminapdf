@@ -319,6 +319,10 @@ pub use laminapdf_ops::{
 pub use laminapdf_ops::{DigestAlgorithm, DocMdpLevel, PadesLevel, Sign, SignParams, SignTarget, SubFilter};
 pub use laminapdf_ops::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};
+pub use laminapdf_ops::{
+    Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning, StripActiveContent,
+    StripAnnotations, StripAttachments, StripMetadata,
+};
 pub use laminapdf_save::{
     ConstraintKind, DocMdpPermission, IncrementalOutput, MetadataUpdate, Renumber, Restriction, RewriteReason,
     SaveMode, SaveOptions, SaveReport, SignatureInfo, SignatureKind, Violation, XrefEol, XrefKind,

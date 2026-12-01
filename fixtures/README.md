@@ -233,6 +233,7 @@ Hand-written samples of the op JSON format, version 1, read by `crates/laminapdf
 | `set-field-behaviour.json`, `set-calculation-order.json`, `set-tab-order.json`, `behaviour-log.json` | The behaviour ops (E9g): a `setFieldBehaviour` giving a field a number format, a range and a calculation, a `setCalculationOrder` and a custom `setTabOrder`, each with IDs a test replaces by those of `forms/scripts.pdf` and `forms/tabs.pdf`; read by `crates/laminapdf-ops/tests/behaviour_ops.rs`; `behaviour-log.json` is an envelope that creates a price, a quantity and a total on `forms/blank-page.pdf`, formats, validates and calculates them, orders the calculation, sets a custom and then a column tab order and clears a format, the `ops_json` fuzz seed that runs the behaviour ops to success |
 | `flatten-form.json` | One `flattenForm` op (E8p): `forms/fields.pdf`'s `name` field and `colour` radio group (`f10.0`, `f13.0`) for print; read by `crates/laminapdf-ops/tests/flatten_form.rs`, which applies it |
 | `set-field-value-fonts.json` | One `setFieldValue` op with a fallback font by its blob ID (E8d): text for `forms/text-layout.pdf`'s `latin` field (`f21.0`); the `ops_json` fuzz target starts from it too |
+| `strip-metadata.json`, `strip-annotations.json`, `strip-attachments.json`, `strip-active-content.json`, `sanitise.json` | The sanitiser ops (E11d): each strip op, which takes no arguments, and a `sanitise` of every category; read by `crates/laminapdf-ops/tests/sanitise.rs`, which applies each to its `sanitise/` file |
 
 ### `attachments/`
 
@@ -524,6 +525,22 @@ UPDATE_GOLDEN=1 cargo test -p laminapdf-save --test set_encryption
 | `expected.json` | `written/facts.py`: pypdf (pages, Info title, decoded content hash; a wrong password and the owner password checked) and qpdf (`--check`, `--show-encryption`) | Facts checked by `lamina_reads_the_written_goldens_as_pypdf_and_qpdf_do` |
 
 `r6-signed.pdf`, which the plan lists, waits for signing (E10d onwards): a signature written over an encrypted file keeps its `/Contents` plain, and nothing writes one yet.
+
+### `sanitise/`
+
+Files that hide something in each category the sanitiser removes (todo E11d, E11 plan §8), written for Lamina PDF by [`tools/fixtures/sanitise.py`](../tools/fixtures/sanitise.py) (no dependencies) and licensed `MIT OR Apache-2.0`. The script writes the same bytes on every run, and `qpdf --check` is clean on each. Every page draws `LAMINA-SENTINEL-7f3a`, which a sanitised file keeps; each hidden thing carries a marker of its own (`SENTINEL-META-7f3a`, `SENTINEL-NOTE-7f3a`, `SENTINEL-FILE-7f3a`, `SENTINEL-SCRIPT-7f3a`, `SENTINEL-LINK-7f3a`, `SENTINEL-XFA-7f3a`, `SENTINEL-OLD-7f3a`, `SENTINEL-ORPHAN-7f3a`), so `crates/laminapdf/tests/sanitise.rs` can scan an output's bytes and decoded streams for what leaked. Each file has an `.expected.json` beside it listing the object numbers `laminapdf reveal` finds in four categories: `metadata`, `attachments`, `active-content` and `annotations` (history and hidden content are checked by the tests, not listed).
+
+```sh
+python3 tools/fixtures/sanitise.py
+```
+
+| File | What it hides |
+| --- | --- |
+| `hidden-everything.pdf` | Every category: Info and XMP, a page `/PieceInfo`, thumbnail and metadata stream; a comment with its popup and a reply, a highlight, a link out of the file, an internal link (kept) and a file attachment annotation; an embedded file, also in the catalog's `/AF`, and a portfolio `/Collection`; a document script, `/OpenAction` and catalog `/AA` scripts, a page `/AA` Launch, a text field with number format and keystroke scripts, a SubmitForm button, and a static XFA part with a `<script>` and `/NeedsRendering`; an orphaned object; a layer turned off by default with text in it (hidden content, which E11d keeps and reports); three revisions. No off-page content yet: E11h adds it |
+| `only-metadata.pdf`, `only-annotations.pdf`, `only-attachments.pdf`, `only-scripts.pdf` | One category each, as `hidden-everything.pdf` holds it, in one revision |
+| `xfa-static.pdf` | A text field and an XFA part whose template holds JavaScript and FormCalc scripts |
+| `xfa-dynamic.pdf` | An XFA-only form: no fields, the same scripts, `/NeedsRendering true` |
+| `sanitise-clean.pdf` | Nothing hidden |
 
 ### `revisions/`
 

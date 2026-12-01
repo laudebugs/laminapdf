@@ -46,7 +46,12 @@ fn check_family(family: OpFamily) {
         let saved = suite.saved_by_op.get(op).copied().unwrap_or_default();
         // A rewrite saves in `Auto` and `FullRewrite`, with and without the signature override: 4 of
         // the 12 cases of an op that doesn't need one.
-        let per_fixture = if op == "setEncryption" { 4 } else { 12 };
+        // A sanitise, which keeps the protection, saves under both encryption overrides too: 8.
+        let per_fixture = match op {
+            "setEncryption" => 4,
+            "sanitise" => 8,
+            _ => 12,
+        };
         let floor = per_fixture * plain_fixtures_for(op);
         assert!(saved >= floor, "{op}: {saved} cases saved, expected at least {floor}");
     }
@@ -69,6 +74,7 @@ fn test_of_family(family: OpFamily) -> fn() {
         OpFamily::PageMarks => page_mark_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
         OpFamily::Attachments => attachment_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
         OpFamily::Encryption => encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
+        OpFamily::Sanitise => sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
     }
 }
 
@@ -111,6 +117,17 @@ fn every_family_and_kind_of_case_has_a_test() {
 #[test]
 fn encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::Encryption);
+}
+
+/// Everything hidden sanitised away (metadata, comments, attachments, scripts): a full rewrite
+/// that keeps an encrypted file's protection and opens in Lamina PDF, and (in the full lane) in
+/// qpdf, pdf.js and PDFium.
+/// capability: G.08 core round-trip
+/// capability: G.09 core round-trip
+/// capability: G.10 core round-trip
+#[test]
+fn sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
+    check_family(OpFamily::Sanitise);
 }
 
 /// capability: C.01 core round-trip

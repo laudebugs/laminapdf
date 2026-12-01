@@ -35,6 +35,7 @@ use crate::pages::{
     ResizePages, ReversePages, RotatePages, SetOrientation, SetPageBoxes,
 };
 use crate::rotate::RotatePage;
+use crate::sanitise::{Sanitise, StripActiveContent, StripAnnotations, StripAttachments, StripMetadata};
 use crate::security::{RemoveEncryption, SetEncryption};
 use crate::sign::Sign;
 
@@ -191,5 +192,35 @@ impl From<SetPageLabels> for Op {
 impl From<RotatePage> for Op {
     fn from(op: RotatePage) -> Self {
         Self::RotatePage(op)
+    }
+}
+
+impl From<StripMetadata> for Op {
+    fn from(op: StripMetadata) -> Self {
+        Self::StripMetadata(op)
+    }
+}
+
+impl From<StripAnnotations> for Op {
+    fn from(op: StripAnnotations) -> Self {
+        Self::StripAnnotations(op)
+    }
+}
+
+impl From<StripAttachments> for Op {
+    fn from(op: StripAttachments) -> Self {
+        Self::StripAttachments(op)
+    }
+}
+
+impl From<StripActiveContent> for Op {
+    fn from(op: StripActiveContent) -> Self {
+        Self::StripActiveContent(op)
+    }
+}
+
+impl From<Sanitise> for Op {
+    fn from(op: Sanitise) -> Self {
+        Self::Sanitise(op)
     }
 }

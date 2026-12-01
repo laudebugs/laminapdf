@@ -206,5 +206,11 @@ fn op_warning_codes_match_the_fixture() {
         .iter()
         .map(|c| c["code"].as_str().unwrap())
         .collect();
-    assert_eq!(listed, ConformanceWarning::CODES);
+    // The conformance warnings, then the sanitiser's.
+    let ours: Vec<&str> = ConformanceWarning::CODES
+        .iter()
+        .chain(laminapdf_ops::SanitiseWarning::CODES)
+        .copied()
+        .collect();
+    assert_eq!(listed, ours);
 }
