@@ -89,3 +89,7 @@ None.
 - [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [x] CI green
 - [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+
+## Outcome
+
+- WASM budgets raised for the owner check, owner-only authentication, the copy-out gates and `zeroize` ([ADR 0016 §6](../../decisions/0016-package-design.md#6-budgets-per-module)). CI measured, gzipped, at d03bdd658: base 1,369,951, extract 2,336,316 and text 2,786,559. The budgets are now 1,370,500, 2,336,900 and 2,787,100.
