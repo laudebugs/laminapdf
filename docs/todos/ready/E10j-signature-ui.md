@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E10c](../done/E10c-visual-signatures.md), [E10e](./E10e-timestamps-and-tsa-proxy.md), [E10h](./E10h-revision-diff-and-attacks.md), [E10i](./E10i-platform-signers.md) |
+| Depends on | [E10c](../done/E10c-visual-signatures.md), [E10e](./E10e-timestamps-and-tsa-proxy.md), [E10h](../ongoing/E10h-revision-diff-and-attacks.md), [E10i](./E10i-platform-signers.md) |
 | ADRs | Implements ADR 0020; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e10j-signature-ui` |
 | PR title | `feat(ui): signing flow and signature status panel` |
@@ -31,6 +31,7 @@ Sign/certify flow (choose field or draw one, choose identity, appearance, reason
 - Signature panel
 - Certificate viewer
 - Warnings for modified/uncovered revisions
+- G05's "Something now covers signed content" row: it needs the render comparison of [#895](https://github.com/laudebugs/laminapdf/issues/895); E10h names the cases it can without pixels (`visibleSignature`, `coveringAnnotation`, an unsigned field with an appearance), and the banner shows only for a verdict `other` or a forbidden class, since a pattern on an allowed change is a hint
 - From [E4f](../done/E4f-annotation-tools-ui.md) (and the banners E7k and E7l assume): the certifier's name in the certified-file banner (the save planner's violations name no signer yet), the status bar's "Certified" badge with the certifier and level, and the rail's Signatures tab (Paper C01)
 
 **Out of scope** (and which todo covers it)

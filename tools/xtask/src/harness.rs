@@ -18,37 +18,7 @@ use crate::workspace::Workspace;
 use crate::{run, step};
 
 mod fuzz_run;
-pub(crate) use fuzz_run::{FuzzRun, SUMMARY_DIR as FUZZ_SUMMARY_DIR};
-
-/// The fuzz targets in `fuzz/fuzz_targets/` (ADR 0018 tier 9).
-pub(crate) const FUZZ_TARGETS: [&str; 26] = [
-    "lex",
-    "parse_object",
-    "flate_decode",
-    "open",
-    "page_tree",
-    "form_tree",
-    "af_script",
-    "af_write",
-    "xfa_packets",
-    "content",
-    "content_append_scan",
-    "content_ir",
-    "ops_json",
-    "save_roundtrip",
-    "copy_pages",
-    "extract_text",
-    "extract",
-    "markdown",
-    "document",
-    "xmp_parse",
-    "engine_protocol_decode",
-    "xfdf",
-    "fdf",
-    "form_json",
-    "sign_cert",
-    "signature_parse",
-];
+pub(crate) use fuzz_run::{FUZZ_TARGETS, FuzzRun, SUMMARY_DIR as FUZZ_SUMMARY_DIR};
 
 /// Default `cargo xtask fuzz` run time in seconds (the scheduled workflow uses 600).
 const DEFAULT_FUZZ_SECONDS: u64 = 60;
@@ -827,7 +797,7 @@ const SAVE_SEED_CONTROL: [u8; 8] = [0, 0x14, 0x41, 0x02, 0x03, 0x24, 0x34, 0x04]
 /// `fuzz/seeds/<target>/`. Fixture PDFs are split into their streams for `flate_decode`,
 /// follow [`SAVE_SEED_CONTROL`] for `save_roundtrip` (which also gets `fixtures/signed/`), and
 /// `ops_json` starts from the op samples in `fixtures/ops/v1/` instead, `markdown` from
-/// `fixtures/markdown/`, `xmp_parse` from `fixtures/golden/xmp/`, `xfdf` and `fdf` from `fixtures/interchange/`, `form_json` from `fixtures/forms/data/`, `form_tree` and `xfa_packets` from `fixtures/forms/`, `fixtures/signed/` and `fixtures/corpus/`, and `document`, `engine_protocol_decode`, `sign_cert` and `signature_parse` from their seeds alone;
+/// `fixtures/markdown/`, `xmp_parse` from `fixtures/golden/xmp/`, `xfdf` and `fdf` from `fixtures/interchange/`, `form_json` from `fixtures/forms/data/`, `form_tree` and `xfa_packets` from `fixtures/forms/`, `fixtures/signed/` and `fixtures/corpus/`, and `document`, `engine_protocol_decode`, `sign_cert`, `signature_parse` and `revision_diff` from their seeds alone;
 /// crash inputs and hand-written seeds are copied verbatim (they already are what the target
 /// reads). Seed names carry their source path, so files from different folders never
 /// collide. Returns the corpus directory.
@@ -857,7 +827,10 @@ fn seeds(ws: &Workspace, target: &str) -> Result<PathBuf> {
         fixtures.extend(files_in(&ws.root.join("fixtures/golden/xmp"))?);
     } else if matches!(target, "document" | "engine_protocol_decode") {
         // A template and its data, or frames, not PDFs: only fuzz/seeds/<target>/, copied below.
-    } else if matches!(target, "af_script" | "af_write" | "sign_cert" | "signature_parse") {
+    } else if matches!(
+        target,
+        "af_script" | "af_write" | "sign_cert" | "signature_parse" | "revision_diff"
+    ) {
         // Scripts and certificates, not PDFs: only fuzz/seeds/<target>/, copied below.
     } else if target == "form_tree" || target == "xfa_packets" {
         // Forms: the form fixtures, the signed files (every one has a form) and the corpus;

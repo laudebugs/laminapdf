@@ -9,7 +9,11 @@ use laminapdf_sign::{SignatureAlgorithm, certificate_algorithm, ecdsa_signature_
 pub type Entry = fn(&[u8]);
 
 /// The targets, by name.
-pub const TARGETS: [(&str, Entry); 2] = [("sign_cert", sign_cert), ("signature_parse", signature_parse)];
+pub const TARGETS: [(&str, Entry); 3] = [
+    ("sign_cert", sign_cert),
+    ("signature_parse", signature_parse),
+    ("revision_diff", revision_diff),
+];
 
 /// Reads `data` as a certificate and as an ECDSA signature for each algorithm. A certificate that
 /// reads names a supported algorithm; a signature that converts is DER that converts to itself.
@@ -35,4 +39,14 @@ pub fn sign_cert(data: &[u8]) {
 /// On a violated invariant: that is what the fuzzer looks for.
 pub fn signature_parse(data: &[u8]) {
     laminapdf_sign::exercise::signature_parse(data);
+}
+
+/// Reads `data` (two control bytes and a file) as a file whose first part a signature signed, and
+/// classifies what follows it. The verdict is never `NotChecked`, is the same when asked twice,
+/// and is `Other` whenever the file cannot be read or bounded.
+///
+/// # Panics
+/// On a violated invariant: that is what the fuzzer looks for.
+pub fn revision_diff(data: &[u8]) {
+    laminapdf_sign::exercise::revision_diff(data);
 }

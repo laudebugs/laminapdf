@@ -26,7 +26,7 @@ Finish the parts of validation that [E10g](../done/E10g-signature-validation.md)
 
 **In scope**
 
-- The DSS writer: an incremental revision that adds `/DSS` `/Certs`, `/OCSPs` and `/CRLs` (and `/VRI`), allowed at every DocMDP level through the planner's `is_ltv_only` rule
+- The DSS writer: an incremental revision that adds `/DSS` `/Certs`, `/OCSPs` and `/CRLs` (and `/VRI`), allowed at every DocMDP level through the planner's rule (`DocMdpPermission::allows_ltv`, with the revision judge of E10h's `revdiff` to tell a revision of validation data alone)
 - The revocation fetcher interface at the edge (desktop engine, the web app, the CLI): `CertificateInfo`'s OCSP and CRL URLs in, `RevocationData` out, never fetched by the core
 - The bundled EU Trusted Lists snapshot: its source URL, date and hash in `fixtures/signed/trust/`, a refresh task, and its size recorded
 - Recorded OCSP and CRL responses for the test CA in `fixtures/signed/revocation/` (good, revoked, unknown), so no test reaches the network

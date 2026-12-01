@@ -75,7 +75,7 @@ Both ops are class `Signature`, and neither needs a full rewrite (`requires_rewr
 
 NewField }` also creates the field, so a document with no signature field can be signed in one step, as ADR 0007 §4 describes.
 
-The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). E10e writes one function, `is_ltv_only`, that decides this, beside the table of what each level allows (`DocMdpPermission::allows` in `laminapdf-save`, E10f; ADR 0007 §14). The planner and E10h's classifier both call them, so signing and validation cannot disagree.
+The planner allows a revision that only adds a document timestamp or `/DSS` data at every DocMDP level, P1 included. The source is ISO 32000-2 §12.8.2.2.1 and its 2.0 errata ([research 04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)). The shared piece is `DocMdpPermission::allows_ltv` beside the table of what each level allows (`DocMdpPermission::allows` in `laminapdf-save`, E10f and E10h; ADR 0007 §14), plus the rules by which E10h's classifier tells a revision that only adds `/DSS` data and a document timestamp from one that adds anything else (`laminapdf-sign`'s `revdiff`). It is no `is_ltv_only` function in `laminapdf-sign`: the planner sits below that crate. E10e's planner step calls `allows_ltv` for the verdict, and where it must tell that a pending revision is only validation data, it reuses the revision-level judge (`revdiff`, called on the signed prefix and the file it would write) instead of a second implementation.
 
 ### 2.3 Reading and checking (F.04, F.07, F.10)
 
@@ -171,7 +171,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E10e](../../todos/ready/E10e-timestamps-and-tsa-proxy.md) | RFC 3161, B-T, `AddDocumentTimestamp`, the TSA proxy Worker and its `/revocation` route; flips F.06 (core, `pdf`) | C4a, E10d |
 | [E10f](../../todos/done/E10f-certification-and-locking.md) | `certify` and `lock` on `Sign`, the allowed-changes function, the planner's rule tests; F.05 and F.08 round-trip, F.09 `write` | E10d |
 | [E10g](../../todos/done/E10g-signature-validation.md) | The validator, chain building, OCSP and CRL readers, the fuzz target, the certificate data API; F.04 and F.07 `read` (core, `pdf`) | E10d |
-| [E10h](../../todos/ready/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 round-trip, F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
+| [E10h](../../todos/ongoing/E10h-revision-diff-and-attacks.md) | `diff_revisions`, the classifier, the attack corpus; F.09 `pdf` round-trip (core deferred to [#897](https://github.com/laudebugs/laminapdf/issues/897)), F.10 `read` (core, `pdf`) | E10f, E10g, T2c |
 | [E10i](../../todos/ready/E10i-platform-signers.md) | OS key stores, PKCS#11, WebCrypto and PKCS#12 adapters, the certificate picker; F.03 `write` (web, desktop) | C3a, D2c, E10d |
 | [E10k](../../todos/ready/E10k-validation-edges-dss-and-trust-list.md) | The DSS writer, the revocation fetcher interface, the EU Trusted Lists snapshot and its size, recorded OCSP and CRL fixtures | E10g |
 | [E10j](../../todos/ready/E10j-signature-ui.md) | G02–G05 and G11: the sign and certify dialogs, the Signatures panel, the certificate viewer, the warnings; the round's close | E10c, E10e, E10h, E10i |
@@ -182,7 +182,7 @@ Three checks to watch:
 
 - **E10d is the round's largest.** It holds the crate, the CMS builder, the placeholder, the op, the planner step and the SDK surface. If the draft passes ~1,500 lines, split it. E10d keeps `prepare`, `finish` and `Sign`. A new todo takes the software signer and the SDK wrapper; E10e and E10i then depend on that todo, and the E10d row changes to match.
 - **E10g and E10j are large too.** If E10g passes ~1,500 lines, the OCSP and CRL parsers and the DSS writer move to a todo of their own, since only revocation needs them. If E10j does, the sign and certify dialogs (G02, G03, G11) split from the panel, the certificate viewer and the warnings (G04, G05).
-- **E10g's validator ships before E10h's diff.** Until E10h, a validation report says `modifications: NotChecked`, never `None`, so the badge can't claim "unchanged" before anything has checked it. ADR 0020 §8 lists `NotChecked` for this reason.
+- **E10g's validator shipped before E10h's diff.** Until E10h a validation report said `modifications: NotChecked`, never `None`, so the badge couldn't claim "unchanged" before anything had checked it. Now `NotChecked` is for a signature the validator listed but did not read; a file the classifier cannot bound is `Other`. ADR 0020 §8 lists `NotChecked` for this reason.
 
 ## 8. Fixtures
 
@@ -191,7 +191,7 @@ Lamina PDF's own scripts write every new fixture, licensed like the rest of Lami
 - **Test keys and certificates** (`fixtures/signed/keys/`, written by `fixtures/signed/make.py`): a test root and intermediate CA, RSA and P-256 end-entity certificates, an Ed25519 one, an expired one and one without the signing key usage, each as a PKCS#12 with the password `test`. They sign nothing real and are labelled as test material in the README.
 - **Signed outputs** (E10d onwards): `signed-b-b.pdf`, `signed-b-t.pdf` (timestamp from a test TSA key), `signed-cades-visible.pdf`, `signed-invisible.pdf`, `signed-pkcs7.pdf`, `signed-ecdsa.pdf`, `signed-ed25519.pdf`, `signed-twice.pdf`, and `signed-form-lock.pdf` (a signature with a FieldMDP lock).
 - **Recorded responses** (`fixtures/signed/revocation/`): OCSP and CRL responses for the test CA, good, revoked and unknown, and a `TimeStampResp` for each hash, so no test reaches the network.
-- **The attack corpus** (`fixtures/signed/attacks/`, E10h): one file per published attack, rebuilt by a script from the papers' descriptions with provenance beside each. Each file has a `.expected.json` naming the verdict, the finding and its pattern.
+- **The attack corpus** (E10h; built at test time by `crates/laminapdf-sign/tests/attacks.rs`, with keys made at run time, and written to a folder with `LAMINA_ATTACKS_OUT` for `fixtures/signed/check_attacks.py`, so none of the corpus is committed; the fuzz seeds, signed with throwaway keys, are): one file per published attack, built from the papers' descriptions with provenance beside each in the test's table. Each file has a `.expected.json` naming the verdict, the finding and its pattern.
 
   | Attack | Files |
   | --- | --- |

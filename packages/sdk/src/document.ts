@@ -139,6 +139,7 @@ import type {
   Referrer,
   Reverted,
   Revision,
+  RevisionChange,
   RichText,
   SaveOptions,
   SaveReport,
@@ -2394,7 +2395,9 @@ export class Document extends Handle<BaseGlue> {
    * each signature's bytes end (the order of the revisions, not of the form's field tree). Intact, valid, trusted, how much of the file it covers and when it was made are
    * separate answers. A malformed, tampered or unsupported signature is reported as that, never as valid, and
    * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
-   * changed after a signature is not analysed yet (`modifications` is `notChecked`).
+   * changed after a signature is classified in `modifications` ({@link Document.diffRevisions} lists each
+   * change): `none`, `permittedLtv` (validation data and timestamps), `formFill`, `annotations`, or `other`
+   * with its `findings`; a file the analysis cannot read or bound is `other`, never `none`.
    *
    * Limits: at most 512 signatures are read: the oldest 511 and the newest by revision, which covers the whole
    * file (the ones between are listed with `integrity` `notChecked` and the reason
@@ -2433,6 +2436,37 @@ export class Document extends Handle<BaseGlue> {
       this.#extracting("doc.validateSignatures()").validateSignatures(options, [...verified]),
     );
     return reports.map(({ signer, ...rest }) => (signer === undefined ? rest : { ...rest, signer: withBytes(signer) }));
+  }
+
+  /**
+   * What changed after the signature in field `field` (`f12.0`, from {@link SignatureReport.field}), each change
+   * classified: allowed (`/DSS` data and document timestamps at every certification level, a form fill, a
+   * signature, an annotation, within the certification and locks) or not, with its `reason`, a plain-words
+   * `description` and, for a published attack, its `pattern` (a hint where the class is allowed, a verdict only with `modifications` `other`). It is the list behind
+   * {@link SignatureReport.modifications}; it reads the file alone (no answers to check, no clock). Empty
+   * when nothing follows the signed bytes.
+   *
+   * @throws {@link LaminaPdfError} `invalid-op` for a field with no signature, `invalid-argument` for a
+   *   field that is not an ID, and as {@link Document.outline}.
+   *
+   * @since 0.7.0
+   */
+  diffRevisions(field: string): RevisionChange[] {
+    return this.call(() => this.#extracting("doc.diffRevisions()").diffRevisions(field));
+  }
+
+  /**
+   * The file as it stood when the signature in field `field` was made: the bytes it covers, opened as a
+   * document of its own (for "Open signed version" and the compare view). Nothing about it is checked.
+   *
+   * @throws {@link LaminaPdfError} `invalid-op` for a field with no signature or one with no byte range,
+   *   and as {@link Document.diffRevisions}.
+   *
+   * @since 0.7.0
+   */
+  signatureRevision(field: string, options?: OpenOptions): Document {
+    const bytes = this.call(() => this.#extracting("doc.signatureRevision()").signatureRevision(field));
+    return Document.open(bytes, options);
   }
 
   /**

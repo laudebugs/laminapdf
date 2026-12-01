@@ -147,6 +147,32 @@ impl Signatures {
         self.found.iter().filter(|f| !f.rules.is_empty()).map(|f| &f.info)
     }
 
+    /// Each signature's field locks (`FieldMDP` transforms and a signed field's `/Lock`).
+    pub(crate) fn field_locks(&self) -> Vec<(SignatureInfo, Lock)> {
+        self.found
+            .iter()
+            .flat_map(|f| {
+                f.rules
+                    .iter()
+                    .filter_map(|rule| rule.field_lock().map(|lock| (f.info.clone(), lock.clone())))
+            })
+            .collect()
+    }
+
+    /// Each signature's `DocMDP` permission: a certification's, or an approval signature's own
+    /// (the `/P` of its field's `/Lock`).
+    pub(crate) fn permissions(&self) -> Vec<(SignatureInfo, DocMdpPermission)> {
+        self.found
+            .iter()
+            .flat_map(|f| {
+                f.rules.iter().filter_map(|rule| match rule {
+                    Rule::DocMdp { permission, .. } => Some((f.info.clone(), *permission)),
+                    _ => None,
+                })
+            })
+            .collect()
+    }
+
     /// The certification signature's restriction, if there is one.
     pub(crate) fn doc_mdp(&self) -> Option<DocMdp> {
         self.found.iter().find_map(|f| {

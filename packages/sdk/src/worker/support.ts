@@ -16,7 +16,7 @@ import type { Document, PageRef } from "../document.js";
  * - `content` is an object of methods: edit through `apply` with an `editContent`, `editText`,
  *   `setTextStyle`, `setAlt`, `addContentObject`, `updateContentObject` or `deleteContentObject`
  *   op, and read a page's objects, text runs and added objects on the main thread;
- * - `extractPages`, `exportRanges`, `split` and `commentSummary` return new documents, which stay in
+ * - `extractPages`, `exportRanges`, `split`, `signatureRevision` and `commentSummary` return new documents, which stay in
  *   the worker: save one on the main thread, or open the saved bytes with the client;
  * - `free` and `Symbol.dispose`: the remote handle's `close()` and `Symbol.asyncDispose`.
  *
@@ -29,6 +29,7 @@ export type ExcludedDocumentMembers =
   | "extractPages"
   | "exportRanges"
   | "split"
+  | "signatureRevision"
   | "commentSummary"
   | "ensure"
   | "content"
@@ -163,6 +164,7 @@ export const DOCUMENT_METHODS = {
   setPageBoxes: 2,
   setPageLabels: 1,
   setXmpProperty: 5,
+  diffRevisions: 1,
   signatureChecks: 1,
   signatureSigner: 3,
   shapeAt: 3,

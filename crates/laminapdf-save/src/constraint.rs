@@ -137,6 +137,19 @@ impl DocMdpPermission {
         }
     }
 
+    /// Whether a revision that only adds `/DSS` data and document timestamps keeps a
+    /// certification with this permission valid: at every level, `/P 1` included (ISO 32000-2
+    /// §12.8.2.2.1 and its 2.0 errata, E10 plan §2.2). The one rule the planner and the revision
+    /// classifier both read.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn allows_ltv(self) -> bool {
+        match self {
+            Self::NoChanges | Self::FormFill | Self::Annotate => true,
+        }
+    }
+
     /// Whether a change of `class` keeps a certification with this permission valid.
     ///
     /// Added in 0.2.0.

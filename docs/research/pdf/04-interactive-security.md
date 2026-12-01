@@ -929,6 +929,8 @@ The second is the hard one. It needs a semantic diff of the object graph between
 6. Never let JavaScript, OCG state or `Hide` actions run during validation rendering.
 7. Treat validity as a structured result, not a boolean. pyHanko's `intact/valid/trusted/coverage/modification_level` is a good model.
 
+Lamina PDF's classifier ([ADR 0020](../../decisions/0020-signatures-and-crypto-backends.md), E10h) walks the signed revision and the file from their trailers, judges each object by where it is reached (the catalog, `/DSS`, a form field, a page, an annotation, anything else), and treats a repaired file, a chain that skips the signed revision and an object body no section lists as suspicious. Its corpus builds each family above on a file it signs with a key made at run time, and `fixtures/signed/check_attacks.py` compares each verdict with pyHanko's.
+
 ---
 
 ## 9. Signing via incremental update: practical constraints

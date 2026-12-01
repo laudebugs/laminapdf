@@ -43,7 +43,7 @@ Certify documents (DocMDP transform with P1/P2/P3 on the first signature), lock 
 - **`SaveConstraint`:** signing makes the document `AppendOnly`; adding a signature is allowed without certification and under DocMDP P2/P3, and is a violation under P1 (ADR 0007 §2); signing always runs last in a save (redact → rewrite → sign, ADR 0007 §4); `Sign` is a barrier op (ADR 0006 §5)
 - **Web vs desktop:** identical
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** `F.05` → `round-trip` (core, pdf); `F.08` → `round-trip` (core, pdf); `F.09` → `write` (core, pdf) (the planner enforces each level's allowed changes; [E10h](../ready/E10h-revision-diff-and-attacks.md) flips it `write` → `round-trip` once existing revisions are checked against them; web and desktop columns flip in [E10j](../ready/E10j-signature-ui.md))
+- **Capability-matrix rows to flip:** `F.05` → `round-trip` (core, pdf); `F.08` → `round-trip` (core, pdf); `F.09` → `write` (core, pdf) (the planner enforces each level's allowed changes; [E10h](../ongoing/E10h-revision-diff-and-attacks.md) flips it `write` → `round-trip` once existing revisions are checked against them; web and desktop columns flip in [E10j](../ready/E10j-signature-ui.md))
 
 ## Tasks
 

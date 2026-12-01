@@ -15,6 +15,37 @@ use serde::{Deserialize, Serialize};
 
 use crate::workspace::Workspace;
 
+/// The fuzz targets in `fuzz/fuzz_targets/` (ADR 0018 tier 9).
+pub(crate) const FUZZ_TARGETS: [&str; 27] = [
+    "lex",
+    "parse_object",
+    "flate_decode",
+    "open",
+    "page_tree",
+    "form_tree",
+    "af_script",
+    "af_write",
+    "xfa_packets",
+    "content",
+    "content_append_scan",
+    "content_ir",
+    "ops_json",
+    "save_roundtrip",
+    "copy_pages",
+    "extract_text",
+    "extract",
+    "markdown",
+    "document",
+    "xmp_parse",
+    "engine_protocol_decode",
+    "xfdf",
+    "fdf",
+    "form_json",
+    "sign_cert",
+    "signature_parse",
+    "revision_diff",
+];
+
 /// Where the logs and summaries go, relative to the workspace root.
 pub(crate) const SUMMARY_DIR: &str = "target/xtask/fuzz";
 

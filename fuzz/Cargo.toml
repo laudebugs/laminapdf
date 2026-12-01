@@ -252,3 +252,10 @@ path = "fuzz_targets/signature_parse.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "revision_diff"
+path = "fuzz_targets/revision_diff.rs"
+test = false
+doc = false
+bench = false
