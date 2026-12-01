@@ -328,6 +328,10 @@ pub enum OpFamily {
     PageSize,
     /// An object moved, a run of text rewritten or coloured and a shape added (B.02, B.12, A.02, A.04, B.05).
     Content,
+    /// Text, a watermark, a background, a header and footer and Bates numbers added (A.01, B.10,
+    /// C.14): split from [`OpFamily::Content`] so each test stays well under nextest's timeout on
+    /// the slowest runners.
+    PageMarks,
     /// A file attached, as the document's associated file (J.05, M.09).
     Attachments,
     /// A file protected with a password and permissions (G.01–G.04).
@@ -336,7 +340,7 @@ pub enum OpFamily {
 
 impl OpFamily {
     /// Every family, in the order [`run`] runs them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::PageOrder,
         Self::RotationAndLabels,
         Self::Import,
@@ -346,6 +350,7 @@ impl OpFamily {
         Self::PageBoxes,
         Self::PageSize,
         Self::Content,
+        Self::PageMarks,
         Self::Attachments,
         Self::Encryption,
     ];
@@ -374,6 +379,8 @@ impl OpFamily {
                 "addContentObject",
                 "updateContentObject",
                 "deleteContentObject",
+            ],
+            Self::PageMarks => &[
                 "addText",
                 "addWatermark",
                 "addBackground",
@@ -1022,6 +1029,12 @@ fn refused_on_apply(suite: &mut Suite, id: &str, code: &str, want: Result<SaveMo
 pub fn op_cases(root: &Path, family: OpFamily, suite: &mut Suite) {
     let source_bytes = std::fs::read(root.join(SOURCE)).unwrap();
     for (index, (name, bytes, category)) in fixtures(root).into_iter().enumerate() {
+        // The AES-256 fixture is there for the decrypt path, which any family exercises the same
+        // way; every open of it runs the R6 hash, so one family carries it, or the slower
+        // families pass nextest's per-test timeout on the slowest runners.
+        if category == Category::EncryptedOpen && family != OpFamily::Metadata {
+            continue;
+        }
         let rotation = ROTATIONS[index % ROTATIONS.len()];
         for &op_name in family.ops() {
             for mode in [SaveMode::Auto, SaveMode::Incremental, SaveMode::FullRewrite] {

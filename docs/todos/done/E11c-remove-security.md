@@ -104,4 +104,5 @@ None.
 
 ## Outcome
 
-- WASM budgets raised for the owner check, owner-only authentication, the copy-out gates and `zeroize` ([ADR 0016 §6](../../decisions/0016-package-design.md#6-budgets-per-module)). CI measured, gzipped, at d03bdd658: base 1,369,951, extract 2,336,316 and text 2,786,559. The budgets are now 1,370,500, 2,336,900 and 2,787,100.
+- WASM budgets raised for the owner check, owner-only authentication, the copy-out gates and `zeroize` ([ADR 0016 §6](../../decisions/0016-package-design.md#6-budgets-per-module)). CI measured, gzipped, at d03bdd658: base 1,369,951, extract 2,336,316 and text 2,786,559, and text 2,787,493 at a7b28de59 after the later review fixes. The budgets are now 1,370,500, 2,336,900 and 2,788,000.
+- Round-trip suite cost: the AES-256 fixture `r6-aes-256-empty.pdf` ran every family's op matrix, and each open of it runs the R6 hash. On windows-arm64 that roughly doubled the op families' times (import 15.7 s on `main` to 28.9 s here, metadata 16.9 s to 29.6 s, page order 20.7 s to 42.0 s), and the content cases (89–94 s on `main`) passed nextest's 120 s limit. The fixture now runs in the metadata family only, and the content family is split in two (`Content` and `PageMarks`). Locally the content cases dropped from 25.9 s to 15.9 s, plus 8.0 s for the page marks.
