@@ -256,34 +256,40 @@ impl Document {
     /// Bytes already held return the same ID. Given again with the permissions (owner)
     /// password, they lift the limits of a source first added with its open password, so ops
     /// that copy from it ([`InsertPagesFrom`](crate::InsertPagesFrom) and the others, which ask
-    /// for [`laminapdf_cos::Document::may_copy_out`]) may; any other password changes nothing.
+    /// for [`laminapdf_cos::Document::may_copy_out`]) may. Any other password is checked as a
+    /// fresh add would check it and changes nothing.
     ///
     /// # Errors
     /// As [`laminapdf_cos::Document::open`]: `wrong-password` and `password-required` for an
-    /// encrypted file, `not-pdf` and the others for one that doesn't open. The session is
-    /// unchanged then.
+    /// encrypted file, `not-pdf` and the others for one that doesn't open, whether or not the
+    /// bytes are already held; `invalid-structure` when the permissions password given for held
+    /// bytes unlocks a different file key (a crafted file). The session is unchanged then.
     ///
     /// Added in 0.2.0.
     pub fn add_source(&mut self, bytes: impl Into<Arc<[u8]>>, password: Option<&str>) -> Result<SourceId> {
         let bytes: Arc<[u8]> = bytes.into();
         let id = SourceId::of(&bytes);
-        if let Some(held) = self.sources.get_mut(&id) {
-            // The same bytes with another password: the permissions password lifts the limits
-            // of a source first added with its open password. Any other password changes
-            // nothing.
-            if let Some(password) = password
-                && !held.cos().may_change_security()
-            {
-                match held.cos_mut().authenticate_owner(password.as_bytes()) {
-                    Ok(()) | Err(laminapdf_cos::Error::WrongPassword) => {}
-                    Err(e) => return Err(e.into()),
-                }
-            }
-            return Ok(id);
-        }
         let mut options = OpenOptions::default().with_limits(*self.model.limits());
         if let Some(password) = password {
             options = options.with_password(password);
+        }
+        if let Some(held) = self.sources.get_mut(&id) {
+            let Some(password) = password else {
+                return Ok(id);
+            };
+            // The same bytes with a password: the permissions password lifts the limits of a
+            // source first added with its open password.
+            if !held.cos().may_change_security() {
+                match held.cos_mut().authenticate_owner(password.as_bytes()) {
+                    Ok(()) => return Ok(id),
+                    Err(laminapdf_cos::Error::WrongPassword) => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            // Any other password must open the file, as it would for a source not held yet;
+            // the source stays as it is.
+            laminapdf_model::Document::open(Arc::clone(&bytes), options)?;
+            return Ok(id);
         }
         let source = laminapdf_model::Document::open(Arc::clone(&bytes), options)?;
         self.blobs.insert(bytes);

@@ -56,7 +56,7 @@ impl Document {
             return Err(crate::Error::NoPagesLeft);
         }
         let source: &laminapdf_model::Document = self;
-        crate::security::authorise_copy_out(source.cos(), laminapdf_cos::Permissions::extract)?;
+        crate::security::authorise_copy_out(source.cos())?;
         let mut out = new_document(source)?;
         let mut names = FieldNames::default();
         let mut outline = Vec::new();

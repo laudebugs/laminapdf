@@ -10,6 +10,7 @@ import {
   mismatch,
   needsOverride,
   notDrawn,
+  notDrawnMessages,
   pageList,
   paperSize,
   scopeCount,
@@ -19,6 +20,7 @@ import {
   withFormat,
 } from "../src/comment/interchange.ts";
 import { summaryWords } from "../src/comment/summary-words.ts";
+import { laterMessage } from "../src/later-messages.ts";
 
 const answer = (change: Partial<FlattenAnswer> = {}): FlattenAnswer => ({
   scope: "all",
@@ -136,6 +138,19 @@ describe("the summary", () => {
       { page: 2, reason: "fonts-not-embedded" },
       { page: 4, reason: undefined },
     ]);
+  });
+
+  it("keeps the copy limit as a reason and names it, not the fonts", () => {
+    const pages = notDrawn([{ code: "summary-page-not-drawn", data: { page: 0, reason: "copying-not-allowed" } }]);
+    expect(pages).toEqual([{ page: 0, reason: "copying-not-allowed" }]);
+    expect(notDrawnMessages(pages)).toEqual({ one: "summary.notDrawn.copying.one", many: "summary.notDrawn.copying" });
+    expect(laterMessage("summary.notDrawn.copying.one", { pages: "1" })).toMatch(
+      /forbid copying.*permissions password/,
+    );
+    expect(notDrawnMessages([{ page: 1, reason: "fonts-not-embedded" }])).toEqual({
+      one: "summary.notDrawn.one",
+      many: "summary.notDrawn",
+    });
   });
 
   it("takes the document's paper or A4 or Letter in points", () => {

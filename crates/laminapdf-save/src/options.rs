@@ -195,7 +195,7 @@ impl SaveOptions {
     /// with its owner password, or with a user password that grants every permission (for
     /// R5/R6, with a `/Perms` that agrees). The planner and every writer check it, so a caller
     /// can't skip it. Pages copied out into a new document (`extract_pages`, `split`, a merge)
-    /// are held to the same check, eased by the permission that covers the operation
+    /// are held to the same check, eased only by bit 5, copying
     /// ([`laminapdf_cos::Document::may_copy_out`]; Proposed, pending owner decision, #900).
     ///
     /// # Errors

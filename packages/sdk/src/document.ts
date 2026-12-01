@@ -3027,10 +3027,11 @@ export class Document extends Handle<BaseGlue> {
    * role, class or element ID already used another way renamed (`structureRenamed`); in an
    * untagged one they come without them (`tagsDropped`).
    *
-   * @throws {@link LaminaPdfError} `owner-password-required`, checked first, when the source is
-   *   encrypted, was added with a password that restricts what it allows, and doesn't allow
-   *   copying (proposed, pending owner decision, #900; add its bytes again with the permissions
-   *   password to lift that); `unknown-source`, `unknown-page`; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`; then `owner-password-required`, before the
+   *   pages are looked at, when the source is encrypted, was added with a password that
+   *   restricts what it allows, and doesn't allow copying (proposed, pending owner decision,
+   *   #900; add its bytes again with the permissions password to lift that); `unknown-page`; as
+   *   {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3045,8 +3046,8 @@ export class Document extends Handle<BaseGlue> {
    * pages left over follow the last copy. The copies come in as with
    * {@link Document.insertPagesFrom}.
    *
-   * @throws {@link LaminaPdfError} `owner-password-required` first, as
-   *   {@link Document.insertPagesFrom}; `unknown-source`, `unknown-page`, `no-pages-left`; as
+   * @throws {@link LaminaPdfError} `unknown-source`, then `owner-password-required`, as
+   *   {@link Document.insertPagesFrom}; `unknown-page`, `no-pages-left`; as
    *   {@link Document.apply}.
    *
    * @since 0.3.0
@@ -3064,9 +3065,9 @@ export class Document extends Handle<BaseGlue> {
    * `renamedDestinations`), layers and page labels. Bookmarks to pages left behind are dropped
    * (`bookmarksDropped`).
    *
-   * @throws {@link LaminaPdfError} `owner-password-required` first, as
-   *   {@link Document.insertPagesFrom}, for any of the sources; `unknown-source`, `unknown-page`;
-   *   as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`, then `owner-password-required`, as
+   *   {@link Document.insertPagesFrom}, for each source in turn; `unknown-page`; as
+   *   {@link Document.apply}.
    *
    * @since 0.3.0
    */

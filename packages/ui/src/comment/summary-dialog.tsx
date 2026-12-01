@@ -14,6 +14,7 @@ import { useOnOpen } from "../organise/on-open.js";
 import { Dialog } from "../overlays/dialog.js";
 import {
   type NotDrawn,
+  notDrawnMessages,
   pageList,
   START_SUMMARY,
   SUMMARY_LAYOUTS,
@@ -174,7 +175,7 @@ function Outcome({ run }: { run: SummaryRun }): ReactNode {
       <Notice tone="positive" title={laterMessage(OPENED[run.opened])} />
       {run.notDrawn.length === 0 ? null : (
         <Notice tone="warning" title={laterMessage("summary.notDrawn.title")}>
-          {laterCountMessage(run.notDrawn.length, { one: "summary.notDrawn.one", many: "summary.notDrawn" }, { pages })}
+          {laterCountMessage(run.notDrawn.length, notDrawnMessages(run.notDrawn), { pages })}
         </Notice>
       )}
     </>

@@ -333,14 +333,20 @@ impl Security {
     /// `/Perms` (research 04 §7.5).
     pub(crate) fn may_change(&self) -> bool {
         let everything = Permissions::new(-1, self.info.revision).bits();
-        self.may_copy_out(|p| p.bits() == everything)
+        self.granted(|p| p.bits() == everything)
     }
 
-    /// Whether whoever opened the file may copy its content into an unprotected document by an
-    /// operation that `granted` says the permissions allow: always with the owner password;
-    /// with a user password only when `granted` holds for `/P` and, for R5/R6, `/Perms` is
-    /// present and agrees with that `/P`. Fails closed otherwise.
-    pub(crate) fn may_copy_out(&self, granted: impl FnOnce(&Permissions) -> bool) -> bool {
+    /// Whether whoever opened the file may copy its content into any other document: the
+    /// owner, or a user whose `/P` grants copying (bit 5, [`Permissions::extract`]) under the
+    /// rules of [`Security::granted`]. Fixed to bit 5, so no caller can ask for a weaker one.
+    pub(crate) fn may_copy_out(&self) -> bool {
+        self.granted(Permissions::extract)
+    }
+
+    /// Whether whoever opened the file holds what `granted` asks of the permissions: always
+    /// with the owner password; with a user password only when `granted` holds for `/P` and,
+    /// for R5/R6, `/Perms` is present and agrees with that `/P`. Fails closed otherwise.
+    fn granted(&self, granted: impl FnOnce(&Permissions) -> bool) -> bool {
         match self.matched {
             PasswordKind::Owner => true,
             PasswordKind::User => {

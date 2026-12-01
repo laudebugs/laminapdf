@@ -715,26 +715,26 @@ impl Document {
     }
 
     /// Whether whoever opened this document may copy its content into any other document
-    /// (extracting or splitting its pages, merging it into another file), when `granted` says
-    /// the permissions allow it (the callers ask for copying, [`Permissions::extract`]) (Proposed, pending owner decision, #900): true
-    /// for an unencrypted document and for one opened with the owner password; for one opened
-    /// with a user password, only when `granted` holds for its `/P` (read under its revision, as
-    /// [`Permissions`] does) and, for R5/R6, its `/Perms` is present and agrees with that `/P`.
-    /// [`Document::may_change_security`] implies it.
+    /// (extracting or splitting its pages, merging it into another file, placing a page as a
+    /// form), Proposed, pending owner decision, #900: true for an unencrypted document and for
+    /// one opened with the owner password; for one opened with a user password, only when its
+    /// `/P` grants copying (bit 5, [`Permissions::extract`], read under its revision) and, for
+    /// R5/R6, its `/Perms` is present and agrees with that `/P`. Assembly (bit 11) is about the
+    /// file itself and counts for nothing here. [`Document::may_change_security`] implies it.
     ///
     /// ```
-    /// use laminapdf_cos::{Document, OpenOptions, Permissions};
+    /// use laminapdf_cos::{Document, OpenOptions};
     ///
     /// let bytes = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n";
     /// let doc = Document::open(bytes.to_vec(), OpenOptions::default())?;
-    /// assert!(doc.may_copy_out(Permissions::extract));
+    /// assert!(doc.may_copy_out());
     /// # Ok::<(), laminapdf_cos::Error>(())
     /// ```
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub fn may_copy_out(&self, granted: impl FnOnce(&Permissions) -> bool) -> bool {
-        self.security.as_ref().is_none_or(|s| s.may_copy_out(granted))
+    pub fn may_copy_out(&self) -> bool {
+        self.security.as_ref().is_none_or(Security::may_copy_out)
     }
 
     /// Authenticates `password` as the owner (permissions) password of a document opened with

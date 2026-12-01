@@ -34,6 +34,12 @@ fn password(file: &str, which: &str) -> String {
     passwords["files"][file][which].as_str().unwrap().to_owned()
 }
 
+/// The owner password of `fixtures/encrypted/written/`'s files.
+fn owner_of_written() -> String {
+    let written: Value = serde_json::from_slice(&fixture("encrypted/written/expected.json")).unwrap();
+    written["owner_password"].as_str().unwrap().to_owned()
+}
+
 /// `path` (under `fixtures/`) opened with `password`.
 fn open(path: &str, password: &str) -> Document {
     Document::open(fixture(path), OpenOptions::default().with_password(password)).unwrap()
@@ -217,9 +223,16 @@ fn a_source_added_again_with_the_permissions_password_may_be_merged() {
     let id = target.add_source(bytes.clone(), Some(&password(file, "user"))).unwrap();
     let err = target.apply_all(Origin::Local, [merge(id, &[], &[])]).unwrap_err();
     assert_eq!(err.code(), "owner-password-required");
+    // A wrong password is refused as a fresh add refuses it; the open password changes nothing.
     let wrong = format!("{}-not", password(file, "owner"));
-    assert_eq!(target.add_source(bytes.clone(), Some(&wrong)).unwrap(), id);
-    assert!(target.apply_all(Origin::Local, [merge(id, &[], &[])]).is_err());
+    let code = target.add_source(bytes.clone(), Some(&wrong)).map_err(|e| e.code());
+    assert_eq!(code, Err("wrong-password"));
+    assert_eq!(
+        target.add_source(bytes.clone(), Some(&password(file, "user"))).unwrap(),
+        id
+    );
+    let err = target.apply_all(Origin::Local, [merge(id, &[], &[])]).unwrap_err();
+    assert_eq!(err.code(), "owner-password-required");
     assert_eq!(target.add_source(bytes, Some(&password(file, "owner"))).unwrap(), id);
     target.apply_all(Origin::Local, [merge(id, &[], &[])]).unwrap();
 }
@@ -268,12 +281,38 @@ fn a_page_placed_as_a_form_needs_the_extract_permission() {
         let blob = doc.add_blob(fixture(path));
         let err = doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap_err();
         assert_eq!(err.code(), "owner-password-required", "{path}: blob");
-        let mut doc = target();
-        doc.add_source(fixture(path), Some("")).unwrap();
-        let blob = BlobId::of(&fixture(path));
-        let err = doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap_err();
-        assert_eq!(err.code(), "owner-password-required", "{path}: source bytes");
     }
+    // The permissions password can't reach a blob: a source re-authorised as the owner still
+    // can't be placed, since the form opens its bytes again with the empty password.
+    let file = "r6-aes-256-user.pdf";
+    let bytes = fixture(&format!("encrypted/{file}"));
+    let mut doc = target();
+    doc.add_source(bytes.clone(), Some(&password(file, "owner"))).unwrap();
+    assert!(
+        doc.source_document(&BlobId::of(&bytes))
+            .unwrap()
+            .cos()
+            .may_change_security()
+    );
+    let err = doc
+        .apply_all(Origin::Local, [place(&doc, BlobId::of(&bytes))])
+        .unwrap_err();
+    assert_eq!(
+        err.code(),
+        "content-object-invalid",
+        "needs a password the blob can't take"
+    );
+    let written = "encrypted/written/r6-owner-permissions.pdf";
+    let mut doc = target();
+    doc.add_source(fixture(written), Some(&owner_of_written())).unwrap();
+    let err = doc
+        .apply_all(Origin::Local, [place(&doc, BlobId::of(&fixture(written)))])
+        .unwrap_err();
+    assert_eq!(
+        err.code(),
+        "owner-password-required",
+        "the owner given for the source doesn't count"
+    );
     let mut doc = target();
     let blob = doc.add_blob(fixture("encrypted/r6-aes-256-empty.pdf"));
     doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap();

@@ -92,7 +92,7 @@ None.
   - This breaks released behaviour: these calls exist since 0.3.0.
   - The round-trip suite's extract and split cases refuse exactly `corpus/enc.pdf`. No other test or corpus file relied on the old behaviour.
   - Only these page copies are checked. Text extraction, Markdown, chunks and the viewer's copy layer are not.
-- **Follow-ups found by the third review.** [#901](https://github.com/laudebugs/laminapdf/issues/901): an R2–R4 file without `/ID` saved with its encryption kept can't be opened again. [#902](https://github.com/laudebugs/laminapdf/issues/902): passwords held for a document's lifetime in `OpenOptions`, `MergeInput` and JavaScript aren't wiped. The cos document's own copy of the open password now is.
+- **Follow-ups found by the third review.** [#901](https://github.com/laudebugs/laminapdf/issues/901): an R2–R4 file without `/ID` saved with its encryption kept can't be opened again. [#902](https://github.com/laudebugs/laminapdf/issues/902): passwords held for a document's lifetime in `OpenOptions`, `MergeInput` and JavaScript aren't wiped. The cos document's own copy of the open password now is. [#903](https://github.com/laudebugs/laminapdf/issues/903): a page placed as a form can't take the permissions password (extract the page first). [#904](https://github.com/laudebugs/laminapdf/issues/904): the web, desktop and UI flows for `owner-password-required` on page copies, now in E11f's scope.
 - **Interop.** PDFium and pdf.js opening a removed file with no password run in the round-trip lane on the `-decrypt` cases: `encrypted/r6-aes-256-empty.pdf` (an empty user password that allows everything, added to the suite) and `signed-encrypted.pdf` with both overrides. They were not run locally.
 
 ## Definition of done

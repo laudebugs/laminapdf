@@ -285,7 +285,7 @@ impl Document {
         let mut warnings = Vec::new();
         // A page drawn beside its comments is a copy of it in a document without the file's
         // protection: a file whose open password forbids copying is listed instead.
-        let may_copy = self.ops().cos().may_copy_out(laminapdf_cos::Permissions::extract);
+        let may_copy = self.ops().cos().may_copy_out();
         let forms = match options.layout {
             SummaryLayout::BesidePage if may_copy => self.drawable_forms(&mut builder, &pages, &mut warnings)?,
             SummaryLayout::BesidePage => {

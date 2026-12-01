@@ -9,7 +9,7 @@
 
 - `doc.extractPages(…)`, `doc.exportRanges(…)` and `doc.split(…)`;
 - `Document.merge(…)`, `doc.mergeDocuments(…)`, `doc.insertPagesFrom(…)` and `doc.replacePages(…)`, for each source, including the file's own bytes added as a source;
-- placing a page of a PDF with `addContentObject`.
+- placing a page of a PDF with `addContentObject`. A blob can't take the permissions password, so open that PDF, give its permissions password and extract the page, then place the extracted page.
 
 `doc.addSource(bytes, password)` with the permissions password lifts the limit of a source first added with its open password. `doc.commentSummary(…)` lists such a file's comments without drawing its pages, with the warning `summary-page-not-drawn` (`copying-not-allowed`).
 

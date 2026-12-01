@@ -235,7 +235,7 @@ impl MergeDocuments {
         let mut all_sources = Vec::with_capacity(self.sources.len());
         for part in &self.sources {
             let src = sources.get(&part.source).ok_or(Error::UnknownSource(part.source))?;
-            crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::extract)?;
+            crate::security::authorise_copy_out(src.cos())?;
             all_sources.push(src);
         }
         let keep_tags = Tags::kept(doc, before.is_empty(), &all_sources)?;
