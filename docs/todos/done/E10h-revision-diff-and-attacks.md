@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E10h` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E10f](../done/E10f-certification-and-locking.md), [E10g](../done/E10g-signature-validation.md), [T2c](../done/T2c-reveal-command.md) |
+| Depends on | [E10f](./E10f-certification-and-locking.md), [E10g](./E10g-signature-validation.md), [T2c](./T2c-reveal-command.md) |
 | ADRs | Implements ADR 0020; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e10h-revision-diff-and-attacks` |
 | PR title | `feat(sign): revision diff analysis and signature attack tests` |
@@ -30,12 +30,12 @@ Diff every revision after a signature at object level and classify changes (LTV,
 
 - Object diff over [T2c](../done/T2c-reveal-command.md)'s revision index (`laminapdf_cos::Document::revision_index`), shared with E14b
 - Classifier. The "LTV" class (a revision that only adds `/DSS` data and/or a `/DocTimeStamp` signature) is allowed at every DocMDP level, **including P1** (ISO 32000-2 §12.8.2.2.1, 2.0 errata §12.8.5.3; [04 §8.5](../../research/pdf/04-interactive-security.md#85-pades-baseline-levels-etsi-en-319-142-1-current-v121-2024-01)); it must match the planner rule in [E10e](../ready/E10e-timestamps-and-tsa-proxy.md). Built as `DocMdpPermission::allows_ltv` in `laminapdf-save` plus the classifier's rules, not as one function in `laminapdf-sign` (the planner sits below that crate; see the Outcome). A revision that mixes LTV additions with other changes is classified by the other changes
-- Render-compare of signed revision vs current as an optional deep check: deferred to [#895](https://github.com/laudebugs/laminapdf/issues/895) (the classifier names the cases it can without pixels)
+- Render-compare of signed revision vs current as an optional deep check: decided by the owner ([#895](https://github.com/laudebugs/laminapdf/issues/895)), built as an SDK helper in E10j and E14b; (the classifier names the cases it can without pixels)
 - Attack corpus generated from the papers' descriptions (scripts + provenance)
 
 **Out of scope** (and which todo covers it)
 
-- The render comparison (above): [#895](https://github.com/laudebugs/laminapdf/issues/895), for [E10j](../ready/E10j-signature-ui.md) and [E14b](../ready/E14b-revision-browser.md)
+- The render comparison (above): decided by the owner ([#895](https://github.com/laudebugs/laminapdf/issues/895)), an SDK helper built in [E10j](../ready/E10j-signature-ui.md) and [E14b](../ready/E14b-revision-browser.md)
 - The revision that last changed each object: [#896](https://github.com/laudebugs/laminapdf/issues/896)
 - F.09's core `round-trip` row: [#897](https://github.com/laudebugs/laminapdf/issues/897)
 
@@ -59,7 +59,7 @@ Diff every revision after a signature at object level and classify changes (LTV,
 ## Acceptance criteria
 
 - [x] Every attack file is reported as invalid or modified
-- [x] Legitimate LTV and form-fill updates are classified as allowed (on synthetic fixtures; a real pyHanko or Acrobat LTV update writes the document information too and is `other`, `metadataChanged`, pending [#894](https://github.com/laudebugs/laminapdf/issues/894)); a DSS + document-timestamp revision on a DocMDP **P1** certified fixture is classified as allowed LTV, and a revision that adds DSS data plus any other object change on P1 is flagged
+- [x] Legitimate LTV and form-fill updates are classified as allowed (on synthetic fixtures; a real pyHanko or Acrobat LTV update writes the document information too and is `other`, `metadataChanged`; decided by the owner to be permitted, [#894](https://github.com/laudebugs/laminapdf/issues/894), built in E10l); a DSS + document-timestamp revision on a DocMDP **P1** certified fixture is classified as allowed LTV, and a revision that adds DSS data plus any other object change on P1 is flagged
 
 ## Post-merge checks
 
@@ -83,19 +83,19 @@ None.
 
 - [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
 - [x] Work PR opened from a fresh worktree; **PR** field filled in
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
 
 ## Outcome
 
 Built: the revision classifier in `laminapdf-sign` (`revdiff/`): the signed prefix and the file are read as two documents, walked from their trailers with each object in the context it is reached in, and judged by that context's rules; the result is `ModificationLevel::{None, PermittedLtv, FormFill, Annotations, Other(findings)}` on every `SignatureReport`, and `diff_revisions` lists each change with its class, reason and attack family. It fails closed (repaired file, `/Prev` chain that skips the signed revision, an object body no section lists, anything unreadable or over the work counter is `Other`), counts its work and never reads the verifier's answers. The tables are `laminapdf-save`'s: `DocMdpPermission::allows`, the new `allows_ltv`, and `FieldLock` with `signature_locks`. Façade, WASM (extract and text modules) and SDK: `diffRevisions`, `signatureRevision`, `modifications` with findings. The corpus (77 files, including object-stream shadowing and cross-reference rewrites) is built by `tests/attacks.rs`; `fixtures/signed/check_attacks.py` runs in the PR lane's suites job and pins pyHanko 0.38.0's answers. Fuzz target `revision_diff` with seeds, the regression guard and the nightly matrix.
 
-Decisions, proposed and pending the owner ([#894](https://github.com/laudebugs/laminapdf/issues/894), [#895](https://github.com/laudebugs/laminapdf/issues/895)): an `/Info` or XMP update after a signature is `other`, as ADR 0020 §8 reads (pyHanko allows it, and writes one with every signature, so files it makes show their earlier signatures as modified); and the optional render comparison is not built, so a form-field appearance swap that a level allows is `formFill`, as in pyHanko.
+Decided by the owner ([#894](https://github.com/laudebugs/laminapdf/issues/894), [#895](https://github.com/laudebugs/laminapdf/issues/895)): an `/Info` or XMP update after a signature is permitted, as pyHanko does (it writes one with every signature); the classifier reads it as `other` until E10l builds that. The render comparison is built in E10j and E14b as an SDK helper, so until then a form-field appearance swap that a level allows is `formFill`, as in pyHanko.
 
 Where lamina differs from pyHanko, the corpus says why in each file's note: an unsigned signature field with an appearance, a signature under a level that forbids it, an annotation under level 3 (allowed by the standard, `annotations` here, refused by pyHanko), an object body no section lists and bytes after the last `%%EOF` (pyHanko sees none or cannot read the file).
 
-Review round 1 (two reviews, each finding first as a failing test): the excuse for structure now covers pages only, so content shaped like an annotation or a field is judged as content; `/Parent` and `/P` are followed (an orphan parent may not change, and a lock on `a.b` holds `a`); a signed signature's appearance, also through a kid widget, cannot change; an added signature must end past the signed revision and one that draws is named (`visibleSignature`, `signatureNotBound`); a `/DSS` entry must stay reachable; unlisted bodies may be indented and every earlier revision is checked against its own section; replaced arrays are compared with what they replaced; a lock restyled by the form's defaults and a field's `/F`, `/DA`, `/Q` are no form filling; work is charged before prefixes and objects are read, with a limit for each signature; an approval signature's lock `/P` holds like a certification's; USF and SWA files, a signed visible signature and a real pyHanko archival update are in the corpus; `evilAnnotation` and `sneakySignature` are named for the cases that can be told without pixels. Open: the render comparison ([#895](https://github.com/laudebugs/laminapdf/issues/895)), `/Info` and `/Version` ([#894](https://github.com/laudebugs/laminapdf/issues/894)), the revision that last changed each object ([#896](https://github.com/laudebugs/laminapdf/issues/896)), F.09's core row ([#897](https://github.com/laudebugs/laminapdf/issues/897)). An object stream whose own `/Length` or `/Filter` object changes is judged by value (an object in a stream is never taken as unchanged by its place).
+Review round 1 (two reviews, each finding first as a failing test): the excuse for structure now covers pages only, so content shaped like an annotation or a field is judged as content; `/Parent` and `/P` are followed (an orphan parent may not change, and a lock on `a.b` holds `a`); a signed signature's appearance, also through a kid widget, cannot change; an added signature must end past the signed revision and one that draws is named (`visibleSignature`, `signatureNotBound`); a `/DSS` entry must stay reachable; unlisted bodies may be indented and every earlier revision is checked against its own section; replaced arrays are compared with what they replaced; a lock restyled by the form's defaults and a field's `/F`, `/DA`, `/Q` are no form filling; work is charged before prefixes and objects are read, with a limit for each signature; an approval signature's lock `/P` holds like a certification's; USF and SWA files, a signed visible signature and a real pyHanko archival update are in the corpus; `evilAnnotation` and `sneakySignature` are named for the cases that can be told without pixels. Open, both decided by the owner: the render comparison ([#895](https://github.com/laudebugs/laminapdf/issues/895), E10j and E14b), `/Info` and `/Version` ([#894](https://github.com/laudebugs/laminapdf/issues/894), E10l), the revision that last changed each object ([#896](https://github.com/laudebugs/laminapdf/issues/896)), F.09's core row ([#897](https://github.com/laudebugs/laminapdf/issues/897)). An object stream whose own `/Length` or `/Filter` object changes is judged by value (an object in a stream is never taken as unchanged by its place).
 
 Review round 2 (each finding first as a failing test): a note and its popup, an edit of a note that has one, and a new field with a kid widget are no longer `other` (a `/Parent` that is a page, field or annotation here is judged as that when it was one there or is new); signing an existing empty field goes through the same byte-range and visibility rules as a new one, an appearance given to an empty field is `unsignedFieldAppearance`, and the range must be `[0 b c d]` with `b <= c`, end where the revision holding the dictionary ends, and enclose it; `/DSS` is compared once, by content, charged to the work counter (the same arrays and streams written again as new objects are kept; dropped or swapped evidence is not); each prefix is opened once for all signatures and charged by its size; names added to the form's `/DR` restyle nothing under a lock; a redirected array no longer hides a change in the one it was redirected to; headers after a delimiter count, and up to 256 revisions after a signature are read. Catalog `/Version` and `/Metadata` are `metadataChanged` ([#894](https://github.com/laudebugs/laminapdf/issues/894)). A `pattern` on an allowed change is a hint, not a verdict (one field: a separate `hint` would give the UI two things to read). CI measured the WASM extract and text modules over budget (extract 2,334,284, text 2,783,717 at 1d9730281, after 2,331,259 and 2,780,683 at 1098cda6b); the budgets were raised by about 500 B each time (ADR 0016 §6).
 
