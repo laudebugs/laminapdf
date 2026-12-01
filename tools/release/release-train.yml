@@ -220,10 +220,15 @@ jobs:
               || test "$(api "repos/$GITHUB_REPOSITORY/git/${1/#refs\//ref/}" | jq -er .object.sha)" = "$signed_sha"
           }
           # TEMPORARY probe: print the full answer to the ref request that returns 403.
-          curl -sS -i -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs" \
-            -d "{\"ref\":\"refs/heads/release-debug-probe\",\"sha\":\"$signed_sha\"}" || true
-          curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs/heads/release-debug-probe" || true
+          probe() {
+            echo "probe $1 -> $2"
+            curl -sS -i -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs" \
+              -d "{\"ref\":\"refs/heads/$1\",\"sha\":\"$2\"}" | sed -n '1p;/^{/,$p' || true
+            curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs/heads/$1" || true
+          }
+          probe release-debug-probe-parent "$parent"
+          probe release-debug-probe-signed "$signed_sha"
           create_ref "refs/heads/$BRANCH"
           create_ref "refs/tags/$TAG"
