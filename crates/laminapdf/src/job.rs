@@ -156,7 +156,8 @@ impl SaveJob {
     /// # Errors
     /// `job-finished`, `cancelled` or `document-changed` (each finishes the job, the document
     /// untouched), or the save's own errors (`requires-rewrite`,
-    /// `would-invalidate-signatures`, `encrypted-base`, reading errors), which finish it too.
+    /// `would-invalidate-signatures`, `owner-password-required`, `encryption-no-entropy`,
+    /// reading errors), which finish it too.
     ///
     /// Added in 0.2.0.
     pub fn step(&mut self, doc: &mut Document, budget: Budget) -> Result<Step<Saved>> {

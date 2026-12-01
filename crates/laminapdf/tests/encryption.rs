@@ -164,3 +164,44 @@ fn removing_the_protection_needs_the_permissions_password() {
     let plain = Document::open_bytes(saved.bytes, OpenOptions::new()).unwrap();
     assert_eq!(plain.encryption_info(), None);
 }
+
+/// Splitting or merging a protected file writes its pages without the protection: refused for
+/// an open password whose limits forbid copying and assembly, allowed once the permissions
+/// password is given (E11c review I1; Proposed, pending owner decision, #900).
+#[test]
+fn splitting_or_merging_a_restricted_file_needs_the_permissions_password() {
+    use laminapdf::{Budget, MergeInput, MergeOptions, Secret, SplitBy};
+    let (user, owner) = (runtime_password("open"), runtime_password("owner"));
+    let limits = EncryptionPermissions::default().with_copy(false).with_assemble(false);
+    let bytes = protected(SetEncryption::new(&user, &owner).with_permissions(limits));
+    let mut doc = Document::open_bytes(bytes.clone(), OpenOptions::new().with_password(user.as_str())).unwrap();
+    let by = SplitBy::Count(std::num::NonZeroUsize::MIN);
+    assert_eq!(doc.split(&by).unwrap_err().code(), "owner-password-required");
+    let mut job = doc.split_job(&by).unwrap();
+    assert_eq!(
+        job.step(&doc, Budget::units(8)).unwrap_err().code(),
+        "owner-password-required"
+    );
+    let input = || MergeInput::new(bytes.clone()).with_password(user.as_str());
+    let err = Document::merge(vec![input()], MergeOptions::default()).unwrap_err();
+    assert_eq!(err.code(), "owner-password-required");
+    let mut job = Document::merge_job(vec![input()], MergeOptions::default());
+    let err = loop {
+        match job.step(Budget::units(8)) {
+            Ok(laminapdf::Step::Progress { .. }) => {}
+            Ok(_) => panic!("merged"),
+            Err(e) => break e,
+        }
+    };
+    assert_eq!(err.code(), "owner-password-required");
+    doc.authenticate_owner(&Secret::new(&owner)).unwrap();
+    assert_eq!(doc.split(&by).unwrap().len(), 1);
+    let input = MergeInput::new(bytes).with_password(owner.as_str());
+    assert_eq!(
+        Document::merge(vec![input], MergeOptions::default())
+            .unwrap()
+            .page_count()
+            .unwrap(),
+        1
+    );
+}

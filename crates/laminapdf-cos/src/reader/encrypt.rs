@@ -60,6 +60,8 @@ pub(crate) struct Security {
     /// The `/Encrypt` dictionary as stored (references resolved), which a save that keeps the
     /// protection writes again.
     dict: Dict,
+    /// The `/ID[0]` the handler was unlocked with (empty when the file has none).
+    id0: Vec<u8>,
 }
 
 pub(crate) fn invalid(message: &'static str) -> Error {
@@ -286,7 +288,24 @@ impl Security {
             filters,
             encrypt_object,
             dict: encrypt.clone(),
+            id0: id0.to_vec(),
         })
+    }
+
+    /// This handler unlocked again from the `/Encrypt` dictionary and `/ID[0]` it was unlocked
+    /// with, by `password` as the owner password only: nothing is read from the file again, so
+    /// no warning is raised and a repaired trailer can't change the answer.
+    ///
+    /// # Errors
+    /// As [`Security::unlock`]: [`Error::WrongPassword`] when `password` isn't the owner's.
+    pub(crate) fn unlock_owner(&self, password: &[u8]) -> Result<Self> {
+        Self::unlock(
+            &self.dict,
+            self.encrypt_object,
+            &self.id0,
+            Password::Owner(password),
+            None,
+        )
     }
 
     pub(crate) const fn info(&self) -> &Encryption {
@@ -313,12 +332,20 @@ impl Security {
     /// stop a holder of the user password, who has the file key and can forge a matching
     /// `/Perms` (research 04 §7.5).
     pub(crate) fn may_change(&self) -> bool {
+        let everything = Permissions::new(-1, self.info.revision).bits();
+        self.may_copy_out(|p| p.bits() == everything)
+    }
+
+    /// Whether whoever opened the file may copy its content into an unprotected document by an
+    /// operation that `granted` says the permissions allow: always with the owner password;
+    /// with a user password only when `granted` holds for `/P` and, for R5/R6, `/Perms` is
+    /// present and agrees with that `/P`. Fails closed otherwise.
+    pub(crate) fn may_copy_out(&self, granted: impl FnOnce(&Permissions) -> bool) -> bool {
         match self.matched {
             PasswordKind::Owner => true,
             PasswordKind::User => {
-                let everything = Permissions::new(-1, self.info.revision).bits();
                 let perms_checked = self.info.revision < 5 || self.perms_valid == Some(true);
-                perms_checked && self.permissions.bits() == everything
+                perms_checked && granted(&self.permissions)
             }
         }
     }
@@ -584,6 +611,8 @@ impl Encryptor {
                 filters: BTreeMap::from([(b"StdCF".to_vec(), Cipher::Aes256)]),
                 encrypt_object: None,
                 dict,
+                // R6 keys don't depend on `/ID`; the output's handler is read with it on rebase.
+                id0: Vec::new(),
             },
         }
     }

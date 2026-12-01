@@ -192,8 +192,11 @@ impl SaveOptions {
     /// unencrypted document.
     ///
     /// Only whoever may change the protection can drop it (E11 plan §2.2): a document opened
-    /// with its owner password, or with a user password that grants every permission. The
-    /// planner and every writer check it, so a caller can't skip it.
+    /// with its owner password, or with a user password that grants every permission (for
+    /// R5/R6, with a `/Perms` that agrees). The planner and every writer check it, so a caller
+    /// can't skip it. Pages copied out into a new document (`extract_pages`, `split`, a merge)
+    /// are held to the same check, eased by the permission that covers the operation
+    /// ([`laminapdf_cos::Document::may_copy_out`]; Proposed, pending owner decision, #900).
     ///
     /// # Errors
     /// The plan and the save fail with `owner-password-required` for a document opened with a

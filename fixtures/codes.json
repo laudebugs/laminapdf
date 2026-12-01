@@ -936,7 +936,7 @@
     {
       "code": "owner-password-required",
       "kind": "security",
-      "summary": "a request to change or remove a file's protection when it was opened with a password that restricts what it allows",
+      "summary": "a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows",
       "hint": "ask for the file's permissions (owner) password and give it before changing the protection",
       "since": "0.7.0"
     },

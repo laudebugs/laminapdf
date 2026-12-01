@@ -210,7 +210,7 @@ pub enum ErrorCode {
     EncryptionPdfaConflict,
     /// `secret-missing`: an operation needs a password that an op log left out, since logs never store passwords.
     SecretMissing,
-    /// `owner-password-required`: a request to change or remove a file's protection when it was opened with a password that restricts what it allows.
+    /// `owner-password-required`: a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows.
     OwnerPasswordRequired,
     /// `not-encrypted`: a request to remove the protection of a file that isn't encrypted.
     NotEncrypted,
@@ -1085,7 +1085,7 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "a request to encrypt a file gave neither a user password nor an owner password",
             Self::EncryptionPdfaConflict => "a request to encrypt a file that claims PDF/A, which forbids encryption",
             Self::SecretMissing => "an operation needs a password that an op log left out, since logs never store passwords",
-            Self::OwnerPasswordRequired => "a request to change or remove a file's protection when it was opened with a password that restricts what it allows",
+            Self::OwnerPasswordRequired => "a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows",
             Self::NotEncrypted => "a request to remove the protection of a file that isn't encrypted",
             Self::Sink => "the sink failed to take the bytes or could not give them back",
             Self::NotRebased => "the output was written, but rebasing the document onto it failed",

@@ -10,7 +10,7 @@
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e11c-remove-security` |
 | PR title | `feat(save)!: remove or change document security` |
-| Size | S (< 200 lines) |
+| Size | L (about 2,700 changed lines with both review rounds; estimated S) |
 | PR | [#898](https://github.com/laudebugs/laminapdf/pull/898) |
 
 ## Goal
@@ -39,7 +39,7 @@ Remove encryption (or change passwords/permissions) after authenticating with th
 **Editor facts**
 
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.05` remove security with authorisation
-- **Crates and packages:** `laminapdf-cos`, `laminapdf-ops`, `laminapdf-save`, `laminapdf`, `laminapdf-wasm`, `@laminapdf/sdk`
+- **Crates and packages:** `laminapdf-syntax`, `laminapdf-cos`, `laminapdf-ops`, `laminapdf-save`, `laminapdf`, `laminapdf-wasm`, `@laminapdf/sdk`
 - **`Op` variants:** `RemoveEncryption` (requires rewrite, barrier)
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
 - **Web vs desktop:** identical
@@ -79,12 +79,13 @@ None.
 - **`with_remove_encryption` is held to the check.** Every writer chooses its encryption in `Seal::choose`, which now refuses to drop or replace the protection of a file whoever opened it may not change. `SaveOptions::with_remove_encryption` (SDK `removeEncryption: true`) therefore needs the owner password too, as the plan's "a check the core makes… never the UI's" reads. `corpus/enc.pdf` (empty user password with limits, owner password unknown) can no longer be saved decrypted; the round-trip suite now expects `owner-password-required` there and covers the decrypt path with `encrypted/r6-aes-256-empty.pdf` and `signed/signed-encrypted.pdf`, whose empty passwords allow everything. Also recorded on #899.
 - **A latent PDFex gap closed.** `IncrementalWriter` with `with_remove_encryption` on an encrypted base used to append plaintext objects to the encrypted file. It now refuses with `requires-rewrite`, before writing anything.
 - **The check stops naive edits, not a determined holder of the user password.** For R5 and R6 the full-rights test needs a `/Perms` entry that is present and agrees with `/P`, and a save that keeps the encryption carries the verdict through the rebase instead of reading `/P` again; R2 to R4 hash `/P` into the key, so an edited `/P` doesn't open. But whoever holds an R6 file's user password holds its file key, so they can forge a matching `/Perms`, or a new `/O` and `/OE` that unwrap the same key, and then pass the check. That is inherent in the standard security handler (research 04 §7.5): the permission bits are advisory, and so is this check against such a person.
-- **Breaking change.** `removeEncryption: true` (`SaveOptions::with_remove_encryption`) and `SetEncryption` over an encrypted base now refuse, with `owner-password-required`, callers that opened the file with a user password that restricts anything; before, both went through. The plan (`doc.plan`) reports the same refusal.
+- **Breaking change.** `removeEncryption: true` (`SaveOptions::with_remove_encryption`, released since 0.2.0) now refuses, with `owner-password-required`, callers that opened the file with a user password that restricts anything; before, it went through. The plan (`doc.plan`) reports the same refusal. `SetEncryption` over an encrypted base is held to the same check, but it was added in E11b and is not released yet, so that part breaks nothing.
+- **Copying pages out of a protected file (review round 2; Proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)).** `extract_pages`, `export_ranges`, `split` and the export job, and `MergeDocuments`, `InsertPagesFrom` and `ReplacePages` from a source (with `Document::merge` and the merge job), wrote a document with no `/Encrypt` from a protected one, whoever opened it. They now refuse with `owner-password-required` when the file's `may_change_security()` is false, unless its own `/P` grants the operation (`laminapdf_cos::Document::may_copy_out`): bit 5 to extract, export or split; bit 11 (bit 4 at R2) to merge, insert or replace; and at R5/R6 only with a matching `/Perms`. This also breaks released behaviour (these calls exist since 0.3.0). The round-trip suite's extract and split cases now count `corpus/enc.pdf` as refused; no other test or corpus file relied on the old behaviour. #900 asks whether these paths should carry the protection over instead.
 - **Interop.** PDFium and pdf.js opening a removed file with no password run in the round-trip lane on the `-decrypt` cases: `encrypted/r6-aes-256-empty.pdf` (an empty user password that allows everything, added to the suite) and `signed-encrypted.pdf` with both overrides. They were not run locally.
 
 ## Definition of done
 
 - [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [ ] CI green
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [x] CI green
 - [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

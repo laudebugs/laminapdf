@@ -880,10 +880,10 @@ mod security_changes {
         let written: Value = serde_json::from_slice(&fixture("encrypted/written/expected.json")).unwrap();
         let owner = written["owner_password"].as_str().unwrap();
         let user = written["files"]["r6-user.pdf"]["password"].as_str().unwrap();
-        let mut seed = [0; 32];
-        for (i, chunk) in seed.chunks_mut(8).enumerate() {
-            chunk.copy_from_slice(&RandomState::new().hash_one(i).to_le_bytes());
-        }
+        let seed: Vec<u8> = (0..4_u8)
+            .flat_map(|i| RandomState::new().hash_one(i).to_le_bytes())
+            .collect();
+        let seed: [u8; 32] = seed.try_into().unwrap();
         let other = new_handler(&NewHandler::new(b"", owner.as_bytes()), &mut SeededEntropy::new(seed));
         assert!(!other.owner_generated);
         let hex = |bytes: &[u8]| {
@@ -921,6 +921,28 @@ mod security_changes {
             assert_eq!(doc.authenticate_owner(attempt.as_bytes()), Err(Error::WrongPassword));
             assert_eq!(doc.matched_password(), Some(PasswordKind::User));
             assert!(!doc.may_change_security());
+        }
+    }
+
+    /// A failed permissions password leaves the warnings as they were, and a repaired file
+    /// takes the right one: the handler it opened with is the one checked, whatever trailer the
+    /// repair rebuilt.
+    #[test]
+    fn the_permissions_password_reads_the_handler_the_file_opened_with() {
+        let file = "r6-aes-256-user.pdf";
+        let source = encrypted(file);
+        let tail = source.windows(10).rposition(|w| w == b"startxref\n").unwrap() + 10;
+        let end = tail + source[tail..].iter().position(|&b| b == b'\n').unwrap();
+        let damaged = tampering::patch(&source, &source[tail..end], &vec![b'9'; end - tail]);
+        for (bytes, repaired) in [(source, false), (damaged, true)] {
+            let mut doc = open_with(&bytes, with_password(&password(file, "user"))).unwrap();
+            assert_eq!(doc.was_repaired(), repaired);
+            let before = doc.warnings();
+            let wrong = format!("{}-not", password(file, "owner"));
+            assert_eq!(doc.authenticate_owner(wrong.as_bytes()), Err(Error::WrongPassword));
+            assert_eq!(doc.warnings(), before, "repaired: {repaired}");
+            doc.authenticate_owner(password(file, "owner").as_bytes()).unwrap();
+            assert_eq!(doc.matched_password(), Some(PasswordKind::Owner));
         }
     }
 }

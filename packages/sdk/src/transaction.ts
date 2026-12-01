@@ -681,7 +681,11 @@ export class Transaction {
 
   /**
    * Removes the protection when the document is saved (`removeEncryption`), as
-   * {@link Document.removeEncryption}.
+   * {@link Document.removeEncryption}. The op is checked when the transaction commits, which
+   * then fails with `owner-password-required` or `not-encrypted` as that method does and
+   * applies none of the transaction's ops.
+   *
+   * @throws {@link LaminaPdfError} `no-transaction` after `transact` returned.
    *
    * @since 0.7.0
    */

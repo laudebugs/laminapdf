@@ -133,8 +133,10 @@ impl Document {
     /// ```
     ///
     /// # Errors
-    /// `wrong-password` when it isn't the owner password (the user password included);
-    /// `not-encrypted` for a file that isn't encrypted.
+    /// `wrong-password` when it isn't the owner password (a user password that isn't also the
+    /// owner's included); `invalid-structure` when the file's owner entry unwraps another key (a
+    /// crafted file); `not-encrypted` for a file that isn't encrypted; `nested-transaction`
+    /// while a transaction is open; `secret-missing` for a password an op log left out.
     ///
     /// Added in 0.7.0.
     pub fn authenticate_owner(&mut self, password: &laminapdf_ops::Secret) -> crate::Result<()> {

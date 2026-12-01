@@ -174,6 +174,10 @@ impl RenamedDestination {
 /// Named destinations that clash are renamed `<name>#<n>`
 /// ([`Applied::renamed_destinations`](crate::Applied::renamed_destinations)).
 ///
+/// Every source is checked first as [`InsertPagesFrom`](crate::InsertPagesFrom) checks its
+/// own: an encrypted one that may not change its protection and doesn't allow assembly is
+/// refused with [`Error::OwnerPasswordRequired`] (Proposed, pending owner decision, #900).
+///
 /// On the wire: `{ "op": "mergeDocuments", "args": { "sources": [{ "source": "<64 hex
 /// digits>" }], "at": "end" } }`, with each source's `pages` and `title`, and `options`,
 /// optional.
@@ -230,7 +234,9 @@ impl MergeDocuments {
         let mut bookmarks_dropped = 0;
         let mut all_sources = Vec::with_capacity(self.sources.len());
         for part in &self.sources {
-            all_sources.push(sources.get(&part.source).ok_or(Error::UnknownSource(part.source))?);
+            let src = sources.get(&part.source).ok_or(Error::UnknownSource(part.source))?;
+            crate::security::authorise_copy_out(src.cos(), laminapdf_cos::Permissions::assemble)?;
+            all_sources.push(src);
         }
         let keep_tags = Tags::kept(doc, before.is_empty(), &all_sources)?;
         for part in &self.sources {
@@ -436,7 +442,8 @@ impl Document {
     ///
     /// # Errors
     /// [`Error::NoPagesLeft`] for no inputs; errors opening an input (a wrong or missing
-    /// password among them) or applying the merge.
+    /// password among them) or applying the merge ([`Error::OwnerPasswordRequired`] for an
+    /// input as [`MergeDocuments`] says).
     ///
     /// Added in 0.3.0.
     pub fn merge(inputs: Vec<MergeInput>, options: MergeOptions) -> Result<Self> {

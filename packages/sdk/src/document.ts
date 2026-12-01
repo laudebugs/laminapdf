@@ -529,7 +529,9 @@ export class Document extends Handle<BaseGlue> {
    * password.
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
-   *   that doesn't open.
+   *   that doesn't open; `owner-password-required` for an encrypted file opened with a password
+   *   that restricts what it allows, unless it allows assembling pages (proposed, pending owner
+   *   decision, #900): give its permissions password instead.
    *
    * @since 0.3.0
    */
@@ -2069,8 +2071,11 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
-   * Whether the file is encrypted: it opened with its password, or the empty one. An encrypted
-   * document can't be saved incrementally yet (`encrypted-base`).
+   * Whether the file is encrypted: it opened with its password, or the empty one. A save keeps
+   * the protection (an incremental save encrypts what it appends under the file's key) unless
+   * {@link Document.removeEncryption} or `removeEncryption: true` drops it, which needs the
+   * permissions password ({@link Document.authenticateOwner}) for a file opened with an open
+   * password that restricts anything.
    *
    * @since 0.2.0
    */
@@ -2326,7 +2331,9 @@ export class Document extends Handle<BaseGlue> {
    * with its open password. The password is not kept, and nothing changes when it is wrong.
    *
    * As {@link Document.open}, the password is tried as given and then, after `wrong-password`, in
-   * its NFKC form when that differs.
+   * its NFKC form when that differs. The engine overwrites its own copy when done; JavaScript
+   * strings can't be wiped, so the string passed here, its NFKC form and any copy a worker
+   * receives stay in memory until collected.
    *
    * @throws {@link LaminaPdfError} `wrong-password` when it isn't the permissions password (an open
    *   password that isn't also the permissions password included); `invalid-structure` when the
@@ -3018,7 +3025,10 @@ export class Document extends Handle<BaseGlue> {
    * role, class or element ID already used another way renamed (`structureRenamed`); in an
    * untagged one they come without them (`tagsDropped`).
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; `owner-password-required`
+   *   when the source is encrypted, was added with a password that restricts what it allows, and
+   *   doesn't allow assembling pages (proposed, pending owner decision, #900); as
+   *   {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3033,8 +3043,8 @@ export class Document extends Handle<BaseGlue> {
    * pages left over follow the last copy. The copies come in as with
    * {@link Document.insertPagesFrom}.
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`, `no-pages-left`; as
-   *   {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`, `no-pages-left`;
+   *   `owner-password-required` as {@link Document.insertPagesFrom}; as {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3051,7 +3061,8 @@ export class Document extends Handle<BaseGlue> {
    * `renamedDestinations`), layers and page labels. Bookmarks to pages left behind are dropped
    * (`bookmarksDropped`).
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; `owner-password-required` as
+   *   {@link Document.insertPagesFrom}, for any of the sources; as {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3067,7 +3078,10 @@ export class Document extends Handle<BaseGlue> {
    * tagged. Links to pages left behind are removed. Saving it writes a whole file holding only
    * what its pages use, with no password.
    *
-   * @throws {@link LaminaPdfError} `unknown-page`; `no-pages-left` for no pages.
+   * @throws {@link LaminaPdfError} `unknown-page`; `no-pages-left` for no pages;
+   *   `owner-password-required` when this document is encrypted, was opened with a password that
+   *   restricts what it allows, and doesn't allow copying (proposed, pending owner decision,
+   *   #900): give the permissions password with {@link Document.authenticateOwner} first.
    *
    * @since 0.3.0
    */
@@ -3170,7 +3184,9 @@ export class Document extends Handle<BaseGlue> {
    *
    * @param options - `mode` (`auto`, `incremental`, `fullRewrite`), overrides, output form.
    * @returns the file's bytes.
-   * @throws {@link LaminaPdfError} `would-invalidate-signatures`, `requires-rewrite`, `encrypted-base`, …
+   * @throws {@link LaminaPdfError} `would-invalidate-signatures`, `requires-rewrite`,
+   *   `owner-password-required` (a removal or new protection without the permissions password),
+   *   `encryption-no-entropy`, …
    *
    * @since 0.2.0
    */

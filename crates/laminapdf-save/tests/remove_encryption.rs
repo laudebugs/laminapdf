@@ -49,11 +49,10 @@ fn opened(file: &str, which: &str) -> Document {
 
 /// 32 bytes that differ on every run, for the saves that encrypt (no key or seed is a literal).
 fn runtime_seed() -> [u8; 32] {
-    let mut seed = [0; 32];
-    for (i, chunk) in seed.chunks_mut(8).enumerate() {
-        chunk.copy_from_slice(&RandomState::new().hash_one(i).to_le_bytes());
-    }
-    seed
+    let seed: Vec<u8> = (0..4_u8)
+        .flat_map(|i| RandomState::new().hash_one(i).to_le_bytes())
+        .collect();
+    seed.try_into().unwrap()
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -126,6 +125,8 @@ fn ciphertext_samples(bytes: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
+/// Every handler in `fixtures/encrypted/`, opened with the owner password, saves as one
+/// plaintext revision with the same content and nothing of the encrypted bytes.
 #[test]
 fn the_owner_password_removes_every_handler_to_one_plaintext_revision() {
     for file in files() {
@@ -398,6 +399,42 @@ fn changing_the_passwords_needs_the_same_authorisation() {
         reopen(password(file, "user")).err().map(|e| e.code()),
         Some("wrong-password")
     );
+}
+
+/// After a save that writes a new handler, the permissions password is checked against the
+/// new one: the old owner password is refused, in the same session (after the rebase) and in
+/// the reopened file, and the new one is found.
+#[test]
+fn the_permissions_password_is_checked_against_the_new_handler() {
+    let file = "r6-aes-256-user.pdf";
+    let (user, owner) = (password(file, "user") + "-new", password(file, "owner") + "-new");
+    let limits = laminapdf_ops::EncryptionPermissions::default().with_copy(false);
+    let change = || Op::from(SetEncryption::new(user.clone(), owner.clone()).with_permissions(limits));
+    let options = SaveOptions::new().with_entropy_seed(runtime_seed());
+    let old = Secret::new(password(file, "owner"));
+    let mut doc = opened(file, "owner");
+    doc.apply_all(Origin::Local, [change()]).unwrap();
+    doc.save_and_rebase(Vec::new(), &options).unwrap();
+    assert_eq!(
+        doc.authenticate_owner(&old).map_err(|e| e.code()),
+        Err("wrong-password")
+    );
+    doc.authenticate_owner(&Secret::new(&owner)).unwrap();
+
+    let mut doc = opened(file, "owner");
+    doc.apply_all(Origin::Local, [change()]).unwrap();
+    let mut out = Vec::new();
+    doc.save(&mut out, &options).unwrap();
+
+    let mut reopened = Document::open(out, OpenOptions::default().with_password(user)).unwrap();
+    assert!(!reopened.cos().may_change_security());
+    assert_eq!(
+        reopened.authenticate_owner(&old).map_err(|e| e.code()),
+        Err("wrong-password")
+    );
+    assert!(!reopened.cos().may_change_security());
+    reopened.authenticate_owner(&Secret::new(&owner)).unwrap();
+    assert!(reopened.cos().may_change_security());
 }
 
 #[test]

@@ -713,33 +713,52 @@ impl Document {
         self.security.as_ref().is_none_or(Security::may_change)
     }
 
+    /// Whether whoever opened this document may copy its content into a new, unprotected
+    /// document (extracting or splitting its pages, merging it into another file), an operation
+    /// that `granted` says the permissions allow (Proposed, pending owner decision, #900): true
+    /// for an unencrypted document and for one opened with the owner password; for one opened
+    /// with a user password, only when `granted` holds for its `/P` (read under its revision, as
+    /// [`Permissions`] does) and, for R5/R6, its `/Perms` is present and agrees with that `/P`.
+    /// [`Document::may_change_security`] implies it.
+    ///
+    /// ```
+    /// use laminapdf_cos::{Document, OpenOptions, Permissions};
+    ///
+    /// let bytes = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n";
+    /// let doc = Document::open(bytes.to_vec(), OpenOptions::default())?;
+    /// assert!(doc.may_copy_out(Permissions::extract));
+    /// # Ok::<(), laminapdf_cos::Error>(())
+    /// ```
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn may_copy_out(&self, granted: impl FnOnce(&Permissions) -> bool) -> bool {
+        self.security.as_ref().is_none_or(|s| s.may_copy_out(granted))
+    }
+
     /// Authenticates `password` as the owner (permissions) password of a document opened with
     /// its user password, so [`Document::matched_password`] says
     /// [`PasswordKind::Owner`](laminapdf_syntax::crypt::PasswordKind::Owner) from now on and
     /// [`Document::may_change_security`] holds. The password is checked as the owner password
     /// only, so one that is both the user's and the owner's counts as the owner's even at
-    /// R2–R4. Nothing changes when it fails. The password is not kept. An unencrypted document
-    /// has no owner password: the call returns `Ok(())` and changes nothing (`laminapdf-ops`
-    /// reports `not-encrypted` instead).
+    /// R2–R4. It is checked against the `/Encrypt` dictionary and `/ID` the document was opened
+    /// (or last rebased) with, not read from the file again, so it raises no warning and a
+    /// repaired trailer can't change the answer. Nothing changes when it fails. The password is
+    /// not kept. An unencrypted document has no owner password: the call returns `Ok(())` and
+    /// changes nothing (`laminapdf-ops` reports `not-encrypted` instead).
     ///
     /// # Errors
     /// [`Error::WrongPassword`] when `password` is not the owner password (a user password
     /// that isn't also the owner's included); [`Error::InvalidStructure`] when the owner entry
-    /// unlocks a different file key than the one the document was opened with; errors reading
-    /// `/Encrypt` again.
+    /// unlocks a different file key than the one the document was opened with.
     ///
     /// Added in 0.7.0.
     pub fn authenticate_owner(&mut self, password: &[u8]) -> Result<()> {
-        if self.security.is_none() {
+        let Some(security) = self.security.as_mut() else {
             return Ok(());
-        }
-        let other = self
-            .read_security(Password::Owner(password), None)?
-            .ok_or(Error::WrongPassword)?;
-        match self.security.as_mut() {
-            Some(security) => security.confirm_owner(&other),
-            None => Ok(()),
-        }
+        };
+        let other = security.unlock_owner(password)?;
+        security.confirm_owner(&other)
     }
 
     /// True when the xref was rebuilt by scanning because the stored one was unusable.

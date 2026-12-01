@@ -24,7 +24,7 @@ use crate::sink::{ReadableSink, WriteSink};
 ///
 /// Every save plans first ([`SavePlanner`]) and refuses before writing anything when the
 /// plan does ([`SaveError::WouldInvalidateSignatures`], [`SaveError::RequiresRewrite`],
-/// [`SaveError::EncryptedBase`]). With the explicit override
+/// `owner-password-required` through [`SaveError::Ops`]). With the explicit override
 /// ([`SaveOptions::with_invalidate_signatures`]) the output has the invalidated signatures'
 /// values (`/V`) and their `/Perms` entries removed: the writers write the planner's changes
 /// over the document's values (the document itself only changes through the rebase onto the

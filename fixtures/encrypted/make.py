@@ -16,6 +16,8 @@ Writes, in fixtures/encrypted/:
   passwords, some permissions cleared);
 * r4-aes-128-same.pdf (qpdf): the same user and owner password at R4 with copying forbidden,
   which R2–R4 report as the user's;
+* r4-aes-128-empty-owner.pdf (qpdf): empty user and owner passwords at R4 with copying
+  forbidden, which opens as the user's;
 * r6-aes-256-same.pdf (qpdf): the same user and owner password, which Algorithm 2.A reports as
   the owner's;
 * written by this script, since qpdf has no flag for them (V4/R4, deterministic IVs):
@@ -404,6 +406,13 @@ def main() -> None:
          "--extract=n", "--", str(source), str(same_r4))
     check_revision(same_r4, SAME, 4, 4)
     passwords[same_r4.name] = {"user": SAME, "owner": SAME}
+    # R4 with empty user and owner passwords and a limit: the file opens as the user's, and the
+    # empty password given as the owner's lifts the limit, so anyone may.
+    empty_owner = HERE / "r4-aes-128-empty-owner.pdf"
+    qpdf("--encrypt", "--user-password=", "--owner-password=", "--bits=128", "--use-aes=y", "--extract=n", "--",
+         str(source), str(empty_owner))
+    check_revision(empty_owner, "", 4, 4)
+    passwords[empty_owner.name] = {"user": "", "owner": ""}
 
     write_v4_case("identity-stmf.pdf", stm_f="Identity", crypt_stream=6, crypt_name="StdCF")
     write_v4_case("crypt-filter-identity.pdf", stm_f="StdCF", crypt_stream=6, crypt_name="Identity")

@@ -25,7 +25,7 @@ pub struct PlannedSave {
     /// The mode the save resolves to; `None` when it would be refused ([`PlannedSave::refusal`]).
     pub mode: Option<SaveMode>,
     /// Why the save would be refused (`would-invalidate-signatures`, `requires-rewrite`,
-    /// `encrypted-base`); `None` when it would go ahead.
+    /// `owner-password-required`); `None` when it would go ahead.
     pub refusal: Option<ErrorCode>,
     /// The summary for the save strip: `Free`, `AppendOnly`, `RequiresRewrite` or `Conflict`.
     pub constraint: ConstraintKind,

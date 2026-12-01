@@ -848,6 +848,18 @@ fn opens_as_set(doc: &laminapdf_model::Document) -> bool {
         && view.preferences.display_doc_title
 }
 
+/// The Info and XMP keys a metadata case's ops write: `setMetadata`'s patch, the same patch and
+/// the removal for `removeMetadata` (`case_ops` sets before it removes), the title for
+/// `setXmpProperty`.
+fn written_keys(op_name: &str) -> &'static [MetadataKey] {
+    use MetadataKey::{Authors, Created, Creator, Keywords, Subject, Title};
+    match op_name {
+        "setMetadata" | "removeMetadata" => &[Title, Authors, Subject, Keywords, Creator, Created],
+        "setXmpProperty" => &[Title],
+        _ => &[],
+    }
+}
+
 /// What a reopened output got wrong beyond the facts every case compares: an encryption a
 /// decrypting save left behind, Info and XMP out of step after a metadata op (on keys that
 /// agreed in the source, `disagreed` listing those that didn't), the custom XMP
@@ -865,7 +877,13 @@ fn reopened_failures(
     }
     if metadata_op {
         let meta = read_metadata(reopened).unwrap();
-        let new: Vec<_> = meta.disagreements.iter().filter(|k| !disagreed.contains(k)).collect();
+        // Only keys the case's ops left alone may keep the source's disagreement.
+        let written = written_keys(op_name);
+        let new: Vec<_> = meta
+            .disagreements
+            .iter()
+            .filter(|k| written.contains(k) || !disagreed.contains(k))
+            .collect();
         if !new.is_empty() {
             failures.push(format!("{id}: Info and XMP disagree on {new:?}"));
         }
@@ -1447,6 +1465,19 @@ fn extracted(root: &Path, suite: &mut Suite) {
             continue;
         };
         let (_, rotations, _, labels) = facts(&doc);
+        if !doc.cos().may_copy_out(laminapdf_cos::Permissions::extract) {
+            // An open password that forbids copying (`corpus/enc.pdf`): refused, and nothing to
+            // check (E11c, Proposed, pending owner decision, #900).
+            let ids: Vec<PageId> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
+            let code = doc.extract_pages(&ids).map(drop).map_err(|e| e.code());
+            if code != Err("owner-password-required") {
+                suite
+                    .failures
+                    .push(format!("{name}: extracting a restricted file gave {code:?}"));
+            }
+            suite.refused += 1;
+            continue;
+        }
         let ids: Vec<PageId> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
         let half = ids.len().div_ceil(2);
         let mut cases = vec![("extract", ids.len() - 1..ids.len())];

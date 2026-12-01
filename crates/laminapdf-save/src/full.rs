@@ -120,7 +120,9 @@ impl<'d> FullWriter<'d> {
     ///
     /// # Errors
     /// Before anything is written: [`SinkError::NotEmpty`](crate::SinkError::NotEmpty);
-    /// [`SaveError::EncryptedBase`] unless the options remove the encryption; any error loading a reachable object or `/ID`
+    /// `owner-password-required` ([`SaveError::Ops`]) for a change of protection whoever opened
+    /// the document may not make; [`SaveError::EncryptionNoEntropy`] when it encrypts without a
+    /// seed; any error loading a reachable object or `/ID`
     /// (unavailable input, strict mode, limits, unparsable objects);
     /// [`laminapdf_cos::Error::LimitExceeded`] for an object nested deeper than
     /// [`Limits::max_nesting_depth`](laminapdf_cos::Limits::max_nesting_depth);

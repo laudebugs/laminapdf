@@ -86,7 +86,9 @@ impl Secret {
 }
 
 impl From<String> for Secret {
-    /// A secret that takes `text`'s buffer, so no copy of the password is left behind.
+    /// A secret that takes `text`'s buffer instead of copying it, so the Rust-side buffer is the
+    /// one overwritten when the secret is dropped. Copies made before (a JavaScript string,
+    /// the bytes `wasm-bindgen` decoded it from) are out of its reach.
     fn from(text: String) -> Self {
         Self {
             bytes: text.into_bytes(),
@@ -438,6 +440,25 @@ pub(crate) enum SecurityChange {
 /// [`Error::OwnerPasswordRequired`] unless whoever opened `cos` may change its protection.
 pub(crate) fn authorise(cos: &laminapdf_cos::Document) -> Result<()> {
     if cos.may_change_security() {
+        Ok(())
+    } else {
+        Err(Error::OwnerPasswordRequired)
+    }
+}
+
+/// The core's check before an encrypted file's pages are copied into a document without its
+/// protection (extracted, exported, split, merged, inserted or replaced into another): whoever
+/// may change the protection may, and so may a user whose `/P` grants the operation by
+/// `granted` (bit 5 to extract, bit 11 or at R2 bit 4 to assemble), with a matching `/Perms`
+/// at R5/R6 (Proposed, pending owner decision, #900).
+///
+/// # Errors
+/// [`Error::OwnerPasswordRequired`] otherwise.
+pub(crate) fn authorise_copy_out(
+    cos: &laminapdf_cos::Document,
+    granted: fn(&laminapdf_cos::Permissions) -> bool,
+) -> Result<()> {
+    if cos.may_copy_out(granted) {
         Ok(())
     } else {
         Err(Error::OwnerPasswordRequired)

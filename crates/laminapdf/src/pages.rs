@@ -47,7 +47,10 @@ impl Document {
     /// with no password.
     ///
     /// # Errors
-    /// `unknown-page`; reading errors; limits passed by the copy.
+    /// `unknown-page`; `owner-password-required` when this document is encrypted, was opened
+    /// with a password that may not change its protection, and its permissions don't allow
+    /// copying (Proposed, pending owner decision, #900); reading errors; limits passed by the
+    /// copy.
     ///
     /// Added in 0.3.0.
     pub fn extract_pages(&self, pages: &[PageId]) -> Result<Self> {
@@ -134,7 +137,9 @@ impl Document {
     ///
     /// # Errors
     /// `no-pages-left` for no inputs; `wrong-password`, `password-required` and the errors of a
-    /// file that doesn't open; limits passed by the copy.
+    /// file that doesn't open; `owner-password-required` for an encrypted file opened with a
+    /// password that may not change its protection whose permissions don't allow assembly
+    /// (Proposed, pending owner decision, #900); limits passed by the copy.
     ///
     /// Added in 0.3.0.
     pub fn merge(inputs: Vec<MergeInput>, options: MergeOptions) -> Result<Self> {

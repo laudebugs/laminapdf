@@ -229,13 +229,18 @@ fn saslprep_mapping(text: &str) -> String {
 fn candidates(password: &[u8], revision: u8) -> Vec<Vec<u8>> {
     let text = std::str::from_utf8(password).ok();
     if revision >= 5 {
+        // The prepared form is moved, not copied, out of the owned string it was built in, and
+        // overwritten when dropped.
         #[cfg(feature = "saslprep")]
-        let prepared = text
-            .and_then(|t| stringprep::saslprep(t).ok())
-            .map_or_else(|| password.to_vec(), |p| p.as_bytes().to_vec());
+        let prepared = zeroize::Zeroizing::new(match text.and_then(|t| stringprep::saslprep(t).ok()) {
+            Some(std::borrow::Cow::Owned(p)) => p.into_bytes(),
+            Some(std::borrow::Cow::Borrowed(p)) => p.as_bytes().to_vec(),
+            None => password.to_vec(),
+        });
         // Without SASLprep the password is tried as given (feature `saslprep`).
         #[cfg(not(feature = "saslprep"))]
-        let prepared = text.map_or_else(|| password.to_vec(), |t| saslprep_mapping(t).into_bytes());
+        let prepared =
+            zeroize::Zeroizing::new(text.map_or_else(|| password.to_vec(), |t| saslprep_mapping(t).into_bytes()));
         let mut out = vec![key::prefix(&prepared, 127).to_vec()];
         let raw = key::prefix(password, 127).to_vec();
         if !out.contains(&raw) {

@@ -161,7 +161,9 @@ impl WasmDocument {
     }
 
     /// Checks `password` as the file's permissions (owner) password, so its protection may be
-    /// removed or changed; it is not kept, and nothing changes when it is wrong.
+    /// removed or changed; it is not kept, and nothing changes when it is wrong. The Rust-side
+    /// buffer is overwritten when dropped; the JavaScript string and the copy `wasm-bindgen`
+    /// passes it through are not.
     ///
     /// # Errors
     /// `wrong-password` when it isn't the owner password; `invalid-structure` when the file's
