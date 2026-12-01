@@ -12,7 +12,7 @@
 //! past what a level allows, page-tree swaps, `/Prev` and trailer rewrites, objects the
 //! cross-reference sections do not list, and object-stream shadowing.
 //!
-//! [E10h]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/ongoing/E10h-revision-diff-and-attacks.md
+//! [E10h]: https://github.com/laudebugs/laminapdf/blob/main/docs/todos/done/E10h-revision-diff-and-attacks.md
 #![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
