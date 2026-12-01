@@ -402,7 +402,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [x] Feature-plan PR for E11
 - [x] AES-256 encryption on write (decryption exists since library B2)
 - [ ] The Protect dialog and encryption inspector (E11f)
-- [x] Remove security with authorisation (E11c: the op, the check and the SDK; the remove dialog moved to E11f: owner notice [#899](https://github.com/laudebugs/laminapdf/issues/899); if the owner reverses it, E11c returns from `done/`)
+- [x] Remove security with authorisation (E11c: the op, the check and the SDK; the remove dialog moved to E11f: decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done)
 - [ ] Sanitiser ops with a report (metadata, comments, attachments, scripts, hidden layers, embedded content); the Sanitise dialog and report panel (E11g)
 - [ ] Public-key security: read; write behind a flag
 

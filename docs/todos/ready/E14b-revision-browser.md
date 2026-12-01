@@ -30,7 +30,7 @@ Expose the revision index built for signature diffing in E10h (`/Prev` chain, by
 - `doc.revisions()` with offsets and changed objects: [T2c](../done/T2c-reveal-command.md)'s `laminapdf_cos::Document::revision_index()`, bound in `@laminapdf/sdk`
 - `Document::open_revision(n)` read-only: [T2b](../done/T2b-check-failed-redactions.md)'s façade call, bound in `@laminapdf/sdk`
 - Revisions panel, with the objects each revision changed ([#896](https://github.com/laudebugs/laminapdf/issues/896): E10h's `RevisionChange` names no revision)
-- The compare view's changed boxes: render both revisions and report where they differ ([#895](https://github.com/laudebugs/laminapdf/issues/895), the render comparison E10h defers)
+- The compare view's changed boxes: render both revisions and report where they differ ([#895](https://github.com/laudebugs/laminapdf/issues/895), the render comparison E10h defers; decided by the owner: built in E10j and E14b as an SDK helper)
 
 **Out of scope** (and which todo covers it)
 

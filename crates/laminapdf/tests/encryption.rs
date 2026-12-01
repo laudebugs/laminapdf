@@ -167,7 +167,7 @@ fn removing_the_protection_needs_the_permissions_password() {
 
 /// Splitting or merging a protected file writes its pages without the protection: refused for
 /// an open password whose limits forbid copying and assembly, allowed once the permissions
-/// password is given (E11c review I1; Proposed, pending owner decision, #900).
+/// password is given (E11c review I1; Decided by the owner, #900).
 #[test]
 fn splitting_or_merging_a_restricted_file_needs_the_permissions_password() {
     use laminapdf::{Budget, MergeInput, MergeOptions, Secret, SplitBy};

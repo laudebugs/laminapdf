@@ -7,7 +7,7 @@
 
 A request to remove a file's protection, or to change its passwords or limits, came from a file that was opened with a password that restricts what the file allows. That includes the empty password a file opens with when it asks for none.
 
-Copying pages out of such a file into any other document is refused the same way, unless the file allows copying (Proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)). The other document's own protection isn't looked at. That covers:
+Copying pages out of such a file into any other document is refused the same way, unless the file allows copying (Decided by the owner, [#900](https://github.com/laudebugs/laminapdf/issues/900)). The other document's own protection isn't looked at. That covers:
 
 - extracting, exporting or splitting the file's pages;
 - merging it into another file, or inserting or replacing pages from it, including into itself through its own bytes added as a source;

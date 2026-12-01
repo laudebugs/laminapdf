@@ -235,7 +235,7 @@ impl Document {
     /// limits; its comments are listed, and the summary's warnings say so
     /// (`summary-page-not-drawn`). So is every page of an encrypted file opened with a
     /// password whose limits forbid copying (`copying-not-allowed`), since the summary has no
-    /// protection (Proposed, pending owner decision, #900); the permissions password
+    /// protection (Decided by the owner, #900); the permissions password
     /// ([`Document::authenticate_owner`]) lifts that.
     ///
     /// ```

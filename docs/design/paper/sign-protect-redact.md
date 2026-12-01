@@ -185,7 +185,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G05-revision-diff.dc.html`.
 
-**Deviations (E10h).** The list is the endpoint diff, grouped by object and class, not by revision ([#896](https://github.com/laudebugs/laminapdf/issues/896)). The classifier reads objects, not pixels: it names a visible new signature (`visibleSignature`), an annotation that draws over the page (`coveringAnnotation`) and an unsigned field with an appearance, but "Something now covers signed content" needs the render comparison of [#895](https://github.com/laudebugs/laminapdf/issues/895) (E10j, E14b). A pattern on an allowed change is a hint: the banner shows only when the verdict is `other` or the class is forbidden. An `/Info`, XMP or catalog `/Version` update is `other` until [#894](https://github.com/laudebugs/laminapdf/issues/894).
+**Deviations (E10h).** The list is the endpoint diff, grouped by object and class, not by revision ([#896](https://github.com/laudebugs/laminapdf/issues/896)). The classifier reads objects, not pixels: it names a visible new signature (`visibleSignature`), an annotation that draws over the page (`coveringAnnotation`) and an unsigned field with an appearance, but "Something now covers signed content" needs the render comparison, which E10j and E14b build as an SDK helper (decided by the owner, [#895](https://github.com/laudebugs/laminapdf/issues/895)). A pattern on an allowed change is a hint: the banner shows only when the verdict is `other` or the class is forbidden. An `/Info`, XMP or catalog `/Version` update is `other` until E10l: the owner decided to permit it ([#894](https://github.com/laudebugs/laminapdf/issues/894)).
 
 **Todos.** [E10h](../../todos/ongoing/E10h-revision-diff-and-attacks.md).
 
@@ -212,7 +212,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G06-protect.dc.html`, `G06-remove-security.dc.html`, `G06-public-key.dc.html`.
 
-**Deviations (E11c).** G06-remove-security is built in E11f, not E11c: the reader can't edit an encrypted file until E11f lifts that block, so E11c shipped the op, the owner-password check and `authenticateOwner` only (owner notice: [#899](https://github.com/laudebugs/laminapdf/issues/899)).
+**Deviations (E11c).** G06-remove-security is built in E11f, not E11c: the reader can't edit an encrypted file until E11f lifts that block, so E11c shipped the op, the owner-password check and `authenticateOwner` only (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done).
 
 **Todos.** [E11b](../../todos/done/E11b-encrypt-on-write.md) and [E11c](../../todos/done/E11c-remove-security.md) (the ops), [E11f](../../todos/ready/E11f-protect-dialog-and-inspector.md) (the Password tab, the remove dialog and the inspector), [E11e](../../todos/ready/E11e-public-key-security.md).
 
