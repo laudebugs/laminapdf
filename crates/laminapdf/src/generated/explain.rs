@@ -4351,7 +4351,7 @@ The decisions and todos behind this code:
 
 A request to remove a file's protection, or to change its passwords or limits, came from a file that was opened with a password that restricts what the file allows. That includes the empty password a file opens with when it asks for none.
 
-Copying pages out of such a file into any other document is refused the same way, unless the file allows copying (Proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)). The other document's own protection isn't looked at. That covers:
+Copying pages out of such a file into any other document is refused the same way, unless the file allows copying (Decided by the owner, [#900](https://github.com/laudebugs/laminapdf/issues/900)). The other document's own protection isn't looked at. That covers:
 
 - extracting, exporting or splitting the file's pages;
 - merging it into another file, or inserting or replacing pages from it, including into itself through its own bytes added as a source;
@@ -8432,7 +8432,7 @@ A comment summary is a PDF/UA-1 document, and the copy of a page has to keep it 
 
 Lamina PDF leaves the drawing out instead.
 
-The summary also has no password, so the copy of a page would take it out of the file's protection. When the file was opened with a password whose limits forbid copying, no page is drawn (proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)).
+The summary also has no password, so the copy of a page would take it out of the file's protection. When the file was opened with a password whose limits forbid copying, no page is drawn (decided by the owner, [#900](https://github.com/laudebugs/laminapdf/issues/900)).
 
 ## How to fix
 

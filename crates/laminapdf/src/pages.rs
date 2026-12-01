@@ -49,7 +49,7 @@ impl Document {
     /// # Errors
     /// `unknown-page`; `owner-password-required` when this document is encrypted, was opened
     /// with a password that may not change its protection, and its permissions don't allow
-    /// copying (Proposed, pending owner decision, #900); reading errors; limits passed by the
+    /// copying (Decided by the owner, #900); reading errors; limits passed by the
     /// copy.
     ///
     /// Added in 0.3.0.
@@ -139,7 +139,7 @@ impl Document {
     /// `no-pages-left` for no inputs; `wrong-password`, `password-required` and the errors of a
     /// file that doesn't open; `owner-password-required` for an encrypted file opened with a
     /// password that may not change its protection whose permissions don't allow copying
-    /// (Proposed, pending owner decision, #900); limits passed by the copy.
+    /// (Decided by the owner, #900); limits passed by the copy.
     ///
     /// Added in 0.3.0.
     pub fn merge(inputs: Vec<MergeInput>, options: MergeOptions) -> Result<Self> {

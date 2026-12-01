@@ -69,7 +69,7 @@ Validate each signature per the 04 §8.8 checklist: structural rules (ByteRange 
 
 Built: the validator in `laminapdf-sign` (structure rules, bounded CMS, X.509, OCSP, CRL and timestamp readers, chain building, time as an input, trust never assumed), the result model, `signature_signer`, the façade, WASM (extract and text modules) and SDK calls, the `signature_parse` fuzz target with seeds and the regression guard, `fixtures/signed/check_validation.py` (verdicts against pyHanko on the fixtures and their variants, in the PR lane), the `trustStore` flag, two error codes.
 
-Choices, proposed and pending the owner's decision ([#889](https://github.com/laudebugs/laminapdf/issues/889)): the curves and RSA stay out of WebAssembly. Checking a signature value is a `SignatureVerifier` the caller gives; the browser lists the checks (`signatureChecks`), verifies them with WebCrypto (`verifySignatureChecks`) and replays the answers. Native callers use `SoftwareVerifier` (feature `software-verifier`: `rsa` 0.10 for verification only, `ed25519-dalek`). See the ADR 0020 amendment.
+Choices, decided by the owner ([#889](https://github.com/laudebugs/laminapdf/issues/889)): the curves and RSA stay out of WebAssembly. Checking a signature value is a `SignatureVerifier` the caller gives; the browser lists the checks (`signatureChecks`), verifies them with WebCrypto (`verifySignatureChecks`) and replays the answers. Native callers use `SoftwareVerifier` (feature `software-verifier`: `rsa` 0.10 for verification only, `ed25519-dalek`). See the ADR 0020 amendment.
 
 Not done, left unticked:
 

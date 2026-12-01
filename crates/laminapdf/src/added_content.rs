@@ -71,7 +71,7 @@ impl Document {
     /// `page-index-out-of-range`; reading errors (the page tree). A PDF that can't be opened
     /// with the empty password or has no such page fails when the edit is applied
     /// (`content-object-invalid`), and one whose limits forbid copying with
-    /// `owner-password-required` (Proposed, pending owner decision, #900).
+    /// `owner-password-required` (Decided by the owner, #900).
     ///
     /// Added in 0.7.0.
     pub fn page_at(

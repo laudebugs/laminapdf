@@ -150,7 +150,7 @@ def check_lta(directory: Path) -> list[str]:
             problems.append(f"{stem}.pdf: pyHanko says {theirs}, recorded LTA_UPDATES")
         found = json.loads(ours.read_text())
         # pyHanko writes the document information with its archival update: lamina follows the ADR
-        # (anything but validation data and timestamps is suspicious) until the owner decides (#894).
+        # (anything but validation data and timestamps is suspicious) until E10l (the owner decided to permit it, #894).
         # The `/DSS` it writes again, in new objects on the second round, is kept, not overwritten.
         allowed = {"metadataChanged"}
         unexplained = [f for f in found["findings"] if f not in allowed]
