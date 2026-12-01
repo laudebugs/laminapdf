@@ -25,6 +25,11 @@ pub enum FillColour {
 }
 
 impl FillColour {
+    /// The operator that sets this colour as the stroke colour (`G`, `RG` or `K`).
+    fn stroke_operator(self) -> ContentOp {
+        as_stroke(&self.operator())
+    }
+
     /// The operator that sets this fill colour (`g`, `rg` or `k`).
     fn operator(self) -> ContentOp {
         match self {
@@ -50,6 +55,10 @@ pub struct SegmentStyle {
     pub fill: Option<FillColour>,
     /// The text rise (`Ts`) as a fraction of the glyphs' font size.
     pub rise: Option<f64>,
+    /// Synthetic bold: the glyphs are filled and stroked (text render mode 2) in their fill
+    /// colour with a line this wide, in user space units. Text the object draws in another render
+    /// mode than fill can't take it.
+    pub bold_width: Option<f64>,
 }
 
 impl SegmentStyle {
@@ -63,6 +72,7 @@ impl SegmentStyle {
             scale: None,
             fill: None,
             rise: None,
+            bold_width: None,
         }
     }
 
@@ -99,6 +109,16 @@ impl SegmentStyle {
     #[must_use]
     pub const fn with_rise(mut self, rise: f64) -> Self {
         self.rise = Some(rise);
+        self
+    }
+
+    /// The same style with synthetic bold: the glyphs filled and stroked with a line `width` wide
+    /// (user space units), the stroke in the fill colour.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn with_bold_width(mut self, width: f64) -> Self {
+        self.bold_width = Some(width);
         self
     }
 }
@@ -147,8 +167,8 @@ pub(super) struct Placed<'a> {
     pub(super) offset: usize,
 }
 
-/// The operators that set `current` again.
-fn color_ops(current: &CurrentColor) -> Vec<ContentOp> {
+/// The operators that set `current` again, for the fill colour or (`stroke`) the stroke colour.
+fn color_ops(current: &CurrentColor, stroke: bool) -> Vec<ContentOp> {
     let numbers = || {
         current
             .components
@@ -157,20 +177,38 @@ fn color_ops(current: &CurrentColor) -> Vec<ContentOp> {
             .map(Object::number)
             .collect::<Vec<_>>()
     };
+    let key = |fill: &'static [u8], stroking: &'static [u8]| if stroke { stroking } else { fill };
     match &current.space {
-        ColorSpace::DeviceGray => vec![op(b"g", numbers())],
-        ColorSpace::DeviceRgb => vec![op(b"rg", numbers())],
-        ColorSpace::DeviceCmyk => vec![op(b"k", numbers())],
+        ColorSpace::DeviceGray => vec![op(key(b"g", b"G"), numbers())],
+        ColorSpace::DeviceRgb => vec![op(key(b"rg", b"RG"), numbers())],
+        ColorSpace::DeviceCmyk => vec![op(key(b"k", b"K"), numbers())],
         ColorSpace::Pattern => {
             let mut operands = numbers();
             operands.extend(current.pattern.clone().map(Object::Name));
             vec![
-                op(b"cs", vec![Object::Name(Name::new("Pattern"))]),
-                op(b"scn", operands),
+                op(key(b"cs", b"CS"), vec![Object::Name(Name::new("Pattern"))]),
+                op(key(b"scn", b"SCN"), operands),
             ]
         }
-        ColorSpace::Named(name) => vec![op(b"cs", vec![Object::Name(name.clone())]), op(b"scn", numbers())],
+        ColorSpace::Named(name) => vec![
+            op(key(b"cs", b"CS"), vec![Object::Name(name.clone())]),
+            op(key(b"scn", b"SCN"), numbers()),
+        ],
     }
+}
+
+/// The stroking operator that sets what the fill operator `fill` sets.
+fn as_stroke(fill: &ContentOp) -> ContentOp {
+    let keyword: &'static [u8] = match &fill.keyword[..] {
+        b"g" => b"G",
+        b"rg" => b"RG",
+        b"k" => b"K",
+        b"cs" => b"CS",
+        b"sc" => b"SC",
+        b"scn" => b"SCN",
+        _ => return fill.clone(),
+    };
+    op(keyword, fill.operands.clone())
 }
 
 /// What a text object's own operators have set so far, to put it back after a styled segment.
@@ -180,6 +218,11 @@ pub(super) struct Tracker {
     /// The operators that make the fill colour what it is now.
     fill: Vec<ContentOp>,
     rise: f64,
+    /// The text render mode (`Tr`), the line width (`w`) and the operators that make the stroke
+    /// colour what it is now: what synthetic bold changes and puts back.
+    render_mode: f64,
+    line_width: f64,
+    stroke: Vec<ContentOp>,
 }
 
 impl Tracker {
@@ -192,8 +235,11 @@ impl Tracker {
             .map(|name| vec![Object::Name(name), Object::number(state.text.font_size)]);
         Self {
             font,
-            fill: color_ops(&state.fill),
+            fill: color_ops(&state.fill, false),
             rise: state.text.rise,
+            render_mode: i32::try_from(state.text.render_mode).map_or(0.0, f64::from),
+            line_width: state.line_width,
+            stroke: color_ops(&state.stroke, true),
         }
     }
 
@@ -211,6 +257,13 @@ impl Tracker {
             b"sc" | b"scn" => {
                 self.fill.retain(|o| &o.keyword[..] == b"cs");
                 self.fill.push(original.clone());
+            }
+            b"Tr" => self.render_mode = original.operands.first().and_then(Object::as_f64).unwrap_or(0.0),
+            b"w" => self.line_width = original.operands.first().and_then(Object::as_f64).unwrap_or(1.0),
+            b"G" | b"RG" | b"K" | b"CS" => self.stroke = vec![original.clone()],
+            b"SC" | b"SCN" => {
+                self.stroke.retain(|o| &o.keyword[..] == b"CS");
+                self.stroke.push(original.clone());
             }
             _ => {}
         }
@@ -243,6 +296,23 @@ pub(super) fn place<'a>(segments: &'a [Segment], tracker: &Tracker) -> Result<Ve
         if let Some(fill) = segment.style.fill {
             before.push(fill.operator());
             after.extend(tracker.fill.clone());
+        }
+        if let Some(width) = segment.style.bold_width {
+            // Filled and stroked in the glyphs' own colour. Text that isn't drawn filled (stroked,
+            // invisible, clipping) has no weight to add.
+            if tracker.render_mode != 0.0 {
+                return Err(NotEditable::ContentUnreadable);
+            }
+            let colour = segment.style.fill.map_or_else(
+                || tracker.fill.iter().map(as_stroke).collect(),
+                |f| vec![f.stroke_operator()],
+            );
+            before.push(op(b"Tr", vec![Object::number(2.0)]));
+            before.push(op(b"w", vec![Object::number(width)]));
+            before.extend(colour);
+            after.push(op(b"Tr", vec![Object::number(tracker.render_mode)]));
+            after.push(op(b"w", vec![Object::number(tracker.line_width)]));
+            after.extend(tracker.stroke.clone());
         }
         if let Some(rise) = segment.style.rise {
             let em = size.or_else(|| tracker.size()).ok_or(NotEditable::ContentUnreadable)?;
