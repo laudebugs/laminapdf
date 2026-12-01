@@ -1,6 +1,6 @@
 //! An encrypted base (ADR 0007 §2, todos B3c and E11b): every mode keeps its protection, under the
 //! key the document was opened with, and writes nothing readable; `remove_encryption` writes a
-//! plaintext full rewrite instead. Over `fixtures/corpus/enc.pdf`, every file of
+//! plaintext full rewrite instead, for whoever may remove the protection (E11c). Over `fixtures/corpus/enc.pdf`, every file of
 //! `fixtures/encrypted/` and the signed and encrypted `fixtures/signed/signed-encrypted.pdf`.
 #![allow(
     clippy::unwrap_used,
@@ -24,10 +24,17 @@ use laminapdf_save::{
 
 /// Every encrypted fixture that opens, with the password that opens it.
 fn encrypted() -> Vec<(String, String)> {
+    with_owner().into_iter().map(|(path, user, _)| (path, user)).collect()
+}
+
+/// Every encrypted fixture that opens, with its user password and its owner password when the
+/// fixture records one (`corpus/enc.pdf`'s is unknown).
+fn with_owner() -> Vec<(String, String, Option<String>)> {
     let passwords: serde_json::Value = serde_json::from_slice(&fixture("encrypted/passwords.json")).unwrap();
-    let mut out = vec![("corpus/enc.pdf".to_owned(), String::new())];
+    let mut out = vec![("corpus/enc.pdf".to_owned(), String::new(), None)];
     for (name, entry) in passwords["files"].as_object().unwrap() {
-        out.push((format!("encrypted/{name}"), entry["user"].as_str().unwrap().to_owned()));
+        let text = |key: &str| entry[key].as_str().unwrap().to_owned();
+        out.push((format!("encrypted/{name}"), text("user"), Some(text("owner"))));
     }
     out
 }
@@ -204,10 +211,21 @@ fn an_incremental_save_with_remove_encryption_requires_a_rewrite() {
 
 #[test]
 fn auto_with_remove_encryption_writes_a_plaintext_full_rewrite_of_every_fixture() {
-    for (path, password) in encrypted() {
+    for (path, user, owner) in with_owner() {
         if path.contains("bad-padding") {
             continue; // damaged on purpose: not every object decrypts
         }
+        // Removing needs the owner password (E11 plan §2.2); without it the save refuses.
+        let Some(password) = owner else {
+            let mut doc = dirty(&path, &user);
+            let err = doc.save(&mut Vec::new(), &SaveOptions::new().with_remove_encryption(true));
+            assert_eq!(
+                err.map_err(|e| e.code()).err(),
+                Some("owner-password-required"),
+                "{path}"
+            );
+            continue;
+        };
         let original = open(&path, &password);
         let mut doc = dirty(&path, &password);
         let mut out = Vec::new();
@@ -242,7 +260,8 @@ fn auto_with_remove_encryption_writes_a_plaintext_full_rewrite_of_every_fixture(
 
 #[test]
 fn removing_encryption_rebases_onto_the_plaintext_file() {
-    let mut doc = dirty("corpus/enc.pdf", "");
+    // An empty user password that grants every permission may remove the protection.
+    let mut doc = dirty("encrypted/r6-aes-256-empty.pdf", "");
     doc.save_and_rebase(Vec::new(), &SaveOptions::new().with_remove_encryption(true))
         .unwrap();
     assert_eq!((doc.save_state(), doc.is_encrypted()), (SaveState::Clean, false));

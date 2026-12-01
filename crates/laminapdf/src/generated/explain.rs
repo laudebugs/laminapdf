@@ -4342,6 +4342,70 @@ The decisions and todos behind this code:
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan
 - [E11b](../todos/done/E11b-encrypt-on-write.md): encryption on save
 "#,
+        "owner-password-required" => r"# `owner-password-required`
+
+- Type: error
+- Kind: `security` (the input or request was refused to protect the user or the system)
+
+## What happened
+
+A request to remove a file's protection, or to change its passwords or limits, came from a file that was opened with a password that restricts what the file allows. That includes the empty password a file opens with when it asks for none.
+
+## Why
+
+Only the owner of a protected file may lift its limits. A file opened with its permissions (owner) password may change its protection, and so may one opened with a password that already allows everything. Lamina PDF makes this check itself, before the change is applied and again when the file is saved, so no interface can skip it.
+
+## How to fix
+
+Ask for the file's permissions password and give it before the change (`authenticateOwner` in the SDK), or open the file with that password. If nobody has it, the protection stays.
+
+## Example
+
+Opening a file with its open password, which forbids copying, then removing its protection.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
+- [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
+",
+        "not-encrypted" => r#"# `not-encrypted`
+
+- Type: error
+- Kind: `state` (the call isn't valid in the object's current state; it may succeed after a change)
+
+## What happened
+
+A `removeEncryption` operation, or a permissions password, was given for a file that isn't encrypted.
+
+## Why
+
+The file has no protection to remove and no permissions password to check.
+
+## How to fix
+
+Check whether the file is encrypted first (`encryptionInfo()` returns `undefined` for a file that isn't) and offer to remove protection only when it is. To drop a `setEncryption` that hasn't been saved yet, cancel it instead.
+
+## Example
+
+Applying `{ "op": "removeEncryption", "args": {} }` to a file that opens without encryption.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
+- [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
+"#,
         "pdfa-one-author" => r#"# `pdfa-one-author`
 
 - Type: warning

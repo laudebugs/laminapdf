@@ -579,7 +579,7 @@ mod tampering {
     use super::*;
 
     /// `bytes` with the first `from` replaced by `to` (same length, so offsets stay valid).
-    fn patch(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    pub(super) fn patch(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
         assert_eq!(from.len(), to.len());
         let at = bytes.windows(from.len()).position(|w| w == from).unwrap();
         let mut out = bytes.to_vec();
@@ -757,6 +757,131 @@ fn passwords_txt_lists_every_fixture_password() {
                 pw.is_empty() || listed.contains(&pw),
                 "{name}: {key} {pw:?} not in passwords.txt"
             );
+        }
+    }
+}
+
+/// Who may change or remove a file's protection (E11c, E11 plan §2.2), and the owner password
+/// given after opening. The passwords come from `fixtures/encrypted/passwords.json`.
+mod security_changes {
+    use super::*;
+
+    fn password(file: &str, which: &str) -> String {
+        let passwords: Value = serde_json::from_slice(&fixture("encrypted/passwords.json")).unwrap();
+        passwords["files"][file][which].as_str().unwrap().to_owned()
+    }
+
+    fn opened(file: &str, which: &str) -> Document {
+        open_with(&encrypted(file), with_password(&password(file, which))).unwrap()
+    }
+
+    #[test]
+    fn the_owner_password_may_change_the_protection() {
+        assert!(opened("r6-aes-256-user.pdf", "owner").may_change_security());
+    }
+
+    #[test]
+    fn a_user_password_that_restricts_anything_may_not() {
+        for file in [
+            "r6-aes-256-user.pdf",
+            "r4-aes-128-user.pdf",
+            "r3-rc4-128-user.pdf",
+            "r2-rc4-40-user.pdf",
+        ] {
+            assert!(!opened(file, "user").may_change_security(), "{file}");
+        }
+    }
+
+    #[test]
+    fn a_user_password_that_grants_everything_may() {
+        for file in ["r6-aes-256-empty.pdf", "r4-aes-128-empty.pdf", "r2-rc4-40-empty.pdf"] {
+            let doc = open(&encrypted(file)).unwrap();
+            assert_eq!(doc.matched_password(), Some(PasswordKind::User), "{file}");
+            assert!(doc.may_change_security(), "{file}");
+        }
+    }
+
+    #[test]
+    fn a_p_edited_to_grant_everything_does_not_count() {
+        let bytes = tampering::patch(&encrypted("r6-aes-256-user.pdf"), b"/P -2324", b"/P -0004");
+        let doc = open_with(&bytes, with_password(&password("r6-aes-256-user.pdf", "user"))).unwrap();
+        assert_eq!(doc.permissions().map(|p| p.raw()), Some(u32::MAX - 3));
+        assert!(!doc.may_change_security());
+    }
+
+    #[test]
+    fn an_unencrypted_file_may() {
+        assert!(open(&fixture("corpus/hello.pdf")).unwrap().may_change_security());
+    }
+
+    #[test]
+    fn the_owner_password_given_after_opening_lifts_the_restriction() {
+        let file = "r6-aes-256-user.pdf";
+        let mut doc = opened(file, "user");
+        doc.authenticate_owner(password(file, "owner").as_bytes()).unwrap();
+        assert_eq!(doc.matched_password(), Some(PasswordKind::Owner));
+        assert!(doc.may_change_security());
+    }
+
+    #[test]
+    fn the_owner_password_works_for_older_handlers_too() {
+        for file in ["r4-aes-128-user.pdf", "r3-rc4-128-user.pdf", "r2-rc4-40-user.pdf"] {
+            let mut doc = opened(file, "user");
+            doc.authenticate_owner(password(file, "owner").as_bytes()).unwrap();
+            assert!(doc.may_change_security(), "{file}");
+        }
+    }
+
+    /// `written/r6-user.pdf` with its `/OE` taken from another handler: the owner password still
+    /// matches `/O`, and unwraps a key the content isn't encrypted under (a crafted file).
+    #[test]
+    fn an_owner_entry_that_unlocks_another_key_is_refused() {
+        use laminapdf_syntax::crypt::{NewHandler, SeededEntropy, new_handler};
+        use std::hash::{BuildHasher, RandomState};
+        let written: Value = serde_json::from_slice(&fixture("encrypted/written/expected.json")).unwrap();
+        let owner = written["owner_password"].as_str().unwrap();
+        let user = written["files"]["r6-user.pdf"]["password"].as_str().unwrap();
+        let mut seed = [0; 32];
+        for (i, chunk) in seed.chunks_mut(8).enumerate() {
+            chunk.copy_from_slice(&RandomState::new().hash_one(i).to_le_bytes());
+        }
+        let other = new_handler(&NewHandler::new(b"", owner.as_bytes()), &mut SeededEntropy::new(seed));
+        assert!(!other.owner_generated);
+        let hex = |bytes: &[u8]| {
+            use std::fmt::Write;
+            bytes.iter().fold(String::new(), |mut out, b| {
+                write!(out, "{b:02X}").unwrap();
+                out
+            })
+        };
+        let entry = |bytes: &[u8], key: &str| -> Vec<u8> {
+            let marker = format!("/{key} <");
+            let at = bytes
+                .windows(marker.len())
+                .position(|w| w == marker.as_bytes())
+                .unwrap()
+                + marker.len();
+            let end = at + bytes[at..].iter().position(|&b| b == b'>').unwrap();
+            bytes[at..end].to_vec()
+        };
+        let source = fixture("encrypted/written/r6-user.pdf");
+        let crafted = tampering::patch(&source, &entry(&source, "OE"), hex(&other.owner_encryption).as_bytes());
+        let mut doc = open_with(&crafted, with_password(user)).unwrap();
+        let err = doc.authenticate_owner(owner.as_bytes()).unwrap_err();
+        assert_eq!(err.code(), "invalid-structure");
+        assert_eq!(doc.matched_password(), Some(PasswordKind::User));
+    }
+
+    #[test]
+    fn the_user_password_or_a_wrong_one_changes_nothing() {
+        let file = "r6-aes-256-user.pdf";
+        let mut doc = opened(file, "user");
+        let user = password(file, "user");
+        let wrong = format!("{}-not", password(file, "owner"));
+        for attempt in [user.as_str(), wrong.as_str(), ""] {
+            assert_eq!(doc.authenticate_owner(attempt.as_bytes()), Err(Error::WrongPassword));
+            assert_eq!(doc.matched_password(), Some(PasswordKind::User));
+            assert!(!doc.may_change_security());
         }
     }
 }

@@ -355,6 +355,20 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("a password the op needs was left out of the op log")]
     SecretMissing,
+    /// [`RemoveEncryption`](crate::RemoveEncryption), or a
+    /// [`SetEncryption`](crate::SetEncryption) over an encrypted file, when the file was opened
+    /// with a user password that restricts something (the empty one included): only the owner
+    /// (permissions) password may change or remove its protection (E11 plan §2.2). Give it with
+    /// [`Document::authenticate_owner`](crate::Document::authenticate_owner) first.
+    ///
+    /// Added in 0.7.0.
+    #[error("changing this file's protection needs its permissions (owner) password")]
+    OwnerPasswordRequired,
+    /// [`RemoveEncryption`](crate::RemoveEncryption) on a file that isn't encrypted.
+    ///
+    /// Added in 0.7.0.
+    #[error("the file isn't encrypted, so there is no protection to remove")]
+    NotEncrypted,
 }
 
 /// Where a form field is: its object and ID, when the ID names an object.
@@ -533,6 +547,8 @@ impl Error {
         "encryption-no-password",
         "encryption-pdfa-conflict",
         "secret-missing",
+        "owner-password-required",
+        "not-encrypted",
     ];
 
     /// A stable kebab-case code for this error; COS errors report [`laminapdf_cos::Error::code`].
@@ -608,6 +624,8 @@ impl Error {
             Self::EncryptionNoPassword => "encryption-no-password",
             Self::EncryptionPdfaConflict => "encryption-pdfa-conflict",
             Self::SecretMissing => "secret-missing",
+            Self::OwnerPasswordRequired => "owner-password-required",
+            Self::NotEncrypted => "not-encrypted",
         }
     }
 
@@ -671,9 +689,11 @@ impl Error {
             | Self::XmpClaimReadOnly
             | Self::InvalidXmpProperty { .. }
             | Self::InvalidLabelRanges { .. } => ErrorKind::Usage,
-            Self::AnnotationLocked(_) | Self::ContentObjectStale { .. } | Self::EncryptionPdfaConflict => {
-                ErrorKind::State
-            }
+            Self::AnnotationLocked(_)
+            | Self::ContentObjectStale { .. }
+            | Self::EncryptionPdfaConflict
+            | Self::NotEncrypted => ErrorKind::State,
+            Self::OwnerPasswordRequired => ErrorKind::Security,
             Self::DirectPage(_)
             | Self::UnsupportedVersion(_)
             | Self::DirectOutlineItem(_)
@@ -788,6 +808,8 @@ impl Error {
             | Self::EncryptionNoPassword
             | Self::EncryptionPdfaConflict
             | Self::SecretMissing
+            | Self::OwnerPasswordRequired
+            | Self::NotEncrypted
             | Self::ContentObjectStale { .. }
             | Self::ContentNotEditable { .. } => Location::NONE,
         }
@@ -876,6 +898,8 @@ mod tests {
             Error::EncryptionNoPassword,
             Error::EncryptionPdfaConflict,
             Error::SecretMissing,
+            Error::OwnerPasswordRequired,
+            Error::NotEncrypted,
         ]
     }
 

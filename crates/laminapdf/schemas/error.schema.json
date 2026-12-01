@@ -88,6 +88,8 @@
             "encryption-no-password",
             "encryption-pdfa-conflict",
             "secret-missing",
+            "owner-password-required",
+            "not-encrypted",
             "sink",
             "not-rebased",
             "sink-not-empty",

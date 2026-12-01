@@ -59,7 +59,9 @@ enum Category {
     Certified,
     /// Signed and repaired: only with the override, as a full rewrite.
     SignedRepaired,
-    /// Encrypted: only with `remove_encryption`, as a full rewrite.
+    /// Encrypted (`corpus/enc.pdf`), opened with an empty user password that restricts what the
+    /// file allows: saves keep the protection, and removing or changing it is refused, since that
+    /// needs the owner password (E11 plan §2.2).
     Encrypted,
     /// Signed and encrypted: both overrides, as a full rewrite.
     SignedEncrypted,
@@ -195,8 +197,9 @@ fn expected(
         // An op that needs a full rewrite (it encrypts the file): the same for an encrypted file,
         // which the new handler replaces, as for its plain counterpart; a signature must go.
         return match (category, mode) {
-            (C::Plain | C::Repaired | C::Encrypted, Inc) => Err("requires-rewrite"),
-            (C::Plain | C::Repaired | C::Encrypted, _) => Ok(Full),
+            (C::Encrypted, _) => Err("owner-password-required"),
+            (C::Plain | C::Repaired, Inc) => Err("requires-rewrite"),
+            (C::Plain | C::Repaired, _) => Ok(Full),
             (_, _) if !invalidate => Err(REFUSED),
             (_, Inc) => Err("requires-rewrite"),
             (_, _) => Ok(Full),
@@ -221,7 +224,8 @@ fn expected(
         (C::SignedEncrypted, _) if !remove => expected(C::Signed, mode, invalidate, remove, rewrites),
         (C::SignedEncrypted, _) if !invalidate => Err(REFUSED),
         (C::Encrypted | C::SignedEncrypted, Inc) => Err("requires-rewrite"),
-        (C::Encrypted | C::SignedEncrypted, _) => Ok(Full),
+        (C::Encrypted, _) => Err("owner-password-required"),
+        (C::SignedEncrypted, _) => Ok(Full),
     }
 }
 
@@ -991,13 +995,22 @@ pub fn op_cases(root: &Path, family: OpFamily, suite: &mut Suite) {
                     let metadata_op = matches!(op, Op::SetMetadata(_) | Op::RemoveMetadata(_) | Op::SetXmpProperty(_));
                     after_op(&op, rotation, &mut pages, &mut rotations, &mut info);
                     let ops = case_ops(&doc, op_name, op, rotation);
-                    doc.apply_all(Origin::Local, ops).unwrap();
+                    let want = expected(category, mode, invalidate, remove, op_name == "setEncryption");
+                    if let Err(e) = doc.apply_all(Origin::Local, ops) {
+                        // Refused before any save (a change of protection without the right).
+                        if want != Err(e.code()) {
+                            suite
+                                .failures
+                                .push(format!("{id}: lamina applied Err({:?}), expected {want:?}", e.code()));
+                        }
+                        suite.refused += 1;
+                        continue;
+                    }
                     let labels = labels_after(&doc, op_name, pages);
                     let options = case_options(mode, (invalidate, remove), metadata_op);
                     let mut output = Vec::new();
                     let result = doc.save(&mut output, &options);
                     let got = result.as_ref().map(SaveReport::mode).map_err(SaveError::code);
-                    let want = expected(category, mode, invalidate, remove, op_name == "setEncryption");
                     if got != want {
                         suite
                             .failures

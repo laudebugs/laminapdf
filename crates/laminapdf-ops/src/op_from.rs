@@ -35,7 +35,7 @@ use crate::pages::{
     ResizePages, ReversePages, RotatePages, SetOrientation, SetPageBoxes,
 };
 use crate::rotate::RotatePage;
-use crate::security::SetEncryption;
+use crate::security::{RemoveEncryption, SetEncryption};
 use crate::sign::Sign;
 
 impl From<SetInfo> for Op {
@@ -47,6 +47,12 @@ impl From<SetInfo> for Op {
 impl From<SetMetadata> for Op {
     fn from(op: SetMetadata) -> Self {
         Self::SetMetadata(op)
+    }
+}
+
+impl From<RemoveEncryption> for Op {
+    fn from(op: RemoveEncryption) -> Self {
+        Self::RemoveEncryption(op)
     }
 }
 

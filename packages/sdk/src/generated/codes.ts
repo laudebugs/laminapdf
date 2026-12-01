@@ -106,6 +106,8 @@ export type ErrorCode =
   | "encryption-no-password"
   | "encryption-pdfa-conflict"
   | "secret-missing"
+  | "owner-password-required"
+  | "not-encrypted"
   | "sink"
   | "not-rebased"
   | "sink-not-empty"
@@ -415,6 +417,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "encryption-no-password",
   "encryption-pdfa-conflict",
   "secret-missing",
+  "owner-password-required",
+  "not-encrypted",
   "sink",
   "not-rebased",
   "sink-not-empty",
@@ -754,6 +758,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "encryption-no-password": "usage",
   "encryption-pdfa-conflict": "state",
   "secret-missing": "usage",
+  "owner-password-required": "security",
+  "not-encrypted": "state",
   "pdfa-one-author": "usage",
   "pdfua-title-missing": "usage",
   "pdfa-info-mismatch": "input",
@@ -1038,6 +1044,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "encryption-no-password": "give a password that opens the file, a permissions password, or both",
   "encryption-pdfa-conflict": "remove the PDF/A claim first, or keep the file unprotected",
   "secret-missing": "give the password again when you apply the operation",
+  "owner-password-required": "ask for the file's permissions (owner) password and give it before changing the protection",
+  "not-encrypted": "check whether the file is encrypted before offering to remove its protection",
   "pdfa-one-author": "keep one author (join the names into one), or save knowing the file no longer meets PDF/A-1",
   "pdfua-title-missing": "give the document a title before saving, or save knowing the file no longer meets PDF/UA-1",
   "pdfa-info-mismatch": "edit the metadata with setMetadata, which writes both, or remove the Info entries that differ",

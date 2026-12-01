@@ -29,15 +29,22 @@ impl std::fmt::Debug for Seal<'_> {
 impl<'d> Seal<'d> {
     /// How `doc` is written under `options` and the pending `new` protection: a new handler for
     /// `new`, the document's own for an encrypted document unless the options remove it, and
-    /// none otherwise.
+    /// none otherwise. Every writer chooses here, so this is where a change to the protection of
+    /// an encrypted document is checked against who opened it (E11 plan §2.2).
     ///
     /// # Errors
+    /// `owner-password-required` ([`SaveError::Ops`]) when the save would change or remove the
+    /// protection of an encrypted document that whoever opened it may not change;
     /// [`SaveError::EncryptionNoEntropy`] when the save encrypts and the options hold no seed.
     pub(crate) fn choose(
         doc: &'d Document,
         options: &SaveOptions,
         new: Option<&SetEncryption>,
     ) -> Result<Option<Self>> {
+        let changes = doc.is_encrypted() && (new.is_some() || options.remove_encryption());
+        if changes && !doc.may_change_security() {
+            return Err(SaveError::Ops(laminapdf_ops::Error::OwnerPasswordRequired));
+        }
         if new.is_none() && (!doc.is_encrypted() || options.remove_encryption()) {
             return Ok(None);
         }

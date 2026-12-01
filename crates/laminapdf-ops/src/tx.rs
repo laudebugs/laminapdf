@@ -288,8 +288,8 @@ pub(crate) struct TxState {
     pub(crate) skipped_calculations: Vec<laminapdf_model::FieldId>,
     /// What the text edits so far did.
     pub(crate) text_edits: Vec<crate::text_edit::TextEditReport>,
-    /// The protection the ops so far ask the save to write.
-    pub(crate) encryption: Option<Box<crate::SetEncryption>>,
+    /// What the ops so far ask the save to do to the protection (the last one wins).
+    pub(crate) encryption: Option<crate::security::SecurityChange>,
     /// The signature the transaction asks the save to make.
     pub(crate) signing: Option<Box<crate::Sign>>,
 }

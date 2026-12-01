@@ -128,3 +128,39 @@ fn a_protected_file_edits_and_saves_incrementally_without_the_password_again() {
     let again = Document::open_bytes(saved.bytes, OpenOptions::new().with_password("open-pw")).unwrap();
     assert_eq!(again.metadata().unwrap().title.as_deref(), Some("Quarterly"));
 }
+
+/// A password made at run time, so no test password is a literal fed to the cipher.
+fn runtime_password(label: &str) -> String {
+    use std::hash::{BuildHasher, RandomState};
+    format!("{label}-{:016x}", RandomState::new().hash_one(label))
+}
+
+/// Removing the protection (G.05): refused for the open password, which restricts, until the
+/// permissions password is given; then one plaintext revision that opens without a password.
+/// capability: G.05 pdf round-trip
+#[test]
+fn removing_the_protection_needs_the_permissions_password() {
+    use laminapdf::{RemoveEncryption, Secret};
+    let (user, owner) = (runtime_password("open"), runtime_password("owner"));
+    let bytes = protected(SetEncryption::new(&user, &owner));
+    let mut doc = Document::open_bytes(bytes, OpenOptions::new().with_password(user.as_str())).unwrap();
+    let err = doc.apply(vec![Op::from(RemoveEncryption::new())]).unwrap_err();
+    assert_eq!(err.code(), "owner-password-required");
+    let err = doc.authenticate_owner(&Secret::new(&user)).unwrap_err();
+    assert_eq!(err.code(), "wrong-password");
+    doc.authenticate_owner(&Secret::new(&owner)).unwrap();
+    assert_eq!(doc.encryption_info().unwrap().opened_with, OpenedWith::Owner);
+    doc.apply(vec![Op::from(RemoveEncryption::new())]).unwrap();
+    assert!(doc.removes_encryption());
+    let saved = doc.save(&SaveOptions::new()).unwrap();
+    assert_eq!(
+        (
+            saved.report.mode(),
+            saved.report.encryption_removed(),
+            doc.removes_encryption()
+        ),
+        (SaveMode::FullRewrite, true, false)
+    );
+    let plain = Document::open_bytes(saved.bytes, OpenOptions::new()).unwrap();
+    assert_eq!(plain.encryption_info(), None);
+}

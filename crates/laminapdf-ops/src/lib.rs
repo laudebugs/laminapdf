@@ -180,7 +180,7 @@ pub use pages::{
 pub use pending::PendingChanges;
 pub use record::{Change, Field, Property, PropertyValue, SkipReason, Skipped, Target, UndoRecord};
 pub use rotate::RotatePage;
-pub use security::{EncryptionPermissions, PrintPermission, Secret, SetEncryption};
+pub use security::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};
 pub use sign::{
     BYTE_RANGE_WIDTH, DigestAlgorithm, DocMdpLevel, MAX_RESERVE, PadesLevel, Sign, SignParams, SignTarget,
     StagedSignature, SubFilter,

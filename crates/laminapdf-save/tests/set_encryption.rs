@@ -301,7 +301,8 @@ fn the_save_rebases_onto_the_encrypted_file_and_edits_go_on() {
 #[test]
 fn changing_the_passwords_of_an_encrypted_file_replaces_the_old_ones() {
     let (first, _) = protect(sentinel_file(), SetEncryption::new("old-pw", "old-owner"), 1);
-    let mut doc = Document::open(first, OpenOptions::default().with_password("old-pw")).unwrap();
+    // Changing the passwords needs the permissions password (E11c).
+    let mut doc = Document::open(first, OpenOptions::default().with_password("old-owner")).unwrap();
     doc.apply_all(Origin::Local, [Op::from(SetEncryption::new("new-pw", "new-owner"))])
         .unwrap();
     let mut out = Vec::new();

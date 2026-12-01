@@ -210,6 +210,10 @@ pub enum ErrorCode {
     EncryptionPdfaConflict,
     /// `secret-missing`: an operation needs a password that an op log left out, since logs never store passwords.
     SecretMissing,
+    /// `owner-password-required`: a request to change or remove a file's protection when it was opened with a password that restricts what it allows.
+    OwnerPasswordRequired,
+    /// `not-encrypted`: a request to remove the protection of a file that isn't encrypted.
+    NotEncrypted,
     /// `sink`: the sink failed to take the bytes or could not give them back.
     Sink,
     /// `not-rebased`: the output was written, but rebasing the document onto it failed.
@@ -494,6 +498,8 @@ impl ErrorCode {
         Self::EncryptionNoPassword,
         Self::EncryptionPdfaConflict,
         Self::SecretMissing,
+        Self::OwnerPasswordRequired,
+        Self::NotEncrypted,
         Self::Sink,
         Self::NotRebased,
         Self::SinkNotEmpty,
@@ -697,6 +703,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "encryption-no-password",
             Self::EncryptionPdfaConflict => "encryption-pdfa-conflict",
             Self::SecretMissing => "secret-missing",
+            Self::OwnerPasswordRequired => "owner-password-required",
+            Self::NotEncrypted => "not-encrypted",
             Self::Sink => "sink",
             Self::NotRebased => "not-rebased",
             Self::SinkNotEmpty => "sink-not-empty",
@@ -886,6 +894,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => ErrorKind::Usage,
             Self::EncryptionPdfaConflict => ErrorKind::State,
             Self::SecretMissing => ErrorKind::Usage,
+            Self::OwnerPasswordRequired => ErrorKind::Security,
+            Self::NotEncrypted => ErrorKind::State,
             Self::Sink => ErrorKind::Io,
             Self::NotRebased => ErrorKind::State,
             Self::SinkNotEmpty => ErrorKind::Usage,
@@ -1075,6 +1085,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "a request to encrypt a file gave neither a user password nor an owner password",
             Self::EncryptionPdfaConflict => "a request to encrypt a file that claims PDF/A, which forbids encryption",
             Self::SecretMissing => "an operation needs a password that an op log left out, since logs never store passwords",
+            Self::OwnerPasswordRequired => "a request to change or remove a file's protection when it was opened with a password that restricts what it allows",
+            Self::NotEncrypted => "a request to remove the protection of a file that isn't encrypted",
             Self::Sink => "the sink failed to take the bytes or could not give them back",
             Self::NotRebased => "the output was written, but rebasing the document onto it failed",
             Self::SinkNotEmpty => "the sink already held bytes before the save started",
@@ -1264,6 +1276,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "give a password that opens the file, a permissions password, or both",
             Self::EncryptionPdfaConflict => "remove the PDF/A claim first, or keep the file unprotected",
             Self::SecretMissing => "give the password again when you apply the operation",
+            Self::OwnerPasswordRequired => "ask for the file's permissions (owner) password and give it before changing the protection",
+            Self::NotEncrypted => "check whether the file is encrypted before offering to remove its protection",
             Self::Sink => "check the destination and retry the save; the document is unchanged",
             Self::NotRebased => "retry rebase with the saved output carried by the error",
             Self::SinkNotEmpty => "pass an empty sink: output offsets count from the sink's first byte",

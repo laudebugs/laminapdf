@@ -284,6 +284,39 @@ impl Security {
         self.perms_valid != Some(false)
     }
 
+    /// Whether whoever opened the file may change or remove its protection (E11 plan §2.2): it
+    /// was opened with the owner password, or with a user password whose `/P` grants every
+    /// defined permission and, for R5/R6, a `/Perms` entry that agrees with that `/P` (an edited
+    /// `/P` must not grant the right).
+    pub(crate) fn may_change(&self) -> bool {
+        match self.matched {
+            PasswordKind::Owner => true,
+            PasswordKind::User => {
+                let everything = Permissions::new(-1, self.info.revision).bits();
+                self.perms_valid() && self.permissions.bits() == everything
+            }
+        }
+    }
+
+    /// Records that `other`, the same handler unlocked again with another password, was
+    /// unlocked with the owner password under the same file key: what an owner password given
+    /// after opening proves. A user password, or an owner entry that unlocks a different key
+    /// (a crafted file), changes nothing.
+    ///
+    /// # Errors
+    /// [`Error::WrongPassword`] when `other` was unlocked with the user password;
+    /// [`Error::InvalidStructure`] when its key differs.
+    pub(crate) fn confirm_owner(&mut self, other: &Self) -> Result<()> {
+        if other.matched != PasswordKind::Owner {
+            return Err(Error::WrongPassword);
+        }
+        if other.key != self.key {
+            return Err(invalid("the owner password unlocks a different file key"));
+        }
+        self.matched = PasswordKind::Owner;
+        Ok(())
+    }
+
     /// Decrypts object `num gen` in place: its strings, and for a stream its data (ISO 32000-2
     /// §7.6.2). `resolve` dereferences an indirect `/DecodeParms` of a `/Crypt` filter.
     ///

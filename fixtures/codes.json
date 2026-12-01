@@ -932,6 +932,20 @@
       "summary": "an operation needs a password that an op log left out, since logs never store passwords",
       "hint": "give the password again when you apply the operation",
       "since": "0.7.0"
+    },
+    {
+      "code": "owner-password-required",
+      "kind": "security",
+      "summary": "a request to change or remove a file's protection when it was opened with a password that restricts what it allows",
+      "hint": "ask for the file's permissions (owner) password and give it before changing the protection",
+      "since": "0.7.0"
+    },
+    {
+      "code": "not-encrypted",
+      "kind": "state",
+      "summary": "a request to remove the protection of a file that isn't encrypted",
+      "hint": "check whether the file is encrypted before offering to remove its protection",
+      "since": "0.7.0"
     }
   ],
   "opWarnings": [

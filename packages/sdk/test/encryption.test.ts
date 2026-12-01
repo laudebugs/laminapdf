@@ -129,3 +129,59 @@ describe("setEncryption", () => {
     expect(again.metadata().title).toBe("Edited");
   });
 });
+
+describe("removeEncryption", () => {
+  /** A protected file whose open password restricts it, with passwords made for this run. */
+  function restricted(): { bytes: Uint8Array<ArrayBuffer>; user: string; owner: string } {
+    const [user, owner] = [crypto.randomUUID(), crypto.randomUUID()];
+    return { bytes: protect({ user, owner, permissions: { copy: false } }), user, owner };
+  }
+
+  it("[cap G.05 pdf round-trip] removes the protection once the permissions password is given", () => {
+    const { bytes, user, owner } = restricted();
+    using doc = Document.open(bytes, { password: user });
+    expect(
+      isLaminaPdfError(
+        thrown(() => doc.removeEncryption()),
+        "owner-password-required",
+      ),
+    ).toBe(true);
+    expect(
+      isLaminaPdfError(
+        thrown(() => doc.authenticateOwner(user)),
+        "wrong-password",
+      ),
+    ).toBe(true);
+    doc.authenticateOwner(owner);
+    expect(doc.encryptionInfo()?.openedWith).toBe("owner");
+    doc.removeEncryption();
+    expect(doc.removesEncryption()).toBe(true);
+    const { bytes: plainBytes, report } = doc.saveWithReport();
+    expect([report.mode, report.encryptionRemoved, doc.removesEncryption()]).toEqual(["fullRewrite", true, false]);
+    using reopened = Document.open(plainBytes);
+    expect(reopened.encryptionInfo()).toBeUndefined();
+    expect(reopened.pageCount).toBe(plain().pageCount);
+  });
+
+  it("needs no permissions password when the file was opened with it", () => {
+    const { bytes, owner } = restricted();
+    using doc = Document.open(bytes, { password: owner });
+    doc.transact((tx) => tx.removeEncryption());
+    expect(doc.removesEncryption()).toBe(true);
+  });
+
+  it("refuses a password changed without the permissions password, and a file with nothing to remove", () => {
+    const { bytes, user } = restricted();
+    using doc = Document.open(bytes, { password: user });
+    const error = thrown(() => doc.setEncryption({ user: crypto.randomUUID() }));
+    expect(isLaminaPdfError(error, "owner-password-required")).toBe(true);
+    expect(String(error)).not.toContain(user);
+    using unprotected = plain();
+    expect(
+      isLaminaPdfError(
+        thrown(() => unprotected.removeEncryption()),
+        "not-encrypted",
+      ),
+    ).toBe(true);
+  });
+});

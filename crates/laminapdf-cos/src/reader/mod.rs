@@ -686,6 +686,51 @@ impl Document {
         self.security.as_ref().map(Security::matched)
     }
 
+    /// Whether the protection of this document may be changed or removed by whoever opened it
+    /// (E11 plan §2.2): true for an unencrypted document, for one opened with the owner
+    /// password, and for one opened with a user password that grants every permission (a file
+    /// protected only to be opened), whose R5/R6 `/Perms` agrees with its `/P`. A file opened
+    /// with a user password that restricts anything, the empty one included, needs the owner
+    /// password ([`Document::authenticate_owner`]).
+    ///
+    /// ```
+    /// use laminapdf_cos::{Document, OpenOptions};
+    ///
+    /// let bytes = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n";
+    /// let doc = Document::open(bytes.to_vec(), OpenOptions::default())?;
+    /// assert!(doc.may_change_security());
+    /// # Ok::<(), laminapdf_cos::Error>(())
+    /// ```
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn may_change_security(&self) -> bool {
+        self.security.as_ref().is_none_or(Security::may_change)
+    }
+
+    /// Authenticates `password` as the owner (permissions) password of a document opened with
+    /// its user password, so [`Document::matched_password`] says
+    /// [`PasswordKind::Owner`](laminapdf_syntax::crypt::PasswordKind::Owner) from now on and
+    /// [`Document::may_change_security`] holds. Nothing changes when it fails. The password is
+    /// not kept. An unencrypted document has no owner password: it is left as it is.
+    ///
+    /// # Errors
+    /// [`Error::WrongPassword`] when `password` is not the owner password (the user password
+    /// included); [`Error::InvalidStructure`] when the owner entry unlocks a different file key
+    /// than the one the document was opened with; errors reading `/Encrypt` again.
+    ///
+    /// Added in 0.7.0.
+    pub fn authenticate_owner(&mut self, password: &[u8]) -> Result<()> {
+        if self.security.is_none() {
+            return Ok(());
+        }
+        let other = self.read_security(Some(password), None)?.ok_or(Error::WrongPassword)?;
+        match self.security.as_mut() {
+            Some(security) => security.confirm_owner(&other),
+            None => Ok(()),
+        }
+    }
+
     /// True when the xref was rebuilt by scanning because the stored one was unusable.
     ///
     /// Added in 0.2.0.

@@ -157,6 +157,8 @@ A PR that adds a code adds:
 | [`encryption-no-password`](encryption-no-password.md) | `usage` | a request to encrypt a file gave neither a user password nor an owner password |
 | [`encryption-pdfa-conflict`](encryption-pdfa-conflict.md) | `state` | a request to encrypt a file that claims PDF/A, which forbids encryption |
 | [`secret-missing`](secret-missing.md) | `usage` | an operation needs a password that an op log left out, since logs never store passwords |
+| [`owner-password-required`](owner-password-required.md) | `security` | a request to change or remove a file's protection when it was opened with a password that restricts what it allows |
+| [`not-encrypted`](not-encrypted.md) | `state` | a request to remove the protection of a file that isn't encrypted |
 
 ## Op warnings
 

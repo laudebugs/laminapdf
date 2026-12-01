@@ -1,0 +1,90 @@
+# E11c — Remove security with authorisation and change passwords
+
+| Field | Value |
+| --- | --- |
+| ID | `E11c` |
+| Status | `done` |
+| Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
+| Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
+| Depends on | [E11b](./E11b-encrypt-on-write.md) |
+| ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
+| Branch | `feat/e11c-remove-security` |
+| PR title | `feat(save): remove or change document security` |
+| Size | S (< 200 lines) |
+| PR | [#898](https://github.com/laudebugs/laminapdf/pull/898) |
+
+## Goal
+
+Remove encryption (or change passwords/permissions) after authenticating with the owner password (or user password when it grants full rights, per E11a policy), as a full rewrite so no old encrypted/plaintext revisions survive.
+
+## Context
+
+- **Design (Paper):** [G06 Protect](../../design/paper/sign-protect-redact.md#g06-protect). Build to match these screens; record any deviation in the area document ([Paper design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used)).
+- [E11 feature plan](../../plans/editor/e11-security-and-sanitisation.md): the ops, the save table (§5), the fixtures (§8) and the tests (§9) this todo follows
+- [04 §7.5 User vs owner passwords](../../research/pdf/04-interactive-security.md#75-user-vs-owner-passwords-why-owner-only-protection-isnt-security)
+
+## Scope
+
+**In scope**
+
+- The core's authorisation check also for `SetEncryption` over an encrypted base, which E11b leaves open: a file opened with a restricted user password can't be re-saved with new limits (`owner-password-required`)
+
+- `RemoveEncryption` op with authorisation check
+- UI flow
+
+**Out of scope** (and which todo covers it)
+
+- None
+
+**Editor facts**
+
+- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.05` remove security with authorisation
+- **Crates and packages:** `laminapdf-save`, `laminapdf-ops`
+- **`Op` variants:** `RemoveEncryption` (requires rewrite, barrier)
+- **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
+- **Web vs desktop:** identical
+- **Server features:** none (this PR adds no server feature; all processing stays on the device)
+- **Capability-matrix rows to flip:** `G.05` → `round-trip` (core, pdf, web, desktop)
+
+## Tasks
+
+- [x] Op
+- [x] Authorisation
+- [ ] UI: moved to [E11f](../ready/E11f-protect-dialog-and-inspector.md), proposed, pending owner decision ([#899](https://github.com/laudebugs/laminapdf/issues/899))
+
+## Acceptance criteria
+
+- [x] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is exposed in `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc/TSDoc, a runnable example, tsify-generated TS types, and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
+- [x] Every new op reports exactly one `ModificationClass` and `requires_rewrite` (ADR 0006 §1); a test per op runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts the verdict ([ADR 0007](../../decisions/0007-save-planner.md) §2), because a misclassified op is a security bug. Expected for `RemoveEncryption` (`requires_rewrite`): `Conflict` on every signed fixture
+- [x] Output has no `/Encrypt` and no earlier revision (single xref section test)
+
+## Post-merge checks
+
+None.
+
+## Tests
+
+- Round-trip
+
+## Docs to update
+
+- User help: security
+- [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) and its §10 to-dos: tick what this PR completes and point the round's todo link at `done/`
+- `docs/capabilities/manifest.toml` statuses (regenerated `docs/capabilities/README.md` via `cargo xtask capabilities`)
+
+## Risks and open questions
+
+- **The UI flow moved out (proposed, pending owner decision, [#899](https://github.com/laudebugs/laminapdf/issues/899)).** The reader blocks every edit of an encrypted file (`edit.blocked.encrypted`) until [E11f](../ready/E11f-protect-dialog-and-inspector.md) lifts the block, so a remove dialog here would have no document to apply the op to and couldn't be tried in the built app. This PR ships the core and library half: `RemoveEncryption`, the check, `authenticate_owner` and the SDK calls. E11f's scope now lists the remove dialog, the change hand-off and the `security.remove-protection` command, and G.05 flips to `round-trip` for `core` and `pdf` only; web and desktop flip in E11f.
+- **The permissions password after opening.** The plan gives `RemoveEncryption` no payload and has the dialog authenticate the owner password against `/O`. That is `Document::authenticate_owner` (`authenticateOwner` in the SDK): it unlocks the handler again and must find the owner password and the same file key, so a crafted `/OE` that unwraps another key is refused. The password is not kept.
+- **`with_remove_encryption` is held to the check.** Every writer chooses its encryption in `Seal::choose`, which now refuses to drop or replace the protection of a file whoever opened it may not change. `SaveOptions::with_remove_encryption` (SDK `removeEncryption: true`) therefore needs the owner password too, as the plan's "a check the core makes… never the UI's" reads. `corpus/enc.pdf` (empty user password with limits, owner password unknown) can no longer be saved decrypted; the round-trip suite now expects `owner-password-required` there and keeps the decrypt path on `signed/signed-encrypted.pdf`, whose empty password allows everything. Also recorded on #899.
+- **A latent PDFex gap closed.** `IncrementalWriter` with `with_remove_encryption` on an encrypted base used to append plaintext objects to the encrypted file. It now refuses with `requires-rewrite`, before writing anything.
+- **A `/P` edited to grant everything grants nothing.** For R5 and R6 the full-rights test also needs `/Perms` to agree with `/P`; R2 to R4 hash `/P` into the key, so an edited `/P` doesn't open.
+- **Interop.** PDFium and pdf.js opening a removed file with no password run in the round-trip lane on the `-decrypt` cases (`signed-encrypted.pdf` with both overrides); they were not run locally.
+
+## Definition of done
+
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
+- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [ ] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

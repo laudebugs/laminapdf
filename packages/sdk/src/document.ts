@@ -51,6 +51,7 @@ import {
   type RotatePagesOptions,
   type Rotation,
   removeConformanceClaimsOp,
+  removeEncryptionOp,
   removeMetadataOp,
   removeXmpPropertyOp,
   replacePagesOp,
@@ -2297,6 +2298,43 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * Removes the document's protection when it is next saved (`removeEncryption`): the save writes the
+   * whole file again in plain text, with no encryption and none of its earlier revisions. Only whoever
+   * may change the protection can ask: a file opened with its permissions (owner) password, or with an
+   * open password that allows everything. Otherwise give the permissions password first with
+   * {@link Document.authenticateOwner}.
+   *
+   * ```ts
+   * doc.authenticateOwner(permissionsPassword);
+   * doc.removeEncryption();
+   * const plainBytes = doc.save();
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `owner-password-required` when the file was opened with a password
+   *   that restricts it; `not-encrypted` for a file that isn't encrypted; as {@link Document.apply}. A
+   *   save can also refuse with `would-invalidate-signatures` on a signed file.
+   *
+   * @since 0.7.0
+   */
+  removeEncryption(): Edited {
+    return this.apply([removeEncryptionOp()]);
+  }
+
+  /**
+   * Checks `password` as the file's permissions (owner) password, so its protection may be removed
+   * ({@link Document.removeEncryption}) or changed ({@link Document.setEncryption}) after it was opened
+   * with its open password. The password is not kept, and nothing changes when it is wrong.
+   *
+   * @throws {@link LaminaPdfError} `wrong-password` when it isn't the permissions password (the open
+   *   password included); `not-encrypted` for a file that isn't encrypted.
+   *
+   * @since 0.7.0
+   */
+  authenticateOwner(password: string): void {
+    this.call(() => this.#doc.authenticateOwner(password));
+  }
+
+  /**
    * The file's encryption: handler, revision, ciphers, key length, what `/P` permits and which
    * password opened it; `undefined` for a file that isn't encrypted. Never a key.
    *
@@ -2492,6 +2530,15 @@ export class Document extends Handle<BaseGlue> {
    */
   hasPendingEncryption(): boolean {
     return this.call(() => this.#doc.hasPendingEncryption());
+  }
+
+  /**
+   * Whether a {@link Document.removeEncryption} waits for the next save.
+   *
+   * @since 0.7.0
+   */
+  removesEncryption(): boolean {
+    return this.call(() => this.#doc.removesEncryption());
   }
 
   /**

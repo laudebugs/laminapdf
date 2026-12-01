@@ -34,7 +34,7 @@ Eleven manifest rows, eight new ops. The strip ops are small and independent so 
 | G.02 | Encrypt a PDF | `SetEncryption` | round-trip | E11b · E11f · E11f |
 | G.03 | Permission passwords | `SetEncryption` (owner password) | round-trip | E11b · E11f · E11f |
 | G.04 | Restrict print, copy, edit | `SetEncryption` (`permissions`) | round-trip | E11b · E11f · E11f |
-| G.05 | Remove security with authorisation | `RemoveEncryption` | round-trip | E11c · E11c · E11c |
+| G.05 | Remove security with authorisation | `RemoveEncryption` | round-trip | E11c · E11f · E11f (proposed, pending [#899](https://github.com/laudebugs/laminapdf/issues/899)) |
 | G.08 | Remove hidden metadata and comments | `StripMetadata`, `StripAnnotations` | round-trip | E11d · E11g · E11g |
 | G.09 | Sanitise embedded content | `StripActiveContent`, `Sanitise` | round-trip | E11d · E11g · E11g |
 | G.10 | Remove attachments and scripts | `StripAttachments`, `StripActiveContent` | round-trip | E11d · E11g · E11g |
@@ -88,6 +88,8 @@ Authorisation is a check the core makes before the op applies, never the UI's:
 - it opened with a **user** password that grants every permission bit (`/P` all set), which is the case for a file that is protected only to be opened.
 
 A file whose empty user password opened it silently, with restrictions, is neither. The dialog asks for the owner password, authenticates it against `/O`, and on failure shows G06's "That password doesn't match" message. The error code is `owner-password-required`. Research 04 §7.5 explains why owner-only protection isn't security: someone with the user password can already read, copy and print, and the plan does not pretend otherwise.
+
+As built in E11c: `laminapdf_cos::Document::may_change_security` is the check, and an R5 or R6 file whose `/Perms` disagrees with its `/P` fails it, so a `/P` edited to grant everything grants nothing. `Document::authenticate_owner` (`authenticateOwner` in the SDK) takes the dialog's password: it unlocks the handler again and must find the owner password and the same file key, else `wrong-password`. The password is not kept, and a failure changes nothing. The check runs when `RemoveEncryption` or `SetEncryption` over an encrypted base applies, and again when any writer drops or replaces the protection, so `SaveOptions::with_remove_encryption` (SDK `removeEncryption: true`) is held to it too. A file that isn't encrypted refuses `RemoveEncryption` with `not-encrypted`. The remove dialog itself waits for E11f, which lifts the reader's block on editing encrypted files (proposed, pending owner decision, [#899](https://github.com/laudebugs/laminapdf/issues/899)).
 
 ### 2.3 Sanitising (G.08, G.09, G.10, G.13)
 
@@ -174,13 +176,13 @@ Each todo is one reviewable pull request under about 1,500 changed lines, on the
 | Todo | Scope | Depends on | Size |
 | --- | --- | --- | --- |
 | [E11b](../../todos/done/E11b-encrypt-on-write.md) | `crypt::encrypt`, `Entropy`, `SetEncryption` (no recipients), the planner's keep-encryption rule, `encryption_info()`, the PDFex checks, the permission-based disabling in Comment mode, the SDK surface. The Protect dialog and inspector panel move to E11f | B2b, E11a | L |
-| [E11c](../../todos/ongoing/E11c-remove-security.md) | `RemoveEncryption`, the authorisation check, the remove-protection and change flows, the status-bar security item (needs only the info E11b returns) | E11b | S |
+| [E11c](../../todos/done/E11c-remove-security.md) | `RemoveEncryption`, the authorisation check, the SDK surface. The remove-protection and change flows move to E11f (proposed, pending owner decision, [#899](https://github.com/laudebugs/laminapdf/issues/899)), whose status-bar security item they share | E11b | S |
 | [E11d](../../todos/ready/E11d-sanitiser.md) | The five strip ops, `Sanitise`, `SanitiseReport`, the post-removal scan, the SDK surface. The dialog and panel move to E11g. **New dependency on E11b**, so a sanitise of an encrypted file re-encrypts instead of refusing | E3f, E5b, E7c, E11a, E11b, T2c | L |
 | [E11e](../../todos/ready/E11e-public-key-security.md) | Public-key read and the flagged write, the `Decryptor` trait, the Certificates tab | E10g, E10i, E11b, E11f | M |
 | [E11f](../../todos/ready/E11f-protect-dialog-and-inspector.md) (new) | The Protect dialog (Password tab), its signed-file notice and **Save a protected copy…**, the encryption inspector panel, the document-open password flow's copy, e2e on web and desktop | E11b | M |
 | [E11g](../../todos/ready/E11g-sanitise-dialog-and-report.md) (new) | The Sanitise dialog with presets and counts, the report panel, Export report and Copy as text, e2e on web and desktop | E11d | M |
 
-E11c's design has the remove dialog and E11f's has the protect one, and both end up in the same file, so E11c and E11f take turns: E11c creates `security/` in `@laminapdf/ui` with the remove dialog, and E11f adds beside it. They can run in either order. The order that matters is E11b first, then E11c, E11d and E11f in parallel, then E11g, then E11e last because it waits on E10.
+E11c's design has the remove dialog and E11f's has the protect one, and both end up in the same `security/` folder of `@laminapdf/ui`. E11c shipped the core and SDK half only, since the reader can't edit an encrypted file until E11f lifts that block, so E11f builds both dialogs (proposed, pending owner decision, [#899](https://github.com/laudebugs/laminapdf/issues/899)). The order that matters is E11b first, then E11c, E11d and E11f in parallel, then E11g, then E11e last because it waits on E10.
 
 **Watch items.** Two checks for the E11b and E11d authors: E11b's size depends on how much of the permission-based tool disabling is already in E4f's session block (if it only needs a bit table, it stays), and E11d's `StripHiddenContent` is the riskiest op because it edits content streams (if it grows past the PR's budget, it splits out as E11h and the other four strip ops ship without it).
 

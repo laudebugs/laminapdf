@@ -136,8 +136,9 @@ fn import_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::Import);
 }
 
-/// The encrypted fixtures save only with `remove_encryption`, as a plaintext full rewrite (G.05),
-/// as in every family.
+/// Removing the encryption (G.05), as in every family: the signed and encrypted fixture, whose
+/// empty user password grants everything, saves as a plaintext full rewrite with both overrides,
+/// and `corpus/enc.pdf`, whose empty user password restricts, refuses (`owner-password-required`).
 /// capability: J.01 core round-trip
 /// capability: G.05 core round-trip
 #[test]

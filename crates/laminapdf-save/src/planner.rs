@@ -71,6 +71,9 @@ pub struct SavePlanner {
     /// The document is encrypted and no new handler is pending: dropping the protection
     /// (`remove_encryption`) then needs a full rewrite.
     keeps_encryption: bool,
+    /// A [`RemoveEncryption`](laminapdf_ops::RemoveEncryption) is pending: the save drops the
+    /// protection whatever the options say.
+    removing: bool,
 }
 
 impl SavePlanner {
@@ -117,9 +120,11 @@ impl SavePlanner {
         if cos.was_repaired() {
             rewrite_reasons.push(RewriteReason::RepairedBase);
         }
-        // A pending `SetEncryption` changes no object, but the save has something to write.
+        // A pending `SetEncryption` or `RemoveEncryption` changes no object, but the save has
+        // something to write.
         let encrypting = doc.pending_encryption().is_some();
-        let dirty = cos.is_dirty() || encrypting;
+        let removing = doc.removes_encryption();
+        let dirty = cos.is_dirty() || encrypting || removing;
         if dirty && pending.requires_rewrite() {
             rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
         }
@@ -177,6 +182,7 @@ impl SavePlanner {
             field_names,
             widget_fields,
             keeps_encryption: cos.is_encrypted() && !encrypting,
+            removing,
         })
     }
 
@@ -212,7 +218,7 @@ impl SavePlanner {
     /// Added in 0.2.0.
     pub fn plan(&self, options: &SaveOptions) -> Result<SavePlan> {
         let mut constraint = self.constraint.clone();
-        if options.remove_encryption() && self.keeps_encryption {
+        if (options.remove_encryption() || self.removing) && self.keeps_encryption {
             // Only a rewrite can drop the protection.
             constraint.rewrite_reasons.push(RewriteReason::EncryptedBase);
         }

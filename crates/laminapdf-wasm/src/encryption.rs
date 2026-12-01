@@ -1,5 +1,6 @@
-//! A file's protection across the boundary: `WasmDocument.encryptionInfo()` (G.11) and
-//! `hasPendingEncryption()`. Base module: reading the handler needs no extra module.
+//! A file's protection across the boundary: `WasmDocument.encryptionInfo()` (G.11),
+//! `hasPendingEncryption()`, `removesEncryption()` and `authenticateOwner()` (G.05). Base
+//! module: reading the handler needs no extra module.
 
 use laminapdf::{Cipher, EncryptionInfo, OpenedWith};
 use serde::Serialize;
@@ -8,6 +9,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::convert::to_js;
 use crate::document::WasmDocument;
+use crate::error::{JsResult, lamina_error};
 
 /// The cipher a file's strings or streams use (ISO 32000-2 §7.6).
 #[derive(Debug, Serialize, Tsify)]
@@ -149,5 +151,26 @@ impl WasmDocument {
     #[must_use]
     pub fn has_pending_encryption(&self) -> bool {
         self.shared().borrow().has_pending_encryption()
+    }
+
+    /// Whether a `removeEncryption` edit waits for the next save.
+    #[wasm_bindgen(js_name = removesEncryption)]
+    #[must_use]
+    pub fn removes_encryption(&self) -> bool {
+        self.shared().borrow().removes_encryption()
+    }
+
+    /// Checks `password` as the file's permissions (owner) password, so its protection may be
+    /// removed or changed; it is not kept, and nothing changes when it is wrong.
+    ///
+    /// # Errors
+    /// `wrong-password` when it isn't the owner password; `not-encrypted`.
+    #[wasm_bindgen(js_name = authenticateOwner)]
+    pub fn authenticate_owner(&self, password: String) -> JsResult<()> {
+        let secret = laminapdf::Secret::new(password);
+        self.shared()
+            .borrow_mut()
+            .authenticate_owner(&secret)
+            .map_err(|e| lamina_error(&e))
     }
 }

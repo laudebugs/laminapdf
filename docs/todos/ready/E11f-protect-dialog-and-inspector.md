@@ -35,9 +35,10 @@ The screens for E11b's encryption: the Protect dialog's Password tab, the status
 - Help page: protecting a PDF
 - Letting an encrypted file take edits in the viewer (E11b made saving keep the protection, and left the viewer's block, `edit.blocked.encrypted`, for this todo): the worker keeps the password while the document is open, so a text-capable copy can reopen and the copies the render backend draws from open; the web and desktop shells keep the user and owner passwords out of every log; the desktop engine passes a `getrandom` seed on every save it writes (the web SDK already draws one from `crypto.getRandomValues`; without a seed a save that encrypts fails with `encryption-no-entropy`), and the same permission gating E11b built for Comment mode (`Forbidden`) extends to the other modes: Edit contents (bit 4), Organise (bit 11) and Fill & Sign (bit 9)
 
+- Proposed, pending owner decision ([#899](https://github.com/laudebugs/laminapdf/issues/899)): the remove-protection dialog (G06-remove-security: the summary, the **Permissions password** field checked with `authenticateOwner`, the rewrite note, **Change passwords or limits…**, **Remove protection**) and the `security.remove-protection` command, since they need the edit block lifted above. [E11c](../done/E11c-remove-security.md) shipped `RemoveEncryption`, the authorisation check and the SDK calls; the capability row `G.05` then flips to `round-trip` (web, desktop) here
+
 **Out of scope** (and which todo covers it)
 
-- The remove-protection dialog: [E11c](../ongoing/E11c-remove-security.md)
 - The Certificates tab: [E11e](./E11e-public-key-security.md)
 
 **Editor facts**

@@ -15,7 +15,7 @@ Rows per surface by best proven status (of the rows that target the surface).
 | Surface | Rows | 🟢 round-trip | 🔵 write | 🟡 read | 🔴 unsupported | — none | At target |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | core | 169 | 83 | 9 | 22 | 0 | 55 | 109 |
-| pdf | 169 | 62 | 10 | 15 | 0 | 82 | 81 |
+| pdf | 169 | 63 | 10 | 15 | 0 | 81 | 82 |
 | web | 167 | 68 | 5 | 18 | 0 | 76 | 88 |
 | desktop | 167 | 20 | 3 | 1 | 0 | 143 | 23 |
 
@@ -141,7 +141,7 @@ Rows per surface by best proven status (of the rows that target the surface).
 | G.02 | Encrypt a PDF | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`a_protected_file_opens_with_either_password_and_says_which`](../../crates/laminapdf/tests/encryption.rs) pdf round-trip<br>[`encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[writes a file that opens only with its password](../../packages/sdk/test/encryption.test.ts) pdf round-trip |
 | G.03 | Permission passwords | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`a_protected_file_opens_with_either_password_and_says_which`](../../crates/laminapdf/tests/encryption.rs) pdf round-trip<br>[`every_fixture_opens_with_its_owner_password`](../../crates/laminapdf-cos/tests/encryption.rs) core read<br>[`encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[makes a permissions password when it is left empty, and reports it once](../../packages/sdk/test/encryption.test.ts) pdf round-trip |
 | G.04 | Restrict print/copy/edit | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`the_permissions_the_op_sets_are_the_ones_the_file_reports`](../../crates/laminapdf/tests/encryption.rs) pdf round-trip<br>[`permissions_match_qpdf_show_encryption`](../../crates/laminapdf-cos/tests/encryption.rs) core read<br>[`encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[writes the limits it was given, and keeps screen readers allowed](../../packages/sdk/test/encryption.test.ts) pdf round-trip |
-| G.05 | Remove security with authorisation | 🟢 round-trip | — | — | — | E11 round-trip | [`metadata_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip |
+| G.05 | Remove security with authorisation | 🟢 round-trip | 🟢 round-trip | — | — | E11 round-trip | [`removing_the_protection_needs_the_permissions_password`](../../crates/laminapdf/tests/encryption.rs) pdf round-trip<br>[`metadata_cases_save_or_refuse_as_expected_and_reopen_in_lamina`](../../crates/laminapdf-save/tests/roundtrip_suite.rs) core round-trip<br>[removes the protection once the permissions password is given](../../packages/sdk/test/encryption.test.ts) pdf round-trip |
 | G.06 | Permanent redaction | — | — | — | — | E12 round-trip |  |
 | G.07 | Search sensitive content to redact | — | — | — | — | E12 round-trip |  |
 | G.08 | Remove hidden metadata & comments | — | — | — | — | E11 round-trip |  |

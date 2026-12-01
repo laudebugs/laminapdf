@@ -171,6 +171,12 @@ enum Written {
 /// A `copy` rolls the stamp back once written and leaves the document unrebased.
 fn write<S: WriteSink + ?Sized>(doc: &mut Document, sink: &mut S, options: SaveOptions, copy: bool) -> Result<Written> {
     ready(doc)?;
+    // A pending `RemoveEncryption` is carried out as the remove-encryption save (E11 plan §2.2).
+    let options = if doc.removes_encryption() {
+        options.with_remove_encryption(true)
+    } else {
+        options
+    };
     let planner = SavePlanner::new(doc)?;
     let plan = planner.plan(&options)?;
     // Whether the stamp changed anything: a file without a packet and a save without a date
