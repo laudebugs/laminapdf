@@ -187,7 +187,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Deviations (E10h).** The list is the endpoint diff, grouped by object and class, not by revision ([#896](https://github.com/laudebugs/laminapdf/issues/896)). The classifier reads objects, not pixels: it names a visible new signature (`visibleSignature`), an annotation that draws over the page (`coveringAnnotation`) and an unsigned field with an appearance, but "Something now covers signed content" needs the render comparison of [#895](https://github.com/laudebugs/laminapdf/issues/895) (E10j, E14b). A pattern on an allowed change is a hint: the banner shows only when the verdict is `other` or the class is forbidden. An `/Info`, XMP or catalog `/Version` update is `other` until [#894](https://github.com/laudebugs/laminapdf/issues/894).
 
-**Todos.** [E10h](../../todos/ongoing/E10h-revision-diff-and-attacks.md).
+**Todos.** [E10h](../../todos/done/E10h-revision-diff-and-attacks.md).
 
 ## G06 Protect
 

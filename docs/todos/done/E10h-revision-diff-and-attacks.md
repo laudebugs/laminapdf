@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E10h` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E10f](../done/E10f-certification-and-locking.md), [E10g](../done/E10g-signature-validation.md), [T2c](../done/T2c-reveal-command.md) |
+| Depends on | [E10f](./E10f-certification-and-locking.md), [E10g](./E10g-signature-validation.md), [T2c](./T2c-reveal-command.md) |
 | ADRs | Implements ADR 0020; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e10h-revision-diff-and-attacks` |
 | PR title | `feat(sign): revision diff analysis and signature attack tests` |
@@ -83,9 +83,9 @@ None.
 
 - [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
 - [x] Work PR opened from a fresh worktree; **PR** field filled in
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
 
 ## Outcome
 
