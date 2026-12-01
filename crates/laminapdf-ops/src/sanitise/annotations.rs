@@ -2,9 +2,13 @@
 //! annotations [`StripAttachments`](super::StripAttachments) removes: annotations with their
 //! popups and replies, through the same path [`DeleteAnnot`](crate::DeleteAnnot) takes.
 
+use std::collections::BTreeSet;
+
+use laminapdf_cos::{Object, tolerant};
 use laminapdf_model::{AnnotId, AnnotLink, AnnotSubtype, PageId};
 
 use super::report::{Removed, RemovedKind};
+use super::walk::Budget;
 use crate::annot::{every_annotation, remove_annotations};
 use crate::error::Result;
 
@@ -18,39 +22,81 @@ fn plain(link: &AnnotLink) -> bool {
 }
 
 /// Removes every annotation `chosen` picks, with the popups that belong to them, whatever
-/// their flags say (a `Locked` comment is still a comment the person asked to remove). Returns
-/// the items removed and the pages whose `/Annots` changed.
+/// their flags say (a `Locked` comment is still a comment the person asked to remove). With
+/// `orphans`, a popup whose `/Parent` is missing or no kept annotation goes too: it shows a
+/// comment, its own `/Contents` or one only its `/Parent` reaches. A kept annotation's `/IRT`
+/// to one that went (or that no page lists) goes, so nothing kept reaches a removed comment.
+/// Returns the items removed and the pages whose `/Annots` changed.
 pub(super) fn remove(
     doc: &mut laminapdf_model::Document,
     chosen: impl Fn(&AnnotLink) -> bool,
+    orphans: bool,
+    budget: &mut Budget,
 ) -> Result<(Vec<Removed>, Vec<PageId>)> {
     let all = every_annotation(doc)?;
-    let picked: Vec<&AnnotLink> = all.iter().flat_map(|(_, a)| a).filter(|a| chosen(a)).collect();
-    let mut doomed: Vec<AnnotId> = picked.iter().map(|a| a.id.clone()).collect();
+    let mut doomed: BTreeSet<AnnotId> = BTreeSet::new();
+    let mut popups: BTreeSet<AnnotId> = BTreeSet::new();
+    for link in all.iter().flat_map(|(_, a)| a) {
+        budget.charge()?;
+        if chosen(link) {
+            doomed.insert(link.id.clone());
+            popups.extend(link.popup.iter().cloned());
+        }
+    }
+    let kept: BTreeSet<&AnnotId> = all
+        .iter()
+        .flat_map(|(_, a)| a)
+        .filter(|l| !doomed.contains(&l.id))
+        .map(|l| &l.id)
+        .collect();
     // A popup shows its parent's comment: it goes with the parent, named either way.
-    for (_, links) in &all {
+    let mut gone_popups = Vec::new();
+    for link in all.iter().flat_map(|(_, a)| a) {
+        budget.charge()?;
+        if link.subtype != AnnotSubtype::Popup || doomed.contains(&link.id) {
+            continue;
+        }
+        let parent_gone = link.parent.as_ref().is_some_and(|p| doomed.contains(p));
+        let orphaned = orphans && link.parent.as_ref().is_none_or(|p| !kept.contains(p) || *p == link.id);
+        if parent_gone || orphaned || popups.contains(&link.id) {
+            gone_popups.push(link.id.clone());
+        }
+    }
+    doomed.extend(gone_popups);
+    let mut removed = Vec::new();
+    let mut replies = Vec::new();
+    for (index, (_, links)) in all.iter().enumerate() {
         for link in links {
-            let parented = link.parent.as_ref().is_some_and(|p| doomed.contains(p))
-                || picked.iter().any(|a| a.popup.as_ref() == Some(&link.id));
-            if link.subtype == AnnotSubtype::Popup && parented && !doomed.contains(&link.id) {
-                doomed.push(link.id.clone());
+            budget.charge()?;
+            if doomed.contains(&link.id) {
+                removed.push(
+                    Removed::new(RemovedKind::Annotation, link.id.as_lamina_id().obj_ref().map(|r| r.num))
+                        .at(u32::try_from(index).ok())
+                        .of_subtype(Some(String::from_utf8_lossy(link.subtype.name()).into_owned())),
+                );
+            } else if link
+                .in_reply_to
+                .as_ref()
+                .is_some_and(|t| doomed.contains(t) || !kept.contains(t))
+                && let Some(r) = link.id.as_lamina_id().obj_ref()
+            {
+                replies.push(r);
             }
         }
     }
-    if doomed.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let mut removed = Vec::new();
-    for (index, (_, links)) in all.iter().enumerate() {
-        for link in links.iter().filter(|l| doomed.contains(&l.id)) {
-            removed.push(
-                Removed::new(RemovedKind::Annotation, link.id.as_lamina_id().obj_ref().map(|r| r.num))
-                    .at(u32::try_from(index).ok())
-                    .of_subtype(Some(String::from_utf8_lossy(link.subtype.name()).into_owned())),
-            );
+    let doomed: Vec<AnnotId> = doomed.into_iter().collect();
+    let pages = if doomed.is_empty() {
+        Vec::new()
+    } else {
+        remove_annotations(doc, &all, &doomed)?
+    };
+    for r in replies {
+        if let Some(Object::Dict(mut dict)) = tolerant(doc.object(r.num))?.as_deref().cloned()
+            && dict.remove("IRT").is_some()
+        {
+            doc.cos_mut().edit().set(r, Object::Dict(dict))?;
         }
     }
-    let pages = remove_annotations(doc, &all, &doomed)?;
     Ok((removed, pages))
 }
 

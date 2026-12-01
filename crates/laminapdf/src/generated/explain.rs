@@ -4429,7 +4429,7 @@ A sanitising edit (`sanitise`, or one of `stripMetadata`, `stripAnnotations`, `s
 
 ## Why
 
-The check is the same scan `laminapdf reveal` runs. Finding something after the removals means the sanitiser missed a place that data can hide in this file, so it refuses rather than report a removal that didn't happen. The `data` count says how many items were left.
+The check is the same scan `laminapdf reveal` runs. Finding something after the removals means the sanitiser missed a place that data can hide in this file, so it refuses rather than report a removal that didn't happen. The message says how many items were left.
 
 ## How to fix
 
@@ -4441,7 +4441,7 @@ Applying `{ "op": "sanitise", "args": { "categories": ["active-content"] } }` to
 
 ## Data fields
 
-The number of items left, in the error's message.
+None: the number of items left is in the message.
 
 ## For contributors
 
@@ -5101,6 +5101,167 @@ A watermark added with `hideable: true` to a PDF/A-1b file, then `doc.plan()`, l
 The decisions and todos behind this code:
 
 - [E6d](../todos/done/E6d-watermarks-headers-footers.md): watermarks, backgrounds, headers, footers and Bates numbers
+",
+        "field-formatting-removed" => r"# `field-formatting-removed`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripActiveContent`, removed form fields' format and keystroke scripts with the rest of the file's scripts. Those scripts turned what someone typed into `$1,234.50` or a date; without them the values stay as typed.
+
+## Why
+
+Every script goes when active content is removed, the harmless ones too: Lamina PDF can't tell a formatting helper from any other script once it is gone, and keeping some would let a script through.
+
+## How to fix
+
+Fill the fields with values already formatted before you share the file, or leave active content out of the sanitise if the form must keep formatting.
+
+## Example
+
+Sanitising a form whose `amount` field formats its value as a number.
+
+## Data fields
+
+- `fields`: the object numbers of the fields (or their widgets) that lost their formatting.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "xfa-only-content-removed" => r"# `xfa-only-content-removed`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripActiveContent`, removed the form's XFA part, and the form had no ordinary form fields to fall back on. Viewers that drew the XFA form now show what the PDF's pages hold, often a placeholder page asking the reader to wait.
+
+## Why
+
+XFA forms carry their own scripts, so active-content removal takes the whole XFA part. A static XFA form keeps its ordinary fields; a dynamic one has none.
+
+## How to fix
+
+Leave active content out of the sanitise to keep the form, or convert the form to an ordinary PDF form first.
+
+## Example
+
+Sanitising a dynamic XFA form, whose `/AcroForm /Fields` is empty.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "conformance-claim-removed" => r"# `conformance-claim-removed`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripMetadata`, removed the XMP metadata, which held the file's PDF/A or PDF/UA claim. The saved file no longer says it conforms.
+
+## Why
+
+PDF/A and PDF/UA put their claim in the XMP metadata, and the metadata category removes all of it.
+
+## How to fix
+
+Leave metadata out of the sanitise if the file must keep its claim, or treat the saved file as an ordinary PDF.
+
+## Example
+
+Sanitising a PDF/A-2b file with `stripMetadata`.
+
+## Data fields
+
+- `pdfa`: the PDF/A part claimed, when there was one.
+- `pdfua`: the PDF/UA part claimed, when there was one.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "redaction-marks-kept" => r"# `redaction-marks-kept`
+
+- Type: warning
+- Kind: `usage` (the caller misused the API)
+
+## What happened
+
+A sanitise, or `stripAnnotations`, kept redaction marks that were drawn but never applied. The text and images under them are still in the file.
+
+## Why
+
+Removing a mark would hide nothing: what it covers stays either way. Keeping it keeps the only sign that a redaction never happened (decided by the owner, issue #907).
+
+## How to fix
+
+Apply the redactions first, so what they cover is removed, then sanitise.
+
+## Example
+
+Sanitising a file with a Redact annotation that was never applied.
+
+## Data fields
+
+- `annotations`: the object numbers of the redaction marks.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
+",
+        "hidden-content-kept" => r"# `hidden-content-kept`
+
+- Type: warning
+- Kind: `unsupported` (valid input that Lamina PDF can't handle yet)
+
+## What happened
+
+A sanitise left hidden content in place: layers that are turned off, content outside the page, and text drawn so no one sees it. It didn't look for any.
+
+## Why
+
+Removing hidden content means editing what pages draw, which comes in a later release.
+
+## How to fix
+
+Run `laminapdf reveal` on the saved file to see what hidden content it holds.
+
+## Example
+
+Any `sanitise` edit.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.3
+- [E11d](../todos/done/E11d-sanitiser.md): the sanitiser ops and their report
 ",
         "sink" => r"# `sink`
 

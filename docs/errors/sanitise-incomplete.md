@@ -9,7 +9,7 @@ A sanitising edit (`sanitise`, or one of `stripMetadata`, `stripAnnotations`, `s
 
 ## Why
 
-The check is the same scan `laminapdf reveal` runs. Finding something after the removals means the sanitiser missed a place that data can hide in this file, so it refuses rather than report a removal that didn't happen. The `data` count says how many items were left.
+The check is the same scan `laminapdf reveal` runs. Finding something after the removals means the sanitiser missed a place that data can hide in this file, so it refuses rather than report a removal that didn't happen. The message says how many items were left.
 
 ## How to fix
 
@@ -21,7 +21,7 @@ Applying `{ "op": "sanitise", "args": { "categories": ["active-content"] } }` to
 
 ## Data fields
 
-The number of items left, in the error's message.
+None: the number of items left is in the message.
 
 ## For contributors
 

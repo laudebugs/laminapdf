@@ -10,6 +10,7 @@
     reason = "tests: a panic is a test failure"
 )]
 
+use laminapdf::extract::TextOptions;
 use laminapdf::reveal::{Category, Reveal};
 use laminapdf::{CancelToken, Document, Op, OpenOptions, Sanitise, SaveMode, SaveOptions};
 use laminapdf_test_fixtures::{disclosing, fixture};
@@ -89,8 +90,56 @@ fn reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture() {
     for name in FILES {
         let out = sanitised(fixture(&format!("sanitise/{name}")));
         let found = reveal(out).found();
-        assert!(REMOVED.iter().all(|c| !found.contains(c)), "{name}: {found:?}");
+        // Hidden content is E11h's: `hidden-everything.pdf`'s off layer stays, and the report
+        // says so (`hidden-content-kept`); no other fixture has any.
+        let kept = name == "hidden-everything.pdf";
+        assert!(
+            REMOVED
+                .iter()
+                .all(|c| !found.contains(c) || (kept && *c == Category::HiddenContent)),
+            "{name}: {found:?}"
+        );
+        assert_eq!(found.contains(&Category::HiddenContent), kept, "{name}");
     }
+}
+
+/// What every page draws reads the same before and after: the sanitiser never touches content.
+#[test]
+fn the_page_text_reads_the_same_before_and_after() {
+    for name in FILES {
+        let bytes = fixture(&format!("sanitise/{name}"));
+        let before = text(&Document::open_bytes(bytes.clone(), OpenOptions::default()).unwrap());
+        let after = text(&Document::open_bytes(sanitised(bytes), OpenOptions::default()).unwrap());
+        assert_eq!(after, before, "{name}");
+    }
+}
+
+fn text(doc: &Document) -> Vec<String> {
+    doc.page_texts(&TextOptions::default())
+        .unwrap()
+        .iter()
+        .map(|page| page.lines().join("\n"))
+        .collect()
+}
+
+/// Data hung on a trailer key the format doesn't define goes, with the key.
+#[test]
+fn an_unknown_trailer_key_and_what_it_holds_are_not_written() {
+    let bytes = laminapdf_test_fixtures::classic_with_root(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+            "<< /Author (SENTINEL-TRAILER-7f3a) >>",
+        ],
+        "/Info2 4 0 R",
+    );
+    let out = sanitised(bytes);
+    assert!(
+        !every_byte(&out)
+            .iter()
+            .any(|p| contains(p, b"SENTINEL-TRAILER-7f3a") || contains(p, b"/Info2"))
+    );
 }
 
 #[test]

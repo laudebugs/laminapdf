@@ -29,7 +29,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **In scope**
 
-- Ops: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` (OCG-off content needs the E7c IR; off-page via CropBox), `Sanitise { categories }`; `categories` are `laminapdf.reveal/1`'s names ([T2c](../done/T2c-reveal-command.md)): `metadata`, `annotations`, `attachments`, `active-content`, `hidden-content`, `history` (the full rewrite)
+- Ops: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` (split into [E11h](../ready/E11h-strip-hidden-content.md); OCG-off content needs the E7c IR; off-page via CropBox), `Sanitise { categories }`; `categories` are `laminapdf.reveal/1`'s names ([T2c](../done/T2c-reveal-command.md)): `metadata`, `annotations`, `attachments`, `active-content`, `hidden-content`, `history` (the full rewrite)
 - XFA in `StripActiveContent`: XFA forms carry their own scripts (`<script>` in the template packet, FormCalc and JavaScript) that ignore the AcroForm action dictionaries, so the op removes `/AcroForm /XFA` entirely (the stream or the packet array and every packet stream it references) and clears `NeedsRendering` in the catalog; the AcroForm fields, if any, remain as the static fallback. A dynamic XFA document (no usable AcroForm) is reported as `XfaOnlyContentRemoved` so the user knows the form will not render as before
 - `SanitiseReport` (JSON + UI), each removed item named by the object number `laminapdf reveal` lists; stripping helper calls names the fields that lose their formatting (ADR 0021 §3)
 
@@ -39,7 +39,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **Editor facts**
 
-- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08` remove hidden metadata and comments; `G.09` sanitise embedded content; `G.10` remove attachments and scripts; `G.13` remove hidden layers/information
+- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08` remove hidden metadata and comments; `G.09` sanitise embedded content; `G.10` remove attachments and scripts; `G.13` remove hidden layers/information moved to [E11h](../ready/E11h-strip-hidden-content.md)
 - **Crates and packages:** `laminapdf-ops`, `laminapdf-content` (hidden content), `laminapdf`, `@laminapdf/sdk`
 - **`Op` variants:** the ops above (class `Document`, `requires_rewrite = true`)
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
@@ -83,15 +83,18 @@ None.
 
 ## As built
 
-- **Split.** `StripHiddenContent` and the `hidden-content` category moved to [E11h](../ready/E11h-strip-hidden-content.md): the four strip ops, `Sanitise`, the report, the SDK surface and the tests already passed the PR's size, and off-page text needs glyph widths, which only the `content-edit` build has. The sanitiser fixtures hide no layers or off-page content, so `reveal --fail-on …,hidden-content,…` exits 0 on them; `G.13` stays for E11h. Which hidden text E11h removes was decided by the owner in [#908](https://github.com/laudebugs/laminapdf/issues/908): off layers, off-page, low-contrast, tiny and covered text, never invisible text.
+- **Split.** `StripHiddenContent` and the `hidden-content` category moved to [E11h](../ready/E11h-strip-hidden-content.md): the four strip ops, `Sanitise`, the report, the SDK surface and the tests already passed the PR's size, and off-page text needs glyph widths, which only the `content-edit` build has. `hidden-everything.pdf` has an off layer, which stays and is reported as kept; `G.13` stays for E11h. Which hidden text E11h removes was decided by the owner in [#908](https://github.com/laudebugs/laminapdf/issues/908): off layers, off-page, low-contrast, tiny and covered text, never invisible text.
 - **The scan runs in the op, not the save.** A residue fails the op, which rolls back; the save needs no check of its own, since the full rewrite keeps only what the trailer reaches. The tests run `reveal` on every saved fixture and scan its raw bytes and decoded streams for each removed marker.
 - **A sanitise that removes nothing** still asks for the rewrite (`Document::rewrite_requested`, dropped by `cancel_rewrite`), so the file ends up one revision. A save after `StripMetadata` skips the save-time metadata stamp.
 - **Unapplied Redact annotations stay** (warning `redaction-marks-kept`): decided by the owner [#907](https://github.com/laudebugs/laminapdf/issues/907).
 - **`URI` and `GoToR` links** are removed with the active content, as the plan says; internal links stay.
+- **Acceptance 1 and hidden content.** `reveal --fail-on …,hidden-content,…` exits 0 on every fixture but `hidden-everything.pdf`, whose off layer stays (the report says `hidden-content-kept`). Hidden-content removal is checked in E11h, which regenerates the fixture.
+- **Review round (security).** The removals now walk every dictionary of every object, direct ones included, deciding what is an action from where it sits and resolving `/S`; chains are walked once per op and a chain past the limit counts as outward; popups go unless their parent stays; trailer keys the format doesn't define go; a second scan checks what the save writes; every walk is charged to a counted budget. The report lists triggers and deleted actions apart, carries field object numbers rather than names, and its warnings have codes and pages.
+- **Deferred tests** (E11 plan §9): fuzz over the sanitiser fixtures, the pdf.js differential and veraPDF, in [#912](https://github.com/laudebugs/laminapdf/issues/912). Text extraction before and after is tested here. A committed JSON schema for `laminapdf.sanitise/1` waits for a CLI command that prints the report (E11g exports it; ADR 0031 covers CLI reports).
 
 ## Definition of done
 
-- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Claimed: the work PR's first commit moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
 - [x] Work PR opened from a fresh worktree; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green

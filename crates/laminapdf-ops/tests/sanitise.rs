@@ -258,7 +258,7 @@ fn undo_puts_everything_back_and_redo_removes_it_again() {
     let after = snapshot(&doc);
     doc.undo().unwrap();
     assert_eq!((snapshot(&doc), doc.overlay().is_empty()), (before, true));
-    assert!(!doc.rewrite_requested() && !doc.has_unsaved_changes());
+    assert!(doc.rewrite_requested().is_none() && !doc.has_unsaved_changes());
     doc.redo().unwrap();
     assert_eq!(snapshot(&doc), after);
     assert!(!report.is_empty());
@@ -278,10 +278,11 @@ fn a_second_run_removes_nothing_and_still_asks_for_the_rewrite() {
     let mut clean = file("sanitise-clean.pdf");
     let report = sanitise(&mut clean, Sanitise::all());
     assert_eq!((report.is_empty(), clean.overlay().is_empty()), (true, true));
-    assert!(clean.rewrite_requested() && clean.has_unsaved_changes());
-    assert!(clean.pending_changes().requires_rewrite());
+    // The request is held apart from the pending changes, which stay empty.
+    assert!(clean.rewrite_requested().is_some() && clean.has_unsaved_changes());
+    assert!(clean.pending_changes().is_empty());
     clean.cancel_rewrite().unwrap();
-    assert!(!clean.rewrite_requested() && !clean.has_unsaved_changes() && clean.pending_changes().is_empty());
+    assert!(clean.rewrite_requested().is_none() && !clean.has_unsaved_changes());
 }
 
 #[test]
@@ -323,9 +324,11 @@ fn a_dynamic_xfa_form_is_reported_as_xfa_only_and_loses_needs_rendering() {
 fn the_fields_that_lose_their_formatting_are_named() {
     let mut doc = file("only-scripts.pdf");
     let report = sanitise(&mut doc, StripActiveContent::new());
-    assert!(report.warnings.contains(&SanitiseWarning::FieldFormattingRemoved {
-        fields: vec!["amount".to_owned()]
-    }));
+    assert!(
+        report
+            .warnings
+            .contains(&SanitiseWarning::FieldFormattingRemoved { fields: vec![41] })
+    );
 }
 
 #[test]
@@ -370,10 +373,10 @@ fn action_chains_with_cycles_and_great_length_end() {
     assert!(!doc.catalog().unwrap().contains_key("OpenAction"));
 }
 
+/// A field's direct kid with a name of its own (a direct field merged with its widget): its
+/// keystroke script goes, and the field is named as losing its formatting.
 #[test]
-fn an_action_the_strip_does_not_reach_fails_the_op_and_changes_nothing() {
-    // A field's direct kid widget with an /AA: the disclosure scan reads it through the field
-    // tree, and no strip walks direct field kids, so the check after the removals finds it.
+fn a_direct_kid_field_loses_its_scripts() {
     let mut doc = open(&classic_with_root(
         &[
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
@@ -383,11 +386,9 @@ fn an_action_the_strip_does_not_reach_fails_the_op_and_changes_nothing() {
         ],
         "",
     ));
-    let err = doc
-        .apply_all(Origin::Local, [StripActiveContent::new().into()])
-        .unwrap_err();
-    assert_eq!((err.code(), doc.overlay().is_empty()), ("sanitise-incomplete", true));
-    assert!(!doc.rewrite_requested());
+    let report = sanitise(&mut doc, StripActiveContent::new());
+    assert!(!doc.object(4).unwrap().to_bytes().windows(2).any(|w| w == b"AA"));
+    assert_eq!(report.active_content.len(), 1);
 }
 
 #[test]
@@ -560,9 +561,10 @@ fn next_chains_pa_links_and_rendition_scripts_go() {
         listed,
         [
             (Some(4), Some("GoTo"), Some("A")),
-            (Some(4), Some("JavaScript"), Some("A")),
             (Some(5), Some("URI"), Some("PA")),
             (Some(6), Some("Rendition"), Some("A")),
+            // The script object the chain reached, deleted: listed once, by itself.
+            (None, Some("JavaScript"), None),
         ]
     );
     assert!(!doc.object_numbers().any(|n| n == 8), "the script object is deleted");
@@ -592,5 +594,35 @@ fn unapplied_redactions_stay_and_are_named() {
     assert_eq!(
         report.warnings,
         [SanitiseWarning::RedactionMarksKept { annotations: vec![4] }]
+    );
+}
+
+/// A PDF/A file's claim goes with its XMP, and the report says which part it claimed.
+#[test]
+fn a_conformance_claim_that_goes_with_the_metadata_is_named() {
+    let mut doc = open(&fixture("forms/pdfa-form.pdf"));
+    let report = sanitise(&mut doc, StripMetadata::new());
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| matches!(w, SanitiseWarning::ConformanceClaimRemoved { pdfa: Some(2), .. }))
+    );
+}
+
+/// A sanitise always says that hidden content stayed; a strip op claims nothing about it.
+#[test]
+fn a_sanitise_reports_hidden_content_as_kept() {
+    let mut doc = file("hidden-everything.pdf");
+    assert!(
+        sanitise(&mut doc, Sanitise::all())
+            .warnings
+            .contains(&SanitiseWarning::HiddenContentKept)
+    );
+    let mut doc = file("only-metadata.pdf");
+    assert!(
+        !sanitise(&mut doc, StripMetadata::new())
+            .warnings
+            .contains(&SanitiseWarning::HiddenContentKept)
     );
 }

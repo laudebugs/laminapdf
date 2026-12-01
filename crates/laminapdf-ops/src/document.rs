@@ -75,7 +75,7 @@ pub struct Document {
     /// A sanitising op found nothing to remove, yet asks the next save for a full rewrite so
     /// earlier revisions and orphaned objects go: held outside the overlay, since it changes no
     /// object, and never undone, as a barrier ([`Document::cancel_rewrite`] drops it).
-    rewrite: bool,
+    rewrite: Option<BTreeSet<crate::SanitiseCategory>>,
     /// The key the last save encrypted its output under, which [`Document::rebase`] opens the
     /// output with (the new handler's key is not in the old file).
     output_key: Option<laminapdf_cos::Encryptor>,
@@ -148,7 +148,7 @@ impl From<laminapdf_model::Document> for Document {
             locks: None,
             encryption: None,
             signing: None,
-            rewrite: false,
+            rewrite: None,
             output_key: None,
             identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
             generation: 0,
@@ -362,7 +362,7 @@ impl Document {
     /// Added in 0.2.0.
     #[must_use]
     pub fn has_unsaved_changes(&self) -> bool {
-        self.history.is_modified() || self.encryption.is_some() || self.signing.is_some() || self.rewrite
+        self.history.is_modified() || self.encryption.is_some() || self.signing.is_some() || self.rewrite.is_some()
     }
 
     /// The protection the next save writes, when a [`SetEncryption`](crate::SetEncryption)
@@ -480,14 +480,15 @@ impl Document {
         self.output_key = key;
     }
 
-    /// Whether a sanitising op ([`Sanitise`](crate::Sanitise) or a strip op) that changed no
-    /// object asks the next save for a full rewrite anyway, so the file's earlier revisions and
-    /// orphaned objects go. The save planner reads it; a save clears it.
+    /// The categories of a sanitising op ([`Sanitise`](crate::Sanitise) or a strip op) that
+    /// changed no object and asks the next save for a full rewrite anyway, so the file's earlier
+    /// revisions and orphaned objects go; `None` when none asks. The save planner reads it (a
+    /// save after a metadata sanitise writes no metadata stamp); a save clears it.
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub const fn rewrite_requested(&self) -> bool {
-        self.rewrite
+    pub const fn rewrite_requested(&self) -> Option<&BTreeSet<crate::SanitiseCategory>> {
+        self.rewrite.as_ref()
     }
 
     /// Drops the full rewrite a sanitising op that changed nothing asked for (the person
@@ -501,7 +502,7 @@ impl Document {
         if self.open.is_some() {
             return Err(Error::NestedTransaction);
         }
-        self.rewrite = false;
+        self.rewrite = None;
         self.forget_pending_when_clean();
         Ok(())
     }
@@ -530,7 +531,7 @@ impl Document {
         self.history.mark_saved();
         // The save wrote the protection it asked for, and the rewrite a sanitising op asked for.
         self.encryption = None;
-        self.rewrite = false;
+        self.rewrite = None;
     }
 
     /// The kinds of change not yet saved (ADR 0007 §2): what the save planner checks against
@@ -618,7 +619,7 @@ impl Document {
 
     /// An empty overlay has nothing left to save: no pending class applies any more.
     fn forget_pending_when_clean(&mut self) {
-        if !self.model.is_dirty() && self.encryption.is_none() && self.signing.is_none() && !self.rewrite {
+        if !self.model.is_dirty() && self.encryption.is_none() && self.signing.is_none() && self.rewrite.is_none() {
             self.pending.clear();
         }
     }
@@ -864,8 +865,13 @@ impl Document {
         }
         if undo.is_empty() && state.sanitised.is_some() {
             // Nothing to remove but the history, which only the rewrite takes away.
-            self.rewrite = true;
-            self.pending.merge(&state.pending);
+            // Held apart from the pending changes, which it doesn't join, so cancelling it leaves
+            // them as they were; the planner reads both.
+            if let Some(report) = &state.sanitised {
+                self.rewrite
+                    .get_or_insert_default()
+                    .extend(report.categories.iter().copied());
+            }
         }
         if !undo.is_empty() {
             self.pending.merge(&state.pending);

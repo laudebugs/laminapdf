@@ -1,7 +1,13 @@
-//! [`StripActiveContent`](super::StripActiveContent)'s removals (ISO 32000-2 §12.6, §12.7.9;
-//! E11 plan §2.3): the document's `/OpenAction` action and named scripts, every `/AA`
-//! dictionary, every `/A` whose actions run a script, launch, submit, import or leave the file
-//! (`GoToR`, `URI`), and the form's XFA part with its packet streams.
+//! [`StripActiveContent`](super::StripActiveContent)'s removals (ISO 32000-2 §12.6, §12.7.9,
+//! §13.6, §13.7; E11 plan §2.3): the document's named scripts, and in every dictionary at any
+//! depth an `/OpenAction` action, every `/AA`, every `/A` or `/PA` whose actions do anything but
+//! move within the document, a 3D stream's `/OnInstantiate` and a rich-media `/Scripts` list;
+//! then the form's XFA part with its packet streams.
+//!
+//! Whether something is an action is read from where it sits (the value of `/A`, `/PA`, an
+//! `/AA` key, `/OpenAction`, `/Next`, a named script), never from the keys of what holds it, and
+//! its `/S` is resolved through a reference. Every chain is walked once for the whole op: each
+//! action object's verdict is kept, so a chain many triggers share costs its length once.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,219 +15,307 @@ use laminapdf_cos::{Dict, Object, tolerant};
 use laminapdf_model::{set_catalog_entry, set_names_entry};
 
 use super::report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
-use super::walk::{MAX_CHAIN, delete, direct_annotations, every_object, number, object_ref};
+use super::walk::{Budget, MAX_CHAIN, delete, edit_every_dict, number};
 use crate::error::Result;
 use crate::pages::edit_form;
 
-/// One action of a chain a trigger fires.
-struct Link {
-    object: Option<u32>,
-    kind: String,
-    /// It runs a script, launches, submits, imports or leaves the file: removed wherever it
-    /// is, so its object is deleted too.
+/// The action types that only move within the document or change how it shows (§12.6.4): a
+/// link or bookmark that fires one of these alone keeps it. Any other type, an unknown one, or a
+/// `/S` that can't be read, acts outside the page.
+const INTERNAL: [&[u8]; 12] = [
+    b"GoTo",
+    b"GoToE",
+    b"GoToDp",
+    b"Thread",
+    b"Named",
+    b"SetOCGState",
+    b"Hide",
+    b"ResetForm",
+    b"Trans",
+    b"GoTo3DView",
+    b"Sound",
+    b"Movie",
+];
+
+/// The `/S` of `dict` (an action: it has one) as a name, resolved through a reference; `None`
+/// when it can't be read as a name.
+fn kind(doc: &laminapdf_model::Document, dict: &Dict) -> Result<Option<Vec<u8>>> {
+    let Some(s) = dict.get("S") else {
+        return Ok(None);
+    };
+    Ok(match tolerant(doc.cos().deref(s))?.as_deref() {
+        Some(Object::Name(n)) => Some(n.as_bytes().to_vec()),
+        _ => None,
+    })
+}
+
+/// Whether an action of type `kind` (`None`: unreadable) with dictionary `dict` acts outside the
+/// page.
+fn outward(kind: Option<&[u8]>, dict: &Dict) -> bool {
+    match kind {
+        None => true,
+        Some(b"Rendition") => dict.contains_key("JS"),
+        Some(k) => !INTERNAL.contains(&k),
+    }
+}
+
+/// What one walk from a trigger found.
+struct Chain {
+    /// Something in it runs a script, launches, submits, imports or leaves the file, or the walk
+    /// couldn't see all of it.
     outward: bool,
+    /// The first action's object and `/S`.
+    head: (Option<u32>, Option<String>),
+    /// The direct outward actions in it, by `/S`: removed with their trigger.
+    direct: Vec<String>,
 }
 
-/// Whether an action of kind `s` (with dictionary `dict`) acts outside the page: a script, a
-/// launch, a form submission or import, a link out of the file, or a rendition carrying a
-/// script (§12.6.4.14's `/JS`).
-fn outward(s: &[u8], dict: &Dict) -> bool {
-    matches!(
-        s,
-        b"JavaScript" | b"Launch" | b"SubmitForm" | b"ImportData" | b"GoToR" | b"URI"
-    ) || (s == b"Rendition" && dict.contains_key("JS"))
+/// The walks of one op, sharing what each learned.
+struct Actions {
+    /// The work the chain walks may still do.
+    budget: Budget,
+    /// The most links one walk follows ([`MAX_CHAIN`]; less in the tests).
+    cap: usize,
+    /// Each action object walked to the end: whether what it reaches is outward. A chain that is
+    /// outward marks every object it holds so, which may remove an internal action that only
+    /// shares the chain: never the other way round.
+    verdict: BTreeMap<u32, bool>,
+    /// Action objects that go, with their `/S`.
+    doomed: BTreeMap<u32, String>,
 }
 
-/// The actions `start` fires: the action itself and those its `/Next` reaches (a dictionary or
-/// an array of them), each once, within [`MAX_CHAIN`] steps.
-fn chain(doc: &laminapdf_model::Document, start: &Object) -> Result<Vec<Link>> {
-    let mut out = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut stack = vec![start.clone()];
-    let mut steps = 0_usize;
-    while let Some(obj) = stack.pop() {
-        steps += 1;
-        if steps > MAX_CHAIN {
-            break;
-        }
-        let object = number(&obj);
-        if let Some(n) = object
-            && !seen.insert(n)
-        {
-            continue;
-        }
-        let Some(value) = tolerant(doc.cos().deref(&obj))? else {
-            continue;
+impl Actions {
+    /// Walks the actions `start` fires, through `/Next` (a dictionary or an array of them).
+    fn walk(&mut self, doc: &laminapdf_model::Document, start: &Object) -> Result<Chain> {
+        let mut chain = Chain {
+            outward: false,
+            head: (None, None),
+            direct: Vec::new(),
         };
-        if let Some(items) = value.as_array() {
-            stack.extend(items.iter().rev().cloned());
-            continue;
-        }
-        let Some(dict) = value.as_dict() else { continue };
-        let Some(s) = dict.get_name("S") else { continue };
-        out.push(Link {
-            object,
-            kind: String::from_utf8_lossy(s).into_owned(),
-            outward: outward(s, dict),
-        });
-        if let Some(next) = dict.get("Next") {
-            stack.push(next.clone());
-        }
-    }
-    Ok(out)
-}
-
-/// The fully qualified name of each form field, by the object numbers of the field, the
-/// objects that share its name and its widgets: whose `/AA` keystroke and format scripts are
-/// the field's formatting.
-/// The names come in the form's order too.
-fn field_names(doc: &laminapdf_model::Document) -> Result<(BTreeMap<u32, String>, Vec<String>)> {
-    let mut names = BTreeMap::new();
-    let mut order = Vec::new();
-    for field in doc.form()?.fields {
-        order.push(field.name.clone());
-        let objects = std::iter::once(field.id.as_lamina_id())
-            .chain(field.shared.iter().map(laminapdf_model::FieldId::as_lamina_id))
-            .chain(field.widgets.iter().map(|w| w.id.as_lamina_id()));
-        for id in objects {
-            if let Some(r) = id.obj_ref() {
-                names.entry(r.num).or_insert_with(|| field.name.clone());
+        let mut visited: Vec<(u32, String)> = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut stack = vec![start.clone()];
+        let mut steps = 0_usize;
+        let mut first = true;
+        while let Some(obj) = stack.pop() {
+            self.budget.charge()?;
+            steps += 1;
+            if steps > self.cap {
+                // What wasn't seen may run anything: the trigger goes, and so does what was seen.
+                chain.outward = true;
+                break;
+            }
+            let object = number(&obj);
+            if let Some(n) = object {
+                if !seen.insert(n) {
+                    continue;
+                }
+                if let Some(&known) = self.verdict.get(&n) {
+                    chain.outward |= known;
+                    if first {
+                        chain.head = (Some(n), self.doomed.get(&n).cloned());
+                        first = false;
+                    }
+                    continue;
+                }
+            }
+            let Some(value) = tolerant(doc.cos().deref(&obj))? else {
+                continue;
+            };
+            if let Some(items) = value.as_array() {
+                stack.extend(items.iter().rev().cloned());
+                continue;
+            }
+            // Without `/S` it is no action (a structure element's attributes, say).
+            let Some(dict) = value.as_dict().filter(|d| d.contains_key("S")) else {
+                continue;
+            };
+            let kind = kind(doc, dict)?;
+            let name = kind
+                .as_deref()
+                .map_or_else(|| "?".to_owned(), |k| String::from_utf8_lossy(k).into_owned());
+            let out = outward(kind.as_deref(), dict);
+            chain.outward |= out;
+            let head = first;
+            if first {
+                chain.head = (object, Some(name.clone()));
+                first = false;
+            }
+            match object {
+                Some(n) => visited.push((n, name)),
+                // The trigger's own item names a direct first action.
+                None if out && !head => chain.direct.push(name),
+                None => {}
+            }
+            if let Some(next) = dict.get("Next") {
+                stack.push(next.clone());
             }
         }
+        for (n, name) in visited {
+            self.verdict.insert(n, chain.outward);
+            if chain.outward {
+                self.doomed.insert(n, name);
+            }
+        }
+        Ok(chain)
     }
-    Ok((names, order))
 }
 
-/// Removes the actions `trigger`'s value fires, listing each.
-struct Stripper<'r> {
+/// What the walk over every dictionary collects.
+struct Found<'r> {
     report: &'r mut SanitiseReport,
-    /// Outward actions' objects, deleted once every trigger is cut.
-    doomed: BTreeSet<u32>,
+    /// The form fields whose format or keystroke scripts went, by object.
+    losing_format: BTreeSet<u32>,
 }
 
-impl Stripper<'_> {
-    fn list(&mut self, links: Vec<Link>, holder: Option<u32>, trigger: &str) {
-        for link in links {
-            if link.outward
-                && let Some(n) = link.object
-            {
-                self.doomed.insert(n);
-            }
+impl Found<'_> {
+    /// Lists a trigger taken out with the chain it fired.
+    fn trigger(&mut self, chain: &Chain, holder: Option<u32>, trigger: &str) {
+        self.report.active_content.push(
+            Removed::new(RemovedKind::Trigger, chain.head.0)
+                .held_by(holder)
+                .of_subtype(chain.head.1.clone())
+                .fired_by(trigger.to_owned()),
+        );
+        for kind in &chain.direct {
             self.report.active_content.push(
-                Removed::new(RemovedKind::Action, link.object)
+                Removed::new(RemovedKind::Action, None)
                     .held_by(holder)
-                    .of_subtype(Some(link.kind))
+                    .of_subtype(Some(kind.clone()))
                     .fired_by(trigger.to_owned()),
             );
         }
     }
 }
 
-impl Stripper<'_> {
-    /// Takes out of `dict` (held by `holder`) its `/AA` and every `/A` or `/PA` whose actions
-    /// act outside the page, listing each action; a field's format or keystroke script adds its
-    /// name to `losing_format`. Whether it changed `dict`.
-    fn strip_dict(
-        &mut self,
-        doc: &laminapdf_model::Document,
-        dict: &mut Dict,
-        holder: Option<u32>,
-        field: Option<&String>,
-        losing_format: &mut Vec<String>,
-    ) -> Result<bool> {
-        // An action dictionary's own `/Next` is handled through the chain that reaches it.
-        if dict.contains_key("S") && !dict.contains_key("Subtype") {
-            return Ok(false);
-        }
-        let mut changed = false;
-        for key in ["A", "PA"] {
-            if let Some(a) = dict.get(key) {
-                let links = chain(doc, a)?;
-                if links.iter().any(|l| l.outward) {
-                    self.list(links, holder, key);
-                    dict.remove(key);
-                    changed = true;
-                }
+/// Takes out of `dict` (held by object `holder`) what runs on its own or acts outside the page,
+/// listing each trigger. Whether it changed `dict`.
+fn strip_dict(
+    doc: &laminapdf_model::Document,
+    dict: &mut Dict,
+    holder: u32,
+    fields: &BTreeSet<u32>,
+    actions: &mut Actions,
+    found: &mut Found<'_>,
+) -> Result<bool> {
+    let mut changed = false;
+    for key in ["A", "PA"] {
+        if let Some(a) = dict.get(key) {
+            let chain = actions.walk(doc, a)?;
+            if chain.outward {
+                found.trigger(&chain, Some(holder), key);
+                dict.remove(key);
+                changed = true;
             }
         }
-        let Some(aa) = dict.remove("AA") else {
-            return Ok(changed);
-        };
-        if let Some(aa) = tolerant(doc.cos().deref(&aa))?
-            && let Some(aa) = aa.as_dict()
-        {
-            if (aa.contains_key("F") || aa.contains_key("K"))
-                && let Some(name) = field
-                && !losing_format.contains(name)
-            {
-                losing_format.push(name.clone());
-            }
-            for (trigger, action) in aa.iter() {
-                let links = chain(doc, action)?;
-                self.list(
-                    links,
-                    holder,
-                    &format!("AA/{}", String::from_utf8_lossy(trigger.as_bytes())),
-                );
-            }
-        }
-        Ok(true)
     }
-}
-
-pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport) -> Result<()> {
-    let (fields, order) = field_names(doc)?;
-    let catalog_num = doc.trailer().get("Root").and_then(number);
-    let catalog = doc.catalog()?;
-    let mut s = Stripper {
-        report,
-        doomed: BTreeSet::new(),
-    };
     // An `/OpenAction` array is a destination, which stays (§12.3.2).
-    if let Some(open) = catalog.get("OpenAction")
+    if let Some(open) = dict.get("OpenAction")
         && tolerant(doc.cos().deref(open))?.is_some_and(|o| o.as_dict().is_some())
     {
-        let links = chain(doc, open)?;
-        s.list(links, catalog_num, "OpenAction");
-        set_catalog_entry(&mut doc.cos_mut().edit(), "OpenAction", None)?;
+        let chain = actions.walk(doc, open)?;
+        found.trigger(&chain, Some(holder), "OpenAction");
+        dict.remove("OpenAction");
+        changed = true;
     }
+    for key in ["OnInstantiate", "Scripts"] {
+        if let Some(script) = dict.remove(key) {
+            if let Some(n) = number(&script) {
+                actions.doomed.insert(n, key.to_owned());
+            }
+            found.report.active_content.push(
+                Removed::new(RemovedKind::Script, number(&script))
+                    .held_by(Some(holder))
+                    .of_subtype(Some(key.to_owned())),
+            );
+            changed = true;
+        }
+    }
+    let Some(aa) = dict.remove("AA") else {
+        return Ok(changed);
+    };
+    if let Some(aa) = tolerant(doc.cos().deref(&aa))?
+        && let Some(aa) = aa.as_dict()
+    {
+        if (aa.contains_key("F") || aa.contains_key("K")) && fields.contains(&holder) {
+            found.losing_format.insert(holder);
+        }
+        for (trigger, action) in aa.iter() {
+            let chain = actions.walk(doc, action)?;
+            found.trigger(
+                &chain,
+                Some(holder),
+                &format!("AA/{}", String::from_utf8_lossy(trigger.as_bytes())),
+            );
+        }
+    }
+    Ok(true)
+}
+
+/// The objects of form fields and their widgets: whose `/AA` keystroke and format scripts are the
+/// field's formatting.
+fn field_objects(doc: &laminapdf_model::Document) -> Result<BTreeSet<u32>> {
+    let mut out = BTreeSet::new();
+    for field in doc.form()?.fields {
+        let ids = std::iter::once(field.id.as_lamina_id())
+            .chain(field.shared.iter().map(laminapdf_model::FieldId::as_lamina_id))
+            .chain(field.widgets.iter().map(|w| w.id.as_lamina_id()));
+        out.extend(ids.filter_map(|id| id.obj_ref().map(|r| r.num)));
+    }
+    Ok(out)
+}
+
+pub(super) fn strip(
+    doc: &mut laminapdf_model::Document,
+    report: &mut SanitiseReport,
+    budget: &mut Budget,
+) -> Result<()> {
+    let fields = field_objects(doc)?;
+    let catalog_num = doc.trailer().get("Root").and_then(number);
+    let mut actions = Actions {
+        budget: Budget::new(),
+        cap: MAX_CHAIN,
+        verdict: BTreeMap::new(),
+        doomed: BTreeMap::new(),
+    };
+    let mut found = Found {
+        report,
+        losing_format: BTreeSet::new(),
+    };
     let scripts = match doc.name_tree("JavaScript")? {
         Some(tree) => Some(tree.entries()?),
         None => None,
     };
     if let Some(entries) = scripts {
         for (_, action) in entries {
-            let links = chain(doc, &action)?;
-            s.list(links, catalog_num, "JavaScript");
+            let chain = actions.walk(doc, &action)?;
+            // A named script runs when the file opens, whatever its type.
+            if let (Some(n), Some(kind)) = &chain.head {
+                actions.doomed.insert(*n, kind.clone());
+            }
+            found.trigger(&chain, catalog_num, "JavaScript");
         }
         set_names_entry(&mut doc.cos_mut().edit(), "JavaScript", None)?;
     }
-    strip_xfa(doc, s.report)?;
-    let mut losing_format: Vec<String> = Vec::new();
-    for (num, object) in every_object(doc)? {
-        let (mut edited, holder) = ((*object).clone(), Some(num));
-        let dict = match &mut edited {
-            Object::Dict(d) => d,
-            Object::Stream(st) => &mut st.dict,
-            _ => continue,
-        };
-        if s.strip_dict(doc, dict, holder, fields.get(&num), &mut losing_format)? {
-            let r = object_ref(doc, num);
-            doc.cos_mut().edit().set(r, edited)?;
-        }
-    }
-    direct_annotations(doc, |doc, dict, page| {
-        s.strip_dict(doc, dict, Some(page), None, &mut losing_format)
+    strip_xfa(doc, found.report, budget)?;
+    edit_every_dict(doc, budget, |doc, dict, holder| {
+        strip_dict(doc, dict, holder, &fields, &mut actions, &mut found)
     })?;
-    let doomed = std::mem::take(&mut s.doomed);
-    for n in doomed {
-        delete(doc, n)?;
+    for (n, kind) in &actions.doomed {
+        found
+            .report
+            .active_content
+            .push(Removed::new(RemovedKind::Action, Some(*n)).of_subtype(Some(kind.clone())));
     }
-    if !losing_format.is_empty() {
-        losing_format.sort_by_key(|n| order.iter().position(|o| o == n));
-        report
+    for n in actions.doomed.keys() {
+        delete(doc, *n)?;
+    }
+    if !found.losing_format.is_empty() {
+        let fields = found.losing_format.into_iter().collect();
+        found
+            .report
             .warnings
-            .push(SanitiseWarning::FieldFormattingRemoved { fields: losing_format });
+            .push(SanitiseWarning::FieldFormattingRemoved { fields });
     }
     Ok(())
 }
@@ -229,7 +323,7 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
 /// Removes `/AcroForm /XFA` whole (a stream, or an array of names and packet streams) with its
 /// packets, and the catalog's `/NeedsRendering`. The `AcroForm` fields stay as the static
 /// fallback; a form with none was XFA only, which the report says.
-fn strip_xfa(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport) -> Result<()> {
+fn strip_xfa(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport, budget: &mut Budget) -> Result<()> {
     let form = doc.form()?;
     if !form.has_xfa {
         return Ok(());
@@ -244,15 +338,22 @@ fn strip_xfa(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport) -
     report
         .active_content
         .push(Removed::new(RemovedKind::Xfa, number(&xfa)).held_by(acro_num));
-    let mut packets: Vec<u32> = Vec::new();
+    let mut packets: BTreeSet<u32> = BTreeSet::new();
     if let Some(value) = tolerant(doc.cos().deref(&xfa))? {
         match value.as_array() {
-            Some(items) => packets.extend(items.iter().take(MAX_CHAIN).filter_map(number)),
+            Some(items) => {
+                for item in items.iter().take(MAX_CHAIN) {
+                    budget.charge()?;
+                    packets.extend(number(item));
+                }
+            }
             None => packets.extend(number(&xfa)),
         }
     }
     // The array's own object, when it has one, is the `Xfa` item; its members are packets.
-    packets.retain(|p| Some(*p) != number(&xfa));
+    if let Some(n) = number(&xfa) {
+        packets.remove(&n);
+    }
     edit_form(doc, |f| {
         f.remove("XFA");
     })?;
@@ -272,4 +373,88 @@ fn strip_xfa(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport) -
         report.warnings.push(SanitiseWarning::XfaOnlyContentRemoved);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+
+    use laminapdf_cos::Object;
+    use laminapdf_test_fixtures::classic_with_root;
+
+    use super::{Actions, BTreeMap, Budget};
+
+    /// The chain of `named` internal actions, then a script when `script`, walked with `cap`
+    /// and `budget`: whether it counts as outward.
+    fn walk(named: u32, script: bool, cap: usize, budget: usize) -> crate::error::Result<bool> {
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [] /Count 0 >>".to_owned(),
+        ];
+        for i in 0..named {
+            objects.push(format!("<< /S /Named /N /NextPage /Next {} 0 R >>", 4 + i));
+        }
+        objects.push(if script {
+            "<< /S /JavaScript /JS (x) >>".to_owned()
+        } else {
+            "<< /S /GoTo /D [] >>".to_owned()
+        });
+        let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+        let doc = laminapdf_model::Document::open(classic_with_root(&refs, ""), laminapdf_cos::OpenOptions::default())
+            .unwrap();
+        let mut actions = Actions {
+            budget: Budget::of(budget),
+            cap,
+            verdict: BTreeMap::new(),
+            doomed: BTreeMap::new(),
+        };
+        let start = Object::Ref(laminapdf_cos::ObjRef::new(3, 0));
+        actions.walk(&doc, &start).map(|chain| chain.outward)
+    }
+
+    #[test]
+    fn a_chain_within_the_cap_is_read_whole() {
+        assert_eq!(
+            (walk(1, true, 3, 100).unwrap(), walk(1, false, 3, 100).unwrap()),
+            (true, false)
+        );
+    }
+
+    #[test]
+    fn a_chain_past_the_cap_counts_as_outward_even_when_its_tail_is_internal() {
+        assert_eq!(
+            (walk(5, false, 3, 100).unwrap(), walk(5, false, 100, 100).unwrap()),
+            (true, false)
+        );
+    }
+
+    /// Two triggers sharing a chain: the second walk takes the first's verdict instead of the
+    /// chain, so both fit a budget the chain's length twice over wouldn't.
+    #[test]
+    fn a_shared_chain_is_walked_once() {
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [] /Count 0 >>".to_owned(),
+        ];
+        for i in 0..5 {
+            objects.push(format!("<< /S /Named /N /NextPage /Next {} 0 R >>", 4 + i));
+        }
+        objects.push("<< /S /JavaScript /JS (x) >>".to_owned());
+        let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+        let doc = laminapdf_model::Document::open(classic_with_root(&refs, ""), laminapdf_cos::OpenOptions::default())
+            .unwrap();
+        let mut actions = Actions {
+            budget: Budget::of(8),
+            cap: 100,
+            verdict: BTreeMap::new(),
+            doomed: BTreeMap::new(),
+        };
+        let start = Object::Ref(laminapdf_cos::ObjRef::new(3, 0));
+        assert!(actions.walk(&doc, &start).unwrap().outward);
+        assert!(actions.walk(&doc, &start).unwrap().outward);
+    }
+
+    #[test]
+    fn running_out_of_work_fails_the_walk() {
+        assert_eq!(walk(5, false, 100, 3).unwrap_err().code(), "sanitise-incomplete");
+    }
 }

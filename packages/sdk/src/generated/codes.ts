@@ -292,6 +292,11 @@ export type WarningCode =
   | "pdfa-attachment-incomplete"
   | "pdfa-color-space"
   | "pdfa-optional-content"
+  | "field-formatting-removed"
+  | "xfa-only-content-removed"
+  | "conformance-claim-removed"
+  | "redaction-marks-kept"
+  | "hidden-content-kept"
   | "tounicode-conflict"
   | "whole-font-rebuilt"
   | "flow-keep-broken"
@@ -605,6 +610,11 @@ export const WARNING_CODES: readonly WarningCode[] = [
   "pdfa-attachment-incomplete",
   "pdfa-color-space",
   "pdfa-optional-content",
+  "field-formatting-removed",
+  "xfa-only-content-removed",
+  "conformance-claim-removed",
+  "redaction-marks-kept",
+  "hidden-content-kept",
   "tounicode-conflict",
   "whole-font-rebuilt",
   "flow-keep-broken",
@@ -783,6 +793,11 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "pdfa-attachment-incomplete": "usage",
   "pdfa-color-space": "usage",
   "pdfa-optional-content": "usage",
+  "field-formatting-removed": "usage",
+  "xfa-only-content-removed": "usage",
+  "conformance-claim-removed": "usage",
+  "redaction-marks-kept": "usage",
+  "hidden-content-kept": "unsupported",
   "sink": "io",
   "not-rebased": "state",
   "sink-not-empty": "usage",
@@ -1070,6 +1085,11 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "pdfa-attachment-incomplete": "attach the file to the document, a page or an annotation, with its modification date and MIME type",
   "pdfa-color-space": "convert the image to the output intent's colour space (RGB for an RGB intent, CMYK for a CMYK intent), or give it an ICC profile, before you add it; or save without the PDF/A claim (removeConformanceClaims)",
   "pdfa-optional-content": "add the mark without hideable, or save without the PDF/A claim (removeConformanceClaims)",
+  "field-formatting-removed": "tell the person; fill those fields with values already formatted, or keep the active content",
+  "xfa-only-content-removed": "keep the active content to keep the form, or convert the form before sanitising",
+  "conformance-claim-removed": "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
+  "redaction-marks-kept": "apply the redactions first, then sanitise",
+  "hidden-content-kept": "check the file with laminapdf reveal; removing hidden content comes in a later release",
   "sink": "check the destination and retry the save; the document is unchanged",
   "not-rebased": "retry rebase with the saved output carried by the error",
   "sink-not-empty": "pass an empty sink: output offsets count from the sink's first byte",

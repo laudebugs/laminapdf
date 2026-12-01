@@ -99,6 +99,10 @@ pub enum Owner {
     },
     /// A form field, by its full name.
     FormField(String),
+    /// A bookmark (an outline item), by its object.
+    ///
+    /// Added in 0.7.0.
+    Outline(Option<u32>),
 }
 
 /// An action reached from a trigger, directly or through `/Next` (§12.6.4).
@@ -204,6 +208,11 @@ pub struct Disclosure {
     pub attachments: Vec<EmbeddedFile>,
     /// Every action reached from a trigger, once each.
     pub actions: Vec<Action>,
+    /// The action walk stopped at its limit, so actions it didn't list may exist: count it as
+    /// active content.
+    ///
+    /// Added in 0.7.0.
+    pub actions_truncated: bool,
     /// Whether the interactive form holds an XFA form (`/XFA`).
     pub xfa: bool,
     /// Annotations, page by page.
@@ -308,6 +317,7 @@ impl Document {
         scan.document_actions(&catalog)?;
         scan.pages()?;
         scan.fields(&catalog)?;
+        scan.outlines(&catalog)?;
         scan.layers(&catalog)?;
         scan.out.attachments = self.embedded_files()?;
         Ok(scan.out)

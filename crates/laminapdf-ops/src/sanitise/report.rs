@@ -1,6 +1,6 @@
 //! [`SanitiseReport`]: what a sanitising op removed, item by item, by the object numbers
-//! `laminapdf reveal` lists (E11 plan §2.3). It holds object numbers, names and counts, never
-//! document text.
+//! `laminapdf reveal` lists (E11 plan §2.3). It holds object numbers, PDF names (types, keys)
+//! and counts, never document text.
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,8 @@ pub enum RemovedKind {
     PieceInfo,
     /// A page's thumbnail image (`/Thumb`, §12.3.4).
     Thumbnail,
+    /// A modification date an object keeps for itself (`/LastModified`, §14.6).
+    LastModified,
     /// An annotation: a comment, markup or file attachment, with its popup and replies.
     Annotation,
     /// An embedded file: a file specification with an `/EF` entry (§7.11.4).
@@ -32,9 +34,18 @@ pub enum RemovedKind {
     AssociatedFiles,
     /// The catalog's `/Collection`: a portfolio's layout (§12.3.5).
     Collection,
-    /// An action that runs a script, launches, submits, imports, follows a link out of the
-    /// file, or fires on its own (`/OpenAction`, `/AA`, the `/JavaScript` name tree).
+    /// An action object deleted because it runs a script, launches, submits, imports, follows
+    /// a link out of the file, or belongs to a chain that does; or a direct one of those, removed
+    /// with its trigger. Its `/S` is the `subtype`.
     Action,
+    /// A trigger taken out with what it fired: an `/OpenAction` action, a key of an `/AA`
+    /// dictionary, an `/A` or `/PA` whose actions act outside the page, a named script. `object`
+    /// is the first action it fired, `subtype` its `/S`, `trigger` the key. The action objects
+    /// themselves are listed as [`RemovedKind::Action`] only when they were deleted.
+    Trigger,
+    /// A script held outside an action: a 3D stream's `/OnInstantiate` or a rich-media
+    /// `/Scripts` list (the key is the `subtype`).
+    Script,
     /// The interactive form's XFA part (`/XFA`, §12.7.9).
     Xfa,
     /// One of the XFA part's packet streams (template, datasets, config, …).
@@ -43,6 +54,9 @@ pub enum RemovedKind {
     Revision,
     /// An object nothing in the document references, which the full rewrite leaves out.
     UnreferencedObject,
+    /// A trailer entry the format doesn't define (anything but `/Root`, `/Info`, `/Encrypt`,
+    /// `/ID` and the cross-reference keys), with what it reaches: the key is the `subtype`.
+    TrailerEntry,
 }
 
 /// One thing a sanitising op removed.
@@ -127,11 +141,10 @@ pub enum SanitiseWarning {
     /// did: what the XFA part drew is gone.
     XfaOnlyContentRemoved,
     /// These form fields lost their format and keystroke scripts with the rest of the active
-    /// content, so their values no longer format as typed (ADR 0021 §3): fully qualified
-    /// names, in the form's order.
+    /// content, so their values no longer format as typed (ADR 0021 §3).
     FieldFormattingRemoved {
-        /// The fields' fully qualified names.
-        fields: Vec<String>,
+        /// The fields' (or their widgets') object numbers, ascending.
+        fields: Vec<u32>,
     },
     /// Unapplied redactions stayed when the comments went: removing one would hide nothing and
     /// drop the only sign that the redaction never happened. Apply them, then sanitise
@@ -140,6 +153,10 @@ pub enum SanitiseWarning {
         /// The `Redact` annotations' object numbers.
         annotations: Vec<u32>,
     },
+    /// What `laminapdf reveal` calls hidden content stayed: layers that are off, content outside
+    /// the page, and text drawn so no one sees it. Removing it is still to come; this run
+    /// didn't look.
+    HiddenContentKept,
     /// The XMP packet went with the metadata, and with it the file's PDF/A or PDF/UA claim:
     /// the file no longer says it conforms.
     ConformanceClaimRemoved {
@@ -152,6 +169,48 @@ pub enum SanitiseWarning {
         #[cfg_attr(feature = "tsify", tsify(optional))]
         pdfua: Option<u8>,
     },
+}
+
+impl SanitiseWarning {
+    /// Every code, in the order `fixtures/codes.json`'s `opWarnings` lists them, after the
+    /// conformance warnings.
+    ///
+    /// Added in 0.7.0.
+    pub const CODES: &'static [&'static str] = &[
+        "field-formatting-removed",
+        "xfa-only-content-removed",
+        "conformance-claim-removed",
+        "redaction-marks-kept",
+        "hidden-content-kept",
+    ];
+
+    /// The stable kebab-case code, as the JSON form's `code`.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::FieldFormattingRemoved { .. } => "field-formatting-removed",
+            Self::XfaOnlyContentRemoved => "xfa-only-content-removed",
+            Self::ConformanceClaimRemoved { .. } => "conformance-claim-removed",
+            Self::RedactionMarksKept { .. } => "redaction-marks-kept",
+            Self::HiddenContentKept => "hidden-content-kept",
+        }
+    }
+
+    /// The kind ([ADR 0026] §2), as `fixtures/codes.json` lists it: `usage` for what the
+    /// removals did, `unsupported` for what this release can't remove yet.
+    ///
+    /// [ADR 0026]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0026-error-and-diagnostic-contract.md
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn kind(&self) -> laminapdf_cos::ErrorKind {
+        match self {
+            Self::HiddenContentKept => laminapdf_cos::ErrorKind::Unsupported,
+            _ => laminapdf_cos::ErrorKind::Usage,
+        }
+    }
 }
 
 /// What a sanitising op removed (`laminapdf.sanitise/1`, E11 plan §2.3): one list per
@@ -259,5 +318,37 @@ impl SanitiseReport {
                 self.warnings.push(w.clone());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SanitiseWarning;
+    use crate::test_codes as codes;
+
+    fn samples() -> [SanitiseWarning; 5] {
+        [
+            SanitiseWarning::FieldFormattingRemoved { fields: vec![1] },
+            SanitiseWarning::XfaOnlyContentRemoved,
+            SanitiseWarning::ConformanceClaimRemoved {
+                pdfa: Some(2),
+                pdfua: None,
+            },
+            SanitiseWarning::RedactionMarksKept { annotations: vec![1] },
+            SanitiseWarning::HiddenContentKept,
+        ]
+    }
+
+    #[test]
+    fn codes_lists_every_variant_in_order_and_the_json_form_carries_it() {
+        assert_eq!(samples().map(|w| w.code()), SanitiseWarning::CODES);
+        for w in samples() {
+            assert_eq!(serde_json::to_value(&w).unwrap_or_default()["code"], w.code());
+        }
+    }
+
+    #[test]
+    fn every_variant_has_the_kind_codes_json_lists() {
+        codes::assert_kinds_match(samples().iter().map(|w| (w.code(), w.kind().as_str())));
     }
 }

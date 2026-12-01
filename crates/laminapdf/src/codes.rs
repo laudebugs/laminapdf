@@ -79,6 +79,10 @@ const _: () = assert!(
     all_warnings_listed(crate::EditWarning::CODES),
     "an edit warning code is not in codes.json"
 );
+const _: () = assert!(
+    all_warnings_listed(laminapdf_ops::SanitiseWarning::CODES),
+    "a sanitise warning code is not in codes.json"
+);
 #[cfg(feature = "text")]
 const _: () = assert!(
     all_warnings_listed(crate::SummaryWarning::CODES),

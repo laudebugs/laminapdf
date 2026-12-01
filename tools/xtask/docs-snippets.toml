@@ -87,6 +87,10 @@ ts = "packages/sdk/examples/check-xfa-form.ts"
 rust = "crates/laminapdf/examples/check_xfa_form.rs"
 
 [[pair]]
+ts = "packages/sdk/examples/sanitise-a-file.ts"
+rust = "crates/laminapdf/examples/sanitise_a_file.rs"
+
+[[pair]]
 ts = "packages/sdk/examples/comment-summary.ts"
 rust = "crates/laminapdf/examples/comment_summary.rs"
 

@@ -517,6 +517,21 @@ fn samples() -> BTreeMap<&'static str, serde_json::Value> {
     for w in warnings {
         out.insert(w.code(), serde_json::to_value(w.diagnostic().data).unwrap());
     }
+    // A sanitise's warnings travel in its report, whose JSON form holds the code beside the data.
+    for w in [
+        laminapdf::SanitiseWarning::FieldFormattingRemoved { fields: vec![41] },
+        laminapdf::SanitiseWarning::XfaOnlyContentRemoved,
+        laminapdf::SanitiseWarning::ConformanceClaimRemoved {
+            pdfa: Some(2),
+            pdfua: Some(1),
+        },
+        laminapdf::SanitiseWarning::RedactionMarksKept { annotations: vec![4] },
+        laminapdf::SanitiseWarning::HiddenContentKept,
+    ] {
+        let mut data = serde_json::to_value(&w).unwrap();
+        data.as_object_mut().unwrap().remove("code");
+        out.insert(w.code(), data);
+    }
     out
 }
 

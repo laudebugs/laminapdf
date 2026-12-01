@@ -18,7 +18,9 @@ references).
                 an /OpenAction script, a catalog /AA script, a page /AA Launch, a text field with
                 AFNumber format and keystroke scripts, a SubmitForm button, and a static XFA
                 part (template with a <script>, datasets, config) with /NeedsRendering; an
-                orphaned object; and three revisions, the first two holding SENTINEL-OLD-7f3a
+                orphaned object; a layer the default configuration turns off, with text in it
+                (hidden content, which E11d keeps); and three revisions, the first two holding
+                SENTINEL-OLD-7f3a
     only-metadata.pdf, only-annotations.pdf, only-attachments.pdf, only-scripts.pdf
                 one category each, as hidden-everything.pdf holds it, in one revision
     xfa-static.pdf   a text field and an XFA part whose template holds a <script>
@@ -170,6 +172,13 @@ def build(name, parts, revisions=1, fields=True):
                  " /DR << /Font << /Helv 5 0 R >> >> /XFA [(template) 43 0 R (datasets) 44 0 R (config) 45 0 R] >>")
         catalog.append("/AcroForm 40 0 R")
         expected["active-content"] += [30, 31, 32, 33, 35, 36]
+    if "layers" in parts:
+        # A layer the default configuration turns off, with text in it: hidden content, which
+        # this sanitiser keeps and reports as kept (E11h removes it).
+        o[70] = "<< /Type /OCG /Name (Draft) >>"
+        catalog.append("/OCProperties << /OCGs [70 0 R] /D << /OFF [70 0 R] /Order [70 0 R] >> >>")
+        page[4] = "/Resources << /Font << /F1 5 0 R >> /Properties << /oc1 70 0 R >> >>"
+        o[4] = ("", f"BT /F1 12 Tf 72 700 Td ({KEEP}) Tj ET /OC /oc1 BDC BT /F1 12 Tf 72 650 Td (draft layer) Tj ET EMC".encode())
     if "orphan" in parts:
         o[61] = f"<< /Note ({ORPHAN}) >>"
     if names:
@@ -184,10 +193,11 @@ def build(name, parts, revisions=1, fields=True):
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     info = "60 0 R" if 60 in o else None
     if revisions > 1:
+        latest = o[4]
         o[4] = content(f"{KEEP} {OLD}")
     prev = section(out, o, size, {"Root": "1 0 R", "Info": info})
     for rev in range(1, revisions):
-        update = {4: content(KEEP)} if rev == revisions - 1 else {60: f"<< /Title ({OLD} two) /Author ({META}) >>"}
+        update = {4: latest} if rev == revisions - 1 else {60: f"<< /Title ({OLD} two) /Author ({META}) >>"}
         if rev == revisions - 1 and 60 in o:
             update[60] = f"<< /Title ({META}) /Author ({META}) /Custom ({META}) >>"
         prev = section(out, update, size, {"Root": "1 0 R", "Info": info, "Prev": prev})
@@ -224,7 +234,7 @@ def xfa(name, dynamic):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    every = {"metadata", "annotations", "attachments", "active-content", "orphan"}
+    every = {"metadata", "annotations", "attachments", "active-content", "orphan", "layers"}
     build("hidden-everything.pdf", every, revisions=3)
     build("only-metadata.pdf", {"metadata"})
     build("only-annotations.pdf", {"annotations"})

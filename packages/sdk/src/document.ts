@@ -2329,13 +2329,20 @@ export class Document extends Handle<BaseGlue> {
 
   /**
    * Removes what the document holds beyond its visible pages (`sanitise`): every category by default,
-   * or those named: `"metadata"` (Info, XMP, metadata streams, application data, thumbnails),
-   * `"attachments"` (embedded files, file attachment comments), `"active-content"` (scripts, actions
-   * that run on their own, launch, submit or leave the file, and XFA) and `"annotations"` (comments
-   * and markup; links, form fields and unapplied redactions stay). `"history"` always runs: the next
-   * save rewrites the whole file, so no earlier revision or orphaned object survives. The returned
-   * {@link Edited}'s `sanitised` lists every item removed by its object number. One undo puts it all
-   * back.
+   * or those named: `"metadata"` (Info, XMP, metadata streams, application data, modification dates,
+   * thumbnails), `"attachments"` (embedded files, file attachment comments), `"active-content"`
+   * (scripts, actions that run on their own, launch, submit or leave the file, and XFA) and
+   * `"annotations"` (comments and markup; links, form fields and unapplied redactions stay).
+   * `"history"` always runs: the next save rewrites the whole file, so no earlier revision or
+   * orphaned object survives. Form values and hidden content (layers that are off, hidden text) stay,
+   * and the report says hidden content was kept. The returned {@link Edited}'s `sanitised` lists every
+   * item removed by its object number. Each category is also an op of its own for
+   * {@link Document.apply}: `{ op: "stripMetadata", args: {} }`, `stripAttachments`,
+   * `stripActiveContent` and `stripAnnotations`.
+   *
+   * One undo puts back what it removed. A sanitise that found nothing to remove leaves no step to
+   * undo, but still asks the next save to rewrite the file ({@link Document.rewriteRequested});
+   * {@link Document.cancelRewrite} drops that.
    *
    * ```ts
    * const { sanitised } = doc.sanitise();
@@ -2345,7 +2352,7 @@ export class Document extends Handle<BaseGlue> {
    *
    * @throws {@link LaminaPdfError} `sanitise-incomplete` when the check after the removals still
    *   finds something (nothing is removed then); as {@link Document.apply}. A save of a signed file
-   *   refuses with `would-invalidate-signatures`.
+   *   refuses with `would-invalidate-signatures` unless signatures may be invalidated.
    *
    * @since 0.7.0
    */
@@ -2587,6 +2594,29 @@ export class Document extends Handle<BaseGlue> {
    */
   removesEncryption(): boolean {
     return this.call(() => this.#doc.removesEncryption());
+  }
+
+  /**
+   * Whether a {@link Document.sanitise} that found nothing to remove waits for the next save to
+   * rewrite the file whole (so its earlier revisions go). Such a sanitise leaves no step to undo:
+   * {@link Document.cancelRewrite} drops the request.
+   *
+   * @since 0.7.0
+   */
+  rewriteRequested(): boolean {
+    return this.call(() => this.#doc.rewriteRequested());
+  }
+
+  /**
+   * Drops the full rewrite a {@link Document.sanitise} that found nothing asked for (the person
+   * cancelled before saving). The other unsaved edits stay as they were.
+   *
+   * @throws {@link LaminaPdfError} `nested-transaction` inside {@link Document.transact}.
+   *
+   * @since 0.7.0
+   */
+  cancelRewrite(): void {
+    this.call(() => this.#doc.cancelRewrite());
   }
 
   /**

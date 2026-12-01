@@ -1,15 +1,21 @@
 //! [`StripMetadata`](super::StripMetadata)'s removals: the Info dictionary, the XMP packet,
-//! object-level metadata streams, `/PieceInfo` and page thumbnails (ISO 32000-2 §14.3, §14.5,
-//! §12.3.4).
+//! every other `/Metadata` stream, `/PieceInfo`, `/LastModified` and thumbnails, in any
+//! dictionary at any depth (ISO 32000-2 §14.3, §14.5, §12.3.4, §14.6).
 
 use laminapdf_model::set_catalog_entry;
 use laminapdf_model::xmp::PacketState;
 
 use super::report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
-use super::walk::{delete, dict_of, every_object, exists, number, take_keys};
+use std::collections::BTreeSet;
+
+use super::walk::{Budget, delete, dict_of, edit_every_dict, every_object, number};
 use crate::error::Result;
 
-pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport) -> Result<()> {
+pub(super) fn strip(
+    doc: &mut laminapdf_model::Document,
+    report: &mut SanitiseReport,
+    budget: &mut Budget,
+) -> Result<()> {
     // A packet that can't be read claims nothing the file could lose.
     if let Ok(PacketState::Parsed(packet)) = doc.xmp() {
         let claim = SanitiseWarning::ConformanceClaimRemoved {
@@ -38,50 +44,43 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
             delete(doc, num)?;
         }
     }
-    for (num, object) in every_object(doc)? {
-        let Some(dict) = dict_of(&object) else { continue };
-        if dict.get_name("Type") == Some(b"Metadata") {
-            if !exists(doc, num)? {
-                continue; // Deleted with the object that held it, and listed there.
+    // Then every dictionary of every object, its direct ones too, whatever its `/Type` says.
+    let mut doomed: BTreeSet<u32> = BTreeSet::new();
+    let found = &mut report.metadata;
+    edit_every_dict(doc, budget, |_, dict, holder| {
+        let mut changed = false;
+        for (key, kind) in KEYS {
+            let Some(value) = dict.remove(key) else { continue };
+            changed = true;
+            let object = number(&value);
+            // `/PieceInfo` and `/LastModified` are the holder's own data; a metadata stream or
+            // a thumbnail is an object of its own, deleted so nothing else can still reach it.
+            if matches!(kind, RemovedKind::MetadataStream | RemovedKind::Thumbnail) {
+                doomed.extend(object);
             }
-            // A metadata stream nothing references any more still holds its packet.
+            found.push(Removed::new(kind, object).held_by(Some(holder)));
+        }
+        Ok(changed)
+    })?;
+    for num in &doomed {
+        delete(doc, *num)?;
+    }
+    // A metadata stream nothing references any more still holds its packet.
+    for (num, object) in every_object(doc, budget)? {
+        if dict_of(&object).is_some_and(|d| d.get_name("Type") == Some(b"Metadata")) && !doomed.contains(&num) {
             report
                 .metadata
                 .push(Removed::new(RemovedKind::MetadataStream, Some(num)));
             delete(doc, num)?;
-            continue;
-        }
-        let page = dict.get_name("Type") == Some(b"Page");
-        let keys: &[&str] = if page {
-            &["Metadata", "PieceInfo", "Thumb"]
-        } else {
-            &["Metadata", "PieceInfo"]
-        };
-        if !keys.iter().any(|k| dict.contains_key(k)) {
-            continue;
-        }
-        let taken = take_keys(doc, num, keys)?;
-        let kinds = [
-            RemovedKind::MetadataStream,
-            RemovedKind::PieceInfo,
-            RemovedKind::Thumbnail,
-        ];
-        for (value, kind) in taken.into_iter().zip(kinds) {
-            let Some(value) = value else { continue };
-            let object = number(&value);
-            // A `/PieceInfo` dictionary is the object's own data; a metadata stream or a
-            // thumbnail is an object of its own, deleted so nothing else can still reach it.
-            if kind != RemovedKind::PieceInfo
-                && let Some(n) = object
-            {
-                delete(doc, n)?;
-                // Listed under its own number once, not again by the walk.
-                report
-                    .metadata
-                    .retain(|r| !(r.kind == kind && r.object == Some(n) && r.holder.is_none()));
-            }
-            report.metadata.push(Removed::new(kind, object).held_by(Some(num)));
         }
     }
     Ok(())
 }
+
+/// The keys [`strip`] takes out of every dictionary, each with what it holds.
+const KEYS: [(&str, RemovedKind); 4] = [
+    ("Metadata", RemovedKind::MetadataStream),
+    ("PieceInfo", RemovedKind::PieceInfo),
+    ("Thumb", RemovedKind::Thumbnail),
+    ("LastModified", RemovedKind::LastModified),
+];

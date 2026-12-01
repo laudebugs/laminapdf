@@ -8,7 +8,47 @@ use crate::outline::ActionKind;
 /// Actions listed at most, so a file with a huge `/Next` graph stays bounded.
 const MAX_ACTIONS: usize = 10_000;
 
+/// Bookmarks read at most, so a hostile outline stays bounded.
+const MAX_OUTLINE_ITEMS: usize = 100_000;
+
 impl Scan<'_> {
+    /// Each bookmark's `/A` (§12.3.3), the tree walked through `/First` and `/Next`, each item
+    /// once, within [`MAX_OUTLINE_ITEMS`]; past it, the walk counts as cut short.
+    pub(super) fn outlines(&mut self, catalog: &Dict) -> Result<()> {
+        let Some(root) = catalog.get("Outlines") else {
+            return Ok(());
+        };
+        let Some(root) = self.read(root)? else {
+            return Ok(());
+        };
+        let mut stack: Vec<Object> = root
+            .as_dict()
+            .and_then(|d| d.get("First").cloned())
+            .into_iter()
+            .collect();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut steps = 0_usize;
+        while let Some(item) = stack.pop() {
+            steps += 1;
+            if steps > MAX_OUTLINE_ITEMS {
+                self.out.actions_truncated = true;
+                return Ok(());
+            }
+            let object = item.as_ref().map(|r| r.num);
+            if object.is_some_and(|n| !seen.insert(n)) {
+                continue;
+            }
+            let Some(value) = self.read(&item)? else { continue };
+            let Some(dict) = value.as_dict() else { continue };
+            if let Some(a) = dict.get("A") {
+                self.actions(a, &Trigger::Activate, &Owner::Outline(object))?;
+            }
+            stack.extend(dict.get("Next").cloned());
+            stack.extend(dict.get("First").cloned());
+        }
+        Ok(())
+    }
+
     /// The catalog's `/OpenAction` and `/AA`, and the `/JavaScript` name tree.
     pub(super) fn document_actions(&mut self, catalog: &Dict) -> Result<()> {
         if let Some(open) = catalog.get("OpenAction") {
@@ -51,6 +91,7 @@ impl Scan<'_> {
         let mut stack = vec![start.clone()];
         while let Some(obj) = stack.pop() {
             if self.out.actions.len() >= MAX_ACTIONS {
+                self.out.actions_truncated = true;
                 return Ok(());
             }
             let object = obj.as_ref().map(|r| r.num);
@@ -65,9 +106,14 @@ impl Scan<'_> {
                 continue;
             }
             let Some(dict) = action.as_dict() else { continue };
-            let Some(kind) = dict.get("S").and_then(name_of) else {
-                continue;
-            };
+            // `/S` may be a reference to the name (pdf.js follows it); one that can't be read as a
+            // name is still an action, of a type no one knows.
+            let Some(s) = dict.get("S") else { continue };
+            let kind = self
+                .read(s)?
+                .as_deref()
+                .and_then(name_of)
+                .unwrap_or_else(|| "?".to_owned());
             let kind = ActionKind::from_name(kind.as_bytes());
             let script_bytes = match kind {
                 ActionKind::JavaScript => self.script_bytes(dict)?,

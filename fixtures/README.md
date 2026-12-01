@@ -536,7 +536,7 @@ python3 tools/fixtures/sanitise.py
 
 | File | What it hides |
 | --- | --- |
-| `hidden-everything.pdf` | Every category: Info and XMP, a page `/PieceInfo`, thumbnail and metadata stream; a comment with its popup and a reply, a highlight, a link out of the file, an internal link (kept) and a file attachment annotation; an embedded file, also in the catalog's `/AF`, and a portfolio `/Collection`; a document script, `/OpenAction` and catalog `/AA` scripts, a page `/AA` Launch, a text field with number format and keystroke scripts, a SubmitForm button, and a static XFA part with a `<script>` and `/NeedsRendering`; an orphaned object; three revisions |
+| `hidden-everything.pdf` | Every category: Info and XMP, a page `/PieceInfo`, thumbnail and metadata stream; a comment with its popup and a reply, a highlight, a link out of the file, an internal link (kept) and a file attachment annotation; an embedded file, also in the catalog's `/AF`, and a portfolio `/Collection`; a document script, `/OpenAction` and catalog `/AA` scripts, a page `/AA` Launch, a text field with number format and keystroke scripts, a SubmitForm button, and a static XFA part with a `<script>` and `/NeedsRendering`; an orphaned object; a layer turned off by default with text in it (hidden content, which E11d keeps and reports); three revisions. No off-page content yet: E11h adds it |
 | `only-metadata.pdf`, `only-annotations.pdf`, `only-attachments.pdf`, `only-scripts.pdf` | One category each, as `hidden-everything.pdf` holds it, in one revision |
 | `xfa-static.pdf` | A text field and an XFA part whose template holds JavaScript and FormCalc scripts |
 | `xfa-dynamic.pdf` | An XFA-only form: no fields, the same scripts, `/NeedsRendering true` |

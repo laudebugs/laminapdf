@@ -16,6 +16,9 @@ mod annotations;
 mod attachments;
 mod metadata;
 mod report;
+mod scan;
+#[cfg(test)]
+mod tests;
 mod walk;
 
 use std::collections::BTreeSet;
@@ -27,6 +30,7 @@ pub use report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
 
 use crate::error::{Error, Result};
 use crate::op::Effect;
+use walk::Budget;
 
 /// What a sanitising op removes, by `laminapdf reveal`'s category names.
 ///
@@ -99,7 +103,7 @@ macro_rules! strip_op {
             }
 
             pub(crate) fn apply_to(doc: &mut laminapdf_model::Document) -> Result<Effect> {
-                run(doc, &[SanitiseCategory::$category])
+                run(doc, &[SanitiseCategory::$category], false)
             }
         }
     };
@@ -192,26 +196,29 @@ impl Sanitise {
     }
 
     pub(crate) fn apply_to(&self, doc: &mut laminapdf_model::Document) -> Result<Effect> {
-        run(doc, &self.categories)
+        run(doc, &self.categories, true)
     }
 }
 
 /// Runs the removals of `categories`, checks the document again, and lists what the rewrite
-/// will leave out besides.
-fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory]) -> Result<Effect> {
+/// will leave out besides. `sanitise` is set for [`Sanitise`], whose report says that hidden
+/// content stayed.
+fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory], sanitise: bool) -> Result<Effect> {
     let mut report = SanitiseReport::new(categories);
     let mut pages: BTreeSet<PageId> = BTreeSet::new();
+    let mut budget = Budget::new();
     let wants = |c| categories.contains(&c);
+    strip_trailer(doc, &mut report);
     // Actions first, so those of annotations removed later are listed too; metadata last, so
     // it finds the metadata of every object the others left.
     if wants(SanitiseCategory::ActiveContent) {
-        active::strip(doc, &mut report)?;
+        active::strip(doc, &mut report, &mut budget)?;
     }
     if wants(SanitiseCategory::Attachments) {
-        attachments::strip(doc, &mut report, &mut pages)?;
+        attachments::strip(doc, &mut report, &mut pages, &mut budget)?;
     }
     if wants(SanitiseCategory::Annotations) {
-        let (removed, touched) = annotations::remove(doc, annotations::comments)?;
+        let (removed, touched) = annotations::remove(doc, annotations::comments, true, &mut budget)?;
         report.annotations.extend(removed);
         pages.extend(touched);
         let kept = annotations::redactions(doc)?;
@@ -222,23 +229,61 @@ fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory]) -> 
         }
     }
     if wants(SanitiseCategory::Metadata) {
-        metadata::strip(doc, &mut report)?;
+        metadata::strip(doc, &mut report, &mut budget)?;
     }
+    if sanitise {
+        report.warnings.push(SanitiseWarning::HiddenContentKept);
+    }
+    finish(doc, report, pages, &mut budget)
+}
+
+/// Drops the trailer keys the format doesn't define, and so what only they reach: the full
+/// writer keeps every trailer key, so data hung there would ship (E11 plan §2.3's history).
+fn strip_trailer(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport) {
+    let mut trailer = doc.trailer().clone();
+    let extra: Vec<String> = trailer
+        .iter()
+        .filter(|(k, _)| !scan::TRAILER_KEYS.iter().any(|t| t.as_bytes() == k.as_bytes()))
+        .map(|(k, _)| String::from_utf8_lossy(k.as_bytes()).into_owned())
+        .collect();
+    for key in &extra {
+        if let Some(value) = trailer.remove(key) {
+            report
+                .history
+                .push(Removed::new(RemovedKind::TrailerEntry, walk::number(&value)).of_subtype(Some(key.clone())));
+        }
+    }
+    if !extra.is_empty() {
+        doc.cos_mut().edit().set_trailer(trailer);
+    }
+}
+
+/// The check after the removals: the disclosure scan (what `laminapdf reveal` reads) and the
+/// scan over what the save will write ([`scan::residue`]) must find nothing in the categories
+/// that ran, or the op fails with `sanitise-incomplete`. Then the history: the earlier revisions
+/// and the objects nothing references, which the rewrite leaves out.
+fn finish(
+    doc: &laminapdf_model::Document,
+    mut report: SanitiseReport,
+    pages: BTreeSet<PageId>,
+    budget: &mut Budget,
+) -> Result<Effect> {
     let found = doc.disclosure()?;
-    let left = residue(doc, &found, &report.categories);
+    let left = residue(doc, &found, &report.categories) + scan::residue(doc, &report.categories, budget)?;
     if left > 0 {
         return Err(Error::SanitiseIncomplete(left));
     }
     let revisions = doc.cos().revisions();
-    report.history = (0..revisions.saturating_sub(1))
-        .map(|i| Removed::new(RemovedKind::Revision, None).at(u32::try_from(i).ok()))
-        .chain(
-            found
-                .unreferenced
-                .iter()
-                .map(|n| Removed::new(RemovedKind::UnreferencedObject, Some(*n))),
-        )
-        .collect();
+    report.history.extend(
+        (0..revisions.saturating_sub(1))
+            .map(|i| Removed::new(RemovedKind::Revision, None).at(u32::try_from(i).ok()))
+            .chain(
+                found
+                    .unreferenced
+                    .iter()
+                    .map(|n| Removed::new(RemovedKind::UnreferencedObject, Some(*n))),
+            ),
+    );
     Ok(Effect {
         pages: pages.into_iter().collect(),
         removed: true,
@@ -268,7 +313,7 @@ fn residue(
             }
             SanitiseCategory::Attachments => found.attachments.len(),
             SanitiseCategory::ActiveContent => {
-                usize::from(found.xfa)
+                usize::from(found.xfa || found.actions_truncated)
                     + found
                         .actions
                         .iter()

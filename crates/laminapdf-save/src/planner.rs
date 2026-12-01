@@ -138,8 +138,9 @@ impl SavePlanner {
         let removing = doc.removes_encryption();
         // A sanitising op that found nothing to remove still asks for the rewrite that drops the
         // file's history.
-        let dirty = cos.is_dirty() || encrypting || removing || doc.rewrite_requested();
-        if dirty && pending.requires_rewrite() {
+        let requested = doc.rewrite_requested();
+        let dirty = cos.is_dirty() || encrypting || removing || requested.is_some();
+        if dirty && (pending.requires_rewrite() || requested.is_some()) {
             rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
         }
         let (field_names, widget_fields) = if signatures.has_field_rules() {
@@ -191,7 +192,11 @@ impl SavePlanner {
             constraint,
             conformance,
             packet_rewritten: dirty && pending.packet_rewritten(),
-            metadata_stripped: pending.sanitised().contains(&laminapdf_ops::SanitiseCategory::Metadata),
+            metadata_stripped: pending
+                .sanitised()
+                .iter()
+                .chain(requested.into_iter().flatten())
+                .any(|c| *c == laminapdf_ops::SanitiseCategory::Metadata),
             held_by_pages,
             held_by_annotations,
             field_names,

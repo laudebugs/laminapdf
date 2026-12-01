@@ -119,12 +119,12 @@ fn undo_leaves_the_next_save_byte_identical() {
 fn a_file_with_nothing_to_remove_is_still_rewritten_once() {
     let mut doc = open("corpus/hello-incremental.pdf");
     doc.apply_all(Origin::Local, [Op::from(Sanitise::all())]).unwrap();
-    assert!(doc.rewrite_requested());
+    assert!(doc.rewrite_requested().is_some());
     let mut out = Vec::new();
     let report = doc.save(&mut out, &SaveOptions::new()).unwrap();
     assert_eq!(report.mode(), SaveMode::FullRewrite);
     assert_eq!(out.windows(9).filter(|w| *w == b"startxref").count(), 1);
-    assert!(!doc.rewrite_requested() && !doc.has_unsaved_changes());
+    assert!(doc.rewrite_requested().is_none() && !doc.has_unsaved_changes());
 }
 
 /// 32 bytes that differ on every run (no seed is a literal).
@@ -154,4 +154,32 @@ fn sanitising_an_encrypted_file_keeps_its_protection() {
         .unwrap();
     assert_eq!((report.mode(), report.encrypted()), (SaveMode::FullRewrite, true));
     assert!(out.windows(8).any(|w| w == b"/Encrypt"));
+}
+
+/// S8: cancelling the rewrite a sanitise that found nothing asked for leaves the other pending
+/// edit to save as it would have: incrementally, without touching the signature.
+#[test]
+fn cancelling_a_requested_rewrite_leaves_the_other_edits_as_they_were() {
+    let mut doc = open("signed/approval.pdf");
+    let title = laminapdf_ops::SetMetadata::new(laminapdf_ops::MetadataPatch::new().title(Some("x")), None);
+    doc.apply_all(Origin::Local, [Op::from(title)]).unwrap();
+    let before = doc.pending_changes().clone();
+    doc.apply_all(Origin::Local, [Op::from(Sanitise::new(Vec::new()))])
+        .unwrap();
+    assert!(doc.rewrite_requested().is_some());
+    doc.cancel_rewrite().unwrap();
+    assert_eq!(doc.pending_changes(), &before);
+    let report = doc.save(&mut Vec::new(), &SaveOptions::new()).unwrap();
+    assert_eq!((report.mode(), report.invalidated().len()), (SaveMode::Incremental, 0));
+}
+
+/// A sanitise that found nothing on a signed file still needs the rewrite, which the
+/// signature forbids until the override.
+#[test]
+fn a_requested_rewrite_on_a_signed_file_is_refused_without_the_override() {
+    let mut doc = open("signed/approval.pdf");
+    doc.apply_all(Origin::Local, [Op::from(Sanitise::new(Vec::new()))])
+        .unwrap();
+    let err = doc.save(&mut Vec::new(), &SaveOptions::new()).unwrap_err();
+    assert_eq!(err.code(), "would-invalidate-signatures");
 }

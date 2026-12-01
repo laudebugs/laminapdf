@@ -240,7 +240,7 @@ pub struct ActionEntry {
     pub kind: String,
     /// What fires it: `open-action`, `activate`, `additional:<key>` or `named-script`.
     pub trigger: String,
-    /// What it belongs to: `document`, `page`, `annotation` or `field`.
+    /// What it belongs to: `document`, `page`, `annotation`, `field` or `outline`.
     pub owner: String,
     /// The owner's page.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -658,6 +658,7 @@ fn active_content(actions: &[Action], xfa: bool) -> ActiveContent {
                     Owner::Page(i) => ("page", Some(PageRef::of(*i))),
                     Owner::Annotation { page, .. } => ("annotation", Some(PageRef::of(*page))),
                     Owner::FormField(_) => ("field", None),
+                    Owner::Outline(_) => ("outline", None),
                     _ => ("document", None),
                 };
                 ActionEntry {

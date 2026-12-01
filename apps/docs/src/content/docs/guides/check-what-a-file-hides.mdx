@@ -55,28 +55,23 @@ Once you know what a file holds, you can take it out. `Sanitise` removes the cat
 
 | Category | What goes |
 | --- | --- |
-| `metadata` | The document information, the XMP metadata, metadata on single objects, application data and page thumbnails |
+| `metadata` | The document information, the XMP metadata, metadata on single objects, application data, modification dates and page thumbnails |
 | `attachments` | Embedded files and the comments that hold them |
 | `active-content` | Scripts, actions that run on their own, actions that launch a program, submit a form, import data or open a link outside the file, and XFA forms |
 | `annotations` | Comments and markup; links, form fields and redaction marks never applied stay |
 | `history` | Earlier revisions and objects nothing refers to |
 
-The save after it always rewrites the whole file, so a sanitised file is one revision and nothing removed survives in it. If the file is protected, it stays protected. On a signed file, the rewrite breaks every signature, so the save refuses unless you allow it to remove them.
+Form values stay, and so does hidden content: layers that are turned off, content outside the page and hidden text. The report says hidden content was kept. Removing it comes in a later release.
 
-```rust
-use laminapdf::{Document, Op, Sanitise, SaveOptions};
+This example removes every category and prints how many items went from each:
 
-let mut doc = Document::open_bytes(bytes, Default::default())?;
-let edited = doc.apply(vec![Op::from(Sanitise::all())])?;
-if let Some(report) = edited.sanitised {
-    println!("removed {} items", report.removed_count());
-}
-let clean = doc.save(&SaveOptions::new())?.bytes;
-```
+<Example ts="packages/sdk/examples/sanitise-a-file.ts" rust="crates/laminapdf/examples/sanitise_a_file.rs" output="fixtures/reveal/examples/sanitise_a_file.txt" />
 
-From TypeScript it is `doc.sanitise()`, or `doc.sanitise(["metadata", "active-content"])` for some categories. Each category also has its own edit: `StripMetadata`, `StripAnnotations`, `StripAttachments` and `StripActiveContent`. The report's warnings say what else changed. Form fields can lose their number and date formatting with their scripts, an XFA form may not show as it did, a PDF/A claim goes with the metadata, and redaction marks stay. Undo puts everything back.
+The save after it always rewrites the whole file, so a sanitised file is one revision and nothing removed survives in it. If the file is protected, it stays protected. On a signed file the rewrite invalidates every signature, so the save refuses unless you allow that.
 
-Layers that are turned off and content outside the page aren't removed yet.
+Each category also has its own edit: `StripMetadata`, `StripAnnotations`, `StripAttachments` and `StripActiveContent`. The report's warnings say what else changed. Form fields can lose their number and date formatting with their scripts, an XFA form may not show as it did, and a PDF/A or PDF/UA claim goes with the metadata. Redaction marks that were never applied stay.
+
+Undo puts back what a sanitise removed. A sanitise that found nothing to remove leaves no step to undo, but the next save still rewrites the file; `cancel_rewrite` (`cancelRewrite()` in TypeScript) drops that.
 
 ## From TypeScript and the command line
 

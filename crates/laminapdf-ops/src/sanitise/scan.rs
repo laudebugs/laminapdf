@@ -1,0 +1,147 @@
+//! The post-removal scan over what the save will write: every object the trailer reaches, as the
+//! full writer reaches it (every trailer key but `/ID` and the cross-reference keys), with every
+//! dictionary inside it, checked against what each category removes. It reads the structure
+//! itself, wherever it sits, so a place the disclosure scan doesn't list can't hide anything.
+
+use std::collections::BTreeSet;
+
+use laminapdf_cos::{Dict, Object, tolerant};
+
+use super::SanitiseCategory;
+use super::walk::{Budget, number};
+use crate::error::Result;
+
+/// The trailer keys the format defines (ISO 32000-2 §7.5.5, §7.5.8.2): the document's own and
+/// the cross-reference section's. A sanitise drops every other key.
+pub(super) const TRAILER_KEYS: [&str; 13] = [
+    "Root",
+    "Info",
+    "Encrypt",
+    "ID",
+    "Size",
+    "Prev",
+    "XRefStm",
+    "Type",
+    "W",
+    "Index",
+    "Filter",
+    "DecodeParms",
+    "Length",
+];
+
+/// Annotation subtypes the annotations category keeps: links, widgets, popups (checked
+/// separately) and unapplied redactions (#907).
+const KEPT_ANNOTATIONS: [&[u8]; 4] = [b"Link", b"Widget", b"Popup", b"Redact"];
+
+/// Action types the active-content category removes wherever they are reachable.
+const OUTWARD: [&[u8]; 7] = [
+    b"JavaScript",
+    b"Launch",
+    b"SubmitForm",
+    b"ImportData",
+    b"GoToR",
+    b"URI",
+    b"RichMediaExecute",
+];
+
+/// How many things the save would still write in `categories`.
+pub(super) fn residue(
+    doc: &laminapdf_model::Document,
+    categories: &[SanitiseCategory],
+    budget: &mut Budget,
+) -> Result<usize> {
+    let has = |c| categories.contains(&c);
+    let mut left = 0_usize;
+    if has(SanitiseCategory::Metadata) && doc.trailer().contains_key("Info") {
+        left += 1;
+    }
+    if has(SanitiseCategory::History) {
+        left += doc
+            .trailer()
+            .iter()
+            .filter(|(k, _)| !TRAILER_KEYS.iter().any(|t| t.as_bytes() == k.as_bytes()))
+            .count();
+    }
+    let mut seen: BTreeSet<u32> = BTreeSet::new();
+    let mut stack: Vec<Object> = doc
+        .trailer()
+        .iter()
+        .filter(|(k, _)| !matches!(k.as_bytes(), b"ID" | b"Size" | b"Prev" | b"XRefStm"))
+        .map(|(_, v)| v.clone())
+        .collect();
+    while let Some(obj) = stack.pop() {
+        budget.charge()?;
+        let value = match &obj {
+            Object::Ref(r) => {
+                if !seen.insert(r.num) {
+                    continue;
+                }
+                match tolerant(doc.object(r.num))? {
+                    Some(v) => (*v).clone(),
+                    None => continue,
+                }
+            }
+            other => other.clone(),
+        };
+        match value {
+            Object::Array(items) => stack.extend(items),
+            Object::Dict(d) => {
+                left += found(doc, &d, &has)?;
+                stack.extend(d.iter().map(|(_, v)| v.clone()));
+            }
+            Object::Stream(s) => {
+                left += found(doc, &s.dict, &has)?;
+                stack.extend(s.dict.iter().map(|(_, v)| v.clone()));
+            }
+            _ => {}
+        }
+    }
+    Ok(left)
+}
+
+/// What one dictionary still holds of the categories `has` names.
+fn found(doc: &laminapdf_model::Document, d: &Dict, has: &dyn Fn(SanitiseCategory) -> bool) -> Result<usize> {
+    let keys = |keys: &[&str]| keys.iter().filter(|k| d.contains_key(k)).count();
+    let mut left = 0;
+    if has(SanitiseCategory::Metadata) {
+        left += keys(&["Metadata", "PieceInfo", "Thumb", "LastModified"]);
+        left += usize::from(d.get_name("Type") == Some(b"Metadata"));
+    }
+    if has(SanitiseCategory::Attachments) {
+        left += keys(&["EF", "AF", "Collection", "EmbeddedFiles"]);
+        left += usize::from(d.get_name("Type") == Some(b"EmbeddedFile"));
+        left += usize::from(d.get_name("Subtype") == Some(b"FileAttachment"));
+    }
+    if has(SanitiseCategory::ActiveContent) {
+        left += keys(&[
+            "AA",
+            "JS",
+            "OnInstantiate",
+            "Scripts",
+            "XFA",
+            "NeedsRendering",
+            "JavaScript",
+        ]);
+        if let Some(open) = d.get("OpenAction")
+            && tolerant(doc.cos().deref(open))?.is_some_and(|o| o.as_dict().is_some())
+        {
+            left += 1;
+        }
+        if let Some(s) = d.get("S")
+            && let Some(Object::Name(n)) = tolerant(doc.cos().deref(s))?.as_deref()
+            && OUTWARD.contains(&n.as_bytes())
+        {
+            left += 1;
+        }
+    }
+    if has(SanitiseCategory::Annotations)
+        && d.contains_key("Rect")
+        && let Some(subtype) = d.get_name("Subtype")
+    {
+        let kept = KEPT_ANNOTATIONS.contains(&subtype);
+        // A popup stays only for a parent that stays, which the walk then checks itself.
+        let orphan = subtype == b"Popup" && d.get("Parent").and_then(number).is_none();
+        left += usize::from(!kept || orphan);
+    }
+    Ok(left)
+}

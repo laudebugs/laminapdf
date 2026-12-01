@@ -120,8 +120,26 @@ impl Scan<'_> {
                 continue;
             }
             // A merged field and widget's actions are listed with the annotation.
-            if dict.get_name("Subtype") != Some(b"Widget") {
+            let direct = obj.as_ref().is_none();
+            if dict.get_name("Subtype") != Some(b"Widget") || direct {
                 self.additional(dict, &Owner::FormField(name.clone()))?;
+            }
+            if direct
+                && dict.get_name("Subtype") == Some(b"Widget")
+                && let Some(a) = dict.get("A")
+            {
+                self.actions(a, &Trigger::Activate, &Owner::FormField(name.clone()))?;
+            }
+            // A direct widget kid is in no page's `/Annots` by reference, so the page walk may
+            // not reach it: its actions are listed here.
+            for (kid, widget) in &kids {
+                if kid.as_ref().is_none() {
+                    let owner = Owner::FormField(name.clone());
+                    if let Some(a) = widget.get("A") {
+                        self.actions(a, &Trigger::Activate, &owner)?;
+                    }
+                    self.additional(widget, &owner)?;
+                }
             }
             let widgets: Vec<&Dict> = if kids.is_empty() {
                 vec![dict]
