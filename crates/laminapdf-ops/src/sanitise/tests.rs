@@ -19,7 +19,14 @@ fn the_check_fails_a_strip_that_missed_something() {
         "<< /Type /Pages /Kids [] /Count 0 >>",
     ]);
     let categories = [SanitiseCategory::History, SanitiseCategory::ActiveContent];
-    let err = finish(&file, SanitiseReport::new(&categories), BTreeSet::new(), &Budget::new()).unwrap_err();
+    let err = finish(
+        &file,
+        SanitiseReport::new(&categories),
+        BTreeSet::new(),
+        &Budget::new(),
+        0,
+    )
+    .unwrap_err();
     assert_eq!(err.code(), "sanitise-incomplete");
 }
 
@@ -48,7 +55,14 @@ fn the_scan_over_what_is_written_fails_a_strip_that_missed_something() {
         "<< /Type /Pages /Kids [] /Count 0 >>",
     ]);
     let categories = [SanitiseCategory::History, SanitiseCategory::Metadata];
-    let err = finish(&file, SanitiseReport::new(&categories), BTreeSet::new(), &Budget::new()).unwrap_err();
+    let err = finish(
+        &file,
+        SanitiseReport::new(&categories),
+        BTreeSet::new(),
+        &Budget::new(),
+        0,
+    )
+    .unwrap_err();
     assert_eq!(err.code(), "sanitise-incomplete");
 }
 
@@ -78,4 +92,61 @@ fn the_check_finds_external_stream_data_and_outward_movies() {
         scan::residue(&file, &[SanitiseCategory::ActiveContent], &Budget::new()).unwrap(),
         2
     );
+}
+
+/// A page whose content draws `count` rectangles inside a layer that is off.
+#[cfg(feature = "content-edit")]
+fn layered(count: usize) -> laminapdf_model::Document {
+    let content = format!("/OC /oc BDC {} EMC", "0 0 1 1 re f ".repeat(count));
+    let stream = String::from_utf8(laminapdf_test_fixtures::stream_body("", content.as_bytes())).unwrap();
+    doc(&[
+        "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R] /D << /OFF [5 0 R] >> >> >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Properties << /oc 5 0 R >> >> >>",
+        &stream,
+        "<< /Type /OCG /Name (Off) >>",
+    ])
+}
+
+/// The check over hidden content finds what a strip that did nothing left: the layer's content,
+/// the group the page still names and the group still off.
+#[cfg(feature = "content-edit")]
+#[test]
+fn the_check_finds_hidden_content_a_strip_left() {
+    let file = layered(3);
+    let check = super::hidden::unremoved(&file).unwrap();
+    // Three rectangles, the group reached, the group off.
+    assert_eq!(super::hidden::residue(&file, &check, &Budget::new()).unwrap(), 5);
+}
+
+/// The work a hidden-content strip does grows with the content, not faster: counted on the
+/// shared budget, twice the objects cost about twice the steps.
+#[cfg(feature = "content-edit")]
+#[test]
+fn the_hidden_content_strip_takes_work_in_step_with_the_content() {
+    let used = |count: usize| {
+        let mut file = layered(count);
+        let budget = Budget::new();
+        let before = budget.left();
+        let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+        let check = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &budget).unwrap();
+        assert_eq!(super::hidden::residue(&file, &check, &budget).unwrap(), 0);
+        before - budget.left()
+    };
+    let (small, large) = (used(2_000), used(4_000));
+    assert!(
+        large <= small * 21 / 10,
+        "{small} steps for 2,000 objects, {large} for 4,000"
+    );
+}
+
+/// A strip that runs out of its budget fails as a limit, before it has written anything.
+#[cfg(feature = "content-edit")]
+#[test]
+fn the_hidden_content_strip_stops_at_its_budget() {
+    let mut file = layered(50);
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    let err = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &Budget::of(20)).unwrap_err();
+    assert_eq!(err.code(), "sanitise-limit");
+    assert!(file.cos().overlay().is_empty());
 }

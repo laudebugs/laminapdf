@@ -404,7 +404,8 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [ ] The Protect dialog and encryption inspector (E11f)
 - [x] Remove security with authorisation (E11c: the op, the check and the SDK; the remove dialog moved to E11f: decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done)
 - [x] Sanitiser ops with a report: metadata, comments, attachments, scripts and embedded content (E11d)
-- [ ] Hidden layers and off-page content (E11h, split from E11d); the Sanitise dialog and report panel (E11g)
+- [x] Hidden layers, off-page content and hidden text (E11h, split from E11d)
+- [ ] The Sanitise dialog and report panel (E11g)
 - [ ] Public-key security: read; write behind a flag
 
 ### E12. Redaction

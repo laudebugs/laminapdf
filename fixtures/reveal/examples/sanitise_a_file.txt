@@ -2,6 +2,7 @@ metadata: 5 removed
 attachments: 5 removed
 active-content: 18 removed
 annotations: 4 removed
-history: 4 removed
+hidden-content: 8 removed
+history: 7 removed
+hidden content kept: 1
 warning: field-formatting-removed
-warning: hidden-content-kept

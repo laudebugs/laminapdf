@@ -1,7 +1,8 @@
-//! Sanitising and saving (E11d): after `Sanitise(all)` and a save, `laminapdf reveal` finds
-//! nothing in the removed categories on every sanitiser fixture, and no removed byte survives
-//! anywhere in the output: no earlier revision, no orphaned object, no packet or script, in the
-//! raw bytes or in any decoded stream.
+//! Sanitising and saving (E11d, E11h): after `Sanitise(all)` and a save, `laminapdf reveal`
+//! finds nothing in the removed categories on every sanitiser fixture (but the invisible OCR
+//! text a sanitise keeps), and no removed byte survives anywhere in the output: no earlier
+//! revision, no orphaned object, no packet or script, no hidden layer or hidden text, in the raw
+//! bytes or in any decoded stream.
 #![cfg(feature = "extract")]
 #![allow(
     clippy::unwrap_used,
@@ -10,14 +11,15 @@
     reason = "tests: a panic is a test failure"
 )]
 
-use laminapdf::extract::TextOptions;
+use laminapdf::extract::{DropReason, TextOptions};
 use laminapdf::reveal::{Category, Reveal};
 use laminapdf::{CancelToken, Document, Op, OpenOptions, Sanitise, SaveMode, SaveOptions};
 use laminapdf_test_fixtures::{disclosing, fixture};
 
 /// Every sanitiser fixture.
-const FILES: [&str; 8] = [
+const FILES: [&str; 9] = [
     "hidden-everything.pdf",
+    "only-hidden.pdf",
     "only-metadata.pdf",
     "only-annotations.pdf",
     "only-attachments.pdf",
@@ -39,7 +41,8 @@ const REMOVED: [Category; 6] = [
 ];
 
 /// The markers of what the sanitiser removes (`tools/fixtures/sanitise.py`).
-const GONE: [&[u8]; 8] = [
+const GONE: [&[u8]; 9] = [
+    b"SENTINEL-HIDDEN-7f3a",
     b"SENTINEL-META-7f3a",
     b"SENTINEL-NOTE-7f3a",
     b"SENTINEL-FILE-7f3a",
@@ -82,33 +85,53 @@ fn every_byte(bytes: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
+/// The fixtures whose invisible OCR text (`LAMINA-OCR-7f3a`) a sanitise keeps.
+const OCR: [&str; 2] = ["hidden-everything.pdf", "only-hidden.pdf"];
+
 /// capability: G.08 pdf round-trip
 /// capability: G.09 pdf round-trip
 /// capability: G.10 pdf round-trip
+/// capability: G.13 pdf write
 #[test]
 fn reveal_finds_nothing_it_was_asked_to_remove_on_every_fixture() {
     for name in FILES {
         let out = sanitised(fixture(&format!("sanitise/{name}")));
-        let found = reveal(out).found();
-        // Hidden content is E11h's: `hidden-everything.pdf`'s off layer stays, and the report
-        // says so (`hidden-content-kept`); no other fixture has any.
-        let kept = name == "hidden-everything.pdf";
+        let reveal = reveal(out);
+        let found = reveal.found();
+        // Hidden content may be left only as the invisible text an OCR layer draws, which a
+        // sanitise keeps and its report lists (#908): no off layer, no other hidden text.
         assert!(
             REMOVED
                 .iter()
-                .all(|c| !found.contains(c) || (kept && *c == Category::HiddenContent)),
+                .all(|c| !found.contains(c) || *c == Category::HiddenContent),
             "{name}: {found:?}"
         );
-        assert_eq!(found.contains(&Category::HiddenContent), kept, "{name}");
+        assert!(reveal.disclosure.layers_off.is_empty(), "{name}");
+        assert!(reveal.disclosure.redactions().is_empty(), "{name}");
+        let reasons: Vec<DropReason> = reveal.hidden.iter().map(|d| d.reason).collect();
+        assert!(
+            reasons.iter().all(|r| *r == DropReason::Invisible),
+            "{name}: {reasons:?}"
+        );
+        assert_eq!(found.contains(&Category::HiddenContent), OCR.contains(&name), "{name}");
     }
 }
 
-/// What every page draws reads the same before and after: the sanitiser never touches content.
+/// What every page shows reads the same before and after, but the hidden runs that went
+/// (E11 plan §9): every line that held a removed run held nothing else.
 #[test]
-fn the_page_text_reads_the_same_before_and_after() {
+fn the_page_text_reads_the_same_before_and_after_but_the_removed_runs() {
     for name in FILES {
         let bytes = fixture(&format!("sanitise/{name}"));
-        let before = text(&Document::open_bytes(bytes.clone(), OpenOptions::default()).unwrap());
+        let before: Vec<String> = text(&Document::open_bytes(bytes.clone(), OpenOptions::default()).unwrap())
+            .into_iter()
+            .map(|page| {
+                page.lines()
+                    .filter(|l| !l.contains("SENTINEL-HIDDEN-7f3a"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .collect();
         let after = text(&Document::open_bytes(sanitised(bytes), OpenOptions::default()).unwrap());
         assert_eq!(after, before, "{name}");
     }
@@ -159,6 +182,11 @@ fn no_removed_byte_survives_anywhere_in_the_output() {
             "{name}: the page text stays"
         );
         assert_eq!(
+            pieces.iter().any(|p| contains(p, b"LAMINA-OCR-7f3a")),
+            OCR.contains(&name),
+            "{name}: invisible OCR text stays"
+        );
+        assert_eq!(
             out.windows(9).filter(|w| *w == b"startxref").count(),
             1,
             "{name}: one revision"
@@ -175,9 +203,10 @@ fn the_raw_input_holds_every_marker_the_output_loses() {
 }
 
 #[test]
-fn a_file_built_to_disclose_keeps_only_its_form_values_and_hidden_text() {
+fn a_file_built_to_disclose_keeps_only_its_form_values() {
+    // Its off layer "Draft notes" and the word under the black box go with the hidden content.
     let found = reveal(sanitised(disclosing())).found();
-    assert_eq!(found, [Category::Forms, Category::HiddenContent]);
+    assert_eq!(found, [Category::Forms]);
 }
 
 #[test]

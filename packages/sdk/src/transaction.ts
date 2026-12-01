@@ -402,11 +402,24 @@ const EVERY_CATEGORY: readonly SanitiseCategory[] = [
   "attachments",
   "active-content",
   "annotations",
+  "hidden-content",
 ];
 
-/** @internal The `sanitise` op. */
-export const sanitiseOp = (categories: readonly SanitiseCategory[] = EVERY_CATEGORY): Op =>
-  ({ op: "sanitise", args: { categories: [...categories] } }) as Op;
+/**
+ * @internal The `sanitise` op. `editsContent` says whether the document was opened in a module that
+ * edits content (the extract or text module), which `"hidden-content"` needs: without it, every
+ * category but that one is the default, and naming it throws.
+ */
+export const sanitiseOp = (categories: readonly SanitiseCategory[] | undefined, editsContent: boolean): Op => {
+  if (!editsContent && categories?.includes("hidden-content")) {
+    throw packageError(
+      "extract-module-not-loaded",
+      "removing hidden content needs a document opened while the extract or text module was loaded",
+    );
+  }
+  const chosen = categories ?? EVERY_CATEGORY.filter((c) => editsContent || c !== "hidden-content");
+  return { op: "sanitise", args: { categories: [...chosen] } } as Op;
+};
 
 /** @internal The `setEncryption` op. */
 export const setEncryptionOp = (options: EncryptionOptions): Op => ({ op: "setEncryption", args: options }) as Op;
@@ -427,6 +440,12 @@ export const removeMetadataOp = (keys: readonly MetadataKey[], options?: Metadat
 export class Transaction {
   readonly #ops: Op[] = [];
   #open = true;
+  readonly #editsContent: boolean;
+
+  /** @internal `editsContent`: whether the document edits content (see {@link Document.sanitise}). */
+  constructor(editsContent = false) {
+    this.#editsContent = editsContent;
+  }
 
   /**
    * The ops collected so far.
@@ -715,7 +734,7 @@ export class Transaction {
    * @since 0.7.0
    */
   sanitise(categories?: readonly SanitiseCategory[]): this {
-    return this.apply(sanitiseOp(categories));
+    return this.apply(sanitiseOp(categories, this.#editsContent));
   }
 
   /**

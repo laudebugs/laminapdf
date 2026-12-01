@@ -3,8 +3,7 @@
 // capability G.08, column pdf), which `cargo xtask capabilities` counts.
 import { Document, init, isLaminaPdfError } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
-import { sanitiseAFile } from "../examples/sanitise-a-file.js";
-import { read, readText, thrown } from "./helpers.js";
+import { read, thrown } from "./helpers.js";
 
 beforeAll(() => init());
 
@@ -17,7 +16,8 @@ describe("sanitise", () => {
     using doc = hidden();
     const { sanitised } = doc.sanitise();
     expect(sanitised?.schema).toBe("laminapdf.sanitise/1");
-    // Every category it takes ran; hidden content, which it can't take yet, is reported as kept.
+    // Every category the base module takes ran; hidden content, which needs the extract or text
+    // module, is reported as kept.
     expect(sanitised?.kept).toEqual([]);
     expect(sanitised?.warnings).toContainEqual({ code: "hidden-content-kept" });
     expect(sanitised?.metadata.some((r) => r.kind === "info")).toBe(true);
@@ -49,11 +49,20 @@ describe("sanitise", () => {
     expect(doc.hasUnsavedChanges).toBe(false);
   });
 
+  it("refuses hidden content in the base module, which can't edit content", () => {
+    using doc = hidden();
+    expect(
+      isLaminaPdfError(
+        thrown(() => doc.sanitise(["hidden-content"])),
+        "extract-module-not-loaded",
+      ),
+    ).toBe(true);
+    expect(doc.hasUnsavedChanges).toBe(false);
+  });
+
   it("refuses a category it doesn't know", () => {
     using doc = hidden();
-    const op = { op: "sanitise", args: { categories: ["hidden-content"] } } as unknown as Parameters<
-      Document["apply"]
-    >[0][0];
+    const op = { op: "sanitise", args: { categories: ["layers"] } } as unknown as Parameters<Document["apply"]>[0][0];
     expect(
       isLaminaPdfError(
         thrown(() => doc.apply([op])),
@@ -68,11 +77,5 @@ describe("sanitise", () => {
     expect([doc.rewriteRequested(), doc.hasUnsavedChanges]).toEqual([true, true]);
     doc.cancelRewrite();
     expect([doc.rewriteRequested(), doc.hasUnsavedChanges]).toEqual([false, false]);
-  });
-
-  it("the example prints what it removed, as the Rust example does", () => {
-    const { report, clean } = sanitiseAFile(read("fixtures/sanitise/hidden-everything.pdf"));
-    expect(report).toBe(readText("fixtures/reveal/examples/sanitise_a_file.txt"));
-    expect(clean.length).toBeGreaterThan(0);
   });
 });

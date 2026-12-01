@@ -557,6 +557,95 @@ impl ContentOps {
     }
 }
 
+impl ContentOps {
+    /// The text object's operators with the glyphs `gone` marks taken out: each becomes a `TJ`
+    /// number as wide as its advance (with `Tc`, `Tw` and `Tz`), so the glyphs after it, and
+    /// the objects after the object, stay where they were. `glyphs` is every glyph the object
+    /// shows, as [`ContentOps::rewrite_text`] takes them; the marked-content operators at the
+    /// indices `dropped` names go too. A show operator that keeps all its glyphs stays as it is.
+    ///
+    /// # Errors
+    /// [`NotEditable::ClippingPath`] for text that clips; [`NotEditable::ContentUnreadable`]
+    /// when the object isn't recorded, `gone` and `glyphs` differ in length, the codes don't
+    /// match, or the text is drawn at size or scaling 0, where no number can stand for an
+    /// advance.
+    pub(super) fn blanked(
+        &self,
+        id: ContentObjectId,
+        glyphs: &[ShownGlyph],
+        gone: &[bool],
+        dropped: &std::collections::BTreeSet<usize>,
+    ) -> Result<Vec<ContentOp>, NotEditable> {
+        if gone.len() != glyphs.len() {
+            return Err(NotEditable::ContentUnreadable);
+        }
+        let first = self
+            .object(id)
+            .map(super::ContentObject::operators)
+            .ok_or(NotEditable::ContentUnreadable)?
+            .start;
+        let ops = self.own_ops(id)?;
+        let text = self.state_of(id)?.text;
+        if text.render_mode >= 4 {
+            return Err(NotEditable::ClippingPath);
+        }
+        let mut spacing = Spacing {
+            size: text.font_size,
+            character: text.char_spacing,
+            word: text.word_spacing,
+            scaling: text.horizontal_scaling,
+        };
+        let goes = |i: usize| gone.get(i).copied().unwrap_or(false);
+        let mut next = 0;
+        let mut out = Vec::with_capacity(ops.len());
+        for (k, original) in ops.into_iter().enumerate() {
+            if dropped.contains(&(first + k))
+                && matches!(&original.keyword[..], b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP")
+            {
+                continue;
+            }
+            spacing.update(&original.keyword, &original.operands);
+            if !shows(&original.keyword) {
+                out.push(original);
+                continue;
+            }
+            let pieces = pieces(&original, glyphs, &mut next)?;
+            if !pieces.iter().any(|p| matches!(p, Piece::Glyph(i) if goes(*i))) {
+                out.push(original);
+                continue;
+            }
+            let scale = spacing.size * spacing.scaling;
+            if scale.abs() <= f64::EPSILON {
+                return Err(NotEditable::ContentUnreadable);
+            }
+            let mut kept: Vec<Piece> = Vec::with_capacity(pieces.len());
+            for piece in pieces {
+                let number = match piece {
+                    Piece::Glyph(i) if goes(i) => {
+                        let advance = glyphs.get(i).map_or(0.0, |&g| spacing.advance(g));
+                        -advance * 1000.0 / scale
+                    }
+                    Piece::Kern(n) => n,
+                    other => {
+                        kept.push(other);
+                        continue;
+                    }
+                };
+                match kept.last_mut() {
+                    Some(Piece::Kern(n)) => *n += number,
+                    _ => kept.push(Piece::Kern(number)),
+                }
+            }
+            let codes = |i: usize| glyphs.get(i).map(|g| g.bytes()).unwrap_or_default();
+            out.extend(rebuilt(&original, &kept, &codes));
+        }
+        if next != glyphs.len() {
+            return Err(NotEditable::ContentUnreadable);
+        }
+        Ok(out)
+    }
+}
+
 #[cfg(test)]
 #[path = "text_tests.rs"]
 mod tests;

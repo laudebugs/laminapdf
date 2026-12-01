@@ -59,11 +59,20 @@ Once you know what a file holds, you can take it out. `Sanitise` removes the cat
 | `attachments` | Embedded files and the comments that hold them |
 | `active-content` | Scripts, actions that run on their own, actions that launch a program, submit a form, import data or open a link outside the file, XFA forms, rich media, named renditions, and what a viewer would fetch from another file or the web: a reference XObject's `/Ref`, a stream's external data, a movie stored elsewhere |
 | `annotations` | Comments and markup; links, form fields and redaction marks never applied stay |
+| `hidden-content` | Layers that are turned off (their text, images and comments, and the layers themselves), content wholly outside the page, and text drawn white on nothing, under 1 point or under something painted over it |
 | `history` | Earlier revisions and objects nothing refers to |
 
 `reveal` lists plain links (`URI` to a web address, `GoToR` to another file) without counting them as active content, since a person follows them only by choosing to; the sanitiser removes them all the same. Other actions whose target is another file or the web, such as an embedded-file jump, a thread or a rendition reading a file from elsewhere, do count.
 
-Form values stay, and so does hidden content: layers that are turned off, content outside the page and hidden text. The report says hidden content was kept. Removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release; invisible text and unapplied redactions are kept.
+Form values stay. Hidden content goes without turning a page into a picture: text stays text, and where hidden words sat inside a line, the words after them stay where they were. Some hidden things stay on purpose, and the report lists each in `hidden_kept` (`hiddenKept` in TypeScript):
+
+- Invisible text. A scanned page carries the words its OCR found as invisible text, so search and copy work; removing it would break that.
+- Text hidden by its clip, and redaction marks never applied. Apply the redactions first, then sanitise.
+- Hidden text inside a form drawn on many pages, which another page may show; content whose layer Lamina PDF can't decide; and content it can't take out, such as a shape that clips what follows. A layer that something kept still names stays turned off.
+
+So `reveal` can still list hidden content on a sanitised file: the invisible text, and whatever the report says was kept.
+
+Removing hidden content edits what pages draw. In TypeScript that needs the extract or text module: load one with `init({ extract: true })` before you open the file. In the base module a sanitise leaves hidden content out and warns `hidden-content-kept`, and asking for `hidden-content` there fails with `extract-module-not-loaded`.
 
 This example removes every category and prints how many items went from each:
 
@@ -71,7 +80,7 @@ This example removes every category and prints how many items went from each:
 
 The save after it always rewrites the whole file, so a sanitised file is one revision and nothing removed survives in it. If the file is protected, it stays protected. On a signed file the rewrite invalidates every signature, so the save refuses unless you allow that.
 
-Each category also has its own edit: `StripMetadata`, `StripAnnotations`, `StripAttachments` and `StripActiveContent`. The report's warnings say what else changed. Form fields can lose their number and date formatting with their scripts, an XFA form may not show as it did, and a PDF/A or PDF/UA claim goes with the metadata. Redaction marks that were never applied stay.
+Each category also has its own edit: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent` and `StripHiddenContent`. The report's warnings say what else changed. Form fields can lose their number and date formatting with their scripts, an XFA form may not show as it did, and a PDF/A or PDF/UA claim goes with the metadata. Redaction marks that were never applied stay.
 
 Undo puts back what a sanitise removed. A sanitise that found nothing to remove leaves no step to undo, but the next save still rewrites the file; `cancel_rewrite` (`cancelRewrite()` in TypeScript) drops that.
 

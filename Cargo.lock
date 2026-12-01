@@ -3604,6 +3604,7 @@ dependencies = [
  "laminapdf-build",
  "laminapdf-content",
  "laminapdf-cos",
+ "laminapdf-extract",
  "laminapdf-model",
  "laminapdf-ops",
  "laminapdf-save",

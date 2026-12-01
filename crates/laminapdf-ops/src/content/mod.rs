@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::images::ImageXObjects;
 pub use alt::{SetAlt, figure_alts};
-pub(crate) use structure::tags_broken;
+pub(crate) use structure::{PageTags, gone, tags_broken};
 pub use style::{Baseline, SetTextStyle};
+pub(crate) use text::shown_glyph;
 pub use text::{ContentTextRun, EditText, TextRunRef, plan_edit_text, text_runs};
 
 use crate::blob::{BlobId, BlobStore};
@@ -283,9 +284,9 @@ impl EditContent {
         }
         drop(writer);
         let tagged_after = ir.drawn_mcids();
-        let gone = structure::gone(&tagged_before, &tagged_after);
+        let gone = gone(&tagged_before, &tagged_after);
         let mut alt_cleared = Vec::new();
-        if let Some(tags) = structure::PageTags::read(doc, &self.page)? {
+        if let Some(tags) = PageTags::read(doc, &self.page)? {
             let owners: Vec<_> = figures
                 .iter()
                 .filter(|m| !gone.contains(m))
@@ -376,7 +377,7 @@ mod tests;
 
 /// Whether a Form XObject or Type 3 font in the page's resources has no `/Resources` of its own,
 /// and so reads the page's (§7.8.3: a PDF 1.1 form or font may omit them).
-fn borrows_page_resources(doc: &laminapdf_model::Document, page: &laminapdf_cos::Page) -> bool {
+pub(crate) fn borrows_page_resources(doc: &laminapdf_model::Document, page: &laminapdf_cos::Page) -> bool {
     let Some(resources) = page.resources_dict() else {
         return false;
     };

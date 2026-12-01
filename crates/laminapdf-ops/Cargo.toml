@@ -24,9 +24,9 @@ tsify = ["dep:tsify", "dep:wasm-bindgen"]
 # An op that declares the widgets it touches, for the save planner's tests (E2r); off by default,
 # turned on by laminapdf-save's dev-dependency, never by a published crate.
 test-support = []
-# EditContent: editing what a page already draws (ADR 0022). Off in the WebAssembly base
+# EditContent and StripHiddenContent: editing what a page already draws (ADR 0022). Off in the WebAssembly base
 # module, which keeps its size budget; the façade's default `content-edit` turns it on.
-content-edit = ["dep:laminapdf-text"]
+content-edit = ["dep:laminapdf-text", "dep:laminapdf-extract"]
 
 [dependencies]
 laminapdf-content = { workspace = true }
@@ -35,6 +35,9 @@ laminapdf-model = { workspace = true, features = ["edit"] }
 laminapdf-syntax = { workspace = true }
 # EditText (content-edit): the page's text, read and re-encoded in its own fonts.
 laminapdf-text = { workspace = true, optional = true }
+# StripHiddenContent (content-edit): which glyphs `laminapdf reveal` counts as hidden, judged by the
+# same flags.
+laminapdf-extract = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

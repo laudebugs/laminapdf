@@ -1,0 +1,161 @@
+//! Taking content out of an owner in one pass ([`ContentOps::remove_content`]): whole objects,
+//! glyphs of text objects and the marked-content operators around them, for a caller that
+//! removes many things at once (the sanitiser's hidden content) and must not pay one splice of
+//! the whole operator list for each.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::edits::leaked_state;
+use super::{ContentObjectId, ContentOps, NotEditable, ShownGlyph, Splice};
+
+/// What [`ContentOps::remove_content`] takes out.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
+pub struct Removal {
+    /// Objects to delete: their operators go and the state they leave behind is written where
+    /// they were, as [`ContentOps::delete`] does, with the marked-content sequences that hold
+    /// nothing else.
+    pub objects: BTreeSet<ContentObjectId>,
+    /// Text objects that lose some of their glyphs: every glyph the object shows, as
+    /// [`ContentOps::rewrite_text`] takes them, and for each whether it goes. A glyph that goes
+    /// becomes a `TJ` number as wide as its advance, so everything after it stays where it was.
+    pub glyphs: BTreeMap<ContentObjectId, (Vec<ShownGlyph>, Vec<bool>)>,
+    /// Marked-content sequences, as indices into [`ContentOps::marked`], whose `BMC` or `BDC`
+    /// and `EMC` go; what they hold stays unless it is named above.
+    pub sequences: BTreeSet<usize>,
+}
+
+impl Removal {
+    /// Nothing to remove yet.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether it names nothing.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.objects.is_empty() && self.glyphs.is_empty() && self.sequences.is_empty()
+    }
+}
+
+/// Whether the keyword opens, closes or marks marked content.
+fn marks(keyword: &[u8]) -> bool {
+    matches!(keyword, b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP")
+}
+
+impl ContentOps {
+    /// Why [`ContentOps::remove_content`] would leave the object as it is when asked to delete
+    /// it, or `None` when it can go: it clips what follows ([`NotEditable::ClippingPath`]).
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn removal_refusal(&self, id: ContentObjectId) -> Option<NotEditable> {
+        self.own_ops(id).err()
+    }
+
+    /// Why [`ContentOps::remove_content`] would leave the text object as it is when asked to
+    /// take out the glyphs `gone` marks among `glyphs` (see [`Removal::glyphs`]), or `None`
+    /// when it can.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn glyph_refusal(&self, id: ContentObjectId, glyphs: &[ShownGlyph], gone: &[bool]) -> Option<NotEditable> {
+        self.blanked(id, glyphs, gone, &BTreeSet::new()).err()
+    }
+
+    /// Removes what `removal` names in one pass over the operators. An object that can't go is
+    /// left as it is and listed with the reason: one that clips what follows
+    /// ([`NotEditable::ClippingPath`]), or text whose glyphs don't match or whose state wasn't
+    /// recorded ([`NotEditable::ContentUnreadable`]). A sequence's marked-content operators go
+    /// only where no object that stays holds them.
+    ///
+    /// Added in 0.7.0.
+    pub fn remove_content(&mut self, removal: &Removal) -> Vec<(ContentObjectId, NotEditable)> {
+        let mut refused = Vec::new();
+        // Each sequence's end by its begin, for the sequences that hold nothing but an object.
+        let ends: BTreeMap<usize, Option<usize>> = self.marked.iter().map(|m| (m.begin, m.end)).collect();
+        let dropped: BTreeSet<usize> = removal
+            .sequences
+            .iter()
+            .filter_map(|&i| self.marked.get(i))
+            .flat_map(|m| [Some(m.begin), m.end])
+            .flatten()
+            .filter(|&i| self.ops.get(i).is_some_and(|op| marks(&op.keyword)))
+            .collect();
+        let anchor = |ops: &Self, i: usize| ops.ops.get(i).map_or(ops.source.len(), |op| op.token_start);
+        let mut edits: Vec<Splice> = Vec::new();
+        for (index, object) in self.objects.iter().enumerate() {
+            let id = object.id;
+            if removal.objects.contains(&id) {
+                match self.own_ops(id) {
+                    Ok(ops) => {
+                        let mut range = object.ops.clone();
+                        while let Some(start) = range.start.checked_sub(1)
+                            && ends.get(&start) == Some(&Some(range.end))
+                        {
+                            range = start..range.end + 1;
+                        }
+                        edits.push(Splice {
+                            anchor: anchor(self, range.start),
+                            range,
+                            new: leaked_state(&ops),
+                            keep: None,
+                        });
+                    }
+                    Err(reason) => refused.push((id, reason)),
+                }
+            } else if let Some((glyphs, gone)) = removal.glyphs.get(&id) {
+                match self.blanked(id, glyphs, gone, &dropped) {
+                    Ok(new) => edits.push(Splice {
+                        range: object.ops.clone(),
+                        anchor: anchor(self, object.ops.start),
+                        new,
+                        keep: Some(index),
+                    }),
+                    Err(reason) => refused.push((id, reason)),
+                }
+            }
+        }
+        edits.sort_by_key(|e| e.range.start);
+        let starts: Vec<usize> = edits.iter().map(|e| e.range.start).collect();
+        let covered = |i: usize| {
+            let k = starts.partition_point(|&s| s <= i);
+            k.checked_sub(1)
+                .and_then(|k| edits.get(k))
+                .is_some_and(|e| e.range.contains(&i))
+        };
+        // An object that stays keeps the marked-content operators inside it.
+        let mut ranges: Vec<std::ops::Range<usize>> = self.objects.iter().map(|o| o.ops.clone()).collect();
+        ranges.sort_by_key(|r| r.start);
+        let in_object = |i: usize| {
+            let k = ranges.partition_point(|r| r.start <= i);
+            k.checked_sub(1)
+                .and_then(|k| ranges.get(k))
+                .is_some_and(|r| r.contains(&i))
+        };
+        let lone: Vec<Splice> = dropped
+            .iter()
+            .filter(|&&i| !covered(i) && !in_object(i))
+            .map(|&i| Splice {
+                range: i..i + 1,
+                anchor: anchor(self, i),
+                new: Vec::new(),
+                keep: None,
+            })
+            .collect();
+        edits.extend(lone);
+        self.splice_many(edits, &removal.sequences);
+        refused
+    }
+}
+
+#[cfg(test)]
+#[path = "remove_tests.rs"]
+mod tests;

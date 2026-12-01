@@ -64,7 +64,7 @@ mod write;
 pub use edit::{
     ContentObject, ContentObjectId, ContentObjectKind, ContentObjectRef, ContentOp, ContentOps, ContentOwner,
     ContentPart, EncodedContent, EncodedPart, FillColour, LineShift, MarkedSequence, NotEditable, Placement, Recorder,
-    ResourceName, Rewritten, Segment, SegmentStyle, ShownGlyph, source_hash,
+    Removal, ResourceName, Rewritten, Segment, SegmentStyle, ShownGlyph, source_hash,
 };
 pub use interp::{Summary, interpret_content, interpret_page};
 pub use laminapdf_model::{Dash, FillRule, Matrix};

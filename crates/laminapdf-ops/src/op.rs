@@ -40,6 +40,8 @@ use crate::pages::{
     SetPageBoxes, StructureRename,
 };
 use crate::rotate::RotatePage;
+#[cfg(feature = "content-edit")]
+use crate::sanitise::StripHiddenContent;
 use crate::sanitise::{Sanitise, StripActiveContent, StripAnnotations, StripAttachments, StripMetadata};
 use crate::security::{RemoveEncryption, SecurityChange, SetEncryption};
 use crate::sign::Sign;
@@ -93,6 +95,9 @@ pub enum Op {
     StripAttachments(StripAttachments),
     /// Remove scripts, actions that act on their own or leave the file, and XFA.
     StripActiveContent(StripActiveContent),
+    /// Remove content in layers that are off, content outside the page, and hidden text.
+    #[cfg(feature = "content-edit")]
+    StripHiddenContent(StripHiddenContent),
     /// Remove the categories it names in one op, with a report of what went.
     Sanitise(Sanitise),
     /// Edit the document's metadata in Info and XMP together.
@@ -301,6 +306,8 @@ impl Op {
             | Self::AttachFile(_)
             | Self::UpdateAttachment(_)
             | Self::DeleteAttachment(_) => ModificationClass::Document,
+            #[cfg(feature = "content-edit")]
+            Self::StripHiddenContent(_) => ModificationClass::Document,
             Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -378,6 +385,8 @@ impl Op {
             | Self::StripAttachments(_)
             | Self::StripActiveContent(_)
             | Self::Sanitise(_) => true,
+            #[cfg(feature = "content-edit")]
+            Self::StripHiddenContent(_) => true,
             Self::SetInfo(_)
             | Self::RotatePage(_)
             | Self::SetMetadata(_)
@@ -582,6 +591,8 @@ impl Op {
             | Self::StripActiveContent(_)
             | Self::Sanitise(_) => Vec::new(),
             #[cfg(feature = "content-edit")]
+            Self::StripHiddenContent(_) => Vec::new(),
+            #[cfg(feature = "content-edit")]
             Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) | Self::SetAlt(_) => Vec::new(),
             Self::ReplacePages(op) => each(&op.targets, WidgetChange::Deleted),
             Self::RotatePage(op) => vec![PageChange::new(op.page.clone(), WidgetChange::Reshown)],
@@ -768,6 +779,8 @@ impl Op {
             Self::StripAnnotations(_) => StripAnnotations::apply_to(doc),
             Self::StripAttachments(_) => StripAttachments::apply_to(doc),
             Self::StripActiveContent(_) => StripActiveContent::apply_to(doc),
+            #[cfg(feature = "content-edit")]
+            Self::StripHiddenContent(_) => StripHiddenContent::apply_to(doc),
             Self::Sanitise(op) => op.apply_to(doc),
             Self::RotatePage(op) => rotate_page(op, doc),
             Self::InsertBlankPages(op) => op.apply_to(doc),

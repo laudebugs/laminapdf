@@ -2149,7 +2149,7 @@ export class Document extends Handle<BaseGlue> {
     this.assertLive();
     this.#notInTransaction("transact");
     this.#transacting = true;
-    const tx = new Transaction();
+    const tx = new Transaction(extractsText(this.#doc));
     let result: T;
     try {
       result = edit(tx);
@@ -2331,14 +2331,17 @@ export class Document extends Handle<BaseGlue> {
    * Removes what the document holds beyond its visible pages (`sanitise`): every category by default,
    * or those named: `"metadata"` (Info, XMP, metadata streams, application data, modification dates,
    * thumbnails), `"attachments"` (embedded files, file attachment comments), `"active-content"`
-   * (scripts, actions that run on their own, launch, submit or leave the file, and XFA) and
-   * `"annotations"` (comments and markup; links, form fields and unapplied redactions stay).
-   * `"history"` always runs: the next save rewrites the whole file, so no earlier revision or
-   * orphaned object survives. Form values and hidden content (layers that are off, hidden text) stay,
-   * and the report says hidden content was kept. The returned {@link Edited}'s `sanitised` lists every
-   * item removed by its object number. Each category is also an op of its own for
-   * {@link Document.apply}: `{ op: "stripMetadata", args: {} }`, `stripAttachments`,
-   * `stripActiveContent` and `stripAnnotations`.
+   * (scripts, actions that run on their own, launch, submit or leave the file, and XFA),
+   * `"annotations"` (comments and markup; links, form fields and unapplied redactions stay) and
+   * `"hidden-content"` (layers that are off, content outside the page, and white, tiny or covered
+   * text; invisible text, which a scan's OCR layer is drawn in, stays). `"history"` always runs: the
+   * next save rewrites the whole file, so no earlier revision or orphaned object survives. Form values
+   * stay. Hidden content needs a document opened while the extract or text module was loaded: in the
+   * base module the default leaves it out and the report says it was kept. The returned
+   * {@link Edited}'s `sanitised` lists every item removed by its object number, and `hiddenKept` what
+   * hidden content stayed and why. Each category is also an op of its own for {@link Document.apply}:
+   * `{ op: "stripMetadata", args: {} }`, `stripAttachments`, `stripActiveContent`,
+   * `stripAnnotations` and `stripHiddenContent`.
    *
    * One undo puts back what it removed. A sanitise that found nothing to remove leaves no step to
    * undo, but still asks the next save to rewrite the file ({@link Document.rewriteRequested});
@@ -2350,15 +2353,15 @@ export class Document extends Handle<BaseGlue> {
    * const clean = doc.save();
    * ```
    *
-   * @throws {@link LaminaPdfError} `sanitise-incomplete` when the check after the removals still
-   *   finds something; `sanitise-limit` when the file is too large or too deeply nested to sanitise
+   * @throws {@link LaminaPdfError} `extract-module-not-loaded` when `"hidden-content"` is named in
+   *   the base module; `sanitise-incomplete` when the check after the removals still finds something; `sanitise-limit` when the file is too large or too deeply nested to sanitise
    *   within the limits (nothing is removed either way); as {@link Document.apply}. A save of a
    *   signed file refuses with `would-invalidate-signatures` unless signatures may be invalidated.
    *
    * @since 0.7.0
    */
   sanitise(categories?: readonly SanitiseCategory[]): Edited {
-    return this.apply([sanitiseOp(categories)]);
+    return this.apply([sanitiseOp(categories, extractsText(this.#doc))]);
   }
 
   /**

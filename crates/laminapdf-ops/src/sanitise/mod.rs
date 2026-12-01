@@ -15,6 +15,8 @@
 mod active;
 mod annotations;
 mod attachments;
+#[cfg(feature = "content-edit")]
+mod hidden;
 mod metadata;
 mod report;
 mod scan;
@@ -27,7 +29,7 @@ use std::collections::BTreeSet;
 use laminapdf_model::{ActionKind, PageId};
 use serde::{Deserialize, Serialize};
 
-pub use report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
+pub use report::{KeptItem, KeptKind, Removed, RemovedKind, SanitiseReport, SanitiseWarning};
 
 use crate::error::{Error, Result};
 use crate::op::Effect;
@@ -56,12 +58,33 @@ pub enum SanitiseCategory {
     /// Comments and markup: every annotation but links, widgets, popups and unapplied
     /// redactions ([`StripAnnotations`]).
     Annotations,
+    /// Content in optional content groups that are off, content wholly outside the page, and
+    /// low-contrast, tiny and covered text ([`StripHiddenContent`]). Only in builds with content
+    /// editing (the `content-edit` feature), since it edits content streams and measures glyphs.
+    ///
+    /// Added in 0.7.0.
+    #[cfg(feature = "content-edit")]
+    HiddenContent,
 }
 
 impl SanitiseCategory {
-    /// Every category, in report order.
+    /// Every category this build can remove, in report order.
     ///
     /// Added in 0.7.0.
+    #[cfg(feature = "content-edit")]
+    pub const ALL: [Self; 6] = [
+        Self::History,
+        Self::Metadata,
+        Self::Attachments,
+        Self::ActiveContent,
+        Self::Annotations,
+        Self::HiddenContent,
+    ];
+
+    /// Every category this build can remove, in report order.
+    ///
+    /// Added in 0.7.0.
+    #[cfg(not(feature = "content-edit"))]
     pub const ALL: [Self; 5] = [
         Self::History,
         Self::Metadata,
@@ -139,6 +162,21 @@ strip_op!(
     "stripAttachments"
 );
 
+#[cfg(feature = "content-edit")]
+strip_op!(
+    /// Removes hidden content (§8.11, §14.11.2): what optional content groups the default
+    /// configuration turns off hide (marked content, XObjects and annotations with an off
+    /// `/OC`), content wholly outside the page, and text `laminapdf reveal` flags as low
+    /// contrast, tiny or covered; then the off groups out of `/OCProperties`. Text stays text:
+    /// nothing is flattened, and a glyph that goes leaves a gap as wide as it was. Invisible text
+    /// (OCR layers), clipped text, unapplied redactions and what can't be decided stay, and the
+    /// report's `hiddenKept` lists them. A form drawn on several pages loses the same content on
+    /// each. Only in builds with content editing (the `content-edit` feature).
+    StripHiddenContent,
+    HiddenContent,
+    "stripHiddenContent"
+);
+
 strip_op!(
     /// Removes active content (§12.6, §12.7.9; ADR 0021): the `/JavaScript` name tree, an
     /// `/OpenAction` action (a destination stays), every `/AA` dictionary, every `/A` whose
@@ -209,8 +247,8 @@ impl Sanitise {
 }
 
 /// Runs the removals of `categories`, checks the document again, and lists what the rewrite
-/// will leave out besides. `sanitise` is set for [`Sanitise`], whose report says that hidden
-/// content stayed.
+/// will leave out besides. `sanitise` is set for [`Sanitise`], whose report says, in a build
+/// without content editing, that hidden content stayed.
 fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory], sanitise: bool) -> Result<Effect> {
     let mut report = SanitiseReport::new(categories);
     let mut pages: BTreeSet<PageId> = BTreeSet::new();
@@ -236,13 +274,30 @@ fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory], san
                 .push(SanitiseWarning::RedactionMarksKept { annotations: kept });
         }
     }
+    #[cfg(feature = "content-edit")]
+    let hidden = if wants(SanitiseCategory::HiddenContent) {
+        Some(hidden::strip(doc, &mut report, &mut pages, &budget)?)
+    } else {
+        None
+    };
     if wants(SanitiseCategory::Metadata) {
         metadata::strip(doc, &mut report, &budget)?;
     }
+    // A build without content editing can't look at hidden content at all.
+    #[cfg(not(feature = "content-edit"))]
     if sanitise {
         report.warnings.push(SanitiseWarning::HiddenContentKept);
     }
-    finish(doc, report, pages, &budget)
+    #[cfg(feature = "content-edit")]
+    let _ = sanitise;
+    #[cfg(feature = "content-edit")]
+    let left = match &hidden {
+        Some(check) => hidden::residue(doc, check, &budget)?,
+        None => 0,
+    };
+    #[cfg(not(feature = "content-edit"))]
+    let left = 0;
+    finish(doc, report, pages, &budget, left)
 }
 
 /// Drops the trailer keys the format doesn't define, and so what only they reach: the full
@@ -266,18 +321,20 @@ fn strip_trailer(doc: &mut laminapdf_model::Document, report: &mut SanitiseRepor
     }
 }
 
-/// The check after the removals: the disclosure scan (what `laminapdf reveal` reads) and the
-/// scan over what the save will write ([`scan::residue`]) must find nothing in the categories
-/// that ran, or the op fails with `sanitise-incomplete`. Then the history: the earlier revisions
+/// The check after the removals: the disclosure scan (what `laminapdf reveal` reads), the
+/// scan over what the save will write ([`scan::residue`]) and, for hidden content, what
+/// `hidden::residue` found (`hidden_left`) must find nothing in the categories that ran, or the
+/// op fails with `sanitise-incomplete`. Then the history: the earlier revisions
 /// and the objects nothing references, which the rewrite leaves out.
 fn finish(
     doc: &laminapdf_model::Document,
     mut report: SanitiseReport,
     pages: BTreeSet<PageId>,
     budget: &Budget,
+    hidden_left: usize,
 ) -> Result<Effect> {
     let found = doc.disclosure()?;
-    let left = residue(doc, &found, &report.categories) + scan::residue(doc, &report.categories, budget)?;
+    let left = hidden_left + residue(doc, &found, &report.categories) + scan::residue(doc, &report.categories, budget)?;
     if left > 0 {
         return Err(Error::SanitiseIncomplete(left));
     }
@@ -337,6 +394,9 @@ fn residue(
                 .iter()
                 .filter(|a| !a.is_plain() && a.subtype != "Redact")
                 .count(),
+            // `hidden::residue` checks it, against the groups it kept.
+            #[cfg(feature = "content-edit")]
+            SanitiseCategory::HiddenContent => 0,
         })
         .sum()
 }

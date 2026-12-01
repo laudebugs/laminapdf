@@ -64,6 +64,99 @@ pub enum RemovedKind {
     /// A trailer entry the format doesn't define (anything but `/Root`, `/Info`, `/Encrypt`,
     /// `/ID` and the cross-reference keys), with what it reaches: the key is the `subtype`.
     TrailerEntry,
+    /// An object of a page's or a form's content that an optional content group the default
+    /// configuration turns off hides (ISO 32000-2 §8.11), or a `Do` of an XObject whose own
+    /// `/OC` is off. `holder` is the page or the form, `index` the page, `object` the XObject a
+    /// `Do` drew, and `subtype` what it drew: `text`, `path`, `image`, `form`, `shading` or
+    /// `xobject`.
+    ///
+    /// Added in 0.7.0.
+    LayerContent,
+    /// An object of a page's content that lies wholly outside the page (its `CropBox`, §14.11.2),
+    /// named as [`RemovedKind::LayerContent`] is.
+    ///
+    /// Added in 0.7.0.
+    OffPageContent,
+    /// Text `laminapdf reveal` counts as hidden: one item per text object and reason, whose
+    /// `subtype` is `low-contrast` (near white on nothing), `tiny` (under 1 point) or `covered`
+    /// (painted over). The glyphs that go leave a gap as wide as they were.
+    ///
+    /// Added in 0.7.0.
+    HiddenText,
+    /// An optional content group the default configuration turned off, taken out of
+    /// `/OCProperties` once nothing that stays names it.
+    ///
+    /// Added in 0.7.0.
+    OptionalContentGroup,
+}
+
+/// Why something hidden stayed (`laminapdf.sanitise/1`'s `hiddenKept`).
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub enum KeptKind {
+    /// Text drawn invisible (render mode 3 or 7): OCR'd scans draw their text layer so, and it
+    /// stays (decided by the owner, #908). `count` runs on page `index`.
+    InvisibleText,
+    /// Text wholly outside its clip. `count` runs on page `index`.
+    ClippedText,
+    /// An unapplied redaction (a `Redact` annotation, #907): `object` on page `index`. Apply it,
+    /// then sanitise.
+    RedactionMark,
+    /// Hidden text drawn inside a Form XObject, which another page may show: `count` glyphs on
+    /// page `index`.
+    HiddenTextInForm,
+    /// Content or an annotation in an optional content group whose state can't be decided (a
+    /// membership or expression no standard defines, a group outside the configuration's
+    /// intent, a name the resources don't hold): `count` objects of the page or form, or the
+    /// annotation `object`.
+    UndecidedLayer,
+    /// An off group that content which stays still names: it stays off. `object` is the group.
+    LayerInUse,
+    /// Content that can't be taken out: it clips what follows, or its glyphs can't be measured.
+    /// `count` objects of page `index` or form `object`.
+    NotRemovable,
+    /// Content that can't be read: page `index`, or form `object`.
+    UnreadableContent,
+    /// A form field's widget in an off group: `object` on page `index`.
+    FormField,
+}
+
+/// Something hidden that a sanitise kept, and why.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub struct KeptItem {
+    /// Why it stayed.
+    pub kind: KeptKind,
+    /// The object it is, or that holds it (a form, an annotation, a group).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub object: Option<u32>,
+    /// The 0-based page it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub index: Option<u32>,
+    /// How many: runs, glyphs or objects, as [`KeptKind`] says.
+    pub count: u32,
+}
+
+impl KeptItem {
+    #[cfg(feature = "content-edit")]
+    pub(crate) fn new(kind: KeptKind, object: Option<u32>, index: Option<u32>, count: usize) -> Self {
+        Self {
+            kind,
+            object,
+            index,
+            count: u32::try_from(count).unwrap_or(u32::MAX),
+        }
+    }
 }
 
 /// One thing a sanitising op removed.
@@ -160,8 +253,9 @@ pub enum SanitiseWarning {
         annotations: Vec<u32>,
     },
     /// What `laminapdf reveal` calls hidden content stayed: layers that are off, content outside
-    /// the page, and text drawn so no one sees it. Removing it is still to come; this run
-    /// didn't look.
+    /// the page, and text drawn so no one sees it. This build can't remove it: it was built
+    /// without content editing (the WebAssembly base module), which the `hidden-content`
+    /// category needs.
     HiddenContentKept,
     /// The XMP packet went with the metadata, and with it the file's PDF/A or PDF/UA claim:
     /// the file no longer says it conforms.
@@ -249,6 +343,18 @@ pub struct SanitiseReport {
     pub attachments: Vec<Removed>,
     /// Actions and scripts, and the XFA part with its packets.
     pub active_content: Vec<Removed>,
+    /// Content in off layers, content outside the page, hidden text, annotations in off layers
+    /// and the off groups themselves.
+    ///
+    /// Added in 0.7.0.
+    #[serde(default)]
+    pub hidden_content: Vec<Removed>,
+    /// What hidden content stayed, and why: invisible and clipped text, unapplied redactions,
+    /// and what couldn't be decided or taken out.
+    ///
+    /// Added in 0.7.0.
+    #[serde(default)]
+    pub hidden_kept: Vec<KeptItem>,
     /// Earlier revisions and unreferenced objects, which the full rewrite leaves out.
     pub history: Vec<Removed>,
     /// What the removals changed besides.
@@ -271,6 +377,8 @@ impl SanitiseReport {
             annotations: Vec::new(),
             attachments: Vec::new(),
             active_content: Vec::new(),
+            hidden_content: Vec::new(),
+            hidden_kept: Vec::new(),
             history: Vec::new(),
             warnings: Vec::new(),
         };
@@ -300,6 +408,7 @@ impl SanitiseReport {
             + self.annotations.len()
             + self.attachments.len()
             + self.active_content.len()
+            + self.hidden_content.len()
             + self.history.len()
     }
 
@@ -320,6 +429,8 @@ impl SanitiseReport {
         self.annotations.extend(other.annotations.iter().cloned());
         self.attachments.extend(other.attachments.iter().cloned());
         self.active_content.extend(other.active_content.iter().cloned());
+        self.hidden_content.extend(other.hidden_content.iter().cloned());
+        self.hidden_kept.extend(other.hidden_kept.iter().cloned());
         let earlier: Vec<Removed> = self
             .history
             .iter()

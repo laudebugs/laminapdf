@@ -1093,7 +1093,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "xfa-only-content-removed": "keep the active content to keep the form, or convert the form before sanitising",
   "conformance-claim-removed": "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
   "redaction-marks-kept": "apply the redactions first, then sanitise",
-  "hidden-content-kept": "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
+  "hidden-content-kept": "sanitise in a build that edits content (the default Rust build, the CLI, or the SDK with the extract or text module loaded); check the file with laminapdf reveal",
   "sink": "check the destination and retry the save; the document is unchanged",
   "not-rebased": "retry rebase with the saved output carried by the error",
   "sink-not-empty": "pass an empty sink: output offsets count from the sink's first byte",

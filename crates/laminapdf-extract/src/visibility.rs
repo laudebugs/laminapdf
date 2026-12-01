@@ -123,7 +123,7 @@ impl Look {
 /// The flags of a run drawn as `run`, whose box is `bbox` and size `size`, on a page of
 /// `width` × `height` with `backdrops` painted on it.
 pub(crate) fn flags(run: &Look, bbox: &RectPt, size: Pt, width: Pt, height: Pt, backdrops: &Backdrops) -> Flags {
-    let outside = bbox.x1 <= Pt::ZERO || bbox.y1 <= Pt::ZERO || bbox.x0 >= width || bbox.y0 >= height;
+    let outside = bbox.outside_page(width, height);
     // Wholly outside the clip's box, or inside a clip that left nothing.
     let clipped = run.clip.is_some_and(|clip| !overlaps(&clip, bbox));
     let low_contrast = run.color.is_some_and(near_white) && !backdrops.under(bbox);

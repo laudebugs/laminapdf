@@ -219,6 +219,13 @@ impl From<StripActiveContent> for Op {
     }
 }
 
+#[cfg(feature = "content-edit")]
+impl From<crate::sanitise::StripHiddenContent> for Op {
+    fn from(op: crate::sanitise::StripHiddenContent) -> Self {
+        Self::StripHiddenContent(op)
+    }
+}
+
 impl From<Sanitise> for Op {
     fn from(op: Sanitise) -> Self {
         Self::Sanitise(op)

@@ -705,6 +705,6 @@ pub(super) fn encode(encoder: &FontEncoder, text: &str) -> std::result::Result<V
 }
 
 /// An encoded glyph as the IR rewrites it.
-pub(super) fn shown_glyph(glyph: EncodedGlyph) -> ShownGlyph {
+pub(crate) fn shown_glyph(glyph: EncodedGlyph) -> ShownGlyph {
     ShownGlyph::new(glyph.code.value, glyph.code.len, glyph.width, glyph.word_space)
 }
