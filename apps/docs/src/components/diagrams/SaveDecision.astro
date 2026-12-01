@@ -38,10 +38,10 @@ const rows: readonly Row[] = [
     error: { code: "requires-rewrite", sub: "refused for", sub2: '`mode: "incremental"`' },
   },
   {
-    state: "An edited encrypted file",
+    state: "Removing a file's encryption",
     mode: "fullRewrite",
     modeSub: "`removeEncryption: true`",
-    error: { code: "encrypted-base", sub: "refused, in any mode,", sub2: "without that option" },
+    error: { code: "owner-password-required", sub: "refused when opened", sub2: "with a limiting password" },
   },
   { state: "An unchanged document", mode: "incremental", modeSub: "in `auto` or `incremental`" },
 ];

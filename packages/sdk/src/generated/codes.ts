@@ -106,6 +106,8 @@ export type ErrorCode =
   | "encryption-no-password"
   | "encryption-pdfa-conflict"
   | "secret-missing"
+  | "owner-password-required"
+  | "not-encrypted"
   | "sink"
   | "not-rebased"
   | "sink-not-empty"
@@ -415,6 +417,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "encryption-no-password",
   "encryption-pdfa-conflict",
   "secret-missing",
+  "owner-password-required",
+  "not-encrypted",
   "sink",
   "not-rebased",
   "sink-not-empty",
@@ -754,6 +758,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "encryption-no-password": "usage",
   "encryption-pdfa-conflict": "state",
   "secret-missing": "usage",
+  "owner-password-required": "security",
+  "not-encrypted": "state",
   "pdfa-one-author": "usage",
   "pdfua-title-missing": "usage",
   "pdfa-info-mismatch": "input",
@@ -966,7 +972,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "invalid-structure": "use another copy of the file, or repair it with another tool",
   "unset-object": "this is a bug in Lamina PDF: report it with the steps that led to it",
   "repaired-base": "save with a full rewrite instead of an incremental update",
-  "encrypted-base": "saving encrypted documents is not supported yet; use another tool to decrypt or re-encrypt",
+  "encrypted-base": "save through Save::save with an entropy seed to keep the protection, or apply RemoveEncryption to drop it",
   "password-required": "pass the document's password in OpenOptions",
   "wrong-password": "ask for the password again and retry with the correct one",
   "unsupported-security-handler": "use a tool that supports this encryption to decrypt the file first",
@@ -1038,6 +1044,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "encryption-no-password": "give a password that opens the file, a permissions password, or both",
   "encryption-pdfa-conflict": "remove the PDF/A claim first, or keep the file unprotected",
   "secret-missing": "give the password again when you apply the operation",
+  "owner-password-required": "ask for the file's permissions (owner) password and give it before changing the protection",
+  "not-encrypted": "check whether the file is encrypted before offering to remove its protection",
   "pdfa-one-author": "keep one author (join the names into one), or save knowing the file no longer meets PDF/A-1",
   "pdfua-title-missing": "give the document a title before saving, or save knowing the file no longer meets PDF/UA-1",
   "pdfa-info-mismatch": "edit the metadata with setMetadata, which writes both, or remove the Info entries that differ",
@@ -1158,7 +1166,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "xfa-removed": "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
   "field-name-still-used": "change the list or the calculation that still names the field or the group",
   "field-script-replaced": "nothing to do if the helper call is what you meant; undo the change to keep the script",
-  "summary-page-not-drawn": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
+  "summary-page-not-drawn": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, or give a protected file's permissions password, then make the summary again",
   "builder-finished": "create a new builder or page: a finished one takes no more drawing, pages, fonts or settings",
   "disposed": "free a handle only after its last use; to keep working, open the document again or create a new builder",
   "invalid-argument": "pass the value the type declarations describe; the data field says what was wrong",

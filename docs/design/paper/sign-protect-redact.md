@@ -212,7 +212,9 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G06-protect.dc.html`, `G06-remove-security.dc.html`, `G06-public-key.dc.html`.
 
-**Todos.** [E11b](../../todos/done/E11b-encrypt-on-write.md) (the ops), [E11f](../../todos/ready/E11f-protect-dialog-and-inspector.md) (the Password tab and inspector), [E11c](../../todos/ready/E11c-remove-security.md), [E11e](../../todos/ready/E11e-public-key-security.md).
+**Deviations (E11c).** G06-remove-security is built in E11f, not E11c: the reader can't edit an encrypted file until E11f lifts that block, so E11c shipped the op, the owner-password check and `authenticateOwner` only (owner notice: [#899](https://github.com/laudebugs/laminapdf/issues/899)).
+
+**Todos.** [E11b](../../todos/done/E11b-encrypt-on-write.md) and [E11c](../../todos/done/E11c-remove-security.md) (the ops), [E11f](../../todos/ready/E11f-protect-dialog-and-inspector.md) (the Password tab, the remove dialog and the inspector), [E11e](../../todos/ready/E11e-public-key-security.md).
 
 ## G07 Sanitise
 

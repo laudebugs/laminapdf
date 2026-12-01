@@ -193,6 +193,7 @@ mod samples {
             "update-page-mark",
             "delete-page-mark",
             "set-encryption",
+            "remove-encryption",
             "sign",
             "sign-field",
             "sign-certify",
@@ -231,6 +232,18 @@ mod samples {
         );
         let logged = serde_json::to_string(&op).unwrap();
         assert!(!logged.contains("sesame") && !logged.contains("secret"), "{logged}");
+    }
+
+    /// The `removeEncryption` sample has no payload, refuses one, and on a file that isn't
+    /// encrypted says so.
+    #[test]
+    fn the_remove_encryption_sample_takes_no_arguments() {
+        let op: Op = serde_json::from_slice(&fixture("ops/v1/remove-encryption.json")).unwrap();
+        assert_eq!(op, Op::from(laminapdf_ops::RemoveEncryption::new()));
+        let extra = r#"{ "op": "removeEncryption", "args": { "owner": "x" } }"#;
+        assert!(serde_json::from_str::<Op>(extra).is_err());
+        let err = corpus("hello.pdf").apply_all(Origin::Local, [op]).unwrap_err();
+        assert_eq!(err.code(), "not-encrypted");
     }
 
     /// The outline and named-destination samples, written for `corpus/outline.pdf`'s items,

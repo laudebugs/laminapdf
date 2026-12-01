@@ -427,8 +427,9 @@ fn undoing_a_replacement_brings_the_old_page_and_what_pointed_at_it_back() {
 fn pages_from_an_encrypted_source_are_written_as_plain_objects() {
     use laminapdf_save::{Save as _, SaveOptions};
     let mut doc = pages("forms.pdf");
+    // An open password that allows copying (bit 5); one that forbids it is refused (E11c).
     let id = doc
-        .add_source(fixture("encrypted/r4-aes-128-user.pdf"), Some("user-pw"))
+        .add_source(fixture("encrypted/r4-rc4-128-user.pdf"), Some("user-pw"))
         .unwrap();
     let source = doc.source_document(&id).unwrap();
     let first = page_ids(source)[0].clone();

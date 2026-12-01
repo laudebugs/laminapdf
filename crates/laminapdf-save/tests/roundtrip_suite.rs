@@ -66,6 +66,7 @@ fn test_of_family(family: OpFamily) -> fn() {
         OpFamily::PageBoxes => page_box_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
         OpFamily::PageSize => page_size_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
         OpFamily::Content => content_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
+        OpFamily::PageMarks => page_mark_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
         OpFamily::Attachments => attachment_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
         OpFamily::Encryption => encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina,
     }
@@ -136,8 +137,10 @@ fn import_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::Import);
 }
 
-/// The encrypted fixtures save only with `remove_encryption`, as a plaintext full rewrite (G.05),
-/// as in every family.
+/// Removing the encryption (G.05), as in every family: `encrypted/r6-aes-256-empty.pdf` and the
+/// signed and encrypted fixture (with both overrides), whose empty user passwords grant
+/// everything, save as a plaintext full rewrite, and `corpus/enc.pdf`, whose empty user password
+/// restricts, refuses (`owner-password-required`).
 /// capability: J.01 core round-trip
 /// capability: G.05 core round-trip
 #[test]
@@ -172,16 +175,22 @@ fn page_size_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::PageSize);
 }
 
-/// capability: A.01 core round-trip
-/// capability: A.12 core round-trip
 /// capability: B.04 core round-trip
 /// capability: B.05 core round-trip
 /// capability: B.09 core round-trip
-/// capability: B.10 core round-trip
-/// capability: C.14 core round-trip
 #[test]
 fn content_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::Content);
+}
+
+/// capability: A.01 core round-trip
+/// capability: A.12 core round-trip
+/// capability: B.04 core round-trip
+/// capability: B.10 core round-trip
+/// capability: C.14 core round-trip
+#[test]
+fn page_mark_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
+    check_family(OpFamily::PageMarks);
 }
 
 /// A file attached as the document's associated file reopens byte for byte, in every fixture

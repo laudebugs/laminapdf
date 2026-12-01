@@ -79,6 +79,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "path-outside-roots":
     case "interchange-dtd":
     case "encryption-incomplete":
+    case "owner-password-required":
     case "submit-pdf-refused":
     case "submit-url-refused":
       return "security";
@@ -191,6 +192,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "annotation-locked":
     case "content-object-stale":
     case "encryption-pdfa-conflict":
+    case "not-encrypted":
     case "not-rebased":
     case "requires-rewrite":
     case "job-finished":

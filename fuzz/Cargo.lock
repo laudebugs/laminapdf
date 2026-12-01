@@ -670,6 +670,7 @@ version = "0.7.0"
 dependencies = [
  "laminapdf-syntax",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -799,6 +800,7 @@ dependencies = [
  "sha2",
  "stringprep",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

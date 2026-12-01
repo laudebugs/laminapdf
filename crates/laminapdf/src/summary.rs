@@ -233,7 +233,10 @@ impl Document {
     /// A page that uses a font the file doesn't embed isn't drawn, since PDF/UA-1 needs every
     /// font embedded, nor is one whose content can't be read to its end within the document's
     /// limits; its comments are listed, and the summary's warnings say so
-    /// (`summary-page-not-drawn`).
+    /// (`summary-page-not-drawn`). So is every page of an encrypted file opened with a
+    /// password whose limits forbid copying (`copying-not-allowed`), since the summary has no
+    /// protection (Proposed, pending owner decision, #900); the permissions password
+    /// ([`Document::authenticate_owner`]) lifts that.
     ///
     /// ```
     /// # fn font() -> Vec<u8> { include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/fonts/NotoSans-Regular.ttf")).to_vec() }
@@ -280,8 +283,20 @@ impl Document {
             self.summary_pages(&threads, options)?
         };
         let mut warnings = Vec::new();
+        // A page drawn beside its comments is a copy of it in a document without the file's
+        // protection: a file whose open password forbids copying is listed instead.
+        let may_copy = self.ops().cos().may_copy_out();
         let forms = match options.layout {
-            SummaryLayout::BesidePage => self.drawable_forms(&mut builder, &pages, &mut warnings)?,
+            SummaryLayout::BesidePage if may_copy => self.drawable_forms(&mut builder, &pages, &mut warnings)?,
+            SummaryLayout::BesidePage => {
+                warnings.extend(pages.iter().map(|page| {
+                    Warning::Summary(SummaryWarning::PageNotDrawn {
+                        page: page.index,
+                        reason: PageNotDrawn::CopyingNotAllowed,
+                    })
+                }));
+                vec![None; pages.len()]
+            }
             SummaryLayout::List => vec![None; pages.len()],
         };
         let size = self.summary_paper(options.paper)?;

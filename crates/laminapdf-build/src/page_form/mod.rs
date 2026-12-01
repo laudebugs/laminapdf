@@ -82,6 +82,11 @@ impl Builder {
     /// embedded ([`Page::fonts`](laminapdf_model::Page::fonts)) makes a document that doesn't
     /// conform, which the builder's checks don't see.
     ///
+    /// The copy doesn't check the source's protection: a page of an encrypted file is copied
+    /// into a document without it. Whether a caller may copy it
+    /// ([`laminapdf_cos::Document::may_copy_out`]) is decided in `laminapdf-ops` and
+    /// `laminapdf`, never here.
+    ///
     /// # Errors
     /// `page-index-out-of-range` for a page past the end; `limit-exceeded` past the source's
     /// limits on decoded content or copied data; reading errors.

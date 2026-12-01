@@ -59,8 +59,14 @@ enum Category {
     Certified,
     /// Signed and repaired: only with the override, as a full rewrite.
     SignedRepaired,
-    /// Encrypted: only with `remove_encryption`, as a full rewrite.
+    /// Encrypted (`corpus/enc.pdf`), opened with an empty user password that restricts what the
+    /// file allows: saves keep the protection, and removing or changing it is refused, since that
+    /// needs the owner password (E11 plan §2.2).
     Encrypted,
+    /// Encrypted (`encrypted/r6-aes-256-empty.pdf`) with an empty user password that grants
+    /// everything: saves keep the protection, and removing or changing it is allowed, as a full
+    /// rewrite.
+    EncryptedOpen,
     /// Signed and encrypted: both overrides, as a full rewrite.
     SignedEncrypted,
 }
@@ -173,6 +179,11 @@ fn fixtures(root: &Path) -> Vec<(String, Vec<u8>, Category)> {
     ));
     out.push(("corpus/enc.pdf".into(), read("corpus/enc.pdf"), Category::Encrypted));
     out.push((
+        "encrypted/r6-aes-256-empty.pdf".into(),
+        read("encrypted/r6-aes-256-empty.pdf"),
+        Category::EncryptedOpen,
+    ));
+    out.push((
         "signed/signed-encrypted.pdf".into(),
         read("signed/signed-encrypted.pdf"),
         Category::SignedEncrypted,
@@ -195,8 +206,9 @@ fn expected(
         // An op that needs a full rewrite (it encrypts the file): the same for an encrypted file,
         // which the new handler replaces, as for its plain counterpart; a signature must go.
         return match (category, mode) {
-            (C::Plain | C::Repaired | C::Encrypted, Inc) => Err("requires-rewrite"),
-            (C::Plain | C::Repaired | C::Encrypted, _) => Ok(Full),
+            (C::Encrypted, _) => Err("owner-password-required"),
+            (C::Plain | C::Repaired | C::EncryptedOpen, Inc) => Err("requires-rewrite"),
+            (C::Plain | C::Repaired | C::EncryptedOpen, _) => Ok(Full),
             (_, _) if !invalidate => Err(REFUSED),
             (_, Inc) => Err("requires-rewrite"),
             (_, _) => Ok(Full),
@@ -217,11 +229,13 @@ fn expected(
         (C::SignedRepaired, Inc) => Err("requires-rewrite"),
         (C::SignedRepaired, _) => Ok(Full),
         // The protection is kept, so an encrypted file saves like its plain counterpart.
-        (C::Encrypted, _) if !remove => expected(C::Plain, mode, invalidate, remove, rewrites),
+        (C::Encrypted | C::EncryptedOpen, _) if !remove => expected(C::Plain, mode, invalidate, remove, rewrites),
         (C::SignedEncrypted, _) if !remove => expected(C::Signed, mode, invalidate, remove, rewrites),
+        // The plan checks who may drop the protection before it picks a mode.
+        (C::Encrypted, _) => Err("owner-password-required"),
         (C::SignedEncrypted, _) if !invalidate => Err(REFUSED),
-        (C::Encrypted | C::SignedEncrypted, Inc) => Err("requires-rewrite"),
-        (C::Encrypted | C::SignedEncrypted, _) => Ok(Full),
+        (C::EncryptedOpen | C::SignedEncrypted, Inc) => Err("requires-rewrite"),
+        (C::EncryptedOpen | C::SignedEncrypted, _) => Ok(Full),
     }
 }
 
@@ -314,6 +328,10 @@ pub enum OpFamily {
     PageSize,
     /// An object moved, a run of text rewritten or coloured and a shape added (B.02, B.12, A.02, A.04, B.05).
     Content,
+    /// Text, a watermark, a background, a header and footer and Bates numbers added (A.01, B.10,
+    /// C.14): split from [`OpFamily::Content`] so each test stays well under nextest's timeout on
+    /// the slowest runners.
+    PageMarks,
     /// A file attached, as the document's associated file (J.05, M.09).
     Attachments,
     /// A file protected with a password and permissions (G.01–G.04).
@@ -322,7 +340,7 @@ pub enum OpFamily {
 
 impl OpFamily {
     /// Every family, in the order [`run`] runs them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::PageOrder,
         Self::RotationAndLabels,
         Self::Import,
@@ -332,6 +350,7 @@ impl OpFamily {
         Self::PageBoxes,
         Self::PageSize,
         Self::Content,
+        Self::PageMarks,
         Self::Attachments,
         Self::Encryption,
     ];
@@ -360,6 +379,8 @@ impl OpFamily {
                 "addContentObject",
                 "updateContentObject",
                 "deleteContentObject",
+            ],
+            Self::PageMarks => &[
                 "addText",
                 "addWatermark",
                 "addBackground",
@@ -834,14 +855,27 @@ fn opens_as_set(doc: &laminapdf_model::Document) -> bool {
         && view.preferences.display_doc_title
 }
 
+/// The Info and XMP keys a metadata case's ops write: `setMetadata`'s patch, the same patch and
+/// the removal for `removeMetadata` (`case_ops` sets before it removes), the title for
+/// `setXmpProperty`.
+fn written_keys(op_name: &str) -> &'static [MetadataKey] {
+    use MetadataKey::{Authors, Created, Creator, Keywords, Subject, Title};
+    match op_name {
+        "setMetadata" | "removeMetadata" => &[Title, Authors, Subject, Keywords, Creator, Created],
+        "setXmpProperty" => &[Title],
+        _ => &[],
+    }
+}
+
 /// What a reopened output got wrong beyond the facts every case compares: an encryption a
-/// decrypting save left behind, Info and XMP out of step after a metadata op, the custom XMP
+/// decrypting save left behind, Info and XMP out of step after a metadata op (on keys that
+/// agreed in the source, `disagreed` listing those that didn't), the custom XMP
 /// property, or the initial view a `setInitialView` case wrote.
 fn reopened_failures(
     id: &str,
     op_name: &str,
-    remove: bool,
-    metadata_op: bool,
+    (remove, metadata_op): (bool, bool),
+    disagreed: &[MetadataKey],
     reopened: &laminapdf_model::Document,
 ) -> Vec<String> {
     let mut failures = Vec::new();
@@ -850,8 +884,15 @@ fn reopened_failures(
     }
     if metadata_op {
         let meta = read_metadata(reopened).unwrap();
-        if !meta.disagreements.is_empty() {
-            failures.push(format!("{id}: Info and XMP disagree on {:?}", meta.disagreements));
+        // Only keys the case's ops left alone may keep the source's disagreement.
+        let written = written_keys(op_name);
+        let new: Vec<_> = meta
+            .disagreements
+            .iter()
+            .filter(|k| written.contains(k) || !disagreed.contains(k))
+            .collect();
+        if !new.is_empty() {
+            failures.push(format!("{id}: Info and XMP disagree on {new:?}"));
         }
     }
     if op_name == "setXmpProperty" {
@@ -962,21 +1003,43 @@ fn reopen_output(op_name: &str, output: &[u8]) -> (Option<&'static str>, laminap
     )
 }
 
+/// A case's ID: the fixture, the op, the mode and the overrides.
+fn case_id(name: &str, op_name: &str, mode: SaveMode, (invalidate, remove): (bool, bool)) -> String {
+    format!(
+        "{}-{op_name}-{mode:?}{}{}",
+        name.replace(['/', '+'], "_").trim_end_matches(".pdf"),
+        if invalidate { "-invalidate" } else { "" },
+        if remove { "-decrypt" } else { "" }
+    )
+    .to_lowercase()
+}
+
+/// A case refused before any save (a change of protection without the right): counted, and a
+/// failure unless `want` is that refusal.
+fn refused_on_apply(suite: &mut Suite, id: &str, code: &str, want: Result<SaveMode, &str>) {
+    if want != Err(code) {
+        suite
+            .failures
+            .push(format!("{id}: lamina applied Err({code:?}), expected {want:?}"));
+    }
+    suite.refused += 1;
+}
+
 /// Every fixture × `family`'s ops × mode × overrides, into `suite`.
 pub fn op_cases(root: &Path, family: OpFamily, suite: &mut Suite) {
     let source_bytes = std::fs::read(root.join(SOURCE)).unwrap();
     for (index, (name, bytes, category)) in fixtures(root).into_iter().enumerate() {
+        // The AES-256 fixture is there for the decrypt path, which any family exercises the same
+        // way; every open of it runs the R6 hash, so one family carries it, or the slower
+        // families pass nextest's per-test timeout on the slowest runners.
+        if category == Category::EncryptedOpen && family != OpFamily::Metadata {
+            continue;
+        }
         let rotation = ROTATIONS[index % ROTATIONS.len()];
         for &op_name in family.ops() {
             for mode in [SaveMode::Auto, SaveMode::Incremental, SaveMode::FullRewrite] {
                 for &(invalidate, remove) in overrides(op_name) {
-                    let id = format!(
-                        "{}-{op_name}-{mode:?}{}{}",
-                        name.replace(['/', '+'], "_").trim_end_matches(".pdf"),
-                        if invalidate { "-invalidate" } else { "" },
-                        if remove { "-decrypt" } else { "" }
-                    )
-                    .to_lowercase();
+                    let id = case_id(&name, op_name, mode, (invalidate, remove));
                     let mut doc = Document::open(bytes.clone(), OpenOptions::default())
                         .unwrap()
                         .with_appearances(laminapdf_build::AnnotationAppearances);
@@ -989,15 +1052,20 @@ pub fn op_cases(root: &Path, family: OpFamily, suite: &mut Suite) {
                     };
                     let category = with_widget_rule(&doc, &op, category, remove);
                     let metadata_op = matches!(op, Op::SetMetadata(_) | Op::RemoveMetadata(_) | Op::SetXmpProperty(_));
+                    // A fixture whose Info and XMP already disagree keeps those keys' disagreement.
+                    let disagreed = read_metadata(&doc).map(|m| m.disagreements).unwrap_or_default();
                     after_op(&op, rotation, &mut pages, &mut rotations, &mut info);
                     let ops = case_ops(&doc, op_name, op, rotation);
-                    doc.apply_all(Origin::Local, ops).unwrap();
+                    let want = expected(category, mode, invalidate, remove, op_name == "setEncryption");
+                    if let Err(e) = doc.apply_all(Origin::Local, ops) {
+                        refused_on_apply(suite, &id, e.code(), want);
+                        continue;
+                    }
                     let labels = labels_after(&doc, op_name, pages);
                     let options = case_options(mode, (invalidate, remove), metadata_op);
                     let mut output = Vec::new();
                     let result = doc.save(&mut output, &options);
                     let got = result.as_ref().map(SaveReport::mode).map_err(SaveError::code);
-                    let want = expected(category, mode, invalidate, remove, op_name == "setEncryption");
                     if got != want {
                         suite
                             .failures
@@ -1012,9 +1080,13 @@ pub fn op_cases(root: &Path, family: OpFamily, suite: &mut Suite) {
                     *suite.saved_by_op.entry(op_name).or_default() += 1;
                     let (password, reopened) = reopen_output(op_name, &output);
                     let again = facts(&reopened);
-                    suite
-                        .failures
-                        .extend(reopened_failures(&id, op_name, remove, metadata_op, &reopened));
+                    suite.failures.extend(reopened_failures(
+                        &id,
+                        op_name,
+                        (remove, metadata_op),
+                        &disagreed,
+                        &reopened,
+                    ));
                     if again != (pages, rotations.clone(), info.clone(), labels.clone()) || reopened.was_repaired() {
                         suite.failures.push(format!(
                             "{id}: lamina reopened {again:?} (repaired {}), expected {:?}",
@@ -1401,11 +1473,28 @@ fn outlines(root: &Path, suite: &mut Suite) {
 /// and reopened with the pages, rotations and labels it was given. The tools check them like any
 /// other output.
 fn extracted(root: &Path, suite: &mut Suite) {
+    // The fixtures whose empty open password forbids copying, named here rather than asked of
+    // `may_copy_out`, so the check going wrong either way fails (E11c, Proposed, pending owner
+    // decision, #900).
+    const NO_COPYING: &[&str] = &["corpus/enc.pdf"];
+    let mut refused = Vec::new();
     for (name, bytes, _) in fixtures(root) {
         let Ok(doc) = Document::open(bytes, OpenOptions::default()) else {
             continue;
         };
         let (_, rotations, _, labels) = facts(&doc);
+        if NO_COPYING.contains(&name.as_str()) {
+            let ids: Vec<PageId> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
+            let code = doc.extract_pages(&ids).map(drop).map_err(|e| e.code());
+            if code != Err("owner-password-required") {
+                suite
+                    .failures
+                    .push(format!("{name}: extracting a restricted file gave {code:?}"));
+            }
+            refused.push(name);
+            suite.refused += 1;
+            continue;
+        }
         let ids: Vec<PageId> = doc.pages().unwrap().iter().map(|p| p.id().clone()).collect();
         let half = ids.len().div_ceil(2);
         let mut cases = vec![("extract", ids.len() - 1..ids.len())];
@@ -1466,6 +1555,11 @@ fn extracted(root: &Path, suite: &mut Suite) {
             }));
             suite.outputs.push((file, output));
         }
+    }
+    if refused != NO_COPYING {
+        suite
+            .failures
+            .push(format!("refused {refused:?}, expected exactly {NO_COPYING:?}"));
     }
 }
 

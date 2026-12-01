@@ -48,9 +48,9 @@
 //!
 //! Safe by default: no save breaks a signature, appends to a repaired base or drops encryption
 //! unless the caller opted in ([`SaveError::WouldInvalidateSignatures`],
-//! [`SaveError::RequiresRewrite`], [`SaveError::EncryptedBase`]), and the writers themselves
-//! refuse an encrypted base (unless removing the encryption) and the incremental one a repaired
-//! base, before writing anything. Output is byte-deterministic (ADR 0001): no clocks, no hash
+//! [`SaveError::RequiresRewrite`]), an encrypted base stays encrypted, and only whoever may
+//! change its protection can drop or replace it (`owner-password-required`); the writers check
+//! the same before writing anything, and the incremental one refuses a repaired base. Output is byte-deterministic (ADR 0001): no clocks, no hash
 //! maps, `/ID` from a hash.
 //!
 //! This crate is part of Lamina PDF's pure core: bytes in, bytes out, no file system, network,

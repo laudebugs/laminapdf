@@ -816,6 +816,8 @@ fn draw(
             let bytes = blobs.get(blob).ok_or(Error::UnknownBlob(*blob))?;
             let source = laminapdf_model::Document::open(bytes.clone(), laminapdf_model::OpenOptions::default())
                 .map_err(|_| Error::ContentObjectInvalid)?;
+            // The page is copied into this document without the source's protection.
+            crate::security::authorise_copy_out(source.cos())?;
             let count = source.pages().map_err(|_| Error::ContentObjectInvalid)?.len();
             if usize::try_from(*page).map_or(true, |p| p >= count) {
                 return Err(Error::ContentObjectInvalid);

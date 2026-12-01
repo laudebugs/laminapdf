@@ -210,6 +210,10 @@ pub enum ErrorCode {
     EncryptionPdfaConflict,
     /// `secret-missing`: an operation needs a password that an op log left out, since logs never store passwords.
     SecretMissing,
+    /// `owner-password-required`: a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows.
+    OwnerPasswordRequired,
+    /// `not-encrypted`: a request to remove the protection of a file that isn't encrypted.
+    NotEncrypted,
     /// `sink`: the sink failed to take the bytes or could not give them back.
     Sink,
     /// `not-rebased`: the output was written, but rebasing the document onto it failed.
@@ -494,6 +498,8 @@ impl ErrorCode {
         Self::EncryptionNoPassword,
         Self::EncryptionPdfaConflict,
         Self::SecretMissing,
+        Self::OwnerPasswordRequired,
+        Self::NotEncrypted,
         Self::Sink,
         Self::NotRebased,
         Self::SinkNotEmpty,
@@ -697,6 +703,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "encryption-no-password",
             Self::EncryptionPdfaConflict => "encryption-pdfa-conflict",
             Self::SecretMissing => "secret-missing",
+            Self::OwnerPasswordRequired => "owner-password-required",
+            Self::NotEncrypted => "not-encrypted",
             Self::Sink => "sink",
             Self::NotRebased => "not-rebased",
             Self::SinkNotEmpty => "sink-not-empty",
@@ -886,6 +894,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => ErrorKind::Usage,
             Self::EncryptionPdfaConflict => ErrorKind::State,
             Self::SecretMissing => ErrorKind::Usage,
+            Self::OwnerPasswordRequired => ErrorKind::Security,
+            Self::NotEncrypted => ErrorKind::State,
             Self::Sink => ErrorKind::Io,
             Self::NotRebased => ErrorKind::State,
             Self::SinkNotEmpty => ErrorKind::Usage,
@@ -1075,6 +1085,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "a request to encrypt a file gave neither a user password nor an owner password",
             Self::EncryptionPdfaConflict => "a request to encrypt a file that claims PDF/A, which forbids encryption",
             Self::SecretMissing => "an operation needs a password that an op log left out, since logs never store passwords",
+            Self::OwnerPasswordRequired => "a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows",
+            Self::NotEncrypted => "a request to remove the protection of a file that isn't encrypted",
             Self::Sink => "the sink failed to take the bytes or could not give them back",
             Self::NotRebased => "the output was written, but rebasing the document onto it failed",
             Self::SinkNotEmpty => "the sink already held bytes before the save started",
@@ -1192,7 +1204,7 @@ impl ErrorCode {
             Self::InvalidStructure => "use another copy of the file, or repair it with another tool",
             Self::UnsetObject => "this is a bug in Lamina PDF: report it with the steps that led to it",
             Self::RepairedBase => "save with a full rewrite instead of an incremental update",
-            Self::EncryptedBase => "saving encrypted documents is not supported yet; use another tool to decrypt or re-encrypt",
+            Self::EncryptedBase => "save through Save::save with an entropy seed to keep the protection, or apply RemoveEncryption to drop it",
             Self::PasswordRequired => "pass the document's password in OpenOptions",
             Self::WrongPassword => "ask for the password again and retry with the correct one",
             Self::UnsupportedSecurityHandler => "use a tool that supports this encryption to decrypt the file first",
@@ -1264,6 +1276,8 @@ impl ErrorCode {
             Self::EncryptionNoPassword => "give a password that opens the file, a permissions password, or both",
             Self::EncryptionPdfaConflict => "remove the PDF/A claim first, or keep the file unprotected",
             Self::SecretMissing => "give the password again when you apply the operation",
+            Self::OwnerPasswordRequired => "ask for the file's permissions (owner) password and give it before changing the protection",
+            Self::NotEncrypted => "check whether the file is encrypted before offering to remove its protection",
             Self::Sink => "check the destination and retry the save; the document is unchanged",
             Self::NotRebased => "retry rebase with the saved output carried by the error",
             Self::SinkNotEmpty => "pass an empty sink: output offsets count from the sink's first byte",
@@ -1545,7 +1559,7 @@ pub enum WarningCode {
     FieldNameStillUsed,
     /// `field-script-replaced`: a field's format, validation or calculation script that isn't one of Acrobat's helper calls was replaced by the helper call written.
     FieldScriptReplaced,
-    /// `summary-page-not-drawn`: a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end.
+    /// `summary-page-not-drawn`: a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, has content Lamina PDF can't read to its end, or belongs to a protected file whose open password forbids copying.
     SummaryPageNotDrawn,
 }
 
@@ -1930,7 +1944,7 @@ impl WarningCode {
             Self::XfaRemoved => "flattening removed the form's XFA part, so apps that read XFA forms show the fields that are left as a plain PDF form",
             Self::FieldNameStillUsed => "a deleted or renamed form field's name, or a split field's object, is still used: a button's or a signed field's lock list names it, or a calculation reads it; or a list names a group the renamed field left",
             Self::FieldScriptReplaced => "a field's format, validation or calculation script that isn't one of Acrobat's helper calls was replaced by the helper call written",
-            Self::SummaryPageNotDrawn => "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end",
+            Self::SummaryPageNotDrawn => "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, has content Lamina PDF can't read to its end, or belongs to a protected file whose open password forbids copying",
         }
     }
 
@@ -2023,7 +2037,7 @@ impl WarningCode {
             Self::XfaRemoved => "nothing to do: the flattened answers are on the page, and the fields left stay fillable as a plain PDF form; anything only the XFA part did is gone",
             Self::FieldNameStillUsed => "change the list or the calculation that still names the field or the group",
             Self::FieldScriptReplaced => "nothing to do if the helper call is what you meant; undo the change to keep the script",
-            Self::SummaryPageNotDrawn => "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
+            Self::SummaryPageNotDrawn => "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, or give a protected file's permissions password, then make the summary again",
         }
     }
 

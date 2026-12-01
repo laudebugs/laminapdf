@@ -1,4 +1,5 @@
-//! [`SetEncryption`]: protect the document with passwords and permissions (E11 plan §2.1).
+//! [`SetEncryption`]: protect the document with passwords and permissions (E11 plan §2.1);
+//! [`RemoveEncryption`]: take the protection off (§2.2). Both change it only for whoever may.
 //!
 //! The op holds the passwords as [`Secret`]s, which print as `<secret>` and serialise as
 //! `null`, so no log, error or crash report carries one. Applying it records the request on the
@@ -81,6 +82,18 @@ impl Secret {
     #[must_use]
     pub fn expose(&self) -> &[u8] {
         &self.bytes
+    }
+}
+
+impl From<String> for Secret {
+    /// A secret that takes `text`'s buffer instead of copying it, so the Rust-side buffer is the
+    /// one overwritten when the secret is dropped. Copies made before (a JavaScript string,
+    /// the bytes `wasm-bindgen` decoded it from) are out of its reach.
+    fn from(text: String) -> Self {
+        Self {
+            bytes: text.into_bytes(),
+            missing: false,
+        }
     }
 }
 
@@ -333,11 +346,13 @@ impl SetEncryption {
     }
 
     /// Checks the request and records it. Nothing in the overlay changes, so the document's own
-    /// objects stay as they are until the save.
+    /// objects stay as they are until the save. Over an encrypted file it is a change of
+    /// passwords or limits, which only whoever may change the protection can ask for.
     pub(crate) fn apply_to(&self, doc: &laminapdf_model::Document) -> Result<Effect> {
         if self.user.is_missing() || self.owner.is_missing() {
             return Err(Error::SecretMissing);
         }
+        authorise(doc.cos())?;
         if self.user.is_empty() && self.owner.is_empty() {
             return Err(Error::EncryptionNoPassword);
         }
@@ -347,9 +362,103 @@ impl SetEncryption {
             return Err(Error::EncryptionPdfaConflict);
         }
         Ok(Effect {
-            encryption: Some(Box::new(self.clone())),
+            encryption: Some(SecurityChange::Set(Box::new(self.clone()))),
             ..Effect::default()
         })
+    }
+}
+
+/// Removes the document's encryption when it is next saved: the save writes the whole file
+/// again in plaintext, with no `/Encrypt` dictionary and none of its earlier revisions (E11 plan
+/// §2.2). It has no payload: who may remove the protection is read from the open document.
+///
+/// Only whoever may change the protection can apply it: a file opened with the owner
+/// (permissions) password, or with a user password that grants every permission. A file opened
+/// with a user password that restricts anything, the empty one included, is refused with
+/// `owner-password-required` until the owner password is given with
+/// [`Document::authenticate_owner`](crate::Document::authenticate_owner). A file that isn't
+/// encrypted is refused with `not-encrypted`.
+///
+/// The op needs a full rewrite and is a barrier ([ADR 0006] §5): it changes no object, undo
+/// does not reach it, [`Document::cancel_encryption`](crate::Document::cancel_encryption) drops
+/// it, and the save that writes it clears the undo history. On a signed file the rewrite
+/// invalidates every signature, so the save refuses unless signatures may be removed.
+///
+/// ```
+/// use laminapdf_ops::{Op, RemoveEncryption};
+///
+/// let op = Op::from(RemoveEncryption::new());
+/// assert_eq!(serde_json::to_string(&op)?, r#"{"op":"removeEncryption","args":{}}"#);
+/// assert!(op.requires_rewrite());
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+///
+/// [ADR 0006]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0006-op-log-and-undo.md
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[non_exhaustive]
+pub struct RemoveEncryption {}
+
+impl RemoveEncryption {
+    /// The op that removes the document's encryption.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {}
+    }
+
+    /// Checks who opened the file and records the request; nothing in the overlay changes.
+    pub(crate) fn apply_to(doc: &laminapdf_model::Document) -> Result<Effect> {
+        if !doc.cos().is_encrypted() {
+            return Err(Error::NotEncrypted);
+        }
+        authorise(doc.cos())?;
+        Ok(Effect {
+            encryption: Some(SecurityChange::Remove),
+            ..Effect::default()
+        })
+    }
+}
+
+/// What the next save does to the document's protection: the last op that asked wins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SecurityChange {
+    /// Write a new handler ([`SetEncryption`]).
+    Set(Box<SetEncryption>),
+    /// Write the file in plaintext ([`RemoveEncryption`]).
+    Remove,
+}
+
+/// The core's check before the protection of an encrypted file changes (E11 plan §2.2), never
+/// the interface's.
+///
+/// # Errors
+/// [`Error::OwnerPasswordRequired`] unless whoever opened `cos` may change its protection.
+pub(crate) fn authorise(cos: &laminapdf_cos::Document) -> Result<()> {
+    if cos.may_change_security() {
+        Ok(())
+    } else {
+        Err(Error::OwnerPasswordRequired)
+    }
+}
+
+/// The core's check before an encrypted file's pages are copied into any other document
+/// (extracted, exported, split, merged, inserted, replaced or placed as a form): whoever may
+/// change the protection may, and so may a user whose `/P` grants copying (bit 5, fixed in
+/// [`laminapdf_cos::Document::may_copy_out`]), with a matching `/Perms` at R5/R6 (Proposed,
+/// pending owner decision, #900).
+///
+/// # Errors
+/// [`Error::OwnerPasswordRequired`] otherwise.
+pub(crate) fn authorise_copy_out(cos: &laminapdf_cos::Document) -> Result<()> {
+    if cos.may_copy_out() {
+        Ok(())
+    } else {
+        Err(Error::OwnerPasswordRequired)
     }
 }
 

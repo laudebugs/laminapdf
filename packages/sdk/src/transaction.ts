@@ -391,6 +391,9 @@ export const replacePagesOp = (
 export const setMetadataOp = (patch: MetadataPatch, options?: MetadataEditOptions): Op =>
   ({ op: "setMetadata", args: { patch, ...options } }) as Op;
 
+/** @internal The `removeEncryption` op. */
+export const removeEncryptionOp = (): Op => ({ op: "removeEncryption", args: {} }) as Op;
+
 /** @internal The `setEncryption` op. */
 export const setEncryptionOp = (options: EncryptionOptions): Op => ({ op: "setEncryption", args: options }) as Op;
 
@@ -674,6 +677,20 @@ export class Transaction {
    */
   setEncryption(options: EncryptionOptions): this {
     return this.apply(setEncryptionOp(options));
+  }
+
+  /**
+   * Removes the protection when the document is saved (`removeEncryption`), as
+   * {@link Document.removeEncryption}. The op is checked when the transaction commits, which
+   * then fails with `owner-password-required` or `not-encrypted` as that method does and
+   * applies none of the transaction's ops.
+   *
+   * @throws {@link LaminaPdfError} `no-transaction` after `transact` returned.
+   *
+   * @since 0.7.0
+   */
+  removeEncryption(): this {
+    return this.apply(removeEncryptionOp());
   }
 
   /**

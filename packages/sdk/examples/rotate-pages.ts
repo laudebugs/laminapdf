@@ -18,6 +18,6 @@ export function rotateLandscapePages(bytes: Uint8Array): Uint8Array<ArrayBuffer>
   });
   // The default save mode appends the edit after the original bytes when the file allows it, and
   // writes the whole file again when it doesn't, as for a file that needed repair. An edited
-  // encrypted file is refused (`encrypted-base`) unless you pass `removeEncryption: true`.
+  // encrypted file keeps its protection either way.
   return doc.save();
 }

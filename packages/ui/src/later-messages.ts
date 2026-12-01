@@ -1892,6 +1892,10 @@ const EN = {
     "{count} pages are listed without being drawn beside their comments, because the file doesn’t embed their fonts or their content can’t be read to the end: {pages}. Their comments are all listed.",
   "summary.notDrawn.one":
     "Page {pages} is listed without being drawn beside its comments, because the file doesn’t embed its fonts or its content can’t be read to the end. Its comments are all listed.",
+  "summary.notDrawn.copying":
+    "{count} pages are listed without being drawn beside their comments, because this file’s limits forbid copying its content: {pages}. Their comments are all listed. To draw them, give the file’s permissions password, then make the summary again.",
+  "summary.notDrawn.copying.one":
+    "Page {pages} is listed without being drawn beside its comments, because this file’s limits forbid copying its content. Its comments are all listed. To draw it, give the file’s permissions password, then make the summary again.",
   "summary.failed.title": "The summary couldn’t be made",
   "summary.failed": "Lamina PDF couldn’t make the summary of this file.",
   "summary.failed.glyph": "A comment has a character that none of the summary’s fonts can draw.",

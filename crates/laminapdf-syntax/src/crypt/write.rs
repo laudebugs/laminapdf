@@ -276,8 +276,12 @@ impl fmt::Debug for Handler {
 
 /// The password as the hash takes it (SASLprep, at most 127 bytes), the form
 /// [`authenticate`](super::authenticate) tries first.
-fn prepare(password: &[u8]) -> Vec<u8> {
-    candidates(password, 6).into_iter().next().unwrap_or_default()
+/// Overwritten when dropped, with the other candidates.
+fn prepare(password: &[u8]) -> zeroize::Zeroizing<Vec<u8>> {
+    let mut all = candidates(password, 6);
+    let first = if all.is_empty() { Vec::new() } else { all.swap_remove(0) };
+    zeroize::Zeroize::zeroize(&mut all);
+    zeroize::Zeroizing::new(first)
 }
 
 /// Algorithm 8 (`/U`, `/UE`), Algorithm 9 (`/O`, `/OE`) and Algorithm 10 (`/Perms`).
@@ -297,7 +301,7 @@ pub fn new_handler(params: &NewHandler<'_>, entropy: &mut dyn Entropy) -> Handle
             .filter_map(|n| char::from_digit(u32::from(n), 16))
             .collect::<String>()
             .into_bytes();
-        (Some(bytes), text)
+        (Some(bytes), zeroize::Zeroizing::new(text))
     } else {
         (None, prepare(params.owner))
     };

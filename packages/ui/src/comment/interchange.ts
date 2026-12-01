@@ -256,8 +256,30 @@ export function paperSize(paper: SummaryPaper): "document" | readonly [number, n
 export interface NotDrawn {
   /** The page, 0-based. */
   readonly page: number;
-  /** Why: its fonts aren't embedded, or its content can't be read to the end; undefined when the warning gave none. */
-  readonly reason: "fonts-not-embedded" | "content-unreadable" | undefined;
+  /**
+   * Why: its fonts aren't embedded, its content can't be read to the end, or the file's open
+   * password forbids copying; undefined when the warning gave none or one this version doesn't
+   * know.
+   */
+  readonly reason: NotDrawnReason | undefined;
+}
+
+/** The reasons `summary-page-not-drawn` gives. */
+type NotDrawnReason = "fonts-not-embedded" | "content-unreadable" | "copying-not-allowed";
+
+const NOT_DRAWN_REASONS: readonly string[] = ["fonts-not-embedded", "content-unreadable", "copying-not-allowed"];
+
+/**
+ * The messages for the pages a summary listed without drawing: the copy limit when any page
+ * was left out for it (the summary then leaves out every page), the fonts or content otherwise.
+ */
+export function notDrawnMessages(pages: readonly NotDrawn[]): {
+  readonly one: "summary.notDrawn.one" | "summary.notDrawn.copying.one";
+  readonly many: "summary.notDrawn" | "summary.notDrawn.copying";
+} {
+  return pages.some((p) => p.reason === "copying-not-allowed")
+    ? { one: "summary.notDrawn.copying.one", many: "summary.notDrawn.copying" }
+    : { one: "summary.notDrawn.one", many: "summary.notDrawn" };
 }
 
 /** The `summary-page-not-drawn` warnings among `warnings`, as pages and reasons. */
@@ -268,6 +290,7 @@ export function notDrawn(
     const page = w.data?.page;
     const reason = w.data?.reason;
     if (w.code !== "summary-page-not-drawn" || typeof page !== "number") return [];
-    return [{ page, reason: reason === "fonts-not-embedded" || reason === "content-unreadable" ? reason : undefined }];
+    const known = typeof reason === "string" && NOT_DRAWN_REASONS.includes(reason);
+    return [{ page, reason: known ? (reason as NotDrawnReason) : undefined }];
   });
 }

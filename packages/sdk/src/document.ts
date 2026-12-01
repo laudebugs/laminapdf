@@ -51,6 +51,7 @@ import {
   type RotatePagesOptions,
   type Rotation,
   removeConformanceClaimsOp,
+  removeEncryptionOp,
   removeMetadataOp,
   removeXmpPropertyOp,
   replacePagesOp,
@@ -528,7 +529,9 @@ export class Document extends Handle<BaseGlue> {
    * password.
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
-   *   that doesn't open.
+   *   that doesn't open; `owner-password-required` for an encrypted file opened with a password
+   *   that restricts what it allows, unless it allows copying (proposed, pending owner decision,
+   *   #900): give its permissions password instead.
    *
    * @since 0.3.0
    */
@@ -2068,8 +2071,11 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
-   * Whether the file is encrypted: it opened with its password, or the empty one. An encrypted
-   * document can't be saved incrementally yet (`encrypted-base`).
+   * Whether the file is encrypted: it opened with its password, or the empty one. A save keeps
+   * the protection (an incremental save encrypts what it appends under the file's key) unless
+   * {@link Document.removeEncryption} or `removeEncryption: true` drops it, which needs the
+   * permissions password ({@link Document.authenticateOwner}) for a file opened with an open
+   * password that restricts anything.
    *
    * @since 0.2.0
    */
@@ -2297,6 +2303,58 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * Removes the document's protection when it is next saved (`removeEncryption`): the save writes the
+   * whole file again in plain text, with no encryption and none of its earlier revisions. Only whoever
+   * may change the protection can ask: a file opened with its permissions (owner) password, or with an
+   * open password that allows everything. Otherwise give the permissions password first with
+   * {@link Document.authenticateOwner}.
+   *
+   * ```ts
+   * doc.authenticateOwner(permissionsPassword);
+   * doc.removeEncryption();
+   * const plainBytes = doc.save();
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `owner-password-required` when the file was opened with a password
+   *   that restricts it; `not-encrypted` for a file that isn't encrypted; as {@link Document.apply}. A
+   *   save can also refuse with `would-invalidate-signatures` on a signed file.
+   *
+   * @since 0.7.0
+   */
+  removeEncryption(): Edited {
+    return this.apply([removeEncryptionOp()]);
+  }
+
+  /**
+   * Checks `password` as the file's permissions (owner) password, so its protection may be removed
+   * ({@link Document.removeEncryption}) or changed ({@link Document.setEncryption}) after it was opened
+   * with its open password. The password is not kept, and nothing changes when it is wrong.
+   *
+   * As {@link Document.open}, the password is tried as given and then, after `wrong-password`, in
+   * its NFKC form when that differs. The engine overwrites its own copy when done; JavaScript
+   * strings can't be wiped, so the string passed here, its NFKC form and any copy a worker
+   * receives stay in memory until collected.
+   *
+   * @throws {@link LaminaPdfError} `wrong-password` when it isn't the permissions password (an open
+   *   password that isn't also the permissions password included); `invalid-structure` when the
+   *   file's owner entry unwraps another key (a crafted file); `not-encrypted` for a file that
+   *   isn't encrypted; `nested-transaction` inside a transaction.
+   *
+   * @since 0.7.0
+   */
+  authenticateOwner(password: string): void {
+    const attempts = passwordAttempts({ password });
+    for (const [attempt, { password: tried }] of attempts.entries()) {
+      try {
+        this.call(() => this.#doc.authenticateOwner(tried as string));
+        return;
+      } catch (e) {
+        if (!tryNext(e, attempt, attempts.length)) throw e;
+      }
+    }
+  }
+
+  /**
    * The file's encryption: handler, revision, ciphers, key length, what `/P` permits and which
    * password opened it; `undefined` for a file that isn't encrypted. Never a key.
    *
@@ -2492,6 +2550,15 @@ export class Document extends Handle<BaseGlue> {
    */
   hasPendingEncryption(): boolean {
     return this.call(() => this.#doc.hasPendingEncryption());
+  }
+
+  /**
+   * Whether a {@link Document.removeEncryption} waits for the next save.
+   *
+   * @since 0.7.0
+   */
+  removesEncryption(): boolean {
+    return this.call(() => this.#doc.removesEncryption());
   }
 
   /**
@@ -2921,7 +2988,9 @@ export class Document extends Handle<BaseGlue> {
    * {@link Document.replacePages}: its ID (the SHA-256 of its bytes, so the same file gets the
    * same ID everywhere and is added once) and its page IDs in order, which those ops name its
    * pages by. An encrypted file opens with `options.password`, which no op ever holds. Adding a
-   * source changes nothing to save or undo.
+   * source changes nothing to save or undo. Copying from a source whose open password forbids
+   * copying fails with `owner-password-required`; adding the same bytes again with the
+   * permissions password lifts that (any other password changes nothing).
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
    *   that doesn't open.
@@ -2958,7 +3027,11 @@ export class Document extends Handle<BaseGlue> {
    * role, class or element ID already used another way renamed (`structureRenamed`); in an
    * untagged one they come without them (`tagsDropped`).
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`; then `owner-password-required`, before the
+   *   pages are looked at, when the source is encrypted, was added with a password that
+   *   restricts what it allows, and doesn't allow copying (proposed, pending owner decision,
+   *   #900; add its bytes again with the permissions password to lift that); `unknown-page`; as
+   *   {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -2973,7 +3046,8 @@ export class Document extends Handle<BaseGlue> {
    * pages left over follow the last copy. The copies come in as with
    * {@link Document.insertPagesFrom}.
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`, `no-pages-left`; as
+   * @throws {@link LaminaPdfError} `unknown-source`, then `owner-password-required`, as
+   *   {@link Document.insertPagesFrom}; `unknown-page`, `no-pages-left`; as
    *   {@link Document.apply}.
    *
    * @since 0.3.0
@@ -2991,7 +3065,9 @@ export class Document extends Handle<BaseGlue> {
    * `renamedDestinations`), layers and page labels. Bookmarks to pages left behind are dropped
    * (`bookmarksDropped`).
    *
-   * @throws {@link LaminaPdfError} `unknown-source`, `unknown-page`; as {@link Document.apply}.
+   * @throws {@link LaminaPdfError} `unknown-source`, then `owner-password-required`, as
+   *   {@link Document.insertPagesFrom}, for each source in turn; `unknown-page`; as
+   *   {@link Document.apply}.
    *
    * @since 0.3.0
    */
@@ -3007,7 +3083,10 @@ export class Document extends Handle<BaseGlue> {
    * tagged. Links to pages left behind are removed. Saving it writes a whole file holding only
    * what its pages use, with no password.
    *
-   * @throws {@link LaminaPdfError} `unknown-page`; `no-pages-left` for no pages.
+   * @throws {@link LaminaPdfError} `unknown-page`; `no-pages-left` for no pages;
+   *   `owner-password-required` when this document is encrypted, was opened with a password that
+   *   restricts what it allows, and doesn't allow copying (proposed, pending owner decision,
+   *   #900): give the permissions password with {@link Document.authenticateOwner} first.
    *
    * @since 0.3.0
    */
@@ -3110,7 +3189,9 @@ export class Document extends Handle<BaseGlue> {
    *
    * @param options - `mode` (`auto`, `incremental`, `fullRewrite`), overrides, output form.
    * @returns the file's bytes.
-   * @throws {@link LaminaPdfError} `would-invalidate-signatures`, `requires-rewrite`, `encrypted-base`, …
+   * @throws {@link LaminaPdfError} `would-invalidate-signatures`, `requires-rewrite`,
+   *   `owner-password-required` (a removal or new protection without the permissions password),
+   *   `encryption-no-entropy`, …
    *
    * @since 0.2.0
    */

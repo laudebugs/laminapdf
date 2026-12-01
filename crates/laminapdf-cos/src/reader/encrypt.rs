@@ -35,6 +35,16 @@ pub struct Encryption {
     pub encrypt_metadata: bool,
 }
 
+/// The password a handler is unlocked with: the one an open was given (user or owner, the empty
+/// user password when none), or one given as the owner password only.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Password<'a> {
+    /// As [`crypt::authenticate`] tries it.
+    Any(Option<&'a [u8]>),
+    /// As [`crypt::authenticate_owner`] tries it.
+    Owner(&'a [u8]),
+}
+
 /// An authenticated standard security handler.
 #[derive(Debug, Clone)]
 pub(crate) struct Security {
@@ -50,6 +60,8 @@ pub(crate) struct Security {
     /// The `/Encrypt` dictionary as stored (references resolved), which a save that keeps the
     /// protection writes again.
     dict: Dict,
+    /// The `/ID[0]` the handler was unlocked with (empty when the file has none).
+    id0: Vec<u8>,
 }
 
 pub(crate) fn invalid(message: &'static str) -> Error {
@@ -188,9 +200,13 @@ impl Security {
         encrypt: &Dict,
         encrypt_object: Option<u32>,
         id0: &[u8],
-        password: Option<&[u8]>,
+        password: Password<'_>,
         known: Option<&Security>,
     ) -> Result<Self> {
+        let (password, owner_only) = match password {
+            Password::Any(password) => (password, false),
+            Password::Owner(password) => (Some(password), true),
+        };
         let (version, r) = handler_revision(encrypt)?;
         let modern = r >= 5;
 
@@ -229,11 +245,19 @@ impl Security {
             id0,
             encrypt_metadata,
         };
-        // A save's own output opens with the key the writer encrypted it under.
+        // A save's own output opens with the key the writer encrypted it under, and keeps what
+        // that key's handler already established: who opened it, its permissions and whether
+        // `/Perms` agreed. Read from the output again, an edited `/P` kept through the save would
+        // pass for a new, unchecked one.
         let (key, matched, perms_valid) = if let Some(known) = known {
-            (known.key.clone(), known.matched, None)
+            (known.key.clone(), known.matched, known.perms_valid)
         } else {
-            let auth = crypt::authenticate(&sec, password.unwrap_or_default()).ok_or_else(|| {
+            let authenticate = if owner_only {
+                crypt::authenticate_owner
+            } else {
+                crypt::authenticate
+            };
+            let auth = authenticate(&sec, password.unwrap_or_default()).ok_or_else(|| {
                 if user_encryption.is_none() {
                     invalid("bad /UE")
                 } else if owner_encryption.is_none() {
@@ -258,13 +282,30 @@ impl Security {
                 key_bits,
                 encrypt_metadata,
             },
-            permissions,
+            permissions: known.map_or(permissions, |k| k.permissions),
             matched,
             perms_valid,
             filters,
             encrypt_object,
             dict: encrypt.clone(),
+            id0: id0.to_vec(),
         })
+    }
+
+    /// This handler unlocked again from the `/Encrypt` dictionary and `/ID[0]` it was unlocked
+    /// with, by `password` as the owner password only: nothing is read from the file again, so
+    /// no warning is raised and a repaired trailer can't change the answer.
+    ///
+    /// # Errors
+    /// As [`Security::unlock`]: [`Error::WrongPassword`] when `password` isn't the owner's.
+    pub(crate) fn unlock_owner(&self, password: &[u8]) -> Result<Self> {
+        Self::unlock(
+            &self.dict,
+            self.encrypt_object,
+            &self.id0,
+            Password::Owner(password),
+            None,
+        )
     }
 
     pub(crate) const fn info(&self) -> &Encryption {
@@ -282,6 +323,56 @@ impl Security {
     /// False when R5/R6 `/Perms` did not match `/P` (raised as `perms-mismatch`).
     pub(crate) fn perms_valid(&self) -> bool {
         self.perms_valid != Some(false)
+    }
+
+    /// Whether whoever opened the file may change or remove its protection (E11 plan §2.2): it
+    /// was opened with the owner password, or with a user password whose `/P` grants every
+    /// defined permission and, for R5/R6, a `/Perms` entry that is present and agrees with that
+    /// `/P` (ISO 32000-2 §7.6.4.4 requires it for R6). This stops a `/P` edited by hand; it can't
+    /// stop a holder of the user password, who has the file key and can forge a matching
+    /// `/Perms` (research 04 §7.5).
+    pub(crate) fn may_change(&self) -> bool {
+        let everything = Permissions::new(-1, self.info.revision).bits();
+        self.granted(|p| p.bits() == everything)
+    }
+
+    /// Whether whoever opened the file may copy its content into any other document: the
+    /// owner, or a user whose `/P` grants copying (bit 5, [`Permissions::extract`]) under the
+    /// rules of [`Security::granted`]. Fixed to bit 5, so no caller can ask for a weaker one.
+    pub(crate) fn may_copy_out(&self) -> bool {
+        self.granted(Permissions::extract)
+    }
+
+    /// Whether whoever opened the file holds what `granted` asks of the permissions: always
+    /// with the owner password; with a user password only when `granted` holds for `/P` and,
+    /// for R5/R6, `/Perms` is present and agrees with that `/P`. Fails closed otherwise.
+    fn granted(&self, granted: impl FnOnce(&Permissions) -> bool) -> bool {
+        match self.matched {
+            PasswordKind::Owner => true,
+            PasswordKind::User => {
+                let perms_checked = self.info.revision < 5 || self.perms_valid == Some(true);
+                perms_checked && granted(&self.permissions)
+            }
+        }
+    }
+
+    /// Records that `other`, the same handler unlocked again with another password, was
+    /// unlocked with the owner password under the same file key: what an owner password given
+    /// after opening proves. A user password, or an owner entry that unlocks a different key
+    /// (a crafted file), changes nothing.
+    ///
+    /// # Errors
+    /// [`Error::WrongPassword`] when `other` was unlocked with the user password;
+    /// [`Error::InvalidStructure`] when its key differs.
+    pub(crate) fn confirm_owner(&mut self, other: &Self) -> Result<()> {
+        if other.matched != PasswordKind::Owner {
+            return Err(Error::WrongPassword);
+        }
+        if other.key != self.key {
+            return Err(invalid("the owner password unlocks a different file key"));
+        }
+        self.matched = PasswordKind::Owner;
+        Ok(())
     }
 
     /// Decrypts object `num gen` in place: its strings, and for a stream its data (ISO 32000-2
@@ -526,6 +617,8 @@ impl Encryptor {
                 filters: BTreeMap::from([(b"StdCF".to_vec(), Cipher::Aes256)]),
                 encrypt_object: None,
                 dict,
+                // R6 keys don't depend on `/ID`; the output's handler is read with it on rebase.
+                id0: Vec::new(),
             },
         }
     }
@@ -652,7 +745,7 @@ mod tests {
             ("R", 4.into()),
         ]);
         assert_eq!(
-            Security::unlock(&encrypt, None, b"", None, None)
+            Security::unlock(&encrypt, None, b"", Password::Any(None), None)
                 .err()
                 .map(|e| e.code()),
             Some("unsupported-security-handler")
@@ -667,7 +760,7 @@ mod tests {
             ("R", 7.into()),
         ]);
         assert!(matches!(
-            Security::unlock(&encrypt, None, b"", None, None),
+            Security::unlock(&encrypt, None, b"", Password::Any(None), None),
             Err(Error::UnsupportedSecurityHandler {
                 version: Some(5),
                 revision: Some(7),
@@ -684,7 +777,7 @@ mod tests {
             ("R", 3.into()),
         ]);
         assert_eq!(
-            Security::unlock(&encrypt, None, b"", None, None)
+            Security::unlock(&encrypt, None, b"", Password::Any(None), None)
                 .err()
                 .map(|e| e.code()),
             Some("invalid-structure")

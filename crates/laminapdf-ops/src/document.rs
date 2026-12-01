@@ -65,9 +65,10 @@ pub struct Document {
     images: Option<crate::images::ImageWriter>,
     /// Which fields signatures lock, which calculations skip (E8 plan §2.3).
     locks: Option<crate::forms::Locks>,
-    /// The protection the next save writes ([`SetEncryption`](crate::SetEncryption)): held
-    /// outside the overlay, since it changes no object, and never undone, as a barrier.
-    encryption: Option<Box<crate::SetEncryption>>,
+    /// The protection the next save writes ([`SetEncryption`](crate::SetEncryption)) or drops
+    /// ([`RemoveEncryption`](crate::RemoveEncryption)): held outside the overlay, since it
+    /// changes no object, and never undone, as a barrier.
+    encryption: Option<crate::security::SecurityChange>,
     /// The signature the next signing save makes ([`Sign`](crate::Sign)): held outside the
     /// overlay, since it changes no object, and never undone, as a barrier.
     signing: Option<Box<crate::Sign>>,
@@ -252,21 +253,43 @@ impl Document {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
+    /// Bytes already held return the same ID. Given again with the permissions (owner)
+    /// password, they lift the limits of a source first added with its open password, so ops
+    /// that copy from it ([`InsertPagesFrom`](crate::InsertPagesFrom) and the others, which ask
+    /// for [`laminapdf_cos::Document::may_copy_out`]) may. Any other password is checked as a
+    /// fresh add would check it and changes nothing.
+    ///
     /// # Errors
     /// As [`laminapdf_cos::Document::open`]: `wrong-password` and `password-required` for an
-    /// encrypted file, `not-pdf` and the others for one that doesn't open. The session is
-    /// unchanged then.
+    /// encrypted file, `not-pdf` and the others for one that doesn't open, whether or not the
+    /// bytes are already held; `invalid-structure` when the permissions password given for held
+    /// bytes unlocks a different file key (a crafted file). The session is unchanged then.
     ///
     /// Added in 0.2.0.
     pub fn add_source(&mut self, bytes: impl Into<Arc<[u8]>>, password: Option<&str>) -> Result<SourceId> {
         let bytes: Arc<[u8]> = bytes.into();
         let id = SourceId::of(&bytes);
-        if self.sources.contains_key(&id) {
-            return Ok(id);
-        }
         let mut options = OpenOptions::default().with_limits(*self.model.limits());
         if let Some(password) = password {
             options = options.with_password(password);
+        }
+        if let Some(held) = self.sources.get_mut(&id) {
+            let Some(password) = password else {
+                return Ok(id);
+            };
+            // The same bytes with a password: the permissions password lifts the limits of a
+            // source first added with its open password.
+            if !held.cos().may_change_security() {
+                match held.cos_mut().authenticate_owner(password.as_bytes()) {
+                    Ok(()) => return Ok(id),
+                    Err(laminapdf_cos::Error::WrongPassword) => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            // Any other password must open the file, as it would for a source not held yet;
+            // the source stays as it is.
+            laminapdf_model::Document::open(Arc::clone(&bytes), options)?;
+            return Ok(id);
         }
         let source = laminapdf_model::Document::open(Arc::clone(&bytes), options)?;
         self.blobs.insert(bytes);
@@ -344,7 +367,47 @@ impl Document {
     /// Added in 0.7.0.
     #[must_use]
     pub fn pending_encryption(&self) -> Option<&crate::SetEncryption> {
-        self.encryption.as_deref()
+        match &self.encryption {
+            Some(crate::security::SecurityChange::Set(set)) => Some(set),
+            _ => None,
+        }
+    }
+
+    /// Whether the next save writes the file without its encryption: a
+    /// [`RemoveEncryption`](crate::RemoveEncryption) was applied since the last save (and no
+    /// [`SetEncryption`](crate::SetEncryption) after it). `laminapdf-save` reads it.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn removes_encryption(&self) -> bool {
+        matches!(self.encryption, Some(crate::security::SecurityChange::Remove))
+    }
+
+    /// Gives the owner (permissions) password of a file opened with its user password, so the
+    /// file's protection may be changed or removed ([`RemoveEncryption`](crate::RemoveEncryption),
+    /// [`SetEncryption`](crate::SetEncryption)): the remove-protection dialog's
+    /// **Permissions password**. It is checked against the file's `/O` entry and not kept.
+    /// Nothing changes when it fails.
+    ///
+    /// # Errors
+    /// [`Error::NestedTransaction`] while a transaction is open; [`Error::NotEncrypted`] for a
+    /// file that isn't encrypted; [`Error::SecretMissing`] for a password an op log left out;
+    /// `wrong-password` ([`Error::Cos`]) when it is not the owner password (a user password
+    /// that isn't also the owner's included); `invalid-structure` when the owner entry unwraps
+    /// a different file key (a crafted file).
+    ///
+    /// Added in 0.7.0.
+    pub fn authenticate_owner(&mut self, password: &crate::Secret) -> Result<()> {
+        if self.open.is_some() {
+            return Err(Error::NestedTransaction);
+        }
+        if !self.model.cos().is_encrypted() {
+            return Err(Error::NotEncrypted);
+        }
+        if password.is_missing() {
+            return Err(Error::SecretMissing);
+        }
+        Ok(self.model.cos_mut().authenticate_owner(password.expose())?)
     }
 
     /// Which document this is and how many times its content has changed since it was opened (a
@@ -412,8 +475,9 @@ impl Document {
         self.output_key = key;
     }
 
-    /// Drops a pending [`SetEncryption`](crate::SetEncryption) (the person cancelled before
-    /// saving); its passwords are zeroised. Encryption is a barrier, so undo does not reach it.
+    /// Drops a pending [`SetEncryption`](crate::SetEncryption) or
+    /// [`RemoveEncryption`](crate::RemoveEncryption) (the person cancelled before saving); the
+    /// passwords are zeroised. Both are barriers, so undo does not reach them.
     ///
     /// # Errors
     /// [`Error::NestedTransaction`] while a transaction is open.

@@ -417,7 +417,7 @@
       "code": "encrypted-base",
       "kind": "unsupported",
       "summary": "a save of an encrypted document was requested",
-      "hint": "saving encrypted documents is not supported yet; use another tool to decrypt or re-encrypt",
+      "hint": "save through Save::save with an entropy seed to keep the protection, or apply RemoveEncryption to drop it",
       "since": "0.1.0"
     },
     {
@@ -931,6 +931,20 @@
       "kind": "usage",
       "summary": "an operation needs a password that an op log left out, since logs never store passwords",
       "hint": "give the password again when you apply the operation",
+      "since": "0.7.0"
+    },
+    {
+      "code": "owner-password-required",
+      "kind": "security",
+      "summary": "a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows",
+      "hint": "ask for the file's permissions (owner) password and give it before changing the protection",
+      "since": "0.7.0"
+    },
+    {
+      "code": "not-encrypted",
+      "kind": "state",
+      "summary": "a request to remove the protection of a file that isn't encrypted",
+      "hint": "check whether the file is encrypted before offering to remove its protection",
       "since": "0.7.0"
     }
   ],
@@ -1802,8 +1816,8 @@
     {
       "code": "summary-page-not-drawn",
       "kind": "unsupported",
-      "summary": "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, or has content Lamina PDF can't read to its end",
-      "hint": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again",
+      "summary": "a comment summary lists a page's comments without drawing the page, because the page uses a font the file doesn't embed, which PDF/UA-1 forbids, has content Lamina PDF can't read to its end, or belongs to a protected file whose open password forbids copying",
+      "hint": "nothing to do if the list is enough; to see the page beside its comments, embed its fonts first, for example by printing the document to PDF again, or give a protected file's permissions password, then make the summary again",
       "since": "0.6.0"
     }
   ],

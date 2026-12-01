@@ -42,6 +42,10 @@ impl Document {
     /// ```
     ///
     /// # Errors
+    /// [`Error::OwnerPasswordRequired`](crate::Error::OwnerPasswordRequired) when this document
+    /// is encrypted, was opened with a user password that may not change its protection, and
+    /// its `/P` doesn't grant copying (bit 5;
+    /// [`laminapdf_cos::Document::may_copy_out`]; Proposed, pending owner decision, #900);
     /// [`Error::NoPagesLeft`](crate::Error::NoPagesLeft) for no pages, since a document needs
     /// one; [`Error::UnknownPage`](crate::Error::UnknownPage) for a page this document lacks;
     /// errors reading this document; [`Limits`](laminapdf_cos::Limits) passed by the copy.
@@ -52,6 +56,7 @@ impl Document {
             return Err(crate::Error::NoPagesLeft);
         }
         let source: &laminapdf_model::Document = self;
+        crate::security::authorise_copy_out(source.cos())?;
         let mut out = new_document(source)?;
         let mut names = FieldNames::default();
         let mut outline = Vec::new();

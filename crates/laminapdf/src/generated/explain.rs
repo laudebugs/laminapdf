@@ -1945,7 +1945,7 @@ Only the small helper writers that Lamina PDF's own tests use can't encrypt the 
 
 ## How to fix
 
-Save through `Save::save`, with an entropy seed (`SaveOptions::with_entropy_seed`), to keep the protection. `SaveOptions::with_remove_encryption(true)` writes a plaintext full rewrite instead (every string and stream decrypted, no `/Encrypt`). A signed and encrypted document also needs `with_invalidate_signatures(true)` for a rewrite.
+Save through `Save::save`, with an entropy seed (`SaveOptions::with_entropy_seed`), to keep the protection. To drop the protection, apply `RemoveEncryption` (or save with `SaveOptions::with_remove_encryption(true)`): a plaintext full rewrite, every string and stream decrypted, no `/Encrypt`. It needs the owner password, or a user password that allows everything, else `owner-password-required`. A signed and encrypted document also needs `with_invalidate_signatures(true)` for a rewrite.
 
 ## Example
 
@@ -4341,6 +4341,82 @@ The decisions and todos behind this code:
 
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan
 - [E11b](../todos/done/E11b-encrypt-on-write.md): encryption on save
+"#,
+        "owner-password-required" => r"# `owner-password-required`
+
+- Type: error
+- Kind: `security` (encryption, permissions or signatures block the call, or look tampered with)
+
+## What happened
+
+A request to remove a file's protection, or to change its passwords or limits, came from a file that was opened with a password that restricts what the file allows. That includes the empty password a file opens with when it asks for none.
+
+Copying pages out of such a file into any other document is refused the same way, unless the file allows copying (Proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)). The other document's own protection isn't looked at. That covers:
+
+- extracting, exporting or splitting the file's pages;
+- merging it into another file, or inserting or replacing pages from it, including into itself through its own bytes added as a source;
+- placing one of its pages as a picture (a form object).
+
+Allowing assembly isn't enough: it lets a reader rearrange the file itself, not take its content elsewhere. Only these page copies are checked. Extracting text, converting to Markdown and the viewer's copy layer don't ask.
+
+## Why
+
+Only the owner of a protected file may lift its limits. A file opened with its permissions (owner) password may change its protection, and so may one opened with a password that already allows everything. Lamina PDF makes this check itself, before the change is applied and again when the file is saved, so no interface can skip it. A page copied into a new document leaves the protection behind, so the same check applies, eased only by the limit that covers that operation. For AES-256 files the limits count only when the file's signed copy of them (`/Perms`) agrees.
+
+The check stops a limit edited by hand. It does not stop someone who holds the open password of an AES-256 file and sets out to defeat it, since that password unlocks the file's key.
+
+## How to fix
+
+Ask for the file's permissions password and give it before the change or the copy (`authenticateOwner` in the SDK), or open the file with that password; for a source, add its bytes again with the permissions password (`addSource`).
+
+Placing a page of a restricted PDF as a picture can't be lifted that way: the bytes are kept as a blob, which opens with the empty password, and the permissions password can't be supplied for a blob. Open that PDF, give its permissions password, and extract the page instead; then place the extracted page. If nobody has it, the protection stays.
+
+## Example
+
+Opening a file with its open password, which forbids copying, then removing its protection or extracting its first page.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
+- [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
+",
+        "not-encrypted" => r#"# `not-encrypted`
+
+- Type: error
+- Kind: `state` (the call isn't valid in the object's current state; it may succeed after a change)
+
+## What happened
+
+A `removeEncryption` operation, or a permissions password (`authenticateOwner`, `Document::authenticate_owner` in `laminapdf` and `laminapdf-ops`), was given for a file that isn't encrypted. The low-level `laminapdf_cos::Document::authenticate_owner` raises no error here: it returns without changing anything, and the layers above report this code.
+
+## Why
+
+The file has no protection to remove and no permissions password to check.
+
+## How to fix
+
+Check whether the file is encrypted first (`encryptionInfo()` returns `undefined` for a file that isn't) and offer to remove protection only when it is. To drop a `setEncryption` that hasn't been saved yet, cancel it instead.
+
+## Example
+
+Applying `{ "op": "removeEncryption", "args": {} }` to a file that opens without encryption.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
+- [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
 "#,
         "pdfa-one-author" => r#"# `pdfa-one-author`
 
@@ -8131,9 +8207,11 @@ A comment summary is a PDF/UA-1 document, and the copy of a page has to keep it 
 
 Lamina PDF leaves the drawing out instead.
 
+The summary also has no password, so the copy of a page would take it out of the file's protection. When the file was opened with a password whose limits forbid copying, no page is drawn (proposed, pending owner decision, [#900](https://github.com/laudebugs/laminapdf/issues/900)).
+
 ## How to fix
 
-Nothing, if the list of comments is enough. To see a page set in fonts the file doesn't embed beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again. The list layout (`layout: "list"`, in Rust `SummaryLayout::List`) never draws pages and never raises this warning.
+Nothing, if the list of comments is enough. For a protected file, give its permissions password (`authenticateOwner`) and make the summary again. To see a page set in fonts the file doesn't embed beside its comments, embed its fonts first, for example by printing the document to PDF again, then make the summary again. The list layout (`layout: "list"`, in Rust `SummaryLayout::List`) never draws pages and never raises this warning.
 
 ## Example
 
@@ -8147,7 +8225,7 @@ for (const warning of summary.warnings) {
 ## Data fields
 
 - `page`: the page of the summarised document whose drawing was left out, from 0. The warning has no location of its own, since the page belongs to the summarised document, not to the summary.
-- `reason`: `fonts-not-embedded` or `content-unreadable`.
+- `reason`: `fonts-not-embedded`, `content-unreadable` or `copying-not-allowed`.
 "#,
         "builder-finished" => r#"# `builder-finished`
 

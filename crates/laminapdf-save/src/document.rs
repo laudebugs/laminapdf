@@ -24,7 +24,7 @@ use crate::sink::{ReadableSink, WriteSink};
 ///
 /// Every save plans first ([`SavePlanner`]) and refuses before writing anything when the
 /// plan does ([`SaveError::WouldInvalidateSignatures`], [`SaveError::RequiresRewrite`],
-/// [`SaveError::EncryptedBase`]). With the explicit override
+/// `owner-password-required` through [`SaveError::Ops`]). With the explicit override
 /// ([`SaveOptions::with_invalidate_signatures`]) the output has the invalidated signatures'
 /// values (`/V`) and their `/Perms` entries removed: the writers write the planner's changes
 /// over the document's values (the document itself only changes through the rebase onto the
@@ -171,6 +171,12 @@ enum Written {
 /// A `copy` rolls the stamp back once written and leaves the document unrebased.
 fn write<S: WriteSink + ?Sized>(doc: &mut Document, sink: &mut S, options: SaveOptions, copy: bool) -> Result<Written> {
     ready(doc)?;
+    // A pending `RemoveEncryption` is carried out as the remove-encryption save (E11 plan §2.2).
+    let options = if doc.removes_encryption() {
+        options.with_remove_encryption(true)
+    } else {
+        options
+    };
     let planner = SavePlanner::new(doc)?;
     let plan = planner.plan(&options)?;
     // Whether the stamp changed anything: a file without a packet and a save without a date

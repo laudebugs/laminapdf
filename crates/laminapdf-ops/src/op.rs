@@ -40,7 +40,7 @@ use crate::pages::{
     SetPageBoxes, StructureRename,
 };
 use crate::rotate::RotatePage;
-use crate::security::SetEncryption;
+use crate::security::{RemoveEncryption, SecurityChange, SetEncryption};
 use crate::sign::Sign;
 #[cfg(feature = "test-support")]
 use crate::test_support::Declared;
@@ -82,6 +82,8 @@ pub enum Op {
     RotatePage(RotatePage),
     /// Protect the document with passwords and permissions (AES-256), when it is saved.
     SetEncryption(SetEncryption),
+    /// Remove the document's encryption when it is saved (a plaintext full rewrite).
+    RemoveEncryption(RemoveEncryption),
     /// Edit the document's metadata in Info and XMP together.
     SetMetadata(SetMetadata),
     /// Remove metadata fields from Info and XMP.
@@ -279,6 +281,7 @@ impl Op {
             | Self::RenameNamedDestination(_)
             | Self::DeleteNamedDestination(_)
             | Self::SetEncryption(_)
+            | Self::RemoveEncryption(_)
             | Self::AttachFile(_)
             | Self::UpdateAttachment(_)
             | Self::DeleteAttachment(_) => ModificationClass::Document,
@@ -345,13 +348,13 @@ impl Op {
     }
 
     /// Whether saving this op needs a full rewrite rather than an incremental update
-    /// (redaction and encryption changes: only [`Op::SetEncryption`] does so far).
+    /// (redaction and encryption changes: [`Op::SetEncryption`] and [`Op::RemoveEncryption`]).
     ///
     /// Added in 0.2.0.
     #[must_use]
     pub const fn requires_rewrite(&self) -> bool {
         match self {
-            Self::SetEncryption(_) => true,
+            Self::SetEncryption(_) | Self::RemoveEncryption(_) => true,
             Self::SetInfo(_)
             | Self::RotatePage(_)
             | Self::SetMetadata(_)
@@ -548,7 +551,8 @@ impl Op {
             | Self::ApplyBates(_)
             | Self::UpdatePageMark(_)
             | Self::DeletePageMark(_)
-            | Self::SetEncryption(_) => Vec::new(),
+            | Self::SetEncryption(_)
+            | Self::RemoveEncryption(_) => Vec::new(),
             #[cfg(feature = "content-edit")]
             Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) | Self::SetAlt(_) => Vec::new(),
             Self::ReplacePages(op) => each(&op.targets, WidgetChange::Deleted),
@@ -731,6 +735,7 @@ impl Op {
         match self {
             Self::SetInfo(op) => op.apply_to(doc),
             Self::SetEncryption(op) => op.apply_to(doc),
+            Self::RemoveEncryption(_) => RemoveEncryption::apply_to(doc),
             Self::RotatePage(op) => {
                 let pages = op.apply_to(doc)?;
                 let widgets =
@@ -842,8 +847,8 @@ pub(crate) struct AfOwners {
     reason = "independent facts about what the ops did, each read on its own"
 )]
 pub(crate) struct Effect {
-    /// The protection it asks the save to write ([`SetEncryption`]).
-    pub(crate) encryption: Option<Box<SetEncryption>>,
+    /// What it asks the save to do to the protection ([`SetEncryption`], [`RemoveEncryption`]).
+    pub(crate) encryption: Option<SecurityChange>,
     /// The signature it asks the save to make ([`Sign`]), its target resolved to a field.
     pub(crate) signing: Option<Box<Sign>>,
     /// The pages it touched.

@@ -1104,7 +1104,7 @@
           "target": "round-trip",
           "surfaces": {
             "core": "round-trip",
-            "pdf": null,
+            "pdf": "round-trip",
             "web": null,
             "desktop": null
           }

@@ -103,4 +103,43 @@ impl Document {
     pub fn has_pending_encryption(&self) -> bool {
         self.ops().pending_encryption().is_some()
     }
+
+    /// Whether a [`RemoveEncryption`](crate::RemoveEncryption) is waiting for the next save: the
+    /// file will be written without its protection, as one plaintext revision.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn removes_encryption(&self) -> bool {
+        self.ops().removes_encryption()
+    }
+
+    /// Gives the permissions (owner) password of a file opened with its user password, so its
+    /// protection may be removed or changed ([`RemoveEncryption`](crate::RemoveEncryption), or
+    /// [`SetEncryption`](crate::SetEncryption) over it): the remove-protection dialog's
+    /// **Permissions password**. It is checked against the file and not kept; nothing changes
+    /// when it is wrong. A file opened with the owner password, or with a password that allows
+    /// everything, needs none.
+    ///
+    /// ```no_run
+    /// use laminapdf::{Document, Op, OpenOptions, RemoveEncryption, SaveOptions, Secret};
+    ///
+    /// # fn ask(_: &str) -> String { String::new() }
+    /// # let bytes = Vec::new();
+    /// let mut doc = Document::open_bytes(bytes, OpenOptions::new().with_password(ask("Open password")))?;
+    /// doc.authenticate_owner(&Secret::new(ask("Permissions password")))?;
+    /// doc.apply(vec![Op::from(RemoveEncryption::new())])?;
+    /// let plain = doc.save(&SaveOptions::new())?.bytes;
+    /// # Ok::<(), laminapdf::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// `wrong-password` when it isn't the owner password (a user password that isn't also the
+    /// owner's included); `invalid-structure` when the file's owner entry unwraps another key (a
+    /// crafted file); `not-encrypted` for a file that isn't encrypted; `nested-transaction`
+    /// while a transaction is open; `secret-missing` for a password an op log left out.
+    ///
+    /// Added in 0.7.0.
+    pub fn authenticate_owner(&mut self, password: &laminapdf_ops::Secret) -> crate::Result<()> {
+        Ok(self.ops_mut().authenticate_owner(password)?)
+    }
 }
