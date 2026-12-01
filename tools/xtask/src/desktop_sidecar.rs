@@ -25,7 +25,8 @@
 //! engine the end-to-end tests run, with its `e2e` feature (it obeys their forced panic).
 //!
 //! A release engine links with fat LTO in one codegen unit ([`RELEASE_SIZE`]), which only this
-//! build sets: the rest of the workspace's release builds keep thin LTO for their build times.
+//! build sets: the rest of the workspace's release builds keep thin LTO for their build times. The
+//! crates no page waits on are built for size ([`COLD_CRATES`]).
 
 use std::env;
 use std::ffi::OsStr;
@@ -81,6 +82,32 @@ const RELEASE_SIZE: [&str; 4] = [
     "profile.release.codegen-units=1",
 ];
 
+/// The release engine's crates that no page waits on: the operations' wire forms and their
+/// serde code, the document model, text layout and fonts, the extractor and the JSON the
+/// Properties dialog is sent as. They are built for size (`opt-level = "s"`), where the parser, the
+/// content interpreter and the writer ([`laminapdf-cos`, `-syntax`, `-content`, `-save`] and the
+/// codecs) keep the release profile's speed. On 2026-12-01, with the Linux `.deb` 700 KB over its
+/// budget, they took the stripped macOS Arm64 engine from 7,948,936 to 7,058,496 bytes (gzip:
+/// 3,700,895 to 3,243,385). Like [`RELEASE_SIZE`], only the shipped engine takes them.
+const COLD_CRATES: [&str; 16] = [
+    "profile.release.package.laminapdf-ops.opt-level=\"s\"",
+    "profile.release.package.laminapdf-model.opt-level=\"s\"",
+    "profile.release.package.laminapdf-text.opt-level=\"s\"",
+    "profile.release.package.laminapdf-extract.opt-level=\"s\"",
+    "profile.release.package.laminapdf-interchange.opt-level=\"s\"",
+    "profile.release.package.laminapdf.opt-level=\"s\"",
+    "profile.release.package.serde.opt-level=\"s\"",
+    "profile.release.package.serde_core.opt-level=\"s\"",
+    "profile.release.package.serde_json.opt-level=\"s\"",
+    "profile.release.package.zmij.opt-level=\"s\"",
+    "profile.release.package.itoa.opt-level=\"s\"",
+    "profile.release.package.harfrust.opt-level=\"s\"",
+    "profile.release.package.skrifa.opt-level=\"s\"",
+    "profile.release.package.read-fonts.opt-level=\"s\"",
+    "profile.release.package.write-fonts.opt-level=\"s\"",
+    "profile.release.package.subsetter.opt-level=\"s\"",
+];
+
 /// The Tauri CLI's name for the two Mac architectures in one app.
 const UNIVERSAL: &str = "universal-apple-darwin";
 
@@ -89,7 +116,7 @@ const UNIVERSAL: &str = "universal-apple-darwin";
 const MAC_ARCHES: [(&str, &str); 2] = [("aarch64-apple-darwin", "aarch64"), ("x86_64-apple-darwin", "x86_64")];
 
 /// The arguments of the engine's `cargo build`, for `target` or the host's. Only the engine that
-/// ships (release, without the `e2e` feature) takes [`RELEASE_SIZE`]: the end-to-end engine isn't
+/// ships (release, without the `e2e` feature) takes [`RELEASE_SIZE`] and [`COLD_CRATES`]: the end-to-end engine isn't
 /// installed, and a fat link would only slow the suites.
 fn cargo_args(release: bool, e2e: bool, target: Option<&'static str>) -> Vec<&'static str> {
     let mut cargo = vec!["build", "--locked", "-p", ENGINE];
@@ -100,6 +127,9 @@ fn cargo_args(release: bool, e2e: bool, target: Option<&'static str>) -> Vec<&'s
         cargo.push("--release");
         if !e2e {
             cargo.extend(RELEASE_SIZE);
+            for setting in COLD_CRATES {
+                cargo.extend(["--config", setting]);
+            }
         }
     }
     if e2e {
@@ -309,7 +339,9 @@ fn copy_libraries(from: &Path, to: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAC_ARCHES, Options, RELEASE_SIZE, UNIVERSAL, cargo_args, developer_id, parse, tauri_wants_release};
+    use super::{
+        COLD_CRATES, MAC_ARCHES, Options, RELEASE_SIZE, UNIVERSAL, cargo_args, developer_id, parse, tauri_wants_release,
+    };
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|arg| (*arg).to_owned()).collect()
@@ -317,8 +349,8 @@ mod tests {
 
     #[test]
     fn only_the_shipped_release_engine_should_link_with_fat_lto() {
-        let has_size = |args: &[&str]| RELEASE_SIZE.iter().all(|flag| args.contains(flag));
-        let has_none = |args: &[&str]| RELEASE_SIZE.iter().all(|flag| !args.contains(flag));
+        let has_size = |args: &[&str]| RELEASE_SIZE.iter().chain(&COLD_CRATES).all(|flag| args.contains(flag));
+        let has_none = |args: &[&str]| RELEASE_SIZE.iter().chain(&COLD_CRATES).all(|flag| !args.contains(flag));
         assert!(has_size(&cargo_args(true, false, None)), "a release engine");
         assert!(has_none(&cargo_args(false, false, None)), "a debug engine");
         assert!(has_none(&cargo_args(false, true, None)), "a debug e2e engine");
