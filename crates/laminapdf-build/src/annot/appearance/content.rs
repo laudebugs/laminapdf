@@ -57,6 +57,10 @@ pub(super) fn draw_in(
 }
 
 /// Writes the fonts the boxes drawn with `fonts` share: one subset of each.
+#[cfg_attr(
+    not(feature = "freetext"),
+    expect(clippy::unnecessary_wraps, reason = "the same signature with and without text boxes")
+)]
 pub(super) fn finish_fonts(cos: &mut CosMut<'_>, fonts: &mut laminapdf_ops::FontSet) -> laminapdf_cos::Result<()> {
     #[cfg(feature = "freetext")]
     if !fonts.is_empty() {
