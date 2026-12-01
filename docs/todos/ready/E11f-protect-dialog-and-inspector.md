@@ -37,7 +37,7 @@ The screens for E11b's encryption: the Protect dialog's Password tab, the status
 
 **Out of scope** (and which todo covers it)
 
-- The remove-protection dialog: [E11c](./E11c-remove-security.md)
+- The remove-protection dialog: [E11c](../ongoing/E11c-remove-security.md)
 - The Certificates tab: [E11e](./E11e-public-key-security.md)
 
 **Editor facts**

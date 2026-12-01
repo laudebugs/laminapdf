@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11c` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E11b](../done/E11b-encrypt-on-write.md) |
