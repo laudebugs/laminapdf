@@ -31,7 +31,7 @@ pub(super) fn remove(
     doc: &mut laminapdf_model::Document,
     chosen: impl Fn(&AnnotLink) -> bool,
     orphans: bool,
-    budget: &mut Budget,
+    budget: &Budget,
 ) -> Result<(Vec<Removed>, Vec<PageId>)> {
     let all = every_annotation(doc)?;
     let mut doomed: BTreeSet<AnnotId> = BTreeSet::new();
@@ -102,7 +102,7 @@ pub(super) fn remove(
 
 /// Every comment and markup annotation (all but links, widgets and popups), except unapplied
 /// redactions: removing one hides nothing and drops the only sign that the redaction never
-/// happened (decided by the owner, #907).
+/// happened (#907).
 pub(super) fn comments(link: &AnnotLink) -> bool {
     !plain(link) && link.subtype != AnnotSubtype::Redact
 }

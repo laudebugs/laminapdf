@@ -3,6 +3,7 @@
 use laminapdf_cos::{Dict, Object, Result, tolerant};
 
 use super::{Action, Owner, Scan, Trigger, len, name_of};
+use crate::document::Document;
 use crate::outline::ActionKind;
 
 /// Actions listed at most, so a file with a huge `/Next` graph stays bounded.
@@ -119,12 +120,14 @@ impl Scan<'_> {
                 ActionKind::JavaScript => self.script_bytes(dict)?,
                 _ => None,
             };
+            let reaches_outside = self.doc.action_reaches_outside(dict)?;
             self.out.actions.push(Action {
                 kind,
                 trigger: trigger.clone(),
                 owner: owner.clone(),
                 object,
                 script_bytes,
+                reaches_outside,
             });
             if let Some(next) = dict.get("Next") {
                 stack.push(next.clone());
@@ -149,5 +152,112 @@ impl Scan<'_> {
             )),
             _ => None,
         })
+    }
+}
+
+/// The standard named actions (ISO 32000-2 Table 203): page moves. Any other name is a viewer's
+/// own command (`/Print`, `/SaveAs`), which acts outside the page.
+const STANDARD_NAMES: [&[u8]; 4] = [b"NextPage", b"PrevPage", b"FirstPage", b"LastPage"];
+
+/// The action types whose target can be another file or the web while the type itself only moves
+/// within the document or shows media (§12.6.4).
+const MAY_LEAVE: [&[u8]; 7] = [
+    b"GoTo",
+    b"GoToE",
+    b"Thread",
+    b"Rendition",
+    b"Movie",
+    b"Sound",
+    b"GoToDp",
+];
+
+/// The keys an action's target is reached through: renditions and media clips (`/R`, `/C`,
+/// `/D` as a dictionary), file specifications (`/F`, `/UF`, `/FS`), sounds, movies, a `GoToE`
+/// target (`/T`) and media criteria. A destination array, a page, `/Next` and `/P` are not
+/// followed.
+const TARGET_KEYS: [&str; 13] = [
+    "R",
+    "C",
+    "D",
+    "F",
+    "UF",
+    "FS",
+    "Sound",
+    "Movie",
+    "Annotation",
+    "MH",
+    "BE",
+    "SP",
+    "T",
+];
+
+/// Objects read at most to decide one action's target.
+const MAX_TARGET_OBJECTS: usize = 64;
+
+impl Document {
+    /// Whether `action`, an action dictionary whose type stays in the document (`GoTo`,
+    /// `GoToE`, `Thread`, `Rendition`, `Movie`, `Sound`, `GoToDp`, `Named`), still reaches
+    /// outside it: a target file (`/F`), a URL file specification (`/FS /URL`), a media clip
+    /// or sound read from another file or the web, a rendition carrying a script (`/JS`), or a
+    /// named action no standard defines (`/Print`). Other types answer false: whether they act
+    /// outside the page is their type's to say. The target is read within a bound of objects;
+    /// past it, the answer is yes.
+    ///
+    /// # Errors
+    /// The reading errors that must propagate.
+    ///
+    /// Added in 0.7.0.
+    pub fn action_reaches_outside(&self, action: &Dict) -> Result<bool> {
+        let Some(s) = action.get("S") else {
+            return Ok(false);
+        };
+        let kind = self.read(s)?;
+        let Some(kind) = kind.as_deref().and_then(|k| match k {
+            Object::Name(n) => Some(n.as_bytes().to_vec()),
+            _ => None,
+        }) else {
+            return Ok(false);
+        };
+        if kind == b"Named" {
+            let named = action.get("N").map(|n| self.read(n)).transpose()?.flatten();
+            return Ok(!named
+                .as_deref()
+                .is_some_and(|n| matches!(n, Object::Name(n) if STANDARD_NAMES.contains(&n.as_bytes()))));
+        }
+        if !MAY_LEAVE.contains(&kind.as_slice()) {
+            return Ok(false);
+        }
+        if kind == b"Rendition" && action.contains_key("JS") {
+            return Ok(true);
+        }
+        let mut stack: Vec<Dict> = vec![action.clone()];
+        let mut seen = std::collections::BTreeSet::new();
+        let mut read = 0_usize;
+        while let Some(dict) = stack.pop() {
+            // A file specification read from another file: a URL one, or one whose name has no
+            // embedded copy beside it.
+            if dict.get_name("FS") == Some(b"URL") {
+                return Ok(true);
+            }
+            let embedded = dict.contains_key("EF");
+            for key in TARGET_KEYS {
+                let Some(value) = dict.get(key) else { continue };
+                if matches!(value, Object::Array(_)) || value.as_ref().is_some_and(|r| !seen.insert(r.num)) {
+                    continue;
+                }
+                read += 1;
+                if read > MAX_TARGET_OBJECTS {
+                    return Ok(true);
+                }
+                let Some(value) = self.read(value)? else { continue };
+                match &*value {
+                    Object::String(_) if matches!(key, "F" | "UF") && !embedded => return Ok(true),
+                    Object::Dict(d) => stack.push(d.clone()),
+                    Object::Stream(st) => stack.push(st.dict.clone()),
+                    _ => {}
+                }
+            }
+        }
+        Ok(false)
     }
 }

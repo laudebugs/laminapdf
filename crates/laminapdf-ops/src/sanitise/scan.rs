@@ -48,7 +48,7 @@ const OUTWARD: [&[u8]; 7] = [
 pub(super) fn residue(
     doc: &laminapdf_model::Document,
     categories: &[SanitiseCategory],
-    budget: &mut Budget,
+    budget: &Budget,
 ) -> Result<usize> {
     let has = |c| categories.contains(&c);
     let mut left = 0_usize;
@@ -69,29 +69,37 @@ pub(super) fn residue(
         .filter(|(k, _)| !matches!(k.as_bytes(), b"ID" | b"Size" | b"Prev" | b"XRefStm"))
         .map(|(_, v)| v.clone())
         .collect();
+    // Only what can hold more is walked and charged: references (each object once), dictionaries,
+    // streams and arrays; numbers, names and strings are skipped as they are met.
+    let container = |v: &Object| {
+        matches!(
+            v,
+            Object::Ref(_) | Object::Array(_) | Object::Dict(_) | Object::Stream(_)
+        )
+    };
     while let Some(obj) = stack.pop() {
+        if let Object::Ref(r) = &obj
+            && !seen.insert(r.num)
+        {
+            continue;
+        }
         budget.charge()?;
         let value = match &obj {
-            Object::Ref(r) => {
-                if !seen.insert(r.num) {
-                    continue;
-                }
-                match tolerant(doc.object(r.num))? {
-                    Some(v) => (*v).clone(),
-                    None => continue,
-                }
-            }
+            Object::Ref(r) => match tolerant(doc.object(r.num))? {
+                Some(v) => (*v).clone(),
+                None => continue,
+            },
             other => other.clone(),
         };
         match value {
-            Object::Array(items) => stack.extend(items),
+            Object::Array(items) => stack.extend(items.into_iter().filter(container)),
             Object::Dict(d) => {
                 left += found(doc, &d, &has)?;
-                stack.extend(d.iter().map(|(_, v)| v.clone()));
+                stack.extend(d.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             Object::Stream(s) => {
                 left += found(doc, &s.dict, &has)?;
-                stack.extend(s.dict.iter().map(|(_, v)| v.clone()));
+                stack.extend(s.dict.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             _ => {}
         }

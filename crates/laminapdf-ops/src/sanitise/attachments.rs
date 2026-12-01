@@ -16,7 +16,7 @@ pub(super) fn strip(
     doc: &mut laminapdf_model::Document,
     report: &mut SanitiseReport,
     pages: &mut BTreeSet<PageId>,
-    budget: &mut Budget,
+    budget: &Budget,
 ) -> Result<()> {
     // The disclosure scan's own list, so every file `laminapdf reveal` names is named here.
     let files = doc.disclosure()?.attachments;

@@ -43,8 +43,9 @@ pub enum RemovedKind {
     /// is the first action it fired, `subtype` its `/S`, `trigger` the key. The action objects
     /// themselves are listed as [`RemovedKind::Action`] only when they were deleted.
     Trigger,
-    /// A script held outside an action: a 3D stream's `/OnInstantiate` or a rich-media
-    /// `/Scripts` list (the key is the `subtype`).
+    /// Active content held outside an action: a 3D stream's `/OnInstantiate`, a rich-media
+    /// `/Scripts` list, or a rich-media annotation's `/RichMediaContent` and
+    /// `/RichMediaSettings` (its assets and how they start); the key is the `subtype`.
     Script,
     /// The interactive form's XFA part (`/XFA`, §12.7.9).
     Xfa,
@@ -147,8 +148,7 @@ pub enum SanitiseWarning {
         fields: Vec<u32>,
     },
     /// Unapplied redactions stayed when the comments went: removing one would hide nothing and
-    /// drop the only sign that the redaction never happened. Apply them, then sanitise
-    /// (decided by the owner, #907).
+    /// drop the only sign that the redaction never happened. Apply them, then sanitise.
     RedactionMarksKept {
         /// The `Redact` annotations' object numbers.
         annotations: Vec<u32>,
@@ -304,15 +304,27 @@ impl SanitiseReport {
         self.removed_count() == 0
     }
 
-    /// Adds what a later op of the same transaction removed. The history is the later op's,
-    /// since it describes the document as the save will find it.
+    /// Adds what a later op of the same transaction removed. The revisions and unreferenced
+    /// objects are the later op's, which describe the document as the save will find it; the
+    /// trailer entries an earlier op took out stay listed.
     pub(crate) fn merge(&mut self, other: &Self) {
         self.add_categories(&other.categories);
         self.metadata.extend(other.metadata.iter().cloned());
         self.annotations.extend(other.annotations.iter().cloned());
         self.attachments.extend(other.attachments.iter().cloned());
         self.active_content.extend(other.active_content.iter().cloned());
-        self.history.clone_from(&other.history);
+        let earlier: Vec<Removed> = self
+            .history
+            .iter()
+            .filter(|r| r.kind == RemovedKind::TrailerEntry)
+            .cloned()
+            .collect();
+        let mut seen = std::collections::BTreeSet::new();
+        self.history = earlier
+            .into_iter()
+            .chain(other.history.iter().cloned())
+            .filter(|r| seen.insert(r.clone()))
+            .collect();
         for w in &other.warnings {
             if !self.warnings.contains(w) {
                 self.warnings.push(w.clone());

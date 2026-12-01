@@ -173,7 +173,12 @@ impl Reveal {
                     || !d.thumbnails.is_empty()
             }
             Category::Attachments => !d.attachments.is_empty(),
-            Category::ActiveContent => d.xfa || d.actions_truncated || d.actions.iter().any(Action::is_active_content),
+            Category::ActiveContent => {
+                d.xfa
+                    || d.actions_truncated
+                    || !d.active_holders.is_empty()
+                    || d.actions.iter().any(Action::is_active_content)
+            }
             Category::Annotations => d.annotations.iter().any(|a| !a.is_plain()),
             Category::Forms => d.fields.iter().any(|f| f.value.is_some()),
             Category::HiddenContent => {

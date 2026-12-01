@@ -1,6 +1,7 @@
 //! What the strip ops share: a work budget, reading every object, the walk over every
 //! dictionary an object holds, and deleting objects.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use laminapdf_cos::{Dict, ObjRef, Object, ObjectLocation, tolerant};
@@ -12,44 +13,47 @@ use crate::error::{Error, Result};
 /// treats what it didn't see as outward, so its trigger goes.
 pub(super) const MAX_CHAIN: usize = 10_000;
 
-/// The most steps one sanitising op takes in all: every chain step, every dictionary and value
-/// its walks visit, the post-removal scan's too, charged before each. A file that needs more
-/// fails the op with `sanitise-incomplete`, so a sanitise never stops halfway and says it
-/// finished.
-const WORK_LIMIT: usize = 8_000_000;
+/// The most steps one sanitising op takes in all, shared by every walk: each object read, each
+/// dictionary and array visited (never a number or a name inside one), each chain link, the
+/// post-removal scan's too, charged before each. Ordinary files take a few dozen steps an object;
+/// one that needs more fails the op with `sanitise-limit` (kind `limit`), so a sanitise never
+/// stops halfway and says it finished.
+const WORK_LIMIT: usize = 64_000_000;
 
 /// How deep the walk over an object's own dictionaries and arrays goes. The reader's nesting
 /// limit stops far sooner; a deeper object fails the op.
 const MAX_DEPTH: usize = 256;
 
-/// The work one op may still do, charged before each step.
+/// The work one op may still do, charged before each step; every walk of the op shares it.
 #[derive(Debug)]
 pub(super) struct Budget {
-    left: usize,
+    left: Cell<usize>,
 }
 
 impl Budget {
     pub(super) const fn new() -> Self {
-        Self { left: WORK_LIMIT }
+        Self {
+            left: Cell::new(WORK_LIMIT),
+        }
     }
 
     /// A budget of `steps`, for the tests that reach its end.
     #[cfg(test)]
     pub(super) const fn of(steps: usize) -> Self {
-        Self { left: steps }
+        Self { left: Cell::new(steps) }
     }
 
     /// Takes one step.
     ///
     /// # Errors
-    /// [`Error::SanitiseIncomplete`] when none is left.
-    pub(super) fn charge(&mut self) -> Result<()> {
-        match self.left.checked_sub(1) {
+    /// [`Error::SanitiseLimit`] when none is left.
+    pub(super) fn charge(&self) -> Result<()> {
+        match self.left.get().checked_sub(1) {
             Some(left) => {
-                self.left = left;
+                self.left.set(left);
                 Ok(())
             }
-            None => Err(Error::SanitiseIncomplete(1)),
+            None => Err(Error::SanitiseLimit),
         }
     }
 }
@@ -66,7 +70,7 @@ pub(super) fn object_ref(doc: &laminapdf_model::Document, num: u32) -> ObjRef {
 /// Every object that exists now, by number, with its value; one that can't be read is left out
 /// (ADR 0003). The walk is as long as the cross-reference table, which the reader's limits
 /// bound, and each object is charged to `budget`.
-pub(super) fn every_object(doc: &laminapdf_model::Document, budget: &mut Budget) -> Result<Vec<(u32, Arc<Object>)>> {
+pub(super) fn every_object(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<(u32, Arc<Object>)>> {
     let numbers: Vec<u32> = doc.object_numbers().collect();
     let mut out = Vec::with_capacity(numbers.len());
     for num in numbers {
@@ -93,10 +97,10 @@ pub(super) fn dict_of(object: &Object) -> Option<&Dict> {
 /// what is left of it. Whether anything changed.
 ///
 /// # Errors
-/// What `edit` returns; [`Error::SanitiseIncomplete`] past the budget or [`MAX_DEPTH`].
+/// What `edit` returns; [`Error::SanitiseLimit`] past the budget or [`MAX_DEPTH`].
 pub(super) fn each_dict(
     object: &mut Object,
-    budget: &mut Budget,
+    budget: &Budget,
     edit: &mut dyn FnMut(&mut Dict) -> Result<bool>,
 ) -> Result<bool> {
     walk(object, 0, budget, edit)
@@ -105,12 +109,12 @@ pub(super) fn each_dict(
 fn walk(
     object: &mut Object,
     depth: usize,
-    budget: &mut Budget,
+    budget: &Budget,
     edit: &mut dyn FnMut(&mut Dict) -> Result<bool>,
 ) -> Result<bool> {
     budget.charge()?;
     if depth > MAX_DEPTH {
-        return Err(Error::SanitiseIncomplete(1));
+        return Err(Error::SanitiseLimit);
     }
     let mut changed = false;
     let dict = match object {
@@ -137,7 +141,7 @@ fn walk(
 /// number, and writes back each object it changed.
 pub(super) fn edit_every_dict(
     doc: &mut laminapdf_model::Document,
-    budget: &mut Budget,
+    budget: &Budget,
     mut edit: impl FnMut(&laminapdf_model::Document, &mut Dict, u32) -> Result<bool>,
 ) -> Result<()> {
     for (num, object) in every_object(doc, budget)? {
@@ -149,6 +153,39 @@ pub(super) fn edit_every_dict(
         }
     }
     Ok(())
+}
+
+/// How many times each object is referenced: from the trailer and from every object, its direct
+/// dictionaries and arrays at any depth. Charged as [`each_dict`] is.
+pub(super) fn reference_counts(
+    doc: &laminapdf_model::Document,
+    budget: &Budget,
+) -> Result<std::collections::BTreeMap<u32, usize>> {
+    let mut counts = std::collections::BTreeMap::new();
+    let mut count = |value: &Object| {
+        if let Object::Ref(r) = value {
+            *counts.entry(r.num).or_insert(0_usize) += 1;
+        }
+    };
+    for (_, value) in doc.trailer().iter() {
+        count(value);
+    }
+    for (_, object) in every_object(doc, budget)? {
+        let mut copy = (*object).clone();
+        if let Object::Array(items) = &copy {
+            items.iter().for_each(&mut count);
+        }
+        each_dict(&mut copy, budget, &mut |dict| {
+            for (_, value) in dict.iter() {
+                count(value);
+                if let Object::Array(items) = value {
+                    items.iter().for_each(&mut count);
+                }
+            }
+            Ok(false)
+        })?;
+    }
+    Ok(counts)
 }
 
 /// Whether object `num` exists now (an earlier removal may have deleted it).

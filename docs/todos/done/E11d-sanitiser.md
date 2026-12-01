@@ -29,7 +29,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **In scope**
 
-- Ops: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` (split into [E11h](../ready/E11h-strip-hidden-content.md); OCG-off content needs the E7c IR; off-page via CropBox), `Sanitise { categories }`; `categories` are `laminapdf.reveal/1`'s names ([T2c](../done/T2c-reveal-command.md)): `metadata`, `annotations`, `attachments`, `active-content`, `hidden-content`, `history` (the full rewrite)
+- Ops: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` (split into [E11h](../ready/E11h-strip-hidden-content.md); OCG-off content needs the E7c IR; off-page via CropBox), `Sanitise { categories }`; `categories` are `laminapdf.reveal/1`'s names ([T2c](../done/T2c-reveal-command.md)): `metadata`, `annotations`, `attachments`, `active-content`, `history` (the full rewrite); the `hidden-content` category moved to [E11h](../ready/E11h-strip-hidden-content.md)
 - XFA in `StripActiveContent`: XFA forms carry their own scripts (`<script>` in the template packet, FormCalc and JavaScript) that ignore the AcroForm action dictionaries, so the op removes `/AcroForm /XFA` entirely (the stream or the packet array and every packet stream it references) and clears `NeedsRendering` in the catalog; the AcroForm fields, if any, remain as the static fallback. A dynamic XFA document (no usable AcroForm) is reported as `XfaOnlyContentRemoved` so the user knows the form will not render as before
 - `SanitiseReport` (JSON + UI), each removed item named by the object number `laminapdf reveal` lists; stripping helper calls names the fields that lose their formatting (ADR 0021 §3)
 
@@ -40,7 +40,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 **Editor facts**
 
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08` remove hidden metadata and comments; `G.09` sanitise embedded content; `G.10` remove attachments and scripts; `G.13` remove hidden layers/information moved to [E11h](../ready/E11h-strip-hidden-content.md)
-- **Crates and packages:** `laminapdf-ops`, `laminapdf-content` (hidden content), `laminapdf`, `@laminapdf/sdk`
+- **Crates and packages:** `laminapdf-ops`, `laminapdf-model` (the disclosure scan), `laminapdf-save`, `laminapdf`, `laminapdf-wasm`, `@laminapdf/sdk`
 - **`Op` variants:** the ops above (class `Document`, `requires_rewrite = true`)
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
 - **Web vs desktop:** identical
@@ -56,7 +56,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 ## Acceptance criteria
 
-- [x] After `Sanitise(all)`, `laminapdf reveal --fail-on metadata,annotations,attachments,active-content,hidden-content,history` exits 0 on every sanitiser fixture
+- [x] After `Sanitise(all)`, `laminapdf reveal --fail-on metadata,annotations,attachments,active-content,hidden-content,history` exits 0 on every sanitiser fixture (except `hidden-content` on `hidden-everything.pdf`, whose off layer stays and is reported as kept; E11h clears it)
 - [x] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is exposed in `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc/TSDoc, a runnable example, tsify-generated TS types, and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
 - [x] Every new op reports exactly one `ModificationClass` and `requires_rewrite` (ADR 0006 §1); a test per op runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts the verdict ([ADR 0007](../../decisions/0007-save-planner.md) §2), because a misclassified op is a security bug. Expected for the sanitiser ops (`requires_rewrite`): `Conflict` on every signed fixture
 - [x] After `Sanitise(all)` a scan finds no JS, Launch, EmbeddedFiles, `/AA` or `/OpenAction` actions anywhere, and no `/XFA` entry in `/AcroForm` and no orphaned XFA packet stream (template, datasets, config) left in the file (test over fixtures, including a static and a dynamic XFA form with scripts)
@@ -90,6 +90,8 @@ None.
 - **`URI` and `GoToR` links** are removed with the active content, as the plan says; internal links stay.
 - **Acceptance 1 and hidden content.** `reveal --fail-on …,hidden-content,…` exits 0 on every fixture but `hidden-everything.pdf`, whose off layer stays (the report says `hidden-content-kept`). Hidden-content removal is checked in E11h, which regenerates the fixture.
 - **Review round (security).** The removals now walk every dictionary of every object, direct ones included, deciding what is an action from where it sits and resolving `/S`; chains are walked once per op and a chain past the limit counts as outward; popups go unless their parent stays; trailer keys the format doesn't define go; a second scan checks what the save writes; every walk is charged to a counted budget. The report lists triggers and deleted actions apart, carries field object numbers rather than names, and its warnings have codes and pages.
+- **The file's ID.** The rewrite keeps `/ID[0]`, which stays the same across saves so signatures and caches recognise the file; it also links the sanitised file to its source. Kept on purpose; a candidate for E11g's dialog or the follow-up in #901.
+- **Second review round.** Limits that count only work (one shared budget, charged per object, dictionary and array, failing as `sanitise-limit`, kind `limit`); internal action types whose target is another file or the web, and non-standard named actions, are outward (`Document::action_reaches_outside`, also in the disclosure scan); rich-media content goes; a metadata key's object is deleted only when the key was its one reference and it is what the key says; linear annotation removal; trailer entries kept across two ops in one transaction; an undone sanitise stops counting in the pending changes.
 - **Deferred tests** (E11 plan §9): fuzz over the sanitiser fixtures, the pdf.js differential and veraPDF, in [#912](https://github.com/laudebugs/laminapdf/issues/912). Text extraction before and after is tested here. A committed JSON schema for `laminapdf.sanitise/1` waits for a CLI command that prints the report (E11g exports it; ADR 0031 covers CLI reports).
 
 ## Definition of done

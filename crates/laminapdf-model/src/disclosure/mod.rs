@@ -122,24 +122,33 @@ pub struct Action {
     /// For a JavaScript action, the script's length in bytes (a stream that can't be decoded
     /// counts its stored length).
     pub script_bytes: Option<u64>,
+    /// An action of a type that stays in the document (a page move, a thread, a rendition, a
+    /// movie or sound) whose target is another file or the web, or a named action no standard
+    /// defines ([`Document::action_reaches_outside`]).
+    ///
+    /// Added in 0.7.0.
+    pub reaches_outside: bool,
 }
 
 impl Action {
     /// Whether it counts as active content: a script, an action that launches, submits or
-    /// imports, or one a trigger fires on its own (`/OpenAction`, `/AA`, a named script).
-    /// Links a reader follows (`URI`, `GoToR`, `GoToE` and the rest, fired by activating
-    /// their annotation) don't count.
+    /// imports, one a trigger fires on its own (`/OpenAction`, `/AA`, a named script), or one
+    /// whose type stays in the document but whose target doesn't ([`Action::reaches_outside`]).
+    /// Links a reader follows (`URI`, `GoToR` and internal moves, fired by activating their
+    /// annotation) don't count.
     ///
     /// Added in 0.7.0.
     #[must_use]
     pub const fn is_active_content(&self) -> bool {
-        matches!(
-            self.kind,
-            ActionKind::JavaScript | ActionKind::Launch | ActionKind::SubmitForm | ActionKind::ImportData
-        ) || matches!(
-            self.trigger,
-            Trigger::OpenAction | Trigger::Additional(_) | Trigger::NamedScript(_)
-        )
+        self.reaches_outside
+            || matches!(
+                self.kind,
+                ActionKind::JavaScript | ActionKind::Launch | ActionKind::SubmitForm | ActionKind::ImportData
+            )
+            || matches!(
+                self.trigger,
+                Trigger::OpenAction | Trigger::Additional(_) | Trigger::NamedScript(_)
+            )
     }
 }
 
@@ -215,6 +224,11 @@ pub struct Disclosure {
     pub actions_truncated: bool,
     /// Whether the interactive form holds an XFA form (`/XFA`).
     pub xfa: bool,
+    /// Objects that hold active content outside any action: a 3D stream's `/OnInstantiate`, a
+    /// rich-media `/Scripts` list or `/RichMediaContent`.
+    ///
+    /// Added in 0.7.0.
+    pub active_holders: Vec<u32>,
     /// Annotations, page by page.
     pub annotations: Vec<Annotation>,
     /// Terminal form fields, in the form's order.

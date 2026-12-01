@@ -998,8 +998,8 @@ export type SanitiseCategory = SanitiseCategoryJs;
  * (`laminapdf.sanitise/1`): one list per category, each item with its `kind`, its `object` number as
  * `laminapdf reveal` lists it or the `holder` it was in, the categories `kept`, and `warnings` for
  * what the removals changed besides (fields that lose their formatting, an XFA-only form, a
- * conformance claim that went with the metadata, unapplied redactions kept, hidden content kept). It holds object numbers
- * and PDF names, never document text.
+ * conformance claim that went with the metadata, unapplied redactions kept, hidden content kept).
+ * It holds object numbers and PDF names, never document text.
  *
  * @since 0.7.0
  */

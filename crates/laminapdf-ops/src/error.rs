@@ -377,6 +377,13 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("sanitising left {0} item(s) it should have removed")]
     SanitiseIncomplete(usize),
+    /// A sanitising op ran out of the work it may do on one file, or met an object nested
+    /// deeper than it reads: the file is too large or too deep to sanitise within the limits,
+    /// so nothing was removed (the op rolls back).
+    ///
+    /// Added in 0.7.0.
+    #[error("the file is too large or too deeply nested to sanitise within the limits")]
+    SanitiseLimit,
 }
 
 /// Where a form field is: its object and ID, when the ID names an object.
@@ -558,6 +565,7 @@ impl Error {
         "owner-password-required",
         "not-encrypted",
         "sanitise-incomplete",
+        "sanitise-limit",
     ];
 
     /// A stable kebab-case code for this error; COS errors report [`laminapdf_cos::Error::code`].
@@ -636,6 +644,7 @@ impl Error {
             Self::OwnerPasswordRequired => "owner-password-required",
             Self::NotEncrypted => "not-encrypted",
             Self::SanitiseIncomplete(_) => "sanitise-incomplete",
+            Self::SanitiseLimit => "sanitise-limit",
         }
     }
 
@@ -705,6 +714,7 @@ impl Error {
             | Self::NotEncrypted => ErrorKind::State,
             Self::OwnerPasswordRequired => ErrorKind::Security,
             Self::SanitiseIncomplete(_) => ErrorKind::Internal,
+            Self::SanitiseLimit => ErrorKind::Limit,
             Self::DirectPage(_)
             | Self::UnsupportedVersion(_)
             | Self::DirectOutlineItem(_)
@@ -822,6 +832,7 @@ impl Error {
             | Self::OwnerPasswordRequired
             | Self::NotEncrypted
             | Self::SanitiseIncomplete(_)
+            | Self::SanitiseLimit
             | Self::ContentObjectStale { .. }
             | Self::ContentNotEditable { .. } => Location::NONE,
         }
@@ -913,6 +924,7 @@ mod tests {
             Error::OwnerPasswordRequired,
             Error::NotEncrypted,
             Error::SanitiseIncomplete(1),
+            Error::SanitiseLimit,
         ]
     }
 

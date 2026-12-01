@@ -9,7 +9,7 @@ A sanitise, or `stripAnnotations`, kept redaction marks that were drawn but neve
 
 ## Why
 
-Removing a mark would hide nothing: what it covers stays either way. Keeping it keeps the only sign that a redaction never happened (decided by the owner, issue #907).
+Removing a mark would hide nothing: what it covers stays either way. Keeping it keeps the only sign that a redaction never happened.
 
 ## How to fix
 

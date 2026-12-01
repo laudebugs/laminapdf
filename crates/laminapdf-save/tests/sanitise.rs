@@ -183,3 +183,20 @@ fn a_requested_rewrite_on_a_signed_file_is_refused_without_the_override() {
     let err = doc.save(&mut Vec::new(), &SaveOptions::new()).unwrap_err();
     assert_eq!(err.code(), "would-invalidate-signatures");
 }
+
+/// R7: an edit, then a metadata strip undone: the save stamps the metadata again and is
+/// incremental, as if no strip had run.
+#[test]
+fn an_undone_metadata_strip_leaves_the_save_as_it_was() {
+    let mut doc = open("corpus/hello.pdf");
+    let title = laminapdf_ops::SetMetadata::new(laminapdf_ops::MetadataPatch::new().title(Some("x")), None);
+    doc.apply_all(Origin::Local, [Op::from(title)]).unwrap();
+    doc.apply_all(Origin::Local, [Op::from(StripMetadata::new())]).unwrap();
+    doc.undo().unwrap();
+    let options = SaveOptions::new().with_metadata_date("D:20261201000000Z".parse().unwrap());
+    let report = doc.save(&mut Vec::new(), &options).unwrap();
+    assert_eq!(
+        (report.mode(), report.metadata_updated()),
+        (SaveMode::Incremental, true)
+    );
+}

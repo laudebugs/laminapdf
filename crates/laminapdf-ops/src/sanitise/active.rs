@@ -19,10 +19,11 @@ use super::walk::{Budget, MAX_CHAIN, delete, edit_every_dict, number};
 use crate::error::Result;
 use crate::pages::edit_form;
 
-/// The action types that only move within the document or change how it shows (§12.6.4): a
-/// link or bookmark that fires one of these alone keeps it. Any other type, an unknown one, or a
-/// `/S` that can't be read, acts outside the page.
-const INTERNAL: [&[u8]; 12] = [
+/// The action types that only move within the document, change how it shows or play its own
+/// media (§12.6.4): a link or bookmark that fires one of these alone keeps it, unless its target
+/// is another file or the web ([`laminapdf_model::Document::action_reaches_outside`]). Any other
+/// type, an unknown one, or a `/S` that can't be read, acts outside the page.
+const INTERNAL: [&[u8]; 13] = [
     b"GoTo",
     b"GoToE",
     b"GoToDp",
@@ -35,6 +36,7 @@ const INTERNAL: [&[u8]; 12] = [
     b"GoTo3DView",
     b"Sound",
     b"Movie",
+    b"Rendition",
 ];
 
 /// The `/S` of `dict` (an action: it has one) as a name, resolved through a reference; `None`
@@ -49,14 +51,14 @@ fn kind(doc: &laminapdf_model::Document, dict: &Dict) -> Result<Option<Vec<u8>>>
     })
 }
 
-/// Whether an action of type `kind` (`None`: unreadable) with dictionary `dict` acts outside the
-/// page.
-fn outward(kind: Option<&[u8]>, dict: &Dict) -> bool {
-    match kind {
+/// Whether an action of type `kind` (`None`: unreadable) with dictionary `dict` acts outside
+/// the page: by its type, or by where an internal type's target is.
+fn outward(doc: &laminapdf_model::Document, kind: Option<&[u8]>, dict: &Dict) -> Result<bool> {
+    Ok(match kind {
         None => true,
-        Some(b"Rendition") => dict.contains_key("JS"),
-        Some(k) => !INTERNAL.contains(&k),
-    }
+        Some(k) if !INTERNAL.contains(&k) => true,
+        Some(_) => doc.action_reaches_outside(dict)?,
+    })
 }
 
 /// What one walk from a trigger found.
@@ -71,9 +73,9 @@ struct Chain {
 }
 
 /// The walks of one op, sharing what each learned.
-struct Actions {
-    /// The work the chain walks may still do.
-    budget: Budget,
+struct Actions<'b> {
+    /// The op's work budget.
+    budget: &'b Budget,
     /// The most links one walk follows ([`MAX_CHAIN`]; less in the tests).
     cap: usize,
     /// Each action object walked to the end: whether what it reaches is outward. A chain that is
@@ -84,7 +86,7 @@ struct Actions {
     doomed: BTreeMap<u32, String>,
 }
 
-impl Actions {
+impl Actions<'_> {
     /// Walks the actions `start` fires, through `/Next` (a dictionary or an array of them).
     fn walk(&mut self, doc: &laminapdf_model::Document, start: &Object) -> Result<Chain> {
         let mut chain = Chain {
@@ -134,7 +136,7 @@ impl Actions {
             let name = kind
                 .as_deref()
                 .map_or_else(|| "?".to_owned(), |k| String::from_utf8_lossy(k).into_owned());
-            let out = outward(kind.as_deref(), dict);
+            let out = outward(doc, kind.as_deref(), dict)?;
             chain.outward |= out;
             let head = first;
             if first {
@@ -195,7 +197,7 @@ fn strip_dict(
     dict: &mut Dict,
     holder: u32,
     fields: &BTreeSet<u32>,
-    actions: &mut Actions,
+    actions: &mut Actions<'_>,
     found: &mut Found<'_>,
 ) -> Result<bool> {
     let mut changed = false;
@@ -218,7 +220,7 @@ fn strip_dict(
         dict.remove("OpenAction");
         changed = true;
     }
-    for key in ["OnInstantiate", "Scripts"] {
+    for key in ["OnInstantiate", "Scripts", "RichMediaContent", "RichMediaSettings"] {
         if let Some(script) = dict.remove(key) {
             if let Some(n) = number(&script) {
                 actions.doomed.insert(n, key.to_owned());
@@ -265,15 +267,11 @@ fn field_objects(doc: &laminapdf_model::Document) -> Result<BTreeSet<u32>> {
     Ok(out)
 }
 
-pub(super) fn strip(
-    doc: &mut laminapdf_model::Document,
-    report: &mut SanitiseReport,
-    budget: &mut Budget,
-) -> Result<()> {
+pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport, budget: &Budget) -> Result<()> {
     let fields = field_objects(doc)?;
     let catalog_num = doc.trailer().get("Root").and_then(number);
     let mut actions = Actions {
-        budget: Budget::new(),
+        budget,
         cap: MAX_CHAIN,
         verdict: BTreeMap::new(),
         doomed: BTreeMap::new(),
@@ -323,7 +321,7 @@ pub(super) fn strip(
 /// Removes `/AcroForm /XFA` whole (a stream, or an array of names and packet streams) with its
 /// packets, and the catalog's `/NeedsRendering`. The `AcroForm` fields stay as the static
 /// fallback; a form with none was XFA only, which the report says.
-fn strip_xfa(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport, budget: &mut Budget) -> Result<()> {
+fn strip_xfa(doc: &mut laminapdf_model::Document, report: &mut SanitiseReport, budget: &Budget) -> Result<()> {
     let form = doc.form()?;
     if !form.has_xfa {
         return Ok(());
@@ -401,8 +399,9 @@ mod tests {
         let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
         let doc = laminapdf_model::Document::open(classic_with_root(&refs, ""), laminapdf_cos::OpenOptions::default())
             .unwrap();
+        let budget = Budget::of(budget);
         let mut actions = Actions {
-            budget: Budget::of(budget),
+            budget: &budget,
             cap,
             verdict: BTreeMap::new(),
             doomed: BTreeMap::new(),
@@ -442,8 +441,9 @@ mod tests {
         let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
         let doc = laminapdf_model::Document::open(classic_with_root(&refs, ""), laminapdf_cos::OpenOptions::default())
             .unwrap();
+        let budget = Budget::of(8);
         let mut actions = Actions {
-            budget: Budget::of(8),
+            budget: &budget,
             cap: 100,
             verdict: BTreeMap::new(),
             doomed: BTreeMap::new(),
@@ -455,6 +455,6 @@ mod tests {
 
     #[test]
     fn running_out_of_work_fails_the_walk() {
-        assert_eq!(walk(5, false, 100, 3).unwrap_err().code(), "sanitise-incomplete");
+        assert_eq!(walk(5, false, 100, 3).unwrap_err().code(), "sanitise-limit");
     }
 }

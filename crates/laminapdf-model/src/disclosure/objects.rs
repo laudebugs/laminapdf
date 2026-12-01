@@ -32,6 +32,12 @@ impl Scan<'_> {
             if dict.get_name("Type") == Some(b"Metadata") && Some(num) != xmp_object {
                 self.out.metadata_streams.push(num);
             }
+            if ["OnInstantiate", "Scripts", "RichMediaContent"]
+                .iter()
+                .any(|k| dict.contains_key(k))
+            {
+                self.out.active_holders.push(num);
+            }
             if dict.get("PieceInfo").is_some() {
                 self.out.piece_info.push(num);
             }

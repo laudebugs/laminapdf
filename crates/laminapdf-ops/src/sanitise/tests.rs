@@ -19,13 +19,7 @@ fn the_check_fails_a_strip_that_missed_something() {
         "<< /Type /Pages /Kids [] /Count 0 >>",
     ]);
     let categories = [SanitiseCategory::History, SanitiseCategory::ActiveContent];
-    let err = finish(
-        &file,
-        SanitiseReport::new(&categories),
-        BTreeSet::new(),
-        &mut Budget::new(),
-    )
-    .unwrap_err();
+    let err = finish(&file, SanitiseReport::new(&categories), BTreeSet::new(), &Budget::new()).unwrap_err();
     assert_eq!(err.code(), "sanitise-incomplete");
 }
 
@@ -36,10 +30,11 @@ fn the_scan_stops_at_its_budget() {
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [] /Count 0 >>",
     ]);
-    let err = scan::residue(&file, &[SanitiseCategory::Metadata], &mut Budget::of(2)).unwrap_err();
-    assert_eq!(err.code(), "sanitise-incomplete");
+    let err = scan::residue(&file, &[SanitiseCategory::Metadata], &Budget::of(2)).unwrap_err();
+    // A size limit, not a missed removal.
+    assert_eq!(err.code(), "sanitise-limit");
     assert_eq!(
-        scan::residue(&file, &[SanitiseCategory::Metadata], &mut Budget::new()).unwrap(),
+        scan::residue(&file, &[SanitiseCategory::Metadata], &Budget::new()).unwrap(),
         0
     );
 }
@@ -53,12 +48,17 @@ fn the_scan_over_what_is_written_fails_a_strip_that_missed_something() {
         "<< /Type /Pages /Kids [] /Count 0 >>",
     ]);
     let categories = [SanitiseCategory::History, SanitiseCategory::Metadata];
-    let err = finish(
-        &file,
-        SanitiseReport::new(&categories),
-        BTreeSet::new(),
-        &mut Budget::new(),
-    )
-    .unwrap_err();
+    let err = finish(&file, SanitiseReport::new(&categories), BTreeSet::new(), &Budget::new()).unwrap_err();
     assert_eq!(err.code(), "sanitise-incomplete");
+}
+
+/// An object nested deeper than the walk reads fails closed, as a limit.
+#[test]
+fn an_object_nested_too_deep_fails_as_a_limit() {
+    let mut object = laminapdf_cos::Object::Null;
+    for _ in 0..300 {
+        object = laminapdf_cos::Object::Array(vec![object]);
+    }
+    let err = super::walk::each_dict(&mut object, &Budget::new(), &mut |_| Ok(false)).unwrap_err();
+    assert_eq!((err.code(), err.kind().as_str()), ("sanitise-limit", "limit"));
 }

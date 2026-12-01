@@ -9,7 +9,7 @@ A sanitise left hidden content in place: layers that are turned off, content out
 
 ## Why
 
-Removing hidden content means editing what pages draw, which comes in a later release.
+Removing hidden content means editing what pages draw. Removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release; invisible text and unapplied redactions are kept.
 
 ## How to fix
 

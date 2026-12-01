@@ -160,6 +160,7 @@ A PR that adds a code adds:
 | [`owner-password-required`](owner-password-required.md) | `security` | a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows |
 | [`not-encrypted`](not-encrypted.md) | `state` | a request to remove the protection of a file that isn't encrypted |
 | [`sanitise-incomplete`](sanitise-incomplete.md) | `internal` | a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone |
+| [`sanitise-limit`](sanitise-limit.md) | `limit` | a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing |
 
 ## Op warnings
 

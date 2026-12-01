@@ -953,6 +953,13 @@
       "summary": "a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone",
       "hint": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
       "since": "0.7.0"
+    },
+    {
+      "code": "sanitise-limit",
+      "kind": "limit",
+      "summary": "a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing",
+      "hint": "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
+      "since": "0.7.0"
     }
   ],
   "opWarnings": [
@@ -1128,7 +1135,7 @@
       "code": "hidden-content-kept",
       "kind": "unsupported",
       "summary": "a sanitise left hidden content in place: layers that are off, content outside the page and hidden text",
-      "hint": "check the file with laminapdf reveal; removing hidden content comes in a later release",
+      "hint": "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
       "since": "0.7.0"
     }
   ],

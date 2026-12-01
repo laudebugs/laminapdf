@@ -64,6 +64,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "sign-key-unsupported":
       return "unsupported";
     case "limit-exceeded":
+    case "sanitise-limit":
     case "attachment-too-large":
     case "encoding-full":
     case "image-too-large":

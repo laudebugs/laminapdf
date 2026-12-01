@@ -216,6 +216,8 @@ pub enum ErrorCode {
     NotEncrypted,
     /// `sanitise-incomplete`: a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone.
     SanitiseIncomplete,
+    /// `sanitise-limit`: a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing.
+    SanitiseLimit,
     /// `sink`: the sink failed to take the bytes or could not give them back.
     Sink,
     /// `not-rebased`: the output was written, but rebasing the document onto it failed.
@@ -503,6 +505,7 @@ impl ErrorCode {
         Self::OwnerPasswordRequired,
         Self::NotEncrypted,
         Self::SanitiseIncomplete,
+        Self::SanitiseLimit,
         Self::Sink,
         Self::NotRebased,
         Self::SinkNotEmpty,
@@ -709,6 +712,7 @@ impl ErrorCode {
             Self::OwnerPasswordRequired => "owner-password-required",
             Self::NotEncrypted => "not-encrypted",
             Self::SanitiseIncomplete => "sanitise-incomplete",
+            Self::SanitiseLimit => "sanitise-limit",
             Self::Sink => "sink",
             Self::NotRebased => "not-rebased",
             Self::SinkNotEmpty => "sink-not-empty",
@@ -901,6 +905,7 @@ impl ErrorCode {
             Self::OwnerPasswordRequired => ErrorKind::Security,
             Self::NotEncrypted => ErrorKind::State,
             Self::SanitiseIncomplete => ErrorKind::Internal,
+            Self::SanitiseLimit => ErrorKind::Limit,
             Self::Sink => ErrorKind::Io,
             Self::NotRebased => ErrorKind::State,
             Self::SinkNotEmpty => ErrorKind::Usage,
@@ -1093,6 +1098,7 @@ impl ErrorCode {
             Self::OwnerPasswordRequired => "a request to change or remove a file's protection, or to copy its pages into a document without it, when it was opened with a password that restricts what it allows",
             Self::NotEncrypted => "a request to remove the protection of a file that isn't encrypted",
             Self::SanitiseIncomplete => "a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone",
+            Self::SanitiseLimit => "a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing",
             Self::Sink => "the sink failed to take the bytes or could not give them back",
             Self::NotRebased => "the output was written, but rebasing the document onto it failed",
             Self::SinkNotEmpty => "the sink already held bytes before the save started",
@@ -1285,6 +1291,7 @@ impl ErrorCode {
             Self::OwnerPasswordRequired => "ask for the file's permissions (owner) password and give it before changing the protection",
             Self::NotEncrypted => "check whether the file is encrypted before offering to remove its protection",
             Self::SanitiseIncomplete => "report the file: nothing was removed or saved; the other sanitising options may still work on it",
+            Self::SanitiseLimit => "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
             Self::Sink => "check the destination and retry the save; the document is unchanged",
             Self::NotRebased => "retry rebase with the saved output carried by the error",
             Self::SinkNotEmpty => "pass an empty sink: output offsets count from the sink's first byte",
@@ -2062,7 +2069,7 @@ impl WarningCode {
             Self::XfaOnlyContentRemoved => "keep the active content to keep the form, or convert the form before sanitising",
             Self::ConformanceClaimRemoved => "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
             Self::RedactionMarksKept => "apply the redactions first, then sanitise",
-            Self::HiddenContentKept => "check the file with laminapdf reveal; removing hidden content comes in a later release",
+            Self::HiddenContentKept => "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
             Self::TounicodeConflict => "mark the second occurrence with /ActualText so extraction gets its text",
             Self::WholeFontRebuilt => "check that the font's licence allows this, or use a static TrueType or CFF version",
             Self::FlowKeepBroken => "split the keep group or drop keep-with-next on a heading chain, or use a taller page",

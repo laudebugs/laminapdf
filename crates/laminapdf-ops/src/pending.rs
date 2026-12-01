@@ -525,6 +525,14 @@ impl PendingChanges {
         }
     }
 
+    /// Keeps only the sanitised categories in `still`, and a full rewrite only when `rewrite`
+    /// says one is still needed (or the changes are of unknown kind): what an undone sanitise
+    /// leaves behind.
+    pub(crate) fn keep_sanitised(&mut self, still: &BTreeSet<crate::SanitiseCategory>, rewrite: bool) {
+        self.sanitised.retain(|c| still.contains(c));
+        self.requires_rewrite = rewrite || self.unknown;
+    }
+
     /// Forgets everything (after a rebase, or when the overlay is empty again).
     pub(crate) fn clear(&mut self) {
         *self = Self::default();

@@ -109,6 +109,7 @@ export type ErrorCode =
   | "owner-password-required"
   | "not-encrypted"
   | "sanitise-incomplete"
+  | "sanitise-limit"
   | "sink"
   | "not-rebased"
   | "sink-not-empty"
@@ -426,6 +427,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "owner-password-required",
   "not-encrypted",
   "sanitise-incomplete",
+  "sanitise-limit",
   "sink",
   "not-rebased",
   "sink-not-empty",
@@ -773,6 +775,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "owner-password-required": "security",
   "not-encrypted": "state",
   "sanitise-incomplete": "internal",
+  "sanitise-limit": "limit",
   "pdfa-one-author": "usage",
   "pdfua-title-missing": "usage",
   "pdfa-info-mismatch": "input",
@@ -1065,6 +1068,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "owner-password-required": "ask for the file's permissions (owner) password and give it before changing the protection",
   "not-encrypted": "check whether the file is encrypted before offering to remove its protection",
   "sanitise-incomplete": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
+  "sanitise-limit": "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
   "pdfa-one-author": "keep one author (join the names into one), or save knowing the file no longer meets PDF/A-1",
   "pdfua-title-missing": "give the document a title before saving, or save knowing the file no longer meets PDF/UA-1",
   "pdfa-info-mismatch": "edit the metadata with setMetadata, which writes both, or remove the Info entries that differ",
@@ -1089,7 +1093,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "xfa-only-content-removed": "keep the active content to keep the form, or convert the form before sanitising",
   "conformance-claim-removed": "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
   "redaction-marks-kept": "apply the redactions first, then sanitise",
-  "hidden-content-kept": "check the file with laminapdf reveal; removing hidden content comes in a later release",
+  "hidden-content-kept": "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
   "sink": "check the destination and retry the save; the document is unchanged",
   "not-rebased": "retry rebase with the saved output carried by the error",
   "sink-not-empty": "pass an empty sink: output offsets count from the sink's first byte",

@@ -121,8 +121,7 @@ strip_op!(
 strip_op!(
     /// Removes comments and markup: every annotation but links, widgets and popups, with the
     /// popups and replies that belong to them, `Locked` or not. Unapplied redactions stay, and
-    /// the report's warnings name them: apply them first (decided by the owner,
-    /// #907).
+    /// the report's warnings name them: apply them first.
     StripAnnotations,
     Annotations,
     "stripAnnotations"
@@ -206,19 +205,19 @@ impl Sanitise {
 fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory], sanitise: bool) -> Result<Effect> {
     let mut report = SanitiseReport::new(categories);
     let mut pages: BTreeSet<PageId> = BTreeSet::new();
-    let mut budget = Budget::new();
+    let budget = Budget::new();
     let wants = |c| categories.contains(&c);
     strip_trailer(doc, &mut report);
     // Actions first, so those of annotations removed later are listed too; metadata last, so
     // it finds the metadata of every object the others left.
     if wants(SanitiseCategory::ActiveContent) {
-        active::strip(doc, &mut report, &mut budget)?;
+        active::strip(doc, &mut report, &budget)?;
     }
     if wants(SanitiseCategory::Attachments) {
-        attachments::strip(doc, &mut report, &mut pages, &mut budget)?;
+        attachments::strip(doc, &mut report, &mut pages, &budget)?;
     }
     if wants(SanitiseCategory::Annotations) {
-        let (removed, touched) = annotations::remove(doc, annotations::comments, true, &mut budget)?;
+        let (removed, touched) = annotations::remove(doc, annotations::comments, true, &budget)?;
         report.annotations.extend(removed);
         pages.extend(touched);
         let kept = annotations::redactions(doc)?;
@@ -229,12 +228,12 @@ fn run(doc: &mut laminapdf_model::Document, categories: &[SanitiseCategory], san
         }
     }
     if wants(SanitiseCategory::Metadata) {
-        metadata::strip(doc, &mut report, &mut budget)?;
+        metadata::strip(doc, &mut report, &budget)?;
     }
     if sanitise {
         report.warnings.push(SanitiseWarning::HiddenContentKept);
     }
-    finish(doc, report, pages, &mut budget)
+    finish(doc, report, pages, &budget)
 }
 
 /// Drops the trailer keys the format doesn't define, and so what only they reach: the full
@@ -266,7 +265,7 @@ fn finish(
     doc: &laminapdf_model::Document,
     mut report: SanitiseReport,
     pages: BTreeSet<PageId>,
-    budget: &mut Budget,
+    budget: &Budget,
 ) -> Result<Effect> {
     let found = doc.disclosure()?;
     let left = residue(doc, &found, &report.categories) + scan::residue(doc, &report.categories, budget)?;
@@ -313,7 +312,10 @@ fn residue(
             }
             SanitiseCategory::Attachments => found.attachments.len(),
             SanitiseCategory::ActiveContent => {
-                usize::from(found.xfa || found.actions_truncated)
+                // Not `actions_truncated`: the disclosure scan stops listing after enough
+                // actions, internal ones included; the scan over what is written reads them all.
+                usize::from(found.xfa)
+                    + found.active_holders.len()
                     + found
                         .actions
                         .iter()

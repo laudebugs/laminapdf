@@ -21,7 +21,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 - **Design (Paper):** [G07 Sanitise](../../design/paper/sign-protect-redact.md#g07-sanitise). Build to match these screens; record any deviation in the area document ([Paper design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used)).
 - [E11 feature plan](../../plans/editor/e11-security-and-sanitisation.md) §2.3 (the ops and the report) and §5 (the signed-file rows)
-- [E11d](../done/E11d-sanitiser.md): `Sanitise`, the strip ops and `SanitiseReport` this PR draws, including its warnings (`field-formatting-removed`, `xfa-only-content-removed`, `conformance-claim-removed`, and `redaction-marks-kept`: unapplied redactions stay, decided by the owner [#907](https://github.com/laudebugs/laminapdf/issues/907))
+- [E11d](../done/E11d-sanitiser.md): `Sanitise`, the strip ops and `SanitiseReport` this PR draws, including its warnings (`field-formatting-removed`, `xfa-only-content-removed`, `conformance-claim-removed`, and `redaction-marks-kept`: unapplied redactions stay, [#907](https://github.com/laudebugs/laminapdf/issues/907)), `hidden-content-kept` until E11h, and the file's `/ID[0]`, which the rewrite keeps and which links the sanitised file to its source (a candidate for a dialog note)
 - [E11h](E11h-strip-hidden-content.md): the hidden-content category, split from E11d, which this todo now waits for, so the dialog has every row and opens G.13's columns too
 - The "found" counts need a preview API, new work tracked in [#911](https://github.com/laudebugs/laminapdf/issues/911): an SDK `reveal()` or `sanitise(…, { dryRun })`. Applying and undoing a sanitise is no preview: on a clean file it leaves no undo step and asks for a rewrite (`rewriteRequested`, `cancelRewrite`)
 
@@ -29,7 +29,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 **In scope**
 
-- The preview API's use (#911): the counts per category before removal
+- Building the preview API ([#911](https://github.com/laudebugs/laminapdf/issues/911)): an SDK `reveal()` binding or `sanitise(categories, { dryRun: true })` returning the report without changing the document, through `laminapdf`, `laminapdf-wasm` and `@laminapdf/sdk`, and the dialog's counts per category before removal drawn from it
 - The dialog: summary of what was found, the Preset select (Custom, Before sharing outside the organisation, Everything), the category checklist with counts and expandable item lists, "Earlier versions" always on, the dynamic-XFA warning, the signed-file notice, the scanning and nothing-found states
 - The report panel: a section per category, a "Kept" section, the post-removal scan, **Export report…** (JSON or text) and **Copy as text**
 - `security.sanitise` in the More menu and the palette, and the offer from Share and Export when the file has scripts or attachments
@@ -43,7 +43,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 **Editor facts**
 
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08`, `G.09`, `G.10`, `G.13` (the screens)
-- **Crates and packages:** `@laminapdf/ui`, `apps/web`, `apps/desktop`
+- **Crates and packages:** `laminapdf`, `laminapdf-wasm`, `@laminapdf/sdk` (the preview API), `@laminapdf/ui`, `apps/web`, `apps/desktop`
 - **`Op` variants:** none new
 - **`SaveConstraint`:** as E11d's
 - **Web vs desktop:** identical
@@ -52,6 +52,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 ## Tasks
 
+- [ ] The preview API (#911) in the core, WASM and SDK, with tests
 - [ ] The dialog with its presets, counts and states
 - [ ] The report panel and its exports
 - [ ] The command, menu entries, Share and Export offer and phone sheets
@@ -60,6 +61,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 ## Acceptance criteria
 
+- [ ] The preview reports, for a file, the same items a sanitise of it then removes, and changes nothing (no undo step, no rewrite request)
 - [ ] Choosing a preset ticks the categories G07 shows, and the button's count follows the selection
 - [ ] After removal the report matches the ops' results and the scan shows nothing left in the removed categories
 - [ ] The exported report holds object numbers and counts and no document text

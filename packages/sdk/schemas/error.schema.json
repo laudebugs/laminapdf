@@ -91,6 +91,7 @@
             "owner-password-required",
             "not-encrypted",
             "sanitise-incomplete",
+            "sanitise-limit",
             "sink",
             "not-rebased",
             "sink-not-empty",
