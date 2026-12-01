@@ -113,16 +113,20 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
             delete(doc, num)?;
         }
     }
-    still_named(doc, &named, &counts, &dropped)
+    still_named(doc, &named, &counts, &dropped, budget)
 }
 
-/// Fails when a stream a removed `/Metadata` key named is still named by something else and
-/// holds a packet (it is typed as metadata, or its data reads as XMP): the save would write it.
+/// Fails when a stream a removed `/Metadata` key named is still named by something else, unless
+/// it is positively typed as something else (an image, a form, a font file…) and its data
+/// doesn't read as a packet either: the save would write it. The type decides without reading
+/// the data, so a packet the sniff can't read (compressed past a limit, UTF-16, a bare RDF
+/// block) still fails the op.
 fn still_named(
     doc: &mut laminapdf_model::Document,
     named: &BTreeSet<u32>,
     counts: &BTreeMap<u32, usize>,
     dropped: &BTreeMap<u32, usize>,
+    budget: &Budget,
 ) -> Result<()> {
     let mut kept = 0;
     for &num in named {
@@ -131,7 +135,14 @@ fn still_named(
             .copied()
             .unwrap_or(0)
             .saturating_sub(dropped.get(&num).copied().unwrap_or(0));
-        if left > 0 && exists(doc, num)? && (is(doc, num, Holds::Metadata)? || holds_xmp(doc, num)?) {
+        if left == 0 || !exists(doc, num)? {
+            continue;
+        }
+        let Some(object) = tolerant(doc.object(num))? else {
+            continue;
+        };
+        let Object::Stream(st) = &*object else { continue };
+        if is(doc, num, Holds::Metadata)? || !typed_other(doc, &st.dict)? || holds_xmp(doc, st, budget)? {
             kept += 1;
         }
     }
@@ -141,19 +152,56 @@ fn still_named(
     Ok(())
 }
 
-/// Whether stream `num`'s data (decoded, else as stored) reads as an XMP packet.
-fn holds_xmp(doc: &laminapdf_model::Document, num: u32) -> Result<bool> {
-    let Some(object) = tolerant(doc.object(num))? else {
-        return Ok(false);
+/// Whether a stream's dictionary says it is something other than metadata: an XObject, an
+/// embedded file, a pattern, an object or cross-reference stream (`/Type`), an image, form,
+/// PostScript or font program (`/Subtype`), a Type 1 or TrueType font file (`/Length1`…), or a
+/// function, shading or pattern stream. Names are read through references.
+fn typed_other(doc: &laminapdf_model::Document, dict: &laminapdf_cos::Dict) -> Result<bool> {
+    let kind = name(doc, dict, "Type")?;
+    let subtype = name(doc, dict, "Subtype")?;
+    Ok(matches!(
+        kind.as_deref(),
+        Some(b"XObject" | b"EmbeddedFile" | b"Pattern" | b"ObjStm" | b"XRef")
+    ) || matches!(
+        subtype.as_deref(),
+        Some(b"Image" | b"Form" | b"PS" | b"Type1C" | b"CIDFontType0C" | b"OpenType")
+    ) || [
+        "Length1",
+        "Length2",
+        "Length3",
+        "FunctionType",
+        "ShadingType",
+        "PatternType",
+    ]
+    .iter()
+    .any(|k| dict.contains_key(k)))
+}
+
+/// How much of a stream [`holds_xmp`] decodes.
+const SNIFF_BYTES: usize = 64 * 1024;
+
+/// Whether the first [`SNIFF_BYTES`] of a stream's decoded data read as XMP or RDF, as bytes or
+/// with their NULs dropped (UTF-16 and UTF-32 text); a stream that can't be decoded counts as
+/// one that does. Each 4 KiB read is charged to `budget`.
+fn holds_xmp(doc: &laminapdf_model::Document, st: &laminapdf_cos::Stream, budget: &Budget) -> Result<bool> {
+    budget.charge()?;
+    let Some((data, _)) = tolerant(doc.decode_stream_prefix(st, SNIFF_BYTES))? else {
+        return Ok(true);
     };
-    let Object::Stream(st) = &*object else {
-        return Ok(false);
-    };
-    let decoded = tolerant(doc.decode_stream(st))?;
-    let data = decoded.as_deref().unwrap_or(&st.data);
-    Ok([b"xmpmeta".as_slice(), b"<?xpacket", b"adobe:ns:meta"]
+    for _ in 0..data.len() / 4096 {
+        budget.charge()?;
+    }
+    let narrow: Vec<u8> = data.iter().copied().filter(|b| *b != 0).collect();
+    let markers: [&[u8]; 5] = [
+        b"xmpmeta",
+        b"<?xpacket",
+        b"adobe:ns:meta",
+        b"rdf:RDF",
+        b"22-rdf-syntax-ns",
+    ];
+    Ok([data.as_slice(), narrow.as_slice()]
         .iter()
-        .any(|marker| data.windows(marker.len()).any(|w| w == *marker)))
+        .any(|bytes| markers.iter().any(|m| bytes.windows(m.len()).any(|w| w == *m))))
 }
 
 /// What a removed key says its object holds.

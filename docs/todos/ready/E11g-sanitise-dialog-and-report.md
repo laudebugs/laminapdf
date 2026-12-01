@@ -23,6 +23,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 - [E11 feature plan](../../plans/editor/e11-security-and-sanitisation.md) §2.3 (the ops and the report) and §5 (the signed-file rows)
 - [E11d](../done/E11d-sanitiser.md): `Sanitise`, the strip ops and `SanitiseReport` this PR draws, including its warnings (`field-formatting-removed`, `xfa-only-content-removed`, `conformance-claim-removed`, and `redaction-marks-kept`: unapplied redactions stay, [#907](https://github.com/laudebugs/laminapdf/issues/907)), `hidden-content-kept` until E11h, and the file's `/ID[0]`, which the rewrite keeps and which links the sanitised file to its source (a candidate for a dialog note)
 - [E11h](E11h-strip-hidden-content.md): the hidden-content category, split from E11d, which this todo now waits for, so the dialog has every row and opens G.13's columns too
+- Which objects hold active content outside actions (`Disclosure::active_holders`) is in the library but not in `laminapdf reveal`'s output ([#917](https://github.com/laudebugs/laminapdf/issues/917)): the dialog can list them from the library; the CLI field is a follow-up
 - The "found" counts need a preview API, new work tracked in [#911](https://github.com/laudebugs/laminapdf/issues/911): an SDK `reveal()` or `sanitise(…, { dryRun })`. Applying and undoing a sanitise is no preview: on a clean file it leaves no undo step and asks for a rewrite (`rewriteRequested`, `cancelRewrite`)
 
 ## Scope

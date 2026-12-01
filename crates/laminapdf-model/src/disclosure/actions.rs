@@ -209,18 +209,68 @@ impl TargetCheck {
 }
 
 /// Whether a file name (a file specification string) beside an embedded copy may name a file
-/// elsewhere: anything but a plain relative name. A plain one is printable text (letters, digits,
-/// spaces and `-_.,()[]{}+=~!@#$&'`), its segments split at `/` or `\\` none of them empty,
-/// `.` or `..`, so it has no leading separator, no colon (a drive, a URL scheme, a classic Mac
-/// path), no percent escape, no control or invisible character, and no text that can't be read.
+/// elsewhere: anything but a plain relative name. A plain name is readable text whose segments,
+/// split at `/` and `\\`, are none of them empty, `.` or `..`, nor start or end with a space; it
+/// has no colon, no percent escape (`%` and two hex digits; a bare `50%` is fine), doesn't start
+/// with `~`, and holds no control character, no invisible format character (a zero-width joiner or
+/// non-joiner only between two letters or marks), and no character that looks like a separator or
+/// a colon ([`LOOKALIKES`]). Letters, marks, numbers, spaces, punctuation and symbols of any
+/// script are fine.
 fn names_elsewhere(bytes: &[u8]) -> bool {
     let text = laminapdf_syntax::text::decode_text_string(bytes);
-    let plain_char = |c: char| c.is_alphanumeric() || " -_.,()[]{}+=~!@#$&'".contains(c);
-    // An empty name is one empty segment.
-    let plain = text
-        .split(['/', '\\'])
-        .all(|segment| !segment.is_empty() && segment != "." && segment != ".." && segment.chars().all(plain_char));
-    !plain
+    let chars: Vec<char> = text.chars().collect();
+    let wordy = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || is_mark(*c));
+    let bad_char = chars.iter().enumerate().any(|(i, &c)| {
+        let joiner = matches!(c, '\u{200c}' | '\u{200d}');
+        if joiner {
+            return !(wordy(i.checked_sub(1).and_then(|p| chars.get(p))) && wordy(chars.get(i + 1)));
+        }
+        c == ':' || c == '\u{fffd}' || c.is_control() || is_format(c) || LOOKALIKES.contains(&c)
+    });
+    let escape = chars
+        .windows(3)
+        .any(|w| matches!(w, ['%', a, b] if a.is_ascii_hexdigit() && b.is_ascii_hexdigit()));
+    let bad_segment = text.split(['/', '\\']).any(|segment| {
+        segment.is_empty()
+            || segment == "."
+            || segment == ".."
+            || segment.starts_with(char::is_whitespace)
+            || segment.ends_with(char::is_whitespace)
+    });
+    bad_char || escape || bad_segment || text.starts_with('~')
+}
+
+/// Characters that look like a path separator or a colon, which a viewer or file system may
+/// read as one: fullwidth, small and mathematical solidi and reverse solidi, the yen and won
+/// signs (a backslash in Japanese and Korean code pages), and colon-like letters and marks.
+const LOOKALIKES: [char; 30] = [
+    '\u{ff0f}', '\u{ff3c}', '\u{fe68}', '\u{2215}', '\u{2216}', '\u{2044}', '\u{29f5}', '\u{29f8}', '\u{29f9}',
+    '\u{a5}', '\u{20a9}', '\u{ffe5}', '\u{ffe6}', '\u{2571}', '\u{2572}', '\u{ff1a}', '\u{fe55}', '\u{fe13}',
+    '\u{2236}', '\u{a789}', '\u{2d0}', '\u{2f8}', '\u{589}', '\u{5c3}', '\u{703}', '\u{704}', '\u{16ec}', '\u{205a}',
+    '\u{2e2c}', '\u{a4fd}',
+];
+
+/// Whether `c` is an invisible format character (Unicode category Cf) or a line or paragraph
+/// separator.
+fn is_format(c: char) -> bool {
+    matches!(c,
+        '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}' | '\u{890}'..='\u{891}'
+        | '\u{8e2}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+        | '\u{110bd}' | '\u{110cd}' | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}' | '\u{e0001}' | '\u{e0020}'..='\u{e007f}')
+}
+
+/// Whether `c` is a combining mark (Unicode category M), in the blocks file names use: combining
+/// diacritics, and the vowel signs and viramas of the Indic, Arabic and other scripts (which
+/// [`char::is_alphanumeric`] doesn't count), so a joiner beside one sits inside a word.
+fn is_mark(c: char) -> bool {
+    matches!(c,
+        '\u{300}'..='\u{36f}' | '\u{483}'..='\u{489}' | '\u{591}'..='\u{5c7}' | '\u{610}'..='\u{61a}'
+        | '\u{64b}'..='\u{65f}' | '\u{670}' | '\u{6d6}'..='\u{6ed}' | '\u{900}'..='\u{903}'
+        | '\u{93a}'..='\u{94f}' | '\u{951}'..='\u{957}' | '\u{962}'..='\u{963}' | '\u{981}'..='\u{9fe}'
+        | '\u{a01}'..='\u{d4d}' | '\u{e31}'..='\u{e3a}' | '\u{e47}'..='\u{e4e}' | '\u{1ab0}'..='\u{1aff}'
+        | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe00}'..='\u{fe0f}' | '\u{fe20}'..='\u{fe2f}')
 }
 
 /// The keys of a stream dictionary that read its data from another file (§7.3.8.2).
@@ -278,22 +328,26 @@ enum Slot {
     Array(FileName),
 }
 
-/// One action's target walk. Objects are cached as in Tarjan's algorithm: an object met again
-/// while its walk is under way answers no for now and marks the objects since it as part of a
-/// cycle; those wait, and get their verdict when the walk returns to the object the cycle
-/// started at, which has then seen everything any of them reaches. So each object is walked
-/// once per [`TargetCheck`], cycles or not.
+/// One action's target walk, which caches each object's verdict with Tarjan's algorithm for
+/// strongly connected components. Each object gets an index as its walk begins and stays on the
+/// walk's stack until its component is complete. Meeting an object on the stack (an object of a
+/// cycle still open) answers no for now and records the lowest index met. An object whose walk
+/// met nothing below its own index is the root of its component: the component's members are
+/// exactly the objects above it on the stack, they reach what it reaches, and they all take its
+/// verdict, which is the OR of every member's own findings and edges out of the component. Every
+/// object is walked once per [`TargetCheck`], however many times a cycle meets it.
 struct Target<'a> {
     doc: &'a Document,
     check: &'a mut TargetCheck,
     objects: usize,
-    /// Objects whose walk is under way, by their place on the walk's path.
+    /// The index the next object walked gets.
+    next: usize,
+    /// The objects on the stack (walk under way, or done and waiting for their component's
+    /// root), by index.
     open: BTreeMap<(u32, Slot), usize>,
-    /// The lowest place on the path an object under way was met again at, since the current
-    /// object's walk began.
+    /// The lowest index of an object on the stack met since the current object's walk began.
     back: usize,
-    /// Objects decided while a cycle above them was open: they take the verdict of the object
-    /// the cycle started at.
+    /// The stack's objects done and waiting for their component's root, in the order done.
     waiting: Vec<(u32, Slot)>,
 }
 
@@ -382,6 +436,7 @@ impl Target<'_> {
             .iter()
             .find_map(|slot| self.open.get(&(num, *slot)))
         {
+            // In a component still open: what it reaches counts at the component's root.
             self.back = self.back.min(at);
             return Ok(false);
         }
@@ -399,28 +454,29 @@ impl Target<'_> {
             _ => return Ok(false),
         };
         let key = (num, slot);
-        let place = self.open.len();
-        self.open.insert(key, place);
+        let index = self.next;
+        self.next += 1;
+        self.open.insert(key, index);
         let outer = std::mem::replace(&mut self.back, usize::MAX);
         let waiting = self.waiting.len();
         let out = match &*read {
-            Object::Dict(d) => self.dict(d, false, depth + 1),
-            Object::Stream(st) => self.dict(&st.dict, false, depth + 1),
-            Object::Array(items) => self.array(items, file_name, depth + 1),
-            _ => Ok(false),
+            Object::Dict(d) => self.dict(d, false, depth + 1)?,
+            Object::Stream(st) => self.dict(&st.dict, false, depth + 1)?,
+            Object::Array(items) => self.array(items, file_name, depth + 1)?,
+            _ => false,
         };
-        self.open.remove(&key);
-        let out = out?;
         let back = std::mem::replace(&mut self.back, outer);
-        if out || back >= place {
-            // A yes holds for whatever reaches this object; a no, once the walk is back where
-            // every cycle through it started, holds for all it reached.
-            for waiting in self.waiting.drain(waiting..) {
-                self.check.verdict.insert(waiting, out);
+        if out || back >= index {
+            // The root of its component (or a yes, which holds for whatever reaches this
+            // object): it and the members done since it began take its verdict.
+            for member in self.waiting.drain(waiting..) {
+                self.open.remove(&member);
+                self.check.verdict.insert(member, out);
             }
+            self.open.remove(&key);
             self.check.verdict.insert(key, out);
         } else {
-            // A cycle through an object above this one is still open.
+            // A member of a component whose root is below it: it stays on the stack.
             self.back = self.back.min(back);
             self.waiting.push(key);
         }
@@ -515,6 +571,7 @@ impl Document {
             doc: self,
             check,
             objects: 0,
+            next: 0,
             open: BTreeMap::new(),
             back: usize::MAX,
             waiting: Vec::new(),
@@ -574,6 +631,7 @@ impl Document {
             doc: self,
             check,
             objects: 0,
+            next: 0,
             open: BTreeMap::new(),
             back: usize::MAX,
             waiting: Vec::new(),
