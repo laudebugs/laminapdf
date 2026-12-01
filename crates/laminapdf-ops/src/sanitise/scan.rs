@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use laminapdf_cos::{Dict, Object, tolerant};
+use laminapdf_model::TargetCheck;
 
 use super::SanitiseCategory;
 use super::walk::{Budget, number};
@@ -63,6 +64,7 @@ pub(super) fn residue(
             .count();
     }
     let mut seen: BTreeSet<u32> = BTreeSet::new();
+    let mut targets = TargetCheck::new();
     let mut stack: Vec<Object> = doc
         .trailer()
         .iter()
@@ -94,11 +96,11 @@ pub(super) fn residue(
         match value {
             Object::Array(items) => stack.extend(items.into_iter().filter(container)),
             Object::Dict(d) => {
-                left += found(doc, &d, &has)?;
+                left += found(doc, &d, false, &has, &mut targets, budget)?;
                 stack.extend(d.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             Object::Stream(s) => {
-                left += found(doc, &s.dict, &has)?;
+                left += found(doc, &s.dict, true, &has, &mut targets, budget)?;
                 stack.extend(s.dict.iter().map(|(_, v)| v).filter(|v| container(v)).cloned());
             }
             _ => {}
@@ -108,12 +110,21 @@ pub(super) fn residue(
 }
 
 /// What one dictionary still holds of the categories `has` names.
-fn found(doc: &laminapdf_model::Document, d: &Dict, has: &dyn Fn(SanitiseCategory) -> bool) -> Result<usize> {
+fn found(
+    doc: &laminapdf_model::Document,
+    d: &Dict,
+    stream: bool,
+    has: &dyn Fn(SanitiseCategory) -> bool,
+    targets: &mut TargetCheck,
+    budget: &Budget,
+) -> Result<usize> {
     let keys = |keys: &[&str]| keys.iter().filter(|k| d.contains_key(k)).count();
     let mut left = 0;
     if has(SanitiseCategory::Metadata) {
         left += keys(&["Metadata", "PieceInfo", "Thumb", "LastModified"]);
         left += usize::from(d.get_name("Type") == Some(b"Metadata"));
+        // An XMP packet without its `/Type`.
+        left += usize::from(stream && d.get_name("Subtype") == Some(b"XML"));
     }
     if has(SanitiseCategory::Attachments) {
         left += keys(&["EF", "AF", "Collection", "EmbeddedFiles"]);
@@ -126,10 +137,28 @@ fn found(doc: &laminapdf_model::Document, d: &Dict, has: &dyn Fn(SanitiseCategor
             "JS",
             "OnInstantiate",
             "Scripts",
+            "RichMediaContent",
+            "RichMediaSettings",
             "XFA",
             "NeedsRendering",
             "JavaScript",
         ]);
+        // Checked here on their own, besides the shared target check below: a URL file
+        // specification, a media clip whose data is a file name, a named action no standard
+        // defines.
+        left += usize::from(d.get_name("FS") == Some(b"URL"));
+        left += usize::from(d.get_name("S") == Some(b"MCD") && matches!(d.get("D"), Some(Object::String(_))));
+        if d.get_name("S") == Some(b"Named")
+            && !matches!(
+                d.get_name("N"),
+                Some(b"NextPage" | b"PrevPage" | b"FirstPage" | b"LastPage")
+            )
+        {
+            left += 1;
+        }
+        if d.contains_key("S") && super::active::reaches_outside(doc, d, targets, budget)? {
+            left += 1;
+        }
         if let Some(open) = d.get("OpenAction")
             && tolerant(doc.cos().deref(open))?.is_some_and(|o| o.as_dict().is_some())
         {

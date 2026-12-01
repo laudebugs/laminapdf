@@ -2351,8 +2351,9 @@ export class Document extends Handle<BaseGlue> {
    * ```
    *
    * @throws {@link LaminaPdfError} `sanitise-incomplete` when the check after the removals still
-   *   finds something (nothing is removed then); as {@link Document.apply}. A save of a signed file
-   *   refuses with `would-invalidate-signatures` unless signatures may be invalidated.
+   *   finds something; `sanitise-limit` when the file is too large or too deeply nested to sanitise
+   *   within the limits (nothing is removed either way); as {@link Document.apply}. A save of a
+   *   signed file refuses with `would-invalidate-signatures` unless signatures may be invalidated.
    *
    * @since 0.7.0
    */

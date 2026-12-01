@@ -1,16 +1,20 @@
 //! Actions and scripts (§12.6): what each trigger fires, followed through `/Next`, once each.
 
+use std::collections::BTreeMap;
+
 use laminapdf_cos::{Dict, Object, Result, tolerant};
 
 use super::{Action, Owner, Scan, Trigger, len, name_of};
 use crate::document::Document;
 use crate::outline::ActionKind;
 
-/// Actions listed at most, so a file with a huge `/Next` graph stays bounded.
+/// Actions listed at most, so a report of a file with a huge `/Next` graph stays small. The walk
+/// goes on past it without listing, each action object once, and notes any active one it finds
+/// ([`Disclosure::actions_truncated`](super::Disclosure::actions_truncated)).
 const MAX_ACTIONS: usize = 10_000;
 
 /// Bookmarks read at most, so a hostile outline stays bounded.
-const MAX_OUTLINE_ITEMS: usize = 100_000;
+const MAX_OUTLINE_ITEMS: usize = 10_000_000;
 
 impl Scan<'_> {
     /// Each bookmark's `/A` (§12.3.3), the tree walked through `/First` and `/Next`, each item
@@ -91,10 +95,6 @@ impl Scan<'_> {
     pub(super) fn actions(&mut self, start: &Object, trigger: &Trigger, owner: &Owner) -> Result<()> {
         let mut stack = vec![start.clone()];
         while let Some(obj) = stack.pop() {
-            if self.out.actions.len() >= MAX_ACTIONS {
-                self.out.actions_truncated = true;
-                return Ok(());
-            }
             let object = obj.as_ref().map(|r| r.num);
             if let Some(num) = object
                 && !self.seen_actions.insert(num)
@@ -120,15 +120,20 @@ impl Scan<'_> {
                 ActionKind::JavaScript => self.script_bytes(dict)?,
                 _ => None,
             };
-            let reaches_outside = self.doc.action_reaches_outside(dict)?;
-            self.out.actions.push(Action {
+            let reaches_outside = self.doc.action_reaches_outside(dict, &mut self.targets)?;
+            let action = Action {
                 kind,
                 trigger: trigger.clone(),
                 owner: owner.clone(),
                 object,
                 script_bytes,
                 reaches_outside,
-            });
+            };
+            if self.out.actions.len() < MAX_ACTIONS {
+                self.out.actions.push(action);
+            } else if action.is_active_content() {
+                self.out.actions_truncated = true;
+            }
             if let Some(next) = dict.get("Next") {
                 stack.push(next.clone());
             }
@@ -157,6 +162,38 @@ impl Scan<'_> {
 
 /// The standard named actions (ISO 32000-2 Table 203): page moves. Any other name is a viewer's
 /// own command (`/Print`, `/SaveAs`), which acts outside the page.
+/// What checking action targets has learned and cost, kept across the actions of one scan: the
+/// verdict for each target object already read, so many actions sharing one target read it once,
+/// and the steps taken (each value looked at), which a caller may charge to a budget.
+///
+/// Added in 0.7.0.
+#[derive(Debug, Default)]
+pub struct TargetCheck {
+    steps: u64,
+    verdict: BTreeMap<u32, bool>,
+}
+
+impl TargetCheck {
+    /// A check that has read nothing yet.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How many steps the checks have taken so far: one for each dictionary, reference and
+    /// array item looked at.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub const fn steps(&self) -> u64 {
+        self.steps
+    }
+}
+
+/// The standard named actions (ISO 32000-2 Table 203): page moves. Any other name is a viewer's
+/// own command (`/Print`, `/SaveAs`), which acts outside the page.
 const STANDARD_NAMES: [&[u8]; 4] = [b"NextPage", b"PrevPage", b"FirstPage", b"LastPage"];
 
 /// The action types whose target can be another file or the web while the type itself only moves
@@ -171,11 +208,15 @@ const MAY_LEAVE: [&[u8]; 7] = [
     b"GoToDp",
 ];
 
-/// The keys an action's target is reached through: renditions and media clips (`/R`, `/C`,
-/// `/D` as a dictionary), file specifications (`/F`, `/UF`, `/FS`), sounds, movies, a `GoToE`
-/// target (`/T`) and media criteria. A destination array, a page, `/Next` and `/P` are not
-/// followed.
-const TARGET_KEYS: [&str; 13] = [
+/// A file specification's file names (§7.11.3): a string here names a file outside the document,
+/// unless the specification embeds it.
+const FILE_KEYS: [&str; 5] = ["F", "UF", "Unix", "DOS", "Mac"];
+
+/// The keys an action's target is reached through: renditions and their selector arrays (`/R`),
+/// media clips (`/C`, and a clip's or section's `/D`), file specifications (`/F`, `/UF`, `/FS`),
+/// sounds, movies, a `GoToE` target (`/T`) and media criteria. A destination, a page, `/Next` and
+/// `/P` are not followed.
+const TARGET_KEYS: [&str; 12] = [
     "R",
     "C",
     "D",
@@ -188,29 +229,137 @@ const TARGET_KEYS: [&str; 13] = [
     "MH",
     "BE",
     "SP",
-    "T",
 ];
 
-/// Objects read at most to decide one action's target.
+/// Target objects read at most for one action (each once per [`TargetCheck`]), and how deep the
+/// walk goes: past either, the answer is yes.
 const MAX_TARGET_OBJECTS: usize = 64;
+const MAX_TARGET_DEPTH: usize = 16;
+
+/// One action's target walk.
+struct Target<'a> {
+    doc: &'a Document,
+    check: &'a mut TargetCheck,
+    objects: usize,
+}
+
+impl Target<'_> {
+    /// Whether `d` (the action itself when `action`) reaches outside the document.
+    fn dict(&mut self, d: &Dict, action: bool, depth: usize) -> Result<bool> {
+        self.check.steps += 1;
+        if depth > MAX_TARGET_DEPTH || d.get_name("FS") == Some(b"URL") {
+            return Ok(true);
+        }
+        // A media clip or section names its data in `/D`; elsewhere `/D` is a destination.
+        let clip = matches!(d.get_name("S"), Some(b"MCD" | b"MCS"));
+        let embedded = !action && !d.contains_key("S") && self.embeds(d)?;
+        for key in TARGET_KEYS.iter().chain(&FILE_KEYS[2..]) {
+            if *key == "D" && !clip {
+                continue;
+            }
+            let Some(value) = d.get(key) else { continue };
+            let file_name = FILE_KEYS.contains(key) && !embedded || (*key == "D" && d.get_name("S") == Some(b"MCD"));
+            if self.value(value, file_name, depth)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether `value`, under a key where a string is a file name when `file_name`, reaches
+    /// outside the document.
+    fn value(&mut self, value: &Object, file_name: bool, depth: usize) -> Result<bool> {
+        self.check.steps += 1;
+        match value {
+            Object::String(_) => Ok(file_name),
+            Object::Dict(d) => self.dict(d, false, depth + 1),
+            Object::Array(items) => self.array(items, file_name, depth + 1),
+            Object::Ref(r) => {
+                if let Some(&known) = self.check.verdict.get(&r.num) {
+                    return Ok(known);
+                }
+                self.objects += 1;
+                if self.objects > MAX_TARGET_OBJECTS {
+                    return Ok(true);
+                }
+                let Some(read) = self.doc.read(value)? else {
+                    return Ok(false);
+                };
+                match &*read {
+                    // A dictionary's verdict doesn't depend on where it was met: kept, and set
+                    // first, so a cycle back to it ends.
+                    Object::Dict(_) | Object::Stream(_) => {
+                        self.check.verdict.insert(r.num, false);
+                        let d = match &*read {
+                            Object::Stream(st) => &st.dict,
+                            Object::Dict(d) => d,
+                            _ => return Ok(false),
+                        };
+                        let out = self.dict(d, false, depth + 1)?;
+                        self.check.verdict.insert(r.num, out);
+                        Ok(out)
+                    }
+                    Object::String(_) => Ok(file_name),
+                    Object::Array(items) => self.array(items, file_name, depth + 1),
+                    _ => Ok(false),
+                }
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// Whether any item of an array under a target key reaches outside the document.
+    fn array(&mut self, items: &[Object], file_name: bool, depth: usize) -> Result<bool> {
+        if depth > MAX_TARGET_DEPTH {
+            return Ok(true);
+        }
+        for item in items {
+            if self.value(item, file_name, depth)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the file specification `d` embeds its file: an `/EF` whose `/F` or `/UF` is a
+    /// stream.
+    fn embeds(&mut self, d: &Dict) -> Result<bool> {
+        let Some(ef) = d.get("EF") else { return Ok(false) };
+        self.check.steps += 1;
+        let Some(ef) = self.doc.read(ef)? else { return Ok(false) };
+        let Some(ef) = ef.as_dict() else { return Ok(false) };
+        for key in ["F", "UF"] {
+            if let Some(file) = ef.get(key) {
+                self.check.steps += 1;
+                if matches!(self.doc.read(file)?.as_deref(), Some(Object::Stream(_))) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+}
 
 impl Document {
     /// Whether `action`, an action dictionary whose type stays in the document (`GoTo`,
     /// `GoToE`, `Thread`, `Rendition`, `Movie`, `Sound`, `GoToDp`, `Named`), still reaches
-    /// outside it: a target file (`/F`), a URL file specification (`/FS /URL`), a media clip
-    /// or sound read from another file or the web, a rendition carrying a script (`/JS`), or a
-    /// named action no standard defines (`/Print`). Other types answer false: whether they act
-    /// outside the page is their type's to say. The target is read within a bound of objects;
-    /// past it, the answer is yes.
+    /// outside it: a target file (a file specification's `/F`, `/UF`, `/Unix`, `/DOS` or `/Mac`
+    /// with no embedded copy, the action's own `/EF` aside), a URL file specification
+    /// (`/FS /URL`), a media clip whose data is another file or the web (a selector rendition's
+    /// choices included), a rendition carrying a script (`/JS`), or a named action no standard
+    /// defines (`/Print`). Other types answer false: whether they act outside the page is their
+    /// type's to say. `check` keeps what was read, so actions sharing a target read it once;
+    /// past a bound of objects or depth, the answer is yes.
     ///
     /// # Errors
     /// The reading errors that must propagate.
     ///
     /// Added in 0.7.0.
-    pub fn action_reaches_outside(&self, action: &Dict) -> Result<bool> {
+    pub fn action_reaches_outside(&self, action: &Dict, check: &mut TargetCheck) -> Result<bool> {
         let Some(s) = action.get("S") else {
             return Ok(false);
         };
+        check.steps += 1;
         let kind = self.read(s)?;
         let Some(kind) = kind.as_deref().and_then(|k| match k {
             Object::Name(n) => Some(n.as_bytes().to_vec()),
@@ -230,34 +379,11 @@ impl Document {
         if kind == b"Rendition" && action.contains_key("JS") {
             return Ok(true);
         }
-        let mut stack: Vec<Dict> = vec![action.clone()];
-        let mut seen = std::collections::BTreeSet::new();
-        let mut read = 0_usize;
-        while let Some(dict) = stack.pop() {
-            // A file specification read from another file: a URL one, or one whose name has no
-            // embedded copy beside it.
-            if dict.get_name("FS") == Some(b"URL") {
-                return Ok(true);
-            }
-            let embedded = dict.contains_key("EF");
-            for key in TARGET_KEYS {
-                let Some(value) = dict.get(key) else { continue };
-                if matches!(value, Object::Array(_)) || value.as_ref().is_some_and(|r| !seen.insert(r.num)) {
-                    continue;
-                }
-                read += 1;
-                if read > MAX_TARGET_OBJECTS {
-                    return Ok(true);
-                }
-                let Some(value) = self.read(value)? else { continue };
-                match &*value {
-                    Object::String(_) if matches!(key, "F" | "UF") && !embedded => return Ok(true),
-                    Object::Dict(d) => stack.push(d.clone()),
-                    Object::Stream(st) => stack.push(st.dict.clone()),
-                    _ => {}
-                }
-            }
+        Target {
+            doc: self,
+            check,
+            objects: 0,
         }
-        Ok(false)
+        .dict(action, true, 0)
     }
 }

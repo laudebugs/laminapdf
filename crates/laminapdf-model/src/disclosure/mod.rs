@@ -10,6 +10,8 @@ mod actions;
 mod forms;
 mod objects;
 
+pub use actions::TargetCheck;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Object, Result};
@@ -130,21 +132,38 @@ pub struct Action {
     pub reaches_outside: bool,
 }
 
+/// The action types besides `ActionKind`'s own that stay in the document or play its own media.
+const KNOWN_INTERNAL: [&[u8]; 8] = [
+    b"Hide",
+    b"SetOCGState",
+    b"Trans",
+    b"GoTo3DView",
+    b"Sound",
+    b"Movie",
+    b"Rendition",
+    b"GoToDp",
+];
+
 impl Action {
     /// Whether it counts as active content: a script, an action that launches, submits or
-    /// imports, one a trigger fires on its own (`/OpenAction`, `/AA`, a named script), or one
-    /// whose type stays in the document but whose target doesn't ([`Action::reaches_outside`]).
-    /// Links a reader follows (`URI`, `GoToR` and internal moves, fired by activating their
-    /// annotation) don't count.
+    /// imports, one of a type no standard defines, one a trigger fires on its own
+    /// (`/OpenAction`, `/AA`, a named script), or one whose type stays in the document but whose
+    /// target doesn't ([`Action::reaches_outside`]). Links a person follows by activating them
+    /// (`URI` to a web address, `GoToR` to another file) are listed but don't count, as
+    /// `laminapdf reveal`'s contract says, although the sanitiser's active-content removal takes
+    /// them out too.
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub const fn is_active_content(&self) -> bool {
+    pub fn is_active_content(&self) -> bool {
         self.reaches_outside
             || matches!(
                 self.kind,
                 ActionKind::JavaScript | ActionKind::Launch | ActionKind::SubmitForm | ActionKind::ImportData
             )
+            // A type no one knows, or one that runs something (`RichMediaExecute`): what the
+            // sanitiser removes.
+            || matches!(&self.kind, ActionKind::Other(name) if !KNOWN_INTERNAL.contains(&name.as_slice()))
             || matches!(
                 self.trigger,
                 Trigger::OpenAction | Trigger::Additional(_) | Trigger::NamedScript(_)
@@ -215,10 +234,11 @@ pub struct Disclosure {
     pub thumbnails: Vec<u32>,
     /// Embedded files, indirect ones by object number, then direct ones.
     pub attachments: Vec<EmbeddedFile>,
-    /// Every action reached from a trigger, once each.
+    /// Every action reached from a trigger, once each, up to 10,000.
     pub actions: Vec<Action>,
-    /// The action walk stopped at its limit, so actions it didn't list may exist: count it as
-    /// active content.
+    /// Past the 10,000 it lists, the walk found an action that counts as active content
+    /// ([`Action::is_active_content`]), or the bookmark walk reached its bound: count it as active
+    /// content. Many internal links alone never set it.
     ///
     /// Added in 0.7.0.
     pub actions_truncated: bool,
@@ -325,6 +345,7 @@ impl Document {
             doc: self,
             out: Disclosure::default(),
             seen_actions: BTreeSet::new(),
+            targets: TargetCheck::new(),
         };
         let catalog = self.catalog()?;
         scan.objects(&catalog)?;
@@ -344,6 +365,8 @@ struct Scan<'d> {
     out: Disclosure,
     /// Action objects already listed.
     seen_actions: BTreeSet<u32>,
+    /// What checking action targets has learned.
+    targets: TargetCheck,
 }
 
 impl Scan<'_> {

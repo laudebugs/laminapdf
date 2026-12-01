@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Dict, Object, tolerant};
-use laminapdf_model::{set_catalog_entry, set_names_entry};
+use laminapdf_model::{TargetCheck, set_catalog_entry, set_names_entry};
 
 use super::report::{Removed, RemovedKind, SanitiseReport, SanitiseWarning};
 use super::walk::{Budget, MAX_CHAIN, delete, edit_every_dict, number};
@@ -53,12 +53,36 @@ fn kind(doc: &laminapdf_model::Document, dict: &Dict) -> Result<Option<Vec<u8>>>
 
 /// Whether an action of type `kind` (`None`: unreadable) with dictionary `dict` acts outside
 /// the page: by its type, or by where an internal type's target is.
-fn outward(doc: &laminapdf_model::Document, kind: Option<&[u8]>, dict: &Dict) -> Result<bool> {
+fn outward(
+    doc: &laminapdf_model::Document,
+    kind: Option<&[u8]>,
+    dict: &Dict,
+    targets: &mut TargetCheck,
+    budget: &Budget,
+) -> Result<bool> {
     Ok(match kind {
         None => true,
         Some(k) if !INTERNAL.contains(&k) => true,
-        Some(_) => doc.action_reaches_outside(dict)?,
+        Some(_) => reaches_outside(doc, dict, targets, budget)?,
     })
+}
+
+/// [`laminapdf_model::Document::action_reaches_outside`] with the op's shared check, its steps
+/// charged to the op's budget (one before, the rest after: one call reads a bounded number of
+/// objects, and each object once per op).
+pub(super) fn reaches_outside(
+    doc: &laminapdf_model::Document,
+    dict: &Dict,
+    targets: &mut TargetCheck,
+    budget: &Budget,
+) -> Result<bool> {
+    budget.charge()?;
+    let before = targets.steps();
+    let out = doc.action_reaches_outside(dict, targets)?;
+    for _ in before..targets.steps() {
+        budget.charge()?;
+    }
+    Ok(out)
 }
 
 /// What one walk from a trigger found.
@@ -84,6 +108,8 @@ struct Actions<'b> {
     verdict: BTreeMap<u32, bool>,
     /// Action objects that go, with their `/S`.
     doomed: BTreeMap<u32, String>,
+    /// What checking internal actions' targets has read.
+    targets: TargetCheck,
 }
 
 impl Actions<'_> {
@@ -136,7 +162,7 @@ impl Actions<'_> {
             let name = kind
                 .as_deref()
                 .map_or_else(|| "?".to_owned(), |k| String::from_utf8_lossy(k).into_owned());
-            let out = outward(doc, kind.as_deref(), dict)?;
+            let out = outward(doc, kind.as_deref(), dict, &mut self.targets, self.budget)?;
             chain.outward |= out;
             let head = first;
             if first {
@@ -275,6 +301,7 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
         cap: MAX_CHAIN,
         verdict: BTreeMap::new(),
         doomed: BTreeMap::new(),
+        targets: TargetCheck::new(),
     };
     let mut found = Found {
         report,
@@ -405,6 +432,7 @@ mod tests {
             cap,
             verdict: BTreeMap::new(),
             doomed: BTreeMap::new(),
+            targets: laminapdf_model::TargetCheck::new(),
         };
         let start = Object::Ref(laminapdf_cos::ObjRef::new(3, 0));
         actions.walk(&doc, &start).map(|chain| chain.outward)
@@ -427,7 +455,8 @@ mod tests {
     }
 
     /// Two triggers sharing a chain: the second walk takes the first's verdict instead of the
-    /// chain, so both fit a budget the chain's length twice over wouldn't.
+    /// chain, so both fit a budget the first walk's cost twice over wouldn't (each internal
+    /// action costs its link and its target check).
     #[test]
     fn a_shared_chain_is_walked_once() {
         let mut objects = vec![
@@ -441,12 +470,13 @@ mod tests {
         let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
         let doc = laminapdf_model::Document::open(classic_with_root(&refs, ""), laminapdf_cos::OpenOptions::default())
             .unwrap();
-        let budget = Budget::of(8);
+        let budget = Budget::of(24);
         let mut actions = Actions {
             budget: &budget,
             cap: 100,
             verdict: BTreeMap::new(),
             doomed: BTreeMap::new(),
+            targets: laminapdf_model::TargetCheck::new(),
         };
         let start = Object::Ref(laminapdf_cos::ObjRef::new(3, 0));
         assert!(actions.walk(&doc, &start).unwrap().outward);

@@ -131,7 +131,7 @@ pub use comments::{AnnotState, BrokenThread, CommentThread, StateModel, ThreadMe
 pub use copy::{Copied, ObjectCopier};
 pub use date::{InvalidDate, PdfDate};
 pub use disclosure::{
-    Action, Annotation, Disclosure, EmbeddedFile, EmbeddedFileHolder, FormField, Owner, Trigger, XmpPacket,
+    Action, Annotation, Disclosure, EmbeddedFile, EmbeddedFileHolder, FormField, Owner, TargetCheck, Trigger, XmpPacket,
 };
 pub use document::Document;
 #[cfg(feature = "tree-write")]

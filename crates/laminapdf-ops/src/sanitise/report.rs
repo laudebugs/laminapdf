@@ -220,7 +220,8 @@ impl SanitiseWarning {
 /// Every sanitising op needs a full rewrite, which keeps only what the document references, so
 /// [`history`](Self::history) always lists the earlier revisions and the unreferenced objects
 /// the save leaves out, whichever categories ran. Before the op returns it checks the document
-/// again, and finding anything left in a category it ran fails it with `sanitise-incomplete`.
+/// again, and finding anything left in a category it ran fails it with `sanitise-incomplete`
+/// (`sanitise-limit` when the file is too large or deep to sanitise).
 ///
 /// Added in 0.7.0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -83,14 +83,22 @@ pub(super) fn strip(doc: &mut laminapdf_model::Document, report: &mut SanitiseRe
     for num in &doomed {
         delete(doc, *num)?;
     }
-    // A metadata stream nothing references any more still holds its packet.
+    // A metadata stream (typed `/Metadata`, or an XML packet) nothing references any more
+    // still holds its packet.
     for (num, object) in every_object(doc, budget)? {
         let left = counts
             .get(&num)
             .copied()
             .unwrap_or(0)
             .saturating_sub(dropped.get(&num).copied().unwrap_or(0));
-        if left == 0 && dict_of(&object).is_some_and(|d| d.get_name("Type") == Some(b"Metadata")) {
+        let packet = match &*object {
+            Object::Stream(st) => {
+                st.dict.get_name("Type") == Some(b"Metadata") || st.dict.get_name("Subtype") == Some(b"XML")
+            }
+            other => dict_of(other).is_some_and(|d| d.get_name("Type") == Some(b"Metadata")),
+        };
+        // One still referenced elsewhere stays, and the scan after the removals fails the op.
+        if left == 0 && packet {
             report
                 .metadata
                 .push(Removed::new(RemovedKind::MetadataStream, Some(num)));

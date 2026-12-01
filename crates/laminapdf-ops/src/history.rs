@@ -168,6 +168,13 @@ impl History {
         !self.redo.is_empty()
     }
 
+    /// The entry a local transaction with coalescing `key` would merge into ([`History::push`]),
+    /// when it would.
+    pub(crate) fn coalesces_into(&self, key: Option<&String>) -> Option<&Entry> {
+        let top = self.undo.back()?;
+        (self.chain_open && key.is_some() && top.key.as_ref() == key).then_some(top)
+    }
+
     /// Records a committed local transaction: merged into the top entry when it has the
     /// same coalescing `key` and the chain is still open (nothing was undone or redone and
     /// no other origin changed the document since), else pushed. Clears redo.

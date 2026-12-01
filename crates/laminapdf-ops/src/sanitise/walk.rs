@@ -14,8 +14,9 @@ use crate::error::{Error, Result};
 pub(super) const MAX_CHAIN: usize = 10_000;
 
 /// The most steps one sanitising op takes in all, shared by every walk: each object read, each
-/// dictionary and array visited (never a number or a name inside one), each chain link, the
-/// post-removal scan's too, charged before each. Ordinary files take a few dozen steps an object;
+/// dictionary and array visited (never a number or a name inside one), each chain link and each
+/// step of an action target check, the post-removal scan's too, charged before each (a target
+/// check's own bounded steps just after it). Ordinary files take a few dozen steps an object;
 /// one that needs more fails the op with `sanitise-limit` (kind `limit`), so a sanitise never
 /// stops halfway and says it finished.
 const WORK_LIMIT: usize = 64_000_000;
@@ -121,8 +122,11 @@ fn walk(
         Object::Dict(d) => d,
         Object::Stream(s) => &mut s.dict,
         Object::Array(items) => {
+            // Only what can hold a dictionary is walked (and charged): never a number or a name.
             for item in items {
-                changed |= walk(item, depth + 1, budget, edit)?;
+                if matches!(item, Object::Dict(_) | Object::Array(_)) {
+                    changed |= walk(item, depth + 1, budget, edit)?;
+                }
             }
             return Ok(changed);
         }
@@ -155,37 +159,54 @@ pub(super) fn edit_every_dict(
     Ok(())
 }
 
-/// How many times each object is referenced: from the trailer and from every object, its direct
-/// dictionaries and arrays at any depth. Charged as [`each_dict`] is.
+/// How many times each object is referenced: from the trailer and from every object, through
+/// its direct dictionaries and arrays at any depth. Charged per object and per dictionary or
+/// array, never per number or name.
 pub(super) fn reference_counts(
     doc: &laminapdf_model::Document,
     budget: &Budget,
 ) -> Result<std::collections::BTreeMap<u32, usize>> {
     let mut counts = std::collections::BTreeMap::new();
-    let mut count = |value: &Object| {
-        if let Object::Ref(r) = value {
-            *counts.entry(r.num).or_insert(0_usize) += 1;
-        }
-    };
     for (_, value) in doc.trailer().iter() {
-        count(value);
+        count_refs(value, 0, budget, &mut counts)?;
     }
     for (_, object) in every_object(doc, budget)? {
-        let mut copy = (*object).clone();
-        if let Object::Array(items) = &copy {
-            items.iter().for_each(&mut count);
-        }
-        each_dict(&mut copy, budget, &mut |dict| {
-            for (_, value) in dict.iter() {
-                count(value);
-                if let Object::Array(items) = value {
-                    items.iter().for_each(&mut count);
-                }
-            }
-            Ok(false)
-        })?;
+        count_refs(&object, 0, budget, &mut counts)?;
     }
     Ok(counts)
+}
+
+fn count_refs(
+    value: &Object,
+    depth: usize,
+    budget: &Budget,
+    counts: &mut std::collections::BTreeMap<u32, usize>,
+) -> Result<()> {
+    match value {
+        Object::Ref(r) => *counts.entry(r.num).or_insert(0) += 1,
+        Object::Array(items) => {
+            budget.charge()?;
+            if depth > MAX_DEPTH {
+                return Err(Error::SanitiseLimit);
+            }
+            for item in items {
+                count_refs(item, depth + 1, budget, counts)?;
+            }
+        }
+        Object::Dict(_) | Object::Stream(_) => {
+            budget.charge()?;
+            if depth > MAX_DEPTH {
+                return Err(Error::SanitiseLimit);
+            }
+            if let Some(dict) = dict_of(value) {
+                for (_, v) in dict.iter() {
+                    count_refs(v, depth + 1, budget, counts)?;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Whether object `num` exists now (an earlier removal may have deleted it).

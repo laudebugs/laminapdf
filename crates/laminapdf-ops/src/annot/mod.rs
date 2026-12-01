@@ -459,9 +459,14 @@ pub(crate) fn remove_annotations(
     let parent_tree = parent_tree(doc)?;
     // Sets and maps, so many annotations take time in proportion to their number.
     let doomed_set: BTreeSet<&AnnotId> = doomed.iter().collect();
-    let keyed: Option<BTreeMap<i64, &Object>> = parent_tree
-        .as_ref()
-        .map(|(_, entries)| entries.iter().map(|(k, e)| (*k, e)).collect());
+    // A key listed twice resolves to its first entry, as a search from the start would.
+    let keyed: Option<BTreeMap<i64, &Object>> = parent_tree.as_ref().map(|(_, entries)| {
+        let mut map = BTreeMap::new();
+        for (k, e) in entries {
+            map.entry(*k).or_insert(e);
+        }
+        map
+    });
     let mut pages = Vec::new();
     let mut arrays = BTreeSet::new();
     for (page, annots) in all {

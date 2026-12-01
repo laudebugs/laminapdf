@@ -881,7 +881,19 @@ impl Document {
             }
         }
         if !undo.is_empty() {
-            self.count_sanitised(&state.pending, true);
+            // A transaction coalesced into the entry before is one undo step with it: a category
+            // that entry already counts isn't counted again.
+            let counted: BTreeSet<crate::SanitiseCategory> = match state.origin {
+                Origin::Local => self
+                    .history
+                    .coalesces_into(state.coalesce.as_ref())
+                    .map(|top| top.pending.sanitised().clone())
+                    .unwrap_or_default(),
+                _ => BTreeSet::new(),
+            };
+            let new: BTreeSet<crate::SanitiseCategory> =
+                state.pending.sanitised().difference(&counted).copied().collect();
+            self.count_categories(&new, true);
             self.pending.merge(&state.pending);
             if state.origin == Origin::Local {
                 self.history
@@ -984,10 +996,15 @@ impl Document {
     /// the pending changes' sanitised categories and rewrite need to what stays applied: undoing
     /// a sanitise forgets it, unless another still holds the category.
     fn count_sanitised(&mut self, pending: &PendingChanges, applied: bool) {
-        if pending.sanitised().is_empty() {
+        self.count_categories(pending.sanitised(), applied);
+    }
+
+    /// [`Document::count_sanitised`] for the categories themselves.
+    fn count_categories(&mut self, categories: &BTreeSet<crate::SanitiseCategory>, applied: bool) {
+        if categories.is_empty() {
             return;
         }
-        for category in pending.sanitised() {
+        for category in categories {
             let n = self.sanitised.entry(*category).or_default();
             *n = if applied {
                 n.saturating_add(1)

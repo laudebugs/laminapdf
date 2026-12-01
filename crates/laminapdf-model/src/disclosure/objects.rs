@@ -32,10 +32,8 @@ impl Scan<'_> {
             if dict.get_name("Type") == Some(b"Metadata") && Some(num) != xmp_object {
                 self.out.metadata_streams.push(num);
             }
-            if ["OnInstantiate", "Scripts", "RichMediaContent"]
-                .iter()
-                .any(|k| dict.contains_key(k))
-            {
+            // Its own dictionary or a direct one inside it (an annotation in `/Annots`).
+            if holds_active(&obj, 0) {
                 self.out.active_holders.push(num);
             }
             if dict.get("PieceInfo").is_some() {
@@ -73,6 +71,30 @@ impl Scan<'_> {
             namespaces,
         }))
     }
+}
+
+/// How deep [`holds_active`] looks into an object's own dictionaries and arrays.
+const MAX_HOLDER_DEPTH: usize = 32;
+
+/// Whether `obj`, or a direct dictionary inside it, holds active content outside an action: a
+/// 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or `/RichMediaContent`. Past
+/// [`MAX_HOLDER_DEPTH`] it answers yes.
+fn holds_active(obj: &Object, depth: usize) -> bool {
+    if depth > MAX_HOLDER_DEPTH {
+        return true;
+    }
+    let dict = match obj {
+        Object::Dict(d) => d,
+        Object::Stream(s) => &s.dict,
+        Object::Array(items) => return items.iter().any(|i| holds_active(i, depth + 1)),
+        _ => return false,
+    };
+    ["OnInstantiate", "Scripts", "RichMediaContent"]
+        .iter()
+        .any(|k| dict.contains_key(k))
+        || dict
+            .iter()
+            .any(|(_, v)| matches!(v, Object::Dict(_) | Object::Array(_)) && holds_active(v, depth + 1))
 }
 
 /// The namespace URIs `xmlns:prefix="…"` attributes declare in `xml`, once each, in order.

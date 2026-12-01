@@ -61,6 +61,8 @@ Once you know what a file holds, you can take it out. `Sanitise` removes the cat
 | `annotations` | Comments and markup; links, form fields and redaction marks never applied stay |
 | `history` | Earlier revisions and objects nothing refers to |
 
+`reveal` lists links to web addresses and to other files without counting them as active content, since a person follows them only by choosing to; the sanitiser removes them all the same.
+
 Form values stay, and so does hidden content: layers that are turned off, content outside the page and hidden text. The report says hidden content was kept. Removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release; invisible text and unapplied redactions are kept.
 
 This example removes every category and prints how many items went from each:

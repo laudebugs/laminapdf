@@ -2,7 +2,8 @@
 //! pages, one category each, and [`Sanitise`], which runs the ones it names in one op. Each
 //! reports what it removed ([`SanitiseReport`]) by the object numbers `laminapdf reveal` lists,
 //! then checks the document again: anything left in a category it ran fails it with
-//! `sanitise-incomplete`, and the transaction rolls back.
+//! `sanitise-incomplete`, a file too large or deep for its work budget fails it with
+//! `sanitise-limit`, and either way the transaction rolls back.
 //!
 //! Every one needs a full rewrite (class `Document`), which keeps only what the document
 //! references: earlier revisions, the free list and orphaned objects go with it, so a
@@ -75,7 +76,9 @@ macro_rules! strip_op {
         $(#[$doc])*
         ///
         /// It needs a full rewrite and has class `Document`; undo puts back everything it
-        /// removed. Its report is [`Applied::sanitised`](crate::Applied::sanitised).
+        /// removed. Its report is [`Applied::sanitised`](crate::Applied::sanitised). It fails
+        /// with `sanitise-incomplete` when its check after the removals finds something left,
+        /// and with `sanitise-limit` when the file is too large or deep to sanitise.
         ///
         /// ```
         #[doc = concat!("use laminapdf_ops::{Op, ", stringify!($name), "};")]
@@ -156,7 +159,9 @@ strip_op!(
 /// still asks the next save for a full rewrite
 /// ([`Document::rewrite_requested`](crate::Document::rewrite_requested)).
 ///
-/// It needs a full rewrite and has class `Document`.
+/// It needs a full rewrite and has class `Document`. It fails with `sanitise-incomplete` when
+/// its check after the removals finds something left, and with `sanitise-limit` when the file
+/// is too large or deep to sanitise.
 ///
 /// ```
 /// use laminapdf_ops::{Op, Sanitise, SanitiseCategory};

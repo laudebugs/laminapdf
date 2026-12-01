@@ -196,3 +196,26 @@ fn the_save_after_a_metadata_strip_writes_no_info_or_xmp_back() {
     let saved = doc.save(&options).unwrap();
     assert!(!reveal(saved.bytes).found().contains(&Category::Metadata));
 }
+
+/// More internal links than reveal lists: once sanitised, reveal finds no active content in
+/// them (it reads on past its listing limit for anything active).
+#[test]
+fn many_internal_links_are_not_active_content_after_a_sanitise() {
+    let n = 10_050;
+    let annots: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + i)).collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [{}] >>",
+            annots.join(" ")
+        ),
+    ];
+    objects.extend(
+        (0..n)
+            .map(|_| "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoTo /D [3 0 R /Fit] >> >>".to_owned()),
+    );
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let out = sanitised(laminapdf_test_fixtures::classic_with_root(&refs, ""));
+    assert!(!reveal(out).found().contains(&Category::ActiveContent));
+}
