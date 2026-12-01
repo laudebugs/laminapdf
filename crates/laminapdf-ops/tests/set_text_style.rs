@@ -221,15 +221,91 @@ fn taking_an_underline_off_should_be_refused() {
     assert_eq!(apply(&mut doc, op).unwrap_err().code(), "invalid-op");
 }
 
+/// The page's content, as text.
+fn content(doc: &Document) -> String {
+    let pages = doc.pages().unwrap();
+    let page = pages.get(0).unwrap();
+    String::from_utf8_lossy(&doc.cos().page_content(page.cos()).unwrap()).into_owned()
+}
+
+/// Two runs in a font with no faces to pick from.
+fn arial(name: &str) -> Document {
+    page_with(
+        b"BT /F1 12 Tf 1 0 0 rg 20 150 Td (Hello) Tj 50 0 Td (world) Tj ET\n",
+        format!("<< /Type /Font /Subtype /Type1 /BaseFont /{name} >>").as_bytes(),
+    )
+}
+
 #[test]
-fn bold_on_a_font_with_no_bold_face_to_take_should_say_to_set_the_font() {
+fn bold_on_a_font_with_no_bold_face_should_fill_and_stroke_that_run_and_put_the_pen_back() {
+    let mut doc = arial("Arial");
+    let mut op = style(&doc, "Hello");
+    op.bold = Some(true);
+    apply(&mut doc, op).unwrap();
+    let after = content(&doc);
+    // Render mode 2 and a thin line in the glyphs' own colour around the run, then what the
+    // object had: fill, no stroke colour set (black by default), the default line width.
+    let tr2 = after.find("2 Tr").unwrap();
+    let hello = after.find("(Hello)").unwrap();
+    let back = after.find("0 Tr").unwrap();
+    assert!(tr2 < hello && hello < back, "{after}");
+    assert!(after[tr2..hello].contains("1 0 0 RG"), "{after}");
+    assert!(after[tr2..hello].contains("0.36 w"), "{after}");
+    assert!(after[back..].contains("1 w"), "{after}");
+    // The run after it is untouched, and the text is as it was.
+    assert!(after.find("(world)").unwrap() > back, "{after}");
+    assert_eq!(after.matches("2 Tr").count(), 1, "{after}");
+    assert_eq!(lines(&doc), ["Hello world"]);
+    // Still the run's own font: nothing was added.
+    assert_eq!(&*glyphs(&doc, "Hello")[0].font_name, "Arial");
+}
+
+#[test]
+fn bold_should_stroke_in_a_colour_the_op_sets_and_scale_with_the_size() {
+    let mut doc = arial("Arial");
+    let mut op = style(&doc, "Hello");
+    op.bold = Some(true);
+    op.color = Some(AnnotColor::Rgb(0.0, 0.0, 1.0));
+    op.size = Some(24.0);
+    apply(&mut doc, op).unwrap();
+    let after = content(&doc);
+    let tr2 = after.find("2 Tr").unwrap();
+    let hello = after.find("(Hello)").unwrap();
+    assert!(after[tr2..hello].contains("0 0 1 RG"), "{after}");
+    assert!(after[tr2..hello].contains("0.72 w"), "{after}");
+}
+
+#[test]
+fn bold_on_a_font_named_bold_should_change_nothing_but_still_succeed() {
+    let mut doc = arial("ABCDEF+Arial-BoldMT");
+    let mut op = style(&doc, "Hello");
+    op.bold = Some(true);
+    apply(&mut doc, op).unwrap();
+    assert!(!content(&doc).contains("2 Tr"), "{}", content(&doc));
+}
+
+#[test]
+fn italic_or_a_regular_face_on_a_font_with_no_faces_should_be_refused() {
+    let mut doc = arial("Arial");
+    let mut italic = style(&doc, "Hello");
+    italic.italic = Some(true);
+    assert_eq!(apply(&mut doc, italic).unwrap_err().code(), "invalid-op");
+    let mut regular = style(&doc, "Hello");
+    regular.bold = Some(false);
+    assert_eq!(apply(&mut doc, regular).unwrap_err().code(), "invalid-op");
+}
+
+#[test]
+fn bold_on_text_that_is_not_drawn_filled_should_be_refused_and_change_nothing() {
     let mut doc = page_with(
-        b"BT /F1 12 Tf 20 150 Td (Hi) Tj ET\n",
+        b"BT /F1 12 Tf 1 Tr 20 150 Td (Hello) Tj ET\n",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Arial >>",
     );
-    let mut op = SetTextStyle::new(page(&doc), vec![text_runs(&doc, &page(&doc)).unwrap()[0].run]);
+    let empty = snapshot(&doc);
+    let mut op = style(&doc, "Hello");
     op.bold = Some(true);
-    assert_eq!(apply(&mut doc, op).unwrap_err().code(), "invalid-op");
+    assert_eq!(apply(&mut doc, op).unwrap_err().code(), "content-not-editable");
+    assert_eq!(snapshot(&doc), empty);
 }
 
 #[test]
