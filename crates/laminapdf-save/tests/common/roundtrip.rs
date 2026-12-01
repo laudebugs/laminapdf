@@ -1474,8 +1474,7 @@ fn outlines(root: &Path, suite: &mut Suite) {
 /// other output.
 fn extracted(root: &Path, suite: &mut Suite) {
     // The fixtures whose empty open password forbids copying, named here rather than asked of
-    // `may_copy_out`, so the check going wrong either way fails (E11c, Proposed, pending owner
-    // decision, #900).
+    // `may_copy_out`, so the check going wrong either way fails (E11c, Decided by the owner, #900).
     const NO_COPYING: &[&str] = &["corpus/enc.pdf"];
     let mut refused = Vec::new();
     for (name, bytes, _) in fixtures(root) {

@@ -15,7 +15,7 @@
 
 ## Goal
 
-The screens for E11b's encryption and E11c's removal: the Protect dialog's Password tab, the remove-protection dialog (moved from E11c: owner notice [#899](https://github.com/laudebugs/laminapdf/issues/899); if the owner reverses it, E11c returns from `done/`), the status-bar security item, and the inspector panel that shows how a file is protected. Opens the web and desktop columns of G.01 to G.05 and G.11.
+The screens for E11b's encryption and E11c's removal: the Protect dialog's Password tab, the remove-protection dialog (moved from E11c: decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done), the status-bar security item, and the inspector panel that shows how a file is protected. Opens the web and desktop columns of G.01 to G.05 and G.11.
 
 ## Context
 
@@ -35,7 +35,7 @@ The screens for E11b's encryption and E11c's removal: the Protect dialog's Passw
 - The `security.protect` command, its place on the Edit toolbar and in the palette, and its phone large-detent sheet
 - Help page: protecting a PDF and removing its protection
 - Letting an encrypted file take edits in the viewer (E11b made saving keep the protection, and left the viewer's block, `edit.blocked.encrypted`, for this todo): the worker keeps the password while the document is open, so a text-capable copy can reopen and the copies the render backend draws from open; the web and desktop shells keep the user and owner passwords out of every log; the desktop engine passes a `getrandom` seed on every save it writes (the web SDK already draws one from `crypto.getRandomValues`; without a seed a save that encrypts fails with `encryption-no-entropy`), and the same permission gating E11b built for Comment mode (`Forbidden`) extends to the other modes: Edit contents (bit 4), Organise (bit 11) and Fill & Sign (bit 9)
-- Moved from E11c (owner notice [#899](https://github.com/laudebugs/laminapdf/issues/899); if the owner reverses it, E11c returns from `done/`): the remove-protection dialog (G06-remove-security: the summary, the **Permissions password** field checked with `authenticateOwner`, the rewrite note, **Change passwords or limits…**, **Remove protection**) and the `security.remove-protection` command, since they need the edit block lifted above. [E11c](../done/E11c-remove-security.md) shipped `RemoveEncryption`, the authorisation check and the SDK calls; the capability row `G.05` then flips to `round-trip` (web, desktop) here
+- Moved from E11c (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done): the remove-protection dialog (G06-remove-security: the summary, the **Permissions password** field checked with `authenticateOwner`, the rewrite note, **Change passwords or limits…**, **Remove protection**) and the `security.remove-protection` command, since they need the edit block lifted above. [E11c](../done/E11c-remove-security.md) shipped `RemoveEncryption`, the authorisation check and the SDK calls; the capability row `G.05` then flips to `round-trip` (web, desktop) here
 - Asking for the permissions password when a page copy fails with `owner-password-required` (extract, split, merge, insert from a restricted file): `authenticateOwner` on the open document, or `addSource` again with the password to re-authorise a held source in the session, then retry ([#904](https://github.com/laudebugs/laminapdf/issues/904))
 
 **Out of scope** (and which todo covers it)

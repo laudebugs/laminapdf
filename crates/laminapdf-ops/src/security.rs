@@ -449,8 +449,8 @@ pub(crate) fn authorise(cos: &laminapdf_cos::Document) -> Result<()> {
 /// The core's check before an encrypted file's pages are copied into any other document
 /// (extracted, exported, split, merged, inserted, replaced or placed as a form): whoever may
 /// change the protection may, and so may a user whose `/P` grants copying (bit 5, fixed in
-/// [`laminapdf_cos::Document::may_copy_out`]), with a matching `/Perms` at R5/R6 (Proposed,
-/// pending owner decision, #900).
+/// [`laminapdf_cos::Document::may_copy_out`]), with a matching `/Perms` at R5/R6 (decided by the
+/// owner, #900).
 ///
 /// # Errors
 /// [`Error::OwnerPasswordRequired`] otherwise.

@@ -176,7 +176,7 @@ impl RenamedDestination {
 ///
 /// Every source is checked first as [`InsertPagesFrom`](crate::InsertPagesFrom) checks its
 /// own: an encrypted one that may not change its protection and doesn't allow copying is
-/// refused with [`Error::OwnerPasswordRequired`] (Proposed, pending owner decision, #900).
+/// refused with [`Error::OwnerPasswordRequired`] (Decided by the owner, #900).
 ///
 /// On the wire: `{ "op": "mergeDocuments", "args": { "sources": [{ "source": "<64 hex
 /// digits>" }], "at": "end" } }`, with each source's `pages` and `title`, and `options`,

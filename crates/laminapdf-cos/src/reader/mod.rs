@@ -716,7 +716,7 @@ impl Document {
 
     /// Whether whoever opened this document may copy its content into any other document
     /// (extracting or splitting its pages, merging it into another file, placing a page as a
-    /// form), Proposed, pending owner decision, #900: true for an unencrypted document and for
+    /// form), Decided by the owner, #900: true for an unencrypted document and for
     /// one opened with the owner password; for one opened with a user password, only when its
     /// `/P` grants copying (bit 5, [`Permissions::extract`], read under its revision) and, for
     /// R5/R6, its `/Perms` is present and agrees with that `/P`. Assembly (bit 11) is about the

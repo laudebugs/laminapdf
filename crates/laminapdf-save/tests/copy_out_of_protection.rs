@@ -1,5 +1,5 @@
 //! Copying pages out of an encrypted file into an unprotected document (E11c review I1;
-//! Proposed, pending owner decision, #900): extracting, exporting or splitting pages, and
+//! Decided by the owner, #900): extracting, exporting or splitting pages, and
 //! merging the file into another, inserting or replacing pages from it, write a document with no
 //! `/Encrypt`. Whoever may not change the file's protection
 //! ([`laminapdf_cos::Document::may_change_security`]) may do so only when the file's own `/P`
