@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E10h](../ongoing/E10h-revision-diff-and-attacks.md) |
+| Depends on | [E10h](../done/E10h-revision-diff-and-attacks.md) |
 | ADRs | Amends ADR 0020 §8 |
 | Branch | `feat/e10l-metadata-after-signature` |
 | PR title | `feat(sign): permit metadata updates after a signature` |
@@ -19,7 +19,7 @@ Classify a change to `/Info`, the XMP stream, the catalog `/Version` or the cata
 
 ## Context
 
-- [E10h](../ongoing/E10h-revision-diff-and-attacks.md) built the revision classifier to the letter of ADR 0020 §8, which makes these changes `Other`. pyHanko allows them and writes the document information with every archival update, so files it makes show their earlier signatures as modified.
+- [E10h](../done/E10h-revision-diff-and-attacks.md) built the revision classifier to the letter of ADR 0020 §8, which makes these changes `Other`. pyHanko allows them and writes the document information with every archival update, so files it makes show their earlier signatures as modified.
 - The owner decided to permit them. The reason name `metadataChanged` stays; its class changes from forbidden or `Other` to permitted.
 - Files that already carry the reason in the attack corpus and in the pyHanko comparison keep it; only their verdict changes.
 
