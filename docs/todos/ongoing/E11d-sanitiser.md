@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11d` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E3f](../done/E3f-attachments-and-associated-files.md), [E5b](../done/E5b-comment-threads-and-review.md), [E7c](../done/E7c-content-ir.md), [E11a](../done/E11a-security-and-sanitisation-feature-plan.md), [E11b](../done/E11b-encrypt-on-write.md), [T2c](../done/T2c-reveal-command.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e11d-sanitiser` |
 | PR title | `feat(ops): document sanitisation with a removal report` |
 | Size | L (600–1,500) |
-| PR | — |
+| PR | [#906](https://github.com/laudebugs/laminapdf/pull/906) |
 
 ## Goal
 
@@ -35,7 +35,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **Out of scope** (and which todo covers it)
 
-- The Sanitise dialog with presets and the report panel: [E11g](E11g-sanitise-dialog-and-report.md)
+- The Sanitise dialog with presets and the report panel: [E11g](../ready/E11g-sanitise-dialog-and-report.md)
 
 **Editor facts**
 

@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E11d](./E11d-sanitiser.md) |
+| Depends on | [E11d](../ongoing/E11d-sanitiser.md) |
 | ADRs | Follows [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e11g-sanitise-dialog` |
 | PR title | `feat(ui): the Sanitise dialog and its removal report` |
@@ -21,7 +21,7 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 - **Design (Paper):** [G07 Sanitise](../../design/paper/sign-protect-redact.md#g07-sanitise). Build to match these screens; record any deviation in the area document ([Paper design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used)).
 - [E11 feature plan](../../plans/editor/e11-security-and-sanitisation.md) §2.3 (the ops and the report) and §5 (the signed-file rows)
-- [E11d](./E11d-sanitiser.md): `Sanitise`, the strip ops and `SanitiseReport` this PR draws
+- [E11d](../ongoing/E11d-sanitiser.md): `Sanitise`, the strip ops and `SanitiseReport` this PR draws
 
 ## Scope
 
