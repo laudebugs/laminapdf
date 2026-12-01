@@ -436,7 +436,6 @@ pub(super) fn sweep(
     place: Place,
 ) {
     // Per operator: does it draw something that stays, or something that goes?
-    let kept: BTreeSet<ContentObjectId> = staying.iter().copied().collect();
     let mut shows_kept: BTreeSet<usize> = BTreeSet::new();
     let mut shows_gone: BTreeSet<usize> = BTreeSet::new();
     for (id, (_, gone)) in &plan.removal.glyphs {
@@ -462,13 +461,17 @@ pub(super) fn sweep(
         let (s, g) = match object {
             Some(o) if plan.removal.objects.contains(&o.id()) => (false, last),
             Some(o) if plan.removal.glyphs.contains_key(&o.id()) => (shows_kept.contains(&i), shows_gone.contains(&i)),
-            Some(o) if kept.contains(&o.id()) => (last, false),
             Some(_) => (last, false),
             None if plan.removal.operators.contains(&i) => (false, true),
             None => (draws(op.operator().keyword()), false),
         };
-        stays[i + 1] = stays[i] + u32::from(s);
-        goes[i + 1] = goes[i] + u32::from(g);
+        let (before_s, before_g) = (stays.get(i).copied().unwrap_or(0), goes.get(i).copied().unwrap_or(0));
+        if let Some(slot) = stays.get_mut(i + 1) {
+            *slot = before_s + u32::from(s);
+        }
+        if let Some(slot) = goes.get_mut(i + 1) {
+            *slot = before_g + u32::from(g);
+        }
     }
     let blocked: BTreeSet<usize> = staying
         .iter()

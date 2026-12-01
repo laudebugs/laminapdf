@@ -56,16 +56,9 @@ impl Budget {
     /// [`Error::SanitiseLimit`] when fewer are left.
     #[cfg(feature = "content-edit")]
     pub(super) fn spend(&self, steps: usize) -> Result<()> {
-        match self.left.get().checked_sub(steps) {
-            Some(left) => {
-                self.left.set(left);
-                Ok(())
-            }
-            None => {
-                self.left.set(0);
-                Err(Error::SanitiseLimit)
-            }
-        }
+        let left = self.left.get().checked_sub(steps);
+        self.left.set(left.unwrap_or(0));
+        left.map(|_| ()).ok_or(Error::SanitiseLimit)
     }
 
     /// Takes one step.

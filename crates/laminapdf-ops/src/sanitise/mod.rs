@@ -362,7 +362,8 @@ fn residue(
     categories
         .iter()
         .map(|c| match c {
-            SanitiseCategory::History => 0,
+            // `hidden::residue` checks hidden content, against the groups it kept.
+            SanitiseCategory::History | SanitiseCategory::HiddenContent => 0,
             SanitiseCategory::Metadata => {
                 usize::from(doc.trailer().contains_key("Info"))
                     + usize::from(found.xmp.is_some())
@@ -388,8 +389,6 @@ fn residue(
                 .iter()
                 .filter(|a| !a.is_plain() && a.subtype != "Redact")
                 .count(),
-            // `hidden::residue` checks it, against the groups it kept.
-            SanitiseCategory::HiddenContent => 0,
         })
         .sum()
 }
