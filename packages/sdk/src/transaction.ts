@@ -729,7 +729,9 @@ export class Transaction {
   /**
    * Removes what the document hides in `categories` (`sanitise`), as {@link Document.sanitise}.
    *
-   * @throws {@link LaminaPdfError} `no-transaction` after `transact` returned.
+   * @throws {@link LaminaPdfError} `no-transaction` after `transact` returned;
+   *   `extract-module-not-loaded` when `"hidden-content"` is named and the document was opened in
+   *   the base module.
    *
    * @since 0.7.0
    */

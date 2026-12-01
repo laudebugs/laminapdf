@@ -138,3 +138,21 @@ fn optional_content_off_counts_only_what_is_hidden() {
     let off = |n| d.optional_content_off(&Object::Ref(ObjRef::new(n, 0))).unwrap();
     assert_eq!((off(3), off(4), off(6)), (false, true, false));
 }
+
+#[test]
+fn a_group_a_usage_application_names_is_unknown() {
+    // A watermark that shows for viewing while the default configuration turns it off, and the
+    // opposite: either way the usage can change what shows.
+    let d = doc(
+        &format!("{OFF} /AS [<< /Event /View /OCGs [4 0 R 3 0 R] /Category [/View] >>]"),
+        &[],
+    );
+    assert_eq!((of(&d, 3), of(&d, 4)), (Unknown, Unknown));
+}
+
+#[test]
+fn a_group_both_on_and_off_is_unknown() {
+    let d = doc("/BaseState /OFF /ON [3 0 R 4 0 R] /OFF [4 0 R]", &[]);
+    assert_eq!((of(&d, 3), of(&d, 4)), (Visible, Unknown));
+    assert!(!config(&d).off_groups().contains(&3));
+}

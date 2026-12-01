@@ -85,6 +85,8 @@ import type {
   InitialViewJs,
   InkStroke as InkStrokeJs,
   InspectedObjectJs,
+  KeptItem as KeptItemJs,
+  KeptKind as KeptKindJs,
   Leader as LeaderJs,
   LimitsInit,
   LineBoxJs,
@@ -987,7 +989,9 @@ export type TextEditReport = TextEditReportJs;
 /**
  * What a sanitising edit removes, by `laminapdf reveal`'s category names: `"history"` (earlier
  * revisions and objects nothing references, which every sanitising save drops), `"metadata"`,
- * `"attachments"`, `"active-content"` and `"annotations"`.
+ * `"attachments"`, `"active-content"`, `"annotations"` and `"hidden-content"` (layers that are
+ * off, content outside the page, white, tiny and covered text), which needs a document opened
+ * while the extract or text module was loaded.
  *
  * @since 0.7.0
  */
@@ -995,10 +999,12 @@ export type SanitiseCategory = SanitiseCategoryJs;
 
 /**
  * What {@link Document.sanitise} (or a strip op) removed, in {@link Edited}'s `sanitised`
- * (`laminapdf.sanitise/1`): one list per category, each item with its `kind`, its `object` number as
- * `laminapdf reveal` lists it or the `holder` it was in, the categories `kept`, and `warnings` for
- * what the removals changed besides (fields that lose their formatting, an XFA-only form, a
- * conformance claim that went with the metadata, unapplied redactions kept, hidden content kept).
+ * (`laminapdf.sanitise/1`): one list per category (`hiddenContent` for hidden content), each item
+ * with its `kind`, its `object` number as `laminapdf reveal` lists it or the `holder` it was in, the
+ * categories `kept`, `hiddenKept` for the hidden content that stayed and why ({@link KeptItem}),
+ * and `warnings` for what the removals changed besides (fields that lose their formatting, an
+ * XFA-only form, a conformance claim that went with the metadata, unapplied redactions kept,
+ * hidden content kept by a module that can't edit content).
  * It holds object numbers and PDF names, never document text.
  *
  * @since 0.7.0
@@ -1018,11 +1024,32 @@ export type Removed = RemovedJs;
  * What kind of thing a sanitise removed: `"info"`, `"xmp"`, `"metadata-stream"`, `"piece-info"`,
  * `"thumbnail"`, `"last-modified"`, `"annotation"`, `"embedded-file"`, `"associated-files"`,
  * `"collection"`, `"action"`, `"trigger"`, `"script"`, `"external-reference"`, `"xfa"`,
- * `"xfa-packet"`, `"revision"`, `"unreferenced-object"` or `"trailer-entry"`.
+ * `"xfa-packet"`, `"revision"`, `"unreferenced-object"`, `"trailer-entry"`, and for hidden content
+ * `"layer-content"`, `"off-page-content"`, `"hidden-text"` (its `subtype` the reason:
+ * `"low-contrast"`, `"tiny"`, `"covered"` or `"off-page"`), `"optional-content-group"` and
+ * `"alternate-text"`.
  *
  * @since 0.7.0
  */
 export type RemovedKind = RemovedKindJs;
+
+/**
+ * Hidden content a sanitise kept, in {@link SanitiseReport}'s `hiddenKept`: its {@link KeptKind},
+ * the `object` it is or that holds it, the page `index`, and how many (`count`).
+ *
+ * @since 0.7.0
+ */
+export type KeptItem = KeptItemJs;
+
+/**
+ * Why hidden content stayed: `"invisible-text"` (an OCR layer), `"clipped-text"`,
+ * `"redaction-mark"`, `"hidden-text-in-form"`, `"undecided-layer"`, `"layer-in-use"`,
+ * `"not-removable"`, `"unreadable-content"`, `"form-field"`, `"covered-by-annotation"`,
+ * `"near-page-edge"` or `"blended-text"`.
+ *
+ * @since 0.7.0
+ */
+export type KeptKind = KeptKindJs;
 
 /**
  * What a sanitise changed besides what it removed, by `code`: `"field-formatting-removed"` (with the

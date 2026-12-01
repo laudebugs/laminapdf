@@ -148,3 +148,27 @@ fn a_named_sequence_inside_an_object_that_stays_keeps_its_operators() {
     assert_eq!(ops.remove_content(&removal), Vec::new());
     assert_eq!(written(&ops), "BT /OC /L BDC (A) Tj EMC ET");
 }
+
+#[test]
+fn operators_outside_objects_go_and_a_painting_one_becomes_n() {
+    let mut ops = ir_in(
+        b"0 0 1 1 re /OC /L BDC f (S) Tj /X <</K (v)>> DP EMC",
+        &GraphicsState::default(),
+    );
+    let indices: Vec<usize> = ops
+        .operators()
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| matches!(o.operator().keyword(), b"f" | b"Tj" | b"DP"))
+        .map(|(i, _)| i)
+        .collect();
+    let mut removal = Removal::new();
+    removal.operators = indices.into_iter().collect();
+    removal.sequences.insert(0);
+    assert_eq!(ops.remove_content(&removal), Vec::new());
+    let out = written(&ops);
+    assert!(
+        !out.contains("Tj") && !out.contains("DP") && !out.contains("BDC") && out.contains('n'),
+        "{out}"
+    );
+}

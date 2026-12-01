@@ -2069,7 +2069,7 @@ impl WarningCode {
             Self::XfaOnlyContentRemoved => "keep the active content to keep the form, or convert the form before sanitising",
             Self::ConformanceClaimRemoved => "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
             Self::RedactionMarksKept => "apply the redactions first, then sanitise",
-            Self::HiddenContentKept => "sanitise in a build that edits content (the default Rust build, the CLI, or the SDK with the extract or text module loaded); check the file with laminapdf reveal",
+            Self::HiddenContentKept => "sanitise in a build that edits content (the default Rust build, or the SDK with the extract or text module loaded); check the file with laminapdf reveal",
             Self::TounicodeConflict => "mark the second occurrence with /ActualText so extraction gets its text",
             Self::WholeFontRebuilt => "check that the font's licence allows this, or use a static TrueType or CFF version",
             Self::FlowKeepBroken => "split the keep group or drop keep-with-next on a heading chain, or use a taller page",

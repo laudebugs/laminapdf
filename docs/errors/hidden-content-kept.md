@@ -9,7 +9,7 @@ A sanitise left hidden content in place: layers that are turned off, content out
 
 ## Why
 
-Removing hidden content means editing pages' content and measuring their text, which only a build with content editing can do. The WebAssembly base module leaves content editing out to stay small; the default Rust build, the CLI, and the SDK with the extract or text module loaded include it.
+Removing hidden content means editing pages' content and measuring their text, which only a build with content editing can do. The WebAssembly base module leaves content editing out to stay small; the default Rust build and the SDK with the extract or text module loaded include it.
 
 ## How to fix
 

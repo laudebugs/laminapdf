@@ -464,3 +464,26 @@ fn hidden_glyphs_marks_a_whole_run_by_its_first_flag() {
     let doc = page(&content(&[white, tiny, off, invisible]), "", "", &[]);
     assert_eq!(glyph_reasons(&doc), "lllllttttoooiii");
 }
+
+#[test]
+fn white_text_under_a_blend_mode_is_not_low_contrast() {
+    let doc = page(
+        b"/G0 gs BT 1 1 1 rg /F1 12 Tf 72 600 Td (blend) Tj ET",
+        "/ExtGState << /G0 << /BM /Difference >> >>",
+        "",
+        &[],
+    );
+    assert_eq!(glyph_reasons(&doc), ".....");
+}
+
+#[test]
+fn hidden_glyphs_leaves_annotation_covers_apart() {
+    let doc = square("");
+    let pages = doc.pages().unwrap();
+    struct Nothing;
+    impl laminapdf_content::Visitor for Nothing {}
+    let hidden =
+        laminapdf_extract::hidden_glyphs(&doc, &pages.get(0).unwrap(), &mut Nothing, &CancelToken::new()).unwrap();
+    assert!(hidden.reasons.iter().all(Option::is_none), "{:?}", hidden.reasons);
+    assert!(hidden.under_annotations.iter().any(|u| *u));
+}

@@ -49,6 +49,25 @@ impl Budget {
         u64::try_from(self.left.get()).unwrap_or(u64::MAX)
     }
 
+    /// Takes `steps` steps at once: work done in a walk this budget couldn't stop, such as the
+    /// interpreter's operators over a page, counted after it.
+    ///
+    /// # Errors
+    /// [`Error::SanitiseLimit`] when fewer are left.
+    #[cfg(feature = "content-edit")]
+    pub(super) fn spend(&self, steps: usize) -> Result<()> {
+        match self.left.get().checked_sub(steps) {
+            Some(left) => {
+                self.left.set(left);
+                Ok(())
+            }
+            None => {
+                self.left.set(0);
+                Err(Error::SanitiseLimit)
+            }
+        }
+    }
+
     /// Takes one step.
     ///
     /// # Errors

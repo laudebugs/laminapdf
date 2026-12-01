@@ -2098,15 +2098,19 @@ export class Document extends Handle<BaseGlue> {
    * Applies `ops` in order as one transaction: all of them, or none.
    *
    * @returns the pages the edit touched.
-   * @throws {@link LaminaPdfError} `unknown-option` / `invalid-argument` for a value that isn't an op;
-   *   the first failing op's error (`unknown-page`, …), with nothing applied.
+   * @throws {@link LaminaPdfError} `unknown-option` / `invalid-argument` for a value that isn't an op
+   *   (in the base module, also `editContent`, `editText` and `stripHiddenContent`, which need the
+   *   extract or text module; a `sanitise` op naming `"hidden-content"` there keeps hidden content and
+   *   warns `hidden-content-kept`); the first failing op's error (`unknown-page`, …), with nothing
+   *   applied.
    *
    * @since 0.2.0
    */
   apply(ops: readonly Op[]): Edited {
     this.#notInTransaction("apply");
-    // The base module's op type leaves out `editContent` and `editText`, which only the extract and text modules
-    // apply; the base module refuses it as an unknown op.
+    // The base module's op type leaves out `editContent`, `editText` and `stripHiddenContent`, which only the
+    // extract and text modules apply; the base module refuses them as unknown ops. A raw `sanitise` naming
+    // `hidden-content` there applies, keeps hidden content and warns `hidden-content-kept`.
     return this.call(() => this.#doc.apply(ops as BaseOp[]));
   }
 

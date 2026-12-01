@@ -388,6 +388,22 @@ pub struct ContentOps {
     /// For each text-showing operator the interpreter ran, the object showing it, as a
     /// [`Recorder`] saw them; `None` for one inside a Form XObject.
     shows: Vec<Option<ContentObjectId>>,
+    /// For each of the same text-showing operators, where it sits in the operators.
+    show_places: Vec<ShowPlace>,
+}
+
+/// Where a text-showing operator the interpreter ran sits in a [`ContentOps`], as a
+/// [`Recorder`] saw it ([`ContentOps::show_places`]).
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ShowPlace {
+    /// The operator of this content that ran it: the show itself, or the `Do` that drew the
+    /// Form XObject it is in. `None` when the recorder couldn't find it.
+    pub operator: Option<usize>,
+    /// Whether a Form XObject shows it.
+    pub in_form: bool,
 }
 
 impl ContentOps {
@@ -463,6 +479,7 @@ impl ContentOps {
             edited: false,
             reordered: false,
             shows: Vec::new(),
+            show_places: Vec::new(),
         })
     }
 
@@ -650,6 +667,7 @@ impl ContentOps {
         // A second recording starts the show list again, so a glyph's show index never finds
         // an object of the first.
         self.shows.clear();
+        self.show_places.clear();
         Recorder::new(self, frame)
     }
 
@@ -662,6 +680,17 @@ impl ContentOps {
     #[must_use]
     pub fn show_owners(&self) -> &[Option<ContentObjectId>] {
         &self.shows
+    }
+
+    /// For each text-showing operator the page ran, in the order [`ContentOps::show_owners`]
+    /// lists them, the operator of this content that ran it and whether a form shows it: what
+    /// ties a glyph outside every object (a show outside a text object) or inside a form to the
+    /// content.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn show_places(&self) -> &[ShowPlace] {
+        &self.show_places
     }
 
     /// The object's index in [`ContentOps::objects`]: a binary search while the objects are in

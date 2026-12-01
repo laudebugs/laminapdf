@@ -25,6 +25,14 @@ pub struct Removal {
     /// Marked-content sequences, as indices into [`ContentOps::marked`], whose `BMC` or `BDC`
     /// and `EMC` go; what they hold stays unless it is named above.
     pub sequences: BTreeSet<usize>,
+    /// Operators outside every object, as indices into [`ContentOps::operators`], that go: a
+    /// text show outside a text object, a marked point (`MP`, `DP`) with its property list, a
+    /// path-painting operator whose path an earlier object began (written as `n`, which ends the
+    /// path without painting it, so the path doesn't join the next one). One inside an object is
+    /// left alone.
+    ///
+    /// Added in 0.7.0.
+    pub operators: BTreeSet<usize>,
 }
 
 impl Removal {
@@ -41,8 +49,13 @@ impl Removal {
     /// Added in 0.7.0.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.objects.is_empty() && self.glyphs.is_empty() && self.sequences.is_empty()
+        self.objects.is_empty() && self.glyphs.is_empty() && self.sequences.is_empty() && self.operators.is_empty()
     }
+}
+
+/// Whether the keyword paints the current path (§8.5.3).
+fn paints(keyword: &[u8]) -> bool {
+    matches!(keyword, b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*")
 }
 
 /// Whether the keyword opens, closes or marks marked content.
@@ -142,12 +155,25 @@ impl ContentOps {
         };
         let lone: Vec<Splice> = dropped
             .iter()
-            .filter(|&&i| !covered(i) && !in_object(i))
-            .map(|&i| Splice {
-                range: i..i + 1,
-                anchor: anchor(self, i),
-                new: Vec::new(),
-                keep: None,
+            .chain(&removal.operators)
+            .copied()
+            .collect::<BTreeSet<usize>>()
+            .into_iter()
+            .filter(|&i| !covered(i) && !in_object(i))
+            .filter_map(|i| {
+                let op = self.ops.get(i)?;
+                // A painting operator ends its path without painting it.
+                let new = if paints(&op.keyword) {
+                    vec![super::edits::op(b"n", Vec::new())]
+                } else {
+                    Vec::new()
+                };
+                Some(Splice {
+                    range: i..i + 1,
+                    anchor: anchor(self, i),
+                    new,
+                    keep: None,
+                })
             })
             .collect();
         edits.extend(lone);

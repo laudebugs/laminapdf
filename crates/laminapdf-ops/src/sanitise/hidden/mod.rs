@@ -1,8 +1,9 @@
 //! [`StripHiddenContent`](super::StripHiddenContent)'s removals (E11 plan §2.3): content in
 //! optional content groups the default configuration turns off, content wholly outside the
 //! page, and text that `laminapdf reveal` counts as hidden by three of its flags (low
-//! contrast, tiny, covered; decided by the owner, #908), then the off groups out of
-//! `/OCProperties`.
+//! contrast, tiny, covered; never invisible text, which OCR layers are drawn in), then the off
+//! groups out of `/OCProperties`. Within an off layer, what lies outside every object goes too,
+//! and a marked-content sequence left with nothing that draws goes with its property list.
 //!
 //! Every page's content and every Form XObject is read once into the content IR and edited in
 //! one pass ([`ContentOps::remove_content`]). A form is edited in place, so every page that
@@ -14,25 +15,24 @@
 //! What the removal can't decide or do stays and is listed as kept: invisible text (render mode
 //! 3 or 7, which OCR'd scans draw their text in) and clipped text; content whose group can't be
 //! decided ([`Visibility::Unknown`]); hidden text inside a Form XObject (the same form may show
-//! it on another page); content that clips what follows or can't be read; form fields' widgets
-//! in an off group; unapplied redactions (#907); and a group still named by what stays.
+//! it on another page); text under an annotation's appearance; text under a blend mode; content
+//! just outside the page whose ink may reach onto it; content that clips what follows or can't
+//! be read; form fields' widgets in an off group; unapplied redactions; and a group still named
+//! by what stays.
 //!
-//! [`plan_page`] and [`plan_form`] decide without writing, so the check after the removals
+//! [`page::plan_page`] and [`plan_form`] decide without writing, so the check after the removals
 //! ([`residue`]) runs them again on the result: whatever they would still remove is residue.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_content::{
-    ContentObjectId, ContentObjectKind, ContentOps, ContentOwner, NotEditable, PageContentWriter, Removal,
-    ResourceName, ShownGlyph,
+    ContentObjectId, ContentObjectKind, ContentOps, ContentOwner, NotEditable, PageContentWriter, Removal, ResourceName,
 };
 use laminapdf_cos::{Dict, ObjRef, Object, Stream, tolerant};
-use laminapdf_extract::{DropReason, ExtractError, HiddenGlyphs};
 use laminapdf_model::{AnnotSubtype, Kind, LaminaPdfId, OptionalContent, PageId, Visibility};
-use laminapdf_syntax::CancelToken;
-use laminapdf_text::TextExtractor;
 
 mod layers;
+mod page;
 
 use super::report::{KeptItem, KeptKind, Removed, RemovedKind, SanitiseReport};
 use super::walk::{self, Budget};
@@ -166,12 +166,16 @@ struct Plan {
     kept: Vec<KeptItem>,
     /// The resources the removed objects name.
     dropped: BTreeSet<ResourceName>,
+    /// Replacement text that goes with what it stood for.
+    alternate: Vec<Removed>,
+    /// The MCIDs that lose content, whose structure elements' replacement text goes.
+    touched_mcids: BTreeSet<i64>,
 }
 
 impl Plan {
     /// How many things it would remove.
     fn size(&self) -> usize {
-        self.removal.objects.len() + self.removal.glyphs.len()
+        self.removal.objects.len() + self.removal.glyphs.len() + self.removal.operators.len()
     }
 
     fn keep(&mut self, kind: KeptKind, object: Option<u32>, index: Option<u32>, count: usize) {
@@ -206,17 +210,6 @@ const fn kind_name(kind: ContentObjectKind) -> &'static str {
         ContentObjectKind::Form => "form",
         ContentObjectKind::Shading => "shading",
         _ => "xobject",
-    }
-}
-
-/// The reason a glyph goes, as the report's `subtype`; `None` for one that stays.
-const fn text_reason(reason: Option<DropReason>) -> Option<&'static str> {
-    match reason {
-        Some(DropReason::OffPage) => Some("off-page"),
-        Some(DropReason::Tiny) => Some("tiny"),
-        Some(DropReason::LowContrast) => Some("low-contrast"),
-        Some(DropReason::Covered) => Some("covered"),
-        _ => None,
     }
 }
 
@@ -265,297 +258,6 @@ fn delete(
     plan.removal.objects.insert(id);
     plan.dropped.extend(ir.object_resource_names(id));
     plan.items.insert(id, items);
-}
-
-/// What the page's text tells about one text object: its glyphs (indices into the page's) and
-/// the operator that shows each.
-struct PageText<'h> {
-    hidden: &'h HiddenGlyphs,
-    /// Each object's glyphs with the operator that shows each.
-    glyphs: BTreeMap<ContentObjectId, Vec<(usize, usize)>>,
-}
-
-impl<'h> PageText<'h> {
-    /// Ties each glyph to the object and the operator that show it: the IR's recorder saw the
-    /// same show operators, in the same order, as the glyphs count them.
-    fn new(ir: &ContentOps, hidden: &'h HiddenGlyphs) -> Self {
-        let shows = ir.show_owners();
-        // Each object's show operators, in order.
-        let mut show_ops: BTreeMap<ContentObjectId, Vec<usize>> = BTreeMap::new();
-        for object in ir.objects().iter().filter(|o| o.kind() == ContentObjectKind::Text) {
-            let range = object.operators();
-            let ops = ir.operators().get(range.clone()).unwrap_or_default();
-            show_ops.insert(
-                object.id(),
-                ops.iter()
-                    .enumerate()
-                    .filter(|(_, op)| matches!(op.operator().keyword(), b"Tj" | b"TJ" | b"'" | b"\""))
-                    .map(|(k, _)| range.start + k)
-                    .collect(),
-            );
-        }
-        // For each show the page ran, its place among its object's shows.
-        let mut seen: BTreeMap<ContentObjectId, usize> = BTreeMap::new();
-        let local: Vec<Option<(ContentObjectId, usize)>> = shows
-            .iter()
-            .map(|owner| {
-                owner.map(|id| {
-                    let n = seen.entry(id).or_insert(0);
-                    *n += 1;
-                    (id, *n - 1)
-                })
-            })
-            .collect();
-        let mut glyphs: BTreeMap<ContentObjectId, Vec<(usize, usize)>> = BTreeMap::new();
-        for (index, glyph) in hidden.text.glyphs.iter().enumerate() {
-            let owner = usize::try_from(glyph.show)
-                .ok()
-                .and_then(|s| local.get(s).copied().flatten());
-            if let Some((id, k)) = owner
-                && let Some(&op) = show_ops.get(&id).and_then(|ops| ops.get(k))
-            {
-                glyphs.entry(id).or_default().push((index, op));
-            }
-        }
-        Self { hidden, glyphs }
-    }
-}
-
-/// The glyphs of a text object as [`ContentOps::remove_content`] takes them, from each glyph's
-/// font; `None` when a font is direct or can't be read, or the text is vertical.
-fn shown(
-    doc: &laminapdf_model::Document,
-    text: &PageText<'_>,
-    glyphs: &[(usize, usize)],
-    extractor: &mut TextExtractor,
-    encoders: &mut BTreeMap<ObjRef, Option<laminapdf_text::FontEncoder>>,
-) -> Result<Option<Vec<ShownGlyph>>> {
-    let page = &text.hidden.text.glyphs;
-    let mut out = Vec::with_capacity(glyphs.len());
-    for &(g, _) in glyphs {
-        let Some(glyph) = page.get(g) else { return Ok(None) };
-        let Some(font) = glyph.font else { return Ok(None) };
-        if glyph.vertical {
-            return Ok(None);
-        }
-        let encoder = match encoders.entry(font) {
-            std::collections::btree_map::Entry::Occupied(found) => found.into_mut(),
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                let used: Vec<_> = page.iter().filter(|x| x.font == Some(font)).map(|x| x.code).collect();
-                slot.insert(match extractor.font_encoder(doc, font, &used) {
-                    Ok(encoder) => Some(encoder),
-                    Err(e) if e.must_propagate() => return Err(e.into()),
-                    Err(_) => None,
-                })
-            }
-        };
-        let Some(encoder) = encoder else {
-            return Ok(None);
-        };
-        out.push(crate::content::shown_glyph(encoder.glyph(glyph.code)));
-    }
-    Ok(Some(out))
-}
-
-/// Lists the page's hidden text that stays whatever the plan does: hidden text drawn inside a
-/// form (the form may show it elsewhere), and invisible and clipped runs.
-fn count_kept_text(
-    plan: &mut Plan,
-    ir: &ContentOps,
-    hidden: &HiddenGlyphs,
-    place: Place,
-    budget: &Budget,
-) -> Result<()> {
-    let in_forms = hidden
-        .reasons
-        .iter()
-        .zip(&hidden.text.glyphs)
-        .filter(|(r, g)| {
-            text_reason(**r).is_some()
-                && usize::try_from(g.show)
-                    .ok()
-                    .and_then(|s| ir.show_owners().get(s))
-                    .is_none_or(Option::is_none)
-        })
-        .count();
-    plan.keep(KeptKind::HiddenTextInForm, place.holder, place.index, in_forms);
-    for run in &hidden.text.runs {
-        budget.charge()?;
-        match hidden.reasons.get(run.glyphs.start).copied().flatten() {
-            Some(DropReason::Invisible) => plan.keep(KeptKind::InvisibleText, place.holder, place.index, 1),
-            Some(DropReason::Clipped) => plan.keep(KeptKind::ClippedText, place.holder, place.index, 1),
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-/// A text object's glyphs judged one by one: what its layer hides, what lies wholly off the page
-/// (`off_page`, the object's box), and what reveal's low-contrast, tiny and covered flags hide;
-/// never invisible text by its flag. Returns which glyphs go, the report's reasons, and whether a
-/// glyph that stays is in a layer that can't be decided.
-fn judge_text(
-    op_states: &[Visibility],
-    hidden: &HiddenGlyphs,
-    glyphs: &[(usize, usize)],
-    off_page: bool,
-) -> (Vec<bool>, BTreeSet<(RemovedKind, &'static str)>, bool) {
-    let mut reasons = BTreeSet::new();
-    let mut gone = Vec::with_capacity(glyphs.len());
-    let mut unsure = false;
-    for &(g, op) in glyphs {
-        let layer = op_states.get(op).copied().unwrap_or(Visibility::Visible);
-        let flag = text_reason(hidden.reasons.get(g).copied().flatten());
-        let goes = if layer == Visibility::Hidden {
-            reasons.insert((RemovedKind::LayerContent, "text"));
-            true
-        } else if off_page {
-            reasons.insert((RemovedKind::OffPageContent, "text"));
-            true
-        } else if let Some(flag) = flag {
-            reasons.insert((RemovedKind::HiddenText, flag));
-            true
-        } else {
-            unsure |= layer == Visibility::Unknown;
-            false
-        };
-        gone.push(goes);
-    }
-    (gone, reasons, unsure)
-}
-
-/// Plans page `index`'s removals; with its IR (recorded) for the writer. `None` when the page's
-/// content can't be read, which the plan keeps.
-fn plan_page(
-    doc: &laminapdf_model::Document,
-    index: usize,
-    layers: &mut Layers,
-    budget: &Budget,
-) -> Result<(Plan, Option<ContentOps>)> {
-    let mut plan = Plan::default();
-    let pages = doc.pages()?;
-    let Some(page) = pages.get(index) else {
-        return Ok((plan, None));
-    };
-    let place = Place {
-        holder: page.cos().obj_ref.map(|r| r.num),
-        index: u32::try_from(index).ok(),
-    };
-    let frame = page.frame()?;
-    let Some(mut ir) = tolerant(ContentOps::read_page(
-        doc,
-        page.cos(),
-        ContentOwner::Page(page.id().clone()),
-    ))?
-    else {
-        plan.keep(KeptKind::UnreadableContent, place.holder, place.index, 1);
-        return Ok((plan, None));
-    };
-    let hidden = {
-        let mut recorder = ir.recorder(frame);
-        match laminapdf_extract::hidden_glyphs(doc, &page, &mut recorder, &CancelToken::new()) {
-            Ok(hidden) => hidden,
-            Err(ExtractError::Document(e)) if e.must_propagate() => return Err(e.into()),
-            Err(_) => {
-                plan.keep(KeptKind::UnreadableContent, place.holder, place.index, 1);
-                return Ok((plan, None));
-            }
-        }
-    };
-    let resources = page.resources();
-    let (op_states, seq_states) = marked_states(doc, &ir, resources, layers, budget)?;
-    let text = PageText::new(&ir, &hidden);
-    count_kept_text(&mut plan, &ir, &hidden, place, budget)?;
-    let (width, height) = (frame.width(), frame.height());
-    let mut extractor = TextExtractor::new();
-    let mut encoders = BTreeMap::new();
-    let mut undecided = 0;
-    // Objects that stay, whose marked content must stay around them.
-    let mut staying: Vec<ContentObjectId> = Vec::new();
-    for object in ir.objects() {
-        budget.charge()?;
-        let (id, kind, range) = (object.id(), object.kind(), object.operators());
-        let off_page = object.bounds().is_some_and(|b| b.outside_page(width, height));
-        let last = range.end.checked_sub(1).and_then(|i| op_states.get(i)).copied();
-        let mut state = last.unwrap_or(Visibility::Visible);
-        let mut xobject = None;
-        if matches!(
-            kind,
-            ContentObjectKind::Form | ContentObjectKind::Image | ContentObjectKind::XObject
-        ) {
-            let (own, number) = xobject_state(doc, &ir, &range, resources, layers, budget)?;
-            state = within(state, own);
-            xobject = number;
-        }
-        let glyphs = text.glyphs.get(&id).map(Vec::as_slice).unwrap_or_default();
-        if kind != ContentObjectKind::Text || glyphs.is_empty() {
-            let reason = match state {
-                Visibility::Hidden => Some(RemovedKind::LayerContent),
-                _ if off_page => Some(RemovedKind::OffPageContent),
-                Visibility::Unknown => {
-                    undecided += 1;
-                    None
-                }
-                _ => None,
-            };
-            match reason {
-                Some(r) => delete(
-                    &mut plan,
-                    &ir,
-                    id,
-                    vec![place.item(r, xobject, kind_name(kind))],
-                    place,
-                    &mut staying,
-                ),
-                None => staying.push(id),
-            }
-            continue;
-        }
-        let (gone, reasons, unsure) = judge_text(&op_states, &hidden, glyphs, off_page);
-        undecided += usize::from(unsure);
-        let items: Vec<Removed> = reasons.iter().map(|&(r, s)| place.item(r, None, s)).collect();
-        if gone.iter().all(|g| *g) {
-            delete(&mut plan, &ir, id, items, place, &mut staying);
-        } else if gone.iter().any(|g| *g) {
-            match shown(doc, &text, glyphs, &mut extractor, &mut encoders)? {
-                Some(shown) if ir.glyph_refusal(id, &shown, &gone).is_none() => {
-                    plan.removal.glyphs.insert(id, (shown, gone));
-                    plan.items.insert(id, items);
-                }
-                _ => {
-                    plan.keep(KeptKind::NotRemovable, place.holder, place.index, 1);
-                    staying.push(id);
-                }
-            }
-        } else {
-            staying.push(id);
-        }
-    }
-    plan.keep(KeptKind::UndecidedLayer, place.holder, place.index, undecided);
-    sequences(&mut plan, &ir, &seq_states, &staying);
-    Ok((plan, Some(ir)))
-}
-
-/// The hidden sequences whose marked-content operators go: none that holds an object that
-/// stays, so what stays keeps the group that hides it.
-fn sequences(plan: &mut Plan, ir: &ContentOps, states: &[Visibility], staying: &[ContentObjectId]) {
-    let blocked: BTreeSet<usize> = staying
-        .iter()
-        .filter_map(|id| ir.object(*id))
-        .flat_map(|o| o.marked().iter().copied())
-        .collect();
-    plan.removal.sequences = states
-        .iter()
-        .enumerate()
-        .filter(|(i, s)| **s == Visibility::Hidden && !blocked.contains(i))
-        .map(|(i, _)| i)
-        .collect();
-    // The property lists the dropped sequences name go from the resources with them.
-    for seq in plan.removal.sequences.iter().filter_map(|&i| ir.marked().get(i)) {
-        if let Some(Object::Name(name)) = ir.operators().get(seq.begin).and_then(|op| op.operands().get(1)) {
-            plan.dropped.insert(ResourceName::new("Properties", name.clone()));
-        }
-    }
 }
 
 /// Plans a Form XObject's removals: what its own groups hide (its text whole, since a form has
@@ -630,7 +332,11 @@ fn plan_form(
         }
     }
     plan.keep(KeptKind::UndecidedLayer, place.holder, None, undecided);
-    sequences(&mut plan, &ir, &seq_states, &staying);
+    let owner = page::owners(&ir);
+    page::strays(&mut plan, &ir, &op_states, &owner);
+    page::sweep(&mut plan, &ir, &seq_states, &staying, &owner, &BTreeMap::new(), place);
+    // A form's MCIDs belong to the form's structure parent, which this doesn't edit.
+    plan.touched_mcids.clear();
     Ok((plan, Some(ir)))
 }
 
@@ -649,7 +355,8 @@ fn forms(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<(ObjRef
 
 /// Applies a page's plan: its content written again, the resources only the removed content
 /// named taken out (unless a form or Type 3 font borrows the page's), the structure tree told
-/// which MCIDs went. Returns the items it removed and the plan's kept items.
+/// which MCIDs went, and the replacement text of the elements whose content went cleared.
+/// Returns the page when it changed.
 fn write_page(
     doc: &mut laminapdf_model::Document,
     index: usize,
@@ -657,7 +364,6 @@ fn write_page(
     mut ir: ContentOps,
     report: &mut SanitiseReport,
 ) -> Result<Option<PageId>> {
-    report.hidden_kept.append(&mut plan.kept);
     if plan.removal.is_empty() {
         return Ok(None);
     }
@@ -670,7 +376,8 @@ fn write_page(
     };
     let tagged_before = ir.drawn_mcids();
     let refused = ir.remove_content(&plan.removal);
-    finish_items(&mut plan, &refused, report, None, u32::try_from(index).ok());
+    let place = u32::try_from(index).ok();
+    finish_items(&mut plan, &refused, report, None, place);
     let prune = !crate::content::borrows_page_resources(doc, &page);
     let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
     writer.write_parts(&ir, &ir.encode())?;
@@ -682,7 +389,24 @@ fn write_page(
     drop(writer);
     let gone = crate::content::gone(&tagged_before, &ir.drawn_mcids());
     if let Some(tags) = crate::content::PageTags::read(doc, &id)? {
+        // An element whose content went may stand in for it with replacement text: it goes.
+        let elements: BTreeSet<ObjRef> = plan.touched_mcids.iter().filter_map(|&m| tags.owner(m)).collect();
         tags.untag(doc, &gone)?;
+        for element in elements {
+            let dict = tolerant(doc.object(element.num))?.and_then(|o| walk::dict_of(&o).cloned());
+            if dict.as_ref().is_some_and(page::replacement_text) {
+                crate::pages::edit_dict(doc, element, |d| {
+                    for key in ["ActualText", "Alt", "E"] {
+                        d.remove(key);
+                    }
+                })?;
+                report.hidden_content.push(
+                    Removed::new(RemovedKind::AlternateText, Some(element.num))
+                        .at(place)
+                        .of_subtype(Some("structure".to_owned())),
+                );
+            }
+        }
     }
     Ok(Some(id))
 }
@@ -705,11 +429,13 @@ fn finish_items(
     report
         .hidden_content
         .extend(std::mem::take(&mut plan.items).into_values().flatten());
+    report.hidden_content.append(&mut plan.alternate);
 }
 
 /// Applies a form's plan: the form's stream written again in place (so every page that draws
 /// it loses the same content), with its own resources' names the removed content alone used
-/// taken out of a copy of them.
+/// taken out of a copy of them, unless a form or Type 3 font it draws has no resources of its
+/// own and borrows them.
 fn write_form(
     doc: &mut laminapdf_model::Document,
     form: ObjRef,
@@ -740,6 +466,7 @@ fn write_form(
     if !plan.dropped.is_empty()
         && let Some(value) = stream.dict.get("Resources")
         && let Some(Object::Dict(mut resources)) = tolerant(doc.cos().deref(value))?.as_deref().cloned()
+        && !crate::content::borrows_resources(doc, &resources)
     {
         for category in plan.dropped.iter().map(|n| n.category).collect::<BTreeSet<_>>() {
             let Some(sub) = resources.get(category) else { continue };
@@ -760,6 +487,10 @@ fn write_form(
         .set(form, Object::Stream(Stream::flate(dict, &bytes)))?;
     Ok(true)
 }
+
+/// How many times one page is planned and written at most: removing an off layer's box can
+/// leave white text on nothing, which the next pass takes.
+const PASSES: usize = 3;
 
 /// Removes the hidden content, listing what it removed and what it kept in `report`, and
 /// returns what the check after the removals needs.
@@ -782,10 +513,18 @@ pub(super) fn strip(
     }
     let count = doc.pages()?.len();
     for index in 0..count {
-        let (plan, ir) = plan_page(doc, index, &mut layers, budget)?;
-        match ir {
-            Some(ir) => pages.extend(write_page(doc, index, plan, ir, report)?),
-            None => report.hidden_kept.extend(plan.kept),
+        // What a pass keeps describes the page as that pass found it: only the last one's counts.
+        for pass in 1..=PASSES {
+            let (mut plan, ir) = page::plan_page(doc, index, &mut layers, budget)?;
+            let kept = std::mem::take(&mut plan.kept);
+            let last = plan.removal.is_empty() || pass == PASSES;
+            if let Some(ir) = ir {
+                pages.extend(write_page(doc, index, plan, ir, report)?);
+            }
+            if last {
+                report.hidden_kept.extend(kept);
+                break;
+            }
         }
     }
     layers::annotations(doc, &mut layers, report, pages, budget)?;
@@ -835,7 +574,7 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
         left += plan_form(doc, form, &stream, &mut layers, budget)?.0.size();
     }
     for index in 0..doc.pages()?.len() {
-        left += plan_page(doc, index, &mut layers, budget)?.0.size();
+        left += page::plan_page(doc, index, &mut layers, budget)?.0.size();
     }
     for (_, links) in every_annotation(doc)? {
         for link in links {
@@ -843,10 +582,11 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
             let Some(r) = link.id.as_lamina_id().obj_ref() else {
                 continue;
             };
-            let oc = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).and_then(|d| d.get("OC").cloned()));
-            if link.subtype != AnnotSubtype::Widget
-                && let Some(oc) = oc
-                && layers.state(doc, &oc, budget)? == Visibility::Hidden
+            let Some(dict) = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
+                continue;
+            };
+            if !matches!(link.subtype, AnnotSubtype::Widget | AnnotSubtype::Redact)
+                && layers::annotation_state(doc, &dict, &mut layers, budget)? == Visibility::Hidden
             {
                 left += 1;
             }

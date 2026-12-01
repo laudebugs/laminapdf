@@ -378,9 +378,13 @@ mod tests;
 /// Whether a Form XObject or Type 3 font in the page's resources has no `/Resources` of its own,
 /// and so reads the page's (§7.8.3: a PDF 1.1 form or font may omit them).
 pub(crate) fn borrows_page_resources(doc: &laminapdf_model::Document, page: &laminapdf_cos::Page) -> bool {
-    let Some(resources) = page.resources_dict() else {
-        return false;
-    };
+    page.resources_dict()
+        .is_some_and(|resources| borrows_resources(doc, resources))
+}
+
+/// Whether a Form XObject or Type 3 font that `resources` names has no resources of its own, so
+/// it draws with these (§7.8.3): a name the owner no longer uses may still be needed.
+pub(crate) fn borrows_resources(doc: &laminapdf_model::Document, resources: &laminapdf_cos::Dict) -> bool {
     let entries = |category: &str| -> Vec<laminapdf_cos::Object> {
         match resources.get(category).and_then(|o| doc.deref(o).ok()).as_deref() {
             Some(laminapdf_cos::Object::Dict(dict)) => dict.iter().map(|(_, o)| o.clone()).collect(),

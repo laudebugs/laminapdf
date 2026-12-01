@@ -119,12 +119,13 @@ fn encryption_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::Encryption);
 }
 
-/// Everything hidden sanitised away (metadata, comments, attachments, scripts): a full rewrite
+/// Everything hidden sanitised away (metadata, comments, attachments, scripts, hidden content): a full rewrite
 /// that keeps an encrypted file's protection and opens in Lamina PDF, and (in the full lane) in
 /// qpdf, pdf.js and PDFium.
 /// capability: G.08 core round-trip
 /// capability: G.09 core round-trip
 /// capability: G.10 core round-trip
+/// capability: G.13 core write
 #[test]
 fn sanitise_cases_save_or_refuse_as_expected_and_reopen_in_lamina() {
     check_family(OpFamily::Sanitise);

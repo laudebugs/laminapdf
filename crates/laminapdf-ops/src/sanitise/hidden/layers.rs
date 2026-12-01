@@ -13,8 +13,10 @@ use super::Layers;
 use crate::annot::every_annotation;
 use crate::error::{Error, Result};
 
-/// Removes the annotations an off group hides, but for form fields' widgets, which stay;
-/// unapplied redactions are listed as kept (#907).
+/// Removes the annotations an off group hides, through their own `/OC` or the one of the
+/// appearance they show, but for form fields' widgets, which stay and are listed; unapplied
+/// redactions always stay and are listed: removing one would hide that a redaction never
+/// happened.
 pub(super) fn annotations(
     doc: &mut laminapdf_model::Document,
     layers: &mut Layers,
@@ -34,13 +36,13 @@ pub(super) fn annotations(
                 report
                     .hidden_kept
                     .push(KeptItem::new(KeptKind::RedactionMark, number, index, 1));
+                continue;
             }
             let Some(r) = object else { continue };
             let Some(dict) = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
                 continue;
             };
-            let Some(oc) = dict.get("OC") else { continue };
-            match layers.state(doc, oc, budget)? {
+            match annotation_state(doc, &dict, layers, budget)? {
                 Visibility::Hidden if link.subtype == AnnotSubtype::Widget => {
                     report
                         .hidden_kept
@@ -65,6 +67,49 @@ pub(super) fn annotations(
     report.hidden_content.extend(removed);
     pages.extend(touched);
     Ok(())
+}
+
+/// Whether an annotation shows: its own `/OC`, and the `/OC` of the normal appearance it shows
+/// (the one stream, or the one its `/AS` picks), both read through references.
+pub(super) fn annotation_state(
+    doc: &laminapdf_model::Document,
+    dict: &laminapdf_cos::Dict,
+    layers: &mut Layers,
+    budget: &Budget,
+) -> Result<Visibility> {
+    let own = match dict.get("OC") {
+        Some(oc) => layers.state(doc, oc, budget)?,
+        None => Visibility::Visible,
+    };
+    let resolve = |value: Option<&Object>| -> Result<Option<Object>> {
+        Ok(match value {
+            Some(v) => tolerant(doc.cos().deref(v))?.as_deref().cloned(),
+            None => None,
+        })
+    };
+    let normal = resolve(
+        resolve(dict.get("AP"))?
+            .as_ref()
+            .and_then(|ap| ap.as_dict())
+            .and_then(|ap| ap.get("N")),
+    )?;
+    let stream = match normal {
+        Some(Object::Dict(states)) => match walk::name(doc, dict, "AS")? {
+            Some(state) => resolve(
+                states
+                    .iter()
+                    .find(|(k, _)| k.as_bytes() == state.as_slice())
+                    .map(|(_, v)| v),
+            )?,
+            None => None,
+        },
+        other => other,
+    };
+    let shown = match stream.as_ref().and_then(walk::dict_of).and_then(|d| d.get("OC")) {
+        Some(oc) => layers.state(doc, oc, budget)?,
+        None => Visibility::Visible,
+    };
+    Ok(super::within(own, shown))
 }
 
 /// Takes the groups `gone` out of `/OCProperties`: `/OCGs`, and each configuration's `/ON`,

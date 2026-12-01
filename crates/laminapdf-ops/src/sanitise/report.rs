@@ -78,8 +78,10 @@ pub enum RemovedKind {
     /// Added in 0.7.0.
     OffPageContent,
     /// Text `laminapdf reveal` counts as hidden: one item per text object and reason, whose
-    /// `subtype` is `low-contrast` (near white on nothing), `tiny` (under 1 point) or `covered`
-    /// (painted over). The glyphs that go leave a gap as wide as they were.
+    /// `subtype` is `low-contrast` (near white on nothing), `tiny` (under 1 point), `covered`
+    /// (painted over by the page's own content) or `off-page` (a run wholly outside the page
+    /// in a text object that has text on it). The glyphs that go leave a gap as wide as they
+    /// were.
     ///
     /// Added in 0.7.0.
     HiddenText,
@@ -88,6 +90,12 @@ pub enum RemovedKind {
     ///
     /// Added in 0.7.0.
     OptionalContentGroup,
+    /// Replacement text that could carry removed text: a structure element's `/ActualText`,
+    /// `/Alt` or `/E` when content it owns went (`object` is the element), or a marked
+    /// sequence's property list that went with all it held.
+    ///
+    /// Added in 0.7.0.
+    AlternateText,
 }
 
 /// Why something hidden stayed (`laminapdf.sanitise/1`'s `hiddenKept`).
@@ -99,11 +107,12 @@ pub enum RemovedKind {
 #[non_exhaustive]
 pub enum KeptKind {
     /// Text drawn invisible (render mode 3 or 7): OCR'd scans draw their text layer so, and it
-    /// stays (decided by the owner, #908). `count` runs on page `index`.
+    /// stays, so search and copy still work. `count` runs on page `index`.
     InvisibleText,
     /// Text wholly outside its clip. `count` runs on page `index`.
     ClippedText,
-    /// An unapplied redaction (a `Redact` annotation, #907): `object` on page `index`. Apply it,
+    /// An unapplied redaction (a `Redact` annotation), which stays so the sign that the redaction
+    /// never happened stays: `object` on page `index`. Apply it,
     /// then sanitise.
     RedactionMark,
     /// Hidden text drawn inside a Form XObject, which another page may show: `count` glyphs on
@@ -123,6 +132,17 @@ pub enum KeptKind {
     UnreadableContent,
     /// A form field's widget in an off group: `object` on page `index`.
     FormField,
+    /// Text an annotation's appearance covers (a comment's box, an unapplied redaction): the
+    /// annotation can be moved or removed, so the text isn't hidden content. `count` glyphs on
+    /// page `index`.
+    CoveredByAnnotation,
+    /// Content outside the page but so close to it that its ink may reach onto it (a wide
+    /// stroke, a tall glyph): `count` objects or runs on page `index`.
+    NearPageEdge,
+    /// Text drawn under a blend mode other than `Normal` or a soft mask, whose colour on the
+    /// page can't be told, so it isn't judged low contrast: `count` text objects on page
+    /// `index`.
+    BlendedText,
 }
 
 /// Something hidden that a sanitise kept, and why.
@@ -419,8 +439,9 @@ impl SanitiseReport {
     }
 
     /// Adds what a later op of the same transaction removed. The revisions and unreferenced
-    /// objects are the later op's, which describe the document as the save will find it; the
-    /// trailer entries an earlier op took out stay listed.
+    /// objects are the later op's, which describe the document as the save will find it, and so
+    /// is what hidden content stays when the later op looked at it; the trailer entries an
+    /// earlier op took out stay listed.
     pub(crate) fn merge(&mut self, other: &Self) {
         self.add_categories(&other.categories);
         self.metadata.extend(other.metadata.iter().cloned());
@@ -428,7 +449,11 @@ impl SanitiseReport {
         self.attachments.extend(other.attachments.iter().cloned());
         self.active_content.extend(other.active_content.iter().cloned());
         self.hidden_content.extend(other.hidden_content.iter().cloned());
-        self.hidden_kept.extend(other.hidden_kept.iter().cloned());
+        // What hidden content stays describes the document as the later op found it, which
+        // holds what the earlier op kept.
+        if other.categories.contains(&SanitiseCategory::HiddenContent) {
+            self.hidden_kept.clone_from(&other.hidden_kept);
+        }
         let earlier: Vec<Removed> = self
             .history
             .iter()

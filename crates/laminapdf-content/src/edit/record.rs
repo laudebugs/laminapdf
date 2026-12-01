@@ -33,6 +33,8 @@ pub struct Recorder<'a> {
     current: Option<usize>,
     /// Form XObject nesting.
     depth: usize,
+    /// The operator running at depth 0, by its index.
+    operator: Option<usize>,
 }
 
 impl<'a> Recorder<'a> {
@@ -42,6 +44,7 @@ impl<'a> Recorder<'a> {
             frame,
             current: None,
             depth: 0,
+            operator: None,
         }
     }
 
@@ -78,8 +81,10 @@ impl Visitor for Recorder<'_> {
             .binary_search_by_key(&op.offset, |o| o.span.as_ref().map_or(usize::MAX, keyword_offset(o)))
         else {
             self.current = None;
+            self.operator = None;
             return;
         };
+        self.operator = Some(index);
         let object = self
             .ops
             .objects
@@ -103,6 +108,10 @@ impl Visitor for Recorder<'_> {
                 .then(|| self.current.and_then(|i| self.ops.objects.get(i)).map(|o| o.id))
                 .flatten();
             self.ops.shows.push(owner);
+            self.ops.show_places.push(super::ShowPlace {
+                operator: self.operator,
+                in_form: self.depth > 0,
+            });
         }
         let text = &show.state.text;
         let size = text.font_size;

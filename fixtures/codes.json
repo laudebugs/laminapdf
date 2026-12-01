@@ -1135,7 +1135,7 @@
       "code": "hidden-content-kept",
       "kind": "unsupported",
       "summary": "a sanitise left hidden content in place: this build edits no page content, so it couldn't remove layers that are off, content outside the page or hidden text",
-      "hint": "sanitise in a build that edits content (the default Rust build, the CLI, or the SDK with the extract or text module loaded); check the file with laminapdf reveal",
+      "hint": "sanitise in a build that edits content (the default Rust build, or the SDK with the extract or text module loaded); check the file with laminapdf reveal",
       "since": "0.7.0"
     }
   ],

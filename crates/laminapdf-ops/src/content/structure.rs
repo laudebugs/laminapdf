@@ -85,7 +85,7 @@ impl PageTags {
     }
 
     /// The element that owns `mcid`.
-    pub(super) fn owner(&self, mcid: i64) -> Option<ObjRef> {
+    pub(crate) fn owner(&self, mcid: i64) -> Option<ObjRef> {
         usize::try_from(mcid)
             .ok()
             .and_then(|i| self.slots.get(i))

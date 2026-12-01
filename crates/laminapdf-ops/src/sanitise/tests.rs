@@ -150,3 +150,75 @@ fn the_hidden_content_strip_stops_at_its_budget() {
     assert_eq!(err.code(), "sanitise-limit");
     assert!(file.cos().overlay().is_empty());
 }
+
+/// A page that draws a form `depth` levels deep, each level drawing the one below ten times; the
+/// bottom one shows ten glyphs. And, beside it, `white` white glyphs in a text object that
+/// keeps a black one, which the strip blanks.
+#[cfg(feature = "content-edit")]
+fn fanned(depth: usize, white: usize) -> laminapdf_model::Document {
+    let font = "/Font << /F1 3 0 R >>";
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [4 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_owned(),
+    ];
+    let page_content = format!(
+        "/F{depth} Do BT /F1 12 Tf 72 700 Td 0 g (A) Tj 1 1 1 rg ({}) Tj ET",
+        "x".repeat(white)
+    );
+    let stream = |dict: &str, data: &str| {
+        String::from_utf8(laminapdf_test_fixtures::stream_body(dict, data.as_bytes())).unwrap()
+    };
+    objects.push(format!(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << {font} /XObject << /F{depth} {} 0 R >> >> >>",
+        6 + depth
+    ));
+    objects.push(stream("", &page_content));
+    for level in 0..=depth {
+        let content = if level == 0 {
+            "BT /F1 1 Tf 0 0 Td (0123456789) Tj ET".to_owned()
+        } else {
+            format!("/F{} Do ", level - 1).repeat(10)
+        };
+        let below = if level == 0 {
+            String::new()
+        } else {
+            format!("/XObject << /F{} {} 0 R >>", level - 1, 5 + level)
+        };
+        objects.push(stream(
+            &format!("/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << {font} {below} >>"),
+            &content,
+        ));
+    }
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    doc(&refs)
+}
+
+/// The steps a hidden-content strip and its check take on `file`.
+#[cfg(feature = "content-edit")]
+fn steps(mut file: laminapdf_model::Document) -> u64 {
+    let budget = Budget::new();
+    let before = budget.left();
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    let check = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &budget).unwrap();
+    assert_eq!(super::hidden::residue(&file, &check, &budget).unwrap(), 0);
+    before - budget.left()
+}
+
+/// The interpreter's work is charged to the budget: a form drawn ten times more costs about ten
+/// times the steps, and the glyphs a strip blanks are counted too.
+#[cfg(feature = "content-edit")]
+#[test]
+fn the_interpreted_work_is_charged_to_the_budget() {
+    let (two, three) = (steps(fanned(2, 1)), steps(fanned(3, 1)));
+    assert!(three >= two * 5, "{two} steps for 10^2 forms drawn, {three} for 10^3");
+    let (some, more) = (steps(fanned(0, 2_000)), steps(fanned(0, 4_000)));
+    assert!(
+        more >= some * 3 / 2,
+        "{some} steps for 2,000 blanked glyphs, {more} for 4,000"
+    );
+    let mut deep = fanned(4, 1);
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    let err = super::hidden::strip(&mut deep, &mut report, &mut BTreeSet::new(), &Budget::of(50_000)).unwrap_err();
+    assert_eq!(err.code(), "sanitise-limit");
+}

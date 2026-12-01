@@ -48,6 +48,8 @@ describe("sanitise hidden content", () => {
     using doc = hidden();
     doc.transact((tx) => tx.sanitise());
     expect(doc.hasUnsavedChanges).toBe(true);
+    // Nothing hidden is left for a second sanitise to take: the transaction's took it.
+    expect(doc.sanitise(["hidden-content"]).sanitised?.hiddenContent).toEqual([]);
   });
 
   it("the example prints what it removed, as the Rust example does", () => {

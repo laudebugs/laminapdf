@@ -10,10 +10,12 @@ use laminapdf_text::TextExtractor;
 
 use super::{file, sanitise, snapshot};
 
+mod review1;
+
 const HIDDEN: &str = "SENTINEL-HIDDEN-7f3a";
 
 /// Each page's text lines.
-fn lines(doc: &Document) -> Vec<Vec<String>> {
+pub(super) fn lines(doc: &Document) -> Vec<Vec<String>> {
     let pages = doc.pages().unwrap();
     let mut extractor = TextExtractor::new();
     pages.iter().map(|p| extractor.page(doc, &p).unwrap().lines()).collect()
@@ -31,7 +33,7 @@ fn glyphs(doc: &Document) -> Vec<(String, f64, f64)> {
 
 /// A one-page document drawing `content`, with Helvetica as `/F1`, more `/Resources` entries
 /// `resources`, more catalog entries `catalog`, `/Annots` `annots`, and objects from 6 on.
-fn page(content: &str, resources: &str, catalog: &str, annots: &str, objects: &[&str]) -> Document {
+pub(super) fn page(content: &str, resources: &str, catalog: &str, annots: &str, objects: &[&str]) -> Document {
     let stream = String::from_utf8(stream_body("", content.as_bytes())).unwrap();
     let catalog = format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>");
     let page = format!(
@@ -50,21 +52,21 @@ fn page(content: &str, resources: &str, catalog: &str, annots: &str, objects: &[
 }
 
 /// The catalog entry for one group, object 6, that the default configuration turns off.
-const OFF: &str = "/OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >>";
-const GROUP: &str = "<< /Type /OCG /Name (Draft) >>";
+pub(super) const OFF: &str = "/OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >>";
+pub(super) const GROUP: &str = "<< /Type /OCG /Name (Draft) >>";
 
-fn strip(doc: &mut Document) -> SanitiseReport {
+pub(super) fn strip(doc: &mut Document) -> SanitiseReport {
     sanitise(doc, StripHiddenContent::new())
 }
 
-fn has(report: &SanitiseReport, kind: RemovedKind, subtype: &str) -> bool {
+pub(super) fn has(report: &SanitiseReport, kind: RemovedKind, subtype: &str) -> bool {
     report
         .hidden_content
         .iter()
         .any(|r| r.kind == kind && r.subtype.as_deref() == Some(subtype))
 }
 
-fn kept(report: &SanitiseReport, kind: KeptKind) -> u32 {
+pub(super) fn kept(report: &SanitiseReport, kind: KeptKind) -> u32 {
     report
         .hidden_kept
         .iter()

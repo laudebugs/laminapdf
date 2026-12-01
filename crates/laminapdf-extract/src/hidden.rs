@@ -5,11 +5,7 @@
 //!
 //! [ADR 0030]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0030-extraction-output-and-model-plugins.md
 
-use laminapdf_content::{
-    FormXObject, GraphicsState, GraphicsStateParams, ImageDraw, MarkedContent, Matrix, Op, PathPaint, PathSegment,
-    ShadingPaint, TextAdvance, TextShow, Visitor,
-};
-use laminapdf_cos::Warning;
+use laminapdf_content::{Tee, Visitor};
 use laminapdf_model::{Document, Page, Pt};
 use laminapdf_syntax::CancelToken;
 use laminapdf_text::{PageText, TextExtractor};
@@ -62,14 +58,20 @@ pub struct HiddenGlyphs {
     /// The page's text, read in the same walk as the visitor [`hidden_glyphs`] was given.
     pub text: PageText,
     /// For each of [`PageText::glyphs`], the first of §4's flags that hides it (as
-    /// [`hidden_text`] reports its run), or `None` for a glyph a reader sees.
+    /// [`hidden_text`] reports its run), or `None` for a glyph a reader sees. Here a glyph is
+    /// covered only by what the page's content paints over it, not by an annotation.
     pub reasons: Vec<Option<DropReason>>,
+    /// For each of [`PageText::glyphs`], whether an annotation's appearance covers it (and no
+    /// flag above hides it): a comment's box or an unapplied redaction, which a reader can move
+    /// or remove, so the glyph isn't hidden by the page itself.
+    pub under_annotations: Vec<bool>,
 }
 
 /// The reason each glyph of `page` is hidden, judged as [`hidden_text`] judges its runs: a run's
 /// first flag (invisible, off the page, tiny, clipped, low contrast) hides every glyph of the
-/// run, and a cover painted over a glyph hides that glyph (a run whose text isn't its glyphs in
-/// drawing order is judged whole). `also` sees every event of the same walk of the content, so
+/// run, and a cover the page's content paints over a glyph hides that glyph (a run whose text
+/// isn't its glyphs in drawing order is judged whole). What annotations' appearances cover is
+/// listed apart ([`HiddenGlyphs::under_annotations`]). `also` sees every event of the same walk of the content, so
 /// a caller can tie the glyphs to the content's operators (an editor's recorder).
 ///
 /// # Errors
@@ -85,12 +87,13 @@ pub fn hidden_glyphs(
     let frame = page.frame()?;
     let mut marks = Marks::new(&frame, false);
     let text = TextExtractor::new().page_with(doc, page, &mut Tee(&mut marks, also))?;
-    let (_, mut covers, backdrops, _) = marks.finish();
-    covers.extend(annots::covers(doc, page, &frame, cancel)?);
+    let (_, covers, backdrops, _) = marks.finish();
+    let annotation_covers = Covers::new(annots::covers(doc, page, &frame, cancel)?);
     if cancel.is_cancelled() {
         return Err(ExtractError::Cancelled);
     }
     let covers = Covers::new(covers);
+    let mut under_annotations = vec![false; text.glyphs.len()];
     let (width, height, unit) = (frame.width(), frame.height(), frame.user_unit());
     let mut reasons: Vec<Option<DropReason>> = vec![None; text.glyphs.len()];
     for run in &text.runs {
@@ -102,6 +105,12 @@ pub fn hidden_glyphs(
             continue;
         }
         let glyphs = text.glyphs.get(run.glyphs.clone()).unwrap_or_default();
+        mark_covered(
+            glyphs,
+            run,
+            &annotation_covers,
+            under_annotations.get_mut(run.glyphs.clone()).unwrap_or_default(),
+        );
         match covering(glyphs, run, &covers) {
             Covering::Whole(covered) => {
                 if covered {
@@ -117,86 +126,29 @@ pub fn hidden_glyphs(
             }
         }
     }
-    Ok(HiddenGlyphs { text, reasons })
+    for (under, reason) in under_annotations.iter_mut().zip(&reasons) {
+        *under &= reason.is_none();
+    }
+    Ok(HiddenGlyphs {
+        text,
+        reasons,
+        under_annotations,
+    })
 }
 
-/// Two visitors fed the same events, the first one measuring text.
-struct Tee<'a, 'b>(&'a mut dyn Visitor, &'b mut dyn Visitor);
-
-impl Visitor for Tee<'_, '_> {
-    fn operator(&mut self, op: &Op<'_>, depth: usize) {
-        self.0.operator(op, depth);
-        self.1.operator(op, depth);
-    }
-
-    fn operator_state(&mut self, op: &Op<'_>, state: &GraphicsState, depth: usize) {
-        self.0.operator_state(op, state, depth);
-        self.1.operator_state(op, state, depth);
-    }
-
-    fn show_text(&mut self, show: &TextShow<'_>) -> TextAdvance {
-        let advance = self.0.show_text(show);
-        self.1.show_text(show);
-        advance
-    }
-
-    fn shown_text(&mut self, show: &TextShow<'_>, advance: TextAdvance) {
-        self.0.shown_text(show, advance);
-        self.1.shown_text(show, advance);
-    }
-
-    fn path_segment(&mut self, segment: &PathSegment, ctm: &Matrix) {
-        self.0.path_segment(segment, ctm);
-        self.1.path_segment(segment, ctm);
-    }
-
-    fn paint_path(&mut self, paint: &PathPaint<'_>) {
-        self.0.paint_path(paint);
-        self.1.paint_path(paint);
-    }
-
-    fn set_graphics_state(&mut self, params: &GraphicsStateParams<'_>) {
-        self.0.set_graphics_state(params);
-        self.1.set_graphics_state(params);
-    }
-
-    fn paint_shading(&mut self, shading: &ShadingPaint<'_>) {
-        self.0.paint_shading(shading);
-        self.1.paint_shading(shading);
-    }
-
-    fn image(&mut self, image: &ImageDraw<'_>) {
-        self.0.image(image);
-        self.1.image(image);
-    }
-
-    fn begin_marked(&mut self, marked: &MarkedContent<'_>) {
-        self.0.begin_marked(marked);
-        self.1.begin_marked(marked);
-    }
-
-    fn end_marked(&mut self) {
-        self.0.end_marked();
-        self.1.end_marked();
-    }
-
-    fn marked_point(&mut self, marked: &MarkedContent<'_>) {
-        self.0.marked_point(marked);
-        self.1.marked_point(marked);
-    }
-
-    fn enter_xobject(&mut self, form: &FormXObject<'_>) {
-        self.0.enter_xobject(form);
-        self.1.enter_xobject(form);
-    }
-
-    fn leave_xobject(&mut self, form: &FormXObject<'_>) {
-        self.0.leave_xobject(form);
-        self.1.leave_xobject(form);
-    }
-
-    fn warning(&mut self, warning: &Warning) {
-        self.0.warning(warning);
-        self.1.warning(warning);
+/// Marks in `slots` the glyphs of `run` that `covers` cover, as [`covering`] judges them.
+fn mark_covered(
+    glyphs: &[laminapdf_text::Glyph],
+    run: &laminapdf_text::PageTextRun,
+    covers: &Covers,
+    slots: &mut [bool],
+) {
+    match covering(glyphs, run, covers) {
+        Covering::Whole(covered) => slots.fill(covered),
+        Covering::Glyphs(mask) => {
+            for ((slot, covered), glyph) in slots.iter_mut().zip(mask).zip(glyphs) {
+                *slot = covered && !glyph.text.trim().is_empty();
+            }
+        }
     }
 }

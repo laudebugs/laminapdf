@@ -1,12 +1,11 @@
 //! Whether optional content is off as the document opens (ISO 32000-2 §8.11): an optional
 //! content group against the default configuration's `/BaseState`, `/ON` and `/OFF`
 //! (§8.11.4.3), and a membership dictionary by its visibility expression (`/VE`) or, without
-//! one, its `/OCGs` and `/P` policy (§8.11.2.2). The usage application dictionaries (`/AS`) aren't
-//! applied: they change the state for printing, viewing at a zoom or exporting, and the default
-//! configuration is what a viewer shows first.
+//! one, its `/OCGs` and `/P` policy (§8.11.2.2).
 //!
 //! What can't be read or decided is [`Visibility::Unknown`]: a group the configuration's intent
-//! ignores, one `/OCGs` doesn't list, a policy or expression no standard defines, an expression
+//! ignores, one `/OCGs` doesn't list, one a usage application (`/AS`) names (a viewer may turn
+//! it on or off for viewing, printing or exporting), one both `/ON` and `/OFF` list, a policy or expression no standard defines, an expression
 //! longer than [`MAX_EXPRESSION`] items or nested deeper than [`MAX_DEPTH`]. A caller that
 //! removes hidden content keeps unknown content and says so; [`Document::optional_content_off`]
 //! counts it as on.
@@ -78,6 +77,9 @@ pub struct OptionalContent {
     base_off: bool,
     on: BTreeSet<u32>,
     off: BTreeSet<u32>,
+    /// The groups a usage application (`/AS`) names: a viewer may turn them on or off for
+    /// viewing, printing or exporting, so the default state alone doesn't decide them.
+    usage: BTreeSet<u32>,
     /// The configuration's `/Intent` names; `None` for `All`.
     intents: Option<BTreeSet<Vec<u8>>>,
 }
@@ -96,7 +98,11 @@ impl OptionalContent {
     /// Added in 0.7.0.
     #[must_use]
     pub fn off_groups(&self) -> BTreeSet<u32> {
-        self.groups.iter().copied().filter(|g| !self.on(*g)).collect()
+        self.groups
+            .iter()
+            .copied()
+            .filter(|g| !self.on(*g) || (self.on.contains(g) && self.off.contains(g)))
+            .collect()
     }
 
     fn on(&self, group: u32) -> bool {
@@ -133,7 +139,9 @@ impl OptionalContent {
         let Some(num) = oc.as_ref().map(|r| r.num) else {
             return Ok(Visibility::Unknown);
         };
-        if !self.groups.contains(&num) || !self.in_intent(doc, dict)? {
+        // A group in both `/ON` and `/OFF` is read either way by different viewers.
+        let contradicted = self.on.contains(&num) && self.off.contains(&num);
+        if !self.groups.contains(&num) || contradicted || self.usage.contains(&num) || !self.in_intent(doc, dict)? {
             return Ok(Visibility::Unknown);
         }
         Ok(if self.on(num) {
@@ -319,7 +327,23 @@ impl Document {
                 None => Some(BTreeSet::new()),
             },
         };
+        let mut usage = BTreeSet::new();
+        if let Some(applications) = d.get("AS") {
+            let applications = self.read(applications)?;
+            for application in applications
+                .as_deref()
+                .and_then(Object::as_array)
+                .unwrap_or_default()
+                .iter()
+                .take(MAX_EXPRESSION)
+            {
+                if let Some(app) = self.dict_of(Some(application))? {
+                    usage.extend(refs(app.get("OCGs"))?);
+                }
+            }
+        }
         Ok(Some(OptionalContent {
+            usage,
             groups: refs(properties.get("OCGs"))?,
             base_off: name(self, &d, "BaseState")?.as_deref() == Some(b"OFF".as_slice()),
             on: refs(d.get("ON"))?,
