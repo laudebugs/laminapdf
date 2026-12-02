@@ -232,7 +232,9 @@ export class DesktopEdits {
       const moves = ops.length > 0 && ops.every((op) => MOVE_OPS.has(op.op));
       const moved = this.#moved(pages);
       const step = record(this.#session, label, listed(pages, outcome.touched), Date.now(), this.#droppedBarrier);
-      this.#keepLog(step.id, log);
+      // A protect applied with another change: its passwords aren't kept, so the step isn't made again.
+      const kept = keptLog(ops, log);
+      if (kept !== undefined) this.#keepLog(step.id, kept);
       if (sources.length > 0) this.#sources.set(step.id, sources);
       if (moved) this.#reorders.set(step.id, moves);
       return {

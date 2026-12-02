@@ -1,4 +1,4 @@
-// The permissions password a page copy needs (#904): a file opened with an open password whose
+// The permissions password a page copy needs: a file opened with an open password whose
 // limits forbid copying its pages can't give them to another document until its permissions
 // password is given (`owner-password-required`). Insert from a file, Replace, Merge, Split and
 // Extract ask for it here, name the file, and say when it doesn't match. The password lives in
@@ -65,6 +65,7 @@ export function CopyOutDialog({ ask, onAnswer }: CopyOutDialogProps): ReactNode 
         inputRef={field}
         error={ask?.wrong === true ? laterMessage("copyOut.wrong") : undefined}
         announce
+        purpose="existing"
         onEnter={answer}
         autoFocus
       />

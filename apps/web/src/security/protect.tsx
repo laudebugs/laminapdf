@@ -88,7 +88,7 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
       await viewer.edits.apply([setEncryptionOp(options) as Op], laterMessage("protect.step"));
       // The step is made: the save that follows asks nothing the dialog didn't, and shows its own
       // failure (with Try again) if it can't write the file.
-      void saving.save("save", how.signed);
+      await saving.save("save", how.signed);
       return true;
     },
     protectCopy: async (options, how) => {

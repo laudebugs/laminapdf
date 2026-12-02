@@ -215,6 +215,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 **Built in E11f, and what waits.** The Password tab, the remove dialog, the status-bar security item and the protection panel are built, on the web and the desktop; the Certificates tab waits for [E11e](../../todos/ready/E11e-public-key-security.md). The deviations from the boards, recorded as the [design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used) asks:
 
 - **No tab strip.** With only the Password tab built, the dialog has no Password | Certificates tabs; E11e adds them.
+- **No "Encrypting… 62%" bar.** Protect and save shows the save's own state (the Save button's progress and its toast); the encryption is part of one save, with no progress of its own to report.
 - **Printing** is a select with its label above it, as every select in the reader, not beside it.
 - **The open password's help** counts the characters typed ("7 characters. Lamina PDF can’t recover it…") and says only the second sentence while the field is empty.
 - **The permissions password can't be the open password:** a password that is both opens the file as its owner at revision 6, so the limits would bind no one; the field says so.

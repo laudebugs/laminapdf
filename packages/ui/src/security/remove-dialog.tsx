@@ -99,6 +99,7 @@ export function RemoveProtectionDialog(props: RemoveProtectionDialogProps): Reac
               inputRef={field}
               error={wrong}
               announce
+              purpose="existing"
               onEnter={() => props.onRemove(typed())}
               autoFocus
               isDisabled={state.busy}

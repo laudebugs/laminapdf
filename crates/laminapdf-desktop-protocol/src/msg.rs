@@ -264,8 +264,9 @@ pub enum Query {
     },
 }
 
-/// What an edit call asks of a document's edit session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What an edit call asks of a document's edit session. `Debug` never shows an op log, which may
+/// hold a protect's passwords, nor a password.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EditCall {
     /// Apply an op log (`{ "v": 1, "ops": [ … ] }`, ADR 0006 §6) as one transaction.
     Apply {
@@ -297,6 +298,26 @@ pub enum EditCall {
     /// How the document is protected now: the answer is in [`EditReport::security`], and nothing
     /// changes.
     Security,
+}
+
+impl fmt::Debug for EditCall {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Apply { log } => write!(f, "Apply {{ log: <{} bytes> }}", log.len()),
+            Self::Undo => f.write_str("Undo"),
+            Self::Redo => f.write_str("Redo"),
+            Self::PreviewSanitise { categories } => f
+                .debug_struct("PreviewSanitise")
+                .field("categories", categories)
+                .finish(),
+            Self::CancelRewrite => f.write_str("CancelRewrite"),
+            Self::CancelEncryption => f.write_str("CancelEncryption"),
+            Self::AuthenticateOwner { password } => {
+                f.debug_struct("AuthenticateOwner").field("password", password).finish()
+            }
+            Self::Security => f.write_str("Security"),
+        }
+    }
 }
 
 /// How an undo or redo went (the façade's `UndoOutcome`). Its names are camelCase for the

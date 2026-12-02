@@ -526,6 +526,12 @@ UPDATE_GOLDEN=1 cargo test -p laminapdf-save --test set_encryption
 
 `r6-signed.pdf`, which the plan lists, waits for signing (E10d onwards): a signature written over an encrypted file keeps its `/Contents` plain, and nothing writes one yet.
 
+### `security/`
+
+| File | Source | Exercises |
+| --- | --- | --- |
+| `forbidden.json` | hand-written | What a protected file's permission bits forbid whoever opened it, as the editors gate it (ISO 32000-2 Table 22: comment, edit, organise, fill; nothing for the owner password). `packages/viewer/src/worker/forbidden.test.ts` and the desktop engine's `security.rs` both read it, so the web and the desktop gate alike |
+
 ### `sanitise/`
 
 Files that hide something in each category the sanitiser removes (todos E11d and E11h, E11 plan §8), written for Lamina PDF by [`tools/fixtures/sanitise.py`](../tools/fixtures/sanitise.py) (no dependencies) and licensed `MIT OR Apache-2.0`. The script writes the same bytes on every run, and `qpdf --check` is clean on each. Every page draws `LAMINA-SENTINEL-7f3a`, which a sanitised file keeps; each hidden thing carries a marker of its own (`SENTINEL-META-7f3a`, `SENTINEL-NOTE-7f3a`, `SENTINEL-FILE-7f3a`, `SENTINEL-SCRIPT-7f3a`, `SENTINEL-LINK-7f3a`, `SENTINEL-XFA-7f3a`, `SENTINEL-OLD-7f3a`, `SENTINEL-ORPHAN-7f3a`, `SENTINEL-HIDDEN-7f3a`), so `crates/laminapdf/tests/sanitise.rs` can scan an output's bytes and decoded streams for what leaked. Each file has an `.expected.json` beside it listing the object numbers `laminapdf reveal` finds in four categories: `metadata`, `attachments`, `active-content` and `annotations`, and in `hidden-content` the optional content groups the default configuration turns off (history and hidden text are checked by the tests, not listed). Invisible text, `LAMINA-OCR-7f3a`, stands for a scan's OCR layer, which a sanitised file keeps.

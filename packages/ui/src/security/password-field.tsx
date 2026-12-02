@@ -29,6 +29,11 @@ export interface PasswordFieldProps {
   readonly announce?: boolean;
   /** The ID of a help line drawn elsewhere (one under two fields) that describes this one too. */
   readonly describedBy?: string | undefined;
+  /**
+   * `new` for a password being chosen (no saved one filled in), `existing` for one being checked
+   * (no strong password suggested); browsers are asked to keep neither.
+   */
+  readonly purpose?: "new" | "existing";
 }
 
 /** A masked password field with Show. */
@@ -48,8 +53,9 @@ export function PasswordField(props: PasswordFieldProps): ReactNode {
           id={id}
           className="paper-password-input"
           type={shown ? "text" : "password"}
-          // A new password: no saved one is filled in, and nothing here is a sign-in to remember.
-          autoComplete="new-password"
+          // Nothing here is a sign-in to fill or remember: a new password isn't filled with a saved
+          // one, and a field that checks a file's password isn't offered a strong new one.
+          autoComplete={props.purpose === "existing" ? "off" : "new-password"}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}

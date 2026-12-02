@@ -45,6 +45,7 @@ import { HttpRangeByteSource } from "../source/http-range.js";
 import { COPY_ABOVE, OpfsByteSource } from "../source/opfs.js";
 import { blobSource, readAll } from "../source.js";
 import { documentFingerprint, HEAD_BYTES } from "./fingerprint.js";
+import { forbiddenOf } from "./forbidden.js";
 import { newSession, type PageOrder, RewriteSteps, type Session } from "./session.js";
 
 let backend: RenderBackend | undefined;
@@ -760,14 +761,7 @@ async function openFrom(
  */
 export function forbiddenBy(model: Document): Forbidden[] {
   const info = model.encryptionInfo();
-  if (info === undefined || info.openedWith === "owner") return [];
-  const { annotate, modify, assemble, fillForms } = info.permissions;
-  return [
-    ...(annotate ? [] : (["comment"] as const)),
-    ...(modify ? [] : (["edit"] as const)),
-    ...(assemble ? [] : (["organise"] as const)),
-    ...(fillForms ? [] : (["fill"] as const)),
-  ];
+  return info === undefined ? [] : forbiddenOf(info.permissions, info.openedWith);
 }
 
 /**

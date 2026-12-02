@@ -73,8 +73,9 @@ pub struct MergeRequest {
     pub fields: MergeFields,
 }
 
-/// What a save call asks of a document.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What a save call asks of a document. `Debug` never shows an op log, which may hold a protect's
+/// passwords.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SaveCall {
     /// How a save with these options would go. Answered by [`SaveAnswer::Planned`].
     Plan(SaveRequest),
@@ -124,6 +125,30 @@ pub enum SaveCall {
     /// Forget the kept output: the write failed or was cancelled. Answered by
     /// [`SaveAnswer::Dropped`].
     Drop,
+}
+
+impl std::fmt::Debug for SaveCall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Plan(request) => f.debug_tuple("Plan").field(request).finish(),
+            Self::Write(request) => f.debug_tuple("Write").field(request).finish(),
+            Self::Merge(request) => f.debug_tuple("Merge").field(request).finish(),
+            Self::CopyWith { log, request } => f
+                .debug_struct("CopyWith")
+                .field("log", &format_args!("<{} bytes>", log.len()))
+                .field("request", request)
+                .finish(),
+            Self::Part { pages } => f.debug_struct("Part").field("pages", pages).finish(),
+            Self::Attachment { id } => f.debug_struct("Attachment").field("id", id).finish(),
+            Self::Read { offset, len } => f
+                .debug_struct("Read")
+                .field("offset", offset)
+                .field("len", len)
+                .finish(),
+            Self::Adopt => f.write_str("Adopt"),
+            Self::Drop => f.write_str("Drop"),
+        }
+    }
 }
 
 /// What a save call did.

@@ -45,7 +45,8 @@ export interface ProtectHost {
   /**
    * Protects the document with `options` as one step (taking the PDF/A claim out first when
    * `removeClaim` says so), then saves it; `signed` says the person agreed to the signatures going.
-   * Resolves whether the file was written (false: the person cancelled the save).
+   * Resolves true once the save has run: the step is made either way, and a save the person
+   * cancelled or that failed says so itself (the step waits for the next save).
    */
   protect(options: ProtectOptions, how: { readonly removeClaim: boolean; readonly signed: boolean }): Promise<boolean>;
   /** Writes a protected copy of the document, which stays as it is; resolves whether it was written. */

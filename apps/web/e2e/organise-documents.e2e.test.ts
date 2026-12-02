@@ -1,7 +1,7 @@
 // Organise's dialogs across files in the built reader (todo E2m, Paper O07 and O08), in this run's
 // browser, as a person uses them: insert two pages of another PDF after a page, by range; insert
 // from an encrypted PDF after typing its password (the pages come in, the result isn't
-// encrypted), and see one whose open password forbids copying refused; replace a page with a file's page; merge two files into the document; split it
+// encrypted), and one whose open password forbids copying after its permissions password; replace a page with a file's page; merge two files into the document; split it
 // every two pages (a folder the person picks in Chromium, its picker stubbed; one zip in Firefox
 // and WebKit, which can't write folders); and extract the selected pages as one file. Each edit is
 // one undo step, saved and read back by Lamina PDF's SDK. The dialogs pass axe, and nothing breaks

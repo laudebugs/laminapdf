@@ -1,0 +1,10 @@
+{
+  "$comment": "What a protected file's permission bits forbid whoever opened it, as the editors gate it (ISO 32000-2 Table 22): comment (bit 6, annotate), edit (bit 4, modify), organise (bit 11, assemble), fill (bit 9, fillForms). The owner (permissions) password lifts them all. Read by packages/viewer/src/worker/forbidden.test.ts and crates/laminapdf-desktop-engine/src/security.rs.",
+  "cases": [
+    { "openedWith": "user", "permissions": { "annotate": true, "modify": true, "assemble": true, "fillForms": true }, "forbidden": [] },
+    { "openedWith": "user", "permissions": { "annotate": false, "modify": false, "assemble": true, "fillForms": true }, "forbidden": ["comment", "edit"] },
+    { "openedWith": "user", "permissions": { "annotate": true, "modify": true, "assemble": false, "fillForms": false }, "forbidden": ["organise", "fill"] },
+    { "openedWith": "user", "permissions": { "annotate": false, "modify": false, "assemble": false, "fillForms": false }, "forbidden": ["comment", "edit", "organise", "fill"] },
+    { "openedWith": "owner", "permissions": { "annotate": false, "modify": false, "assemble": false, "fillForms": false }, "forbidden": [] }
+  ]
+}

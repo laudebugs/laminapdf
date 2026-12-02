@@ -698,4 +698,27 @@ mod tests {
             matches!(result, Ok((ToEngine::UnlockDocument { password, .. }, _)) if password.expose() == "pässwörd")
         );
     }
+
+    #[test]
+    fn debug_of_an_op_log_should_not_show_a_protect_s_passwords() {
+        let log = r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"correct horse","owner":"battery staple"}}]}"#;
+        let edit = ToEngine::Edit {
+            req: ReqId(1),
+            doc: DocId(1),
+            call: EditCall::Apply { log: log.into() },
+        };
+        let copy = crate::SaveCall::CopyWith {
+            log: log.into(),
+            request: crate::SaveRequest::default(),
+        };
+        let owner = EditCall::AuthenticateOwner {
+            password: Password::new("battery staple".into()),
+        };
+        for shown in [format!("{edit:?}"), format!("{copy:?}"), format!("{owner:?}")] {
+            assert!(
+                !shown.contains("correct horse") && !shown.contains("battery staple"),
+                "{shown}"
+            );
+        }
+    }
 }

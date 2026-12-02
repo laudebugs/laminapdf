@@ -467,9 +467,7 @@ export class FormController {
       ]);
       if (reading !== this.#reading) return;
       this.#behaviours = behaviours;
-      const access = new Map(this.#access);
-      if (this.#conflicts.agreed)
-        for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
+      const access = this.#accessNow(form.fields);
       const part = form.hasXfa ? await client.xfa() : undefined;
       // A signature holds the XFA part: a signed field, or the save planner's word that removing
       // it (a document change) would break one, as a certification or usage rights do.
@@ -487,6 +485,20 @@ export class FormController {
     } catch (error) {
       reportError(error);
     }
+  }
+
+  /**
+   * How each of `fields` may be changed now: as the read before found, open once the person agreed
+   * to a certification's question, and read only while the file's limits forbid filling it in
+   * (bit 9), until the permissions password lifts them.
+   */
+  #accessNow(fields: readonly FormField[]): Map<string, FieldAccess> {
+    const access = new Map(this.#access);
+    if (this.#conflicts.agreed)
+      for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
+    if (this.#viewer.edits.getState().forbidden.includes("fill"))
+      for (const field of fields) access.set(field.id, { kind: "read-only" });
+    return access;
   }
 
   /** One field visit's value, as one undo step. */

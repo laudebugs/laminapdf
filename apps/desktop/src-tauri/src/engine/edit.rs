@@ -10,7 +10,7 @@ use crate::DesktopError;
 
 /// What the webview asks of a document's edits: the protocol's `EditCall` as JSON tags it. The
 /// pipe's format can't read an internally tagged enum, so the two stay apart.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum EditRequest {
     /// Apply an op log (`{ "v": 1, "ops": [ … ] }`) as one transaction.
@@ -29,6 +29,22 @@ pub(crate) enum EditRequest {
     AuthenticateOwner { password: Password },
     /// How the document is protected now.
     Security,
+}
+
+/// Never shows an op log (a protect's holds its passwords) nor a password.
+impl std::fmt::Debug for EditRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Apply { log } => write!(f, "Apply {{ log: <{} bytes> }}", log.len()),
+            Self::PreviewSanitise { categories } => write!(f, "PreviewSanitise {{ categories: {categories} }}"),
+            Self::AuthenticateOwner { password } => write!(f, "AuthenticateOwner {{ password: {password:?} }}"),
+            Self::Undo => f.write_str("Undo"),
+            Self::Redo => f.write_str("Redo"),
+            Self::CancelRewrite => f.write_str("CancelRewrite"),
+            Self::CancelEncryption => f.write_str("CancelEncryption"),
+            Self::Security => f.write_str("Security"),
+        }
+    }
 }
 
 /// What an edit did, as the webview reads it.

@@ -74,7 +74,8 @@ function flowFor(engine: DesktopEngine, doc: number, saves: ProtectSaves, toasts
       shown();
       if (how.removeClaim) await viewer.edits.apply(CLAIM_OUT, laterMessage("protect.step.claim"));
       await viewer.edits.apply([setEncryptionOp(options)] as unknown as Ops, laterMessage("protect.step"));
-      void saves.save();
+      // The step is made: a save that fails says so itself, and the step waits for the next one.
+      await saves.save();
       return true;
     },
     protectCopy: async (options, how) => {

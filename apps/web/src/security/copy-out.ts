@@ -1,4 +1,4 @@
-// Asking for a file's permissions password before its pages are copied out (#904): a file opened
+// Asking for a file's permissions password before its pages are copied out: a file opened
 // with an open password whose limits forbid copying (bit 5) can't give its pages to another
 // document until its permissions password is given. The dialogs across files (documents.tsx) ask
 // through this store, which CopyOutDialog draws; the password goes from the field to the caller's

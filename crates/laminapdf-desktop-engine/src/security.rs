@@ -98,6 +98,35 @@ fn needs_password(opened: &Opened) -> bool {
     }
 }
 
+/// What a file's permission bits forbid whoever opened it, as the editors gate it (ISO 32000-2
+/// Table 22): comment (bit 6), edit (bit 4), organise (bit 11) and fill (bit 9); nothing for the
+/// owner password. The web viewer's `forbiddenOf` does the same; `fixtures/security/forbidden.json`
+/// pins both.
+fn forbidden_of(gated: Gated, owner: bool) -> Vec<&'static str> {
+    if owner {
+        return Vec::new();
+    }
+    [
+        ("comment", gated.annotate),
+        ("edit", gated.modify),
+        ("organise", gated.assemble),
+        ("fill", gated.fill_forms),
+    ]
+    .into_iter()
+    .filter_map(|(tool, allowed)| (!allowed).then_some(tool))
+    .collect()
+}
+
+/// The permission bits the editors gate on.
+#[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "one flag per permission bit")]
+struct Gated {
+    annotate: bool,
+    modify: bool,
+    assemble: bool,
+    fill_forms: bool,
+}
+
 /// How `opened` is protected, as the SDK's `EncryptionInfo`, the tools its limits forbid, the
 /// change waiting for the save and whether it asks for a password, as JSON. Never a key.
 pub(crate) fn security_json(opened: &Opened) -> String {
@@ -114,19 +143,13 @@ pub(crate) fn security_json(opened: &Opened) -> String {
     };
     let p = info.permissions;
     let owner = matches!(info.opened_with, OpenedWith::Owner);
-    let forbidden: Vec<&str> = if owner {
-        Vec::new()
-    } else {
-        [
-            ("comment", p.annotate),
-            ("edit", p.modify),
-            ("organise", p.assemble),
-            ("fill", p.fill_forms),
-        ]
-        .into_iter()
-        .filter_map(|(tool, allowed)| (!allowed).then_some(tool))
-        .collect()
+    let gated = Gated {
+        annotate: p.annotate,
+        modify: p.modify,
+        assemble: p.assemble,
+        fill_forms: p.fill_forms,
     };
+    let forbidden = forbidden_of(gated, owner);
     json!({
         "info": {
             "handler": info.handler,
@@ -159,6 +182,30 @@ pub(crate) fn security_json(opened: &Opened) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_permissions_forbid_should_match_the_shared_cases() {
+        let cases: Value =
+            serde_json::from_slice(&laminapdf_test_fixtures::fixture("security/forbidden.json")).unwrap();
+        for case in cases["cases"].as_array().unwrap() {
+            let p = &case["permissions"];
+            let flag = |name: &str| p[name].as_bool().unwrap();
+            let gated = Gated {
+                annotate: flag("annotate"),
+                modify: flag("modify"),
+                assemble: flag("assemble"),
+                fill_forms: flag("fillForms"),
+            };
+            let got = forbidden_of(gated, case["openedWith"] == "owner");
+            let want: Vec<&str> = case["forbidden"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            assert_eq!(got, want, "{case}");
+        }
+    }
 
     #[test]
     fn every_save_is_given_a_seed() {
