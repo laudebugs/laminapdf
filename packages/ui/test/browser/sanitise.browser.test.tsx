@@ -1,5 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { SanitiseDialog, type SanitiseReportData, SanitiseReportPanel, type SanitiseState } from "../../src/editing.ts";
+import { useSyncExternalStore } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import {
+  SanitiseDialog,
+  SanitiseFlow,
+  type SanitiseReportData,
+  SanitiseReportPanel,
+  type SanitiseState,
+} from "../../src/editing.ts";
+import { Button, Dialog, ToastQueue, ToastRegion } from "../../src/index.ts";
 import { SanitiseOfferNotice } from "../../src/security/sanitise-offer.tsx";
 import { cleanup, renderIn, settled } from "./render.tsx";
 
@@ -136,4 +145,155 @@ describe("Export…'s offer to sanitise first", () => {
       "This file contains 1 script. Sanitise first?",
     ]);
   });
+});
+
+/** A flow over a stand-in host that finds a little in every category. */
+function flowWithEverything(): SanitiseFlow {
+  const some = preview([{ kind: "info" }]);
+  const found: SanitiseReportData = {
+    ...some,
+    annotations: [{ kind: "annotation", object: 10, index: 0, subtype: "Text" }],
+    attachments: [{ kind: "embedded-file", object: 21 }],
+    activeContent: [{ kind: "trigger", object: 30, subtype: "JavaScript", trigger: "OpenAction" }],
+    hiddenContent: [{ kind: "optional-content-group", object: 70 }],
+    history: [{ kind: "revision", index: 0 }],
+  };
+  return new SanitiseFlow({
+    preview: () => Promise.resolve(found),
+    signatures: () => Promise.resolve(0),
+    apply: () => Promise.resolve(found),
+    removed: noop,
+  });
+}
+
+/** The dialog over `flow`, redrawn as it changes. */
+function Connected({ flow }: { readonly flow: SanitiseFlow }) {
+  const state = useSyncExternalStore(flow.subscribe.bind(flow), () => flow.getState());
+  return (
+    <SanitiseDialog
+      state={state}
+      fileName="file.pdf"
+      onPreset={(preset) => flow.choosePreset(preset)}
+      onTick={(category, on) => flow.tick(category, on)}
+      onRemove={noop}
+      onClose={noop}
+    />
+  );
+}
+
+describe("the Sanitise dialog's checkboxes", () => {
+  const NAMES = [
+    "Document information and metadata",
+    "Comments and markup",
+    "Attachments",
+    "Scripts and actions",
+    "Hidden layers and off-page content",
+  ];
+
+  /** The checkbox named `name` in the open dialog. */
+  const box = (name: string) => page.getByRole("dialog").getByRole("checkbox", { name, exact: true });
+
+  /** Clicks category `name` as a person does: on its words, which its label holds. */
+  const press = (name: string) => page.getByRole("dialog").getByText(name, { exact: true }).click();
+
+  it("toggles each category with a real click, and the preset follows", async () => {
+    const flow = flowWithEverything();
+    renderIn(<Connected flow={flow} />);
+    await flow.open();
+    await settled();
+    for (const name of NAMES) {
+      const before = (box(name).element() as HTMLInputElement).checked;
+      await press(name);
+      await expect.poll(() => (box(name).element() as HTMLInputElement).checked).toBe(!before);
+      // Ticking the comments makes Everything; any other change, Custom.
+      expect(flow.getState().preset).toBe(name === "Comments and markup" ? "everything" : "custom");
+      await press(name);
+      await expect.poll(() => (box(name).element() as HTMLInputElement).checked).toBe(before);
+      expect(flow.getState().preset).toBe("sharing");
+    }
+    // Every category ticked is the Everything preset.
+    for (const name of NAMES) if (!(box(name).element() as HTMLInputElement).checked) await press(name);
+    expect(flow.getState().preset).toBe("everything");
+  });
+
+  it("brings each category into view from the keyboard as the dialog scrolls, and Space toggles it", async () => {
+    // A short window, so the dialog's content scrolls.
+    await page.viewport(1280, 420);
+    const flow = flowWithEverything();
+    renderIn(<Connected flow={flow} />);
+    await flow.open();
+    await settled();
+    for (const name of NAMES) {
+      const input = box(name).element() as HTMLInputElement;
+      // Tab until the category has focus, as a person does.
+      for (let i = 0; i < 20 && document.activeElement !== input; i++) await userEvent.tab();
+      const row = input.closest("label")?.getBoundingClientRect();
+      const before = input.checked;
+      await userEvent.keyboard(" ");
+      await expect.poll(() => input.checked).toBe(!before);
+      expect([name, row !== undefined && row.top >= 0 && row.bottom <= window.innerHeight]).toEqual([name, true]);
+    }
+    await page.viewport(1280, 800);
+  });
+
+  it("toggles a category from the keyboard with Space", async () => {
+    const flow = flowWithEverything();
+    renderIn(<Connected flow={flow} />);
+    await flow.open();
+    await settled();
+    const input = box("Attachments").element() as HTMLInputElement;
+    input.focus();
+    await userEvent.keyboard(" ");
+    await expect.poll(() => input.checked).toBe(false);
+    expect([flow.getState().selection.has("attachments"), flow.getState().preset]).toEqual([false, "custom"]);
+  });
+});
+
+describe("a toast over an open dialog", () => {
+  for (const [layout, width, height] of [
+    ["a desktop window", 1280, 800],
+    ["a phone's sheet", 390, 844],
+  ] as const) {
+    it(`leaves the dialog's buttons clickable, however tall the dialog, in ${layout}`, async () => {
+      await page.viewport(width, height);
+      const queue = new ToastQueue();
+      const pressed = vi.fn();
+      renderIn(
+        <>
+          <Dialog
+            isOpen
+            onOpenChange={noop}
+            title="Export"
+            closeLabel="Close"
+            actions={
+              <>
+                <Button onPress={noop}>Cancel</Button>
+                <Button variant="primary" onPress={pressed}>
+                  Export text
+                </Button>
+              </>
+            }
+          >
+            <div style={{ blockSize: "3000px" }}>A form taller than the window</div>
+          </Dialog>
+          <ToastRegion queue={queue} aria-label="Notifications" />
+        </>,
+      );
+      queue.add({
+        message: "An update is ready",
+        action: { label: "Reload", onPress: noop },
+        timeout: Number.POSITIVE_INFINITY,
+      });
+      await settled();
+      const go = page.getByRole("button", { name: "Export text" }).element() as HTMLElement;
+      const rect = go.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      // The button ends above the toasts, wherever the toast is across the window.
+      const toasts = document.querySelector(".paper-toast-list")?.getBoundingClientRect();
+      expect([go.contains(hit), rect.bottom <= (toasts?.top ?? 0)]).toEqual([true, true]);
+      await page.getByRole("button", { name: "Export text" }).click();
+      expect(pressed).toHaveBeenCalledOnce();
+      await page.viewport(1280, 800);
+    });
+  }
 });

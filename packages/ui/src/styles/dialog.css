@@ -12,6 +12,8 @@
     grid-template-rows: minmax(0, 1fr);
     place-items: center;
     padding: var(--paper-space-16);
+    /* Toasts sit above modals: the card keeps its foot, and its actions, above them. */
+    padding-block-end: max(var(--paper-space-16), var(--ui-toast-clearance, 0rem));
     background: var(--paper-scrim);
   }
 

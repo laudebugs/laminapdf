@@ -82,6 +82,17 @@ async function fromPalette(page: Page): Promise<Locator> {
 /** The checkbox of the category named `name`. */
 const category = (dialog: Locator, name: string) => dialog.getByRole("checkbox", { name, exact: true });
 
+/**
+ * Ticks or unticks the category named `name` as a person does: a click on its words, which its
+ * label holds. Its input is visually hidden, and Firefox and WebKit can't scroll a clipped input
+ * into view, so a click forced on the input misses it once the dialog scrolls.
+ */
+async function toggle(dialog: Locator, name: string): Promise<void> {
+  const before = await category(dialog, name).isChecked();
+  await dialog.locator(".paper-sanitise-name").getByText(name, { exact: true }).click();
+  await expect.poll(() => category(dialog, name).isChecked()).toBe(!before);
+}
+
 /** The confirm button, whatever its count. */
 const removeButton = (dialog: Locator) => dialog.getByRole("button", { name: /^Remove (\d+ items|1 item)$/ });
 
@@ -125,7 +136,7 @@ describe("sanitise", () => {
     expect(await category(dialog, "Comments and markup").isChecked()).toBe(true);
     await expect.poll(() => buttonCount(dialog)).toBeGreaterThan(sharing);
     // Unticking one makes the preset Custom.
-    await category(dialog, "Attachments").uncheck({ force: true });
+    await toggle(dialog, "Attachments");
     expect(await dialog.getByLabel("Preset").inputValue()).toBe("custom");
     await dialog.getByLabel("Preset").selectOption("everything");
     await buttonCount(dialog);
@@ -208,7 +219,7 @@ describe("sanitise", () => {
       "Hidden layers and off-page content",
     ]) {
       const box = category(dialog, name);
-      if ((await box.isChecked()) && !(await box.isDisabled())) await box.uncheck({ force: true });
+      if ((await box.isChecked()) && !(await box.isDisabled())) await toggle(dialog, name);
     }
     const remove = dialog.getByRole("button", { name: "Remove signatures and sanitise" });
     await remove.waitFor({ timeout: 20_000 });
