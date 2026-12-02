@@ -66,7 +66,16 @@ JetBrains Mono is the monospace because it is OFL with no reserved name, covers 
 
 So `∑ √ ≤` and the like come from JetBrains Mono, the last resort among the fonts that fill in for another. Source Code Pro, the example in the issue, reserves "Source" like Source Sans 3 and would need renaming too.
 
-The reader fetches each file from the app's own origin the first time a text needs it, never at startup. Its service worker keeps the file once fetched, and leaves the three picker fonts (Newsreader, JetBrains Mono and Noto Sans Symbols 2) out of its install, so a reader who never adds text in them downloads none.
+**For nine symbols** that no other bundled font has, two subsets fill in. The font selects leave them out (`fallbackOnly` in `PDF_FONTS`), and `test/budget.test.ts` keeps them under 6 KB together. Each also keeps the space.
+
+| File | Size | Characters |
+| --- | --- | --- |
+| `noto-sans-math-symbols-regular.ttf` | 2,440 bytes | ⇐ ⇒ ⇔ ↩ ↪ ∆ |
+| `noto-sans-symbols-regular.ttf` | 2,252 bytes | ₪ ⅓ ⅔ |
+
+Two source fonts are needed: Noto Sans lacks the five arrows and ∆, and Noto Sans Math lacks ₪, ⅓ and ⅔. Neither licence reserves a font name.
+
+The reader fetches each file from the app's own origin the first time a text needs it, never at startup. Its service worker keeps the file once fetched, and leaves the three picker fonts (Newsreader, JetBrains Mono and Noto Sans Symbols 2) and the two symbol subsets out of its install, so a reader who never adds text in them downloads none.
 
 Lamina Sans and Noto Sans Arabic stay in the install, because the reader embeds them offline. `PDF_FONTS`, in `@laminapdf/fonts/pdf` (a module of its own, so the reader's entry carries none of it), lists each file with its `bytes`, so the picker can name Noto Sans Symbols 2 and its size before it fetches it.
 
@@ -74,7 +83,7 @@ Lamina Sans and Noto Sans Arabic stay in the install, because the reader embeds 
 
 ## How the files are made
 
-`tools/fonts/subset.py` writes `files/`, `pdf/`, `fonts.css` and the `outputs` and `pdf` of `fonts.lock.json` from four npm packages and three files of the Google Fonts repository. It checks each source file against the SHA-256 in the lock and limits the variable fonts to the weights above. Each file keeps Latin or Latin Extended (the same ranges as Google Fonts' subsets) and the OpenType features text needs: kerning, marks, ligatures, contextual alternates, case forms and figure styles. Hinting is dropped, Source Sans 3 is renamed, and the result is compressed to WOFF2 (the PDF faces stay TrueType).
+`tools/fonts/subset.py` writes `files/`, `pdf/`, `fonts.css` and the `outputs` and `pdf` of `fonts.lock.json` from four npm packages and files of the Google Fonts repository. It checks each source file against the SHA-256 in the lock and limits the variable fonts to the weights above. Each file keeps Latin or Latin Extended (the same ranges as Google Fonts' subsets) and the OpenType features text needs: kerning, marks, ligatures, contextual alternates, case forms and figure styles. Hinting is dropped, Source Sans 3 is renamed, and the result is compressed to WOFF2 (the PDF faces stay TrueType).
 
 Running it twice gives the same bytes.
 
@@ -87,13 +96,15 @@ Running it twice gives the same bytes.
 
 Newsreader, Caveat and Noto Sans Arabic come from Fontsource's packages, which repackage Google Fonts' builds of the upstream fonts, because their projects publish no npm package of their own.
 
-The three fonts of the reader's font picker (below) come from [google/fonts](https://github.com/google/fonts) at one commit, `5026800`, because Fontsource's packages hold only WOFF2 subsets by script (Noto Sans Symbols 2 in six pieces), and the picker's fonts are whole TrueType files:
+The three fonts of the reader's font picker and the sources of the two symbol subsets (below) come from [google/fonts](https://github.com/google/fonts) at one commit, `5026800`, because Fontsource's packages hold only WOFF2 subsets by script (Noto Sans Symbols 2 in six pieces), and the picker's fonts are whole TrueType files. The subsets are cut from whole files too, with Noto Sans fixed at weight 400 and width 100:
 
 | Source | File in `google/fonts` | Upstream |
 | --- | --- | --- |
 | Newsreader 1.003 | `ofl/newsreader/Newsreader[opsz,wght].ttf` | [productiontype/Newsreader](https://github.com/productiontype/Newsreader) |
 | JetBrains Mono 2.211 | `ofl/jetbrainsmono/JetBrainsMono[wght].ttf` | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) |
 | Noto Sans Symbols 2 2.008 | `ofl/notosanssymbols2/NotoSansSymbols2-Regular.ttf` | [notofonts/symbols](https://github.com/notofonts/symbols) |
+| Noto Sans 2.015 | `ofl/notosans/NotoSans[wdth,wght].ttf` | [notofonts/latin-greek-cyrillic](https://github.com/notofonts/latin-greek-cyrillic) |
+| Noto Sans Math 3.000 | `ofl/notosansmath/NotoSansMath-Regular.ttf` | [notofonts/math](https://github.com/notofonts/math) |
 
 The lock's `urls` give each file's address at that commit and `files` its SHA-256. Fetch them first: the script never touches the network. Save each under the name `urls` lists, next to the tarballs.
 
@@ -127,3 +138,5 @@ The fonts are under the SIL Open Font License 1.1, and each licence text ships i
 | Noto Sans Arabic | 2.012 | © 2022 The Noto Project Authors | [OFL 1.1](LICENSES/NotoSansArabic-OFL.txt) |
 | JetBrains Mono | 2.211 | © 2020 The JetBrains Mono Project Authors | [OFL 1.1](LICENSES/JetBrainsMono-OFL.txt) |
 | Noto Sans Symbols 2 | 2.008 | © 2022 The Noto Project Authors | [OFL 1.1](LICENSES/NotoSansSymbols2-OFL.txt) |
+| Noto Sans (subset) | 2.015 | © 2022 The Noto Project Authors | [OFL 1.1](LICENSES/NotoSans-OFL.txt) |
+| Noto Sans Math (subset) | 3.000 | © 2022 The Noto Project Authors | [OFL 1.1](LICENSES/NotoSansMath-OFL.txt) |

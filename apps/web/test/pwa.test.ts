@@ -32,6 +32,8 @@ describe("the precache", () => {
         "assets/lamina_pdf_render_hayro-d4.wasm",
         "assets/noto-sans-symbols-2-regular-e5.ttf",
         "assets/newsreader-regular-a9.ttf",
+        "assets/noto-sans-math-symbols-regular-f1.ttf",
+        "assets/noto-sans-symbols-regular-f2.ttf",
         "assets/jetbrains-mono-regular-b8.ttf",
         "assets/lamina-sans-regular-c7.ttf",
         "assets/noto-sans-arabic-regular-d6.ttf",

@@ -25,6 +25,8 @@ describe("PDF_FONTS", () => {
       "jetbrains-mono",
       "noto-sans-symbols-2",
       "noto-sans-arabic",
+      "noto-sans-math-symbols",
+      "noto-sans-symbols",
     ]);
     const largest = [...PDF_FONTS].sort((a, b) => b.bytes - a.bytes)[0];
     expect(largest?.id).toBe("noto-sans-symbols-2");
@@ -35,6 +37,15 @@ describe("PDF_FONTS", () => {
       "lamina-sans",
       "noto-sans-symbols-2",
       "noto-sans-arabic",
+      "noto-sans-math-symbols",
+      "noto-sans-symbols",
+    ]);
+  });
+
+  it("offers every font but the two symbol subsets for a text to be set in", () => {
+    expect(PDF_FONTS.filter((font) => font.fallbackOnly).map((font) => font.id)).toEqual([
+      "noto-sans-math-symbols",
+      "noto-sans-symbols",
     ]);
   });
 

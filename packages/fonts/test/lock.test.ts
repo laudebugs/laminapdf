@@ -45,6 +45,8 @@ describe("fonts.lock.json", () => {
       "noto-sans-arabic": ["package/LICENSE", "NotoSansArabic-OFL.txt"],
       "jetbrains-mono": ["jetbrains-mono-OFL.txt", "JetBrainsMono-OFL.txt"],
       "noto-sans-symbols-2": ["noto-sans-symbols-2-OFL.txt", "NotoSansSymbols2-OFL.txt"],
+      "noto-sans": ["noto-sans-OFL.txt", "NotoSans-OFL.txt"],
+      "noto-sans-math": ["noto-sans-math-OFL.txt", "NotoSansMath-OFL.txt"],
     };
     const sources = lock().sources;
     for (const source of sources) {
@@ -64,7 +66,13 @@ describe("fonts.lock.json", () => {
 
   it("pins every Google Fonts file to one commit, in the URL that fetches it", () => {
     const pinned = lock().sources.filter((s) => s.commit !== undefined);
-    expect(pinned.map((s) => s.id)).toEqual(["newsreader-ttf", "jetbrains-mono", "noto-sans-symbols-2"]);
+    expect(pinned.map((s) => s.id)).toEqual([
+      "newsreader-ttf",
+      "jetbrains-mono",
+      "noto-sans-symbols-2",
+      "noto-sans",
+      "noto-sans-math",
+    ]);
     for (const source of pinned) {
       expect(source.commit).toMatch(/^[0-9a-f]{40}$/);
       for (const member of Object.keys(source.files)) {
@@ -78,11 +86,7 @@ describe("fonts.lock.json", () => {
     for (const file of ["newsreader", "jetbrains-mono", "noto-sans-symbols-2"]) {
       expect(pdf[`pdf/${file}-regular.ttf`]?.coverage.split(",").length).toBeGreaterThan(20);
     }
-    expect(sources.filter((s) => s.commit !== undefined).map((s) => s.licence)).toEqual([
-      "OFL-1.1",
-      "OFL-1.1",
-      "OFL-1.1",
-    ]);
+    expect(new Set(sources.filter((s) => s.commit !== undefined).map((s) => s.licence))).toEqual(new Set(["OFL-1.1"]));
   });
 
   it("records the tool versions pinned in tools/fonts/requirements.txt", () => {

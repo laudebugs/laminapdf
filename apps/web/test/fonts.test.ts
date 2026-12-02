@@ -297,6 +297,20 @@ describe("the symbol picker's data", () => {
     }
   });
 
+  it("draws each restored symbol in the subset that has it", () => {
+    const { registry: fonts } = registry();
+    expect(fallbackChain(fonts.list(), "helvetica", "⇐⇒⇔↩↪∆").fonts).toEqual(["helvetica", "noto-sans-math-symbols"]);
+    expect(fallbackChain(fonts.list(), "helvetica", "₪⅓⅔").fonts).toEqual(["helvetica", "noto-sans-symbols"]);
+    const offered = SYMBOL_GROUPS.flatMap((group) => group.symbols.map((symbol) => symbol.character));
+    expect([..."⇐⇒⇔↩↪∆₪⅓⅔"].filter((character) => !offered.includes(character))).toEqual([]);
+  });
+
+  it("keeps the symbol subsets out of the font selects, though the fallback chain takes them", () => {
+    const { registry: fonts } = registry();
+    const hidden = fonts.list().filter((font) => !fonts.selectable().includes(font));
+    expect(hidden.map((font) => font.id)).toEqual(["noto-sans-math-symbols", "noto-sans-symbols"]);
+  });
+
   it("draws the dingbats in Noto Sans Symbols 2, the arrows and marks in Lamina Sans, and the maths it lacks in the monospace", () => {
     const { registry: fonts } = registry();
     expect(fallbackChain(fonts.list(), "lamina-sans", "a ★ ✓ → ©").fonts).toEqual([

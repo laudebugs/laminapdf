@@ -26,6 +26,11 @@ export interface PdfFont {
    * `fallbackChain` follow it.
    */
   readonly preferred: boolean;
+  /**
+   * Set for a file that only fills in for other fonts: it holds a handful of symbols, so no font
+   * select offers it, and a text takes it through the fallback chain.
+   */
+  readonly fallbackOnly?: boolean;
   /** What the file covers, as a CSS `unicode-range`, which `fonts.lock.json` records too. */
   readonly coverage: string;
 }
@@ -35,8 +40,10 @@ export interface PdfFont {
  * Sans 3 under its served name, since its licence reserves "Source") for Latin and Latin Extended;
  * Newsreader, a serif; JetBrains Mono, a monospace; Noto Sans Symbols 2, for the arrows, maths,
  * dingbats and other signs the others lack (the largest, 660 KB); and Noto Sans Arabic for Arabic.
- * Newsreader, JetBrains Mono and Noto Sans Symbols 2 are whole, every character the font maps. They
- * are fetched when needed and never preloaded.
+ * Newsreader, JetBrains Mono and Noto Sans Symbols 2 are whole, every character the font maps. Last
+ * come two subsets of under 3 KB each, which the picker doesn't list: Noto Sans Math (⇐ ⇒ ⇔ ↩ ↪ ∆)
+ * and Noto Sans (₪ ⅓ ⅔), for the symbols nothing above has. All are fetched when needed and never
+ * preloaded.
  */
 export const PDF_FONTS: readonly PdfFont[] = Object.freeze([
   Object.freeze({
@@ -88,5 +95,25 @@ export const PDF_FONTS: readonly PdfFont[] = Object.freeze([
     preferred: true,
     coverage:
       "U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FBC2,U+FBD3-FD8F,U+FD92-FDC7,U+FDCF,U+FDF0-FDFF,U+FE70-FE74,U+FE76-FEFC",
+  }),
+  Object.freeze({
+    id: "noto-sans-math-symbols",
+    family: "Noto Sans Math",
+    file: "pdf/noto-sans-math-symbols-regular.ttf",
+    href: new URL("../pdf/noto-sans-math-symbols-regular.ttf", import.meta.url).href,
+    bytes: 2440,
+    preferred: true,
+    fallbackOnly: true,
+    coverage: "U+0020,U+21A9-21AA,U+21D0,U+21D2,U+21D4,U+2206",
+  }),
+  Object.freeze({
+    id: "noto-sans-symbols",
+    family: "Noto Sans",
+    file: "pdf/noto-sans-symbols-regular.ttf",
+    href: new URL("../pdf/noto-sans-symbols-regular.ttf", import.meta.url).href,
+    bytes: 2252,
+    preferred: true,
+    fallbackOnly: true,
+    coverage: "U+0020,U+20AA,U+2153-2154",
   }),
 ] as const);
