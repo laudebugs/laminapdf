@@ -67,8 +67,12 @@ pub enum Baseline {
 ///   given by its bytes is one face: name the bold face as `font` instead. Setting either to
 ///   `false` picks the regular face. A run whose own font has no faces to pick from (an
 ///   embedded subset, a TrueType font) takes `bold: true` as a fallback: its glyphs are filled
-///   and stroked in their colour with a thin line, unless the font's name already says bold. Italic
-///   has no such fallback and is refused (`invalid-op`).
+///   and stroked in their colour with a thin line, unless the font's name already says bold. It
+///   takes `italic: true` too, as a slant of about 12 degrees, unless the name already says italic or
+///   oblique: the text matrix is sheared for the run and put back after it, which needs the run's
+///   text object to have no line move after it before its next `Tm` and no text rise
+///   (`content-not-editable` otherwise). Neither can be taken off: `false` on such a font is
+///   refused (`invalid-op`).
 /// * `size` is the glyphs' new size in points; `colour` the fill colour.
 /// * `underline` draws a line under the run, as a path after the text; it can't be set in the
 ///   same op as `align` or `lineSpacing`, which would move the text and leave the line. Lamina PDF doesn't read an
@@ -275,6 +279,9 @@ impl SetTextStyle {
         if self.embolden(&facts.own_name) {
             style = style.with_bold_width(EMBOLDEN * facts.size * scale);
         }
+        if self.slant(&facts.own_name) {
+            style = style.with_slant(SLANT);
+        }
 
         let page = cos_page(doc, &self.page)?;
         let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
@@ -413,17 +420,14 @@ impl SetTextStyle {
             )))),
             None if self.bold.is_some() || self.italic.is_some() => {
                 let Some(family) = own.and_then(|f| family_of(f.base_font())) else {
-                    // A font with no faces to pick from: bold is drawn over it, as a fallback.
-                    return if self.italic.is_some() {
-                        Err(Error::InvalidOp(
-                            "italic needs a standard font to take the face from: set font",
-                        ))
-                    } else if self.bold == Some(true) {
-                        Ok(None)
-                    } else {
+                    // A font with no faces to pick from: bold is drawn over it and italic slanted,
+                    // as a fallback. Neither can be taken off.
+                    return if self.bold == Some(false) || self.italic == Some(false) {
                         Err(Error::InvalidOp(
                             "a font with no regular face can't be made regular: set font",
                         ))
+                    } else {
+                        Ok(None)
                     };
                 };
                 let face = standard(family, self.bold.unwrap_or(own_bold), self.italic.unwrap_or(own_italic));
@@ -431,6 +435,14 @@ impl SetTextStyle {
             }
             None => Ok(None),
         }
+    }
+
+    /// Whether the run's own font gets synthetic italic: as for bold, `italic` is asked, no `font`
+    /// is named, there is no standard family to take an italic face from, and the name doesn't say
+    /// italic already.
+    fn slant(&self, own_name: &str) -> bool {
+        let standard_family = Standard14::from_base_font(own_name).and_then(|f| family_of(f.base_font()));
+        self.italic == Some(true) && self.font.is_none() && standard_family.is_none() && !named_italic(own_name)
     }
 
     /// Whether the run's own font gets synthetic bold: `bold` is asked, no `font` is named, the
@@ -635,6 +647,16 @@ const EMBOLDEN: f64 = 0.03;
 fn named_bold(base_font: &str) -> bool {
     let name = base_font.to_ascii_lowercase();
     ["bold", "black", "heavy"].iter().any(|weight| name.contains(weight))
+}
+
+/// How far synthetic italic leans the glyphs: the tangent of 12 degrees, the slant of the standard
+/// italic faces.
+const SLANT: f64 = 0.212_556_561_669_97;
+
+/// Whether a font's name says it is italic already (`Arial-ItalicMT`, `Source Sans Oblique`).
+fn named_italic(base_font: &str) -> bool {
+    let name = base_font.to_ascii_lowercase();
+    ["italic", "oblique", "slanted"].iter().any(|word| name.contains(word))
 }
 
 /// Whether a standard 14 face is bold and whether it is italic.

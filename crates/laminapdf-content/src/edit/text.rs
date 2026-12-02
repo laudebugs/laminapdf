@@ -4,10 +4,11 @@
 
 use std::ops::Range;
 
+use laminapdf_model::Matrix;
 use laminapdf_syntax::{Object, PdfString, StringFormat};
 
 use super::edits::op;
-use super::style::{Placed, Segment, SegmentStyle, Tracker, place};
+use super::style::{Placed, RunAt, Segment, SegmentStyle, Tracker, place};
 use super::{ContentObjectId, ContentOp, ContentOps, NotEditable};
 
 /// One glyph a text object shows, as [`ContentOps::rewrite_text`] reads and writes it: its
@@ -80,7 +81,7 @@ pub(super) struct Spacing {
 
 impl Spacing {
     /// How far a glyph moves the pen, in unscaled text space (§9.4.4).
-    fn advance(self, glyph: ShownGlyph) -> f64 {
+    pub(super) fn advance(self, glyph: ShownGlyph) -> f64 {
         if glyph.is_gap() {
             return self.kern(-glyph.width);
         }
@@ -89,7 +90,7 @@ impl Spacing {
     }
 
     /// How far a `TJ` number moves the pen, in unscaled text space.
-    fn kern(self, number: f64) -> f64 {
+    pub(super) fn kern(self, number: f64) -> f64 {
         -number / 1000.0 * self.size * self.scaling
     }
 
@@ -348,6 +349,127 @@ fn replaced(
     (kept, width)
 }
 
+/// Writes an operator that isn't a touched show, after the range: a line move after the range takes
+/// the width difference (`shift`), and after a sheared run each is written as the line matrix it
+/// makes. `after` is whether the line's next move took the difference, once the range has ended.
+fn follow_line(
+    original: ContentOp,
+    sheared: bool,
+    shift: f64,
+    after: &mut Option<bool>,
+    tracker: &Tracker,
+    out: &mut Vec<ContentOp>,
+) -> Result<(), NotEditable> {
+    let keyword = original.keyword.clone();
+    if sheared && matches!(&keyword[..], b"Td" | b"TD" | b"T*" | b"'" | b"\"") {
+        let moves = matches!(&keyword[..], b"Td" | b"TD");
+        let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
+        let same_line = moves && ty.abs() <= f64::EPSILON;
+        // The width difference goes to the line's moves on the range's own line, as it does for a
+        // relative `Td`, but each is written whole.
+        let adjust = if same_line && after.is_some() { shift } else { 0.0 };
+        if after.is_some() {
+            *after = same_line.then_some(true);
+        }
+        out.extend(as_line_matrix(&original, tracker, adjust)?);
+        return Ok(());
+    }
+    match (*after, &keyword[..]) {
+        (Some(moved), b"Td" | b"TD") if shift.abs() > f64::EPSILON => {
+            let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
+            let same_line = ty.abs() <= f64::EPSILON;
+            let delta = match (same_line, moved) {
+                (true, false) => Some(shift),
+                (false, true) => Some(-shift),
+                _ => None,
+            };
+            let mut written = original;
+            if let Some(delta) = delta {
+                let tx = written.operands.first().and_then(Object::as_f64).unwrap_or(0.0);
+                if let Some(first) = written.operands.first_mut() {
+                    *first = Object::number(tx + delta);
+                }
+                written.span = None;
+            }
+            out.push(written);
+            *after = same_line.then_some(true);
+        }
+        (Some(true), b"T*" | b"'" | b"\"") => {
+            out.push(op(b"Td", vec![Object::number(-shift), Object::number(0.0)]));
+            out.push(original);
+            *after = None;
+        }
+        (Some(_), b"Tm" | b"T*" | b"'" | b"\"") => {
+            out.push(original);
+            *after = None;
+        }
+        _ => out.push(original),
+    }
+    Ok(())
+}
+
+/// A line move or a `'` or `"` written as the line matrix it makes, moved `adjust` along the
+/// line: for the operators that follow a sheared run, whose `Tm` replaced the line matrix they
+/// are relative to.
+fn as_line_matrix(original: &ContentOp, tracker: &Tracker, adjust: f64) -> Result<Vec<ContentOp>, NotEditable> {
+    let line = tracker.line_matrix().ok_or(NotEditable::ContentUnreadable)?;
+    let placed = Matrix::translate(adjust, 0.0).then(&line);
+    let mut out = Vec::new();
+    match &original.keyword[..] {
+        b"TD" => {
+            let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
+            out.push(op(b"TL", vec![Object::number(-ty)]));
+        }
+        b"\"" => {
+            out.push(op(b"Tw", original.operands.first().cloned().into_iter().collect()));
+            out.push(op(b"Tc", original.operands.get(1).cloned().into_iter().collect()));
+        }
+        _ => {}
+    }
+    out.push(op(b"Tm", placed.to_array().map(Object::number).to_vec()));
+    if matches!(&original.keyword[..], b"'" | b"\"") {
+        out.push(op(b"Tj", original.operands.last().cloned().into_iter().collect()));
+    }
+    Ok(out)
+}
+
+/// The width of a show operator's pieces, in unscaled text space.
+fn width_of(pieces: &[Piece], glyphs: &[ShownGlyph], spacing: Spacing) -> f64 {
+    pieces
+        .iter()
+        .map(|p| match p {
+            Piece::Glyph(i) => glyphs.get(*i).map_or(0.0, |&g| spacing.advance(g)),
+            Piece::Kern(n) => spacing.kern(*n),
+            Piece::Ops(_) => 0.0,
+        })
+        .sum()
+}
+
+/// How far into a show operator the glyphs `range` start (unscaled text space), and the glyphs and
+/// numbers from the range's first glyph to its last, the numbers as gaps.
+fn lead_and_kept(
+    pieces: &[Piece],
+    glyphs: &[ShownGlyph],
+    range: &Range<usize>,
+    spacing: Spacing,
+) -> (f64, Vec<ShownGlyph>) {
+    let (mut lead, mut kept) = (0.0, Vec::new());
+    let mut inside = false;
+    for piece in pieces {
+        match piece {
+            Piece::Glyph(i) if range.contains(i) => {
+                inside = i + 1 < range.end;
+                kept.extend(glyphs.get(*i).copied());
+            }
+            Piece::Kern(n) if inside => kept.push(ShownGlyph::gap(-n)),
+            Piece::Glyph(i) if kept.is_empty() => lead += glyphs.get(*i).map_or(0.0, |&g| spacing.advance(g)),
+            Piece::Kern(n) if kept.is_empty() => lead += spacing.kern(*n),
+            _ => {}
+        }
+    }
+    (lead, kept)
+}
+
 /// The width of the glyphs a rewrite took out and the width of what it put in, in unscaled text
 /// space (§9.4.4: the font size, `Tc`, `Tw` and `Tz` are in them). Multiply by how many user-space
 /// units one unit of text space is to measure them on the page.
@@ -483,17 +605,35 @@ impl ContentOps {
         // After the range: whether the line's next move took the difference.
         let mut after: Option<bool> = None;
         let mut out: Vec<ContentOp> = Vec::new();
+        // After a sheared run: its `Tm` put the line matrix where the pen was, so the line moves
+        // that follow are written as the line matrices they make (`Tm`), which don't start from it.
+        let mut sheared = false;
         for original in ops {
             let keyword = original.keyword.clone();
+
             spacing.update(&keyword, &original.operands);
             let read = if shows(&keyword) {
                 Some(pieces(&original, glyphs, &mut next)?)
             } else {
                 None
             };
+            if read.is_some() {
+                tracker.before_show(&keyword);
+            }
+            let drawn: f64 = read.as_ref().map_or(0.0, |p| width_of(p, glyphs, spacing));
             let touched = read.filter(|p| p.iter().any(|p| matches!(p, Piece::Glyph(i) if range.contains(i))));
             if let Some(pieces) = touched {
-                let placed = place(segments, &tracker)?;
+                if sheared && matches!(&keyword[..], b"'" | b"\"") {
+                    return Err(NotEditable::ContentUnreadable);
+                }
+                let (lead, kept) = lead_and_kept(&pieces, glyphs, &range, spacing);
+                let at = RunAt {
+                    lead,
+                    spacing,
+                    kept: keep.then_some(kept.as_slice()),
+                };
+                let placed = place(segments, &tracker, &at)?;
+                sheared |= segments.iter().any(|s| s.style.slant.is_some());
                 touched_shows += 1;
                 if keep && touched_shows > 1 {
                     return Err(NotEditable::ContentUnreadable);
@@ -512,42 +652,13 @@ impl ContentOps {
                 if next >= range.end {
                     after = Some(false);
                 }
+                tracker.advance(drawn + delta.shift());
                 tracker.follow(&original);
                 continue;
             }
+            tracker.advance(drawn);
             tracker.follow(&original);
-            let shift = width.shift();
-            match (after, &keyword[..]) {
-                (Some(moved), b"Td" | b"TD") if shift.abs() > f64::EPSILON => {
-                    let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
-                    let same_line = ty.abs() <= f64::EPSILON;
-                    let delta = match (same_line, moved) {
-                        (true, false) => Some(shift),
-                        (false, true) => Some(-shift),
-                        _ => None,
-                    };
-                    let mut written = original;
-                    if let Some(delta) = delta {
-                        let tx = written.operands.first().and_then(Object::as_f64).unwrap_or(0.0);
-                        if let Some(first) = written.operands.first_mut() {
-                            *first = Object::number(tx + delta);
-                        }
-                        written.span = None;
-                    }
-                    out.push(written);
-                    after = same_line.then_some(true);
-                }
-                (Some(true), b"T*" | b"'" | b"\"") => {
-                    out.push(op(b"Td", vec![Object::number(-shift), Object::number(0.0)]));
-                    out.push(original);
-                    after = None;
-                }
-                (Some(_), b"Tm" | b"T*" | b"'" | b"\"") => {
-                    out.push(original);
-                    after = None;
-                }
-                _ => out.push(original),
-            }
+            follow_line(original, sheared, width.shift(), &mut after, &tracker, &mut out)?;
         }
         if next < range.end {
             return Err(NotEditable::ContentUnreadable);

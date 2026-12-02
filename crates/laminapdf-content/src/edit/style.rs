@@ -3,6 +3,7 @@
 //! back what the object had, and whole lines of an object moved along or across their baselines
 //! to align them or space them.
 
+use laminapdf_model::Matrix;
 use laminapdf_syntax::{Name, Object};
 
 use super::edits::op;
@@ -59,6 +60,11 @@ pub struct SegmentStyle {
     /// colour with a line this wide, in user space units. Text the object draws in another render
     /// mode than fill can't take it.
     pub bold_width: Option<f64>,
+    /// Synthetic italic: the glyphs are sheared by this much (the horizontal shift per unit of
+    /// height, `tan` of the slant angle) about their baseline. Written as a text matrix that is
+    /// put back after the run, so the object's text must have no line move after the run before
+    /// its next `Tm` (or its end), and no text rise.
+    pub slant: Option<f64>,
 }
 
 impl SegmentStyle {
@@ -73,6 +79,7 @@ impl SegmentStyle {
             fill: None,
             rise: None,
             bold_width: None,
+            slant: None,
         }
     }
 
@@ -119,6 +126,16 @@ impl SegmentStyle {
     #[must_use]
     pub const fn with_bold_width(mut self, width: f64) -> Self {
         self.bold_width = Some(width);
+        self
+    }
+
+    /// The same style sheared by `slant` (the horizontal shift per unit of height), for synthetic
+    /// italic.
+    ///
+    /// Added in 0.8.0.
+    #[must_use]
+    pub const fn with_slant(mut self, slant: f64) -> Self {
+        self.slant = Some(slant);
         self
     }
 }
@@ -223,6 +240,28 @@ pub(super) struct Tracker {
     render_mode: f64,
     line_width: f64,
     stroke: Vec<ContentOp>,
+    /// Where the pen is in the object: the text matrix and the line matrix, once a `BT` or `Tm`
+    /// has set them. What synthetic italic puts back.
+    pen: Option<Pen>,
+    leading: f64,
+}
+
+/// The text matrix and the text line matrix (§9.4.2).
+#[derive(Clone, Copy)]
+struct Pen {
+    tm: Matrix,
+    tlm: Matrix,
+}
+
+/// Where a run starts in its show operator, for the operators that need the pen there.
+pub(super) struct RunAt<'a> {
+    /// The width of what the show operator draws before the run, in unscaled text space.
+    pub(super) lead: f64,
+    /// The text state the object's glyphs are drawn with.
+    pub(super) spacing: Spacing,
+    /// For a run drawn in place (its glyphs and the numbers between them kept), those, as glyphs
+    /// and gaps; `None` when the segments' own glyphs are drawn.
+    pub(super) kept: Option<&'a [ShownGlyph]>,
 }
 
 impl Tracker {
@@ -240,6 +279,34 @@ impl Tracker {
             render_mode: i32::try_from(state.text.render_mode).map_or(0.0, f64::from),
             line_width: state.line_width,
             stroke: color_ops(&state.stroke, true),
+            pen: None,
+            leading: state.text.leading,
+        }
+    }
+
+    fn line_move(&mut self, tx: f64, ty: f64) {
+        if let Some(pen) = &mut self.pen {
+            pen.tlm = Matrix::translate(tx, ty).then(&pen.tlm);
+            pen.tm = pen.tlm;
+        }
+    }
+
+    /// The text line matrix, once a `BT` or `Tm` has set it.
+    pub(super) fn line_matrix(&self) -> Option<Matrix> {
+        self.pen.map(|pen| pen.tlm)
+    }
+
+    /// The line move a `'` or `"` makes before it shows.
+    pub(super) fn before_show(&mut self, keyword: &[u8]) {
+        if matches!(keyword, b"'" | b"\"") {
+            self.line_move(0.0, -self.leading);
+        }
+    }
+
+    /// Moves the pen along the line by what a show operator drew, in unscaled text space.
+    pub(super) fn advance(&mut self, by: f64) {
+        if let Some(pen) = &mut self.pen {
+            pen.tm = Matrix::translate(by, 0.0).then(&pen.tm);
         }
     }
 
@@ -258,6 +325,28 @@ impl Tracker {
                 self.fill.retain(|o| &o.keyword[..] == b"cs");
                 self.fill.push(original.clone());
             }
+            b"BT" => {
+                self.pen = Some(Pen {
+                    tm: Matrix::IDENTITY,
+                    tlm: Matrix::IDENTITY,
+                });
+            }
+            b"Tm" => {
+                let n: Vec<f64> = original.operands.iter().filter_map(Object::as_f64).collect();
+                if let Ok(m) = <[f64; 6]>::try_from(n) {
+                    let m = Matrix::new(m);
+                    self.pen = Some(Pen { tm: m, tlm: m });
+                }
+            }
+            b"Td" | b"TD" => {
+                let n = |i: usize| original.operands.get(i).and_then(Object::as_f64).unwrap_or(0.0);
+                if &original.keyword[..] == b"TD" {
+                    self.leading = -n(1);
+                }
+                self.line_move(n(0), n(1));
+            }
+            b"TL" => self.leading = original.operands.first().and_then(Object::as_f64).unwrap_or(0.0),
+            b"T*" => self.line_move(0.0, -self.leading),
             b"Tr" => self.render_mode = original.operands.first().and_then(Object::as_f64).unwrap_or(0.0),
             b"w" => self.line_width = original.operands.first().and_then(Object::as_f64).unwrap_or(1.0),
             b"G" | b"RG" | b"K" | b"CS" => self.stroke = vec![original.clone()],
@@ -274,8 +363,13 @@ impl Tracker {
 ///
 /// # Errors
 /// [`NotEditable::ContentUnreadable`] for a font to put back that the object never named.
-pub(super) fn place<'a>(segments: &'a [Segment], tracker: &Tracker) -> Result<Vec<Placed<'a>>, NotEditable> {
+pub(super) fn place<'a>(
+    segments: &'a [Segment],
+    tracker: &Tracker,
+    at: &RunAt<'_>,
+) -> Result<Vec<Placed<'a>>, NotEditable> {
     let mut offset = 0;
+    let mut travelled = at.lead;
     let mut out = Vec::with_capacity(segments.len());
     for segment in segments {
         let (mut before, mut after) = (Vec::new(), Vec::new());
@@ -314,6 +408,30 @@ pub(super) fn place<'a>(segments: &'a [Segment], tracker: &Tracker) -> Result<Ve
             after.push(op(b"w", vec![Object::number(tracker.line_width)]));
             after.extend(tracker.stroke.clone());
         }
+        let drawn = Spacing {
+            size: size.unwrap_or(at.spacing.size),
+            ..at.spacing
+        };
+        let width: f64 = at
+            .kept
+            .unwrap_or(&segment.glyphs)
+            .iter()
+            .map(|&g| drawn.advance(g))
+            .sum();
+        if let Some(slant) = segment.style.slant {
+            // A shear is a text matrix, which also sets the line matrix: put back where the pen
+            // is after the run, which only holds when no line move follows before the next `Tm`.
+            if tracker.rise != 0.0 || segment.style.rise.is_some() {
+                return Err(NotEditable::ContentUnreadable);
+            }
+            let pen = tracker.pen.ok_or(NotEditable::ContentUnreadable)?;
+            let start = Matrix::translate(travelled, 0.0).then(&pen.tm);
+            let end = Matrix::translate(width, 0.0).then(&start);
+            let slanted = Matrix::new([1.0, 0.0, slant, 1.0, 0.0, 0.0]).then(&start);
+            before.push(op(b"Tm", slanted.to_array().map(Object::number).to_vec()));
+            after.push(op(b"Tm", end.to_array().map(Object::number).to_vec()));
+        }
+        travelled += width;
         if let Some(rise) = segment.style.rise {
             let em = size.or_else(|| tracker.size()).ok_or(NotEditable::ContentUnreadable)?;
             before.push(op(b"Ts", vec![Object::number(rise * em)]));

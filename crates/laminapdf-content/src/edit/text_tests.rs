@@ -263,3 +263,108 @@ fn a_tm_inside_a_shifted_line_should_be_refused() {
     let result = ops.shift_lines(id, &[LineShift::new(0, 1, 10.0, 5.0, 0.0)]);
     assert_eq!(result, Err(NotEditable::ContentUnreadable));
 }
+
+/// The `Tm` operands the written content sets, in order.
+fn matrices(ops: &ContentOps) -> Vec<String> {
+    written(ops)
+        .lines()
+        .filter_map(|l| l.strip_suffix(" Tm"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_slanted_run_should_shear_at_its_start_and_put_the_text_matrix_back_after_it() {
+    let mut ops = ir(b"BT /F1 10 Tf 1 0 0 1 100 200 Tm (ABCD) Tj ET");
+    let id = ops.objects()[0].id();
+    let style = SegmentStyle::new().with_slant(0.2);
+    let shift = ops.restyle_text(id, &glyphs("ABCD"), 1..3, &style).unwrap().shift();
+    // Glyphs of 5 points: the run starts 5 along and is 10 wide.
+    assert_eq!(
+        matrices(&ops),
+        ["1 0 0 1 100 200", "1 0 0.2 1 105 200", "1 0 0 1 115 200"]
+    );
+    assert!(shift.abs() < 1e-9);
+}
+
+#[test]
+fn a_slanted_run_should_follow_a_rotated_text_matrix() {
+    let mut ops = ir(b"BT /F1 10 Tf 0 1 -1 0 50 50 Tm (AB) Tj ET");
+    let id = ops.objects()[0].id();
+    let style = SegmentStyle::new().with_slant(0.25);
+    ops.restyle_text(id, &glyphs("AB"), 1..2, &style).unwrap();
+    // Along the rotated baseline (up the page), the shear keeps the glyphs' own up.
+    assert_eq!(
+        matrices(&ops),
+        ["0 1 -1 0 50 50", "0 1 -1 0.25 50 55", "0 1 -1 0 50 60"]
+    );
+}
+
+#[test]
+fn a_slanted_run_should_start_where_line_moves_and_earlier_shows_left_the_pen() {
+    let mut ops = ir(b"BT /F1 10 Tf 10 20 Td (AB) Tj (CD) Tj ET");
+    let id = ops.objects()[0].id();
+    // The run is the second show's: the first drew 10 points.
+    let style = SegmentStyle::new().with_slant(0.2);
+    ops.restyle_text(id, &glyphs("ABCD"), 2..4, &style).unwrap();
+    assert_eq!(matrices(&ops), ["1 0 0.2 1 20 20", "1 0 0 1 30 20"]);
+}
+
+#[test]
+fn line_moves_after_a_slanted_run_should_be_written_as_the_line_matrices_they_make() {
+    let style = SegmentStyle::new().with_slant(0.2);
+    let mut ops = ir(b"BT /F1 10 Tf 5 5 Td (AB) Tj 20 0 Td (CD) Tj 0 -12 Td (EF) Tj ET");
+    let id = ops.objects()[0].id();
+    ops.restyle_text(id, &glyphs("ABCDEF"), 0..2, &style).unwrap();
+    // The moves are relative to the line the run's `Tm` replaced, so each is its own matrix now.
+    assert_eq!(
+        matrices(&ops),
+        ["1 0 0.2 1 5 5", "1 0 0 1 15 5", "1 0 0 1 25 5", "1 0 0 1 25 -7"]
+    );
+    assert_eq!(written(&ops).matches("Td").count(), 1, "{}", written(&ops));
+}
+
+#[test]
+fn leading_moves_after_a_slanted_run_should_follow_the_leading() {
+    let style = SegmentStyle::new().with_slant(0.2);
+    let mut ops = ir(b"BT /F1 10 Tf 14 TL 5 5 Td (AB) Tj T* (CD) Tj (EF) ' 0 -3 TD (GH) Tj ET");
+    let id = ops.objects()[0].id();
+    ops.restyle_text(id, &glyphs("ABCDEFGH"), 0..2, &style).unwrap();
+    let text = written(&ops);
+    assert_eq!(
+        matrices(&ops),
+        [
+            "1 0 0.2 1 5 5",
+            "1 0 0 1 15 5",
+            "1 0 0 1 5 -9",
+            "1 0 0 1 5 -23",
+            "1 0 0 1 5 -26"
+        ]
+    );
+    assert!(text.contains("(EF) Tj") && text.contains("3 TL"), "{text}");
+}
+
+#[test]
+fn a_slanted_run_that_changes_the_width_should_move_the_rest_of_its_line_by_the_difference() {
+    let style = SegmentStyle::new().with_slant(0.2).with_scale(2.0);
+    let mut ops = ir(b"BT /F1 10 Tf 5 5 Td (AB) Tj 20 0 Td (CD) Tj 0 -12 Td (EF) Tj ET");
+    let id = ops.objects()[0].id();
+    let shift = ops.restyle_text(id, &glyphs("ABCDEF"), 0..2, &style).unwrap().shift();
+    assert!((shift - 10.0).abs() < 1e-9);
+    // The second word moves 10 along; the next line doesn't.
+    assert_eq!(
+        matrices(&ops),
+        ["1 0 0.2 1 5 5", "1 0 0 1 25 5", "1 0 0 1 35 5", "1 0 0 1 25 -7"]
+    );
+}
+
+#[test]
+fn a_slanted_run_should_be_refused_with_a_text_rise() {
+    let style = SegmentStyle::new().with_slant(0.2);
+    let mut raised = ir(b"BT /F1 10 Tf 3 Ts (AB) Tj ET");
+    let id = raised.objects()[0].id();
+    assert_eq!(
+        raised.restyle_text(id, &glyphs("AB"), 0..2, &style),
+        Err(NotEditable::ContentUnreadable)
+    );
+}
