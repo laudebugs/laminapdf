@@ -245,6 +245,8 @@ The growth is signature fields: the `signature` field kind with its lock and see
 
 The growth is the behaviour writer, three ops and their readers: `FieldBehaviour::helper_calls` and its escaping, the JSON readers of `setFieldBehaviour`, `setCalculationOrder` and `setTabOrder`, the check of what a calculation may read, the tab-order writer, and the reader of each object's own `/AA` that decides which scripts are replaced. Every module applies ops, so every module grows.
 
+**Amendment (2026-12-01, [E11h](../todos/done/E11h-strip-hidden-content.md), the routine raise the owner's standing rule allows):** measured gzipped, the base module is 1,429,079 bytes, the extract module 2,421,670 and the text module 2,873,577, so their budgets rise from 1,425,700 to 1,429,600, from 2,377,800 to 2,422,200 and from 2,831,300 to 2,874,100; `@laminapdf/sdk`'s glue, measured at 35,155, rises from 35,100 to 35,700. Removing hidden content (the optional-content evaluator, `remove_content` and the glyph-level hidden walk in `laminapdf-extract`) adds about 44 KB to the extract and text modules and about 3 KB to the base, paid once in the shared core.
+
 ### 7. API naming and shape at the WASM boundary
 
 - **Classes** are the façade's types with a `Wasm` prefix (`WasmDocument`, `WasmPage`, `WasmSaveJob`, `WasmWarningCursor`, `WasmBuilder`, `WasmPageBuilder`, `WasmImage`, `WasmFont`), so the raw layer is never confused with `@laminapdf/sdk`'s `Document`, `Builder` and so on. **Methods** are the façade's, camelCase (`page_info` → `pageInfo`, [ADR 0028](0028-facade-rules-jobs-and-cancellation.md) F12); parameters too.

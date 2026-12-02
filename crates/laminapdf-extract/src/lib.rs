@@ -63,7 +63,7 @@ mod xycut;
 
 pub use error::ExtractError;
 pub use forms::{FieldSuggestion, MAX_SUGGESTIONS, SuggestedKind, SuggestionReason, suggest_fields};
-pub use hidden::hidden_text;
+pub use hidden::{HiddenGlyphs, hidden_glyphs, hidden_text};
 pub use images::{
     ExtractedImage, ExtractedImages, ImageFileFormat, ImageKind, ImageOptions, SkippedImage, extract_images,
 };

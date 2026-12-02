@@ -29,7 +29,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **In scope**
 
-- Ops: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` (split into [E11h](../ready/E11h-strip-hidden-content.md); OCG-off content needs the E7c IR; off-page via CropBox), `Sanitise { categories }`; `categories` are `laminapdf.reveal/1`'s names ([T2c](../done/T2c-reveal-command.md)): `metadata`, `annotations`, `attachments`, `active-content`, `history` (the full rewrite); the `hidden-content` category moved to [E11h](../ready/E11h-strip-hidden-content.md)
+- Ops: `StripMetadata`, `StripAnnotations`, `StripAttachments`, `StripActiveContent`, `StripHiddenContent` (split into [E11h](../done/E11h-strip-hidden-content.md); OCG-off content needs the E7c IR; off-page via CropBox), `Sanitise { categories }`; `categories` are `laminapdf.reveal/1`'s names ([T2c](../done/T2c-reveal-command.md)): `metadata`, `annotations`, `attachments`, `active-content`, `history` (the full rewrite); the `hidden-content` category moved to [E11h](../done/E11h-strip-hidden-content.md)
 - XFA in `StripActiveContent`: XFA forms carry their own scripts (`<script>` in the template packet, FormCalc and JavaScript) that ignore the AcroForm action dictionaries, so the op removes `/AcroForm /XFA` entirely (the stream or the packet array and every packet stream it references) and clears `NeedsRendering` in the catalog; the AcroForm fields, if any, remain as the static fallback. A dynamic XFA document (no usable AcroForm) is reported as `XfaOnlyContentRemoved` so the user knows the form will not render as before
 - `SanitiseReport` (JSON + UI), each removed item named by the object number `laminapdf reveal` lists; stripping helper calls names the fields that lose their formatting (ADR 0021 §3)
 
@@ -39,7 +39,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **Editor facts**
 
-- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08` remove hidden metadata and comments; `G.09` sanitise embedded content; `G.10` remove attachments and scripts; `G.13` remove hidden layers/information moved to [E11h](../ready/E11h-strip-hidden-content.md)
+- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08` remove hidden metadata and comments; `G.09` sanitise embedded content; `G.10` remove attachments and scripts; `G.13` remove hidden layers/information moved to [E11h](../done/E11h-strip-hidden-content.md)
 - **Crates and packages:** `laminapdf-ops`, `laminapdf-model` (the disclosure scan), `laminapdf-save`, `laminapdf`, `laminapdf-wasm`, `@laminapdf/sdk`
 - **`Op` variants:** the ops above (class `Document`, `requires_rewrite = true`)
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
@@ -49,7 +49,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 ## Tasks
 
-- [x] Ops (`StripHiddenContent` split into [E11h](../ready/E11h-strip-hidden-content.md), see below)
+- [x] Ops (`StripHiddenContent` split into [E11h](../done/E11h-strip-hidden-content.md), see below)
 - [x] Report
 - [x] The post-removal scan inside `Sanitise` and each strip op, failing the op with `sanitise-incomplete` (so nothing reaches the save)
 - [x] Fixtures with every active-content location, including XFA forms with `<script>` in the template packet (`fixtures/sanitise/`, `tools/fixtures/sanitise.py`)
@@ -83,7 +83,7 @@ None.
 
 ## As built
 
-- **Split.** `StripHiddenContent` and the `hidden-content` category moved to [E11h](../ready/E11h-strip-hidden-content.md): the four strip ops, `Sanitise`, the report, the SDK surface and the tests already passed the PR's size, and off-page text needs glyph widths, which only the `content-edit` build has. `hidden-everything.pdf` has an off layer, which stays and is reported as kept; `G.13` stays for E11h. Which hidden text E11h removes was decided by the owner in [#908](https://github.com/laudebugs/laminapdf/issues/908): off layers, off-page, low-contrast, tiny and covered text, never invisible text.
+- **Split.** `StripHiddenContent` and the `hidden-content` category moved to [E11h](../done/E11h-strip-hidden-content.md): the four strip ops, `Sanitise`, the report, the SDK surface and the tests already passed the PR's size, and off-page text needs glyph widths, which only the `content-edit` build has. `hidden-everything.pdf` has an off layer, which stays and is reported as kept; `G.13` stays for E11h. Which hidden text E11h removes was decided by the owner in [#908](https://github.com/laudebugs/laminapdf/issues/908): off layers, off-page, low-contrast, tiny and covered text, never invisible text.
 - **The scan runs in the op, not the save.** A residue fails the op, which rolls back; the save needs no check of its own, since the full rewrite keeps only what the trailer reaches. The tests run `reveal` on every saved fixture and scan its raw bytes and decoded streams for each removed marker.
 - **A sanitise that removes nothing** still asks for the rewrite (`Document::rewrite_requested`, dropped by `cancel_rewrite`), so the file ends up one revision. A save after `StripMetadata` skips the save-time metadata stamp.
 - **Unapplied Redact annotations stay** (warning `redaction-marks-kept`): decided by the owner [#907](https://github.com/laudebugs/laminapdf/issues/907).

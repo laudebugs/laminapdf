@@ -86,7 +86,8 @@ pub struct Glyph {
     /// The colour the glyph is painted in, as approximate RGB in [0, 1]: the fill colour, the
     /// stroke colour for stroked-only text, the darker of the two for both (text rendering
     /// mode, §9.3.6). `None` for invisible text, a pattern or a colour space read no other way
-    /// (for text both filled and stroked, when either colour is one).
+    /// (for text both filled and stroked, when either colour is one), and under a blend mode
+    /// other than `Normal` or a soft mask, where the colour on the page can't be told.
     pub color: Option<[f64; 3]>,
     /// How many paints the content made before this glyph, Form XObjects included: the
     /// `paint_path` calls whose [`Paint::draws`](laminapdf_content::Paint::draws) is true and
@@ -320,8 +321,13 @@ fn luminance([r, g, b]: [f64; 3]) -> f64 {
     0.299 * r + 0.587 * g + 0.114 * b
 }
 
-/// The colour a glyph is painted in under the state's text rendering mode (§9.3.6).
+/// The colour a glyph is painted in under the state's text rendering mode (§9.3.6); `None`
+/// under a blend mode other than `Normal` or a soft mask (§11.3.5, §11.6.5), where the colour on
+/// the page depends on what lies beneath.
 fn paint_color(state: &GraphicsState) -> Option<[f64; 3]> {
+    if state.blend_mode != laminapdf_model::BlendMode::Normal || state.soft_mask {
+        return None;
+    }
     match state.text.render_mode {
         0 | 4 => state.fill.approx_rgb(),
         1 | 5 => state.stroke.approx_rgb(),

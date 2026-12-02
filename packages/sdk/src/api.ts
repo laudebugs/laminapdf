@@ -231,6 +231,8 @@ export type {
   InitialViewPatch,
   InkStroke,
   InspectedObject,
+  KeptItem,
+  KeptKind,
   Leader,
   Limits,
   LineBox,

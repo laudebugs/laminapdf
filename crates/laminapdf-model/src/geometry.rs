@@ -172,6 +172,15 @@ impl RectPt {
         [self.x0, self.y0, self.x1, self.y1].iter().all(|v| v.0.is_finite())
     }
 
+    /// Whether it lies wholly outside a page `width` × `height` in page space (ADR 0027: the
+    /// page from `(0, 0)` to `(width, height)`): touching an edge from outside counts as outside.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn outside_page(&self, width: Pt, height: Pt) -> bool {
+        self.x1.0 <= 0.0 || self.y1.0 <= 0.0 || self.x0.0 >= width.0 || self.y0.0 >= height.0
+    }
+
     /// The smallest rectangle that holds both.
     ///
     /// Added in 0.2.0.

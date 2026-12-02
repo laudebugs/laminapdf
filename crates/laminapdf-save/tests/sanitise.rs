@@ -1,4 +1,4 @@
-//! The sanitiser ops and the save planner (E11d, E11 plan §5): each op is a `Document` change
+//! The sanitiser ops and the save planner (E11d, E11h, E11 plan §5): each op is a `Document` change
 //! that needs a full rewrite, so on every signed fixture it is a conflict, and the save refuses
 //! until the signatures may go; on an unsigned file the save is one full rewrite, which keeps an
 //! encrypted file's protection; and undoing the op leaves the next save byte-identical.
@@ -16,7 +16,8 @@ use std::hash::{BuildHasher, RandomState};
 use common::fixture;
 use laminapdf_cos::OpenOptions;
 use laminapdf_ops::{
-    Document, Op, Origin, Sanitise, StripActiveContent, StripAnnotations, StripAttachments, StripMetadata,
+    Document, Op, Origin, Sanitise, StripActiveContent, StripAnnotations, StripAttachments, StripHiddenContent,
+    StripMetadata,
 };
 use laminapdf_save::{ConstraintKind, Restriction, RewriteReason, Save, SaveMode, SaveOptions, SavePlanner};
 
@@ -35,12 +36,13 @@ const SIGNED: [&str; 10] = [
     "signed/signed-encrypted.pdf",
 ];
 
-fn ops() -> [Op; 5] {
+fn ops() -> [Op; 6] {
     [
         StripMetadata::new().into(),
         StripAnnotations::new().into(),
         StripAttachments::new().into(),
         StripActiveContent::new().into(),
+        StripHiddenContent::new().into(),
         Sanitise::all().into(),
     ]
 }

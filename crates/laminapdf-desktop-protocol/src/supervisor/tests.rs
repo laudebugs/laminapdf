@@ -239,8 +239,10 @@ fn a_panicking_restart_handler_should_not_lock_out_requests() {
     .unwrap();
     supervisor.kill();
     rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    // The handler's thread unwinds just after it signalled; give a slow runner time.
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // The handler's thread unwinds just after it signalled; give a slow runner time. The
+    // deadline must outlast one request's own timeout (`fast_config`'s `reply_timeout`, 5 s):
+    // a single slow open on a loaded Windows runner (#601) used up the whole window.
+    let deadline = Instant::now() + Duration::from_secs(15);
     let mut reply = open(&supervisor);
     while reply.is_err() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(20));

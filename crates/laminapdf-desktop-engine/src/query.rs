@@ -170,7 +170,7 @@ impl From<&PageText> for PageGlyphsData {
 #[serde(rename_all = "camelCase")]
 struct ViolationData {
     class: ModificationClass,
-    /// `docMdp`, `fieldMdp`, `usageRights`, `signedBytes` or `signedWidget`.
+    /// `docMdp`, `fieldMdp`, `usageRights`, `signedBytes`, `signedWidget` or `certifyNotFirst`.
     restriction: &'static str,
     /// The certification's `/P`, for a `docMdp` restriction.
     #[serde(skip_serializing_if = "Option::is_none")]

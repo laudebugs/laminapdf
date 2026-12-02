@@ -1,5 +1,5 @@
-//! Remove what a PDF hides before you share it: metadata, attachments, scripts and comments,
-//! with a report of every item removed. The save rewrites the whole file, so no earlier
+//! Remove what a PDF hides before you share it: metadata, attachments, scripts, comments and
+//! hidden content (layers that are off, text no one can see), with a report of every item removed. The save rewrites the whole file, so no earlier
 //! revision keeps what was removed.
 //!
 //! ```sh
@@ -35,10 +35,12 @@ pub(crate) fn sanitise(bytes: Vec<u8>) -> Result<(String, Vec<u8>), Box<dyn Erro
         ("attachments", &report.attachments),
         ("active-content", &report.active_content),
         ("annotations", &report.annotations),
+        ("hidden-content", &report.hidden_content),
         ("history", &report.history),
     ] {
         writeln!(text, "{category}: {} removed", items.len())?;
     }
+    writeln!(text, "hidden content kept: {}", report.hidden_kept.len())?;
     for warning in &report.warnings {
         writeln!(text, "warning: {}", warning.code())?;
     }

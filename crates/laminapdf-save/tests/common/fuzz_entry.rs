@@ -88,16 +88,13 @@ pub fn ops_json(data: &[u8]) {
         // undo doesn't reach: a person cancels them before saving.
         doc.cancel_encryption()
             .unwrap_or_else(|e| panic!("cancelling a pending encryption: {e}"));
-        let sanitising = log.ops().iter().any(|op| {
-            matches!(
-                op,
-                Op::Sanitise(_)
-                    | Op::StripMetadata(_)
-                    | Op::StripAnnotations(_)
-                    | Op::StripAttachments(_)
-                    | Op::StripActiveContent(_)
-            )
-        });
+        // The sanitising ops are the ones that need a rewrite besides the protection changes;
+        // read so, the fuzz build (without `content-edit`, so without `StripHiddenContent`)
+        // and the tests' agree.
+        let sanitising = log
+            .ops()
+            .iter()
+            .any(|op| op.requires_rewrite() && !matches!(op, Op::SetEncryption(_) | Op::RemoveEncryption(_)));
         assert!(
             doc.rewrite_requested().is_none() || sanitising,
             "a rewrite was requested by a log without a sanitising op"
