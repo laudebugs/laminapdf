@@ -171,9 +171,10 @@ fn copy_with(opened: &mut Opened, log: &str, options: &SaveOptions) -> Result<Sa
     }
     // A protect or a removal changes no object, so no undo takes it back: the copy's change of
     // protection is dropped instead, which would drop one waiting for the save too.
-    crate::security::permitted(&opened.lamina, log).map_err(|code| (FailureKind::EditRefused, code.to_owned()))?;
+    let heads = crate::security::read_log(log).map_err(|code| (FailureKind::EditRefused, code.to_owned()))?;
+    crate::security::permitted(&opened.lamina, &heads).map_err(|code| (FailureKind::EditRefused, code.to_owned()))?;
     let guarded = changes_protection(&opened.lamina);
-    if guarded && crate::security::changes_protection(log) {
+    if guarded && crate::security::changes_protection(&heads) {
         return Err(refused("protection-pending"));
     }
     let edited = opened

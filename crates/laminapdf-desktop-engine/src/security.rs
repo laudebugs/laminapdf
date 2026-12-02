@@ -30,17 +30,14 @@ pub(crate) fn seeded(options: SaveOptions) -> SaveOptions {
 
 /// Keeps the passwords a protect in op log `log` sets, so the copies drawn from now on open:
 /// the permissions password first, which opens them as the person who set it may.
-pub(crate) fn keep_keys(opened: &mut Opened, log: &str) {
-    for op in op_heads(log).unwrap_or_default() {
-        if op.op != "setEncryption" {
-            continue;
-        }
-        for Given(key) in [op.args.owner, op.args.user].into_iter().flatten() {
-            let Some(key) = key.filter(|k| !k.expose().is_empty()) else {
+pub(crate) fn keep_keys(opened: &mut Opened, ops: &[OpHead]) {
+    for op in ops.iter().filter(|op| op.op == "setEncryption") {
+        for Given(key) in [&op.args.owner, &op.args.user].into_iter().flatten() {
+            let Some(key) = key.as_ref().filter(|k| !k.expose().is_empty()) else {
                 continue;
             };
             if !opened.keys.iter().any(|kept| kept.expose() == key.expose()) {
-                opened.keys.push(key);
+                opened.keys.push(key.clone());
             }
         }
     }
@@ -209,6 +206,16 @@ pub(crate) fn op_heads(log: &str) -> Option<Vec<OpHead>> {
     serde_json::from_str::<LogHead>(log).ok().map(|l| l.ops)
 }
 
+/// The ops of op log `log`, read once for every guard: a log the engine can't read this way (an
+/// op's args as an array, which the core would take) is refused outright, so no guard reads it as
+/// empty and lets a protect through.
+///
+/// # Errors
+/// `invalid-op-log`; the message never repeats the log.
+pub(crate) fn read_log(log: &str) -> Result<Vec<OpHead>, &'static str> {
+    op_heads(log).ok_or("invalid-op-log")
+}
+
 /// The tools `op` needs the file to allow (ISO 32000-2 Table 22): none for a change of protection
 /// (the core authorises it itself); every op not listed needs `edit` (bit 4). A sign into a new
 /// field makes one, which needs `edit` and `comment` (bits 4 and 6); bit 9 fills existing fields
@@ -245,8 +252,8 @@ fn protects(op: &OpHead) -> bool {
 }
 
 /// Whether op log `log` changes the protection (a protect or a removal).
-pub(crate) fn changes_protection(log: &str) -> bool {
-    op_heads(log).is_some_and(|ops| ops.iter().any(protects))
+pub(crate) fn changes_protection(ops: &[OpHead]) -> bool {
+    ops.iter().any(protects)
 }
 
 /// `invalid-op` when op log `log` mixes a change of protection with other ops: the webview
@@ -255,8 +262,7 @@ pub(crate) fn changes_protection(log: &str) -> bool {
 ///
 /// # Errors
 /// `invalid-op`.
-pub(crate) fn alone(log: &str) -> Result<(), &'static str> {
-    let ops = op_heads(log).unwrap_or_default();
+pub(crate) fn alone(ops: &[OpHead]) -> Result<(), &'static str> {
     if ops.iter().any(protects) && ops.len() > 1 {
         Err("invalid-op")
     } else {
@@ -286,13 +292,8 @@ fn forbidden_now(doc: &laminapdf::Document) -> Vec<&'static str> {
 ///
 /// # Errors
 /// The refusal's code, `edit-forbidden`.
-pub(crate) fn permitted(doc: &laminapdf::Document, log: &str) -> Result<(), &'static str> {
+pub(crate) fn permitted(doc: &laminapdf::Document, ops: &[OpHead]) -> Result<(), &'static str> {
     let forbidden = forbidden_now(doc);
-    if forbidden.is_empty() {
-        return Ok(());
-    }
-    // A log the engine can't read this way is refused: the limits bind, and nothing gets round them.
-    let ops = op_heads(log).ok_or("edit-forbidden")?;
     let refused = ops.iter().flat_map(needs_for).any(|tool| forbidden.contains(&tool));
     if refused { Err("edit-forbidden") } else { Ok(()) }
 }
@@ -311,8 +312,8 @@ impl Protections {
     ///
     /// # Errors
     /// `limit-exceeded`.
-    pub(crate) fn admits(&self, log: &str) -> Result<(), &'static str> {
-        if self.done.len() >= MAX_PROTECTIONS && changes_protection(log) {
+    pub(crate) fn admits(&self, ops: &[OpHead]) -> Result<(), &'static str> {
+        if self.done.len() >= MAX_PROTECTIONS && changes_protection(ops) {
             Err("limit-exceeded")
         } else {
             Ok(())
@@ -321,9 +322,9 @@ impl Protections {
 
     /// After op log `log` applied: a change of protection is kept, and any edit drops those undone
     /// (the webview's history cleared its redo steps).
-    pub(crate) fn applied(&mut self, log: &str) {
+    pub(crate) fn applied(&mut self, log: &str, ops: &[OpHead]) {
         self.undone.clear();
-        if changes_protection(log) {
+        if changes_protection(ops) {
             self.done.push(Zeroizing::new(log.to_owned()));
         }
     }
@@ -525,10 +526,19 @@ mod tests {
     }
 
     #[test]
+    fn an_op_log_with_array_args_should_not_be_read() {
+        let arrays = [
+            r#"{"v":1,"ops":[{"op":"setEncryption","args":["open-pw"]}]}"#,
+            r#"{"v":1,"ops":[{"op":"setMetadata","args":[{"title":"T"}]},{"op":"setEncryption","args":{"user":"pw"}}]}"#,
+        ];
+        assert!(arrays.iter().all(|log| op_heads(log).is_none()));
+    }
+
+    #[test]
     fn a_protect_should_be_told_apart_by_its_ops_not_its_text() {
         let protect = r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"open-pw"}}]}"#;
         let named = r#"{"v":1,"ops":[{"op":"setMetadata","args":{"patch":{"title":"setEncryption"}}}]}"#;
-        assert!(changes_protection(protect) && !changes_protection(named));
+        assert!(changes_protection(&op_heads(protect).unwrap()) && !changes_protection(&op_heads(named).unwrap()));
     }
 
     #[test]

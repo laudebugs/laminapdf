@@ -85,6 +85,7 @@ import {
 import { countScripts, reportOf } from "./scripts.ts";
 import { TextCopy } from "./text-copy.ts";
 import { entryProblem } from "./validation.ts";
+import { xfaChoice } from "./xfa-limits.ts";
 
 /** A change waiting for the person's answer: the conflict dialog. */
 interface FormQuestion {
@@ -242,6 +243,8 @@ export class FormController {
   #xfaApplying = false;
   /** The reader asked to remove the XFA part and was refused: later fills leave it in. */
   #xfaRefused = false;
+  /** The file's limits keep the XFA part, which the person was told once. */
+  #xfaNoted = false;
   readonly #listeners = new Set<() => void>();
   #stops: (() => void)[] = [];
   #current = false;
@@ -521,12 +524,19 @@ export class FormController {
     const { edits } = this.#viewer;
     // Decided before the first await: a second fill made while this one applies must not carry
     // `removeXfa` too, which would be refused once the part is gone.
-    // Taking the XFA part out changes the form's structure (bit 4): not where the limits forbid that.
-    const removing =
-      this.#state.xfa === "static" &&
-      !this.#xfaApplying &&
-      !this.#xfaRefused &&
-      edits.forbids([REMOVE_XFA]) === undefined;
+    // Taking the XFA part out changes the form's structure (bit 4): not where the limits forbid
+    // that, which the person is told once.
+    const { remove: removing, note } = xfaChoice({
+      xfa: this.#state.xfa,
+      applying: this.#xfaApplying,
+      refused: this.#xfaRefused,
+      forbidsEdit: edits.forbids([REMOVE_XFA]) !== undefined,
+      noted: this.#xfaNoted,
+    });
+    if (note) {
+      this.#xfaNoted = true;
+      this.#host.toasts.add({ message: laterMessage("form.xfa.kept") });
+    }
     if (!removing) {
       await edits.apply(ops, label);
       return;

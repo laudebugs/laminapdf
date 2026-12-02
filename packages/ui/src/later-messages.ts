@@ -1581,6 +1581,7 @@ const EN = {
   "form.usageRights.title": "Usage rights don’t cover filling.",
   "form.usageRights.body": "Lamina PDF asks before the first change, and {copy} keeps this file as it is.",
   "form.xfa.region": "XFA form",
+  "form.xfa.kept": "This file’s limits keep the XFA copy of the form as it was: Acrobat may show the old values.",
   "form.xfa.dynamic.title": "This form needs Adobe Acrobat or Adobe Reader.",
   "form.xfa.dynamic.body":
     "It’s an XFA form, an older Adobe format that only Adobe’s apps can show or fill. Open it in Adobe Acrobat Reader, or ask the sender for a standard PDF form.",

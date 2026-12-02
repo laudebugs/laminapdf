@@ -83,12 +83,14 @@ pub(crate) fn run(
         EditCall::AuthenticateOwner { password } => return authenticate(opened, &password),
         EditCall::Security => return report(opened, Done::security(opened)),
         EditCall::Apply { log } => {
-            crate::security::permitted(&opened.lamina, &log).map_err(refused)?;
-            crate::security::alone(&log).map_err(refused)?;
-            opened.protections.admits(&log).map_err(refused)?;
+            // Read once, and refused when the engine can't read it: every guard below reads the same ops.
+            let heads = crate::security::read_log(&log).map_err(refused)?;
+            crate::security::permitted(&opened.lamina, &heads).map_err(refused)?;
+            crate::security::alone(&heads).map_err(refused)?;
+            opened.protections.admits(&heads).map_err(refused)?;
             let edited = opened.lamina.apply_log(&log).map_err(|e| refused(e.code()))?;
-            crate::security::keep_keys(opened, &log);
-            opened.protections.applied(&log);
+            crate::security::keep_keys(opened, &heads);
+            opened.protections.applied(&log, &heads);
             let sanitised = edited.sanitised.as_ref().map(json).transpose()?;
             if !edited.changed {
                 return report(

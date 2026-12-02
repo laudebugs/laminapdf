@@ -15,6 +15,7 @@ import type { Rotation } from "../layout/page-layout.js";
 import type { PageLayer } from "../view/viewer.js";
 import { placeBox, zoomView } from "./box.js";
 import { acceptsTyping, inputModeOf, isNumeric, type ShownText } from "./form-rules.js";
+import { PASSWORD_FIELD_ATTRIBUTES } from "./password-attributes.js";
 
 /** `/Ff` bits the layer reads (ISO 32000-2 §12.7.5.3, Tables 226, 228 and 230). */
 const MULTILINE = 1 << 12;
@@ -596,15 +597,7 @@ export class FormLayer implements PageLayer {
     if (el instanceof HTMLInputElement && (field.flags & PASSWORD) !== 0) {
       el.type = "password";
       // The form's value isn't a sign-in: no browser or password manager fills, suggests or saves it.
-      el.autocomplete = "off";
-      for (const [name, value] of [
-        ["data-1p-ignore", ""],
-        ["data-lpignore", "true"],
-        ["data-bwignore", ""],
-        ["data-form-type", "other"],
-      ]) {
-        el.setAttribute(name as string, value as string);
-      }
+      for (const [name, value] of Object.entries(PASSWORD_FIELD_ATTRIBUTES)) el.setAttribute(name, value);
     } else if (el instanceof HTMLInputElement) el.type = "text";
     const checked = this.#isChecked(field);
     const raw = textOf(this.#valueOf(field));

@@ -1636,3 +1636,45 @@ fn a_65th_protect_before_a_save_should_be_refused() {
         Some("limit-exceeded".to_owned())
     );
 }
+
+/// An op log the engine can't read through its own view of the ops (args given as an array,
+/// which the core's op log accepts) is refused before anything applies (`invalid-op-log`): no
+/// protect slips past the guards, none waits for the save, and no password is kept.
+#[test]
+fn an_op_log_with_array_args_should_be_refused_before_anything_applies() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    for log in [
+        r#"{"v":1,"ops":[{"op":"setMetadata","args":[{"title":"T"}]},{"op":"setEncryption","args":{"user":"pw"}}]}"#,
+        r#"{"v":1,"ops":[{"op":"setEncryption","args":["open-pw"]}]}"#,
+    ] {
+        let call = EditCall::Apply { log: log.into() };
+        assert_eq!(
+            try_edit(&engine, doc, &call).err(),
+            Some("invalid-op-log".to_owned()),
+            "{log}"
+        );
+        let EditCall::Apply { log } = call else { panic!("a log") };
+        let copy = save(
+            &engine,
+            doc,
+            &SaveCall::CopyWith {
+                log,
+                request: SaveRequest::default(),
+            },
+        );
+        assert_eq!(copy.err().map(|(_, code)| code), Some("invalid-op-log".to_owned()));
+    }
+    let report = edit(&engine, doc, &EditCall::Security);
+    let security: serde_json::Value = serde_json::from_str(&report.security.unwrap()).unwrap();
+    assert_eq!(security["pending"], serde_json::Value::Null);
+    // Saved after an edit, the file opens without a password: nothing was protected.
+    edit(&engine, doc, &log_of("setMetadata", r#"{"patch":{"title":"After"}}"#));
+    let whole = SaveRequest {
+        rewrite: true,
+        ..SaveRequest::default()
+    };
+    let (_, saved) = write_and_read(&engine, doc, whole, 1 << 20);
+    assert_eq!(lamina_pages(saved, None).len(), 1);
+}
