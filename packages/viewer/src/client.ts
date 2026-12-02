@@ -723,6 +723,8 @@ export class ViewerClient {
    * removed: no step, no change. Naming `"hidden-content"` moves the document to its extract-module
    * copy first (`editInTextCopy`), which hidden content needs, so the sanitise that follows takes it
    * too.
+   *
+   * @since 0.9.0
    */
   async previewSanitise(categories: readonly SanitiseCategory[], call?: ViewerCallOptions): Promise<SanitiseReport> {
     if (categories.includes("hidden-content")) await this.editInTextCopy(call ?? {});

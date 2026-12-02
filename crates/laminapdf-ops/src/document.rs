@@ -521,7 +521,7 @@ impl Document {
     /// The op's errors (`sanitise-incomplete`, `sanitise-limit`, reading errors);
     /// [`Error::NestedTransaction`] while a transaction is open; [`Error::SavedNotRebased`].
     ///
-    /// Added in 0.8.0.
+    /// Added in 0.9.0.
     pub fn preview_sanitise(&mut self, categories: &[crate::SanitiseCategory]) -> Result<crate::SanitiseReport> {
         let applied = self.rolled_back(|tx| tx.apply(crate::Sanitise::new(categories.to_vec())))?;
         Ok(applied

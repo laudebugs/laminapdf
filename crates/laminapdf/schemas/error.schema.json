@@ -193,6 +193,7 @@
             "wasm-trap",
             "out-of-memory",
             "instance-reset",
+            "edit-diverged",
             "invalid-command-line",
             "invalid-page-range",
             "binary-output-to-terminal",

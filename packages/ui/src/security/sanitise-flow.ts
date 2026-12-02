@@ -22,6 +22,7 @@ import {
   type SanitiseReportData,
   selectedCount,
   toggled,
+  totalFound,
 } from "./sanitise.js";
 
 /** What the flow asks of the app. */
@@ -106,7 +107,8 @@ const KNOWN_ERRORS = [
   "owner-password-required",
   "password-required",
   "encrypted-base",
-  "diverged",
+  "edit-diverged",
+  "document-not-shown",
 ] as const;
 
 /**
@@ -114,11 +116,13 @@ const KNOWN_ERRORS = [
  * engine sends as its message) mapped to a sentence; anything else gets a general one. A raw
  * message never reaches the person.
  */
-function failureWords(error: unknown): string {
+export function failureWords(error: unknown): string {
   const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
   const message = error instanceof Error ? error.message : "";
-  const text = `${typeof code === "string" ? code : ""} ${message}`;
-  const known = KNOWN_ERRORS.find((k) => text.includes(k));
+  const known =
+    KNOWN_ERRORS.find((k) => k === code) ??
+    // A worker's or engine's own failure carries the code it passed on in its message.
+    KNOWN_ERRORS.find((k) => message.includes(`(${k})`) || message === k);
   return laterMessage(known === undefined ? "sanitise.error.other" : `sanitise.error.${known}`);
 }
 
@@ -330,6 +334,22 @@ export class SanitiseFlow {
   forget(): void {
     this.#set({ report: undefined, reportOpen: false });
   }
+}
+
+/** How many items the dialog says the file holds: Earlier versions as the ticks' preview counts them, as their row does. */
+export function foundCount(state: SanitiseState): number {
+  const { dialog } = state;
+  if (dialog.phase !== "ready") return 0;
+  const { preview } = dialog;
+  return totalFound(preview) - preview.history.length + (state.chosen ?? preview).history.length;
+}
+
+/**
+ * Whether the dialog may say there is nothing hidden to remove: it found nothing, and read every
+ * category. A category it couldn't read may hold anything, so its row stays, saying why.
+ */
+export function nothingHidden(state: SanitiseState): boolean {
+  return state.dialog.phase === "ready" && state.dialog.unavailable.size === 0 && foundCount(state) === 0;
 }
 
 /** How many items the button removes: from the preview of the categories ticked; undefined while it is read. */

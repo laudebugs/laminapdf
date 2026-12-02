@@ -205,6 +205,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "extract-module-not-loaded":
     case "disposed":
     case "instance-reset":
+    case "edit-diverged":
     case "overwrite-refused":
     case "sign-document-changed":
       return "state";

@@ -20,7 +20,14 @@ import {
   toggled,
   totalFound,
 } from "../src/security/sanitise.ts";
-import { removeCount, SanitiseFlow } from "../src/security/sanitise-flow.ts";
+import {
+  failureWords,
+  foundCount,
+  nothingHidden,
+  removeCount,
+  SanitiseFlow,
+  type SanitiseState,
+} from "../src/security/sanitise-flow.ts";
 
 /** A preview of a file holding a little of everything. */
 const PREVIEW: SanitiseReportData = {
@@ -366,5 +373,83 @@ describe("the Sanitise flow after review", () => {
       phase: "failed",
       reason: "a password-protected file can’t be changed yet.",
     });
+  });
+});
+
+describe("the Sanitise dialog after the second review", () => {
+  /** A preview that found nothing in any category. */
+  const EMPTY: SanitiseReportData = {
+    ...PREVIEW,
+    metadata: [],
+    annotations: [],
+    attachments: [],
+    activeContent: [],
+    hiddenContent: [],
+    hiddenKept: [],
+    history: [],
+  };
+
+  /** A ready dialog over `preview`, with `unavailable` rows. */
+  function ready(preview: SanitiseReportData, unavailable: [SanitiseCategoryName, string][] = []): SanitiseState {
+    return {
+      dialog: { phase: "ready", preview, signatures: 0, unavailable: new Map(unavailable) },
+      selection: presetSelection("sharing", new Set()),
+      preset: "sharing",
+      chosen: preview,
+      busy: false,
+      error: undefined,
+      report: undefined,
+      reportOpen: false,
+    };
+  }
+
+  it("says nothing is hidden only when it read every category and found nothing", () => {
+    const kept: [SanitiseCategoryName, string][] = [["hidden-content", "this app can’t remove hidden content yet."]];
+    expect([
+      nothingHidden(ready(EMPTY)),
+      nothingHidden(ready(EMPTY, kept)),
+      foundCount(ready(EMPTY, kept)),
+      nothingHidden(ready(PREVIEW)),
+    ]).toEqual([true, false, 0, false]);
+  });
+
+  it("keeps the checklist when the only hidden things are in a category the app can't remove", async () => {
+    // The desktop's engine: base categories empty, hidden content kept with its warning.
+    const flow = new SanitiseFlow({
+      preview: (categories) =>
+        Promise.resolve(
+          categories.includes("hidden-content") ? { ...EMPTY, warnings: [{ code: "hidden-content-kept" }] } : EMPTY,
+        ),
+      signatures: () => Promise.resolve(0),
+      apply: () => Promise.resolve(EMPTY),
+      removed: () => undefined,
+    });
+    await flow.open();
+    await vi.waitFor(() => expect(flow.getState().chosen).toBeDefined());
+    const state = flow.getState();
+    expect([nothingHidden(state), state.dialog.phase === "ready" && [...state.dialog.unavailable.keys()]]).toEqual([
+      false,
+      ["hidden-content"],
+    ]);
+  });
+
+  it("names a failure by its code, and anything else in general words", () => {
+    const coded = (code: string, message = "raw text") => Object.assign(new Error(message), { code });
+    expect([
+      failureWords(coded("edit-diverged")),
+      // The desktop engine's refusal names the op's code as its message.
+      failureWords(coded("edit-refused", "sanitise-incomplete")),
+      // A worker's own error passes its code in brackets in the message.
+      failureWords(coded("worker-failed", "an encrypted document can't be edited yet (encrypted-base)")),
+      // The words of a code, without the code, are just words.
+      failureWords(new Error("an edit failed and couldn't be undone: diverged")),
+      failureWords("not an error"),
+    ]).toEqual([
+      "an earlier edit failed; open the file again.",
+      "something stayed after the removal, so nothing was removed.",
+      "a password-protected file can’t be changed yet.",
+      "something in the file stopped it.",
+      "something in the file stopped it.",
+    ]);
   });
 });

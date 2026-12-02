@@ -58,7 +58,7 @@ function undoStep(viewer: Viewer, step: number | undefined): void {
 }
 
 /** The flow of the document `viewer` shows, made on first use. */
-function sanitiseFlow(engine: Engine, viewer: Viewer, toasts: ToastQueue): SanitiseFlow {
+export function sanitiseFlow(engine: Engine, viewer: Viewer, toasts: Pick<ToastQueue, "add">): SanitiseFlow {
   const known = flows.get(viewer);
   if (known !== undefined) return known.flow;
   const entry: { flow: SanitiseFlow; step: number | undefined } = { flow: undefined as never, step: undefined };
@@ -75,11 +75,14 @@ function sanitiseFlow(engine: Engine, viewer: Viewer, toasts: ToastQueue): Sanit
       if (result.sanitised === undefined) throw new Error("the sanitise reported nothing");
       return result.sanitised as SanitiseReportData;
     },
-    removed: (count) =>
+    removed: (count) => {
+      // This toast's Undo takes back this sanitise's step, never a later one's.
+      const step = entry.step;
       toasts.add({
         message: laterCountMessage(count, { one: "sanitise.toast.one", many: "sanitise.toast" }),
-        action: { label: laterMessage("sanitise.undo"), onPress: () => undoStep(viewer, entry.step) },
-      }),
+        action: { label: laterMessage("sanitise.undo"), onPress: () => undoStep(viewer, step) },
+      });
+    },
   });
   flows.set(viewer, entry);
   // Undoing the removal (or going back past it) takes the report away: it no longer says what the file holds.

@@ -43,7 +43,7 @@ import { HttpRangeByteSource } from "../source/http-range.js";
 import { COPY_ABOVE, OpfsByteSource } from "../source/opfs.js";
 import { blobSource, readAll } from "../source.js";
 import { documentFingerprint, HEAD_BYTES } from "./fingerprint.js";
-import { newSession, type PageOrder, type Session } from "./session.js";
+import { newSession, type PageOrder, RewriteSteps, type Session } from "./session.js";
 
 let backend: RenderBackend | undefined;
 /** Backends loaded or loading, by name; a failed load is forgotten, so the next call retries. */
@@ -98,7 +98,7 @@ function newEditState(source: RenderSource, renderLimits: RenderOpenOptions["lim
     order: undefined,
     reorders: new Map(),
     relabels: new Set(),
-    rewrites: new Map(),
+    rewrites: new RewriteSteps(),
     queue: Promise.resolve(),
   };
 }
@@ -150,10 +150,11 @@ export interface EditState {
   readonly relabels: Set<number>;
   /**
    * The steps that only asked the next save to rewrite the file (a sanitise that removed nothing
-   * but earlier versions), by ID, with their ops: the model keeps no undo entry for them, so
-   * undoing one drops the rewrite (`cancelRewrite`) and redoing it applies the ops again.
+   * but earlier versions), with their ops: the model keeps no undo entry for them, so undoing one
+   * drops the rewrite (`cancelRewrite`) unless another step still asks for it, and redoing it
+   * applies the ops again.
    */
-  readonly rewrites: Map<number, readonly Op[]>;
+  readonly rewrites: RewriteSteps<readonly Op[]>;
   /** The edit calls running and waiting, one after another (edit.ts's `serial`). */
   queue: Promise<unknown>;
 }

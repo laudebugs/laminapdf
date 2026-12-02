@@ -107,6 +107,31 @@ export const sanitiseExamples: SanitiseExample[] = [
   },
   {
     component: "SanitiseDialog",
+    state: "nothing it can remove, hidden content it can't",
+    element: () => {
+      const empty = {
+        ...FOUND,
+        metadata: [],
+        annotations: [],
+        attachments: [],
+        activeContent: [],
+        hiddenContent: [],
+        history: [],
+        warnings: [],
+      };
+      return dialog({
+        dialog: {
+          phase: "ready",
+          preview: empty,
+          signatures: 0,
+          unavailable: new Map([["hidden-content", "this app can’t remove hidden content yet."]]),
+        },
+        chosen: empty,
+      });
+    },
+  },
+  {
+    component: "SanitiseDialog",
     state: "the file couldn't be read",
     element: () => dialog({ dialog: { phase: "failed", reason: "a password-protected file can’t be changed yet." } }),
   },

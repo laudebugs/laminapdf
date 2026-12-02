@@ -211,6 +211,7 @@ export type ErrorCode =
   | "wasm-trap"
   | "out-of-memory"
   | "instance-reset"
+  | "edit-diverged"
   | "invalid-command-line"
   | "invalid-page-range"
   | "binary-output-to-terminal"
@@ -529,6 +530,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "wasm-trap",
   "out-of-memory",
   "instance-reset",
+  "edit-diverged",
   "invalid-command-line",
   "invalid-page-range",
   "binary-output-to-terminal",
@@ -919,6 +921,7 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "wasm-trap": "internal",
   "out-of-memory": "limit",
   "instance-reset": "state",
+  "edit-diverged": "state",
   "invalid-command-line": "usage",
   "invalid-page-range": "usage",
   "binary-output-to-terminal": "usage",
@@ -1212,6 +1215,7 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "wasm-trap": "open the document again and retry; report the file and the call if it traps again",
   "out-of-memory": "open fewer or smaller documents at once and free each when done; lower the open limits so hostile files fail sooner",
   "instance-reset": "open the document again or create a new builder: nothing from the old instance survives",
+  "edit-diverged": "open the document again: the edits since the last save can't be trusted",
   "invalid-command-line": "run the command with --help to see its arguments",
   "invalid-page-range": "write pages as 1-5, z for the last page, r2 for the second from the end, or x3 to leave page 3 out; data.position is the character where the range went wrong",
   "binary-output-to-terminal": "redirect standard output to a file or a pipe, or write to a file with -o",
@@ -1302,4 +1306,5 @@ export const RAISED_BY_PACKAGE = {
   "wasm-trap": { kind: "internal", hint: "open the document again and retry; report the file and the call if it traps again" },
   "out-of-memory": { kind: "limit", hint: "open fewer or smaller documents at once and free each when done; lower the open limits so hostile files fail sooner" },
   "instance-reset": { kind: "state", hint: "open the document again or create a new builder: nothing from the old instance survives" },
+  "edit-diverged": { kind: "state", hint: "open the document again: the edits since the last save can't be trusted" },
 } as const;

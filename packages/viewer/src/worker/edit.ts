@@ -38,7 +38,7 @@ import type {
   Violation,
   XmpText,
 } from "@laminapdf/sdk";
-import { Font, layOutContentsPage, loadText } from "@laminapdf/sdk";
+import { Font, LaminaPdfError, layOutContentsPage, loadText } from "@laminapdf/sdk";
 import type {
   ContentsInsert,
   ContentsPreview,
@@ -90,6 +90,20 @@ import { forgetText } from "./text.js";
 /** Why an edit that failed left the model and the pages drawn apart: the document must be opened again. */
 const DIVERGED = "an edit failed and couldn't be undone: the document and the pages drawn may differ; open it again";
 
+/** The error a diverged document's edits are refused with (`edit-diverged`), so callers can tell it by its code. */
+function diverged(cause?: unknown): LaminaPdfError<"edit-diverged"> {
+  return new LaminaPdfError(
+    {
+      code: "edit-diverged",
+      kind: "state",
+      message: DIVERGED,
+      hint: "open the document again: the edits since the last save can't be trusted",
+      docsUrl: "https://docs.laminapdf.com/reference/codes/edit-diverged/",
+    },
+    cause === undefined ? undefined : { cause },
+  );
+}
+
 /** Why an encrypted document takes no edit: its edits can't be written into memory to be drawn. */
 const ENCRYPTED = "an encrypted document can't be edited yet: its edits can't be saved (encrypted-base)";
 
@@ -101,7 +115,7 @@ export function editHistory(id: number): EditHistory {
 
 /** Throws why document `opened` can't take an edit, undo or redo now, if it can't. */
 function editable(opened: Open): void {
-  if (opened.edit.diverged) throw new Error(DIVERGED);
+  if (opened.edit.diverged) throw diverged();
   if (opened.model.isEncrypted) throw new Error(ENCRYPTED);
 }
 
@@ -271,7 +285,13 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
   }
   followEdit(opened, followed(change));
   const pages = touched(opened, after, shown);
-  const step = record(edit.session, label, pages.length > 0 ? pages : listed(after, edited.touchedPages), Date.now());
+  const step = record(
+    edit.session,
+    label,
+    pages.length > 0 ? pages : listed(after, edited.touchedPages),
+    Date.now(),
+    edit.rewrites.dropped,
+  );
   if (after.moved) edit.reorders.set(step.id, onlyMoves(ops));
   const relabels = setsLabels(ops);
   if (relabels) edit.relabels.add(step.id);
@@ -309,26 +329,28 @@ function asksRewrite(model: Document, edited: { readonly sanitised?: SanitiseRep
 function recordRewrite(opened: Open, change: Change, label: string, time: number): void {
   const { edit } = opened;
   edit.copy = undefined;
-  const step = record(edit.session, label, [], time);
-  edit.rewrites.set(step.id, change.ops);
+  // The session forgets its undone steps here, but the model, whose transaction changed nothing,
+  // may keep their redo entries: harmless, since no step of the session redoes past this one, and
+  // the next edit that changes something clears them.
+  const step = record(edit.session, label, [], time, edit.rewrites.dropped);
+  edit.rewrites.add(step.id, change.ops);
   followEdit(opened, followed(change));
 }
 
 /**
  * Undoes or redoes the rewrite-only step `id`: redoing applies its ops again (the document is as
  * it was then, so they change nothing and ask for the rewrite again); undoing drops the rewrite,
- * unless another rewrite-only step still done needs it.
+ * unless another step still asks for it (`RewriteSteps.cancels`).
  */
 async function moveRewrite(opened: Open, id: number, way: "undo" | "redo"): Promise<void> {
   const { model, edit } = opened;
   if (way === "redo") {
-    const ops = edit.rewrites.get(id) ?? [];
+    const ops = edit.rewrites.made(id) ?? [];
     await model.ensure(() => model.apply(ops));
     followEdit(opened, ops);
     return;
   }
-  const { steps, position } = edit.session;
-  if (steps.slice(0, position).some((step) => step.id !== id && edit.rewrites.has(step.id))) return;
+  if (!edit.rewrites.cancels(edit.session, id)) return;
   model.cancelRewrite();
   followEdit(opened, { cancelRewrite: true });
 }
@@ -514,7 +536,7 @@ async function replay(
     if (ids.size > 0 || after.moved) await redraw(opened);
   } catch (e) {
     edit.diverged = true;
-    throw new Error(DIVERGED, { cause: e });
+    throw diverged(e);
   }
   // The file reopened as it was: the saved document is the one opened.
   edit.session.saved = 0;
@@ -557,6 +579,7 @@ async function replayStep(
     step.label,
     pages.filter((page) => wanted.has(page.id)),
     step.at,
+    edit.rewrites.dropped,
   );
   if (setsLabels(step.ops)) edit.relabels.add(recorded.id);
   if (samePages(pages, order)) return order;
@@ -674,12 +697,12 @@ async function revert(model: Document, edit: EditState, way: "undo" | "redo", fa
     reverted = await model.ensure(() => (way === "undo" ? model.undo() : model.redo()));
   } catch (e) {
     edit.diverged = true;
-    throw new Error(DIVERGED, { cause: [failure, e] });
+    throw diverged([failure, e]);
   }
   // A partial outcome still restored what it could; only nothing at all leaves them apart.
   if (reverted === undefined || reverted.outcome === "skipped") {
     edit.diverged = true;
-    throw new Error(DIVERGED, { cause: failure });
+    throw diverged(failure);
   }
 }
 
@@ -919,7 +942,7 @@ export function copyWithEdit(
     clearRedo(edit.session);
     if (copied.reverted === undefined || copied.reverted.outcome !== "applied") {
       edit.diverged = true;
-      throw new Error(DIVERGED, { cause: copied.failure });
+      throw diverged(copied.failure);
     }
     if (copied.written === undefined) throw copied.failure;
     return { ...copied.written, history: historyOf(edit.session, false, edit.order) };
@@ -946,8 +969,10 @@ export function adoptEdits(token: number, id: number): Promise<EditHistory> {
     rebaseReopen(opened, copy.bytes, copy.historyCleared);
     edit.source = bytesSource(copy.bytes);
     edit.drawn = undefined;
-    if (copy.historyCleared) clearHistory(edit.session);
-    else markSaved(edit.session);
+    if (copy.historyCleared) {
+      clearHistory(edit.session);
+      edit.rewrites.clear();
+    } else markSaved(edit.session);
     await reopen(opened);
     return historyOf(edit.session, false, edit.order);
   });

@@ -2682,6 +2682,9 @@ const EN = {
   "sanitise.more": "and {count} more",
   "sanitise.unavailable": "Can’t be removed: {reason}",
   "sanitise.status.found": "Found {count}.",
+  "sanitise.status.partial": "Found nothing that can be removed. Not checked: {names}.",
+  "sanitise.summary.partial":
+    "Removes hidden information before you share the file. Lamina PDF found nothing it can remove in {file}, but couldn’t check everything.",
   "sanitise.go.plain": "Remove",
   "sanitise.exported": "Report saved",
   "sanitise.exportFailed": "The report couldn’t be saved",
@@ -2692,7 +2695,8 @@ const EN = {
   "sanitise.error.owner-password-required": "the file’s permissions password is needed first.",
   "sanitise.error.password-required": "the file’s password is needed first.",
   "sanitise.error.encrypted-base": "a password-protected file can’t be changed yet.",
-  "sanitise.error.diverged": "an earlier edit failed; open the file again.",
+  "sanitise.error.edit-diverged": "an earlier edit failed; open the file again.",
+  "sanitise.error.document-not-shown": "another file is showing; show this one and try again.",
   "sanitise.error.other": "something in the file stopped it.",
   "sanitise.error.hidden-content-kept": "this app can’t remove hidden content yet.",
 } as const;

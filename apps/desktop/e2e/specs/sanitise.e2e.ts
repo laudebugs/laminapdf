@@ -2,7 +2,7 @@
 // what the engine's preview finds in hidden-everything.pdf; Everything removes it all as one step
 // but the hidden content, which the engine can't remove (it has no content editing),
 // and the report docks beside the page with what the scan after the removal found. Saved in place
-// and opened again, the file has nothing hidden left to remove. The test edits a copy of the
+// and opened again, the file holds only the hidden content, whose row says it can't be removed. The test edits a copy of the
 // fixture, which the test process reads as it is on disk.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -34,14 +34,21 @@ describe("sanitise", () => {
     await closeAll();
   });
 
-  it("[cap G.08 desktop round-trip] [cap G.09 desktop round-trip] [cap G.10 desktop round-trip] removes what hidden-everything.pdf hides but its hidden content, reports it, saves in place and finds nothing left once reopened", async () => {
+  it("[cap G.08 desktop round-trip] [cap G.09 desktop round-trip] [cap G.10 desktop round-trip] removes what hidden-everything.pdf hides but its hidden content, reports it, saves in place, and once reopened says the hidden content left can't be removed", async () => {
     const path = join(dir, "hidden-everything.pdf");
     copyFileSync(fixture("fixtures", "sanitise", "hidden-everything.pdf"), path);
     await openAndWait(path);
     const dialog = await openDialog();
     await dialog.$("select").selectByAttribute("value", "everything");
     const remove = dialog.$("button*=Remove");
-    expect(await remove.getText()).toMatch(/^Remove \d+ items$/);
+    // The button counts once the ticks' preview answers (150 ms after they rest, then the engine).
+    await browser.waitUntil(
+      async () => /^Remove \d+ items$/.test(await remove.getText()) && (await remove.isEnabled()),
+      {
+        timeout: 20_000,
+        timeoutMsg: "the Remove button never counted the items",
+      },
+    );
     await remove.click();
     await dialog.waitForDisplayed({ reverse: true, timeout: 30_000 });
     const report = $("aside[aria-labelledby]");
@@ -60,6 +67,11 @@ describe("sanitise", () => {
     await closeAll();
     await openAndWait(path);
     const again = await openDialog();
-    expect(await again.getText()).toContain("Nothing hidden to remove");
+    // The hidden content is still there: the dialog says it can't be removed, never that nothing is hidden.
+    expect(readFileSync(path).toString("latin1")).toContain("SENTINEL-HIDDEN-7f3a");
+    const words = await again.getText();
+    expect(words).toContain("Hidden layers and off-page content");
+    expect(words).toContain("Can’t be removed: this app can’t remove hidden content yet.");
+    expect(words).not.toContain("Nothing hidden to remove");
   });
 });

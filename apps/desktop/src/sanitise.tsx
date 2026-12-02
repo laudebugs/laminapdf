@@ -28,13 +28,13 @@ function sanitiseOps(categories: readonly SanitiseCategoryName[]): Ops {
 }
 
 /** One document's flow, with the step its last removal made. */
-interface Entry {
+export interface Entry {
   flow: SanitiseFlow;
   step: number | undefined;
 }
 
 /** The IDs of the steps the shown document's edit session has now. */
-function stepIds(engine: DesktopEngine): Set<number> {
+function stepIds(engine: SanitiseEngine): Set<number> {
   return new Set(engine.viewer.edits.getState().history.steps.map((step) => step.id));
 }
 
@@ -42,23 +42,44 @@ function stepIds(engine: DesktopEngine): Set<number> {
  * Undoes step `step` of document `doc` when that document shows and the step is its newest done,
  * so the toast's Undo never takes back another edit or another tab's.
  */
-function undoStep(engine: DesktopEngine, doc: number, step: number | undefined): void {
+function undoStep(engine: SanitiseEngine, doc: number, step: number | undefined): void {
   if (engine.client.current?.doc !== doc) return;
   const { steps, position } = engine.viewer.edits.getState().history;
   if (step !== undefined && steps[position - 1]?.id === step) void engine.viewer.edits.undo();
 }
 
-/** The flow of document `doc` in `engine`. */
-function flowFor(engine: DesktopEngine, doc: number, toasts: ToastQueue): Entry {
+/**
+ * Throws unless document `doc` shows: the engine's calls and the edit session act on the document
+ * that shows, so a flow whose tab went to the back must not reach another one's.
+ */
+function ownDocument(engine: SanitiseEngine, doc: number): void {
+  if (engine.client.current?.doc !== doc) {
+    throw Object.assign(new Error("another document shows"), { code: "document-not-shown" });
+  }
+}
+
+/** What a flow uses of the window's engine. */
+export type SanitiseEngine = {
+  readonly client: Pick<DesktopEngine["client"], "current" | "previewSanitise" | "wouldViolate">;
+  readonly viewer: { readonly edits: Pick<DesktopEngine["viewer"]["edits"], "apply" | "getState" | "undo"> };
+};
+
+/** The flow of document `doc` in `engine`: each call refuses while another document shows. */
+export function flowFor(engine: SanitiseEngine, doc: number, toasts: Pick<ToastQueue, "add">): Entry {
   const entry: Entry = { flow: undefined as never, step: undefined };
   const { client, viewer } = engine;
   entry.flow = new SanitiseFlow({
-    preview: async (categories) => (await client.previewSanitise(categories)) as SanitiseReportData,
+    preview: async (categories) => {
+      ownDocument(engine, doc);
+      return (await client.previewSanitise(categories)) as SanitiseReportData;
+    },
     signatures: async (categories) => {
+      ownDocument(engine, doc);
       const violations = await client.wouldViolate(sanitiseOps(categories));
       return new Set(violations.map((v) => JSON.stringify(v.signature))).size;
     },
     apply: async (categories) => {
+      ownDocument(engine, doc);
       const before = stepIds(engine);
       const result = await viewer.edits.apply(sanitiseOps(categories), laterMessage("sanitise.step"));
       // The step this sanitise made, never one an edit before it made.
@@ -66,11 +87,14 @@ function flowFor(engine: DesktopEngine, doc: number, toasts: ToastQueue): Entry 
       if (result.sanitised === undefined) throw new Error("the sanitise reported nothing");
       return result.sanitised as SanitiseReportData;
     },
-    removed: (count) =>
+    removed: (count) => {
+      // This toast's Undo takes back this sanitise's step, never a later one's.
+      const step = entry.step;
       toasts.add({
         message: laterCountMessage(count, { one: "sanitise.toast.one", many: "sanitise.toast" }),
-        action: { label: laterMessage("sanitise.undo"), onPress: () => undoStep(engine, doc, entry.step) },
-      }),
+        action: { label: laterMessage("sanitise.undo"), onPress: () => undoStep(engine, doc, step) },
+      });
+    },
   });
   return entry;
 }

@@ -131,6 +131,137 @@ describe("the desktop edit session", () => {
     });
   });
 
+  describe("rewrite-only steps (a sanitise of earlier versions alone)", () => {
+    const sanitise = [{ op: "sanitise", args: { categories: ["history"] } }] as never;
+
+    it("asks for the rewrite again on each redo and drops it on each undo", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      const seen: boolean[] = [fake.state.rewrite];
+      for (const delta of [-1, 1, -1] as const) {
+        await edits.step(delta);
+        seen.push(fake.state.rewrite);
+      }
+      expect([seen, edits.history().position]).toEqual([[true, false, true, false], 0]);
+    });
+
+    it("keeps the rewrite while an earlier rewrite-only step is done, and drops it with the last", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      await edits.apply(sanitise, "R2");
+      await edits.step(-1);
+      const afterR2 = fake.state.rewrite;
+      await edits.step(-1);
+      expect([afterR2, fake.state.rewrite, fake.calls.filter((c) => c === "cancelRewrite").length]).toEqual([
+        true,
+        false,
+        1,
+      ]);
+    });
+
+    it("keeps the rewrite when an edit after it is undone, which the engine undoes itself", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      await edits.apply(turn(1), "E2");
+      await edits.step(-1);
+      expect([fake.state.rewrite, fake.rotations[0], fake.calls.at(-1)]).toEqual([true, 0, "undo"]);
+    });
+
+    it("jumps over [R1, E2, R3] in one call each way, the rewrite following", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      await edits.apply(turn(1), "E2");
+      await edits.apply(sanitise, "R3");
+      fake.calls.length = 0;
+      const back = await edits.goTo(0);
+      const atStart = [fake.state.rewrite, fake.rotations[0], [...fake.calls]];
+      fake.calls.length = 0;
+      await edits.goTo(1);
+      const atR1 = [fake.state.rewrite, fake.rotations[0]];
+      await edits.goTo(3);
+      expect({
+        atStart,
+        reverted: back.reverted?.map((m) => m.step.label),
+        atR1,
+        atEnd: [fake.state.rewrite, fake.rotations[0]],
+      }).toEqual({
+        // R3's undo keeps the rewrite (R1 still asks for it); R1's drops it.
+        atStart: [false, 0, ["undo", "cancelRewrite"]],
+        reverted: ["R3", "E2", "R1"],
+        atR1: [true, 0],
+        atEnd: [true, 90],
+      });
+    });
+
+    it("takes back a rewrite-only step's undo when the jump fails after it", async () => {
+      const fake = engine({ failRedoAfter: 0 });
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(turn(1), "E1");
+      await edits.apply(sanitise, "R2");
+      await edits.goTo(0);
+      // Redoing E1 fails: nothing moved, so R2 stays undone and the rewrite stays dropped.
+      await expect(edits.goTo(2)).rejects.toThrow("render-failed");
+      expect([edits.history().position, fake.state.rewrite]).toEqual([0, false]);
+    });
+
+    it("asks for the rewrite again when the jump that redid it fails later, and takes it back", async () => {
+      const fake = engine({ failRedoAfter: 0 });
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      await edits.apply(turn(1), "E2");
+      await edits.goTo(0);
+      const dropped = fake.state.rewrite;
+      // R1's redo asks for the rewrite again; E2's redo fails, so R1's redo is taken back.
+      await expect(edits.goTo(2)).rejects.toThrow("render-failed");
+      expect([dropped, edits.history().position, fake.state.rewrite]).toEqual([false, 0, false]);
+    });
+
+    it("makes the rewrite-only steps again in a restarted engine, dropping the rewrite for those undone", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(turn(1), "E1");
+      await edits.apply(sanitise, "R2");
+      await edits.step(-1);
+      fake.restart();
+      fake.state.rewrite = false;
+      fake.calls.length = 0;
+      await edits.replay();
+      expect([fake.calls, fake.state.rewrite, fake.rotations[0], edits.history().position]).toEqual([
+        ["apply", "apply", "cancelRewrite"],
+        false,
+        90,
+        1,
+      ]);
+    });
+
+    it("keeps the rewrite of a step the depth limit dropped when a later rewrite-only step is undone", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      // 500 more steps push R1 off the bottom of the history: it can't be undone any more.
+      for (let i = 0; i < 500; i++) await edits.apply(turn(1, i % 2 === 0 ? 90 : 0), `E${i}`);
+      await edits.apply(sanitise, "R2");
+      await edits.step(-1);
+      expect([edits.history().steps.some((s) => s.label === "R1"), fake.state.rewrite]).toEqual([false, true]);
+    });
+
+    it("starts again after a save that rewrote the file: the next rewrite-only step's undo drops its rewrite", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(sanitise, "R1");
+      // A save with a rewrite asked for rewrites the file, which empties the history.
+      fake.state.rewrite = false;
+      const saved = await edits.saved(true);
+      await edits.apply(sanitise, "R2");
+      await edits.step(-1);
+      expect([saved.steps.length, saved.unsaved, fake.state.rewrite]).toEqual([0, 0, false]);
+    });
+  });
+
   it("records no step for an edit that changed nothing", async () => {
     const fake = engine();
     const edits = new DesktopEdits(fake.run, fake.pages);
@@ -196,6 +327,19 @@ describe("the desktop edit session", () => {
     fake.restart();
     await expect(edits.replay()).rejects.toThrow("couldn't be undone");
     expect(edits.history().diverged).toBe(true);
+  });
+
+  it("refuses a diverged document's calls with the engine's code, edit-diverged", async () => {
+    const fake = engine();
+    const edits = new DesktopEdits(fake.run, fake.pages, () => Promise.reject(new Error("gone")));
+    await edits.apply(turn(1), "from a file", [7]);
+    fake.restart();
+    const failed = await edits.replay().catch((e: unknown) => e);
+    const refused = await edits.apply(turn(2), "Rotate page 2").catch((e: unknown) => e);
+    expect([(failed as { code?: unknown }).code, (refused as { code?: unknown }).code]).toEqual([
+      "edit-diverged",
+      "edit-diverged",
+    ]);
   });
 
   it("drops the undone steps when a copy with a change cleared them in the engine", async () => {

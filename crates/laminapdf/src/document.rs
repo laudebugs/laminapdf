@@ -645,7 +645,7 @@ impl Document {
     /// As [`Document::apply`] of the sanitise: `sanitise-incomplete`, `sanitise-limit`, reading
     /// errors; `nested-transaction`, `saved-not-rebased`.
     ///
-    /// Added in 0.8.0.
+    /// Added in 0.9.0.
     pub fn preview_sanitise(&mut self, categories: &[crate::SanitiseCategory]) -> Result<crate::SanitiseReport> {
         Ok(self.inner.preview_sanitise(categories)?)
     }

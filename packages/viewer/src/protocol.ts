@@ -193,7 +193,11 @@ export interface EditResult {
   readonly contents?: ContentsInsert;
   /** The comments file an `importComments` step imported, which a restarted worker imports again. */
   readonly imported?: ImportedFile;
-  /** What a sanitising op removed, item by item (none for an undo or redo). */
+  /**
+   * What a sanitising op removed, item by item (none for an undo or redo).
+   *
+   * @since 0.9.0
+   */
   readonly sanitised?: SanitiseReport;
 }
 

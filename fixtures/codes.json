@@ -1991,6 +1991,13 @@
       "summary": "a handle was used after its WebAssembly instance was replaced, by reset() or after a trap",
       "hint": "open the document again or create a new builder: nothing from the old instance survives",
       "since": "0.2.0"
+    },
+    {
+      "code": "edit-diverged",
+      "kind": "state",
+      "summary": "an edit, undo or redo failed and couldn't be taken back, so the document and its pages drawn may differ; the document takes no more edits",
+      "hint": "open the document again: the edits since the last save can't be trusted",
+      "since": "0.9.0"
     }
   ],
   "cliErrors": [

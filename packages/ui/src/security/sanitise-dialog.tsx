@@ -2,34 +2,34 @@
 // A summary with the total found, the Preset select, the checklist (a fieldset) with what each
 // category holds in plain words, its count and a button that lists its items, "Earlier versions"
 // always ticked, and the button whose count follows the ticks. Scanning shows skeleton rows,
-// nothing found an empty state, a signed file the signatures the rewrite removes, a category that
+// nothing found an empty state (only when every category was read), a signed file the signatures the rewrite removes, a category that
 // can't be read its reason. One status region says each phase. A pure view over `SanitiseFlow`'s
 // state; on a phone, Dialog makes it a sheet at the large detent.
 
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { Button, IconButton } from "../components/button.js";
 import { Checkbox } from "../components/choice.js";
 import { EmptyState } from "../components/empty-state.js";
 import { Select } from "../components/field.js";
 import { Notice } from "../components/notice.js";
-import { laterCountMessage, laterMessage } from "../later-messages.js";
+import { laterCountMessage, laterList, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import {
-  capped,
   categoryDetail,
   categoryName,
   itemCount,
   itemsOf,
-  itemText,
+  moreText,
   rowWarning,
   SANITISE_PRESETS,
   SANITISE_ROWS,
   type SanitiseCategoryName,
+  type SanitiseItem,
   type SanitisePreset,
   type SanitiseReportData,
-  totalFound,
+  shownItems,
 } from "./sanitise.js";
-import { removeCount, type SanitiseState } from "./sanitise-flow.js";
+import { foundCount, nothingHidden, removeCount, type SanitiseState } from "./sanitise-flow.js";
 
 /** Props of `SanitiseDialog`. */
 export interface SanitiseDialogProps {
@@ -47,22 +47,22 @@ export interface SanitiseDialogProps {
   readonly onClose: () => void;
 }
 
-/** A list of item lines, the first few hundred, with how many more. */
+/** A list of items, the first few hundred in words (put in words once per list), with how many more. */
 function ItemList(props: {
   readonly id: string;
   readonly name: string;
-  readonly lines: readonly string[];
+  readonly items: readonly SanitiseItem[];
   readonly hidden: boolean;
 }): ReactNode {
-  const { shown, more } = capped(props.lines);
+  const { lines, more } = useMemo(() => shownItems(props.items), [props.items]);
   return (
     <ul id={props.id} className="paper-sanitise-items" aria-label={props.name} hidden={props.hidden}>
-      {shown.map((line, i) => (
+      {lines.map((line, i) => (
         // Items have no id of their own; their order is the report's and never changes.
         // biome-ignore lint/suspicious/noArrayIndexKey: the list is fixed while it shows
         <li key={i}>{line}</li>
       ))}
-      {more === 0 ? null : <li>{laterMessage("sanitise.more", { count: more })}</li>}
+      {more === 0 ? null : <li>{moreText(more)}</li>}
     </ul>
   );
 }
@@ -134,9 +134,7 @@ function Row(props: {
           />
         )}
       </div>
-      {items.length === 0 ? null : (
-        <ItemList id={`${id}-items`} name={name} lines={items.map(itemText)} hidden={!open} />
-      )}
+      {items.length === 0 ? null : <ItemList id={`${id}-items`} name={name} items={items} hidden={!open} />}
     </li>
   );
 }
@@ -250,13 +248,30 @@ function statusOf(state: SanitiseState, found: number): string {
       return laterMessage("sanitise.scanning");
     case "failed":
       return laterMessage("sanitise.failed", { reason: state.dialog.reason });
-    case "ready":
-      return found === 0
+    case "ready": {
+      if (found > 0) return laterMessage("sanitise.status.found", { count: itemCount(found) });
+      const { unavailable } = state.dialog;
+      // Nothing found but in categories that couldn't be read: never "nothing hidden".
+      return unavailable.size === 0
         ? laterMessage("sanitise.nothing.title")
-        : laterMessage("sanitise.status.found", { count: itemCount(found) });
+        : laterMessage("sanitise.status.partial", { names: laterList([...unavailable.keys()].map(categoryName)) });
+    }
     default:
       return "";
   }
+}
+
+/** The dialog's description: what it does, and once the file is read, what it found. */
+function descriptionOf(
+  ready: Extract<SanitiseState["dialog"], { phase: "ready" }> | undefined,
+  found: number,
+  file: string,
+): string {
+  if (ready === undefined) return laterMessage("sanitise.summary.scanning");
+  if (found > 0) return laterMessage("sanitise.summary", { count: itemCount(found), file });
+  return ready.unavailable.size === 0
+    ? laterMessage("sanitise.summary.scanning")
+    : laterMessage("sanitise.summary.partial", { file });
 }
 
 /** The dialog. Each opening starts at the default preset. */
@@ -264,16 +279,11 @@ export function SanitiseDialog(props: SanitiseDialogProps): ReactNode {
   const { state, fileName, onClose } = props;
   const { dialog } = state;
   const ready = dialog.phase === "ready" ? dialog : undefined;
-  // Earlier versions count from the preview of the ticks, as their row does.
-  const found =
-    ready === undefined
-      ? 0
-      : totalFound(ready.preview) - ready.preview.history.length + (state.chosen ?? ready.preview).history.length;
-  const nothing = ready !== undefined && found === 0;
-  const description =
-    ready === undefined || nothing
-      ? laterMessage("sanitise.summary.scanning")
-      : laterMessage("sanitise.summary", { count: itemCount(found), file: fileName });
+  const found = foundCount(state);
+  // Nothing hidden only when every category could be read: a row that couldn't keeps the checklist,
+  // which says why.
+  const nothing = nothingHidden(state);
+  const description = descriptionOf(ready, found, fileName);
   return (
     <Dialog
       isOpen={dialog.phase !== "closed"}

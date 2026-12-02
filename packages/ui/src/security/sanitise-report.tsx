@@ -5,7 +5,7 @@
 // is named by its kind, page and object number: the report holds no text of the document.
 
 import { Icon } from "@laminapdf/icons/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { MenuTrigger } from "react-aria-components";
 import { Button } from "../components/button.js";
 import { Notice } from "../components/notice.js";
@@ -18,14 +18,16 @@ import { DockedPanel } from "../reader/docked-panel.js";
 import {
   capped,
   categoryName,
+  countText,
   itemCount,
-  itemText,
   keptCount,
   keptLines,
+  moreText,
   removedCount,
   removedSections,
   reportNotes,
   scanSentence,
+  shownItems,
 } from "./sanitise.js";
 import type { SanitiseReportState } from "./sanitise-flow.js";
 
@@ -52,10 +54,7 @@ export interface SanitiseReportPanelProps {
 }
 
 /** A list of the report's lines, each with its icon: a tick for removed, a dash for kept. */
-function Lines({ lines, kept }: { lines: readonly string[]; kept: boolean }): ReactNode {
-  // A report may list hundreds of thousands of items: the panel shows the first few hundred, and
-  // an export keeps them all.
-  const { shown, more } = capped(lines);
+function Lines({ shown, more, kept }: { shown: readonly string[]; more: number; kept: boolean }): ReactNode {
   return (
     <ul className="paper-sanitise-report-items">
       {shown.map((line, i) => (
@@ -68,7 +67,7 @@ function Lines({ lines, kept }: { lines: readonly string[]; kept: boolean }): Re
       {more === 0 ? null : (
         <li data-kept>
           <span className="paper-sanitise-dash" aria-hidden="true" />
-          <span>{laterMessage("sanitise.more", { count: more })}</span>
+          <span>{moreText(more)}</span>
         </li>
       )}
     </ul>
@@ -79,7 +78,13 @@ function Lines({ lines, kept }: { lines: readonly string[]; kept: boolean }): Re
 function Body(props: SanitiseReportPanelProps): ReactNode {
   const { report, preview, left } = props.state;
   const removed = removedCount(report);
-  const kept = keptLines(report, preview);
+  const kept = useMemo(() => capped(keptLines(report, preview)), [report, preview]);
+  // A report may list hundreds of thousands of items: the panel shows the first few hundred, put
+  // in words once, and an export keeps them all.
+  const sections = useMemo(
+    () => removedSections(report).map((section) => ({ ...section, shown: shownItems(section.items) })),
+    [report],
+  );
   return (
     <div className="paper-sanitise-report">
       <Notice
@@ -93,26 +98,26 @@ function Body(props: SanitiseReportPanelProps): ReactNode {
           {note}
         </p>
       ))}
-      {removedSections(report).map(({ category, items }) => (
+      {sections.map(({ category, items, shown }) => (
         <section key={category} className="paper-sanitise-report-section">
           <h3>
             <span>{categoryName(category)}</span>
             <span className="paper-sanitise-report-count">
               {laterMessage(category === "history" ? "sanitise.removedOnSave" : "sanitise.removedCount", {
-                count: items.length,
+                count: countText(items.length),
               })}
             </span>
           </h3>
-          <Lines lines={items.map(itemText)} kept={false} />
+          <Lines shown={shown.lines} more={shown.more} kept={false} />
         </section>
       ))}
-      {kept.length === 0 ? null : (
+      {kept.shown.length === 0 ? null : (
         <section className="paper-sanitise-report-section">
           <h3>
             <span>{laterMessage("sanitise.kept")}</span>
             <span className="paper-sanitise-report-count">{itemCount(keptCount(report, preview))}</span>
           </h3>
-          <Lines lines={kept} kept />
+          <Lines shown={kept.shown} more={kept.more} kept />
         </section>
       )}
       <div className="paper-sanitise-report-actions">

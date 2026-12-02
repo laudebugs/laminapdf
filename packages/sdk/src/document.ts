@@ -2383,7 +2383,7 @@ export class Document extends Handle<BaseGlue> {
    *
    * @throws {@link LaminaPdfError} as {@link Document.sanitise}.
    *
-   * @since 0.8.0
+   * @since 0.9.0
    */
   previewSanitise(categories?: readonly SanitiseCategory[]): SanitiseReport {
     const op = sanitiseOp(categories, extractsText(this.#doc)) as { args: { categories: SanitiseCategory[] } };

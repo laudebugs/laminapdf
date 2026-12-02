@@ -4,7 +4,7 @@
 // stayed, and the report as text and JSON for Export report… and Copy as text. The report holds
 // object numbers, PDF names and counts, never the document's text, and so do these words.
 
-import { laterCountMessage, laterList, laterMessage } from "../later-messages.js";
+import { CATALOGUE_LOCALE, laterCountMessage, laterList, laterMessage } from "../later-messages.js";
 
 /** A sanitise category, as the SDK's `SanitiseCategory` names it. */
 export type SanitiseCategoryName =
@@ -157,7 +157,12 @@ export function categoryName(category: SanitiseCategoryName): string {
 
 /** "3 items". */
 export function itemCount(count: number): string {
-  return laterCountMessage(count, { one: "sanitise.items.one", many: "sanitise.items" });
+  return laterCountMessage(count, { one: "sanitise.items.one", many: "sanitise.items" }, { count: countText(count) });
+}
+
+/** `count` in the catalogues' digits, grouped: "99,800". */
+export function countText(count: number): string {
+  return new Intl.NumberFormat(CATALOGUE_LOCALE).format(count);
 }
 
 /** An item kind's words: "Highlight", "Script that runs when the file opens". */
@@ -401,6 +406,20 @@ const SHOWN = 200;
 /** The first lines of `list` to show, and how many more there are. */
 export function capped<T>(list: readonly T[]): { readonly shown: readonly T[]; readonly more: number } {
   return { shown: list.slice(0, SHOWN), more: Math.max(0, list.length - SHOWN) };
+}
+
+/** The words of the first items of `items` to show, and how many more: only those shown are put in words. */
+export function shownItems(items: readonly SanitiseItem[]): {
+  readonly lines: readonly string[];
+  readonly more: number;
+} {
+  const { shown, more } = capped(items);
+  return { lines: shown.map(itemText), more };
+}
+
+/** What a capped list says after its last line: "and 99,800 more". */
+export function moreText(more: number): string {
+  return laterMessage("sanitise.more", { count: countText(more) });
 }
 
 /** How many items the report removed, earlier versions included. */
