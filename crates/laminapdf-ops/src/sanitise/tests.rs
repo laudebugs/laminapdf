@@ -271,3 +271,30 @@ fn pages_over_the_operator_limit_still_cost_the_budget() {
     let err = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &Budget::of(5_000)).unwrap_err();
     assert_eq!(err.code(), "sanitise-limit");
 }
+
+/// Pages whose content can't even be parsed (past the operator limit) cost the budget too, and a
+/// stream they share is parsed once.
+#[cfg(feature = "content-edit")]
+#[test]
+fn unparsable_pages_cost_the_budget() {
+    let pages = 30;
+    let stream = String::from_utf8(laminapdf_test_fixtures::stream_body("", "n\n".repeat(1_001).as_bytes())).unwrap();
+    let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 6 + i)).collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!("<< /Type /Pages /Kids [{}] /Count {pages} >>", kids.join(" ")),
+        "<< /Padding true >>".to_owned(),
+        stream,
+        "<< /Padding true >>".to_owned(),
+    ];
+    for _ in 0..pages {
+        objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>".to_owned());
+    }
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let options = laminapdf_cos::OpenOptions::default()
+        .with_limits(laminapdf_cos::Limits::default().with_max_content_operators(1_000));
+    let mut file = laminapdf_model::Document::open(classic_with_root(&refs, ""), options).unwrap();
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    let err = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &Budget::of(5_000)).unwrap_err();
+    assert_eq!(err.code(), "sanitise-limit");
+}

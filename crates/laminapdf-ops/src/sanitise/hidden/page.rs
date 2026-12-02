@@ -279,7 +279,10 @@ fn text_ink(
     let mut em = 0.0_f64;
     for glyph in glyphs.iter().filter_map(|&(g, _)| hidden.text.glyphs.get(g)) {
         em = em.max(glyph.size);
-        let Some(font) = glyph.font else { continue };
+        // A font given as a direct dictionary can't be checked for Type 3: count it as one.
+        let Some(font) = glyph.font else {
+            return Ok(None);
+        };
         let type3 = if let Some(known) = fonts.get(&font) {
             *known
         } else {
@@ -349,14 +352,28 @@ fn read(
     doc: &laminapdf_model::Document,
     page: &laminapdf_model::Page<'_>,
     budget: &Budget,
+    unparsable: &mut BTreeSet<Vec<u32>>,
 ) -> Result<Option<(ContentOps, HiddenGlyphs)>> {
-    let Some(mut ir) = tolerant(ContentOps::read_page(
-        doc,
-        page.cos(),
-        ContentOwner::Page(page.id().clone()),
-    ))?
-    else {
+    // Content past the reader's operator limit costs the limit's work each time a page draws
+    // it, and is parsed only once however many pages share it.
+    let limit = usize::try_from(doc.cos().limits().max_content_operators()).unwrap_or(usize::MAX);
+    let streams: Vec<u32> = page.contents()?.iter().map(|r| r.num).collect();
+    if !streams.is_empty() && unparsable.contains(&streams) {
+        budget.spend(limit)?;
         return Ok(None);
+    }
+    let mut ir = match ContentOps::read_page(doc, page.cos(), ContentOwner::Page(page.id().clone())) {
+        Ok(ir) => ir,
+        Err(e) if e.must_propagate() => return Err(e.into()),
+        Err(laminapdf_cos::Error::LimitExceeded { .. }) => {
+            budget.spend(limit)?;
+            unparsable.insert(streams);
+            return Ok(None);
+        }
+        Err(_) => {
+            budget.charge()?;
+            return Ok(None);
+        }
     };
     let mut meter = Meter::default();
     let hidden = {
@@ -385,6 +402,7 @@ pub(super) fn plan_page(
     index: usize,
     layers: &mut Layers,
     budget: &Budget,
+    unparsable: &mut BTreeSet<Vec<u32>>,
 ) -> Result<(Plan, Option<ContentOps>)> {
     let mut plan = Plan::default();
     let pages = doc.pages()?;
@@ -396,7 +414,7 @@ pub(super) fn plan_page(
         index: u32::try_from(index).ok(),
     };
     let frame = page.frame()?;
-    let Some((ir, hidden)) = read(doc, &page, budget)? else {
+    let Some((ir, hidden)) = read(doc, &page, budget, unparsable)? else {
         plan.keep(KeptKind::UnreadableContent, place.holder, place.index, 1);
         return Ok((plan, None));
     };
@@ -416,7 +434,6 @@ pub(super) fn plan_page(
         let glyphs = text.objects.get(&id).map(Vec::as_slice).unwrap_or_default();
         let ink = text_ink(doc, &ir, object, glyphs, &hidden, &mut fonts)?;
         let (off, near) = off_page(object, ink, &frame);
-        tally.near_edge += usize::from(near);
         let last = range.end.checked_sub(1).and_then(|i| op_states.get(i)).copied();
         let mut state = last.unwrap_or(Visibility::Visible);
         let mut xobject = None;
@@ -433,6 +450,7 @@ pub(super) fn plan_page(
             continue;
         }
         if kind != ContentObjectKind::Text || glyphs.is_empty() {
+            tally.near_edge += usize::from(near);
             let reason = match state {
                 Visibility::Hidden => Some(RemovedKind::LayerContent),
                 _ if off => Some(RemovedKind::OffPageContent),
@@ -457,7 +475,7 @@ pub(super) fn plan_page(
         }
         let judged = judge_text(&op_states, &hidden, glyphs, (off, ink), &frame);
         tally.undecided += usize::from(judged.unsure);
-        tally.near_edge += usize::from(judged.near_edge);
+        tally.near_edge += usize::from(near || judged.near_edge);
         let items: Vec<Removed> = judged.reasons.iter().map(|&(r, s)| place.item(r, None, s)).collect();
         let gone = judged.gone;
         if gone.iter().all(|g| *g) {
@@ -580,6 +598,11 @@ pub(super) fn sweep(
         if g > 0 && s > 0 && !hidden {
             partial(plan, ir, seq, index, &kept, owner, place);
         }
+        // Emptied, but an object that stays holds one of its ends: its replacement text stays,
+        // listed.
+        if emptied && !hidden && blocked.contains(&index) && carries_text(ir, seq) {
+            plan.keep(KeptKind::AlternateTextKept, place.holder, place.index, 1);
+        }
         if (hidden && !blocked.contains(&index)) || (emptied && !blocked.contains(&index)) {
             plan.removal.sequences.insert(index);
             let begin = ir.operators().get(seq.begin);
@@ -640,6 +663,20 @@ fn partial(
             plan.keep(KeptKind::AlternateTextKept, place.holder, place.index, 1);
         }
         _ => {}
+    }
+}
+
+/// Whether a sequence's property list may hold replacement text: an inline one that does, or a
+/// named one (shared through the resources), which isn't read here.
+fn carries_text(ir: &ContentOps, seq: &laminapdf_content::MarkedSequence) -> bool {
+    match ir
+        .operators()
+        .get(seq.begin)
+        .map(laminapdf_content::ContentOp::operands)
+    {
+        Some([_, Object::Dict(list), ..]) => replacement_text(list),
+        Some([Object::Name(tag), Object::Name(_), ..]) => tag.as_bytes() != b"OC",
+        _ => false,
     }
 }
 

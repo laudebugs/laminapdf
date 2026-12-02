@@ -10,3 +10,5 @@ Some hidden content stays on purpose, and the report's new `hiddenKept` list say
 Whether a layer is on now follows its visibility expression (`/VE`) when it has one, and treats a layer outside the configuration's intent as undecided, in `Document::optional_content_off` and the new `Document::optional_content`.
 
 Text extraction and `laminapdf reveal` no longer give a colour to text drawn under a blend mode other than `Normal` or under a soft mask, where the colour on the page depends on what lies beneath: such text is no longer flagged as low contrast, and a run no longer splits where only its blend mode changes its colour.
+
+Replacement text goes with what it stood for. When hidden content goes, a sanitise clears `/ActualText`, `/Alt` and `/E` from the marked content that held it and from every structure element above it, and reports each as `alternate-text`. This can drop accessibility text you meant to keep: a figure's `/Alt` goes when white text under its image goes, though the image stays. Replacement text it can't clear (a property list shared through the page's resources, a form's structure) is listed as `alternate-text-kept`.

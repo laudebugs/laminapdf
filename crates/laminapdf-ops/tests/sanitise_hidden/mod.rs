@@ -12,6 +12,7 @@ use super::{file, sanitise, snapshot};
 
 mod review1;
 mod review2;
+mod review3;
 
 const HIDDEN: &str = "SENTINEL-HIDDEN-7f3a";
 

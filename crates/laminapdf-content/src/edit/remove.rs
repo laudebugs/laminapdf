@@ -117,14 +117,14 @@ impl ContentOps {
             .collect()
     }
 
-    /// What deleting `object` writes in its place: the state its operators leave behind, and an
-    /// `n` when it is a path that continues one an earlier object began, so the next path
-    /// doesn't join it.
+    /// What deleting `object` writes in its place: the state its operators leave behind, and,
+    /// for a path, an `n`. Its painting operator ended whatever was pending before it (a subpath
+    /// or a clip an earlier object began), and the `n` ends it the same way without painting,
+    /// so the clip still clips and the next path starts afresh; with nothing pending, it does
+    /// nothing.
     fn left_behind(object: &super::ContentObject, ops: &[ContentOp]) -> Vec<ContentOp> {
         let mut new = leaked_state(ops);
-        if object.kind == super::ContentObjectKind::Path
-            && ops.first().is_some_and(|op| !matches!(&op.keyword[..], b"m" | b"re"))
-        {
+        if object.kind == super::ContentObjectKind::Path {
             new.push(super::edits::op(b"n", Vec::new()));
         }
         new

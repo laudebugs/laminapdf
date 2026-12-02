@@ -563,11 +563,20 @@ pub(super) fn strip(
     }
     let count = doc.pages()?.len();
     let mut settled = BTreeSet::new();
+    let mut unparsable = BTreeSet::new();
     for index in 0..count {
-        // What a pass keeps describes the page as that pass found it: only the last one's counts.
+        // What each pass keeps is carried to the next: what an earlier pass found (replacement
+        // text that could carry what it removed) may no longer show once that is gone. Kept
+        // twice, an item counts once, at the larger count.
+        let mut kept: BTreeMap<(KeptKind, Option<u32>, Option<u32>), KeptItem> = BTreeMap::new();
         for pass in 1..=PASSES {
-            let (mut plan, ir) = page::plan_page(doc, index, &mut layers, budget)?;
-            let kept = std::mem::take(&mut plan.kept);
+            let (mut plan, ir) = page::plan_page(doc, index, &mut layers, budget, &mut unparsable)?;
+            for item in std::mem::take(&mut plan.kept) {
+                let slot = kept
+                    .entry((item.kind, item.object, item.index))
+                    .or_insert_with(|| item.clone());
+                slot.count = slot.count.max(item.count);
+            }
             let last = plan.removal.is_empty() || pass == PASSES;
             if pass == 1 && plan.removal.is_empty() && ir.is_some() {
                 settled.insert(index);
@@ -576,10 +585,10 @@ pub(super) fn strip(
                 pages.extend(write_page(doc, index, plan, ir, report, budget)?);
             }
             if last {
-                report.hidden_kept.extend(kept);
                 break;
             }
         }
+        report.hidden_kept.extend(kept.into_values());
     }
     layers::annotations(doc, &mut layers, report, pages, budget)?;
     if forms_edited {
@@ -631,8 +640,11 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
     for (form, stream) in forms(doc, budget)? {
         left += plan_form(doc, form, &stream, &mut layers, budget)?.0.size();
     }
+    let mut unparsable = BTreeSet::new();
     for index in (0..doc.pages()?.len()).filter(|i| !check.settled.contains(i)) {
-        left += page::plan_page(doc, index, &mut layers, budget)?.0.size();
+        left += page::plan_page(doc, index, &mut layers, budget, &mut unparsable)?
+            .0
+            .size();
     }
     for (_, links) in every_annotation(doc)? {
         for link in links {

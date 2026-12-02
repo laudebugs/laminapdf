@@ -6,13 +6,13 @@ use super::{GROUP, OFF, kept, lines, page, strip};
 
 const OC: &str = "/Properties << /oc 6 0 R >>";
 
-fn content(doc: &laminapdf_ops::Document) -> String {
+pub(super) fn content(doc: &laminapdf_ops::Document) -> String {
     let pages = doc.pages().unwrap();
     String::from_utf8_lossy(&doc.page_content(pages.get(0).unwrap().cos()).unwrap()).into_owned()
 }
 
 /// The content's operators, without their operands, joined by spaces.
-fn keywords(doc: &laminapdf_ops::Document) -> String {
+pub(super) fn keywords(doc: &laminapdf_ops::Document) -> String {
     let text = content(doc);
     let mut out = Vec::new();
     for item in laminapdf_content::ContentIter::new(text.as_bytes()) {

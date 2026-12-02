@@ -48,7 +48,7 @@ fn many_objects_go_in_one_call_and_leave_their_state_behind() {
     );
     let removal = objects(&ops, &[0, 1, 3]);
     assert_eq!(ops.remove_content(&removal), Vec::new());
-    assert_eq!(written(&ops), "/F1 10 Tf\n  BT (B) Tj ET 1 0 0 rg ");
+    assert_eq!(written(&ops), "/F1 10 Tf\n n\n BT (B) Tj ET 1 0 0 rg n\n");
     assert_eq!(ops.objects().len(), 1);
 }
 
@@ -61,7 +61,7 @@ fn a_named_sequence_goes_with_its_contents_and_one_that_holds_only_a_removed_obj
     let mut removal = objects(&ops, &[0, 1, 2]);
     removal.sequences.insert(0);
     assert_eq!(ops.remove_content(&removal), Vec::new());
-    assert_eq!(written(&ops), "     0 0 4 4 re f");
+    assert_eq!(written(&ops), " n\n n\n  n\n 0 0 4 4 re f");
     assert_eq!(ops.marked().len(), 0);
 }
 
@@ -69,7 +69,7 @@ fn a_named_sequence_goes_with_its_contents_and_one_that_holds_only_a_removed_obj
 fn a_sequence_not_named_keeps_its_operators_around_what_stays() {
     let mut ops = ir_in(b"/OC /L BDC 0 0 1 1 re f 0 0 2 2 re f EMC", &GraphicsState::default());
     assert_eq!(ops.remove_content(&objects(&ops, &[0])), Vec::new());
-    assert_eq!(written(&ops), "/OC /L BDC  0 0 2 2 re f EMC");
+    assert_eq!(written(&ops), "/OC /L BDC n\n 0 0 2 2 re f EMC");
     assert_eq!(ops.marked().len(), 1);
 }
 
