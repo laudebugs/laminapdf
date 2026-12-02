@@ -60,7 +60,7 @@ async function toggle(name: string): Promise<void> {
   const flip = (words: string, read: boolean) =>
     browser.execute(
       (text, only) => {
-        const label = [...document.querySelectorAll('[role="dialog"] label')].find((l) =>
+        const label = [...globalThis.document.querySelectorAll('[role="dialog"] label')].find((l) =>
           (l.textContent ?? "").includes(text),
         );
         const input = label?.querySelector<HTMLInputElement>('input[type="checkbox"]');
