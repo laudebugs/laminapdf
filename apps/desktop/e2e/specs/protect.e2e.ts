@@ -51,6 +51,34 @@ async function choose(select: ReturnType<typeof $>, value: string): Promise<void
   });
 }
 
+/**
+ * Ticks or unticks the checkbox whose words are `name`. Its input is visually hidden inside its
+ * label, and the desktop's WebDriver clicks with `el.click()` on whatever it found: the input is
+ * clicked as a person's click on the words would, and the change awaited.
+ */
+async function toggle(name: string): Promise<void> {
+  const flip = (words: string, read: boolean) =>
+    browser.execute(
+      (text, only) => {
+        const label = [...document.querySelectorAll('[role="dialog"] label')].find((l) =>
+          (l.textContent ?? "").includes(text),
+        );
+        const input = label?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        if (input == null) return undefined;
+        if (!only) input.click();
+        return input.checked;
+      },
+      words,
+      read,
+    );
+  const before = await flip(name, true);
+  if (before === undefined) throw new Error(`no checkbox "${name}"`);
+  await flip(name, false);
+  await browser.waitUntil(async () => (await flip(name, true)) === !before, {
+    timeoutMsg: `"${name}" didn't change`,
+  });
+}
+
 /** Waits until the shown document has nothing to save. */
 async function saved(what: string): Promise<void> {
   await browser.waitUntil(async () => (await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)) === 0, {
@@ -72,10 +100,10 @@ async function protectWithLimits(): Promise<void> {
   const dialog = await dialogNamed("Protect document");
   await (await field(dialog, "Open password")).setValue(OPEN);
   await (await field(dialog, "Type it again")).setValue(OPEN);
-  await dialog.$("span=Limit printing, copying and editing").click();
+  await toggle("Limit printing, copying and editing");
   await (await field(dialog, "Permissions password (needed to change these limits)")).setValue(OWNER);
   await choose(await field(dialog, "Printing"), "lowResolution");
-  await dialog.$("span=Copy text and images").click();
+  await toggle("Copy text and images");
   expect(await dialog.getText()).toContain("Screen readers can always read the text.");
   expect(await $("body").getHTML()).not.toContain(OWNER);
   await dialog.$("button=Protect and save").click();
