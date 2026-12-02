@@ -43,8 +43,8 @@ export function manifest(): Record<string, unknown> {
  * the Noto Sans Math and Noto Sans symbol subsets (under 5 KB). Lamina Sans' and Noto Sans Arabic's
  * TrueType files stay precached: the reader embeds them in the pages and text boxes it builds,
  * offline too. A file cached on first use lives in this version's lazy cache, which an update
- * deletes, so such a font is fetched again after each update. The worker itself, the server's header rules and robots.txt aren't files the page
- * fetches.
+ * deletes, so such a font is fetched again after each update. The worker itself, the server's
+ * header rules and robots.txt aren't files the page fetches.
  */
 const LAZY = [
   /hayro/,
