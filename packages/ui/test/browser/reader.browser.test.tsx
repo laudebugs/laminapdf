@@ -442,8 +442,9 @@ describe("PasswordDialog", () => {
     expect(dialog.textContent).toContain("Q3-board-report.pdf is encrypted.");
     expect(focused()).toBe(passwordField());
     expect(passwordField().type).toBe("password");
-    // The attribute: Firefox reflects autofill names in the property only with form autofill on.
-    expect(passwordField().getAttribute("autocomplete")).toBe("current-password");
+    // A PDF's password isn't a sign-in: browsers and password managers are asked to leave it alone.
+    expect(passwordField().getAttribute("autocomplete")).toBe("off");
+    expect(passwordField().getAttribute("data-lpignore")).toBe("true");
   });
 
   it("sends the password on Enter, shows Opening while it is tried, and closes once open", async () => {

@@ -103,7 +103,7 @@ Conventions on every board in this area:
 | --- | --- | --- |
 | Lock icon + title “Enter the password” | `aria-labelledby` of the dialog | — |
 | Body | “Q3-board-report.pdf is encrypted. Enter its password to show the pages.” | — |
-| Password field | `type="password"`, `autocomplete="current-password"`; focused on open | — |
+| Password field | `type="password"`, `autocomplete="off"` and the password managers' ignore attributes (E11f: a PDF's password isn't a sign-in to fill or save; the boards show `current-password`); focused on open | — |
 | Show (text toggle inside the field) | Reveals the password. The visible label stays “Show”; its state is `aria-pressed` (name “Show password”, which contains the visible word) | — |
 | Help | “lamina uses it once to open the file on this device and doesn’t save it.” | — |
 | Cancel | Closes the file, back to R01 | dialog-local |
