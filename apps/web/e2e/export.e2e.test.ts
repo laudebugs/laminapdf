@@ -339,6 +339,25 @@ describe(`export in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("keeps Export in reach on a short window, with the offer to sanitise first shown, and passes axe", async () => {
+    // A file with attachments and scripts, so the dialog offers to sanitise first above its fields.
+    const fixture = readFileSync(new URL("../../../fixtures/sanitise/hidden-everything.pdf", import.meta.url));
+    watched = await load(browser, origin, "/", NO_PICKERS, {
+      ignoreHTTPSErrors: true,
+      viewport: { width: 1280, height: 600 },
+    });
+    const { page } = watched;
+    await open(page, fixture);
+    await exportDialog(page, "Pages as images");
+    const dialog = page.getByRole("dialog", { name: "Export" });
+    await dialog.getByRole("button", { name: "Sanitise…" }).waitFor();
+    const go = dialog.getByRole("button", { name: /^Export \d+ pages$/ });
+    const box = await go.boundingBox();
+    expect(box !== null && box.y >= 0 && box.y + box.height <= 600).toBe(true);
+    expect(await serious(page)).toEqual([]);
+    await clean(watched);
+  });
+
   it("[cap H.02 web write] makes a new PDF of two pictures from Organise's Insert menu, a page each", async () => {
     const page = await opened();
     await page.getByRole("button", { name: "Organise", exact: true }).click();

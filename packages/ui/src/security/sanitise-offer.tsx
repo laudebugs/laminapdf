@@ -10,7 +10,7 @@ import { laterCountMessage, laterList, laterMessage } from "../later-messages.js
 /** What a sanitise preview of the attachments and active content found, as the offer reads it. */
 export interface OfferPreview {
   readonly attachments: readonly { readonly kind: string }[];
-  readonly activeContent: readonly { readonly kind: string }[];
+  readonly activeContent: readonly { readonly kind: string; readonly subtype?: string | undefined }[];
 }
 
 /** What the file holds that sharing it passes on, and how to sanitise it first. */
@@ -21,14 +21,23 @@ export interface SanitiseOffer {
   readonly onSanitise: () => void;
 }
 
-/** The kinds of what `activeContent` lists that count as a script each: the triggers and scripts, not the action objects they fired. */
-const SCRIPT_KINDS: ReadonlySet<string> = new Set(["trigger", "script", "xfa"]);
+/** The kinds of what `activeContent` lists that count as a script each, whatever they hold. */
+const SCRIPT_KINDS: ReadonlySet<string> = new Set(["script", "xfa"]);
+
+/**
+ * Whether an item of `activeContent` is a script: a named script, an XFA form, or a trigger that
+ * runs JavaScript. A link to the web is a trigger too, but no script: a file with links alone gets
+ * no offer.
+ */
+function isScript(item: OfferPreview["activeContent"][number]): boolean {
+  return SCRIPT_KINDS.has(item.kind) || (item.kind === "trigger" && item.subtype === "JavaScript");
+}
 
 /** The offer's counts from a preview of the attachments and active content. */
 function offerCounts(preview: OfferPreview): { readonly attachments: number; readonly scripts: number } {
   return {
     attachments: preview.attachments.filter((a) => a.kind === "embedded-file").length,
-    scripts: preview.activeContent.filter((a) => SCRIPT_KINDS.has(a.kind)).length,
+    scripts: preview.activeContent.filter(isScript).length,
   };
 }
 

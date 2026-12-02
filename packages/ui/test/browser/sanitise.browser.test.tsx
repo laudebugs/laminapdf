@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { SanitiseDialog, type SanitiseReportData, SanitiseReportPanel, type SanitiseState } from "../../src/editing.ts";
+import { SanitiseOfferNotice } from "../../src/security/sanitise-offer.tsx";
 import { cleanup, renderIn, settled } from "./render.tsx";
 
 afterEach(cleanup);
@@ -112,5 +113,27 @@ describe("the Sanitise dialog", () => {
     ]);
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("100,000 items");
     expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
+
+describe("Export…'s offer to sanitise first", () => {
+  const offer = (activeContent: { kind: string; subtype?: string }[]) => (
+    <SanitiseOfferNotice offer={{ found: { attachments: [], activeContent }, onSanitise: noop }} />
+  );
+
+  it("counts the triggers that run JavaScript as scripts, and a link to the web as none", async () => {
+    const link = renderIn(offer([{ kind: "trigger", subtype: "URI" }]));
+    const script = renderIn(
+      offer([
+        { kind: "trigger", subtype: "URI" },
+        { kind: "trigger", subtype: "JavaScript" },
+        { kind: "action", subtype: "JavaScript" },
+      ]),
+    );
+    await settled();
+    expect([link.textContent, script.querySelector(".paper-notice")?.textContent?.trim()]).toEqual([
+      "",
+      "This file contains 1 script. Sanitise first?",
+    ]);
   });
 });

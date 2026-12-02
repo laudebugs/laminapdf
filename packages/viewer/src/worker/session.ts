@@ -170,9 +170,6 @@ export class RewriteSteps<T> {
 
   /** Whether undoing step `id`, the newest done, drops the rewrite: nothing else still asks for it. */
   cancels(session: Session, id: number): boolean {
-    for (const known of [...this.#made.keys()]) {
-      if (!session.steps.some((step) => step.id === known)) this.#made.delete(known);
-    }
     return !this.asked(session, session.position, id);
   }
 

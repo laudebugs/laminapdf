@@ -190,4 +190,9 @@
   .paper-sanitise-offer > .paper-notice {
     flex: 1 1 16rem;
   }
+
+  /* In a phone's sheet, whose body sets no gap between its parts, as the dialog's does. */
+  .paper-sheet .paper-sanitise-offer {
+    margin-block-end: var(--paper-space-16);
+  }
 }
