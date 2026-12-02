@@ -299,12 +299,17 @@ fn plan_form(
         return Ok((plan, None));
     };
     let owner = ContentOwner::Form(LaminaPdfId::object(Kind::Page, form));
-    let ir = match ContentOps::from_parts(owner, vec![(Some(form), bytes)], doc.cos().limits()) {
-        Ok(ir) => ir,
+    // Malformed content is absent; content past a hard limit (the operator limit) costs the
+    // limit's work, as a page's does.
+    let ir = match laminapdf_cos::absent_if_malformed(ContentOps::from_parts(
+        owner,
+        vec![(Some(form), bytes)],
+        doc.cos().limits(),
+    )) {
+        Ok(Some(ir)) => ir,
         Err(e) if e.must_propagate() => return Err(e.into()),
-        Err(e) => {
-            // Content past the operator limit costs the limit's work, as a page's does.
-            if matches!(e, laminapdf_cos::Error::LimitExceeded { .. }) {
+        unread => {
+            if unread.is_err() {
                 budget.spend(usize::try_from(doc.cos().limits().max_content_operators()).unwrap_or(usize::MAX))?;
             } else {
                 budget.charge()?;
