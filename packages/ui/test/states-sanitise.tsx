@@ -1,0 +1,110 @@
+// The Sanitise dialog's and report's states (Paper G07), for the axe and size tests and the
+// gallery: looking through the file, what it found (with a signed file's notice and a dynamic XFA
+// form's warning), nothing found, and the report docked after a removal.
+
+import type { ReactElement } from "react";
+import { SanitiseDialog, type SanitiseReportData, SanitiseReportPanel, type SanitiseState } from "../src/editing.ts";
+
+/** One state of a component (states.tsx's `Example`). */
+interface SanitiseExample {
+  component: string;
+  state: string;
+  element: () => ReactElement;
+}
+
+const noop = () => {};
+
+const FOUND: SanitiseReportData = {
+  schema: "laminapdf.sanitise/1",
+  categories: ["history", "metadata", "attachments", "active-content", "annotations", "hidden-content"],
+  kept: [],
+  metadata: [
+    { kind: "info", object: 60 },
+    { kind: "xmp", object: 50 },
+    { kind: "thumbnail", object: 6, holder: 4 },
+  ],
+  annotations: [{ kind: "annotation", object: 10, index: 0, subtype: "Text" }],
+  attachments: [{ kind: "embedded-file", object: 21 }],
+  activeContent: [{ kind: "trigger", object: 30, subtype: "JavaScript", trigger: "OpenAction" }, { kind: "xfa" }],
+  hiddenContent: [{ kind: "optional-content-group", object: 70 }],
+  hiddenKept: [{ kind: "invisible-text", object: 3, index: 0, count: 1 }],
+  history: [{ kind: "revision", index: 0 }],
+  warnings: [{ code: "xfa-only-content-removed" }],
+};
+
+const BASE: SanitiseState = {
+  dialog: { phase: "scanning" },
+  selection: new Set(["metadata", "attachments", "active-content", "hidden-content", "history"]),
+  preset: "sharing",
+  busy: false,
+  error: undefined,
+  report: undefined,
+  reportOpen: false,
+};
+
+const dialog = (state: Partial<SanitiseState>) => (
+  <SanitiseDialog
+    state={{ ...BASE, ...state }}
+    fileName="Q3-board-report-draft.pdf"
+    onPreset={noop}
+    onTick={noop}
+    onRemove={noop}
+    onClose={noop}
+  />
+);
+
+/** The Sanitise dialog and report, in each state. */
+export const sanitiseExamples: SanitiseExample[] = [
+  { component: "SanitiseDialog", state: "looking through the file", element: () => dialog({}) },
+  {
+    component: "SanitiseDialog",
+    state: "found, before sharing, a dynamic XFA form",
+    element: () => dialog({ dialog: { phase: "ready", preview: FOUND, signatures: 0 } }),
+  },
+  {
+    component: "SanitiseDialog",
+    state: "a signed file",
+    element: () => dialog({ dialog: { phase: "ready", preview: FOUND, signatures: 2 } }),
+  },
+  {
+    component: "SanitiseDialog",
+    state: "nothing hidden to remove",
+    element: () =>
+      dialog({
+        dialog: {
+          phase: "ready",
+          preview: {
+            ...FOUND,
+            metadata: [],
+            annotations: [],
+            attachments: [],
+            activeContent: [],
+            hiddenContent: [],
+            history: [],
+          },
+          signatures: 0,
+        },
+      }),
+  },
+  {
+    component: "SanitiseReportPanel",
+    state: "after a removal, comments kept",
+    element: () => (
+      <SanitiseReportPanel
+        state={{
+          report: { ...FOUND, categories: ["history", "metadata", "attachments"], kept: ["annotations"] },
+          preview: FOUND,
+          left: 0,
+          at: new Date(Date.UTC(2026, 9, 29, 16, 52)),
+        }}
+        isOpen
+        when="29 Oct 2026, 16:52"
+        unsaved
+        keys="mac"
+        onExport={noop}
+        onCopy={noop}
+        onClose={noop}
+      />
+    ),
+  },
+];

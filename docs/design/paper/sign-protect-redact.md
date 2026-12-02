@@ -236,9 +236,22 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Platform differences.** Web identical. Phone: dialog and report become sheets (large detent).
 
+**Built in E11g, and what waits.** The dialog, its presets, counts, item lists and states, the report panel with its exports, the command, the Export… offer and the phone sheets are built, on the web and the desktop. The deviations from the boards, recorded as the [design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used) asks:
+
+- **No document text.** The boards name items by what they hold ("Author “R. Osei”", "case-notes.xlsx (48 KB)", the off-page sentence). The report the sanitise returns names each item by its kind, page and object number only, so the dialog's rows and the report say "Embedded file · object 21". The exported report can then be shared without sharing what was removed. A row's line lists its kinds with their counts ("Script (10), XFA form, …").
+- **The preset the dialog opens with** is Before sharing outside the organisation. The board's select shows Custom while its rows say "kept in this preset"; the rows win.
+- **The signed-file notice** says how many signatures the rewrite removes, not who signed: the check it comes from names the signatures by field, and G06's notice with the signers' names belongs to E11f ([#937](https://github.com/laudebugs/laminapdf/issues/937)). The button reads "Remove signatures and sanitise", as drawn.
+- **Kept** lists the unticked categories with what the preview found in them, and the hidden content the sanitise keeps on purpose (a scan's invisible text, unapplied redactions and the rest of `hiddenKept`).
+- **Earlier versions** counts the objects nothing uses as well as the earlier versions, since the rewrite drops both; its line says so.
+- **The scan's sentence** is general ("found nothing left in the removed categories") rather than naming each category, and turns into a warning with the count when the scan still finds something.
+- **The offer** is in Export… on the web, which has no Share for the file itself (Download a copy saves at once, with no dialog to put it in). The desktop app has no Export… yet, so it has no offer ([#937](https://github.com/laudebugs/laminapdf/issues/937)).
+- **Undo** takes the report away with the removal, since it no longer describes the file.
+- **The file's `/ID[0]`**, which links the sanitised file to its source, isn't mentioned in the dialog; whether it should be is the owner's call in [#936](https://github.com/laudebugs/laminapdf/issues/936).
+- The gallery's screenshots of the dialog and the report weren't taken: its update run times out on this machine and no workflow runs it.
+
 **Artboards.** `G07-sanitise.dc.html`, `G07-sanitise-report.dc.html`.
 
-**Todos.** [E11d](../../todos/done/E11d-sanitiser.md) (the ops and report), [E11g](../../todos/ongoing/E11g-sanitise-dialog-and-report.md) (the dialog and panel).
+**Todos.** [E11d](../../todos/done/E11d-sanitiser.md) (the ops and report), [E11g](../../todos/done/E11g-sanitise-dialog-and-report.md) (the dialog and panel).
 
 ## G08 Redact mode: mark and review
 

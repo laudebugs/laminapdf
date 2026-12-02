@@ -29,6 +29,8 @@ import type {
   PageObject,
   PlannedSave,
   Reverted,
+  SanitiseCategory,
+  SanitiseReport,
   SaveOptions,
   SaveReport,
   TextEditReport,
@@ -280,7 +282,13 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
     outlineRepaired: edited.outlineRepaired,
     ...(edited.references === undefined || edited.references.length === 0 ? {} : { references: edited.references }),
     ...(edited.fields === undefined || edited.fields.length === 0 ? {} : { fields: edited.fields }),
+    ...sanitisedOf(edited),
   };
+}
+
+/** What a sanitising edit removed, for its result; nothing for any other edit. */
+function sanitisedOf(edited: { readonly sanitised?: SanitiseReport | undefined }): Pick<EditResult, "sanitised"> {
+  return edited.sanitised === undefined ? {} : { sanitised: edited.sanitised };
 }
 
 /**
@@ -665,6 +673,22 @@ export function wouldViolate(ops: readonly Op[], id: number, signal: AbortSignal
   return serial(opened, () =>
     opened.model.ensure(() => ops.flatMap((op) => opened.model.wouldViolate(op)), { signal }),
   );
+}
+
+/**
+ * What a sanitise of `categories` would remove from document `id`, with nothing removed (no step,
+ * no change). Hidden content needs the model to be a text-capable copy (`editInTextCopy`).
+ */
+export function previewSanitise(
+  categories: readonly SanitiseCategory[],
+  id: number,
+  signal: AbortSignal,
+): Promise<SanitiseReport> {
+  const opened = current(id);
+  return serial(opened, () => {
+    editable(opened);
+    return opened.model.ensure(() => opened.model.previewSanitise(categories), { signal });
+  });
 }
 
 /** How saving document `id` with `options` would go: its constraint, signatures, mode and warnings. */

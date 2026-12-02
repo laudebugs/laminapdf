@@ -160,6 +160,7 @@ export const DOCUMENT_METHODS = {
   rewriteRequested: 0,
   rotatePages: 3,
   sanitise: 1,
+  previewSanitise: 1,
   save: 1,
   saveCopy: 1,
   saveWithReport: 1,

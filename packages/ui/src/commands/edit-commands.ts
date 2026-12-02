@@ -170,9 +170,27 @@ function checkClaimsCommand(): Command {
   };
 }
 
-/** The commands that open the session's own dialogs: Initial view… and Check before saving…. */
+/**
+ * Sanitise document… (G07): the shell opens the dialog, which previews what the file holds. Its
+ * homes are the More menu and the palette; from Read mode the shell switches to Edit first.
+ */
+function sanitiseCommand(): Command {
+  return {
+    id: "security.sanitise",
+    title: laterMessage("command.security.sanitise"),
+    keywords: ["sanitise", "sanitize", "clean", "hidden", "metadata", "scripts", "attachments", "privacy", "share"],
+    group: "edit",
+    icon: "eraser",
+    delegated: true,
+    home: ["edit-menu"],
+    enabled: editable,
+    run: (ctx) => ctx.actions?.["security.sanitise"]?.(undefined),
+  };
+}
+
+/** The commands that open the session's own dialogs: Initial view…, Check before saving… and Sanitise document…. */
 function sessionCommands(): Command[] {
-  return [initialViewCommand(), checkClaimsCommand()];
+  return [initialViewCommand(), checkClaimsCommand(), sanitiseCommand()];
 }
 
 /** Save's keys: ⌘S and Ctrl S, in a text field too. Save as…'s: ⇧⌘S and Ctrl Shift S. */

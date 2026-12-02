@@ -31,6 +31,7 @@ import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
 import type { SaveFlow } from "./save-flow.ts";
+import { SANITISE_REPORT } from "./security/inspector-id.ts";
 import type { Engine } from "./session.ts";
 
 /** The History tab's id in the rail. */
@@ -78,7 +79,8 @@ export type EditActions = Readonly<
       | "file.save-optimised"
       | "file.save-copy"
       | "nav.next-thread-part"
-      | "nav.previous-thread-part",
+      | "nav.previous-thread-part"
+      | "security.sanitise",
       () => void
     >
   >
@@ -212,10 +214,27 @@ function useAttachmentsContext(
   );
 }
 
-/** Comment mode's inspector, or its Comments panel, while either holds the shell's right dock. */
-function useCommentInspector(later: Later | undefined, viewer: Viewer | undefined, layout: ShellLayout): ReactNode {
+/**
+ * Comment mode's inspector, or its Comments panel, or the Sanitise report, while one holds the
+ * shell's right dock.
+ */
+function useCommentInspector(
+  later: Later | undefined,
+  viewer: Viewer | undefined,
+  layout: ShellLayout,
+  report: {
+    readonly engine: Engine;
+    readonly toasts: ToastQueue;
+    readonly platform: Platform;
+    readonly fileName: string | undefined;
+    readonly keys: KeyPlatform;
+  },
+): ReactNode {
   const holder = useStoreState(layout, (s) => s.inspector?.id);
   if (later === undefined || viewer === undefined) return undefined;
+  if (holder === SANITISE_REPORT) {
+    return <later.SanitiseReportDock {...report} viewer={viewer} layout={layout} fileName={report.fileName ?? ""} />;
+  }
   if (holder === COMMENT_INSPECTOR) return <later.CommentInspector viewer={viewer} layout={layout} />;
   if (holder === CONTENT_INSPECTOR) return <later.ContentInspectorView viewer={viewer} layout={layout} />;
   if (holder === FORM_DESIGN_INSPECTOR) return <later.FormDesignInspectorView viewer={viewer} layout={layout} />;
@@ -281,7 +300,7 @@ export function useEditing(options: {
   readonly keys: KeyPlatform;
   readonly platform: Platform;
 }): Editing {
-  const { engine, viewer, toasts, platform, keys } = options;
+  const { engine, viewer, toasts, platform, keys, fileName } = options;
   const { layout, registry, modes } = options.shell;
   const pages = useStoreState(engine, (s) => s.pages);
   const edits = viewer?.edits;
@@ -297,7 +316,6 @@ export function useEditing(options: {
   const unsaved = slice?.history.unsaved ?? 0;
   const openedAt = useStoreState(engine, (s) => s.openedAt);
   const threads = useStoreState(engine, (s) => s.threads);
-  const { fileName } = options;
   const flow = useSaveFlow({ engine, viewer, platform, toasts, fileName }, later);
   const { organise, organising } = useOrganise(later, engine, viewer, toasts, modes, platform, flow);
   const claimsAtRisk = useClaimsAtRisk(flow);
@@ -312,9 +330,10 @@ export function useEditing(options: {
             ...later.commentActions(viewer, modes),
             ...later.fieldActions(viewer, modes, layout),
             ...later.contentActions(viewer, modes),
+            ...later.sanitiseActions(engine, viewer, modes, toasts),
             ...(organising && organise !== undefined ? later.organiseActions(organise) : {}),
           },
-    [engine, layout, viewer, later, flow, unsaved, threads, claimsAtRisk, organising, organise, modes],
+    [engine, layout, viewer, later, flow, unsaved, threads, claimsAtRisk, organising, organise, modes, toasts],
   );
   const attachments = useAttachmentsContext(platform, toasts, modes, organising, flow);
   return {
@@ -322,7 +341,7 @@ export function useEditing(options: {
     actions,
     tab: useHistoryTab(later, started ? edits : undefined, pages, openedAt),
     ...useFormParts(later, viewer, modes, pages),
-    inspector: useCommentInspector(later, viewer, layout),
+    inspector: useCommentInspector(later, viewer, layout, { engine, toasts, platform, fileName, keys }),
     menu: (context) => (later === undefined ? NO_MENU : later.editMenu(registry, context, { version, state: slice })),
     unsaved: unsaved > 0,
     lastMs: slice?.lastMs,

@@ -513,6 +513,7 @@ fn an_edit_outcome_should_reach_the_webview_in_the_shape_its_client_reads() {
         created_outline_items: Vec::new(),
         created_annotations: Vec::new(),
         outline_repaired: false,
+        sanitised: None,
     });
     assert_eq!(serde_json::to_value(outcome).unwrap(), fixture);
 }

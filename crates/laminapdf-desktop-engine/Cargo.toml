@@ -33,7 +33,9 @@ seccomp-trap = ["laminapdf-desktop-sandbox/seccomp-trap"]
 e2e = ["laminapdf-desktop-protocol/debug-crash", "laminapdf-desktop-crash/debug-crash"]
 
 [dependencies]
-laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract"] }
+# `content-edit` for sanitising hidden content (layers that are off, content off the page, hidden
+# text), which edits pages' content (E11g).
+laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract", "content-edit"] }
 # Native crash capture, and the minidump reader for its `--summarize-dump` mode (ADR 0014 §10): the
 # engine, not the main process, links the minidump parser.
 laminapdf-desktop-crash = { workspace = true, features = ["summary"] }

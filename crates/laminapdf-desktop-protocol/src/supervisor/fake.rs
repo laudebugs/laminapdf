@@ -230,6 +230,38 @@ fn refusal(mode: Mode, msg: &ToEngine) -> Option<FromEngine> {
     })
 }
 
+/// The fake's answer to an edit `call`: the document's pages, the first one touched.
+fn edited(req: ReqId, doc: DocId, call: &EditCall) -> FromEngine {
+    FromEngine::Edited {
+        req,
+        doc,
+        report: Box::new(EditReport {
+            changed: true,
+            reversal: match call {
+                EditCall::Undo | EditCall::Redo => Some(Reversal::Applied),
+                EditCall::Apply { .. } | EditCall::PreviewSanitise { .. } => None,
+            },
+            touched: vec!["p1.0".into()],
+            page_order: None,
+            pages: fake_ids()
+                .into_iter()
+                .map(|id| EditedPage {
+                    id,
+                    size: PageDimensions {
+                        width: 612.0,
+                        height: 792.0,
+                        rotate: 0,
+                    },
+                })
+                .collect(),
+            created_outline_items: Vec::new(),
+            created_annotations: Vec::new(),
+            outline_repaired: false,
+            sanitised: None,
+        }),
+    }
+}
+
 /// The fake's answer to `msg`; `None` for messages without one.
 fn answer(msg: ToEngine, locked: &mut Vec<DocId>) -> Option<FromEngine> {
     Some(match msg {
@@ -295,33 +327,7 @@ fn answer(msg: ToEngine, locked: &mut Vec<DocId>) -> Option<FromEngine> {
         ToEngine::AddSource { req, doc, .. } => added_source(req, doc, locked.contains(&doc)),
         ToEngine::AddBlob { req, doc } => added_blob(req, doc, locked.contains(&doc)),
         ToEngine::Edit { req, doc, .. } if locked.contains(&doc) => FromEngine::NeedsPassword { req, doc },
-        ToEngine::Edit { req, doc, call } => FromEngine::Edited {
-            req,
-            doc,
-            report: Box::new(EditReport {
-                changed: true,
-                reversal: match call {
-                    EditCall::Apply { .. } => None,
-                    EditCall::Undo | EditCall::Redo => Some(Reversal::Applied),
-                },
-                touched: vec!["p1.0".into()],
-                page_order: None,
-                pages: fake_ids()
-                    .into_iter()
-                    .map(|id| EditedPage {
-                        id,
-                        size: PageDimensions {
-                            width: 612.0,
-                            height: 792.0,
-                            rotate: 0,
-                        },
-                    })
-                    .collect(),
-                created_outline_items: Vec::new(),
-                created_annotations: Vec::new(),
-                outline_repaired: false,
-            }),
-        },
+        ToEngine::Edit { req, doc, call } => edited(req, doc, &call),
         ToEngine::RenderTile(tile) => FromEngine::NeedsPassword {
             req: tile.req,
             doc: tile.doc,

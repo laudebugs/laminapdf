@@ -512,6 +512,26 @@ impl Document {
         Ok(())
     }
 
+    /// What a [`Sanitise`](crate::Sanitise) of `categories` would remove, with nothing removed:
+    /// the op runs in a transaction that is then rolled back, so the report is the one applying
+    /// it now gives, and the document keeps no change, no undo step and no request for a
+    /// rewrite.
+    ///
+    /// # Errors
+    /// The op's errors (`sanitise-incomplete`, `sanitise-limit`, reading errors);
+    /// [`Error::NestedTransaction`] while a transaction is open; [`Error::SavedNotRebased`].
+    ///
+    /// Added in 0.8.0.
+    pub fn preview_sanitise(&mut self, categories: &[crate::SanitiseCategory]) -> Result<crate::SanitiseReport> {
+        self.begin(Origin::Local)?;
+        let applied = self.apply(crate::Sanitise::new(categories.to_vec()));
+        // Rolled back whether the op worked or not: a preview never changes the document.
+        self.rollback()?;
+        Ok(applied?
+            .sanitised
+            .unwrap_or_else(|| crate::SanitiseReport::new(categories)))
+    }
+
     /// Drops a pending [`SetEncryption`](crate::SetEncryption) or
     /// [`RemoveEncryption`](crate::RemoveEncryption) (the person cancelled before saving); the
     /// passwords are zeroised. Both are barriers, so undo does not reach them.

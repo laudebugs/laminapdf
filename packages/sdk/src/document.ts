@@ -144,6 +144,7 @@ import type {
   RevisionChange,
   RichText,
   SanitiseCategory,
+  SanitiseReport,
   SaveOptions,
   SaveReport,
   ShapeKind,
@@ -2366,6 +2367,27 @@ export class Document extends Handle<BaseGlue> {
    */
   sanitise(categories?: readonly SanitiseCategory[]): Edited {
     return this.apply([sanitiseOp(categories, extractsText(this.#doc))]);
+  }
+
+  /**
+   * What {@link Document.sanitise} of `categories` would remove, with nothing removed: the
+   * {@link SanitiseReport} applying it now gives, item by item, while the document keeps no change,
+   * no step to undo and no rewrite request ({@link Document.rewriteRequested} stays as it was). Use it
+   * to show what a file holds before the person chooses what goes. The categories default as
+   * `sanitise`'s do.
+   *
+   * ```ts
+   * const found = doc.previewSanitise(["metadata", "attachments"]);
+   * console.log(`${found.metadata.length + found.attachments.length} items found`);
+   * ```
+   *
+   * @throws {@link LaminaPdfError} as {@link Document.sanitise}.
+   *
+   * @since 0.8.0
+   */
+  previewSanitise(categories?: readonly SanitiseCategory[]): SanitiseReport {
+    const op = sanitiseOp(categories, extractsText(this.#doc)) as { args: { categories: SanitiseCategory[] } };
+    return this.call(() => this.#doc.previewSanitise(op.args.categories));
   }
 
   /**

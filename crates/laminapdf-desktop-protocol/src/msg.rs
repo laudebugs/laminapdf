@@ -276,6 +276,12 @@ pub enum EditCall {
     Undo,
     /// Redo the newest undone transaction.
     Redo,
+    /// What a sanitise of `categories` would remove, with nothing removed: the report comes back
+    /// in [`EditReport::sanitised`], and the document keeps no change and no undo step.
+    PreviewSanitise {
+        /// The categories as a JSON list of the SDK's names (`["metadata","attachments"]`).
+        categories: String,
+    },
 }
 
 /// How an undo or redo went (the façade's `UndoOutcome`). Its names are camelCase for the
@@ -320,6 +326,9 @@ pub struct EditReport {
     pub created_annotations: Vec<String>,
     /// The op log found the outline's links broken and rewrote them: read it again.
     pub outline_repaired: bool,
+    /// What a sanitising op removed, or what a sanitise preview would, as the SDK's
+    /// `SanitiseReport` JSON (internally tagged, which the pipe's format can't carry as a value).
+    pub sanitised: Option<String>,
 }
 
 /// Why a request failed.

@@ -449,6 +449,7 @@ mod tests {
                     created_outline_items: vec!["o1".into()],
                     created_annotations: Vec::new(),
                     outline_repaired: false,
+                    sanitised: Some(r#"{"schema":"laminapdf.sanitise/1"}"#.into()),
                 }),
             },
             FromEngine::Tile {

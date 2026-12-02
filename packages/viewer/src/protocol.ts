@@ -63,6 +63,8 @@ import type {
   Referrer,
   Reflow,
   Revision,
+  SanitiseCategory,
+  SanitiseReport,
   SaveOptions,
   SaveReport,
   StructureNode,
@@ -191,6 +193,8 @@ export interface EditResult {
   readonly contents?: ContentsInsert;
   /** The comments file an `importComments` step imported, which a restarted worker imports again. */
   readonly imported?: ImportedFile;
+  /** What a sanitising op removed, item by item (none for an undo or redo). */
+  readonly sanitised?: SanitiseReport;
 }
 
 /** The most steps an edit session keeps: the oldest go after this many (ADR 0006 §4). */
@@ -558,6 +562,7 @@ export interface Methods {
   planSave: { params: [options: SaveOptions, document: number]; result: PlannedSave };
   /** What saving document `document` with `ops` applied would break, before they apply: each signature restriction they violate. */
   wouldViolate: { params: [ops: readonly Op[], document: number]; result: Violation[] };
+  previewSanitise: { params: [categories: readonly SanitiseCategory[], document: number]; result: SanitiseReport };
   copyEdits: { params: [options: SaveOptions, document: number]; result: SavedCopy };
   /** A copy of document `document` as a save with `options` writes it with `ops` applied, which leaves the document as it was. */
   copyWithEdit: { params: [ops: readonly Op[], options: SaveOptions, document: number]; result: EditedCopy };

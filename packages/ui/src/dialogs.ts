@@ -112,3 +112,4 @@ export { type PropertiesOp, propertiesOps } from "./reader/properties-ops.js";
 export { ThreadsPanel, type ThreadsPanelProps, threadTitle } from "./reader/threads-panel.js";
 export type { XmpPacketData } from "./reader/xmp-editor.js";
 export type { XmpChange, XmpValueData } from "./reader/xmp-model.js";
+export type { OfferPreview, SanitiseOffer } from "./security/sanitise-offer.js";

@@ -515,7 +515,7 @@ function useDocumentMenu(
           inspect: inspecting.available ? () => inspecting.open({ tab: "conformance" }) : undefined,
         }
       : undefined;
-  const output = useOutput(engine, platform, toasts, document);
+  const output = useOutput(engine, platform, toasts, document, editing.actions["security.sanitise"]);
   const recent = useRecent(platform, engine, state, settings.registry, toasts, () =>
     clearDocumentCache(platform.storage),
   );

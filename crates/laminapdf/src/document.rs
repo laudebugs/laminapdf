@@ -625,6 +625,31 @@ impl Document {
         }
     }
 
+    /// What a [`Sanitise`](crate::Sanitise) of `categories` would remove, item by item, with
+    /// nothing removed: the report applying it now gives, while the document keeps no change, no
+    /// undo step and no request for a rewrite. A Sanitise dialog shows its counts before the
+    /// person chooses.
+    ///
+    /// ```
+    /// use laminapdf::{Document, OpenOptions, SanitiseCategory};
+    ///
+    /// # let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/corpus/hello.pdf"))?;
+    /// let mut doc = Document::open_bytes(bytes, OpenOptions::new())?;
+    /// let found = doc.preview_sanitise(&[SanitiseCategory::Metadata])?;
+    /// println!("{} metadata items found", found.metadata.len());
+    /// assert!(!doc.has_unsaved_changes());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Document::apply`] of the sanitise: `sanitise-incomplete`, `sanitise-limit`, reading
+    /// errors; `nested-transaction`, `saved-not-rebased`.
+    ///
+    /// Added in 0.8.0.
+    pub fn preview_sanitise(&mut self, categories: &[crate::SanitiseCategory]) -> Result<crate::SanitiseReport> {
+        Ok(self.inner.preview_sanitise(categories)?)
+    }
+
     /// Applies an op log (`{ "v": 1, "ops": [ … ] }`, ADR 0006 §6) as one transaction.
     ///
     /// # Errors

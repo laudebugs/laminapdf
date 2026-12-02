@@ -167,6 +167,7 @@ export function sidebar(typeDoc) {
         { label: "Fill in a PDF form", slug: "help/filling-forms" },
         { label: "Design a PDF form", slug: "help/designing-forms" },
         { label: "Add a signature image", slug: "help/signature-images" },
+        { label: "Sanitise a PDF before you share it", slug: "help/sanitising" },
       ],
     },
     {

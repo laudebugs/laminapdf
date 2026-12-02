@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11g` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E11d](../done/E11d-sanitiser.md), [E11h](../done/E11h-strip-hidden-content.md) |
+| Depends on | [E11d](./E11d-sanitiser.md), [E11h](./E11h-strip-hidden-content.md) |
 | ADRs | Follows [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e11g-sanitise-dialog` |
 | PR title | `feat(ui): the Sanitise dialog and its removal report` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#935](https://github.com/laudebugs/laminapdf/pull/935) |
 
 ## Goal
 
@@ -53,20 +53,20 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 ## Tasks
 
-- [ ] The preview API (#911) in the core, WASM and SDK, with tests
-- [ ] The dialog with its presets, counts and states
-- [ ] The report panel and its exports
-- [ ] The command, menu entries, Share and Export offer and phone sheets
-- [ ] Playwright and WebdriverIO scenarios; axe on each screen
-- [ ] Help page
+- [x] The preview API (#911) in the core, WASM and SDK, with tests
+- [x] The dialog with its presets, counts and states
+- [x] The report panel and its exports
+- [x] The command, menu entries, Share and Export offer and phone sheets
+- [x] Playwright and WebdriverIO scenarios; axe on each screen
+- [x] Help page
 
 ## Acceptance criteria
 
-- [ ] The preview reports, for a file, the same items a sanitise of it then removes, and changes nothing (no undo step, no rewrite request)
-- [ ] Choosing a preset ticks the categories G07 shows, and the button's count follows the selection
-- [ ] After removal the report matches the ops' results and the scan shows nothing left in the removed categories
-- [ ] The exported report holds object numbers and counts and no document text
-- [ ] The checklist, counts and expand buttons are keyboard- and screen-reader-ready (axe clean)
+- [x] The preview reports, for a file, the same items a sanitise of it then removes, and changes nothing (no undo step, no rewrite request)
+- [x] Choosing a preset ticks the categories G07 shows, and the button's count follows the selection
+- [x] After removal the report matches the ops' results and the scan shows nothing left in the removed categories
+- [x] The exported report holds object numbers and counts and no document text
+- [x] The checklist, counts and expand buttons are keyboard- and screen-reader-ready (axe clean)
 
 ## Post-merge checks
 
@@ -87,10 +87,21 @@ None.
 
 - None known beyond the round's risks in the plan
 
+## As built
+
+- **The preview API ([#911](https://github.com/laudebugs/laminapdf/issues/911)).** `laminapdf_ops::Document::preview_sanitise(categories)` runs a `Sanitise` in a transaction it then rolls back, so its report is the one applying it gives and the document keeps no change, no undo step and no rewrite request; the façade's `preview_sanitise`, WASM `previewSanitise`, and the SDK's `doc.previewSanitise(categories?)` (a method of its own rather than a `dryRun` option, so `sanitise` keeps one return type; hidden content needs the extract or text module, as for `sanitise`). Tests: the façade's `sanitise.rs` checks the preview equals the sanitise's report on all nine sanitiser fixtures and leaves no change, undo step or rewrite request; the SDK's tests do the same in the base and the extract module; the desktop engine's process test does it over the pipe.
+- **The web reader** opens documents in the base module, so the viewer client's `previewSanitise` moves the document to its extract-module copy (`editInTextCopy`) when `hidden-content` is asked for; the sanitise that follows runs there, and a restarted worker moves it again. `EditResult` carries `sanitised`. Export…'s offer previews only the attachments and active content, which the base module reads, so opening Export… doesn't load the extract module.
+- **The desktop** asks its engine through the edit call (`EditCall::PreviewSanitise`, protocol version 17), and `EditReport` carries the report as JSON. The engine now builds `laminapdf` with `content-edit`, which removing hidden content needs: its installer grows by that code (CI's installer budget measures it).
+- **Shared UI** (`@laminapdf/ui`'s `security/`): the presets, counts, item words and the report as text and JSON (`sanitise.ts`), the store over a `SanitiseHost` (`sanitise-flow.ts`), the dialog, the report panel (docked, or a large-detent sheet on a phone) and the Export… offer. The command `security.sanitise` is in the web's More menu, the desktop's File menu and the palette; from Read mode it moves to Edit first. Undo takes the report away with the removal.
+- **The scan after the removal** is the same preview again, counting what is left in the removed categories but Earlier versions, which go when the file is saved.
+- **Deviations from G07** are recorded in [the area document](../../design/paper/sign-protect-redact.md#g07-sanitise): items are named by kind, page and object number (the report holds no document text), the dialog opens on Before sharing outside the organisation, the signed-file notice counts signatures rather than naming them ([#937](https://github.com/laudebugs/laminapdf/issues/937)), the offer is in Export… on the web and not yet on the desktop (#937), and the file's `/ID[0]` note is the owner's call ([#936](https://github.com/laudebugs/laminapdf/issues/936)).
+- **The reader's startup budget** rises to 295,100 bytes for the command's handler hook, the viewer client's call and the offer's state (294,591 measured here); the dialog, report, flow and words load lazily.
+- **Not checked here:** the gallery's screenshots of the new Sanitise route (its update times out on this machine and no workflow runs it), and the WebdriverIO scenario, which the full lane's `desktop-e2e` jobs run.
+
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

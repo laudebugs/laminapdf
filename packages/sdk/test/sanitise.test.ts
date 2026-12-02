@@ -78,4 +78,32 @@ describe("sanitise", () => {
     doc.cancelRewrite();
     expect([doc.rewriteRequested(), doc.hasUnsavedChanges]).toEqual([false, false]);
   });
+
+  it("previews what a sanitise removes and changes nothing", () => {
+    using doc = hidden();
+    const preview = doc.previewSanitise();
+    expect([doc.hasUnsavedChanges, doc.rewriteRequested(), doc.undo()]).toEqual([false, false, undefined]);
+    expect(preview.attachments.length).toBeGreaterThan(0);
+    expect(doc.sanitise().sanitised).toEqual(preview);
+  });
+
+  it("previews one category, and a clean file asks for no rewrite", () => {
+    using doc = Document.open(read("fixtures/sanitise/sanitise-clean.pdf"));
+    const preview = doc.previewSanitise(["metadata"]);
+    expect([preview.categories, preview.metadata, doc.rewriteRequested()]).toEqual([
+      ["history", "metadata"],
+      [],
+      false,
+    ]);
+  });
+
+  it("refuses to preview hidden content in the base module", () => {
+    using doc = hidden();
+    expect(
+      isLaminaPdfError(
+        thrown(() => doc.previewSanitise(["hidden-content"])),
+        "extract-module-not-loaded",
+      ),
+    ).toBe(true);
+  });
 });

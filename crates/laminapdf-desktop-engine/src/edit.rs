@@ -52,10 +52,32 @@ pub(crate) fn run(
     }
     let before = page_ids(opened)?;
     let (way, done) = match call {
+        EditCall::PreviewSanitise { categories } => {
+            let categories: Vec<laminapdf::SanitiseCategory> =
+                serde_json::from_str(&categories).map_err(|_| refused("invalid-argument"))?;
+            let found = opened
+                .lamina
+                .preview_sanitise(&categories)
+                .map_err(|e| refused(e.code()))?;
+            return report(
+                opened,
+                Done {
+                    sanitised: Some(json(&found)?),
+                    ..Done::nothing()
+                },
+            );
+        }
         EditCall::Apply { log } => {
             let edited = opened.lamina.apply_log(&log).map_err(|e| refused(e.code()))?;
+            let sanitised = edited.sanitised.as_ref().map(json).transpose()?;
             if !edited.changed {
-                return report(opened, Done::nothing());
+                return report(
+                    opened,
+                    Done {
+                        sanitised,
+                        ..Done::nothing()
+                    },
+                );
             }
             (
                 Way::Undo,
@@ -67,6 +89,7 @@ pub(crate) fn run(
                     created_outline_items: edited.created_outline_items.iter().map(ToString::to_string).collect(),
                     created_annotations: edited.created_annotations.iter().map(ToString::to_string).collect(),
                     outline_repaired: edited.outline_repaired,
+                    sanitised,
                 },
             )
         }
@@ -116,6 +139,13 @@ struct Done {
     created_outline_items: Vec<String>,
     created_annotations: Vec<String>,
     outline_repaired: bool,
+    /// What a sanitise removed or would remove, as JSON.
+    sanitised: Option<String>,
+}
+
+/// A sanitise's report as the SDK's `SanitiseReport` JSON.
+fn json(report: &laminapdf::SanitiseReport) -> Result<String, Refused> {
+    serde_json::to_string(report).map_err(|_| refused("invalid-argument"))
 }
 
 impl Done {
@@ -129,6 +159,7 @@ impl Done {
             created_outline_items: Vec::new(),
             created_annotations: Vec::new(),
             outline_repaired: false,
+            sanitised: None,
         }
     }
 }
@@ -160,6 +191,7 @@ fn report(opened: &Opened, done: Done) -> Result<EditReport, Refused> {
         created_outline_items: done.created_outline_items,
         created_annotations: done.created_annotations,
         outline_repaired: done.outline_repaired,
+        sanitised: done.sanitised,
     })
 }
 

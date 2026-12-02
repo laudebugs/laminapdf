@@ -29,5 +29,6 @@ export { LinkPreviews } from "./link-preview.tsx";
 export { ModeArea, OrganiseController, organiseActions } from "./organise.tsx";
 export { EditablePropertiesDialog } from "./properties-editing.tsx";
 export { SaveFlow } from "./save-flow.ts";
+export { SanitiseReportDock, sanitiseActions } from "./security/sanitise.tsx";
 export { askAboutSeveral } from "./several.tsx";
 export { ThreadsTab } from "./threads-tab.tsx";

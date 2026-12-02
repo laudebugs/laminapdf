@@ -248,3 +248,43 @@ fn many_internal_links_are_not_active_content_after_a_sanitise() {
     let out = sanitised(laminapdf_test_fixtures::classic_with_root(&refs, ""));
     assert!(!reveal(out).found().contains(&Category::ActiveContent));
 }
+
+/// The preview (#911): the report a sanitise of `categories` would give, with the document left
+/// as it was.
+#[test]
+fn the_preview_lists_what_the_sanitise_then_removes_and_changes_nothing() {
+    for name in FILES {
+        let bytes = fixture(&format!("sanitise/{name}"));
+        let mut doc = Document::open_bytes(bytes, OpenOptions::default()).unwrap();
+        let preview = doc.preview_sanitise(&Sanitise::all().categories).unwrap();
+        assert!(!doc.has_unsaved_changes(), "{name}: the preview left a change");
+        assert!(!doc.rewrite_requested(), "{name}: the preview asked for a rewrite");
+        assert!(doc.undo().unwrap().is_none(), "{name}: the preview left an undo step");
+        let edited = doc.apply(vec![Op::from(Sanitise::all())]).unwrap();
+        assert_eq!(
+            edited.sanitised.as_ref(),
+            Some(&preview),
+            "{name}: the preview and the sanitise differ"
+        );
+    }
+}
+
+#[test]
+fn the_preview_of_some_categories_lists_only_those() {
+    let mut doc = Document::open_bytes(fixture("sanitise/hidden-everything.pdf"), OpenOptions::default()).unwrap();
+    let preview = doc.preview_sanitise(&[laminapdf::SanitiseCategory::Metadata]).unwrap();
+    assert_ne!(preview.metadata.len(), 0);
+    assert_eq!(
+        (
+            preview.annotations.len(),
+            preview.attachments.len(),
+            preview.active_content.len()
+        ),
+        (0, 0, 0)
+    );
+    // A second preview of every category still sees everything: the first changed nothing.
+    let all = doc.preview_sanitise(&Sanitise::all().categories).unwrap();
+    assert_eq!(all.metadata, preview.metadata);
+    assert_ne!(all.annotations.len(), 0);
+    assert_ne!(all.attachments.len(), 0);
+}

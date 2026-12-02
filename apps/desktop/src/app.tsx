@@ -239,7 +239,7 @@ function useWindowStores(platform: Platform, keys: KeyPlatform, engine: DesktopE
   const editing = useDesktopEditing(engine, reader, engine?.client.current?.name, saving.save);
   const strip = useTabStrip(engine?.shell, tabs, reader, toasts, keys, engine?.viewer, editing.unsaved);
   const home = useHome(engine, platform, reader, state, toasts);
-  const output = useOutput(engine, platform, toasts);
+  const output = useOutput(engine, platform, toasts, keys);
   const crashes = useCrashReports(engine?.shell);
   return { tabs, reader, state, toasts, lost, opens, fileProblem, saving, editing, strip, home, output, crashes };
 }
@@ -335,7 +335,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
         {...w.organising.shell}
         {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
         rail={w.sidebar.rail}
-        inspector={w.network.inspector}
+        inspector={w.output.inspector ?? w.network.inspector}
         tabs={w.strip.strip}
         notice={w.crashes.notice ?? w.strip.notice}
         topBar={

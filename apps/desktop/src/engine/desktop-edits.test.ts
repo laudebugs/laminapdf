@@ -51,6 +51,7 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const run = (request: EditRequest): Promise<EditOutcome> => {
     calls.push(request.kind);
     try {
+      if (request.kind === "previewSanitise") throw new Error("this engine doesn't preview");
       return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind));
     } catch (e) {
       return Promise.reject(e);
@@ -286,7 +287,8 @@ describe("the desktop edit session", () => {
       createdOutlineItems: [],
       createdAnnotations: [],
       outlineRepaired: false,
-    } satisfies Record<keyof EditOutcome, unknown>;
+      // `sanitised` is left out when no sanitise ran, as in the fixture.
+    } satisfies Record<Exclude<keyof EditOutcome, "sanitised">, unknown>;
     expect([Object.keys(fixture).sort(), ["applied", "partial", "skipped"].includes(fixture.reversal)]).toEqual([
       Object.keys(sample).sort(),
       true,

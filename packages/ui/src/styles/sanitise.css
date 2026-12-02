@@ -1,0 +1,189 @@
+/* Sanitise (Paper G07): the dialog's checklist (a row per category with what it holds, its count
+   and the button that lists its items), its skeleton rows while the file is read, and the report
+   panel's sections with a tick for each item removed and a dash for what was kept. */
+@layer paper.components {
+  .paper-sanitise-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .paper-sanitise-fieldset > legend {
+    padding: 0;
+    margin-block-end: var(--paper-space-8);
+  }
+
+  .paper-sanitise-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--paper-field);
+    border: var(--paper-border-width) solid var(--paper-hairline);
+    border-radius: var(--paper-radius-4);
+  }
+
+  .paper-sanitise-row {
+    padding: var(--paper-space-10) var(--paper-space-8) var(--paper-space-10) var(--paper-space-12);
+  }
+
+  .paper-sanitise-row + .paper-sanitise-row {
+    border-block-start: var(--paper-border-width) solid var(--paper-hairline);
+  }
+
+  .paper-sanitise-row-main {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-12);
+  }
+
+  .paper-sanitise-check {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--paper-space-2);
+    min-inline-size: 0;
+  }
+
+  .paper-sanitise-name {
+    font-weight: 600;
+  }
+
+  /* Under the label, lined up with its text past the 16 px box and its gap. */
+  .paper-sanitise-detail,
+  .paper-sanitise-warning {
+    padding-inline-start: calc(1rem + var(--paper-space-10));
+    font: var(--paper-type-caption);
+    color: var(--paper-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .paper-sanitise-warning {
+    color: var(--paper-text);
+  }
+
+  .paper-sanitise-warning::before {
+    content: "⚠ ";
+    color: var(--paper-warning);
+  }
+
+  .paper-sanitise-count {
+    font: var(--paper-type-caption);
+    color: var(--paper-text-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .paper-sanitise-expand-space {
+    flex: 0 0 auto;
+    inline-size: 1.75rem;
+  }
+
+  .paper-sanitise-items {
+    display: grid;
+    gap: var(--paper-space-4);
+    margin: var(--paper-space-8) 0 0;
+    padding: 0 0 0 calc(1rem + var(--paper-space-10));
+    list-style: none;
+    font: var(--paper-type-caption);
+    color: var(--paper-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .paper-sanitise-note,
+  .paper-sanitise-status {
+    margin: 0;
+    font: var(--paper-type-caption);
+    color: var(--paper-text-2);
+  }
+
+  .paper-sanitise-scanning {
+    display: grid;
+    gap: var(--paper-space-8);
+  }
+
+  .paper-sanitise-skeleton > span {
+    display: block;
+    block-size: var(--paper-space-24);
+    inline-size: 70%;
+    background: var(--paper-hairline);
+    border-radius: var(--paper-radius-3);
+  }
+
+  .paper-sanitise-report {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-16);
+  }
+
+  .paper-sanitise-report-section {
+    display: grid;
+    gap: var(--paper-space-6);
+  }
+
+  .paper-sanitise-report-section > h3 {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--paper-space-8);
+    margin: 0;
+    font: var(--paper-type-label);
+    font-weight: 600;
+  }
+
+  .paper-sanitise-report-count {
+    font-weight: 400;
+    color: var(--paper-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .paper-sanitise-report-items {
+    display: grid;
+    gap: var(--paper-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font: var(--paper-type-caption);
+  }
+
+  .paper-sanitise-report-items > li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--paper-space-8);
+    overflow-wrap: anywhere;
+  }
+
+  .paper-sanitise-report-items > li > svg {
+    flex: 0 0 auto;
+    color: var(--paper-positive);
+  }
+
+  .paper-sanitise-report-items > li[data-kept] {
+    color: var(--paper-text-2);
+  }
+
+  .paper-sanitise-dash {
+    flex: 0 0 auto;
+    inline-size: 1rem;
+    block-size: 1rem;
+    background: linear-gradient(currentcolor, currentcolor) center / 0.75rem 0.09375rem no-repeat;
+  }
+
+  .paper-sanitise-report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--paper-space-8);
+  }
+
+  .paper-sanitise-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--paper-space-8);
+  }
+
+  .paper-sanitise-offer > .paper-notice {
+    flex: 1 1 16rem;
+  }
+}

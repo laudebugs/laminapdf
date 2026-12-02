@@ -614,6 +614,34 @@ fn an_edit_should_turn_a_page_and_undo_and_redo_should_take_it_back_and_again() 
 }
 
 #[test]
+fn a_sanitise_preview_should_list_what_the_sanitise_then_removes_and_change_nothing() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("sanitise/hidden-everything.pdf"));
+    engine.open(doc, len);
+    let every = r#"["history","metadata","attachments","active-content","annotations","hidden-content"]"#;
+    let preview = edit(
+        &engine,
+        doc,
+        &EditCall::PreviewSanitise {
+            categories: every.into(),
+        },
+    );
+    // Nothing changed, so there is nothing to undo.
+    let undo = edit(&engine, doc, &EditCall::Undo);
+    let applied = edit(
+        &engine,
+        doc,
+        &EditCall::Apply {
+            log: format!(r#"{{"v":1,"ops":[{{"op":"sanitise","args":{{"categories":{every}}}}}]}}"#),
+        },
+    );
+    let report = |r: &EditReport| serde_json::from_str::<serde_json::Value>(r.sanitised.as_deref().unwrap()).unwrap();
+    assert_eq!((preview.changed, undo.changed, applied.changed), (false, false, true));
+    assert_ne!(report(&preview)["hiddenContent"].as_array().map(Vec::len), Some(0));
+    assert_eq!(report(&preview), report(&applied));
+}
+
+#[test]
 fn an_undo_with_nothing_to_undo_should_change_nothing() {
     let engine = Engine::start();
     let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));

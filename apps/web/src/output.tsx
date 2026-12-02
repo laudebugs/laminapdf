@@ -236,11 +236,13 @@ export function useOutput(
   platform: Platform,
   toasts: ToastQueue,
   document: OutputDocument | undefined,
+  /** Sanitise document…, which Export… offers first when the file holds attachments or scripts. */
+  sanitise?: () => void,
 ): Output {
   const [problem, setProblem] = useState<Problem>();
   const print = usePrint(engine, platform, setProblem);
   const properties = useProperties(engine, platform, toasts);
-  const exporting = useExport(engine, platform, toasts);
+  const exporting = useExport(engine, platform, toasts, sanitise);
   return {
     actions: {
       ...exporting.actions,

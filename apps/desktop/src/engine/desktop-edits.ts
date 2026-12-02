@@ -32,7 +32,9 @@ type Op = Parameters<ViewerEngine["applyEdit"]>[0][number];
 export type EditRequest =
   | { readonly kind: "apply"; readonly log: string }
   | { readonly kind: "undo" }
-  | { readonly kind: "redo" };
+  | { readonly kind: "redo" }
+  /** What a sanitise of `categories` (a JSON list) would remove, with nothing removed. */
+  | { readonly kind: "previewSanitise"; readonly categories: string };
 
 /** A page after an edit, as the main process reports it (`PageMeta` in Rust). */
 export interface EditedPage {
@@ -52,6 +54,8 @@ export interface EditOutcome {
   readonly createdOutlineItems: readonly string[];
   readonly createdAnnotations: readonly string[];
   readonly outlineRepaired: boolean;
+  /** What a sanitise removed, or a preview would: the SDK's `SanitiseReport`. */
+  readonly sanitised?: EditResult["sanitised"];
 }
 
 /** The history of a document with no edits. */
@@ -105,7 +109,8 @@ export class DesktopEdits {
       this.#editable();
       const log = JSON.stringify({ v: 1, ops });
       const outcome = await this.#applyLog(log);
-      if (!outcome.changed) return { pages: [], history: this.history() };
+      const sanitised = outcome.sanitised === undefined ? {} : { sanitised: outcome.sanitised };
+      if (!outcome.changed) return { pages: [], history: this.history(), ...sanitised };
       clearRedo(this.#session);
       const pages = pagesOf(outcome);
       const moves = ops.length > 0 && ops.every((op) => MOVE_OPS.has(op.op));
@@ -119,7 +124,21 @@ export class DesktopEdits {
         createdOutlineItems: outcome.createdOutlineItems,
         createdAnnotations: outcome.createdAnnotations,
         outlineRepaired: outcome.outlineRepaired,
+        ...sanitised,
       };
+    });
+  }
+
+  /**
+   * What a sanitise of `categories` would remove, with nothing removed: no step, no change. Runs
+   * after the calls before it.
+   */
+  previewSanitise(categories: readonly string[]): Promise<NonNullable<EditResult["sanitised"]>> {
+    return this.#serial(async () => {
+      this.#editable();
+      const outcome = await this.#run({ kind: "previewSanitise", categories: JSON.stringify(categories) });
+      if (outcome.sanitised === undefined) throw new Error("the engine sent no sanitise report");
+      return outcome.sanitised;
     });
   }
 

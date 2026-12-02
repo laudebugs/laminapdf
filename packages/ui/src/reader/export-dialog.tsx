@@ -14,6 +14,7 @@ import { Notice } from "../components/notice.js";
 import { type LaterMessageId, laterCountMessage, laterMessage } from "../later-messages.js";
 import { useOnOpen } from "../organise/on-open.js";
 import { Dialog } from "../overlays/dialog.js";
+import { type SanitiseOffer, SanitiseOfferNotice } from "../security/sanitise-offer.js";
 import { chosenPages, currentLabel, type PagesChoice, type PagesMode, usePagesChoice } from "./pages-choice.js";
 
 /** What to export: pages as images, text, the file's pictures, or its links and bookmarks. */
@@ -80,6 +81,11 @@ export interface ExportDialogProps {
   counts?: ExportCounts | undefined;
   /** An initial page range (from the palette's argument), 0-based. */
   pages?: readonly number[] | undefined;
+  /**
+   * What the file holds that sharing it would pass on, with the way to Sanitise document… first
+   * (G07's offer); no offer when it holds no attachment and no script, or this is undefined.
+   */
+  sanitiseOffer?: SanitiseOffer | undefined;
   /** Export with a valid choice; the shell closes the dialog and shows the progress. */
   onExport: (choice: ExportChoice) => void;
   /** Cancel, Close, Escape or the scrim. */
@@ -435,6 +441,7 @@ export function ExportDialog(props: ExportDialogProps): ReactNode {
         </>
       }
     >
+      <SanitiseOfferNotice offer={props.sanitiseOffer} />
       <form
         className="paper-export-fields"
         ref={fields}
