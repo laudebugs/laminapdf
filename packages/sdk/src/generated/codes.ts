@@ -212,6 +212,8 @@ export type ErrorCode =
   | "out-of-memory"
   | "instance-reset"
   | "edit-diverged"
+  | "edit-forbidden"
+  | "protection-pending"
   | "invalid-command-line"
   | "invalid-page-range"
   | "binary-output-to-terminal"
@@ -531,6 +533,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "out-of-memory",
   "instance-reset",
   "edit-diverged",
+  "edit-forbidden",
+  "protection-pending",
   "invalid-command-line",
   "invalid-page-range",
   "binary-output-to-terminal",
@@ -922,6 +926,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "out-of-memory": "limit",
   "instance-reset": "state",
   "edit-diverged": "state",
+  "edit-forbidden": "security",
+  "protection-pending": "state",
   "invalid-command-line": "usage",
   "invalid-page-range": "usage",
   "binary-output-to-terminal": "usage",
@@ -1216,6 +1222,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "out-of-memory": "open fewer or smaller documents at once and free each when done; lower the open limits so hostile files fail sooner",
   "instance-reset": "open the document again or create a new builder: nothing from the old instance survives",
   "edit-diverged": "open the document again: the edits since the last save can't be trusted",
+  "edit-forbidden": "give the file's permissions password (authenticateOwner), which lifts its limits, then edit again",
+  "protection-pending": "save or undo the waiting change of protection first",
   "invalid-command-line": "run the command with --help to see its arguments",
   "invalid-page-range": "write pages as 1-5, z for the last page, r2 for the second from the end, or x3 to leave page 3 out; data.position is the character where the range went wrong",
   "binary-output-to-terminal": "redirect standard output to a file or a pipe, or write to a file with -o",
@@ -1307,4 +1315,6 @@ export const RAISED_BY_PACKAGE = {
   "out-of-memory": { kind: "limit", hint: "open fewer or smaller documents at once and free each when done; lower the open limits so hostile files fail sooner" },
   "instance-reset": { kind: "state", hint: "open the document again or create a new builder: nothing from the old instance survives" },
   "edit-diverged": { kind: "state", hint: "open the document again: the edits since the last save can't be trusted" },
+  "edit-forbidden": { kind: "security", hint: "give the file's permissions password (authenticateOwner), which lifts its limits, then edit again" },
+  "protection-pending": { kind: "state", hint: "save or undo the waiting change of protection first" },
 } as const;

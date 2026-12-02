@@ -40,6 +40,8 @@ export type EditRequest =
   | { readonly kind: "cancelRewrite" }
   /** Drops the protect or removal of protection waiting for the save. */
   | { readonly kind: "cancelEncryption" }
+  /** Redoes the protect or removal of protection the last `cancelEncryption` took back. */
+  | { readonly kind: "redoProtection" }
   /** Gives the permissions password; `wrong-password` when it doesn't match. */
   | { readonly kind: "authenticateOwner"; readonly password: string }
   /** How the document is protected now. */
@@ -87,7 +89,8 @@ const PROTECTION_OPS: ReadonlySet<string> = new Set(["setEncryption", "removeEnc
 
 /**
  * `log` without the passwords a protect carries: the webview keeps no password, so a protect's
- * step is kept with its log blank and can't be redone or made again in a restarted engine.
+ * step is kept with its log blank: the engine keeps the log for undo and redo (a restarted engine
+ * can't make it again).
  */
 function keptLog(ops: readonly Op[], log: string): string | undefined {
   return ops.some((op) => op.op === "setEncryption") ? undefined : log;
@@ -108,8 +111,9 @@ export class DesktopEdits {
   readonly #rewrites = new RewriteSteps<true>();
   /**
    * The steps that only changed the protection the next save writes (a protect or a removal): the
-   * engine keeps no undo entry for them. A protect's log isn't kept (it holds the passwords), so
-   * its step can't be redone.
+   * engine keeps no undo entry for them, but keeps their op logs, which undo and redo go back
+   * over. The webview keeps no protect's log (it holds the passwords), so a restarted engine
+   * can't make the step again.
    */
   readonly #security = new RewriteSteps<true>();
   /** The steps that changed the page list, and whether they only moved pages. */
@@ -166,25 +170,12 @@ export class DesktopEdits {
   };
 
   /**
-   * Undoes or redoes the protection step `id`: an undo drops the change the next save would make,
-   * then makes again the newest such step still done whose log is kept; a redo sends its log
-   * again. A protect's log holds passwords the webview doesn't keep: it can't be redone.
+   * Undoes or redoes a protection step: the engine keeps the op logs of the changes of protection
+   * (a protect's holds its passwords, which the webview never keeps), so an undo drops the newest
+   * and makes the one before it again, and a redo makes the one undone again.
    */
-  async #moveProtection(id: number, way: "undo" | "redo"): Promise<void> {
-    if (way === "redo") {
-      const log = this.#logs.get(id);
-      if (log === undefined) throw new Error("a protect can't be redone: its passwords aren't kept");
-      await this.#call({ kind: "apply", log });
-      return;
-    }
-    await this.#call({ kind: "cancelEncryption" });
-    const { steps, position } = this.#session;
-    const before = steps
-      .slice(0, position)
-      .filter((step) => step.id !== id && this.#security.has(step.id))
-      .at(-1);
-    const log = before === undefined ? undefined : this.#logs.get(before.id);
-    if (log !== undefined) await this.#call({ kind: "apply", log });
+  async #moveProtection(way: "undo" | "redo"): Promise<void> {
+    await this.#call({ kind: way === "undo" ? "cancelEncryption" : "redoProtection" });
   }
 
   /**
@@ -448,7 +439,7 @@ export class DesktopEdits {
             return "applied";
           }
           if (step !== undefined && this.#security.has(step)) {
-            await this.#moveProtection(step, way);
+            await this.#moveProtection(way);
             return "applied";
           }
           const outcome = await this.#call({ kind: way });
@@ -502,7 +493,7 @@ export class DesktopEdits {
       return;
     }
     if (this.#security.has(move.step.id)) {
-      await this.#moveProtection(move.step.id, back);
+      await this.#moveProtection(back);
       return;
     }
     const outcome = await this.#run({ kind: back });

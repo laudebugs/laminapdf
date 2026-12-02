@@ -46,6 +46,7 @@ import type {
   EditHistory,
   EditResult,
   EditStep,
+  Forbidden,
   ImportedComments,
   ImportedFile,
   ReplayedStep,
@@ -60,6 +61,7 @@ import {
   type EditState,
   filling,
   followEdit,
+  forbiddenBy,
   keepKeys,
   type Open,
   rebaseReopen,
@@ -68,6 +70,7 @@ import {
 } from "./document.js";
 import { forgetSummary } from "./extraction.js";
 import { forgetSearch } from "./find.js";
+import { needsFor, refusedTool } from "./forbidden.js";
 import { forgetForm } from "./forms.js";
 import { forgetLinks } from "./navigation.js";
 import {
@@ -104,6 +107,32 @@ function diverged(cause?: unknown): LaminaPdfError<"edit-diverged"> {
     },
     cause === undefined ? undefined : { cause },
   );
+}
+
+/**
+ * Throws `edit-forbidden` when the file's permissions don't allow `needs` for the password that
+ * opened it (ISO 32000-2 Table 22). The library itself doesn't enforce the limits (E11 plan
+ * §10.2); the editor does, here, so no gesture or call gets round the tools it disables. The
+ * permissions password, once given, lifts them (`forbiddenBy` reads the model, which then counts as
+ * opened with it).
+ */
+function permitted(opened: Open, needs: readonly (Forbidden | null)[]): void {
+  const tool = refusedTool(needs, forbiddenBy(opened.model));
+  if (tool === undefined) return;
+  throw new LaminaPdfError({
+    code: "edit-forbidden",
+    kind: "security",
+    message: `the file's permissions don't allow this edit (${tool})`,
+    hint: "give the file's permissions password (authenticateOwner), which lifts its limits, then edit again",
+    docsUrl: "https://docs.laminapdf.com/reference/codes/edit-forbidden/",
+  });
+}
+
+/** What `change` needs the file to allow: each op's tool, a contents page's (a page), an import's (comments). */
+function needsOf(change: Change): (Forbidden | null)[] {
+  if (change.contents !== undefined) return ["organise"];
+  if (change.imported !== undefined) return ["comment"];
+  return change.ops.map((op) => needsFor(op.op));
 }
 
 /** The edit session's history of document `id`. */
@@ -258,6 +287,7 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
   const { ops } = change;
   const opened = current(id);
   editable(opened);
+  permitted(opened, needsOf(change));
   const { model, edit } = opened;
   const known = await knownOrder(opened, signal);
   const edited = await model.ensure(() => make(model, change), { signal });
@@ -371,7 +401,8 @@ async function moveSecurity(opened: Open, id: number, way: "undo" | "redo"): Pro
 
 /**
  * Drops the change of protection the model holds and makes again the newest protection step done
- * (but `except`): what the session's steps say the next save writes.
+ * (but `except`), or else the newest the depth limit dropped (done for good): what the session's
+ * steps say the next save writes.
  */
 async function settleProtection(opened: Open, except?: number): Promise<void> {
   const { model, edit } = opened;
@@ -382,7 +413,7 @@ async function settleProtection(opened: Open, except?: number): Promise<void> {
     .slice(0, position)
     .filter((step) => step.id !== except && edit.security.has(step.id))
     .at(-1);
-  const ops = before === undefined ? undefined : edit.security.made(before.id);
+  const ops = before === undefined ? edit.security.floor() : edit.security.made(before.id);
   if (ops === undefined) return;
   await model.ensure(() => model.apply(ops));
   followEdit(opened, ops);
@@ -986,6 +1017,10 @@ export function copyWithEdit(
   const opened = current(id);
   return serial(opened, async () => {
     editable(opened);
+    permitted(
+      opened,
+      ops.map((op) => needsFor(op.op)),
+    );
     const { model, edit } = opened;
     // One call: no abort can land between the ops and their undo. As in `apply`, the transaction
     // clears the model's redo stack, so the session's undone steps go too (below), and the undone

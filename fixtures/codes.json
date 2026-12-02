@@ -1998,6 +1998,20 @@
       "summary": "an edit, undo or redo failed and couldn't be taken back, so the document and its pages drawn may differ; the document takes no more edits",
       "hint": "open the document again: the edits since the last save can't be trusted",
       "since": "0.9.0"
+    },
+    {
+      "code": "edit-forbidden",
+      "kind": "security",
+      "summary": "the file's permissions don't allow this edit for the password that opened it (adding comments, changing the content, assembling pages, or filling in the form)",
+      "hint": "give the file's permissions password (authenticateOwner), which lifts its limits, then edit again",
+      "since": "0.9.0"
+    },
+    {
+      "code": "protection-pending",
+      "kind": "state",
+      "summary": "a copy with a protect or a removal of protection was asked for while another change of protection waits for the save",
+      "hint": "save or undo the waiting change of protection first",
+      "since": "0.9.0"
     }
   ],
   "cliErrors": [

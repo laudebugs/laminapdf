@@ -1,0 +1,32 @@
+{
+  "$comment": "Which permission bit (ISO 32000-2 Table 22) each op needs, by the tool the editors gate (fixtures/security/forbidden.json): comment (bit 6), fill (bit 9), organise (bit 11), or none (changing the protection, which the core authorises itself). Every op not listed needs edit (bit 4, modify). The web viewer's worker (packages/viewer/src/worker/forbidden.ts) and the desktop engine (crates/laminapdf-desktop-engine/src/security.rs) refuse an op its file forbids (edit-forbidden); both are tested against this file.",
+  "none": ["setEncryption", "removeEncryption", "updateSaveMetadata"],
+  "comment": ["addAnnot", "updateAnnot", "deleteAnnot", "addReply", "setReviewState", "addLink", "updateLink", "deleteLink"],
+  "fill": ["setFieldValue", "sign", "removeXfa"],
+  "organise": [
+    "rotatePage",
+    "rotatePages",
+    "insertBlankPages",
+    "deletePages",
+    "movePages",
+    "reversePages",
+    "duplicatePages",
+    "insertPagesFrom",
+    "replacePages",
+    "mergeDocuments",
+    "addOutlineItem",
+    "updateOutlineItem",
+    "moveOutlineItem",
+    "deleteOutlineItem"
+  ],
+  "cases": [
+    { "op": "addContentObject", "needs": "edit" },
+    { "op": "setMetadata", "needs": "edit" },
+    { "op": "attachFile", "needs": "edit" },
+    { "op": "sanitise", "needs": "edit" },
+    { "op": "addAnnot", "needs": "comment" },
+    { "op": "setFieldValue", "needs": "fill" },
+    { "op": "deletePages", "needs": "organise" },
+    { "op": "setEncryption", "needs": null }
+  ]
+}

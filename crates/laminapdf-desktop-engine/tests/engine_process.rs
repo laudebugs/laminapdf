@@ -1454,3 +1454,93 @@ fn a_protected_copy_should_be_encrypted_and_leave_the_document_unprotected() {
     assert_eq!(lamina_pages(copy, Some("user-pw")).len(), 1);
     assert_eq!(security(&engine, doc)["pending"], serde_json::Value::Null);
 }
+
+/// The answer to `call` on `doc`: the report, or the refusal's code.
+fn try_edit(engine: &Engine, doc: DocId, call: &EditCall) -> Result<EditReport, String> {
+    match engine.ask(|req| ToEngine::Edit {
+        req,
+        doc,
+        call: call.clone(),
+    }) {
+        FromEngine::Edited { report, .. } => Ok(*report),
+        FromEngine::Error { message, .. } => Err(message),
+        other => panic!("expected Edited or Error, got {other:?}"),
+    }
+}
+
+/// An op log of one op named `op` with `args`.
+fn log_of(op: &str, args: &str) -> EditCall {
+    EditCall::Apply {
+        log: format!(r#"{{"v":1,"ops":[{{"op":"{op}","args":{args}}}]}}"#),
+    }
+}
+
+/// A file opened without a password whose limits forbid comments and content changes refuses
+/// those edits (`edit-forbidden`), takes the page changes it allows, and takes them all once its
+/// permissions password is given; a copy with a forbidden change is refused too.
+#[test]
+fn an_edit_the_files_limits_forbid_should_be_refused_until_the_permissions_password() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("encrypted/written/r6-owner-permissions.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let title = log_of("setMetadata", r#"{"patch":{"title":"Edited"}}"#);
+    let comment = log_of("addAnnot", "{}");
+    let refused = (try_edit(&engine, doc, &title), try_edit(&engine, doc, &comment));
+    let turned = try_edit(&engine, doc, &rotate(&ids[0], 90));
+    let EditCall::Apply { log } = title.clone() else {
+        panic!("a log")
+    };
+    let copy = save(
+        &engine,
+        doc,
+        &SaveCall::CopyWith {
+            log,
+            request: SaveRequest::default(),
+        },
+    );
+    edit(
+        &engine,
+        doc,
+        &EditCall::AuthenticateOwner {
+            password: Password::new("owner-pw".into()),
+        },
+    );
+    let lifted = try_edit(&engine, doc, &title);
+    assert_eq!(
+        (refused.0.err(), refused.1.err()),
+        (Some("edit-forbidden".to_owned()), Some("edit-forbidden".to_owned()))
+    );
+    assert!(turned.is_ok(), "rotating is allowed: {turned:?}");
+    assert_eq!(copy.err().map(|(_, code)| code), Some("edit-forbidden".to_owned()));
+    assert!(lifted.is_ok(), "the permissions password lifts the limits: {lifted:?}");
+}
+
+/// Undoing a later protect makes the earlier one again, and a redo makes the later one again: the
+/// engine keeps their op logs, so what the next save writes follows the history.
+#[test]
+fn undoing_a_later_protect_should_keep_the_earlier_one_and_redo_should_bring_it_back() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let first = log_of("setEncryption", r#"{"user":"user-pw"}"#);
+    let second = log_of("setEncryption", r#"{"user":"open-pw","owner":"owner-pw"}"#);
+    edit(&engine, doc, &first);
+    edit(&engine, doc, &second);
+    edit(&engine, doc, &EditCall::CancelEncryption);
+    let (_, undone) = write_and_read(&engine, doc, SaveRequest::default(), 1 << 20);
+    save(&engine, doc, &SaveCall::Drop).unwrap();
+    edit(&engine, doc, &EditCall::RedoProtection);
+    let (_, redone) = write_and_read(&engine, doc, SaveRequest::default(), 1 << 20);
+    assert!(
+        !lamina_pages(undone.clone(), Some("user-pw")).is_empty(),
+        "the first protect stays"
+    );
+    assert!(laminapdf::Document::open_bytes(undone, laminapdf::OpenOptions::new().with_password("open-pw")).is_err());
+    assert!(
+        !lamina_pages(redone, Some("open-pw")).is_empty(),
+        "the redo makes the second again"
+    );
+}

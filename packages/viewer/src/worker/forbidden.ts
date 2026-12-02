@@ -26,3 +26,52 @@ export function forbiddenOf(permissions: GatedPermissions, openedWith: "user" | 
     ...(fillForms ? [] : (["fill"] as const)),
   ];
 }
+
+/** The ops each tool's bit allows; every op not listed needs `edit` (bit 4, modify). */
+const NEEDS: Readonly<Record<string, Forbidden | null>> = {
+  // Changing the protection: the core authorises it itself (the permissions password).
+  setEncryption: null,
+  removeEncryption: null,
+  updateSaveMetadata: null,
+  // Annotations, links among them (bit 6).
+  addAnnot: "comment",
+  updateAnnot: "comment",
+  deleteAnnot: "comment",
+  addReply: "comment",
+  setReviewState: "comment",
+  addLink: "comment",
+  updateLink: "comment",
+  deleteLink: "comment",
+  // Filling in the form and signing it (bit 9).
+  setFieldValue: "fill",
+  sign: "fill",
+  removeXfa: "fill",
+  // Assembling: pages, and the outline's items (bit 11).
+  rotatePage: "organise",
+  rotatePages: "organise",
+  insertBlankPages: "organise",
+  deletePages: "organise",
+  movePages: "organise",
+  reversePages: "organise",
+  duplicatePages: "organise",
+  insertPagesFrom: "organise",
+  replacePages: "organise",
+  mergeDocuments: "organise",
+  addOutlineItem: "organise",
+  updateOutlineItem: "organise",
+  moveOutlineItem: "organise",
+  deleteOutlineItem: "organise",
+};
+
+/** The tool op `op` needs the file to allow, or null for one its permissions don't limit. */
+export function needsFor(op: string): Forbidden | null {
+  return Object.hasOwn(NEEDS, op) ? (NEEDS[op] ?? null) : "edit";
+}
+
+/** The first tool among `needs` that `forbidden` forbids, else undefined. */
+export function refusedTool(
+  needs: readonly (Forbidden | null)[],
+  forbidden: readonly Forbidden[],
+): Forbidden | undefined {
+  return needs.find((tool): tool is Forbidden => tool !== null && forbidden.includes(tool));
+}

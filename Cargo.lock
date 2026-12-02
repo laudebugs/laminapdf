@@ -3489,6 +3489,7 @@ dependencies = [
  "laminapdf-test-fixtures",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

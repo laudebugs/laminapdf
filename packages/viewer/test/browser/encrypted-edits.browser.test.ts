@@ -3,12 +3,33 @@
 // render backend opens with them, a protect's edits are drawn under the passwords it set, the
 // permissions password lifts the file's limits, and a signature names itself for a notice.
 
-import type { Op } from "@laminapdf/sdk";
+import { Document, init, type Op } from "@laminapdf/sdk";
 import { authenticateOwner, documentSecurity, signatureNames, type ViewerClient } from "@laminapdf/viewer";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { read, rejection, testViewer } from "./helpers.js";
 
 let rpc: ViewerClient | undefined;
+
+beforeAll(async () => {
+  await init();
+});
+
+/** A file opened without a password whose limits forbid comments and content changes. */
+const LIMITED = "fixtures/encrypted/written/r6-owner-permissions.pdf";
+
+/** An edit of each kind its limits forbid. */
+const REFUSED: Record<string, (client: ViewerClient) => Op[]> = {
+  edit: () => [{ op: "setMetadata", args: { patch: { title: "Changed" } } } as Op],
+  comment: (client) => [
+    {
+      op: "addAnnot",
+      args: {
+        page: client.document?.pages[0]?.id,
+        spec: { type: "shape", kind: "square", rect: { x0: 20, y0: 20, x1: 60, y1: 50 }, border: { width: 2 } },
+      },
+    } as Op,
+  ],
+};
 
 afterEach(() => {
   rpc?.terminate();
@@ -94,8 +115,47 @@ describe("edits to an encrypted file", () => {
     await client.undoEdit();
     await client.redoEdit();
     const copy = await client.copyEdits({ mode: "auto" });
-    await client.adoptEdits(copy.token);
-    expect((await documentSecurity(client)).needsPassword).toBe(true);
+    expect(() => Document.open(copy.bytes, { password: "open-pw" })).toThrow();
+    using saved = Document.open(copy.bytes, { password: "user-pw" });
+    expect(saved.encryptionInfo()?.openedWith).toBe("user");
+  });
+
+  it("keeps a protect the depth limit dropped when a later protect is undone", async () => {
+    const client = await opened("fixtures/golden/examples/hello.pdf");
+    await client.applyEdit([{ op: "setEncryption", args: { user: "user-pw" } } as Op], { label: "P1" });
+    // 500 more steps push P1 off the bottom of the history: it can't be undone any more.
+    for (let i = 0; i < 500; i++) {
+      await client.applyEdit([{ op: "setMetadata", args: { patch: { title: `T${i}` } } } as Op], { label: `E${i}` });
+    }
+    await client.applyEdit([{ op: "setEncryption", args: { user: "open-pw" } } as Op], { label: "P2" });
+    await client.undoEdit();
+    const copy = await client.copyEdits({ mode: "auto" });
+    using saved = Document.open(copy.bytes, { password: "user-pw" });
+    expect([(await documentSecurity(client)).pending, saved.encryptionInfo()?.openedWith]).toEqual(["set", "user"]);
+  }, 120_000);
+
+  it.each(Object.entries(REFUSED))(
+    "refuses %s on a file whose limits forbid it, until the permissions password",
+    async (_tool, ops) => {
+      const client = await opened(LIMITED);
+      const allowed = (await documentSecurity(client)).forbidden;
+      const refused = await rejection(client.applyEdit(ops(client), { label: "Refused" }));
+      const copy = await rejection(client.copyWithEdit(ops(client), {}));
+      await authenticateOwner(client, "owner-pw");
+      const edited = await client.applyEdit(ops(client), { label: "Lifted" });
+      expect([
+        allowed,
+        (refused as { code?: string }).code,
+        (copy as { code?: string }).code,
+        edited.history.steps.length,
+      ]).toEqual([["comment", "edit"], "edit-forbidden", "edit-forbidden", 1]);
+    },
+  );
+
+  it("takes the edits a file's limits allow: its pages turn", async () => {
+    const client = await opened(LIMITED);
+    const edited = await client.applyEdit(rotateFirst(client), { label: "Rotate" });
+    expect(edited.history.steps.length).toBe(1);
   });
 
   it("lifts the limits once the permissions password is given, and refuses a wrong one", async () => {

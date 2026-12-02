@@ -171,8 +171,9 @@ fn copy_with(opened: &mut Opened, log: &str, options: &SaveOptions) -> Result<Sa
     }
     // A protect or a removal changes no object, so no undo takes it back: the copy's change of
     // protection is dropped instead, which would drop one waiting for the save too.
+    crate::security::permitted(&opened.lamina, log).map_err(|code| (FailureKind::EditRefused, code.to_owned()))?;
     let guarded = changes_protection(&opened.lamina);
-    if guarded && (log.contains("\"setEncryption\"") || log.contains("\"removeEncryption\"")) {
+    if guarded && crate::security::changes_protection(log) {
         return Err(refused("protection-pending"));
     }
     let edited = opened
@@ -229,6 +230,9 @@ fn adopt(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &Engi
         .lamina
         .adopt_copy_from(Arc::clone(&saved), pending.history_cleared)
         .map_err(|e| refused(e.code()))?;
+    if pending.history_cleared {
+        opened.protections.saved();
+    }
     opened.source = Arc::clone(&saved);
     if pending.mode == SavedAs::FullRewrite
         && let Some(backend) = backend

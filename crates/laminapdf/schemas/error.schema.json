@@ -194,6 +194,8 @@
             "out-of-memory",
             "instance-reset",
             "edit-diverged",
+            "edit-forbidden",
+            "protection-pending",
             "invalid-command-line",
             "invalid-page-range",
             "binary-output-to-terminal",

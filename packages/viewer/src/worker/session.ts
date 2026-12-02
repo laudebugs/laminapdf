@@ -138,6 +138,8 @@ export class RewriteSteps<T> {
   readonly #made = new Map<number, T>();
   /** How many such steps the depth limit dropped since the history last emptied. */
   #dropped = 0;
+  /** What made the newest such step the depth limit dropped: it stands for good. */
+  #floor: T | undefined;
 
   /** Step `id` only asked for the rewrite; `made` makes it again. */
   add(id: number, made: T): void {
@@ -156,8 +158,21 @@ export class RewriteSteps<T> {
 
   /** The depth limit dropped step `step`, done: a rewrite it asked for stands for good. Pass it to {@link record}. */
   readonly dropped = (step: EditStep): void => {
-    if (this.#made.delete(step.id)) this.#dropped += 1;
+    const made = this.#made.get(step.id);
+    if (!this.#made.delete(step.id)) return;
+    this.#dropped += 1;
+    this.#floor = made;
   };
+
+  /**
+   * What made the newest step the depth limit dropped, done for good: what stands once every step
+   * still in the history is undone. Undefined when none was dropped.
+   *
+   * @since 0.9.0
+   */
+  floor(): T | undefined {
+    return this.#floor;
+  }
 
   /**
    * Whether a step still asks for the rewrite once `session` stands at `position`: a rewrite-only
@@ -182,6 +197,7 @@ export class RewriteSteps<T> {
   clear(): void {
     this.#made.clear();
     this.#dropped = 0;
+    this.#floor = undefined;
   }
 }
 

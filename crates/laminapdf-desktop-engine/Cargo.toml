@@ -51,6 +51,8 @@ serde_json = { workspace = true }
 # The 32 random bytes every save is given (`SaveOptions::with_entropy_seed`): a save that encrypts
 # fails without them (`encryption-no-entropy`). Core has no randomness of its own (E11 plan §2.1).
 getrandom = { workspace = true }
+# The op logs of the protects waiting for the save hold their passwords: wiped when dropped.
+zeroize = { workspace = true }
 
 [[test]]
 name = "sandbox_selftest"

@@ -15,11 +15,14 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const calls: EditRequest["kind"][] = [];
   let redos = 0;
   /** Whether a sanitise of earlier versions alone asked the next save for a rewrite. */
-  const state: { rewrite: boolean; protection: string | undefined; logs: string[] } = {
-    rewrite: false,
-    protection: undefined,
-    logs: [],
-  };
+  const state: {
+    rewrite: boolean;
+    protection: string | undefined;
+    logs: string[];
+    /** The engine's changes of protection, as it keeps them: done (newest last) and undone. */
+    done: string[];
+    undone: string[];
+  } = { rewrite: false, protection: undefined, logs: [], done: [], undone: [] };
   const report = (touched: string[], reversal: EditOutcome["reversal"], changed = true): EditOutcome => ({
     changed,
     reversal,
@@ -34,9 +37,11 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const apply = (log: string): EditOutcome => {
     state.logs.push(log);
     const { ops } = JSON.parse(log) as { ops: { op: string; args: { page: string; rotate: number } }[] };
+    state.undone.length = 0;
     if (ops[0]?.op === "setEncryption" || ops[0]?.op === "removeEncryption") {
-      // A change of protection: no object changes, and no undo entry.
-      state.protection = ops[0].op;
+      // A change of protection: no object changes, and no undo entry; the engine keeps its log.
+      state.protection = log;
+      state.done.push(log);
       return report([], null, false);
     }
     if (ops[0]?.op === "sanitise") {
@@ -65,6 +70,14 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     to.push(entry);
     return report([`p${entry.page + 1}.0`], "applied");
   };
+  /** The engine's undo or redo of a change of protection: it keeps their op logs. */
+  const moveProtection = (way: "undo" | "redo") => {
+    const [from, to] = way === "undo" ? [state.done, state.undone] : [state.undone, state.done];
+    const log = from.pop();
+    if (log === undefined && way === "redo") throw new Error("nothing-to-redo");
+    if (log !== undefined) to.push(log);
+    state.protection = state.done.at(-1);
+  };
   const run = (request: EditRequest): Promise<EditOutcome> => {
     calls.push(request.kind);
     try {
@@ -73,8 +86,8 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
         state.rewrite = false;
         return Promise.resolve(report([], null, false));
       }
-      if (request.kind === "cancelEncryption") {
-        state.protection = undefined;
+      if (request.kind === "cancelEncryption" || request.kind === "redoProtection") {
+        moveProtection(request.kind === "cancelEncryption" ? "undo" : "redo");
         return Promise.resolve(report([], null, false));
       }
       if (request.kind === "security" || request.kind === "authenticateOwner") throw new Error("not this engine");
@@ -95,6 +108,9 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     rotations.splice(0, rotations.length, ...file);
     done.length = 0;
     undone.length = 0;
+    state.protection = undefined;
+    state.done.length = 0;
+    state.undone.length = 0;
   };
   /** A save: the file on disk is the document now, and the engine keeps its history. */
   const save = () => {
@@ -150,15 +166,36 @@ describe("the desktop edit session", () => {
     const protect = [{ op: "setEncryption", args: { user: "user-pw", owner: "owner-pw" } }] as never;
     const removal = [{ op: "removeEncryption", args: {} }] as never;
 
-    it("records a protect as a step whose undo drops it, and keeps no password to redo it with", async () => {
+    it("records a protect as a step whose undo drops it and whose redo makes it again", async () => {
       const fake = engine();
       const edits = new DesktopEdits(fake.run, fake.pages);
       const applied = await edits.apply(protect, "Protect document");
       const undone = await edits.step(-1);
-      expect([applied.history.position, fake.state.protection, undone.history.position]).toEqual([1, undefined, 0]);
-      expect(fake.calls.at(-1)).toBe("cancelEncryption");
-      await expect(edits.step(1)).rejects.toThrow(/passwords aren't kept/);
-      expect(fake.state.protection).toBeUndefined();
+      const afterUndo = [undone.history.position, fake.state.protection, fake.calls.at(-1)];
+      const redone = await edits.step(1);
+      expect([applied.history.position, afterUndo, redone.history.position, fake.calls.at(-1)]).toEqual([
+        1,
+        [0, undefined, "cancelEncryption"],
+        1,
+        "redoProtection",
+      ]);
+      expect(fake.state.protection).toContain("setEncryption");
+    });
+
+    it("keeps an earlier protect when a later one is undone, and redoes the later one", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      const first = [{ op: "setEncryption", args: { user: "user-pw" } }] as never;
+      const second = [{ op: "setEncryption", args: { user: "open-pw", owner: "owner-pw" } }] as never;
+      await edits.apply(first, "Protect document");
+      await edits.apply(second, "Protect document");
+      await edits.step(-1);
+      const afterUndo = fake.state.protection;
+      await edits.step(1);
+      expect([afterUndo, fake.state.protection]).toEqual([
+        JSON.stringify({ v: 1, ops: first }),
+        JSON.stringify({ v: 1, ops: second }),
+      ]);
     });
 
     it("redoes a removal of protection, and makes an earlier one again when a later protect is undone", async () => {
@@ -171,7 +208,11 @@ describe("the desktop edit session", () => {
       const redone = fake.state.protection;
       await edits.apply(protect, "Protect document");
       await edits.step(-1);
-      expect([undone, redone, fake.state.protection]).toEqual([undefined, "removeEncryption", "removeEncryption"]);
+      expect([undone, redone, fake.state.protection]).toEqual([
+        undefined,
+        JSON.stringify({ v: 1, ops: removal }),
+        JSON.stringify({ v: 1, ops: removal }),
+      ]);
     });
 
     it("can't make a protect again in a restarted engine: the document is marked diverged", async () => {

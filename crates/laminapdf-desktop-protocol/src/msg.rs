@@ -286,9 +286,13 @@ pub enum EditCall {
     /// Drop the full rewrite a sanitise that removed nothing but earlier versions asked for: the
     /// undo of that sanitise's step, which the model keeps no undo entry for.
     CancelRewrite,
-    /// Drop the protect or removal of protection waiting for the next save: the undo of its step,
-    /// which the model keeps no undo entry for (both are barriers).
+    /// Undo the newest protect or removal of protection waiting for the next save, which the model
+    /// keeps no undo entry for (both are barriers): the engine drops it and makes again the one
+    /// before it, which it keeps (the webview keeps no password).
     CancelEncryption,
+    /// Redo the protect or removal the last [`EditCall::CancelEncryption`] undid, which the engine
+    /// kept.
+    RedoProtection,
     /// Give the document's permissions (owner) password, which lifts its limits and lets its
     /// protection change; `wrong-password` when it doesn't match, and nothing changes.
     AuthenticateOwner {
@@ -312,6 +316,7 @@ impl fmt::Debug for EditCall {
                 .finish(),
             Self::CancelRewrite => f.write_str("CancelRewrite"),
             Self::CancelEncryption => f.write_str("CancelEncryption"),
+            Self::RedoProtection => f.write_str("RedoProtection"),
             Self::AuthenticateOwner { password } => {
                 f.debug_struct("AuthenticateOwner").field("password", password).finish()
             }

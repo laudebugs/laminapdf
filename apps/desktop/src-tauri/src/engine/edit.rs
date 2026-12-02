@@ -23,8 +23,10 @@ pub(crate) enum EditRequest {
     PreviewSanitise { categories: String },
     /// Drop the rewrite a sanitise that removed only earlier versions asked for.
     CancelRewrite,
-    /// Drop the protect or removal of protection waiting for the save.
+    /// Undo the protect or removal of protection waiting for the save.
     CancelEncryption,
+    /// Redo the one the last undo took back.
+    RedoProtection,
     /// Give the document's permissions password (wiped when dropped, never shown by `Debug`).
     AuthenticateOwner { password: Password },
     /// How the document is protected now.
@@ -42,6 +44,7 @@ impl std::fmt::Debug for EditRequest {
             Self::Redo => f.write_str("Redo"),
             Self::CancelRewrite => f.write_str("CancelRewrite"),
             Self::CancelEncryption => f.write_str("CancelEncryption"),
+            Self::RedoProtection => f.write_str("RedoProtection"),
             Self::Security => f.write_str("Security"),
         }
     }
@@ -111,6 +114,7 @@ impl Engines {
             EditRequest::PreviewSanitise { categories } => EditCall::PreviewSanitise { categories },
             EditRequest::CancelRewrite => EditCall::CancelRewrite,
             EditRequest::CancelEncryption => EditCall::CancelEncryption,
+            EditRequest::RedoProtection => EditCall::RedoProtection,
             EditRequest::AuthenticateOwner { password } => EditCall::AuthenticateOwner { password },
             EditRequest::Security => EditCall::Security,
         };

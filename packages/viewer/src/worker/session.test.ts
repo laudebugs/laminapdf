@@ -251,3 +251,17 @@ describe("the rewrite-only steps", () => {
     expect([labels(session), rewrites.cancels(session, r6)]).toEqual([["E4", "E5", "R6"], true]);
   });
 });
+
+describe("the steps a depth limit dropped for good", () => {
+  it("keeps what made the newest dropped step as the floor, until the history empties", () => {
+    const steps = new RewriteSteps<string>();
+    const session = newSession(2);
+    for (const made of ["P1", "E", "E"]) {
+      const step = record(session, made, [], 0, steps.dropped);
+      if (made === "P1") steps.add(step.id, made);
+    }
+    const floor = steps.floor();
+    steps.clear();
+    expect([floor, steps.floor()]).toEqual(["P1", undefined]);
+  });
+});

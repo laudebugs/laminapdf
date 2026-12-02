@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use laminapdf::{IncrementalOutput, PageId, SaveMode, SaveOptions, UndoOutcome};
-use laminapdf_desktop_protocol::{EditCall, EditReport, EditedPage, EngineLimits, FailureKind, Reversal};
+use laminapdf_desktop_protocol::{EditCall, EditReport, EditedPage, EngineLimits, FailureKind, Password, Reversal};
 use laminapdf_render::{ByteSource, RenderBackend, RenderOpenOptions, SourceError};
 
 use crate::limits;
@@ -34,6 +34,17 @@ fn diverged() -> Refused {
 /// The op's, undo's or redo's code (the document is unchanged); a save or reopen error, after the
 /// call is taken back ([`FailureKind::RenderFailed`]); [`FailureKind::EditDiverged`] when taking
 /// it back failed too, and for every call after.
+/// Checks `password` as the permissions password, which lifts the file's limits; how the
+/// document is protected after.
+fn authenticate(opened: &mut Opened, password: &Password) -> Result<EditReport, Refused> {
+    let secret = laminapdf::Secret::new(password.expose());
+    opened
+        .lamina
+        .authenticate_owner(&secret)
+        .map_err(|e| refused(e.code()))?;
+    report(opened, Done::security(opened))
+}
+
 pub(crate) fn run(
     opened: &mut Opened,
     backend: Option<&dyn RenderBackend>,
@@ -64,22 +75,18 @@ pub(crate) fn run(
             opened.lamina.cancel_rewrite().map_err(|e| refused(e.code()))?;
             return report(opened, Done::nothing());
         }
-        EditCall::CancelEncryption => {
-            opened.lamina.cancel_encryption().map_err(|e| refused(e.code()))?;
+        moved @ (EditCall::CancelEncryption | EditCall::RedoProtection) => {
+            let undo = matches!(moved, EditCall::CancelEncryption);
+            opened.protections.moved(&mut opened.lamina, undo).map_err(refused)?;
             return report(opened, Done::nothing());
         }
-        EditCall::AuthenticateOwner { password } => {
-            let secret = laminapdf::Secret::new(password.expose());
-            opened
-                .lamina
-                .authenticate_owner(&secret)
-                .map_err(|e| refused(e.code()))?;
-            return report(opened, Done::security(opened));
-        }
+        EditCall::AuthenticateOwner { password } => return authenticate(opened, &password),
         EditCall::Security => return report(opened, Done::security(opened)),
         EditCall::Apply { log } => {
+            crate::security::permitted(&opened.lamina, &log).map_err(refused)?;
             let edited = opened.lamina.apply_log(&log).map_err(|e| refused(e.code()))?;
             crate::security::keep_keys(opened, &log);
+            opened.protections.applied(&log);
             let sanitised = edited.sanitised.as_ref().map(json).transpose()?;
             if !edited.changed {
                 return report(
