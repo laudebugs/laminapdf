@@ -387,29 +387,7 @@ export {
 } from "./pagemarks/model.js";
 export type { MarkImage } from "./pagemarks/preview-draw.js";
 export { isoToPdfDate } from "./reader/properties-form.js";
-export {
-  categoryName as sanitiseCategoryName,
-  reportJson as sanitiseReportJson,
-  type SanitiseCategoryName,
-  type SanitiseReportData,
-} from "./security/sanitise.js";
-export { SanitiseDialog, type SanitiseDialogProps } from "./security/sanitise-dialog.js";
-export {
-  reportTime as sanitiseReportTime,
-  type SanitiseDialogState,
-  SanitiseFlow,
-  type SanitiseHost,
-  type SanitiseReportState,
-  type SanitiseState,
-  sanitiseReportText,
-  saveSanitiseReport,
-} from "./security/sanitise-flow.js";
-export {
-  type SanitiseExportFormat,
-  SanitiseReportPanel,
-  type SanitiseReportPanelProps,
-} from "./security/sanitise-report.js";
-export { attachTools, handTool, SELECT_TOOL, TEXT_SELECT_TOOL, ToolRegistry } from "./tools/tools.js";
+export { type CopyOutAsk, CopyOutDialog, type CopyOutDialogProps } from "./security/copy-out-dialog.js";
 export { PasswordField, type PasswordFieldProps } from "./security/password-field.js";
 export {
   choicesFrom as protectChoicesFrom,
@@ -439,4 +417,26 @@ export {
   type ProtectionStatusProps,
 } from "./security/protection-panel.js";
 export { RemoveProtectionDialog, type RemoveProtectionDialogProps } from "./security/remove-dialog.js";
-export { type CopyOutAsk, CopyOutDialog, type CopyOutDialogProps } from "./security/copy-out-dialog.js";
+export {
+  categoryName as sanitiseCategoryName,
+  reportJson as sanitiseReportJson,
+  type SanitiseCategoryName,
+  type SanitiseReportData,
+} from "./security/sanitise.js";
+export { SanitiseDialog, type SanitiseDialogProps } from "./security/sanitise-dialog.js";
+export {
+  reportTime as sanitiseReportTime,
+  type SanitiseDialogState,
+  SanitiseFlow,
+  type SanitiseHost,
+  type SanitiseReportState,
+  type SanitiseState,
+  sanitiseReportText,
+  saveSanitiseReport,
+} from "./security/sanitise-flow.js";
+export {
+  type SanitiseExportFormat,
+  SanitiseReportPanel,
+  type SanitiseReportPanelProps,
+} from "./security/sanitise-report.js";
+export { attachTools, handTool, SELECT_TOOL, TEXT_SELECT_TOOL, ToolRegistry } from "./tools/tools.js";

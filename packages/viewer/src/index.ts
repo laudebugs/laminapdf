@@ -23,7 +23,6 @@ export {
   type RevertListener,
 } from "./edit/session.js";
 export { closeSource, mergeFiles, previewSource, renderSource, writeParts } from "./files.js";
-export { authenticateOwner, documentSecurity, signatureNames } from "./security.js";
 export type { FindController, FindResult, FindState } from "./find/controller.js";
 export type { FindOptions } from "./find/fold.js";
 export type { FindSnippet } from "./find/page.js";
@@ -95,6 +94,7 @@ export type {
   BackendName,
   CommentSummaryRequest,
   ContentsPreview,
+  DocumentSecurity,
   EditedCopy,
   EditHistory,
   EditResult,
@@ -110,9 +110,7 @@ export type {
   ExtractPicturesOptions,
   ExtractTextOptions,
   FindPageResult,
-  DocumentSecurity,
   Forbidden,
-  SignatureName,
   FormImportPlan,
   ImagesToPdfOptions,
   ImageToPdf,
@@ -147,6 +145,7 @@ export type {
   Result,
   RevertedStep,
   SavedCopy,
+  SignatureName,
   SourceInit,
   SourcePreview,
   StreamRead,
@@ -158,6 +157,7 @@ export type {
   WrittenParts,
 } from "./protocol.js";
 export { EMPTY_HISTORY, HISTORY_DEPTH } from "./protocol.js";
+export { authenticateOwner, documentSecurity, signatureNames } from "./security.js";
 export { CACHE_FOLDER } from "./source/opfs.js";
 export { type ThumbnailSource, ThumbnailStrip, type ThumbnailStripOptions } from "./thumbnails/strip.js";
 export type { LinkPreviewPicture } from "./view/previews.js";

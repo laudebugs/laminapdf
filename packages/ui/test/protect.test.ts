@@ -14,7 +14,7 @@ import {
   statusText,
   summaryFacts,
 } from "../src/security/protect.ts";
-import { type ProtectHost, type ProtectionNow, ProtectFlow } from "../src/security/protect-flow.ts";
+import { ProtectFlow, type ProtectHost, type ProtectionNow } from "../src/security/protect-flow.ts";
 
 /** The fixture passwords: the flow is given them and must keep neither. */
 const OPEN = "open-pw";

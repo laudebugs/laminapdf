@@ -11,6 +11,7 @@
 
 import { laterMessage } from "../later-messages.js";
 import {
+  canProtect,
   choicesFrom,
   DEFAULT_CHOICES,
   needsPermissionsPassword,
@@ -21,7 +22,6 @@ import {
   type ProtectSignature,
   protectOptions,
   protectProblems,
-  canProtect,
 } from "./protect.js";
 
 /** How the open document is protected now. */
