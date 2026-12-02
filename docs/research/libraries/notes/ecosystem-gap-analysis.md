@@ -34,7 +34,7 @@ Most TS and Rust libraries are permissive (MIT, Apache, or dual). The copyleft o
 
 **Mobile:**
 - AndroidPdfViewer (now at DImuthuUpe/AndroidPdfViewer): Apache-2.0, copyright 2017 Bartosz Schiller — [GitHub](https://github.com/barteksc/AndroidPdfViewer)
-- Nutrient (PSPDFKit) and Apryse are commercial with quote-based pricing. The mobile SDK is "Contact Sales" — [G2 Nutrient](https://www.g2.com/products/pdf-sdk/pricing), [Verdocs on Apryse](https://verdocs.com/?p=14046), [Airframe](https://www.airframe.ai/product/apryse-com-products-ios/compare)
+- Nutrient (PSPDFKit) and Apryse are commercial with quote-based pricing. The mobile SDK is "Contact Sales" — [G2 Nutrient](https://www.g2.com/products/pdf-sdk/pricing), [Verdocs on Apryse](https://verdocs.com/?p=14046)
 
 **CLI:**
 - qpdf: Apache-2.0 — [qpdf.sourceforge.io](https://qpdf.sourceforge.io)
