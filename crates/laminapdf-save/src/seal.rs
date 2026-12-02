@@ -85,6 +85,11 @@ impl<'d> Seal<'d> {
         self.encryptor.clone()
     }
 
+    /// The `/ID[0]` the output must carry for the key to be derived from it again (R2–R4).
+    pub(crate) fn key_id0(&self) -> Option<&[u8]> {
+        self.encryptor.key_id0()
+    }
+
     pub(crate) fn generated_owner(&self) -> Option<Secret> {
         self.generated_owner.clone()
     }

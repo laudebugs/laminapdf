@@ -40,8 +40,8 @@
 //!   and an xref stream, or a classic table.
 //! * [`WriteSink`] / [`ReadableSink`]: append-only destinations (`Vec<u8>`, [`IoWrite`]),
 //!   counted by [`CountingSink`]; nothing seeks.
-//! * `/ID` (§14.4): `/ID[0]` kept (derived when missing), `/ID[1]` the first 16 bytes of a
-//!   SHA-256 of the content written.
+//! * `/ID` (§14.4): `/ID[0]` kept (derived when missing, except under a kept R2–R4 handler,
+//!   whose key depends on it), `/ID[1]` the first 16 bytes of a SHA-256 of the content written.
 //! * `test_support` (feature `test-support`, off by default; for tests and doc examples): the
 //!   spike-era `Writer` and `incremental_update`, which build files from scratch on the same
 //!   xref helpers as the writers above.

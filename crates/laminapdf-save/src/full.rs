@@ -10,7 +10,7 @@ use laminapdf_cos::{Dict, Document, Limit, ObjRef, Object, OverlayEntry, Stream}
 
 use crate::detect::Patches;
 use crate::error::{Result, SaveError};
-use crate::id::{ContentHash, id_array, permanent_id};
+use crate::id::{ContentHash, id_array, kept_id0};
 use crate::options::{MetadataFlags, Renumber, SaveMode, SaveOptions, SaveReport, XrefKind};
 use crate::seal::Seal;
 use crate::sink::{CountingSink, WriteSink, require_empty};
@@ -43,7 +43,8 @@ const OBJSTM_CAPACITY: usize = 100;
 ///   after every other number in the xref, within
 ///   [`Limits::max_object_number`](laminapdf_cos::Limits::max_object_number).
 /// * **`/ID`**: `/ID[0]` kept (derived like `/ID[1]` when missing), `/ID[1]` the first 16
-///   bytes of the SHA-256 of everything before the xref section.
+///   bytes of the SHA-256 of everything before the xref section. A save that keeps an R2–R4
+///   handler writes the `/ID[0]` its key was derived from, empty when the file had no usable one.
 /// * **Encryption**: an encrypted document keeps its protection (every string and stream is
 ///   encrypted under the key it was opened with, and its `/Encrypt` dictionary is written
 ///   again) unless the options remove it; this needs
@@ -162,7 +163,7 @@ impl<'d> FullWriter<'d> {
             depth,
             decrypted: decrypt.then_some(doc),
         };
-        let permanent = permanent_id(doc, trailer)?;
+        let permanent = kept_id0(doc, trailer, seal)?;
         let mut trailer_out = written_keys(trailer)
             .map(|(k, v)| Ok((k.clone(), remapper.object(v)?)))
             .collect::<Result<Dict>>()?;
