@@ -107,19 +107,20 @@ const firstPage = (page: Page) =>
 
 /** The first page's box once two reads 200 ms apart agree: a zoom or a scroll has come to rest. */
 async function restingPage(page: Page) {
-  let last = await firstPage(page);
+  let box = await firstPage(page);
+  // Each try waits between its own two reads: `expect.poll` runs the first one at once.
   await expect
     .poll(
       async () => {
-        const next = await firstPage(page);
-        const still = JSON.stringify(next) === JSON.stringify(last);
-        last = next;
-        return still;
+        const earlier = await firstPage(page);
+        await page.waitForTimeout(200);
+        box = await firstPage(page);
+        return JSON.stringify(box) === JSON.stringify(earlier);
       },
-      { interval: 200, timeout: 10_000 },
+      { timeout: 10_000 },
     )
     .toBe(true);
-  return last;
+  return box;
 }
 
 describe.skipIf(PROFILES[BROWSER] === undefined)(`phones and tablets in ${BROWSER}`, () => {
@@ -185,7 +186,7 @@ describe.skipIf(PROFILES[BROWSER] === undefined)(`phones and tablets in ${BROWSE
       await expect.poll(async () => (await firstPage(page)).width).toBeGreaterThan(before.width * 1.5);
       // A pinch around the middle of the window: the fingers spread from 80 to 140 px apart while
       // both also move 30 px right and down.
-      // The double tap's zoom is still moving when the width first passes 1.5×: measure at rest (#403).
+      // Measure at rest: a layout or scroll that follows the zoom by a frame would move the point (#403).
       await restingPage(page);
       await scrollTo(page, 0.5);
       const zoomed = await restingPage(page);

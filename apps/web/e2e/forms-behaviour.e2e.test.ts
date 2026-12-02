@@ -122,7 +122,6 @@ async function enter(page: Page, name: string, text: string): Promise<void> {
   await control.press("Tab");
 }
 
-/** The alert note under a field has `role="alert"`: a screen reader says it. */
 /**
  * Records the text of every element that comes into the page with `role="alert"`, which is what a
  * screen reader says. The message holds the role only until the field is redrawn (#886), so it is
