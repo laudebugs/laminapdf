@@ -309,8 +309,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # WebKit runs on macOS and is the slowest leg: the reader's e2e suite alone now takes about
     # 25 minutes there, and the leg was cancelled at the 30 minute limit with every test it had
-    # run passing. The release workflow gives it 45 for the same reason.
-    timeout-minutes: ${{ matrix.group == 'webkit' && 45 || 30 }}
+    # run passing. The release workflow gives it 45 for the same reason. Chromium and Firefox now
+    # take 22 to 25 minutes on a good run and hit the old 30 minute limit on a slow runner (every
+    # test they had run passing, on a change that only touched lockfiles), so they get 40.
+    timeout-minutes: ${{ matrix.group == 'webkit' && 45 || matrix.group == 'servers' && 30 || 40 }}
     strategy:
       fail-fast: false
       matrix:
