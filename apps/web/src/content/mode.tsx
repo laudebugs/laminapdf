@@ -52,7 +52,10 @@ const controllers = new WeakMap<Viewer, ContentController>();
 /** Each viewer's page marks, with its content controller. */
 const markControllers = new WeakMap<Viewer, PageMarksController>();
 
-/** The symbol font's id and what the picker says of fetching it. */
+/**
+ * The symbol font's id: the picker's cost line names its download. The line also says that nine
+ * symbols use two tiny fonts instead, which the service worker installs.
+ */
 const SYMBOL_FONT = "noto-sans-symbols-2";
 
 /** Props of `ContentMode`. */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseRange } from "../fonts/ranges.ts";
+import { FontRegistry } from "../fonts/registry.ts";
 import { boxOf, frameOf } from "./geometry.ts";
-import { colourIdOf, cropOf, lacking, rgbOfColour, withInset } from "./inspector-props.ts";
+import { colourIdOf, cropOf, fontOptions, lacking, rgbOfColour, withInset } from "./inspector-props.ts";
 
 describe("what the inspector reads off an object", () => {
   it("names a content colour it wrote, and none it didn't", () => {
@@ -28,6 +29,15 @@ describe("what the inspector reads off an object", () => {
     };
     expect(lacking(font, "abc → ©")).toEqual(["→", "©"]);
     expect(lacking(undefined, "→")).toEqual([]);
+  });
+
+  it("offers neither symbol subset in the font select", () => {
+    const registry = new FontRegistry();
+    const controller = { registry, fonts: () => registry.list() };
+    const ids = fontOptions(controller as never, "helvetica").map((option) => option.id);
+    expect(ids).toContain("noto-sans-symbols-2");
+    expect(ids).not.toContain("noto-sans-math-symbols");
+    expect(ids).not.toContain("noto-sans-symbols");
   });
 
   it("makes a crop of insets, none when nothing is cut", () => {

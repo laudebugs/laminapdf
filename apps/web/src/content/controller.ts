@@ -286,7 +286,10 @@ export class ContentController {
     return () => this.#listeners.delete(listener);
   };
 
-  /** The fonts the picker offers. */
+  /**
+   * Every font in the registry, the two symbol subsets included, for the fallback chain. A font
+   * select offers `registry.selectable()`, which leaves them out.
+   */
   fonts(): readonly FontChoice[] {
     return registry.list();
   }

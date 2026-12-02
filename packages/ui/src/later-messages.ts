@@ -2093,7 +2093,8 @@ const EN = {
   "content.symbols.none": "No symbol matches “{query}”.",
   "content.symbols.close": "Close insert symbol",
   "content.symbols.done": "Done",
-  "content.symbols.cost": "{font} downloads {size} the first time a symbol needs it.",
+  "content.symbols.cost":
+    "{font} downloads {size} the first time a symbol needs it. ⇐ ⇒ ⇔ ↩ ↪ ∆ ₪ ⅓ ⅔ use two tiny fonts that come with the reader.",
   "content.symbols.punctuation": "Punctuation",
   "content.symbols.arrows": "Arrows",
   "content.symbols.math": "Maths",
