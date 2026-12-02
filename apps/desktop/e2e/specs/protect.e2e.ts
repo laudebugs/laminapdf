@@ -64,6 +64,45 @@ function noPasswordIn(path: string): void {
   expect(text.includes(OPEN) || text.includes(OWNER)).toBe(false);
 }
 
+/** Protects the shown file with both passwords, low-resolution printing and no copying, and saves it. */
+async function protectWithLimits(): Promise<void> {
+  await focusWindow();
+  await menuClick("cmd:security.protect");
+  const dialog = await dialogNamed("Protect document");
+  await (await field(dialog, "Open password")).setValue(OPEN);
+  await (await field(dialog, "Type it again")).setValue(OPEN);
+  await dialog.$("span=Limit printing, copying and editing").click();
+  await (await field(dialog, "Permissions password (needed to change these limits)")).setValue(OWNER);
+  await choose(await field(dialog, "Printing"), "lowResolution");
+  await dialog.$("span=Copy text and images").click();
+  expect(await dialog.getText()).toContain("Screen readers can always read the text.");
+  expect(await $("body").getHTML()).not.toContain(OWNER);
+  await dialog.$("button=Protect and save").click();
+  await dialog.waitForDisplayed({ reverse: true, timeout: 30_000, timeoutMsg: "Protect document didn't close" });
+  await saved("the protected file wasn't saved");
+}
+
+/** Opens `path` again: a wrong password is refused, the open password opens it, and the panel says how it is protected. */
+async function reopenAndRead(path: string): Promise<void> {
+  const since = await open(path);
+  const password = $('input[aria-label="Password"]');
+  await password.setValue("not-the-password");
+  await $("button=Open").click();
+  await $("*=Passwords are case-sensitive").waitForDisplayed({ timeoutMsg: "a wrong password wasn't refused" });
+  await password.setValue(OPEN);
+  await $("button=Open").click();
+  await waitForSharpSince(0, since);
+  const item = $("button*=Protected · AES-256");
+  await item.waitForDisplayed({ timeout: 20_000, timeoutMsg: "the status bar has no security item" });
+  expect(await item.getText()).toContain("opened with the open password");
+  await item.click();
+  const panel = $("aside*=Protection");
+  await panel.waitForDisplayed({ timeoutMsg: "the protection panel didn't dock" });
+  const facts = await panel.getText();
+  expect(facts).toContain("Printing low resolution only");
+  expect(facts).toContain("no copying");
+}
+
 describe("protect", () => {
   before(() => {
     mkdirSync(dir, { recursive: true });
@@ -77,42 +116,12 @@ describe("protect", () => {
     const path = join(dir, "protected.pdf");
     copyFileSync(fixture("fixtures", "encrypted", "source.pdf"), path);
     await openAndWait(path);
-    await focusWindow();
-    await menuClick("cmd:security.protect");
-    const dialog = await dialogNamed("Protect document");
-    await (await field(dialog, "Open password")).setValue(OPEN);
-    await (await field(dialog, "Type it again")).setValue(OPEN);
-    await dialog.$("span=Limit printing, copying and editing").click();
-    await (await field(dialog, "Permissions password (needed to change these limits)")).setValue(OWNER);
-    await choose(await field(dialog, "Printing"), "lowResolution");
-    await dialog.$("span=Copy text and images").click();
-    const text = await dialog.getText();
-    expect(text).toContain("Screen readers can always read the text.");
-    expect(await $("body").getHTML()).not.toContain(OWNER);
-    await dialog.$("button=Protect and save").click();
-    await dialog.waitForDisplayed({ reverse: true, timeout: 30_000, timeoutMsg: "Protect document didn't close" });
-    await saved("the protected file wasn't saved");
+    await protectWithLimits();
     const bytes = readFileSync(path).toString("latin1");
     expect(bytes).toContain("/Encrypt");
     noPasswordIn(path);
     await closeAll();
-    const since = await open(path);
-    const password = $('input[aria-label="Password"]');
-    await password.setValue("not-the-password");
-    await $("button=Open").click();
-    await $("*=Passwords are case-sensitive").waitForDisplayed({ timeoutMsg: "a wrong password wasn't refused" });
-    await password.setValue(OPEN);
-    await $("button=Open").click();
-    await waitForSharpSince(0, since);
-    const item = $("button*=Protected · AES-256");
-    await item.waitForDisplayed({ timeout: 20_000, timeoutMsg: "the status bar has no security item" });
-    expect(await item.getText()).toContain("opened with the open password");
-    await item.click();
-    const panel = $("aside*=Protection");
-    await panel.waitForDisplayed({ timeoutMsg: "the protection panel didn't dock" });
-    const facts = await panel.getText();
-    expect(facts).toContain("Printing low resolution only");
-    expect(facts).toContain("no copying");
+    await reopenAndRead(path);
   });
 
   it("[cap G.05 desktop round-trip] removes the protection after the permissions password, and a wrong one changes nothing", async () => {

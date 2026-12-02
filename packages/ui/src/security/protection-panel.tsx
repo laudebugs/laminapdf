@@ -21,6 +21,7 @@ export interface ProtectionStatusProps {
   readonly now: ProtectionNow | undefined;
   /** Whether the panel shows: the item is pressed then. */
   readonly expanded: boolean;
+  /** Opens the panel, or closes it while it shows. */
   readonly onPress: () => void;
 }
 
@@ -44,6 +45,7 @@ export interface ProtectionPanelProps {
   readonly onChange: () => void;
   /** Remove protection…. */
   readonly onRemove: () => void;
+  /** The close button, Escape, or the sheet dismissed. */
   readonly onClose: () => void;
 }
 

@@ -140,8 +140,10 @@ export class ProtectFlow {
     this.#host = host;
   }
 
+  /** The dialogs', the status item's and the panel's state now. */
   getState = (): ProtectState => this.#state;
 
+  /** Calls `listener` whenever the state changes; returns the function that stops it. */
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
