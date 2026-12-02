@@ -207,8 +207,9 @@ reason = "the font's dictionary has no opening <<: poppler and qpdf read it as a
 
 # Filters Lamina PDF doesn't support
 
-[[known]]
-file = "pdfjs/test/pdfs/Brotli-Prototype-FileA.pdf"
+[[class]]
 facts = ["fonts"]
-issue = "https://github.com/laudebugs/laminapdf/issues/724"
-reason = "the file's streams are BrotliDecode-encoded (not an ISO 32000-2 filter, §7.4.1): poppler decodes them and lists five fonts, lamina reads no page resources"
+file = "pdfjs/test/pdfs/Brotli-Prototype-FileA.pdf"
+relation = "tool-only"
+rule = "ISO 32000-2 §7.4.1: a file's stream filters are those the standard lists, and BrotliDecode isn't one"
+reason = "the file's streams are BrotliDecode-encoded, a filter the PDF Association proposes as an extension: poppler decodes them and lists five fonts, lamina reads no page resources (decision on #724: not supported)"
