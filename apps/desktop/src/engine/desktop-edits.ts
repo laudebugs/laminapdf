@@ -37,7 +37,13 @@ export type EditRequest =
   /** What a sanitise of `categories` (a JSON list) would remove, with nothing removed. */
   | { readonly kind: "previewSanitise"; readonly categories: string }
   /** Drops the rewrite a sanitise that removed only earlier versions asked for. */
-  | { readonly kind: "cancelRewrite" };
+  | { readonly kind: "cancelRewrite" }
+  /** Drops the protect or removal of protection waiting for the save. */
+  | { readonly kind: "cancelEncryption" }
+  /** Gives the permissions password; `wrong-password` when it doesn't match. */
+  | { readonly kind: "authenticateOwner"; readonly password: string }
+  /** How the document is protected now. */
+  | { readonly kind: "security" };
 
 /** A page after an edit, as the main process reports it (`PageMeta` in Rust). */
 export interface EditedPage {
@@ -59,6 +65,8 @@ export interface EditOutcome {
   readonly outlineRepaired: boolean;
   /** What a sanitise removed, or a preview would: the SDK's `SanitiseReport`. */
   readonly sanitised?: EditResult["sanitised"];
+  /** How the document is protected, for a security call or a permissions password. */
+  readonly security?: unknown;
 }
 
 /** The history of a document with no edits. */
@@ -74,6 +82,17 @@ function diverged(cause?: unknown): Error & { readonly code: "edit-diverged" } {
   });
 }
 
+/** The ops that change only the protection the next save writes, which no object holds. */
+const PROTECTION_OPS: ReadonlySet<string> = new Set(["setEncryption", "removeEncryption"]);
+
+/**
+ * `log` without the passwords a protect carries: the webview keeps no password, so a protect's
+ * step is kept with its log blank and can't be redone or made again in a restarted engine.
+ */
+function keptLog(ops: readonly Op[], log: string): string | undefined {
+  return ops.some((op) => op.op === "setEncryption") ? undefined : log;
+}
+
 /** Ops that only move pages: the moved pages draw as they did, so none is drawn again. */
 const MOVE_OPS: ReadonlySet<string> = new Set(["movePages", "reversePages"]);
 
@@ -87,6 +106,12 @@ export class DesktopEdits {
   #queue: Promise<unknown> = Promise.resolve();
   /** The steps that only asked the next save to rewrite the file (a sanitise of earlier versions alone). */
   readonly #rewrites = new RewriteSteps<true>();
+  /**
+   * The steps that only changed the protection the next save writes (a protect or a removal): the
+   * engine keeps no undo entry for them. A protect's log isn't kept (it holds the passwords), so
+   * its step can't be redone.
+   */
+  readonly #security = new RewriteSteps<true>();
   /** The steps that changed the page list, and whether they only moved pages. */
   readonly #reorders = new Map<number, boolean>();
   /** Each step's op log, to apply again in a restarted engine. */
@@ -111,9 +136,55 @@ export class DesktopEdits {
     // The session forgets its undone steps here, but the engine's model, whose transaction changed
     // nothing, may keep their redo entries: harmless, since no step redoes past this one, and the
     // next edit that changes something clears them.
-    const step = record(this.#session, label, [], Date.now(), this.#rewrites.dropped);
+    const step = record(this.#session, label, [], Date.now(), this.#droppedBarrier);
     this.#keepLog(step.id, log);
     this.#rewrites.add(step.id, true);
+  }
+
+  /**
+   * After op log `log` changed nothing: a sanitise that removed nothing but earlier versions asked
+   * the next save for a rewrite, a step of its own which undo takes back (`cancelRewrite`); so does
+   * a protect or a removal of protection (`cancelEncryption`).
+   */
+  #barrier(ops: readonly Op[], label: string, log: string, outcome: EditOutcome): void {
+    if (outcome.sanitised !== undefined) this.#rewrite(label, log);
+    else if (ops.length > 0 && ops.every((op) => PROTECTION_OPS.has(op.op))) this.#protection(label, ops, log);
+  }
+
+  /** Records a protect or a removal of protection named `label`; a protect's log isn't kept. */
+  #protection(label: string, ops: readonly Op[], log: string): void {
+    const step = record(this.#session, label, [], Date.now(), this.#droppedBarrier);
+    const kept = keptLog(ops, log);
+    if (kept !== undefined) this.#keepLog(step.id, kept);
+    this.#security.add(step.id, true);
+  }
+
+  /** Tells both kinds of barrier step that the depth limit dropped `step`. */
+  readonly #droppedBarrier = (step: Parameters<RewriteSteps<true>["dropped"]>[0]): void => {
+    this.#rewrites.dropped(step);
+    this.#security.dropped(step);
+  };
+
+  /**
+   * Undoes or redoes the protection step `id`: an undo drops the change the next save would make,
+   * then makes again the newest such step still done whose log is kept; a redo sends its log
+   * again. A protect's log holds passwords the webview doesn't keep: it can't be redone.
+   */
+  async #moveProtection(id: number, way: "undo" | "redo"): Promise<void> {
+    if (way === "redo") {
+      const log = this.#logs.get(id);
+      if (log === undefined) throw new Error("a protect can't be redone: its passwords aren't kept");
+      await this.#call({ kind: "apply", log });
+      return;
+    }
+    await this.#call({ kind: "cancelEncryption" });
+    const { steps, position } = this.#session;
+    const before = steps
+      .slice(0, position)
+      .filter((step) => step.id !== id && this.#security.has(step.id))
+      .at(-1);
+    const log = before === undefined ? undefined : this.#logs.get(before.id);
+    if (log !== undefined) await this.#call({ kind: "apply", log });
   }
 
   /**
@@ -153,16 +224,14 @@ export class DesktopEdits {
       const outcome = await this.#applyLog(log);
       const sanitised = outcome.sanitised === undefined ? {} : { sanitised: outcome.sanitised };
       if (!outcome.changed) {
-        // A sanitise that removed nothing but earlier versions asked the next save for a rewrite:
-        // a step of its own, which undo takes back (`cancelRewrite`).
-        if (outcome.sanitised !== undefined) this.#rewrite(label, log);
+        this.#barrier(ops, label, log, outcome);
         return { pages: [], history: this.history(), ...sanitised };
       }
       clearRedo(this.#session);
       const pages = pagesOf(outcome);
       const moves = ops.length > 0 && ops.every((op) => MOVE_OPS.has(op.op));
       const moved = this.#moved(pages);
-      const step = record(this.#session, label, listed(pages, outcome.touched), Date.now(), this.#rewrites.dropped);
+      const step = record(this.#session, label, listed(pages, outcome.touched), Date.now(), this.#droppedBarrier);
       this.#keepLog(step.id, log);
       if (sources.length > 0) this.#sources.set(step.id, sources);
       if (moved) this.#reorders.set(step.id, moves);
@@ -189,6 +258,19 @@ export class DesktopEdits {
     });
   }
 
+  /** How the document is protected now, as the engine answers (`security` JSON). Runs after the calls before it. */
+  security(): Promise<unknown> {
+    return this.#serial(async () => (await this.#run({ kind: "security" })).security);
+  }
+
+  /**
+   * Gives the permissions password, which lifts the file's limits; rejects with the engine's
+   * `wrong-password` when it doesn't match. The webview keeps nothing. Runs after the calls before it.
+   */
+  authenticateOwner(password: string): Promise<unknown> {
+    return this.#serial(async () => (await this.#run({ kind: "authenticateOwner", password })).security);
+  }
+
   /**
    * A copy with a change a signature refused was made: applying the change cleared the engine's
    * redo stack, so the steps undone here can't be redone. Runs after the calls before it.
@@ -213,6 +295,7 @@ export class DesktopEdits {
         this.#sources.clear();
         this.#reorders.clear();
         this.#rewrites.clear();
+        this.#security.clear();
       } else {
         markSaved(this.#session);
       }
@@ -277,7 +360,8 @@ export class DesktopEdits {
     const rewriteKept = this.#rewrites.asked(this.#session, position);
     for (let i = steps.length - 1; i >= position; i--) {
       const id = steps[i]?.id;
-      if (id === undefined || !this.#rewrites.has(id)) last = await this.#run({ kind: "undo" });
+      if (id !== undefined && this.#security.has(id)) last = await this.#run({ kind: "cancelEncryption" });
+      else if (id === undefined || !this.#rewrites.has(id)) last = await this.#run({ kind: "undo" });
       // Undone, so only another step still done may keep the rewrite its op log asked for.
       else if (!rewriteKept) last = await this.#run({ kind: "cancelRewrite" });
     }
@@ -304,6 +388,7 @@ export class DesktopEdits {
       this.#sources.delete(step.id);
       this.#reorders.delete(step.id);
       this.#rewrites.delete(step.id);
+      this.#security.delete(step.id);
     }
     session.dropped += count;
     session.position -= count;
@@ -360,6 +445,10 @@ export class DesktopEdits {
             await this.#moveRewrite(step, way);
             return "applied";
           }
+          if (step !== undefined && this.#security.has(step)) {
+            await this.#moveProtection(step, way);
+            return "applied";
+          }
           const outcome = await this.#call({ kind: way });
           // The engine has no entry where the history has a step: they disagree, which only a bug does.
           if (outcome.reversal === null) throw new Error(`the document has nothing to ${way}`);
@@ -408,6 +497,10 @@ export class DesktopEdits {
     const back = move.way === "undo" ? "redo" : "undo";
     if (this.#rewrites.has(move.step.id)) {
       await this.#moveRewrite(move.step.id, back);
+      return;
+    }
+    if (this.#security.has(move.step.id)) {
+      await this.#moveProtection(move.step.id, back);
       return;
     }
     const outcome = await this.#run({ kind: back });

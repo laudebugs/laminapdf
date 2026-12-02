@@ -89,6 +89,8 @@ export const MENU_LAYOUT: readonly MenuLayout[] = [
       { command: "file.properties", dialog: true },
       { command: "organise.initial-view", dialog: true },
       { command: "security.sanitise", dialog: true },
+      { command: "security.protect", dialog: true },
+      { command: "security.remove-protection", dialog: true },
       SEPARATOR,
       { command: "file.print", dialog: true },
       { separator: true, on: OTHER },

@@ -1,0 +1,195 @@
+// File ▸ Protect document… and Remove protection… on the desktop (Paper G06): the web reader's
+// dialogs, status-bar item and protection panel over the engine, which keeps the passwords while
+// the document is open and checks the permissions password. A protect is one step of the shown
+// document's edit session, saved at once (Protect and save); a removal is one step the next save
+// writes. A password goes from a dialog's field to the engine in one call; the webview keeps none
+// (its edit log drops a protect's, desktop-edits.ts).
+
+import { type ToastQueue, useStoreState } from "@laminapdf/ui";
+import {
+  laterMessage,
+  ProtectDialog,
+  ProtectFlow,
+  type ProtectionInfo,
+  type ProtectionNow,
+  ProtectionPanel,
+  ProtectionStatus,
+  type ProtectSignature,
+  type ProtectState,
+  RemoveProtectionDialog,
+  setEncryptionOp,
+} from "@laminapdf/ui/editing";
+import { type ReactNode, useEffect, useMemo } from "react";
+import type { DesktopEngine } from "./app.tsx";
+import type { ProtectSaves } from "./saving.tsx";
+
+/** The edit session's ops. */
+type Ops = Parameters<DesktopEngine["viewer"]["edits"]["apply"]>[0];
+
+/** What the engine's security call answers. */
+interface SecurityJson {
+  readonly info: ProtectionInfo | null;
+  readonly forbidden: readonly ("comment" | "edit" | "organise" | "fill")[];
+  readonly pending: "set" | "remove" | null;
+  readonly needsPassword: boolean;
+}
+
+/** The engine's answer as the flow reads it. */
+function nowOf(json: unknown): ProtectionNow {
+  const security = json as SecurityJson;
+  return {
+    info: security.info ?? undefined,
+    needsPassword: security.needsPassword,
+    pending: security.pending ?? undefined,
+  };
+}
+
+/** Takes the PDF/A claim out of the metadata: PDF/A forbids encryption. */
+const CLAIM_OUT = [{ op: "removeConformanceClaims", args: { pdfa: true } }] as unknown as Ops;
+
+/** The flow of the document `engine` shows, its calls refused while another one shows. */
+function flowFor(engine: DesktopEngine, doc: number, saves: ProtectSaves, toasts: Pick<ToastQueue, "add">) {
+  const { client, viewer } = engine;
+  const shown = () => {
+    if (client.current?.doc !== doc) {
+      throw Object.assign(new Error("another document shows"), { code: "document-not-shown" });
+    }
+  };
+  return new ProtectFlow({
+    security: async () => {
+      shown();
+      return nowOf(await client.documentSecurity());
+    },
+    // The engine names signatures by kind only: the panel says how many, and their kinds.
+    signatures: async (): Promise<ProtectSignature[]> => {
+      shown();
+      const plan = await viewer.edits.plan({ mode: "fullRewrite", invalidateSignatures: true });
+      return plan.signatures.map((s) => ({ kind: s.kind }));
+    },
+    claimsPdfa: async () => {
+      shown();
+      return (await client.properties()).metadata.pdfa !== undefined;
+    },
+    protect: async (options, how) => {
+      shown();
+      if (how.removeClaim) await viewer.edits.apply(CLAIM_OUT, laterMessage("protect.step.claim"));
+      await viewer.edits.apply([setEncryptionOp(options)] as unknown as Ops, laterMessage("protect.step"));
+      void saves.save();
+      return true;
+    },
+    protectCopy: async (options, how) => {
+      shown();
+      const ops = [...(how.removeClaim ? CLAIM_OUT : []), setEncryptionOp(options)];
+      return saves.copyWith(ops);
+    },
+    authenticate: async (password) => {
+      shown();
+      const { forbidden } = (await client.authenticateOwner(password)) as SecurityJson;
+      // The permissions password lifts the limits: the tools they disabled come back.
+      viewer.edits.permit(forbidden);
+    },
+    remove: async () => {
+      shown();
+      await viewer.edits.apply([{ op: "removeEncryption", args: {} }] as unknown as Ops, laterMessage("remove.step"));
+      toasts.add({ message: laterMessage("remove.toast") });
+    },
+  });
+}
+
+/**
+ * The `security.protect` and `security.remove-protection` handlers, their dialogs, the status
+ * bar's security item and the protection panel for the inspector.
+ * @param engine - The window's engine, or `undefined` in a browser (no handler then).
+ */
+export function useProtect(
+  engine: DesktopEngine | undefined,
+  saves: ProtectSaves | undefined,
+  toasts: ToastQueue,
+): {
+  readonly actions: Readonly<Record<string, () => void>>;
+  readonly dialog: ReactNode;
+  readonly status: ReactNode;
+  readonly inspector: ReactNode;
+} {
+  const doc = engine?.client.current?.doc;
+  const flow = useMemo(
+    () =>
+      engine === undefined || saves === undefined || doc === undefined
+        ? undefined
+        : flowFor(engine, doc, saves, toasts),
+    [engine, saves, doc, toasts],
+  );
+  const state = useStoreState(flow ?? IDLE, (s) => s);
+  const history = useStoreState(engine?.viewer.edits ?? IDLE, (s) => s?.history);
+  // A new document, an undo, a redo or a save changes how the file is protected: read it again,
+  // and give the edit session what its limits forbid.
+  useEffect(() => {
+    if (flow === undefined || engine === undefined) return;
+    void flow.refresh().then(async () => {
+      const security = (await engine.client.documentSecurity().catch(() => undefined)) as SecurityJson | undefined;
+      if (security !== undefined) engine.viewer.edits.permit(security.forbidden);
+    });
+  }, [flow, engine, history?.position, history?.unsaved]);
+  const protectedNow = state?.now?.info !== undefined;
+  const actions = useMemo(
+    (): Readonly<Record<string, () => void>> =>
+      flow === undefined
+        ? {}
+        : {
+            "security.protect": () => void flow.openProtect(),
+            ...(protectedNow ? { "security.remove-protection": () => void flow.openRemove() } : {}),
+          },
+    [flow, protectedNow],
+  );
+  if (flow === undefined || state === undefined) return { actions, dialog: null, status: null, inspector: null };
+  return { actions, ...parts(flow, state, engine?.client.current?.name ?? "") };
+}
+
+/** The dialogs, the status-bar item and the panel over `flow`'s `state`. */
+function parts(flow: ProtectFlow, state: ProtectState, fileName: string) {
+  const { dialog } = state;
+  return {
+    dialog: (
+      <>
+        <ProtectDialog
+          state={dialog.phase === "protect" ? dialog : undefined}
+          onChoose={(next) => flow.choose(next)}
+          onProtect={(passwords, copy) => void flow.protect(passwords, copy)}
+          onClose={() => flow.close()}
+        />
+        <RemoveProtectionDialog
+          state={dialog.phase === "remove" ? dialog : undefined}
+          onRemove={(password) => void flow.remove(password)}
+          onChange={(password) => void flow.change(password)}
+          onClose={() => flow.close()}
+        />
+      </>
+    ),
+    status: (
+      <ProtectionStatus
+        now={state.now}
+        expanded={state.panelOpen}
+        onPress={() => (state.panelOpen ? flow.closePanel() : flow.openPanel())}
+      />
+    ),
+    inspector: state.panelOpen ? (
+      <ProtectionPanel
+        now={state.now}
+        isOpen
+        fileName={fileName}
+        onChange={() => {
+          flow.closePanel();
+          void flow.openProtect();
+        }}
+        onRemove={() => {
+          flow.closePanel();
+          void flow.openRemove();
+        }}
+        onClose={() => flow.closePanel()}
+      />
+    ) : null,
+  };
+}
+
+/** A store with nothing to hear, while no engine or document is there. */
+const IDLE = { getState: (): undefined => undefined, subscribe: () => () => undefined };

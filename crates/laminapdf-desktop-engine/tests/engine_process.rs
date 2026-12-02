@@ -1328,3 +1328,129 @@ fn a_file_to_attach_should_get_an_id_an_attach_edit_names_it_by() {
         (Some("data.csv"), &contents[..])
     );
 }
+
+/// How document `doc` is protected, as the engine's security call answers it.
+fn security(engine: &Engine, doc: DocId) -> serde_json::Value {
+    let report = edit(engine, doc, &EditCall::Security);
+    serde_json::from_str(&report.security.unwrap()).unwrap()
+}
+
+/// An encrypted file opened with its open password takes edits (drawn from copies PDFium opens with
+/// the kept password), its limits gate the tools until its permissions password is given, and a
+/// wrong one changes nothing.
+#[test]
+fn an_encrypted_document_should_take_edits_and_lift_its_limits_with_the_permissions_password() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("encrypted/r4-aes-128-user.pdf"));
+    engine.open(doc, len);
+    engine.unlock(doc, "user-pw");
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let turned = edit(&engine, doc, &rotate(&ids[0], 90));
+    let before = security(&engine, doc);
+    let wrong = engine.ask(|req| ToEngine::Edit {
+        req,
+        doc,
+        call: EditCall::AuthenticateOwner {
+            password: Password::new("user-pw".into()),
+        },
+    });
+    let lifted = edit(
+        &engine,
+        doc,
+        &EditCall::AuthenticateOwner {
+            password: Password::new("owner-pw".into()),
+        },
+    );
+    let after: serde_json::Value = serde_json::from_str(&lifted.security.unwrap()).unwrap();
+    assert!(turned.changed);
+    assert_eq!(before["info"]["openedWith"], "user");
+    assert_eq!(before["needsPassword"], true);
+    assert!(matches!(wrong, FromEngine::Error { ref message, .. } if message == "wrong-password"));
+    assert_eq!(
+        (after["info"]["openedWith"].clone(), after["forbidden"].clone()),
+        ("owner".into(), serde_json::json!([]))
+    );
+}
+
+/// A protect is drawn under the passwords it set, and every save is given entropy, so the saved
+/// file is encrypted; cancelling a protect waiting for the save drops it.
+#[test]
+fn a_protect_should_draw_and_save_encrypted_and_cancel_encryption_should_drop_it() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let protect = EditCall::Apply {
+        log: r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"user-pw","owner":"owner-pw"}}]}"#.into(),
+    };
+    edit(&engine, doc, &protect);
+    let pending = security(&engine, doc)["pending"].clone();
+    edit(&engine, doc, &EditCall::CancelEncryption);
+    let cancelled = security(&engine, doc)["pending"].clone();
+    edit(&engine, doc, &protect);
+    let turned = edit(&engine, doc, &rotate(&ids[0], 90));
+    let (_, bytes) = write_and_read(&engine, doc, SaveRequest::default(), 1 << 20);
+    assert_eq!((pending, cancelled), ("set".into(), serde_json::Value::Null));
+    assert!(turned.changed, "an edit after a protect is drawn under its passwords");
+    assert_eq!(lamina_pages(bytes.clone(), Some("user-pw")).len(), 1);
+    assert!(laminapdf::Document::open_bytes(bytes, laminapdf::OpenOptions::new()).is_err());
+}
+
+/// The page an edit of an encrypted file changed is drawn: PDFium opens the copy with the kept password.
+#[test]
+#[ignore = "needs the PDFium library: cargo xtask render-golden"]
+fn an_edited_page_of_an_encrypted_document_should_draw() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("encrypted/r4-aes-128-user.pdf"));
+    engine.open(doc, len);
+    engine.unlock(doc, "user-pw");
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    edit(&engine, doc, &rotate(&ids[0], 90));
+    let (tile, _) = engine
+        .supervisor
+        .request(|req| {
+            ToEngine::RenderTile(TileRequest {
+                req,
+                doc,
+                page: 0,
+                scale: 0.25,
+                rotation: ViewRotation::None,
+                appearance: TileAppearance::Original,
+                x: 0,
+                y: 0,
+                w: 32,
+                h: 32,
+                format: TileFormat::Rgba8,
+                priority: Priority::Visible,
+            })
+        })
+        .unwrap();
+    assert!(
+        matches!(tile, FromEngine::Tile { .. }),
+        "the edited page wasn't drawn: {tile:?}"
+    );
+}
+
+/// Save a protected copy… of a signed file: the copy is encrypted, and the document keeps no protect.
+#[test]
+fn a_protected_copy_should_be_encrypted_and_leave_the_document_unprotected() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("signed/approval.pdf"));
+    engine.open(doc, len);
+    let request = SaveRequest {
+        rewrite: true,
+        invalidate_signatures: true,
+        ..SaveRequest::default()
+    };
+    let log = r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"user-pw","owner":"owner-pw"}}]}"#.to_owned();
+    let copy = written_output(&engine, doc, &SaveCall::CopyWith { log, request });
+    assert!(laminapdf::Document::open_bytes(copy.clone(), laminapdf::OpenOptions::new()).is_err());
+    assert_eq!(lamina_pages(copy, Some("user-pw")).len(), 1);
+    assert_eq!(security(&engine, doc)["pending"], serde_json::Value::Null);
+}

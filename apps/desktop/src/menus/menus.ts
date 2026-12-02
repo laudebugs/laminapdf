@@ -72,6 +72,8 @@ export const DESKTOP_EDIT_COMMANDS: readonly CommandId[] = [
   "pages.rotate-left",
   "organise.initial-view",
   "security.sanitise",
+  "security.protect",
+  "security.remove-protection",
 ];
 
 /** A registry with every command the desktop app registers (`app.tsx` registers the same). */

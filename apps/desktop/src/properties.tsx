@@ -11,7 +11,9 @@ import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { DesktopEngine } from "./app.tsx";
 import type { DesktopDocument } from "./engine/desktop-engine-client.ts";
 import { usePrint } from "./print.tsx";
+import { useProtect } from "./protect.tsx";
 import { useSanitise } from "./sanitise.tsx";
+import type { ProtectSaves } from "./saving.tsx";
 
 /**
  * What the dialog shows: the document it opened over (the tab may change while it is open), its
@@ -40,15 +42,16 @@ function loading(document: DesktopDocument): Shown {
 type Ops = Parameters<DesktopEngine["viewer"]["edits"]["apply"]>[0];
 
 /**
- * Print…, Document properties and Sanitise document…, as the web reader's output.tsx groups the
- * first two: the handlers, the print's status-bar item, the dialogs, and the Sanitise report for
- * the inspector.
+ * Print…, Document properties, Sanitise document… and Protect document…, as the web reader's
+ * output.tsx groups the first two: the handlers, the print's and the protection's status-bar
+ * items, the dialogs, and the Sanitise report or the protection panel for the inspector.
  */
 export function useOutput(
   engine: DesktopEngine | undefined,
   platform: Platform,
   toasts: ToastQueue,
   keys: KeyPlatform,
+  saves?: ProtectSaves,
 ): {
   readonly actions: Readonly<Record<string, () => void>>;
   readonly status: ReactNode;
@@ -58,17 +61,25 @@ export function useOutput(
   const print = usePrint(engine, toasts);
   const properties = useDocumentProperties(engine, platform, toasts);
   const sanitise = useSanitise(engine, platform, toasts, keys);
+  const protect = useProtect(engine, saves, toasts);
   const actions = useMemo(
-    () => ({ ...print.actions, ...properties.actions, ...sanitise.actions }),
-    [print.actions, properties.actions, sanitise.actions],
+    () => ({ ...print.actions, ...properties.actions, ...sanitise.actions, ...protect.actions }),
+    [print.actions, properties.actions, sanitise.actions, protect.actions],
   );
   const dialog = (
     <>
       {properties.dialog}
       {sanitise.dialog}
+      {protect.dialog}
     </>
   );
-  return { actions, status: print.status, dialog, inspector: sanitise.inspector };
+  const status = (
+    <>
+      {print.status}
+      {protect.status}
+    </>
+  );
+  return { actions, status, dialog, inspector: sanitise.inspector ?? protect.inspector };
 }
 
 /**
@@ -134,7 +145,8 @@ function useDocumentProperties(
 /** What the engine reads for the dialog `start` opened, and whether that document can take its edits. */
 async function readShown(engine: DesktopEngine, start: Shown): Promise<Shown> {
   const { client, viewer } = engine;
-  const editable = client.current?.encrypted === false && viewer.edits.getState().blocked === undefined;
+  // An encrypted file takes edits too: the engine keeps its password while it is open.
+  const editable = client.current !== undefined && viewer.edits.getState().blocked === undefined;
   const read = await client.properties();
   const context = read.labels === undefined ? start.context : { ...start.context, labels: read.labels };
   const state: PropertiesState = { status: "ready", properties: read.properties };

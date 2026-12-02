@@ -606,6 +606,23 @@ export class DesktopEngineClient implements ViewerEngine {
     return this.#session().edits.previewSanitise(categories);
   }
 
+  /**
+   * How the shown document is protected now (the engine's security JSON: its encryption, never a
+   * key; what its limits forbid; a change waiting for the save; whether it asks for a password).
+   */
+  documentSecurity(): Promise<unknown> {
+    return this.#session().edits.security();
+  }
+
+  /**
+   * Gives the shown document's permissions password, which lifts its limits; rejects with
+   * `wrong-password` when it doesn't match. The password goes to the engine with this call and is
+   * kept only there.
+   */
+  authenticateOwner(password: string): Promise<unknown> {
+    return this.#session().edits.authenticateOwner(password);
+  }
+
   /** The shown document's edit session, made on its first call. */
   #session(): { readonly doc: number; readonly edits: DesktopEdits } {
     const current = this.#current;

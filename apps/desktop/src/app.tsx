@@ -239,7 +239,7 @@ function useWindowStores(platform: Platform, keys: KeyPlatform, engine: DesktopE
   const editing = useDesktopEditing(engine, reader, engine?.client.current?.name, saving.save);
   const strip = useTabStrip(engine?.shell, tabs, reader, toasts, keys, engine?.viewer, editing.unsaved);
   const home = useHome(engine, platform, reader, state, toasts);
-  const output = useOutput(engine, platform, toasts, keys);
+  const output = useOutput(engine, platform, toasts, keys, saving.protect);
   const crashes = useCrashReports(engine?.shell);
   return { tabs, reader, state, toasts, lost, opens, fileProblem, saving, editing, strip, home, output, crashes };
 }

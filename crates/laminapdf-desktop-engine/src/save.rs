@@ -169,20 +169,27 @@ fn copy_with(opened: &mut Opened, log: &str, options: &SaveOptions) -> Result<Sa
     if opened.diverged {
         return Err((FailureKind::EditDiverged, "diverged".to_owned()));
     }
-    if opened.encrypted {
-        return Err((FailureKind::EditRefused, "encrypted-base".to_owned()));
+    // A protect or a removal changes no object, so no undo takes it back: the copy's change of
+    // protection is dropped instead, which would drop one waiting for the save too.
+    let guarded = changes_protection(&opened.lamina);
+    if guarded && (log.contains("\"setEncryption\"") || log.contains("\"removeEncryption\"")) {
+        return Err(refused("protection-pending"));
     }
     let edited = opened
         .lamina
         .apply_log(log)
         .map_err(|e| (FailureKind::EditRefused, e.code().to_owned()))?;
-    if !edited.changed {
+    let protects = !guarded && changes_protection(&opened.lamina);
+    if !edited.changed && !protects {
         return Err(refused("no-change"));
     }
     let written = opened.lamina.save_copy(options);
+    if protects {
+        opened.lamina.cancel_encryption().map_err(|e| refused(e.code()))?;
+    }
     // Taken back before anything else: the copy is made, or the save refused, either way.
-    let reverted = opened.lamina.undo();
-    if !matches!(&reverted, Ok(Some(r)) if matches!(r.outcome, UndoOutcome::Applied)) {
+    let reverted = if edited.changed { opened.lamina.undo() } else { Ok(None) };
+    if edited.changed && !matches!(&reverted, Ok(Some(r)) if matches!(r.outcome, UndoOutcome::Applied)) {
         opened.diverged = true;
         opened.pending = None;
         opened.facts = None;
@@ -199,6 +206,11 @@ fn copy_with(opened: &mut Opened, log: &str, options: &SaveOptions) -> Result<Sa
         history_cleared: false,
         metadata_not_updated: saved.report.metadata_not_updated(),
     })
+}
+
+/// Whether a protect or a removal of protection waits for the next save.
+fn changes_protection(doc: &laminapdf::Document) -> bool {
+    doc.has_pending_encryption() || doc.removes_encryption()
 }
 
 /// Makes the waiting output the document's saved file. A full rewrite is a new file, so the pages
@@ -223,16 +235,18 @@ fn adopt(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &Engi
     {
         // The old file is gone: drawing from it could read the new file's bytes.
         let options = RenderOpenOptions::new().with_limits(limits::render(limits));
-        opened.render = backend.open(saved, &options).ok();
+        opened.render = crate::security::open_render(backend, &saved, &options, &opened.keys).ok();
     }
     Ok(())
 }
 
 /// The façade's options for `request`. Incremental saves give only the appended revision.
 fn options(request: &SaveRequest) -> Result<SaveOptions, Refused> {
-    let mut options = SaveOptions::new()
-        .with_output(IncrementalOutput::AppendedOnly)
-        .with_invalidate_signatures(request.invalidate_signatures);
+    let mut options = crate::security::seeded(
+        SaveOptions::new()
+            .with_output(IncrementalOutput::AppendedOnly)
+            .with_invalidate_signatures(request.invalidate_signatures),
+    );
     if request.rewrite {
         options = options.with_mode(SaveMode::FullRewrite);
     }

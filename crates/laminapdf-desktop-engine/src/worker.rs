@@ -52,6 +52,9 @@ pub(crate) struct Opened {
     /// The Properties dialog's facts, which read every object: kept until an edit, an undo, a
     /// redo or a save changes the document they describe.
     pub(crate) facts: Option<crate::properties::Facts>,
+    /// The passwords that open the file and the copies its edits are drawn from (security.rs),
+    /// wiped when the document closes.
+    pub(crate) keys: Vec<Password>,
 }
 
 /// Why a document didn't open.
@@ -473,6 +476,11 @@ impl Worker {
             diverged: false,
             pending: None,
             facts: None,
+            keys: password
+                .into_iter()
+                .filter(|p| !p.expose().is_empty())
+                .cloned()
+                .collect(),
         })
     }
 

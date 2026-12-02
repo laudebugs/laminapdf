@@ -285,6 +285,18 @@ pub enum EditCall {
     /// Drop the full rewrite a sanitise that removed nothing but earlier versions asked for: the
     /// undo of that sanitise's step, which the model keeps no undo entry for.
     CancelRewrite,
+    /// Drop the protect or removal of protection waiting for the next save: the undo of its step,
+    /// which the model keeps no undo entry for (both are barriers).
+    CancelEncryption,
+    /// Give the document's permissions (owner) password, which lifts its limits and lets its
+    /// protection change; `wrong-password` when it doesn't match, and nothing changes.
+    AuthenticateOwner {
+        /// The password, wiped when dropped.
+        password: Password,
+    },
+    /// How the document is protected now: the answer is in [`EditReport::security`], and nothing
+    /// changes.
+    Security,
 }
 
 /// How an undo or redo went (the façade's `UndoOutcome`). Its names are camelCase for the
@@ -332,6 +344,11 @@ pub struct EditReport {
     /// What a sanitising op removed, or what a sanitise preview would, as the SDK's
     /// `SanitiseReport` JSON (internally tagged, which the pipe's format can't carry as a value).
     pub sanitised: Option<String>,
+    /// How the document is protected, for [`EditCall::Security`] and
+    /// [`EditCall::AuthenticateOwner`]: JSON with the file's encryption (`info`, never a key), what
+    /// its limits forbid (`forbidden`), a change waiting for the save (`pending`) and whether it asks
+    /// for a password to open (`needsPassword`).
+    pub security: Option<String>,
 }
 
 /// Why a request failed.

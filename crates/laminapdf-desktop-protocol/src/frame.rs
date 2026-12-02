@@ -450,6 +450,7 @@ mod tests {
                     created_annotations: Vec::new(),
                     outline_repaired: false,
                     sanitised: Some(r#"{"schema":"laminapdf.sanitise/1"}"#.into()),
+                    security: Some(r#"{"forbidden":[]}"#.into()),
                 }),
             },
             FromEngine::Tile {

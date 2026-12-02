@@ -1058,7 +1058,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -1070,7 +1070,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -1082,7 +1082,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -1094,7 +1094,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -1106,7 +1106,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -1178,7 +1178,7 @@
             "core": "read",
             "pdf": "read",
             "web": "read",
-            "desktop": null
+            "desktop": "read"
           }
         },
         {

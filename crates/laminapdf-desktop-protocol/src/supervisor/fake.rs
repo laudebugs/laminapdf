@@ -239,7 +239,7 @@ fn edited(req: ReqId, doc: DocId, call: &EditCall) -> FromEngine {
             changed: true,
             reversal: match call {
                 EditCall::Undo | EditCall::Redo => Some(Reversal::Applied),
-                EditCall::Apply { .. } | EditCall::PreviewSanitise { .. } | EditCall::CancelRewrite => None,
+                _ => None,
             },
             touched: vec!["p1.0".into()],
             page_order: None,
@@ -258,6 +258,7 @@ fn edited(req: ReqId, doc: DocId, call: &EditCall) -> FromEngine {
             created_annotations: Vec::new(),
             outline_repaired: false,
             sanitised: None,
+            security: None,
         }),
     }
 }

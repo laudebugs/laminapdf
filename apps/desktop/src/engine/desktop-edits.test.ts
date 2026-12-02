@@ -15,7 +15,11 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const calls: EditRequest["kind"][] = [];
   let redos = 0;
   /** Whether a sanitise of earlier versions alone asked the next save for a rewrite. */
-  const state = { rewrite: false };
+  const state: { rewrite: boolean; protection: string | undefined; logs: string[] } = {
+    rewrite: false,
+    protection: undefined,
+    logs: [],
+  };
   const report = (touched: string[], reversal: EditOutcome["reversal"], changed = true): EditOutcome => ({
     changed,
     reversal,
@@ -28,7 +32,13 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   });
   /** Applies the log's one `rotatePage` op. */
   const apply = (log: string): EditOutcome => {
+    state.logs.push(log);
     const { ops } = JSON.parse(log) as { ops: { op: string; args: { page: string; rotate: number } }[] };
+    if (ops[0]?.op === "setEncryption" || ops[0]?.op === "removeEncryption") {
+      // A change of protection: no object changes, and no undo entry.
+      state.protection = ops[0].op;
+      return report([], null, false);
+    }
     if (ops[0]?.op === "sanitise") {
       // Nothing to remove but earlier versions: no change, a rewrite asked for, and a report.
       state.rewrite = true;
@@ -63,6 +73,11 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
         state.rewrite = false;
         return Promise.resolve(report([], null, false));
       }
+      if (request.kind === "cancelEncryption") {
+        state.protection = undefined;
+        return Promise.resolve(report([], null, false));
+      }
+      if (request.kind === "security" || request.kind === "authenticateOwner") throw new Error("not this engine");
       return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind));
     } catch (e) {
       return Promise.reject(e);
@@ -128,6 +143,44 @@ describe("the desktop edit session", () => {
       asked: [true, 2, 2, true],
       afterUndo: [false, 90, 1, "cancelRewrite"],
       redone: true,
+    });
+  });
+
+  describe("protection steps (a protect, a removal of protection)", () => {
+    const protect = [{ op: "setEncryption", args: { user: "user-pw", owner: "owner-pw" } }] as never;
+    const removal = [{ op: "removeEncryption", args: {} }] as never;
+
+    it("records a protect as a step whose undo drops it, and keeps no password to redo it with", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      const applied = await edits.apply(protect, "Protect document");
+      const undone = await edits.step(-1);
+      expect([applied.history.position, fake.state.protection, undone.history.position]).toEqual([1, undefined, 0]);
+      expect(fake.calls.at(-1)).toBe("cancelEncryption");
+      await expect(edits.step(1)).rejects.toThrow(/passwords aren't kept/);
+      expect(fake.state.protection).toBeUndefined();
+    });
+
+    it("redoes a removal of protection, and makes an earlier one again when a later protect is undone", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(removal, "Remove protection");
+      await edits.step(-1);
+      const undone = fake.state.protection;
+      await edits.step(1);
+      const redone = fake.state.protection;
+      await edits.apply(protect, "Protect document");
+      await edits.step(-1);
+      expect([undone, redone, fake.state.protection]).toEqual([undefined, "removeEncryption", "removeEncryption"]);
+    });
+
+    it("can't make a protect again in a restarted engine: the document is marked diverged", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(protect, "Protect document");
+      fake.restart();
+      await expect(edits.replay()).rejects.toThrow();
+      expect(edits.history().diverged).toBe(true);
     });
   });
 
@@ -464,7 +517,7 @@ describe("the desktop edit session", () => {
       createdAnnotations: [],
       outlineRepaired: false,
       // `sanitised` is left out when no sanitise ran, as in the fixture.
-    } satisfies Record<Exclude<keyof EditOutcome, "sanitised">, unknown>;
+    } satisfies Record<Exclude<keyof EditOutcome, "sanitised" | "security">, unknown>;
     expect([Object.keys(fixture).sort(), ["applied", "partial", "skipped"].includes(fixture.reversal)]).toEqual([
       Object.keys(sample).sort(),
       true,
