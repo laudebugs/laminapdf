@@ -257,3 +257,18 @@ fn an_annotation_with_a_visible_down_appearance_stays() {
             .any(|k| k.kind == KeptKind::UndecidedLayer && k.object == Some(7))
     );
 }
+
+/// M4: a path that an earlier object began and whose painting goes with an off layer ends
+/// unpainted, so the next path starts afresh.
+#[test]
+fn a_removed_path_that_continues_one_ends_it() {
+    let mut doc = page(
+        "10 10 m /OC /oc BDC 300 300 l S EMC 200 200 50 50 re f",
+        OC,
+        OFF,
+        "",
+        &[GROUP],
+    );
+    strip(&mut doc);
+    assert_eq!(keywords(&doc), "m n re f");
+}

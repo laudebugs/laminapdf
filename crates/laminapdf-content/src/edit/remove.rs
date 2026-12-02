@@ -96,6 +96,40 @@ impl ContentOps {
         self.blanked(id, glyphs, gone, &BTreeSet::new(), &BTreeMap::new()).err()
     }
 
+    /// The `BDC`s of `removal`'s cleared sequences, written again without the replacement
+    /// text in their inline property lists.
+    fn cleared_lists(&self, removal: &Removal) -> BTreeMap<usize, ContentOp> {
+        removal
+            .cleared
+            .iter()
+            .filter_map(|&i| self.marked.get(i))
+            .filter_map(|m| {
+                let op = self.ops.get(m.begin)?;
+                let mut operands = op.operands.clone();
+                let Some(Object::Dict(list)) = operands.get_mut(1) else {
+                    return None;
+                };
+                for key in ["ActualText", "Alt", "E"] {
+                    list.remove(key);
+                }
+                Some((m.begin, ContentOp::new(op.operator(), operands)))
+            })
+            .collect()
+    }
+
+    /// What deleting `object` writes in its place: the state its operators leave behind, and an
+    /// `n` when it is a path that continues one an earlier object began, so the next path
+    /// doesn't join it.
+    fn left_behind(object: &super::ContentObject, ops: &[ContentOp]) -> Vec<ContentOp> {
+        let mut new = leaked_state(ops);
+        if object.kind == super::ContentObjectKind::Path
+            && ops.first().is_some_and(|op| !matches!(&op.keyword[..], b"m" | b"re"))
+        {
+            new.push(super::edits::op(b"n", Vec::new()));
+        }
+        new
+    }
+
     /// Removes what `removal` names in one pass over the operators. An object that can't go is
     /// left as it is and listed with the reason: one that clips what follows
     /// ([`NotEditable::ClippingPath`]), or text whose glyphs don't match or whose state wasn't
@@ -115,23 +149,7 @@ impl ContentOps {
             .flatten()
             .filter(|&i| self.ops.get(i).is_some_and(|op| marks(&op.keyword)))
             .collect();
-        // The `BDC`s whose property list loses its replacement text, written again without it.
-        let rewritten: BTreeMap<usize, ContentOp> = removal
-            .cleared
-            .iter()
-            .filter_map(|&i| self.marked.get(i))
-            .filter_map(|m| {
-                let op = self.ops.get(m.begin)?;
-                let mut operands = op.operands.clone();
-                let Some(Object::Dict(list)) = operands.get_mut(1) else {
-                    return None;
-                };
-                for key in ["ActualText", "Alt", "E"] {
-                    list.remove(key);
-                }
-                Some((m.begin, ContentOp::new(op.operator(), operands)))
-            })
-            .collect();
+        let rewritten = self.cleared_lists(removal);
         let anchor = |ops: &Self, i: usize| ops.ops.get(i).map_or(ops.source.len(), |op| op.token_start);
         let mut edits: Vec<Splice> = Vec::new();
         for (index, object) in self.objects.iter().enumerate() {
@@ -145,14 +163,7 @@ impl ContentOps {
                         {
                             range = start..range.end + 1;
                         }
-                        let mut new = leaked_state(&ops);
-                        // A path that continues one an earlier object began is ended unpainted,
-                        // so the next path doesn't join it.
-                        if object.kind == super::ContentObjectKind::Path
-                            && ops.first().is_some_and(|op| !matches!(&op.keyword[..], b"m" | b"re"))
-                        {
-                            new.push(super::edits::op(b"n", Vec::new()));
-                        }
+                        let new = Self::left_behind(object, &ops);
                         edits.push(Splice {
                             anchor: anchor(self, range.start),
                             range,

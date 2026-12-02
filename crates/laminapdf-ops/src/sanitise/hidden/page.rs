@@ -280,17 +280,17 @@ fn text_ink(
     for glyph in glyphs.iter().filter_map(|&(g, _)| hidden.text.glyphs.get(g)) {
         em = em.max(glyph.size);
         let Some(font) = glyph.font else { continue };
-        let type3 = match fonts.get(&font) {
-            Some(known) => *known,
-            None => {
-                let dict = tolerant(doc.object(font.num))?.and_then(|o| super::walk::dict_of(&o).cloned());
-                let known = match dict {
-                    Some(d) => super::walk::name(doc, &d, "Subtype")?.as_deref() == Some(b"Type3"),
-                    None => false,
-                };
-                fonts.insert(font, known);
-                known
-            }
+        let type3 = if let Some(known) = fonts.get(&font) {
+            *known
+        } else {
+            let dict = tolerant(doc.object(font.num))?.and_then(|o| super::walk::dict_of(&o).cloned());
+            let known = if let Some(d) = dict {
+                super::walk::name(doc, &d, "Subtype")?.as_deref() == Some(b"Type3")
+            } else {
+                false
+            };
+            fonts.insert(font, known);
+            known
         };
         if type3 {
             return Ok(None);
