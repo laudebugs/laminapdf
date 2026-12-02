@@ -41,7 +41,7 @@ export interface PdfFont {
  * Newsreader, a serif; JetBrains Mono, a monospace; Noto Sans Symbols 2, for the arrows, maths,
  * dingbats and other signs the others lack (the largest, 660 KB); and Noto Sans Arabic for Arabic.
  * Newsreader, JetBrains Mono and Noto Sans Symbols 2 are whole, every character the font maps. Last
- * come two subsets of under 3 KB each, which the picker doesn't list: Noto Sans Math (⇐ ⇒ ⇔ ↩ ↪ ∆)
+ * come two subsets of under 3 KB each, which the font selects don't list: Noto Sans Math (⇐ ⇒ ⇔ ↩ ↪ ∆)
  * and Noto Sans (₪ ⅓ ⅔), for the symbols nothing above has. All are fetched when needed and never
  * preloaded.
  */

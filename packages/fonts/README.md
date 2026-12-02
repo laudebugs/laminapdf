@@ -66,7 +66,7 @@ JetBrains Mono is the monospace because it is OFL with no reserved name, covers 
 
 So `∑ √ ≤` and the like come from JetBrains Mono, the last resort among the fonts that fill in for another. Source Code Pro, the example in the issue, reserves "Source" like Source Sans 3 and would need renaming too.
 
-**For nine symbols** that no other bundled font has, two subsets fill in. The font selects leave them out (`fallbackOnly` in `PDF_FONTS`), and `test/budget.test.ts` keeps them under 6 KB together. Each also keeps the space.
+**For nine symbols** that no other bundled font has, two subsets fill in. Each also keeps the space. The font selects leave them out (`fallbackOnly` in `PDF_FONTS`), and `test/budget.test.ts` keeps them under 6 KB together.
 
 | File | Size | Characters |
 | --- | --- | --- |
@@ -75,9 +75,9 @@ So `∑ √ ≤` and the like come from JetBrains Mono, the last resort among th
 
 Two source fonts are needed: Noto Sans lacks the five arrows and ∆, and Noto Sans Math lacks ₪, ⅓ and ⅔. Neither licence reserves a font name.
 
-The reader fetches each file from the app's own origin the first time a text needs it, never at startup. Its service worker keeps the file once fetched, and leaves the three picker fonts (Newsreader, JetBrains Mono and Noto Sans Symbols 2) and the two symbol subsets out of its install, so a reader who never adds text in them downloads none.
+The reader fetches each file from the app's own origin the first time a text needs it, never at startup. Its service worker keeps the file once fetched, and leaves the three picker fonts (Newsreader, JetBrains Mono and Noto Sans Symbols 2) out of its install, so a reader who never adds text in them downloads none.
 
-Lamina Sans and Noto Sans Arabic stay in the install, because the reader embeds them offline. `PDF_FONTS`, in `@laminapdf/fonts/pdf` (a module of its own, so the reader's entry carries none of it), lists each file with its `bytes`, so the picker can name Noto Sans Symbols 2 and its size before it fetches it.
+Lamina Sans and Noto Sans Arabic stay in the install, because the reader embeds them offline. The two symbol subsets stay in it too: they are under 5 KB together, and a fetch that fails offline would lose the text being typed. `PDF_FONTS`, in `@laminapdf/fonts/pdf` (a module of its own, so the reader's entry carries none of it), lists each file with its `bytes`, so the picker can name Noto Sans Symbols 2 and its size before it fetches it.
 
 `pdf/noto-sans-arabic-regular.ttf` is Noto Sans Arabic Regular as TrueType (125 KB). It keeps the Arabic block, the Arabic presentation forms, and the OpenType features that join letters and place marks. Text boxes the reader draws in Helvetica, Times or Courier take it as their fallback font for Arabic, which those fonts lack. The reader downloads it the first time a box holds Arabic, and the PDF keeps only the glyphs it uses.
 
@@ -96,7 +96,7 @@ Running it twice gives the same bytes.
 
 Newsreader, Caveat and Noto Sans Arabic come from Fontsource's packages, which repackage Google Fonts' builds of the upstream fonts, because their projects publish no npm package of their own.
 
-The three fonts of the reader's font picker and the sources of the two symbol subsets (below) come from [google/fonts](https://github.com/google/fonts) at one commit, `5026800`, because Fontsource's packages hold only WOFF2 subsets by script (Noto Sans Symbols 2 in six pieces), and the picker's fonts are whole TrueType files. The subsets are cut from whole files too, with Noto Sans fixed at weight 400 and width 100:
+The three fonts of the reader's font picker and the sources of the two symbol subsets (below) come from [google/fonts](https://github.com/google/fonts) at one commit, `5026800`. We take them from there because Fontsource's packages hold only WOFF2 subsets by script (Noto Sans Symbols 2 in six pieces), and the picker's fonts are whole TrueType files. The subsets are cut from whole files too, with Noto Sans fixed at weight 400 and width 100:
 
 | Source | File in `google/fonts` | Upstream |
 | --- | --- | --- |
