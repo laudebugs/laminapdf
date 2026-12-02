@@ -417,3 +417,73 @@ fn hidden_text_finds_a_box_over_an_artifact() {
         [(DropReason::Covered, 9)]
     );
 }
+
+/// Each glyph's reason, as `hidden_glyphs` gives them: `.` for a glyph a reader sees, else the
+/// reason's first letter (`c` covered, `l` low contrast, `t` tiny, `o` off the page, `i`
+/// invisible).
+fn glyph_reasons(doc: &Document) -> String {
+    struct Count(usize);
+    impl laminapdf_content::Visitor for Count {
+        fn operator(&mut self, _: &laminapdf_content::Op<'_>, _: usize) {
+            self.0 += 1;
+        }
+    }
+    let pages = doc.pages().unwrap();
+    let mut seen = Count(0);
+    let hidden = laminapdf_extract::hidden_glyphs(doc, &pages.get(0).unwrap(), &mut seen, &CancelToken::new()).unwrap();
+    assert!(seen.0 > 0, "the second visitor sees the walk");
+    assert_eq!(hidden.reasons.len(), hidden.text.glyphs.len());
+    hidden
+        .reasons
+        .iter()
+        .map(|r| match r {
+            None => '.',
+            Some(DropReason::Covered) => 'c',
+            Some(DropReason::LowContrast) => 'l',
+            Some(DropReason::Tiny) => 't',
+            Some(DropReason::OffPage) => 'o',
+            Some(DropReason::Invisible) => 'i',
+            Some(_) => '?',
+        })
+        .collect()
+}
+
+#[test]
+fn hidden_glyphs_marks_the_covered_glyphs_one_by_one() {
+    let doc = page(&content(&[SENTENCE, BOX]), "", "", &[]);
+    // "Pay John Smith now.": the box covers "John Smith"; the space between the words isn't ink.
+    assert_eq!(glyph_reasons(&doc), "....cccc.ccccc.....");
+}
+
+#[test]
+fn hidden_glyphs_marks_a_whole_run_by_its_first_flag() {
+    let white = b"BT 1 1 1 rg /F1 12 Tf 72 600 Td (white) Tj ET";
+    let tiny = b"BT /F1 0.5 Tf 72 500 Td (tiny) Tj ET";
+    let off = b"BT /F1 12 Tf -400 500 Td (off) Tj ET";
+    let invisible = b"BT 3 Tr /F1 12 Tf 72 400 Td (ocr) Tj ET";
+    let doc = page(&content(&[white, tiny, off, invisible]), "", "", &[]);
+    assert_eq!(glyph_reasons(&doc), "lllllttttoooiii");
+}
+
+#[test]
+fn white_text_under_a_blend_mode_is_not_low_contrast() {
+    let doc = page(
+        b"/G0 gs BT 1 1 1 rg /F1 12 Tf 72 600 Td (blend) Tj ET",
+        "/ExtGState << /G0 << /BM /Difference >> >>",
+        "",
+        &[],
+    );
+    assert_eq!(glyph_reasons(&doc), ".....");
+}
+
+#[test]
+fn hidden_glyphs_leaves_annotation_covers_apart() {
+    struct Nothing;
+    impl laminapdf_content::Visitor for Nothing {}
+    let doc = square("");
+    let pages = doc.pages().unwrap();
+    let hidden =
+        laminapdf_extract::hidden_glyphs(&doc, &pages.get(0).unwrap(), &mut Nothing, &CancelToken::new()).unwrap();
+    assert!(hidden.reasons.iter().all(Option::is_none), "{:?}", hidden.reasons);
+    assert!(hidden.under_annotations.iter().any(|u| *u));
+}

@@ -198,6 +198,7 @@ mod samples {
             "strip-annotations",
             "strip-attachments",
             "strip-active-content",
+            "strip-hidden-content",
             "sanitise",
             "sign",
             "sign-field",

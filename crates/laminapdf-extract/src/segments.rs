@@ -126,18 +126,11 @@ pub(crate) fn segments(text: &PageText, run: &PageTextRun, size: Pt, regions: &[
     let Some(glyphs) = text.glyphs.get(run.glyphs.clone()) else {
         return whole();
     };
-    let mask: Vec<bool> = glyphs.iter().map(|g| covers.covers(g)).collect();
-    let inked = |i: usize| glyphs.get(i).is_some_and(|g| !g.text.trim().is_empty());
-    let ink = (0..glyphs.len()).filter(|&i| inked(i)).count();
-    let hidden = (0..glyphs.len())
-        .filter(|&i| inked(i) && mask.get(i) == Some(&true))
-        .count();
-    if run.actual_text || run.vertical || run.text.chars().any(is_right_to_left) {
-        return if 2 * hidden > ink { covered_whole() } else { whole() };
-    }
-    if hidden > 0 && hidden == ink {
-        return covered_whole();
-    }
+    let mask = match covering(glyphs, run, covers) {
+        Covering::Whole(true) => return covered_whole(),
+        Covering::Whole(false) => return whole(),
+        Covering::Glyphs(mask) => mask,
+    };
     let cut = split(glyphs, &mask, size, regions);
     if cut.kept.len() <= 1 && cut.covered.is_empty() {
         // One piece: the run as drawn, with the gaps it kept.
@@ -149,6 +142,33 @@ pub(crate) fn segments(text: &PageText, run: &PageTextRun, size: Pt, regions: &[
     } else {
         cut
     }
+}
+
+/// How a later paint covers a run: whole (judged as one, when its text isn't its glyphs in
+/// drawing order or every glyph with ink is covered), or glyph by glyph.
+pub(crate) enum Covering {
+    /// The run is judged whole: covered or not.
+    Whole(bool),
+    /// Whether each of the run's glyphs is covered.
+    Glyphs(Vec<bool>),
+}
+
+/// How `covers` cover `run`, whose glyphs are `glyphs`: [`segments`] cuts the run by it, and
+/// [`crate::hidden_glyphs`] marks the glyphs it covers.
+pub(crate) fn covering(glyphs: &[Glyph], run: &PageTextRun, covers: &Covers) -> Covering {
+    let mask: Vec<bool> = glyphs.iter().map(|g| covers.covers(g)).collect();
+    let inked = |i: usize| glyphs.get(i).is_some_and(|g| !g.text.trim().is_empty());
+    let ink = (0..glyphs.len()).filter(|&i| inked(i)).count();
+    let hidden = (0..glyphs.len())
+        .filter(|&i| inked(i) && mask.get(i) == Some(&true))
+        .count();
+    if run.actual_text || run.vertical || run.text.chars().any(is_right_to_left) {
+        return Covering::Whole(2 * hidden > ink);
+    }
+    if hidden > 0 && hidden == ink {
+        return Covering::Whole(true);
+    }
+    Covering::Glyphs(mask)
 }
 
 /// Appends `glyph`'s text to `words`, with a space first when the pen jumped past one.

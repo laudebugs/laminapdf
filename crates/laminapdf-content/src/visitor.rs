@@ -135,6 +135,116 @@ pub trait Visitor {
     }
 }
 
+/// Two visitors fed the same events, in order: for a walk that needs what two visitors
+/// collect, such as a text extractor's and an editor's recorder. The first one measures text:
+/// [`Visitor::show_text`] returns its advance.
+///
+/// ```
+/// use laminapdf_content::{Op, Tee, Visitor};
+///
+/// #[derive(Default)]
+/// struct Count(usize);
+/// impl Visitor for Count {
+///     fn operator(&mut self, _: &Op<'_>, _: usize) {
+///         self.0 += 1;
+///     }
+/// }
+/// let (mut a, mut b) = (Count::default(), Count::default());
+/// let mut both = Tee(&mut a, &mut b);
+/// let content = b"0 0 1 1 re f";
+/// for item in laminapdf_content::ContentIter::new(content) {
+///     if let Ok(laminapdf_content::Lexed::Op(op)) = item {
+///         both.operator(&op, 0);
+///     }
+/// }
+/// assert_eq!((a.0, b.0), (2, 2));
+/// ```
+///
+/// Added in 0.7.0.
+#[expect(
+    missing_debug_implementations,
+    reason = "it holds two visitors, which needn't be Debug"
+)]
+pub struct Tee<'a, 'b>(pub &'a mut dyn Visitor, pub &'b mut dyn Visitor);
+
+impl Visitor for Tee<'_, '_> {
+    fn operator(&mut self, op: &Op<'_>, depth: usize) {
+        self.0.operator(op, depth);
+        self.1.operator(op, depth);
+    }
+
+    fn operator_state(&mut self, op: &Op<'_>, state: &GraphicsState, depth: usize) {
+        self.0.operator_state(op, state, depth);
+        self.1.operator_state(op, state, depth);
+    }
+
+    fn show_text(&mut self, show: &TextShow<'_>) -> TextAdvance {
+        let advance = self.0.show_text(show);
+        self.1.show_text(show);
+        advance
+    }
+
+    fn shown_text(&mut self, show: &TextShow<'_>, advance: TextAdvance) {
+        self.0.shown_text(show, advance);
+        self.1.shown_text(show, advance);
+    }
+
+    fn path_segment(&mut self, segment: &PathSegment, ctm: &Matrix) {
+        self.0.path_segment(segment, ctm);
+        self.1.path_segment(segment, ctm);
+    }
+
+    fn paint_path(&mut self, paint: &PathPaint<'_>) {
+        self.0.paint_path(paint);
+        self.1.paint_path(paint);
+    }
+
+    fn set_graphics_state(&mut self, params: &GraphicsStateParams<'_>) {
+        self.0.set_graphics_state(params);
+        self.1.set_graphics_state(params);
+    }
+
+    fn paint_shading(&mut self, shading: &ShadingPaint<'_>) {
+        self.0.paint_shading(shading);
+        self.1.paint_shading(shading);
+    }
+
+    fn image(&mut self, image: &ImageDraw<'_>) {
+        self.0.image(image);
+        self.1.image(image);
+    }
+
+    fn begin_marked(&mut self, marked: &MarkedContent<'_>) {
+        self.0.begin_marked(marked);
+        self.1.begin_marked(marked);
+    }
+
+    fn end_marked(&mut self) {
+        self.0.end_marked();
+        self.1.end_marked();
+    }
+
+    fn marked_point(&mut self, marked: &MarkedContent<'_>) {
+        self.0.marked_point(marked);
+        self.1.marked_point(marked);
+    }
+
+    fn enter_xobject(&mut self, form: &FormXObject<'_>) {
+        self.0.enter_xobject(form);
+        self.1.enter_xobject(form);
+    }
+
+    fn leave_xobject(&mut self, form: &FormXObject<'_>) {
+        self.0.leave_xobject(form);
+        self.1.leave_xobject(form);
+    }
+
+    fn warning(&mut self, warning: &Warning) {
+        self.0.warning(warning);
+        self.1.warning(warning);
+    }
+}
+
 /// One path construction step (§8.5.2), in user space.
 ///
 /// Added in 0.2.0.

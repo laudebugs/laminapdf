@@ -181,9 +181,11 @@ pub use pages::{
 pub use pending::PendingChanges;
 pub use record::{Change, Field, Property, PropertyValue, SkipReason, Skipped, Target, UndoRecord};
 pub use rotate::RotatePage;
+#[cfg(feature = "content-edit")]
+pub use sanitise::StripHiddenContent;
 pub use sanitise::{
-    Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning, StripActiveContent,
-    StripAnnotations, StripAttachments, StripMetadata,
+    KeptItem, KeptKind, Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning,
+    StripActiveContent, StripAnnotations, StripAttachments, StripMetadata,
 };
 pub use security::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};
 pub use sign::{

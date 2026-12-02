@@ -8,6 +8,7 @@ mod encode;
 mod marked;
 mod parse;
 mod record;
+mod remove;
 mod style;
 mod text;
 
@@ -24,6 +25,7 @@ use crate::state::GraphicsState;
 pub use edits::{Placement, ResourceName};
 pub use encode::{EncodedContent, EncodedPart};
 pub use record::Recorder;
+pub use remove::Removal;
 pub use style::{FillColour, LineShift, Segment, SegmentStyle};
 pub use text::{Rewritten, ShownGlyph};
 
@@ -156,6 +158,19 @@ impl NotEditable {
             Self::StateNotPortable => "state-not-portable",
         }
     }
+}
+
+/// What one edit of [`ContentOps::splice_many`] wrote: its first operator's index, how many it
+/// wrote, and the object that keeps them.
+type Written = (usize, usize, Option<usize>);
+
+/// One edit of [`ContentOps::splice_many`]: the operators `range` replaced with `new`, written at
+/// `anchor` in the source; `keep` is the object that takes the written operators.
+struct Splice {
+    range: Range<usize>,
+    anchor: usize,
+    new: Vec<ContentOp>,
+    keep: Option<usize>,
 }
 
 /// One decoded content stream of the owner.
@@ -373,6 +388,22 @@ pub struct ContentOps {
     /// For each text-showing operator the interpreter ran, the object showing it, as a
     /// [`Recorder`] saw them; `None` for one inside a Form XObject.
     shows: Vec<Option<ContentObjectId>>,
+    /// For each of the same text-showing operators, where it sits in the operators.
+    show_places: Vec<ShowPlace>,
+}
+
+/// Where a text-showing operator the interpreter ran sits in a [`ContentOps`], as a
+/// [`Recorder`] saw it ([`ContentOps::show_places`]).
+///
+/// Added in 0.7.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ShowPlace {
+    /// The operator of this content that ran it: the show itself, or the `Do` that drew the
+    /// Form XObject it is in. `None` when the recorder couldn't find it.
+    pub operator: Option<usize>,
+    /// Whether a Form XObject shows it.
+    pub in_form: bool,
 }
 
 impl ContentOps {
@@ -448,6 +479,7 @@ impl ContentOps {
             edited: false,
             reordered: false,
             shows: Vec::new(),
+            show_places: Vec::new(),
         })
     }
 
@@ -635,6 +667,7 @@ impl ContentOps {
         // A second recording starts the show list again, so a glyph's show index never finds
         // an object of the first.
         self.shows.clear();
+        self.show_places.clear();
         Recorder::new(self, frame)
     }
 
@@ -647,6 +680,17 @@ impl ContentOps {
     #[must_use]
     pub fn show_owners(&self) -> &[Option<ContentObjectId>] {
         &self.shows
+    }
+
+    /// For each text-showing operator the page ran, in the order [`ContentOps::show_owners`]
+    /// lists them, the operator of this content that ran it and whether a form shows it: what
+    /// ties a glyph outside every object (a show outside a text object) or inside a form to the
+    /// content.
+    ///
+    /// Added in 0.7.0.
+    #[must_use]
+    pub fn show_places(&self) -> &[ShowPlace] {
+        &self.show_places
     }
 
     /// The object's index in [`ContentOps::objects`]: a binary search while the objects are in
@@ -682,82 +726,228 @@ impl ContentOps {
     /// keeps every index into the operators in step. Marked-content operators in `range` whose
     /// sequence reaches outside it are written again after `new`, outside the object
     /// `object_index`.
-    fn splice(&mut self, object_index: usize, range: Range<usize>, anchor: usize, mut new: Vec<ContentOp>) {
+    fn splice(&mut self, object_index: usize, range: Range<usize>, anchor: usize, new: Vec<ContentOp>) {
+        self.splice_many(
+            vec![Splice {
+                range,
+                anchor,
+                new,
+                keep: Some(object_index),
+            }],
+            &std::collections::BTreeSet::new(),
+        );
+    }
+
+    /// Applies `edits` (disjoint operator ranges) in one pass over the operators, so many edits
+    /// cost what one does. Each edit's source operators leave the source, its `new` operators are
+    /// written at its anchor, and a marked-content operator inside it whose sequence's other end
+    /// stays is written again after them. A sequence both of whose ends go is dropped when one
+    /// edit holds both or `drop` names it. An object an edit `keep`s takes the edit's written
+    /// operators; any other object that starts inside an edit goes.
+    fn splice_many(&mut self, mut edits: Vec<Splice>, drop: &std::collections::BTreeSet<usize>) {
+        if edits.is_empty() {
+            return;
+        }
         self.edited = true;
-        // One hole per run of source operators, from the first one's token: the white space
-        // between them goes with them, the white space before the run stays.
-        let mut holes: Vec<Range<usize>> = Vec::new();
-        for op in self.ops.get(range.clone()).unwrap_or_default() {
-            let Some(span) = &op.span else {
-                continue;
-            };
-            match holes.last_mut() {
-                Some(open) if open.end == span.start => open.end = span.end,
-                _ => holes.push(op.token_start..span.end),
+        edits.sort_by_key(|e| e.range.start);
+        let inside = self.cut_holes(&edits);
+        let held = |i: usize| inside.get(i).copied().flatten();
+        let (carried, dropped) = self.carried_and_dropped(&held, drop);
+        let (placed, written) = self.rebuild(edits, &held, &carried);
+        self.renumber(&placed, &written, &held, &dropped);
+    }
+
+    /// Takes each edit's source operators out of the source and marks where its new ones go;
+    /// returns, for each operator, the edit whose range holds it.
+    fn cut_holes(&mut self, edits: &[Splice]) -> Vec<Option<usize>> {
+        let mut inside: Vec<Option<usize>> = vec![None; self.ops.len()];
+        for (k, edit) in edits.iter().enumerate() {
+            for slot in inside.get_mut(edit.range.clone()).unwrap_or_default() {
+                *slot = Some(k);
+            }
+            // One hole per run of source operators, from the first one's token: the white space
+            // between them goes with them, the white space before the run stays.
+            let mut holes: Vec<Range<usize>> = Vec::new();
+            for op in self.ops.get(edit.range.clone()).unwrap_or_default() {
+                let Some(span) = &op.span else {
+                    continue;
+                };
+                match holes.last_mut() {
+                    Some(open) if open.end == span.start => open.end = span.end,
+                    _ => holes.push(op.token_start..span.end),
+                }
+            }
+            for hole in holes {
+                self.drop_source(hole);
+            }
+            mark_anchor(&self.parts, &mut self.dirty, edit.anchor);
+        }
+        inside
+    }
+
+    /// The operators of sequences that reach outside an edit, which are written again after its
+    /// new ones, and the sequences that go: both ends in one edit, or both in edits and `drop`
+    /// names it.
+    fn carried_and_dropped(
+        &self,
+        held: &dyn Fn(usize) -> Option<usize>,
+        drop: &std::collections::BTreeSet<usize>,
+    ) -> (std::collections::BTreeSet<usize>, std::collections::BTreeSet<usize>) {
+        let mut carried = std::collections::BTreeSet::new();
+        let mut dropped = std::collections::BTreeSet::new();
+        for (index, seq) in self.marked.iter().enumerate() {
+            let begin = held(seq.begin);
+            let end = seq.end.and_then(held);
+            match (begin, end) {
+                (Some(a), Some(b)) if a == b || drop.contains(&index) => {
+                    dropped.insert(index);
+                }
+                _ => {
+                    if begin.is_some() {
+                        carried.insert(seq.begin);
+                    }
+                    if let (Some(at), Some(_)) = (seq.end, end) {
+                        carried.insert(at);
+                    }
+                }
             }
         }
-        for hole in holes {
-            self.drop_source(hole);
-        }
-        mark_anchor(&self.parts, &mut self.dirty, anchor);
-        let (start, end) = (range.start, range.end);
-        let inside = |i: usize| (start..end).contains(&i);
-        // The operators inside of sequences that reach outside: one end of a sequence that
-        // another operator outside the range closes or opens.
-        let mut carried: Vec<usize> = self
-            .marked
-            .iter()
-            .filter_map(|seq| match (inside(seq.begin), seq.end.map(inside)) {
-                (true, Some(false) | None) => Some(seq.begin),
-                (false, Some(true)) => seq.end,
-                _ => None,
-            })
-            .collect();
-        carried.sort_unstable();
-        let written = new.len();
-        new.extend(carried.iter().filter_map(|&i| self.ops.get(i).cloned()));
-        for op in &mut new {
-            op.span = None;
-            op.token_start = anchor;
-        }
-        let added = new.len();
-        self.ops.splice(range, new);
-        let shift = |i: usize| {
-            if i >= end {
-                i - (end - start) + added
-            } else if let Ok(k) = carried.binary_search(&i) {
-                start + written + k
-            } else {
-                i
-            }
+        (carried, dropped)
+    }
+
+    /// Writes the operators again with the edits applied. Returns where each surviving operator
+    /// landed, and each edit's first written operator and how many it wrote.
+    fn rebuild(
+        &mut self,
+        edits: Vec<Splice>,
+        held: &dyn Fn(usize) -> Option<usize>,
+        carried: &std::collections::BTreeSet<usize>,
+    ) -> (Vec<Option<usize>>, Vec<Written>) {
+        let old = std::mem::take(&mut self.ops);
+        let mut placed: Vec<Option<usize>> = Vec::with_capacity(old.len());
+        let mut written: Vec<Written> = Vec::with_capacity(edits.len());
+        let mut anchors: Vec<usize> = Vec::with_capacity(edits.len());
+        let mut out: Vec<ContentOp> = Vec::with_capacity(old.len());
+        let write = |edit: Splice, out: &mut Vec<ContentOp>, written: &mut Vec<Written>, anchors: &mut Vec<usize>| {
+            written.push((out.len(), edit.new.len(), edit.keep));
+            anchors.push(edit.anchor);
+            out.extend(edit.new.into_iter().map(|mut w| {
+                w.span = None;
+                w.token_start = edit.anchor;
+                w
+            }));
         };
-        // Marked content wholly inside the replaced operators goes with them.
+        let mut pending = edits.into_iter().peekable();
+        let mut open: Option<usize> = None;
+        for (i, mut op) in old.into_iter().enumerate() {
+            if open.is_some() && held(i) != open {
+                open = None;
+            }
+            while open.is_none()
+                && let Some(edit) = pending.next_if(|e| e.range.start <= i)
+            {
+                let holds = edit.range.contains(&i);
+                write(edit, &mut out, &mut written, &mut anchors);
+                if holds {
+                    open = held(i);
+                }
+            }
+            if let Some(k) = open {
+                if carried.contains(&i) {
+                    op.span = None;
+                    op.token_start = anchors.get(k).copied().unwrap_or(op.token_start);
+                    placed.push(Some(out.len()));
+                    out.push(op);
+                } else {
+                    placed.push(None);
+                }
+                continue;
+            }
+            placed.push(Some(out.len()));
+            out.push(op);
+        }
+        for edit in pending {
+            write(edit, &mut out, &mut written, &mut anchors);
+        }
+        self.ops = out;
+        (placed, written)
+    }
+
+    /// Keeps the marked sequences and the objects in step with the rebuilt operators: dropped
+    /// sequences go, an object an edit keeps takes its written operators, any other object that
+    /// starts inside an edit goes.
+    fn renumber(
+        &mut self,
+        placed: &[Option<usize>],
+        written: &[(usize, usize, Option<usize>)],
+        held: &dyn Fn(usize) -> Option<usize>,
+        dropped: &std::collections::BTreeSet<usize>,
+    ) {
+        let total = self.ops.len();
+        let at = |i: usize| placed.get(i).copied().flatten();
         let mut kept = Vec::with_capacity(self.marked.len());
         let mut renumber = vec![None; self.marked.len()];
         for (old, mut seq) in std::mem::take(&mut self.marked).into_iter().enumerate() {
-            if inside(seq.begin) && seq.end.is_some_and(inside) {
+            if dropped.contains(&old) {
                 continue;
             }
-            seq.begin = shift(seq.begin);
-            seq.end = seq.end.map(shift);
+            let Some(begin) = at(seq.begin) else { continue };
+            seq.begin = begin;
+            seq.end = seq.end.and_then(at);
             if let Some(slot) = renumber.get_mut(old) {
                 *slot = Some(kept.len());
             }
             kept.push(seq);
         }
         self.marked = kept;
-        for (index, object) in self.objects.iter_mut().enumerate() {
-            // The replaced object by its index: an empty range can't tell it from a neighbour.
-            if index == object_index {
-                object.ops = start..start + written;
-            } else if object.ops.start >= end {
-                object.ops = shift(object.ops.start)..shift(object.ops.end);
+        let kept_by: std::collections::BTreeMap<usize, (usize, usize)> = written
+            .iter()
+            .filter_map(|&(start, len, keep)| keep.map(|index| (index, (start, len))))
+            .collect();
+        let mut index = 0;
+        self.objects.retain_mut(|object| {
+            let this = index;
+            index += 1;
+            if let Some(&(start, len)) = kept_by.get(&this) {
+                object.ops = start..start + len;
+            } else if !object.ops.is_empty() && held(object.ops.start).is_some() {
+                return false;
+            } else {
+                // An object an earlier edit left empty sits where its next operator was.
+                let start = at(object.ops.start)
+                    .or_else(|| held(object.ops.start).and_then(|k| written.get(k)).map(|w| w.0))
+                    .unwrap_or(total);
+                let end = object
+                    .ops
+                    .end
+                    .checked_sub(1)
+                    .and_then(at)
+                    .map_or(start, |last| last + 1);
+                object.ops = start..end.max(start);
             }
             object.marked = object
                 .marked
                 .iter()
                 .filter_map(|&m| renumber.get(m).copied().flatten())
                 .collect();
+            true
+        });
+    }
+
+    /// Writes operator `index` as `op` in its place: its source goes, and `op` is written there
+    /// canonically. Every index stays as it was.
+    fn rewrite_operator(&mut self, index: usize, mut op: ContentOp) {
+        let Some(old) = self.ops.get(index) else { return };
+        let (start, span) = (old.token_start, old.span.clone());
+        self.edited = true;
+        if let Some(span) = span {
+            self.drop_source(start..span.end);
+        }
+        mark_anchor(&self.parts, &mut self.dirty, start);
+        op.span = None;
+        op.token_start = start;
+        if let Some(slot) = self.ops.get_mut(index) {
+            *slot = op;
         }
     }
 
@@ -768,12 +958,15 @@ impl ContentOps {
     }
 }
 
-/// Marks the parts `range` of the source touches as edited.
+/// Marks the parts `range` of the source touches as edited. The parts are in source order, so
+/// the first one it can touch is found by a binary search.
 fn mark_dirty(parts: &[ContentPart], dirty: &mut [bool], range: Range<usize>) {
-    for (part, flag) in parts.iter().zip(dirty.iter_mut()) {
-        if range.start < part.end && part.start < range.end {
-            *flag = true;
+    let first = parts.partition_point(|part| part.end <= range.start);
+    for (part, flag) in parts.iter().zip(dirty.iter_mut()).skip(first) {
+        if part.start >= range.end {
+            break;
         }
+        *flag = true;
     }
 }
 

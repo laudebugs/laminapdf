@@ -190,7 +190,7 @@ A PR that adds a code adds:
 | [`xfa-only-content-removed`](xfa-only-content-removed.md) | `usage` | a sanitise removed an XFA form that had no AcroForm fields to fall back on, so the form no longer shows as it did |
 | [`conformance-claim-removed`](conformance-claim-removed.md) | `usage` | a sanitise removed the XMP metadata and with it the file's PDF/A or PDF/UA claim |
 | [`redaction-marks-kept`](redaction-marks-kept.md) | `usage` | a sanitise kept redaction marks that were never applied, so the text under them is still in the file |
-| [`hidden-content-kept`](hidden-content-kept.md) | `unsupported` | a sanitise left hidden content in place: layers that are off, content outside the page and hidden text |
+| [`hidden-content-kept`](hidden-content-kept.md) | `unsupported` | a sanitise left hidden content in place: this build edits no page content, so it couldn't remove layers that are off, content outside the page or hidden text |
 
 ## Save errors
 

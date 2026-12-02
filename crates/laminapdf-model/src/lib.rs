@@ -157,6 +157,7 @@ pub use inspect::{
 pub use labels::{LabelRange, LabelStyle, PageLabels};
 pub use link::{Link, LinkAction};
 pub use locate::ParentedPage;
+pub use optional_content::{OptionalContent, Visibility};
 pub use outline::{ActionKind, Destination, Outline, OutlineItem, View};
 #[cfg(feature = "navigation")]
 pub use outline_edit::{OutlineTree, OutlineTreeError, SiblingPosition};

@@ -22,7 +22,7 @@ use crate::parent_tree::ParentTree;
 use crate::structure::{drop_kids, kids_of, mcid_on, struct_parent};
 
 /// The MCIDs of `before` that `after` doesn't hold: what an edit took out of the page.
-pub(super) fn gone(before: &BTreeSet<i64>, after: &BTreeSet<i64>) -> BTreeSet<i64> {
+pub(crate) fn gone(before: &BTreeSet<i64>, after: &BTreeSet<i64>) -> BTreeSet<i64> {
     let mut out = BTreeSet::new();
     for &mcid in before {
         if !after.contains(&mcid) {
@@ -43,7 +43,7 @@ enum Place {
 }
 
 /// A page's entry in the parent tree: one slot per MCID, the element that owns it or `null`.
-pub(super) struct PageTags {
+pub(crate) struct PageTags {
     page: ObjRef,
     key: i64,
     slots: Vec<Object>,
@@ -52,7 +52,7 @@ pub(super) struct PageTags {
 
 impl PageTags {
     /// The page's entry; `None` when the page has no `/StructParents` or the tree no array for it.
-    pub(super) fn read(doc: &laminapdf_model::Document, page: &PageId) -> Result<Option<Self>> {
+    pub(crate) fn read(doc: &laminapdf_model::Document, page: &PageId) -> Result<Option<Self>> {
         let Some(page_ref) = page.as_lamina_id().obj_ref() else {
             return Ok(None);
         };
@@ -85,7 +85,7 @@ impl PageTags {
     }
 
     /// The element that owns `mcid`.
-    pub(super) fn owner(&self, mcid: i64) -> Option<ObjRef> {
+    pub(crate) fn owner(&self, mcid: i64) -> Option<ObjRef> {
         usize::try_from(mcid)
             .ok()
             .and_then(|i| self.slots.get(i))
@@ -96,19 +96,16 @@ impl PageTags {
     /// tree: each one's slot is cleared, its element no longer names it (each element edited
     /// once), and elements left empty leave their parents. The page's key and its
     /// `/StructParents` go when no slot names an element any more.
-    pub(super) fn untag(mut self, doc: &mut laminapdf_model::Document, gone: &BTreeSet<i64>) -> Result<()> {
-        // A list, not a map: an edit takes few MCIDs, and a map's code would grow the module.
-        let mut owners: Vec<(ObjRef, Vec<u32>)> = Vec::new();
+    pub(crate) fn untag(mut self, doc: &mut laminapdf_model::Document, gone: &BTreeSet<i64>) -> Result<()> {
+        // A map, not a list: a sanitise can take every MCID of a page at once.
+        let mut owners: std::collections::BTreeMap<ObjRef, Vec<u32>> = std::collections::BTreeMap::new();
         for &mcid in gone {
             let slot = usize::try_from(mcid).ok().and_then(|i| self.slots.get_mut(i));
             if let Some(slot @ Object::Ref(_)) = slot
                 && let Object::Ref(elem) = std::mem::take(slot)
                 && let Ok(mcid) = u32::try_from(mcid)
             {
-                match owners.iter_mut().find(|(e, _)| *e == elem) {
-                    Some((_, mcids)) => mcids.push(mcid),
-                    None => owners.push((elem, vec![mcid])),
-                }
+                owners.entry(elem).or_default().push(mcid);
             }
         }
         if owners.is_empty() {
@@ -258,7 +255,7 @@ pub(super) fn clear_figure_alt(
 /// themselves: a form with its own `/StructParents`, or an XObject an `OBJR` names through its
 /// `/StructParent`. Deleting their drawing leaves their elements pointing at content the page
 /// no longer shows.
-pub(super) fn tagged_xobjects(
+pub(crate) fn tagged_xobjects(
     doc: &laminapdf_model::Document,
     page: &laminapdf_cos::Page,
     names: &BTreeSet<laminapdf_content::ResourceName>,

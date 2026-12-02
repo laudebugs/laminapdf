@@ -49,6 +49,18 @@ impl Budget {
         u64::try_from(self.left.get()).unwrap_or(u64::MAX)
     }
 
+    /// Takes `steps` steps at once: work done in a walk this budget couldn't stop, such as the
+    /// interpreter's operators over a page, counted after it.
+    ///
+    /// # Errors
+    /// [`Error::SanitiseLimit`] when fewer are left.
+    #[cfg(feature = "content-edit")]
+    pub(super) fn spend(&self, steps: usize) -> Result<()> {
+        let left = self.left.get().checked_sub(steps);
+        self.left.set(left.unwrap_or(0));
+        left.map(|_| ()).ok_or(Error::SanitiseLimit)
+    }
+
     /// Takes one step.
     ///
     /// # Errors
@@ -244,4 +256,55 @@ pub(super) fn name(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> R
 /// The object number `value` names, when it is a reference.
 pub(super) fn number(value: &Object) -> Option<u32> {
     value.as_ref().map(|r| r.num)
+}
+
+/// Every object the full writer reaches from the trailer (every key but `/ID` and the
+/// cross-reference keys), by number, each read once; with `skip`, the catalog's entry of that
+/// name isn't followed. Charged per object, dictionary and array.
+///
+/// # Errors
+/// [`Error::SanitiseLimit`] past the budget; reading errors that must propagate.
+#[cfg(feature = "content-edit")]
+pub(super) fn reachable(
+    doc: &laminapdf_model::Document,
+    budget: &Budget,
+    skip: Option<&str>,
+) -> Result<std::collections::BTreeSet<u32>> {
+    let root = doc.trailer().get("Root").and_then(number);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut stack: Vec<Object> = doc
+        .trailer()
+        .iter()
+        .filter(|(k, _)| !matches!(k.as_bytes(), b"ID" | b"Size" | b"Prev" | b"XRefStm"))
+        .map(|(_, v)| v.clone())
+        .collect();
+    while let Some(value) = stack.pop() {
+        let (value, from) = match &value {
+            Object::Ref(r) => {
+                if !seen.insert(r.num) {
+                    continue;
+                }
+                match tolerant(doc.object(r.num))? {
+                    Some(v) => ((*v).clone(), Some(r.num)),
+                    None => continue,
+                }
+            }
+            Object::Array(_) | Object::Dict(_) | Object::Stream(_) => (value, None),
+            _ => continue,
+        };
+        budget.charge()?;
+        match value {
+            Object::Array(items) => stack.extend(items),
+            Object::Dict(_) | Object::Stream(_) => {
+                if let Some(dict) = dict_of(&value) {
+                    let skipped = |k: &laminapdf_cos::Name| {
+                        from.is_some() && from == root && skip.is_some_and(|s| k.as_bytes() == s.as_bytes())
+                    };
+                    stack.extend(dict.iter().filter(|(k, _)| !skipped(k)).map(|(_, v)| v.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(seen)
 }

@@ -6,7 +6,7 @@ object numbers `laminapdf reveal` finds in each category.
 Each file has one US Letter page whose content draws LAMINA-SENTINEL-7f3a, the text a
 sanitised file keeps. What the sanitiser removes carries a marker of its own, so a scan of the
 output can tell what leaked: SENTINEL-META-7f3a (Info, XMP, metadata streams, /PieceInfo),
-SENTINEL-NOTE-7f3a (comments), SENTINEL-FILE-7f3a (embedded files), SENTINEL-SCRIPT-7f3a
+SENTINEL-NOTE-7f3a (comments), SENTINEL-HIDDEN-7f3a (hidden content), SENTINEL-FILE-7f3a (embedded files), SENTINEL-SCRIPT-7f3a
 (scripts and actions), SENTINEL-LINK-7f3a (a link out of the file), SENTINEL-XFA-7f3a (XFA
 packets), SENTINEL-OLD-7f3a (earlier revisions) and SENTINEL-ORPHAN-7f3a (an object nothing
 references).
@@ -18,9 +18,13 @@ references).
                 an /OpenAction script, a catalog /AA script, a page /AA Launch, a text field with
                 AFNumber format and keystroke scripts, a SubmitForm button, and a static XFA
                 part (template with a <script>, datasets, config) with /NeedsRendering; an
-                orphaned object; a layer the default configuration turns off, with text in it
-                (hidden content, which E11d keeps); and three revisions, the first two holding
-                SENTINEL-OLD-7f3a
+                orphaned object; hidden content (see only-hidden.pdf); and three revisions, the
+                first two holding SENTINEL-OLD-7f3a
+    only-hidden.pdf  hidden content alone, on two pages: a layer the default configuration turns
+                off with text and an image in it, text wholly off the page, white text on
+                nothing, text under 1 point, text a black box covers, a Form XObject drawn on
+                both pages with a run in the off layer, and invisible text (an OCR layer,
+                LAMINA-OCR-7f3a, which a sanitise keeps)
     only-metadata.pdf, only-annotations.pdf, only-attachments.pdf, only-scripts.pdf
                 one category each, as hidden-everything.pdf holds it, in one revision
     xfa-static.pdf   a text field and an XFA part whose template holds a <script>
@@ -45,6 +49,8 @@ LINK = "SENTINEL-LINK-7f3a"
 XFA = "SENTINEL-XFA-7f3a"
 OLD = "SENTINEL-OLD-7f3a"
 ORPHAN = "SENTINEL-ORPHAN-7f3a"
+HIDDEN = "SENTINEL-HIDDEN-7f3a"
+OCR = "LAMINA-OCR-7f3a"
 
 HELVETICA = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
 
@@ -111,7 +117,7 @@ def build(name, parts, revisions=1, fields=True):
     """parts: the categories to hide: metadata, annotations, attachments, active-content,
     orphan."""
     o = {}
-    expected = {"metadata": [], "attachments": [], "active-content": [], "annotations": []}
+    expected = {"metadata": [], "attachments": [], "active-content": [], "annotations": [], "hidden-content": []}
     catalog = ["/Type /Catalog", "/Pages 2 0 R"]
     page = ["/Type /Page", "/Parent 2 0 R", "/MediaBox [0 0 612 792]", "/Contents 4 0 R",
             "/Resources << /Font << /F1 5 0 R >> >>"]
@@ -172,13 +178,34 @@ def build(name, parts, revisions=1, fields=True):
                  " /DR << /Font << /Helv 5 0 R >> >> /XFA [(template) 43 0 R (datasets) 44 0 R (config) 45 0 R] >>")
         catalog.append("/AcroForm 40 0 R")
         expected["active-content"] += [30, 31, 32, 33, 35, 36]
-    if "layers" in parts:
-        # A layer the default configuration turns off, with text in it: hidden content, which
-        # this sanitiser keeps and reports as kept (E11h removes it).
+    if "hidden" in parts:
+        # A layer the default configuration turns off, with text and an image in it; text off
+        # the page, white on nothing, under 1 point and under a black box; a form drawn on two
+        # pages with a run in the layer; and invisible OCR text, which stays.
         o[70] = "<< /Type /OCG /Name (Draft) >>"
+        o[71] = (f"/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray"
+                 f" /Note ({HIDDEN} image)", b"\x40")
+        o[72] = ("/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >>"
+                 " /Properties << /oc1 70 0 R >> >>",
+                 f"BT /F1 12 Tf 72 300 Td (shared form text) Tj ET"
+                 f" /OC /oc1 BDC BT /F1 12 Tf 72 280 Td ({HIDDEN} form layer) Tj ET EMC".encode())
         catalog.append("/OCProperties << /OCGs [70 0 R] /D << /OFF [70 0 R] /Order [70 0 R] >> >>")
-        page[4] = "/Resources << /Font << /F1 5 0 R >> /Properties << /oc1 70 0 R >> >>"
-        o[4] = ("", f"BT /F1 12 Tf 72 700 Td ({KEEP}) Tj ET /OC /oc1 BDC BT /F1 12 Tf 72 650 Td (draft layer) Tj ET EMC".encode())
+        page[4] = ("/Resources << /Font << /F1 5 0 R >> /Properties << /oc1 70 0 R >>"
+                   " /XObject << /Im1 71 0 R /Fm1 72 0 R >> >>")
+        o[4] = ("", (
+            f"BT /F1 12 Tf 72 700 Td ({KEEP}) Tj ET"
+            f" /OC /oc1 BDC BT /F1 12 Tf 72 650 Td ({HIDDEN} layer) Tj ET q 20 0 0 20 400 640 cm /Im1 Do Q EMC"
+            f" BT /F1 12 Tf -400 620 Td ({HIDDEN} off page) Tj ET"
+            f" q BT 1 1 1 rg /F1 12 Tf 72 600 Td ({HIDDEN} white) Tj ET Q"
+            f" BT /F1 0.5 Tf 72 580 Td ({HIDDEN} tiny) Tj ET"
+            f" BT /F1 12 Tf 72 560 Td ({HIDDEN} covered) Tj ET 70 556 200 18 re f"
+            f" q BT 3 Tr /F1 12 Tf 72 540 Td ({OCR}) Tj ET Q"
+            " /Fm1 Do"
+        ).encode())
+        o[80] = ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 81 0 R"
+                 " /Resources << /Font << /F1 5 0 R >> /XObject << /Fm1 72 0 R >> >> >>")
+        o[81] = ("", f"BT /F1 12 Tf 72 700 Td ({KEEP} two) Tj ET /Fm1 Do".encode())
+        expected["hidden-content"] = [70]
     if "orphan" in parts:
         o[61] = f"<< /Note ({ORPHAN}) >>"
     if names:
@@ -187,7 +214,8 @@ def build(name, parts, revisions=1, fields=True):
     if annots:
         page.append(f"/Annots [{' '.join(f'{n} 0 R' for n in annots)}]")
     o[1] = f"<< {' '.join(catalog)} >>"
-    o[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    kids = "3 0 R 80 0 R" if 80 in o else "3 0 R"
+    o[2] = f"<< /Type /Pages /Kids [{kids}] /Count {2 if 80 in o else 1} >>"
     o[3] = f"<< {' '.join(page)} >>"
     size = max(o) + 1
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
@@ -228,18 +256,19 @@ def xfa(name, dynamic):
     section(out, o, max(o) + 1, {"Root": "1 0 R"})
     (OUT / name).write_bytes(bytes(out))
     (OUT / name.replace(".pdf", ".expected.json")).write_text(
-        json.dumps({"metadata": [], "attachments": [], "active-content": [], "annotations": []}, indent=2) + "\n"
+        json.dumps({"metadata": [], "attachments": [], "active-content": [], "annotations": [], "hidden-content": []}, indent=2) + "\n"
     )
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    every = {"metadata", "annotations", "attachments", "active-content", "orphan", "layers"}
+    every = {"metadata", "annotations", "attachments", "active-content", "orphan", "hidden"}
     build("hidden-everything.pdf", every, revisions=3)
     build("only-metadata.pdf", {"metadata"})
     build("only-annotations.pdf", {"annotations"})
     build("only-attachments.pdf", {"attachments"})
     build("only-scripts.pdf", {"active-content"})
+    build("only-hidden.pdf", {"hidden"})
     build("sanitise-clean.pdf", set())
     xfa("xfa-static.pdf", dynamic=False)
     xfa("xfa-dynamic.pdf", dynamic=True)

@@ -5,6 +5,8 @@
 #![expect(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
 
 mod common;
+#[path = "sanitise_hidden/mod.rs"]
+mod hidden;
 
 use std::collections::BTreeSet;
 
@@ -13,7 +15,7 @@ use laminapdf_cos::{Object, OverlayEntry};
 use laminapdf_model::Disclosure;
 use laminapdf_ops::{
     Document, ModificationClass, Op, Origin, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning,
-    StripActiveContent, StripAnnotations, StripAttachments, StripMetadata,
+    StripActiveContent, StripAnnotations, StripAttachments, StripHiddenContent, StripMetadata,
 };
 use serde_json::Value;
 
@@ -40,6 +42,7 @@ fn named(report: &SanitiseReport) -> BTreeSet<u32> {
         &report.annotations,
         &report.attachments,
         &report.active_content,
+        &report.hidden_content,
         &report.history,
     ]
     .into_iter()
@@ -89,6 +92,7 @@ fn strip_op(category: SanitiseCategory) -> Op {
         SanitiseCategory::Annotations => StripAnnotations::new().into(),
         SanitiseCategory::Attachments => StripAttachments::new().into(),
         SanitiseCategory::ActiveContent => StripActiveContent::new().into(),
+        SanitiseCategory::HiddenContent => StripHiddenContent::new().into(),
         _ => panic!("no strip op for {category:?}"),
     }
 }
@@ -173,12 +177,23 @@ fn the_history_lists_the_earlier_revisions_and_the_orphan() {
     );
 }
 
+/// The categories that only take objects and keys away; hidden content writes pages' content
+/// again (`sanitise_hidden` checks it).
+fn removing_only() -> Sanitise {
+    Sanitise::new(
+        SanitiseCategory::ALL
+            .into_iter()
+            .filter(|c| *c != SanitiseCategory::HiddenContent)
+            .collect(),
+    )
+}
+
 /// Every object the overlay deleted, and every object it changed, against what the report names.
 #[test]
 fn every_deleted_object_is_named_or_belongs_to_a_named_one_and_changes_only_remove() {
     let mut doc = file("hidden-everything.pdf");
     let base = file("hidden-everything.pdf");
-    let report = sanitise(&mut doc, Sanitise::all());
+    let report = sanitise(&mut doc, removing_only());
     let listed = named(&report);
     // What the named objects reference in the original: their streams, popups and packets.
     let mut reach = listed.clone();
@@ -294,7 +309,8 @@ fn a_subset_keeps_the_other_categories_and_says_so() {
         [
             SanitiseCategory::Attachments,
             SanitiseCategory::ActiveContent,
-            SanitiseCategory::Annotations
+            SanitiseCategory::Annotations,
+            SanitiseCategory::HiddenContent
         ]
     );
     let d = doc.disclosure().unwrap();
@@ -419,7 +435,11 @@ fn the_wire_forms_take_no_arguments_or_known_categories() {
             StripActiveContent::new().into(),
         ),
         (
-            r#"{"op":"sanitise","args":{"categories":["history","metadata","attachments","active-content","annotations"]}}"#,
+            r#"{"op":"stripHiddenContent","args":{}}"#,
+            StripHiddenContent::new().into(),
+        ),
+        (
+            r#"{"op":"sanitise","args":{"categories":["history","metadata","attachments","active-content","annotations","hidden-content"]}}"#,
             Sanitise::all().into(),
         ),
     ] {
@@ -429,7 +449,7 @@ fn the_wire_forms_take_no_arguments_or_known_categories() {
     for bad in [
         r#"{"op":"stripMetadata","args":{"all":true}}"#,
         r#"{"op":"sanitise","args":{"categories":["forms"]}}"#,
-        r#"{"op":"sanitise","args":{"categories":["hidden-content"]}}"#,
+        r#"{"op":"sanitise","args":{"categories":["layers"]}}"#,
         r#"{"op":"sanitise","args":{}}"#,
     ] {
         assert!(serde_json::from_str::<Op>(bad).is_err(), "{bad}");
@@ -455,6 +475,7 @@ fn the_frozen_samples_apply() {
         ("strip-annotations", "only-annotations.pdf"),
         ("strip-attachments", "only-attachments.pdf"),
         ("strip-active-content", "only-scripts.pdf"),
+        ("strip-hidden-content", "only-hidden.pdf"),
         ("sanitise", "hidden-everything.pdf"),
     ] {
         let op: Op = serde_json::from_slice(&fixture(&format!("ops/v1/{sample}.json"))).unwrap();
@@ -610,12 +631,13 @@ fn a_conformance_claim_that_goes_with_the_metadata_is_named() {
     );
 }
 
-/// A sanitise always says that hidden content stayed; a strip op claims nothing about it.
+/// A build with content editing removes hidden content, so no run says it stayed; a strip op
+/// claims nothing about it either.
 #[test]
-fn a_sanitise_reports_hidden_content_as_kept() {
+fn a_sanitise_with_content_editing_no_longer_reports_hidden_content_as_kept() {
     let mut doc = file("hidden-everything.pdf");
     assert!(
-        sanitise(&mut doc, Sanitise::all())
+        !sanitise(&mut doc, Sanitise::all())
             .warnings
             .contains(&SanitiseWarning::HiddenContentKept)
     );

@@ -1549,7 +1549,7 @@ pub enum WarningCode {
     ConformanceClaimRemoved,
     /// `redaction-marks-kept`: a sanitise kept redaction marks that were never applied, so the text under them is still in the file.
     RedactionMarksKept,
-    /// `hidden-content-kept`: a sanitise left hidden content in place: layers that are off, content outside the page and hidden text.
+    /// `hidden-content-kept`: a sanitise left hidden content in place: this build edits no page content, so it couldn't remove layers that are off, content outside the page or hidden text.
     HiddenContentKept,
     /// `tounicode-conflict`: one glyph was used for two different texts; ToUnicode keeps the first.
     TounicodeConflict,
@@ -1971,7 +1971,7 @@ impl WarningCode {
             Self::XfaOnlyContentRemoved => "a sanitise removed an XFA form that had no AcroForm fields to fall back on, so the form no longer shows as it did",
             Self::ConformanceClaimRemoved => "a sanitise removed the XMP metadata and with it the file's PDF/A or PDF/UA claim",
             Self::RedactionMarksKept => "a sanitise kept redaction marks that were never applied, so the text under them is still in the file",
-            Self::HiddenContentKept => "a sanitise left hidden content in place: layers that are off, content outside the page and hidden text",
+            Self::HiddenContentKept => "a sanitise left hidden content in place: this build edits no page content, so it couldn't remove layers that are off, content outside the page or hidden text",
             Self::TounicodeConflict => "one glyph was used for two different texts; ToUnicode keeps the first",
             Self::WholeFontRebuilt => "a font that forbids subsetting was rebuilt with every glyph kept",
             Self::FlowKeepBroken => "blocks kept together are taller than a page, so the flow split them",
@@ -2069,7 +2069,7 @@ impl WarningCode {
             Self::XfaOnlyContentRemoved => "keep the active content to keep the form, or convert the form before sanitising",
             Self::ConformanceClaimRemoved => "keep the metadata if the file must keep its claim, or say the file no longer claims conformance",
             Self::RedactionMarksKept => "apply the redactions first, then sanitise",
-            Self::HiddenContentKept => "check the file with laminapdf reveal; removing most hidden content (off layers, off-page, low-contrast, tiny and covered text) comes in a later release, and invisible text and unapplied redactions are kept",
+            Self::HiddenContentKept => "sanitise in a build that edits content (the default Rust build, or the SDK with the extract or text module loaded); check the file with laminapdf reveal",
             Self::TounicodeConflict => "mark the second occurrence with /ActualText so extraction gets its text",
             Self::WholeFontRebuilt => "check that the font's licence allows this, or use a static TrueType or CFF version",
             Self::FlowKeepBroken => "split the keep group or drop keep-with-next on a heading chain, or use a taller page",

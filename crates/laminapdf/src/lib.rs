@@ -314,14 +314,14 @@ pub use laminapdf_ops::{
 #[cfg(feature = "content-edit")]
 pub use laminapdf_ops::{
     Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, SetAlt, SetTextStyle, StackPosition,
-    TextRunRef,
+    StripHiddenContent, TextRunRef,
 };
 pub use laminapdf_ops::{DigestAlgorithm, DocMdpLevel, PadesLevel, Sign, SignParams, SignTarget, SubFilter};
 pub use laminapdf_ops::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};
 pub use laminapdf_ops::{Fidelity, SubstituteKind, TextEditReport, TextSubstitution};
 pub use laminapdf_ops::{
-    Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning, StripActiveContent,
-    StripAnnotations, StripAttachments, StripMetadata,
+    KeptItem, KeptKind, Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning,
+    StripActiveContent, StripAnnotations, StripAttachments, StripMetadata,
 };
 pub use laminapdf_save::{
     ConstraintKind, DocMdpPermission, IncrementalOutput, MetadataUpdate, Renumber, Restriction, RewriteReason,

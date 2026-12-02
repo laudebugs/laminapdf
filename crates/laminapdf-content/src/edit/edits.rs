@@ -537,7 +537,7 @@ fn clips_after(ops: &[ContentOp]) -> bool {
 }
 
 /// The operators of `ops` that set state the object leaves behind, in order.
-fn leaked_state(ops: &[ContentOp]) -> Vec<ContentOp> {
+pub(super) fn leaked_state(ops: &[ContentOp]) -> Vec<ContentOp> {
     // State set inside a `q … Q` the operators open (an earlier edit's wrapper) ends there.
     let mut depth = 0_usize;
     let mut out = Vec::new();
