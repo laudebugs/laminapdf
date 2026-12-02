@@ -1,6 +1,7 @@
 // The password prompt (R03): a required question over the reader while an encrypted document waits
-// for its password. The password goes to the controller once per try and lives only in this field,
-// which empties when the document changes; a wrong one is announced under the field, which keeps
+// for its password. The password goes to the controller once per try and lives only in this field
+// (uncontrolled: never in React's state, props or the input's attributes), which empties when the
+// document changes or the prompt closes; a wrong one is announced under the field, which keeps
 // focus with its text selected. Open reads "Opening…" while the try runs. Cancel and Escape go
 // back to the home screen; a click outside or a swipe doesn't, since the question needs an answer.
 
@@ -24,7 +25,6 @@ export interface PasswordDialogProps {
 export function PasswordDialog({ reader }: PasswordDialogProps): ReactNode {
   const state = useStoreState(reader, (s) => s);
   const file = state.phase === "empty" ? undefined : state.file;
-  const [password, setPassword] = useState("");
   const [shown, setShown] = useState(false);
   // The document whose password is being tried: another one opening ends the try.
   const [trying, setTrying] = useState<PlatformFile | undefined>(undefined);
@@ -43,11 +43,16 @@ export function PasswordDialog({ reader }: PasswordDialogProps): ReactNode {
   // A different document, or none, never sees what was typed for this one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the document changes
   useEffect(() => {
-    setPassword("");
+    if (field.current !== null) field.current.value = "";
     setShown(false);
   }, [file]);
+  // Closed (opened, or cancelled): what was typed goes.
+  useEffect(() => {
+    if (!isOpen && field.current !== null) field.current.value = "";
+  }, [isOpen]);
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
+    const password = field.current?.value ?? "";
     if (password === "" || checking) return;
     setTrying(file);
     void reader.submitPassword(password);
@@ -80,9 +85,7 @@ export function PasswordDialog({ reader }: PasswordDialogProps): ReactNode {
             aria-label={message("reader.password.field")}
             aria-invalid={wrong || undefined}
             aria-describedby={wrong ? errorId : undefined}
-            value={password}
             readOnly={checking}
-            onChange={(event) => setPassword(event.target.value)}
           />
           <AriaToggleButton
             className="paper-password-show"

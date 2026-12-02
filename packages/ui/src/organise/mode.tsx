@@ -98,6 +98,8 @@ export interface OrganiseViewer {
     apply(ops: readonly object[], label: string): Promise<OrganiseEditResult>;
     /** Takes the newest step back. */
     undo(): Promise<unknown>;
+    /** What the file's limits forbid now (`organise`, `edit`, …): such an edit is refused before it is asked for. */
+    getState?(): { readonly forbidden: readonly string[] };
   };
   /** Shows page `index`, for a tile opened in Read. */
   goToPage(index: number): void;
@@ -147,6 +149,19 @@ export interface OrganiseState {
   /** What the last move said ("Moved pages 5–6 after page 9."), for the live region. */
   readonly announced: string;
 }
+
+/** The ops that assemble the document (bit 11): the rest of Organise's change the content (bit 4). */
+const ASSEMBLING: ReadonlySet<string> = new Set([
+  "rotatePages",
+  "insertBlankPages",
+  "deletePages",
+  "movePages",
+  "reversePages",
+  "duplicatePages",
+  "insertPagesFrom",
+  "replacePages",
+  "mergeDocuments",
+]);
 
 /** Page sizes in points for Blank pages…: US Letter and A4. */
 const SIZES = { letter: { width: 612, height: 792 }, a4: { width: 595.28, height: 841.89 } } as const;
@@ -390,6 +405,11 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
     indices: readonly number[],
     go: () => void,
   ): void {
+    const refused = this.#forbidden(ops);
+    if (refused !== undefined) {
+      this.#toasts.add({ message: refused });
+      return;
+    }
     void this.#engine
       .wouldViolate(ops)
       .then((violations) => {
@@ -398,6 +418,18 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
         else this.#set({ ask });
       })
       .catch(() => go());
+  }
+
+  /**
+   * Why the file's limits forbid `ops`, else undefined: a page's place, turn or presence needs
+   * assembling (bit 11), its boxes and labels changing the content (bit 4). The worker refuses
+   * them too; saying so here spares a drag or a key that seems to do nothing.
+   */
+  #forbidden(ops: readonly object[]): string | undefined {
+    const forbidden = this.#viewer.edits.getState?.().forbidden ?? [];
+    const tools = new Set(ops.map((op) => (ASSEMBLING.has((op as { op?: string }).op ?? "") ? "organise" : "edit")));
+    const tool = [...tools].find((t) => forbidden.includes(t)) as "organise" | "edit" | undefined;
+    return tool === undefined ? undefined : organiseWords(`edit.forbidden.${tool}`);
   }
 
   /** Applies `ops` as one step named `label`; `report` gives the toast's words, offered with Undo. */

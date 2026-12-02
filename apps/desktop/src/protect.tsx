@@ -7,6 +7,7 @@
 
 import { type ToastQueue, useStoreState } from "@laminapdf/ui";
 import {
+  choicesOfPending,
   laterMessage,
   ProtectDialog,
   ProtectFlow,
@@ -32,15 +33,19 @@ interface SecurityJson {
   readonly forbidden: readonly ("comment" | "edit" | "organise" | "fill")[];
   readonly pending: "set" | "remove" | null;
   readonly needsPassword: boolean;
+  readonly pendingProtection?: Parameters<typeof choicesOfPending>[0] | null;
 }
 
 /** The engine's answer as the flow reads it. */
 function nowOf(json: unknown): ProtectionNow {
   const security = json as SecurityJson;
+  const waiting = security.pendingProtection ?? undefined;
   return {
     info: security.info ?? undefined,
     needsPassword: security.needsPassword,
     pending: security.pending ?? undefined,
+    forbidden: security.forbidden,
+    ...(waiting === undefined ? {} : { pendingChoices: choicesOfPending(waiting) }),
   };
 }
 
@@ -122,16 +127,16 @@ export function useProtect(
   );
   const state = useStoreState(flow ?? IDLE, (s) => s);
   const history = useStoreState(engine?.viewer.edits ?? IDLE, (s) => s?.history);
-  // A new document, an undo, a redo or a save changes how the file is protected: read it again,
-  // and give the edit session what its limits forbid.
+  // A new document, an undo, a redo or a save changes how the file is protected: read it again
+  // (one call), and give the edit session what its limits forbid.
   useEffect(() => {
     if (flow === undefined || engine === undefined) return;
-    void flow.refresh().then(async () => {
-      const security = (await engine.client.documentSecurity().catch(() => undefined)) as SecurityJson | undefined;
-      if (security !== undefined) engine.viewer.edits.permit(security.forbidden);
+    void flow.refresh().then((now) => {
+      if (now?.forbidden !== undefined) engine.viewer.edits.permit(now.forbidden as SecurityJson["forbidden"]);
     });
   }, [flow, engine, history?.position, history?.unsaved]);
   const protectedNow = state?.now?.info !== undefined;
+  const limited = (state?.now?.forbidden?.length ?? 0) > 0;
   const actions = useMemo(
     (): Readonly<Record<string, () => void>> =>
       flow === undefined
@@ -139,8 +144,9 @@ export function useProtect(
         : {
             "security.protect": () => void flow.openProtect(),
             ...(protectedNow ? { "security.remove-protection": () => void flow.openRemove() } : {}),
+            ...(limited ? { "security.enter-permissions-password": () => void flow.openPermit() } : {}),
           },
-    [flow, protectedNow],
+    [flow, protectedNow, limited],
   );
   if (flow === undefined || state === undefined) return { actions, dialog: null, status: null, inspector: null };
   return { actions, ...parts(flow, state, engine?.client.current?.name ?? "") };
@@ -162,6 +168,7 @@ function parts(flow: ProtectFlow, state: ProtectState, fileName: string) {
           state={dialog.phase === "remove" ? dialog : undefined}
           onRemove={(password) => void flow.remove(password)}
           onChange={(password) => void flow.change(password)}
+          onPermit={(password) => void flow.permit(password)}
           onClose={() => flow.close()}
         />
       </>
@@ -169,6 +176,7 @@ function parts(flow: ProtectFlow, state: ProtectState, fileName: string) {
     status: (
       <ProtectionStatus
         now={state.now}
+        given={state.given}
         expanded={state.panelOpen}
         onPress={() => (state.panelOpen ? flow.closePanel() : flow.openPanel())}
       />
@@ -176,6 +184,7 @@ function parts(flow: ProtectFlow, state: ProtectState, fileName: string) {
     inspector: state.panelOpen ? (
       <ProtectionPanel
         now={state.now}
+        given={state.given}
         isOpen
         fileName={fileName}
         onChange={() => {
@@ -185,6 +194,10 @@ function parts(flow: ProtectFlow, state: ProtectState, fileName: string) {
         onRemove={() => {
           flow.closePanel();
           void flow.openRemove();
+        }}
+        onPermit={() => {
+          flow.closePanel();
+          void flow.openPermit();
         }}
         onClose={() => flow.closePanel()}
       />

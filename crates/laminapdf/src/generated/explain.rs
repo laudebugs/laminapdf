@@ -9097,7 +9097,7 @@ The decisions and todos behind this code:
 
 ## What happened
 
-An edit in the viewer's edit session (`@laminapdf/viewer`, or the desktop app's engine) asked for a change the file's permissions don't allow for the password that opened it: adding or changing comments, changing the content, inserting, rotating, deleting or moving pages, or filling in the form. Nothing changed.
+An edit in the viewer's edit session (`@laminapdf/viewer`, or the desktop app's engine) asked for a change the file's permissions don't allow for the password that opened it. Such a change adds or changes comments, changes the content, inserts, rotates, deletes or moves pages, or fills in the form. Nothing changed.
 
 ## Why
 

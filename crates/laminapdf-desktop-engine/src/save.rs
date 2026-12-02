@@ -234,6 +234,7 @@ fn adopt(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &Engi
         opened.protections.saved();
     }
     opened.source = Arc::clone(&saved);
+    opened.asks_password.set(None);
     if pending.mode == SavedAs::FullRewrite
         && let Some(backend) = backend
     {

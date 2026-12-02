@@ -60,6 +60,8 @@ const PROTECT: ProtectPhase = {
 
 const REMOVE: RemovePhase = {
   phase: "remove",
+  purpose: "remove",
+  given: false,
   info: INFO,
   needsPassword: true,
   field: true,
@@ -73,12 +75,20 @@ const protect = (state: Partial<ProtectPhase>) => (
 );
 
 const remove = (state: Partial<RemovePhase>) => (
-  <RemoveProtectionDialog state={{ ...REMOVE, ...state }} onRemove={noop} onChange={noop} onClose={noop} />
+  <RemoveProtectionDialog
+    state={{ ...REMOVE, ...state }}
+    onRemove={noop}
+    onChange={noop}
+    onPermit={noop}
+    onClose={noop}
+  />
 );
 
 const SIGNED = [{ kind: "approval", signer: "Amara Okafor", field: "Chair", date: "29 Oct 2026" }];
 
 const NOW = { info: INFO, needsPassword: true, pending: undefined };
+
+const LIMITED = { ...DEFAULT_PROTECT_CHOICES, limit: true, printing: "lowResolution" as const, copy: false };
 
 /** The protection dialogs, panel and item, in each state. */
 export const protectExamples: ProtectExample[] = [
@@ -104,6 +114,16 @@ export const protectExamples: ProtectExample[] = [
     element: () => remove({ field: false, info: { ...INFO, openedWith: "owner" } }),
   },
   {
+    component: "RemoveProtectionDialog",
+    state: "changing a limited file's protection",
+    element: () => remove({ purpose: "change" }),
+  },
+  {
+    component: "RemoveProtectionDialog",
+    state: "entering the permissions password",
+    element: () => remove({ purpose: "permit" }),
+  },
+  {
     component: "ProtectionPanel",
     state: "a protected file",
     element: () => (
@@ -113,7 +133,33 @@ export const protectExamples: ProtectExample[] = [
         fileName="Q3-board-report-protected.pdf"
         onChange={noop}
         onRemove={noop}
+        onPermit={noop}
         onClose={noop}
+      />
+    ),
+  },
+  {
+    component: "ProtectionPanel",
+    state: "a protect waiting for the save",
+    element: () => (
+      <ProtectionPanel
+        now={{ info: undefined, needsPassword: false, pending: "set", pendingChoices: LIMITED }}
+        isOpen
+        fileName="Q3-board-report.pdf"
+        onChange={noop}
+        onRemove={noop}
+        onClose={noop}
+      />
+    ),
+  },
+  {
+    component: "ProtectionStatus",
+    state: "protected when saved",
+    element: () => (
+      <ProtectionStatus
+        now={{ info: undefined, needsPassword: false, pending: "set" }}
+        expanded={false}
+        onPress={noop}
       />
     ),
   },

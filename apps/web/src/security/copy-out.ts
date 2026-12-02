@@ -63,7 +63,7 @@ export class CopyOutAsker implements ExternalStore<CopyOutState> {
 }
 
 /** Whether `error` is the refusal of a page copy that needs the permissions password. */
-export function needsOwner(error: unknown): boolean {
+function needsOwner(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && (error as { code?: unknown }).code === "owner-password-required"
   );

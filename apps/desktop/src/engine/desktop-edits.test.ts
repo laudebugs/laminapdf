@@ -78,20 +78,22 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     if (log !== undefined) to.push(log);
     state.protection = state.done.at(-1);
   };
+  /** The barriers' calls, which change no object: the outcome, or undefined for any other call. */
+  const barrier = (request: EditRequest): EditOutcome | undefined => {
+    if (request.kind === "cancelRewrite") state.rewrite = false;
+    else if (request.kind === "cancelEncryption") moveProtection("undo");
+    else if (request.kind === "redoProtection") moveProtection("redo");
+    else return undefined;
+    return report([], null, false);
+  };
   const run = (request: EditRequest): Promise<EditOutcome> => {
     calls.push(request.kind);
     try {
       if (request.kind === "previewSanitise") throw new Error("this engine doesn't preview");
-      if (request.kind === "cancelRewrite") {
-        state.rewrite = false;
-        return Promise.resolve(report([], null, false));
-      }
-      if (request.kind === "cancelEncryption" || request.kind === "redoProtection") {
-        moveProtection(request.kind === "cancelEncryption" ? "undo" : "redo");
-        return Promise.resolve(report([], null, false));
-      }
       if (request.kind === "security" || request.kind === "authenticateOwner") throw new Error("not this engine");
-      return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind));
+      const done = barrier(request);
+      if (done !== undefined) return Promise.resolve(done);
+      return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind as "undo" | "redo"));
     } catch (e) {
       return Promise.reject(e);
     }

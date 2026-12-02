@@ -83,7 +83,8 @@ export type EditActions = Readonly<
       | "nav.previous-thread-part"
       | "security.sanitise"
       | "security.protect"
-      | "security.remove-protection",
+      | "security.remove-protection"
+      | "security.enter-permissions-password",
       () => void
     >
   >
@@ -274,10 +275,17 @@ function useProtect(
     protect?.subscribe ?? NOTHING_TO_HEAR,
     () => protect?.getState().now?.info !== undefined,
   );
+  // Limits bind whoever opened the file: Enter the permissions password… lifts them.
+  const limited = useSyncExternalStore(
+    protect?.subscribe ?? NOTHING_TO_HEAR,
+    () => (protect?.getState().now?.forbidden?.length ?? 0) > 0,
+  );
   const actions = useMemo(
     () =>
-      protect === undefined || later === undefined ? NO_ACTIONS : later.protectActions(protect, modes, protectedNow),
-    [protect, later, modes, protectedNow],
+      protect === undefined || later === undefined
+        ? NO_ACTIONS
+        : later.protectActions(protect, modes, { protectedNow, limited }),
+    [protect, later, modes, protectedNow, limited],
   );
   return { protect, actions };
 }

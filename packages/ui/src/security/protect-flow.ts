@@ -22,6 +22,7 @@ import {
   type ProtectSignature,
   protectOptions,
   protectProblems,
+  tiedChoices,
 } from "./protect.js";
 
 /** How the open document is protected now. */
@@ -32,6 +33,10 @@ export interface ProtectionNow {
   readonly needsPassword: boolean;
   /** A protect or a removal waits for the next save. */
   readonly pending: "set" | "remove" | undefined;
+  /** The choices of the protect waiting for the save (no password), when one waits. */
+  readonly pendingChoices?: ProtectChoices | undefined;
+  /** What the file's limits forbid now (`comment`, `edit`, `organise`, `fill`). */
+  readonly forbidden?: readonly string[] | undefined;
 }
 
 /** What the flow asks of the app. */
@@ -73,9 +78,19 @@ export interface ProtectPhase {
   readonly error: string | undefined;
 }
 
-/** The Remove protection dialog. */
+/**
+ * The dialog over the file's protection summary: Remove protection; Change protection, which asks
+ * for the permissions password before Protect opens; or Enter the permissions password, which only
+ * lifts the limits while the file is open.
+ */
+export type RemovePurpose = "remove" | "change" | "permit";
+
+/** The Remove protection dialog, or one of its two siblings (`purpose`). */
 export interface RemovePhase {
   readonly phase: "remove";
+  readonly purpose: RemovePurpose;
+  /** The permissions password was given after the file opened. */
+  readonly given: boolean;
   readonly info: ProtectionInfo;
   readonly needsPassword: boolean;
   /** Whether the permissions password must be typed first. */
@@ -101,9 +116,11 @@ export interface ProtectState {
   readonly now: ProtectionNow | undefined;
   /** Whether the protection panel shows. */
   readonly panelOpen: boolean;
+  /** The permissions password was given after the file opened (it lifted the limits). */
+  readonly given: boolean;
 }
 
-const START: ProtectState = { dialog: { phase: "closed" }, now: undefined, panelOpen: false };
+const START: ProtectState = { dialog: { phase: "closed" }, now: undefined, panelOpen: false, given: false };
 
 /** The error codes with words of their own. */
 const KNOWN_ERRORS = [
@@ -112,6 +129,8 @@ const KNOWN_ERRORS = [
   "encryption-no-password",
   "encryption-no-entropy",
   "edit-diverged",
+  "edit-forbidden",
+  "protection-pending",
 ] as const;
 
 /** An error's code: a Lamina PDF error's `code`, or the desktop engine's, which it sends as its message. */
@@ -154,7 +173,11 @@ export class ProtectFlow {
   async refresh(): Promise<ProtectionNow | undefined> {
     try {
       const now = await this.#host.security();
-      this.#set({ now, ...(now.info === undefined ? { panelOpen: false } : {}) });
+      const shown = now.info !== undefined || now.pending !== undefined;
+      // A file no longer opened with the permissions password (another opened, or saved without
+      // protection) has had none given.
+      const given = this.#state.given && now.info?.openedWith === "owner";
+      this.#set({ now, given, ...(shown ? {} : { panelOpen: false }) });
       return now;
     } catch {
       return undefined;
@@ -176,11 +199,13 @@ export class ProtectFlow {
       return;
     }
     if (now.info !== undefined && needsPermissionsPassword(now.info)) {
-      this.#showRemove(now.info, now.needsPassword);
+      this.#showRemove(now.info, now.needsPassword, "change");
       return;
     }
-    const choices = now.info === undefined ? DEFAULT_CHOICES : choicesFrom(now.info, now.needsPassword);
-    await this.#showProtect(choices, now.info !== undefined, turn);
+    // A protect waiting for the save is what changes now: the dialog starts from its choices.
+    const choices =
+      now.pendingChoices ?? (now.info === undefined ? DEFAULT_CHOICES : choicesFrom(now.info, now.needsPassword));
+    await this.#showProtect(choices, now.info !== undefined || now.pendingChoices !== undefined, turn);
   }
 
   /** Reads what the Protect dialog warns of, then shows it with `choices`. */
@@ -205,13 +230,31 @@ export class ProtectFlow {
       this.#set({ dialog: { phase: "closed" } });
       return;
     }
-    this.#showRemove(now.info, now.needsPassword);
+    this.#showRemove(now.info, now.needsPassword, "remove");
   }
 
-  #showRemove(info: ProtectionInfo, needsPassword: boolean): void {
+  /**
+   * Opens Enter the permissions password…, which lifts the file's limits while it is open (the
+   * file doesn't change); nothing happens when no limit binds whoever opened it.
+   */
+  async openPermit(): Promise<void> {
+    const turn = ++this.#turn;
+    this.#set({ dialog: { phase: "reading" } });
+    const now = await this.refresh();
+    if (turn !== this.#turn) return;
+    if (now?.info === undefined || !needsPermissionsPassword(now.info)) {
+      this.#set({ dialog: { phase: "closed" } });
+      return;
+    }
+    this.#showRemove(now.info, now.needsPassword, "permit");
+  }
+
+  #showRemove(info: ProtectionInfo, needsPassword: boolean, purpose: RemovePurpose): void {
     this.#set({
       dialog: {
         phase: "remove",
+        purpose,
+        given: this.#state.given,
         info,
         needsPassword,
         field: needsPermissionsPassword(info),
@@ -225,8 +268,8 @@ export class ProtectFlow {
   /** Changes the Protect dialog's choices. */
   choose(next: Partial<ProtectChoices>): void {
     const { dialog } = this.#state;
-    if (dialog.phase !== "protect") return;
-    this.#set({ dialog: { ...dialog, choices: { ...dialog.choices, ...next }, error: undefined } });
+    if (dialog.phase !== "protect" || dialog.busy !== undefined) return;
+    this.#set({ dialog: { ...dialog, choices: tiedChoices(dialog.choices, next), error: undefined } });
   }
 
   /**
@@ -246,7 +289,7 @@ export class ProtectFlow {
         ? await this.#host.protectCopy(options, { removeClaim: dialog.pdfa })
         : await this.#host.protect(options, { removeClaim: dialog.pdfa, signed: dialog.signatures.length > 0 });
       if (turn !== this.#turn) return done;
-      if (done) this.close();
+      if (done) this.#closeNow();
       else this.#set({ dialog: { ...dialog, busy: undefined } });
       if (done && !copy) void this.refresh();
       return done;
@@ -271,7 +314,7 @@ export class ProtectFlow {
     const turn = this.#turn;
     try {
       await this.#host.remove();
-      if (turn === this.#turn) this.close();
+      if (turn === this.#turn) this.#closeNow();
       void this.refresh();
       return true;
     } catch (error) {
@@ -287,11 +330,22 @@ export class ProtectFlow {
     }
   }
 
-  /** Change passwords or limits…: the permissions password first when the field shows, then Protect, pre-filled. */
+  /**
+   * Change passwords or limits…: the permissions password first when the field shows, then
+   * Protect, pre-filled with the protect waiting for the save, else the file's protection.
+   */
   async change(password: string): Promise<boolean> {
     if (!(await this.#authorise(password))) return false;
     const dialog = this.#state.dialog as RemovePhase;
-    await this.#showProtect(choicesFrom(dialog.info, dialog.needsPassword), true, this.#turn);
+    const pending = this.#state.now?.pendingChoices;
+    await this.#showProtect(pending ?? choicesFrom(dialog.info, dialog.needsPassword), true, this.#turn);
+    return true;
+  }
+
+  /** Enter the permissions password…: checks `password`, which lifts the limits; the dialog closes once it does. */
+  async permit(password: string): Promise<boolean> {
+    if (!(await this.#authorise(password))) return false;
+    this.#closeNow();
     return true;
   }
 
@@ -312,7 +366,7 @@ export class ProtectFlow {
     try {
       await this.#host.authenticate(password);
       if (turn !== this.#turn) return false;
-      this.#set({ dialog: { ...dialog, field: false, busy: false, wrong: undefined } });
+      this.#set({ given: true, dialog: { ...dialog, field: false, given: true, busy: false, wrong: undefined } });
       void this.refresh();
       return true;
     } catch (error) {
@@ -330,8 +384,14 @@ export class ProtectFlow {
     }
   }
 
-  /** Closes the dialog. */
+  /** Closes the dialog; not while it protects, saves or checks a password, which can't be called back. */
   close(): void {
+    const { dialog } = this.#state;
+    if ((dialog.phase === "protect" && dialog.busy !== undefined) || (dialog.phase === "remove" && dialog.busy)) return;
+    this.#closeNow();
+  }
+
+  #closeNow(): void {
     this.#turn += 1;
     this.#set({ dialog: { phase: "closed" } });
   }

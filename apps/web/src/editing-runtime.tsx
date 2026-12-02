@@ -375,10 +375,12 @@ export function SaveNotices({ flow }: { flow: SaveFlow }): ReactNode {
     <>
       {failure === undefined ? null : (
         <div className="web-save-failure">
-          <Notice tone="danger" title={message("save.failed", failure)} />
-          <Button size={26} onPress={() => flow.retry()}>
-            {message("save.failed.retry")}
-          </Button>
+          <Notice tone="danger" title={message("save.failed", { name: failure.name, reason: failure.reason })} />
+          {failure.retry ? (
+            <Button size={26} onPress={() => flow.retry()}>
+              {message("save.failed.retry")}
+            </Button>
+          ) : null}
           <Button variant="ghost" size={26} onPress={() => flow.dismissFailure()}>
             {message("save.failed.dismiss")}
           </Button>

@@ -50,7 +50,14 @@ export interface SaveFlowState {
   /** The standards the file claims, and what the edits so far break of them. */
   readonly claims: ClaimsView;
   /** The last save's failure, until a save works or it is dismissed. */
-  readonly failure: { readonly name: string; readonly reason: string } | undefined;
+  readonly failure:
+    | {
+        readonly name: string;
+        readonly reason: string;
+        /** Try again can run it again: not a protected copy, whose passwords the page doesn't keep. */
+        readonly retry: boolean;
+      }
+    | undefined;
 }
 
 const NO_CLAIMS: ClaimsView = { names: {}, issues: [] };
@@ -389,7 +396,7 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
     } catch (error) {
       reportError(error);
       this.#retry = () => void this.save(how, agreed);
-      this.#set({ failure: { name, reason: failureReason(error) } });
+      this.#set({ failure: { name, reason: failureReason(error), retry: true } });
       return false;
     }
   }
@@ -438,9 +445,10 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
       const { name, bytes } = await this.#engine.copyWithEdit(ops, options);
       return await this.#writeCopy(name, bytes);
     } catch (error) {
-      // A protect's passwords aren't kept for Try again: the page keeps no password. Protect asks again.
+      // A protect's passwords aren't kept for Try again: the page keeps no password, so the failure
+      // offers none, and Protect asks for them again.
       const secret = ops.some((op) => op.op === "setEncryption");
-      this.#failed(error, secret ? () => undefined : () => void this.copyWith(ops, signatures, agreed));
+      this.#failed(error, secret ? undefined : () => void this.copyWith(ops, signatures, agreed));
       return false;
     }
   }
@@ -462,11 +470,11 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
     return result.saved;
   }
 
-  /** Shows a write's failure under the top bar, with Try again running `retry`. */
-  #failed(error: unknown, retry: () => void): void {
+  /** Shows a write's failure under the top bar, with Try again running `retry` (none without it). */
+  #failed(error: unknown, retry: (() => void) | undefined): void {
     reportError(error);
     this.#retry = retry;
-    this.#set({ failure: { name: this.#fileName(), reason: failureReason(error) } });
+    this.#set({ failure: { name: this.#fileName(), reason: failureReason(error), retry: retry !== undefined } });
   }
 
   /**

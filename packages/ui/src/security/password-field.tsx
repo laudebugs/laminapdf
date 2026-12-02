@@ -1,8 +1,10 @@
 // A password field for the protection dialogs (Paper G06): its label above, the masked input with
 // a Show toggle (a button with `aria-pressed`) inside its border, an error or a help line under it.
 // The input is uncontrolled: what is typed lives in the field alone, never in React's state or
-// props, and the parent reads it through `inputRef` when it needs it. Browsers are asked not to
-// fill or keep it.
+// props, and the parent reads it through `inputRef` when it needs it. Browsers and password
+// managers are asked not to fill or keep it: `autocomplete="off"`, and the attributes 1Password,
+// LastPass, Bitwarden and Dashlane read to leave a field alone. A browser may still offer to save
+// what was typed: the page itself never does.
 
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, type RefObject, useId, useState } from "react";
@@ -23,17 +25,14 @@ export interface PasswordFieldProps {
   readonly onInput?: () => void;
   /** Called on Enter. */
   readonly onEnter?: () => void;
+  /** Called as the field loses the focus. */
+  readonly onBlur?: () => void;
   readonly autoFocus?: boolean;
   readonly isDisabled?: boolean;
   /** The error is the answer to a press (a wrong password): announced as it appears. */
   readonly announce?: boolean;
   /** The ID of a help line drawn elsewhere (one under two fields) that describes this one too. */
   readonly describedBy?: string | undefined;
-  /**
-   * `new` for a password being chosen (no saved one filled in), `existing` for one being checked
-   * (no strong password suggested); browsers are asked to keep neither.
-   */
-  readonly purpose?: "new" | "existing";
 }
 
 /** A masked password field with Show. */
@@ -53,9 +52,13 @@ export function PasswordField(props: PasswordFieldProps): ReactNode {
           id={id}
           className="paper-password-input"
           type={shown ? "text" : "password"}
-          // Nothing here is a sign-in to fill or remember: a new password isn't filled with a saved
-          // one, and a field that checks a file's password isn't offered a strong new one.
-          autoComplete={props.purpose === "existing" ? "off" : "new-password"}
+          // Nothing here is a sign-in to fill, suggest or remember ("new-password" would have a
+          // browser offer to generate and save one): the file's password isn't the site's.
+          autoComplete="off"
+          data-1p-ignore=""
+          data-lpignore="true"
+          data-bwignore=""
+          data-form-type="other"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -67,6 +70,7 @@ export function PasswordField(props: PasswordFieldProps): ReactNode {
             [below === undefined ? undefined : `${id}-below`, props.describedBy].filter(Boolean).join(" ") || undefined
           }
           onInput={props.onInput}
+          onBlur={props.onBlur}
           onKeyDown={(event) => {
             if (event.key === "Enter") props.onEnter?.();
           }}

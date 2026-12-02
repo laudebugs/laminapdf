@@ -203,6 +203,8 @@ export class EditSession {
   /**
    * Takes what the file's permissions forbid now: less once the permissions password was given,
    * or a save wrote other limits.
+   *
+   * @since 0.9.0
    */
   permit(forbidden: readonly Forbidden[]): void {
     const same =

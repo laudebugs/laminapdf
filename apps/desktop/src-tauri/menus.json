@@ -149,6 +149,11 @@
           "title": "Remove protection…"
         },
         {
+          "kind": "command",
+          "id": "security.enter-permissions-password",
+          "title": "Enter the permissions password…"
+        },
+        {
           "kind": "separator"
         },
         {

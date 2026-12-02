@@ -8,6 +8,7 @@
 import type { Op } from "@laminapdf/sdk";
 import { type ModeRegistry, type ShellLayout, type ToastQueue, usePhone, useStoreState } from "@laminapdf/ui";
 import {
+  choicesOfPending,
   laterMessage,
   ProtectDialog,
   ProtectFlow,
@@ -21,6 +22,7 @@ import {
 } from "@laminapdf/ui/editing";
 import { authenticateOwner, documentSecurity, signatureNames, type Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect } from "react";
+import { forbidden } from "../edit-toasts.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { PROTECTION_PANEL } from "./inspector-id.ts";
@@ -78,6 +80,8 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
         info: now.info as ProtectionInfo | undefined,
         needsPassword: now.needsPassword,
         pending: now.pending,
+        forbidden: now.forbidden,
+        ...(now.pendingProtection === undefined ? {} : { pendingChoices: choicesOfPending(now.pendingProtection) }),
       };
     },
     signatures: () => signaturesOf(engine, viewer),
@@ -107,6 +111,15 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
   });
   flows.set(viewer, flow);
   void flow.refresh();
+  // An edit the file's limits forbid (a gesture no disabled tool stopped): say so, with the way to
+  // lift them.
+  viewer.edits.onFailed((failure) => {
+    if (!forbidden(failure.error)) return;
+    toasts.add({
+      message: laterMessage("edit.forbidden.refused"),
+      action: { label: laterMessage("permit.open"), onPress: () => void flow.openPermit() },
+    });
+  });
   // An undo, a redo or a save changes what is pending or how the file is protected.
   let last = "";
   viewer.edits.subscribe(() => {
@@ -119,12 +132,17 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
   return flow;
 }
 
-/** The handlers of `security.protect` and, while the file is protected, `security.remove-protection`. */
+/**
+ * The handlers of `security.protect`, while the file is protected `security.remove-protection`,
+ * and while its limits bind whoever opened it `security.enter-permissions-password`.
+ */
 export function protectActions(
   flow: ProtectFlow,
   modes: ModeRegistry,
-  protectedNow: boolean,
-): Partial<Record<"security.protect" | "security.remove-protection", () => void>> {
+  now: { readonly protectedNow: boolean; readonly limited: boolean },
+): Partial<
+  Record<"security.protect" | "security.remove-protection" | "security.enter-permissions-password", () => void>
+> {
   // From Read mode they move to Edit first: they change the file (§8.11).
   const toEdit = () => {
     const { current, modes: all } = modes.getState();
@@ -135,7 +153,9 @@ export function protectActions(
       toEdit();
       void flow.openProtect();
     },
-    ...(protectedNow
+    // Lifting the limits changes nothing in the file: it stays in the mode it is in.
+    ...(now.limited ? { "security.enter-permissions-password": () => void flow.openPermit() } : {}),
+    ...(now.protectedNow
       ? {
           "security.remove-protection": () => {
             toEdit();
@@ -166,6 +186,7 @@ export function ProtectEditing({ flow }: ProtectEditingProps): ReactNode {
         state={dialog.phase === "remove" ? dialog : undefined}
         onRemove={(password) => void flow.remove(password)}
         onChange={(password) => void flow.change(password)}
+        onPermit={(password) => void flow.permit(password)}
         onClose={() => flow.close()}
       />
     </>
@@ -180,6 +201,7 @@ export function ProtectStatusItem(props: {
 }): ReactNode {
   const { flow, layout } = props;
   const now = useStoreState(flow, (s) => s.now);
+  const given = useStoreState(flow, (s) => s.given);
   const open = useStoreState(flow, (s) => s.panelOpen);
   const phone = usePhone();
   const docked = open && !phone;
@@ -195,7 +217,12 @@ export function ProtectStatusItem(props: {
   }, [holder, flow, phone]);
   return (
     <>
-      <ProtectionStatus now={now} expanded={open} onPress={() => (open ? flow.closePanel() : flow.openPanel())} />
+      <ProtectionStatus
+        now={now}
+        given={given}
+        expanded={open}
+        onPress={() => (open ? flow.closePanel() : flow.openPanel())}
+      />
       {phone ? <ProtectionDock flow={flow} fileName={props.fileName} /> : null}
     </>
   );
@@ -205,10 +232,12 @@ export function ProtectStatusItem(props: {
 export function ProtectionDock(props: { readonly flow: ProtectFlow; readonly fileName: string }): ReactNode {
   const { flow, fileName } = props;
   const now = useStoreState(flow, (s) => s.now);
+  const given = useStoreState(flow, (s) => s.given);
   const open = useStoreState(flow, (s) => s.panelOpen);
   return (
     <ProtectionPanel
       now={now}
+      given={given}
       isOpen={open}
       fileName={fileName}
       onChange={() => {
@@ -218,6 +247,10 @@ export function ProtectionDock(props: { readonly flow: ProtectFlow; readonly fil
       onRemove={() => {
         flow.closePanel();
         void flow.openRemove();
+      }}
+      onPermit={() => {
+        flow.closePanel();
+        void flow.openPermit();
       }}
       onClose={() => flow.closePanel()}
     />

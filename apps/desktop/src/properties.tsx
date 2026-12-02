@@ -145,8 +145,10 @@ function useDocumentProperties(
 /** What the engine reads for the dialog `start` opened, and whether that document can take its edits. */
 async function readShown(engine: DesktopEngine, start: Shown): Promise<Shown> {
   const { client, viewer } = engine;
-  // An encrypted file takes edits too: the engine keeps its password while it is open.
-  const editable = client.current !== undefined && viewer.edits.getState().blocked === undefined;
+  // An encrypted file takes edits too: the engine keeps its password while it is open. One whose
+  // limits forbid changing its content (bit 4) shows its properties read-only.
+  const { blocked, forbidden } = viewer.edits.getState();
+  const editable = client.current !== undefined && blocked === undefined && !forbidden.includes("edit");
   const read = await client.properties();
   const context = read.labels === undefined ? start.context : { ...start.context, labels: read.labels };
   const state: PropertiesState = { status: "ready", properties: read.properties };

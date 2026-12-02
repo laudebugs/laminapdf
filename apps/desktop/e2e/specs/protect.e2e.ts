@@ -3,12 +3,13 @@
 // limits, and saves it in place; opened again, it asks for its password, refuses a wrong one, and
 // the status bar's security item says how it is protected. File ▸ Remove protection… on a file
 // opened with its open password asks for the permissions password, says when it doesn't match and
-// changes nothing, then removes the protection, which a save writes. The passwords are the
-// fixtures' own; neither is in a saved file.
+// changes nothing, then removes the protection, which a save writes. A signed file's Protect says
+// how many signatures go and offers Save a protected copy…; a PDF/A file's says its claim goes. The
+// passwords are the fixtures' own; neither is in a saved file.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
-import { closeAll, fixture, focusWindow, menuClick, open, openAndWait, waitForSharpSince } from "../app.ts";
+import { closeAll, fixture, focusWindow, menuClick, open, openAndWait, waitForSharpSince, withText } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "protect");
@@ -88,7 +89,7 @@ async function reopenAndRead(path: string): Promise<void> {
   const password = $('input[aria-label="Password"]');
   await password.setValue("not-the-password");
   await $("button=Open").click();
-  await $("*=Passwords are case-sensitive").waitForDisplayed({ timeoutMsg: "a wrong password wasn't refused" });
+  await withText("Passwords are case-sensitive").waitForDisplayed({ timeoutMsg: "a wrong password wasn't refused" });
   await password.setValue(OPEN);
   await $("button=Open").click();
   await waitForSharpSince(0, since);
@@ -137,9 +138,9 @@ describe("protect", () => {
     const owner = await field(dialog, "Permissions password");
     await owner.setValue(OPEN);
     await dialog.$("button=Remove protection").click();
-    await dialog
-      .$("*=That password doesn’t match")
-      .waitForDisplayed({ timeoutMsg: "a wrong permissions password wasn't refused" });
+    await withText("That password doesn’t match").waitForDisplayed({
+      timeoutMsg: "a wrong permissions password wasn't refused",
+    });
     expect(await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)).toBe(0);
     await owner.setValue(OWNER);
     await dialog.$("button=Remove protection").click();
@@ -151,5 +152,41 @@ describe("protect", () => {
     await closeAll();
     await openAndWait(path);
     expect(await $('input[aria-label="Password"]').isDisplayed()).toBe(false);
+  });
+});
+
+describe("protect's notices", () => {
+  beforeEach(async () => {
+    await closeAll();
+  });
+
+  it("says a signed file's protect removes its signature, and offers Save a protected copy…", async () => {
+    await openAndWait(fixture("fixtures", "signed", "approval.pdf"));
+    await focusWindow();
+    await menuClick("cmd:security.protect");
+    const dialog = await dialogNamed("Protect document");
+    await withText("Protecting removes 1 signature.").waitForDisplayed({
+      timeout: 20_000,
+      timeoutMsg: "the signed-file notice didn't show",
+    });
+    expect(await dialog.$("button=Save a protected copy…").isDisplayed()).toBe(true);
+    expect(await dialog.$("button=Remove signature and protect").isDisplayed()).toBe(true);
+    await dialog.$("button=Cancel").click();
+    await dialog.waitForDisplayed({ reverse: true, timeoutMsg: "Protect document didn't close" });
+    expect(await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)).toBe(0);
+  });
+
+  it("says a PDF/A file's claim goes before it is protected", async () => {
+    await openAndWait(fixture("fixtures", "forms", "pdfa-form.pdf"));
+    await focusWindow();
+    await menuClick("cmd:security.protect");
+    const dialog = await dialogNamed("Protect document");
+    await withText("This file says it meets PDF/A.").waitForDisplayed({
+      timeout: 20_000,
+      timeoutMsg: "the PDF/A notice didn't show",
+    });
+    expect(await dialog.$("button=Remove the PDF/A claim and protect").isDisplayed()).toBe(true);
+    await dialog.$("button=Cancel").click();
+    await dialog.waitForDisplayed({ reverse: true, timeoutMsg: "Protect document didn't close" });
   });
 });

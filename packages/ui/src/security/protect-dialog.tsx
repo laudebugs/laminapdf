@@ -8,7 +8,7 @@
 // them or protects, and empties the fields when it closes. On a phone, Dialog makes it a sheet at
 // the large detent.
 
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "../components/button.js";
 import { Checkbox } from "../components/choice.js";
 import { Select } from "../components/field.js";
@@ -40,11 +40,14 @@ export interface ProtectDialogProps {
   readonly onClose: () => void;
 }
 
-/** The words of each field's problem, once the person tried to protect (or typed the second password). */
-function problemWords(problems: ProtectProblems, tried: boolean, againTyped: boolean) {
+/**
+ * The words of each field's problem, once the person tried to protect; a mismatch also once the
+ * second password is typed out (as long as the first, or left).
+ */
+function problemWords(problems: ProtectProblems, tried: boolean, againDone: boolean) {
   return {
     open: tried && problems.open !== undefined ? laterMessage("protect.problem.open") : undefined,
-    again: (tried || againTyped) && problems.again !== undefined ? laterMessage("protect.problem.again") : undefined,
+    again: (tried || againDone) && problems.again !== undefined ? laterMessage("protect.problem.again") : undefined,
     permissions:
       problems.permissions === "same" || (tried && problems.permissions === "empty")
         ? laterMessage(problems.permissions === "same" ? "protect.problem.same" : "protect.problem.permissions")
@@ -57,6 +60,7 @@ function problemWords(problems: ProtectProblems, tried: boolean, againTyped: boo
 function goLabel(state: ProtectPhase): string {
   if (state.busy === "protect") return laterMessage("protect.go.busy");
   const count = state.signatures.length;
+  if (count > 0 && state.pdfa) return laterMessage(count === 1 ? "protect.go.signedPdfa" : "protect.go.signedManyPdfa");
   if (count > 0) return laterMessage(count === 1 ? "protect.go.signed" : "protect.go.signedMany");
   return laterMessage(state.pdfa ? "protect.go.pdfa" : "protect.go");
 }
@@ -83,6 +87,7 @@ function Limits(props: {
   readonly field: ReactNode;
 }): ReactNode {
   const { choices, onChoose } = props;
+  const fillNote = useId();
   return (
     <div className="paper-protect-group">
       {props.field}
@@ -97,12 +102,23 @@ function Limits(props: {
         <Checkbox isSelected={choices.copy} onChange={(copy) => onChoose({ copy })}>
           {laterMessage("protect.allow.copy")}
         </Checkbox>
-        <Checkbox isSelected={choices.fillForms} onChange={(fillForms) => onChoose({ fillForms })}>
-          {laterMessage("protect.allow.fillForms")}
-        </Checkbox>
         <Checkbox isSelected={choices.comment} onChange={(comment) => onChoose({ comment })}>
           {laterMessage("protect.allow.comment")}
         </Checkbox>
+        {/* Adding comments lets people fill in forms too (bit 6): ticked and fixed while it is. */}
+        <Checkbox
+          isSelected={choices.fillForms}
+          isDisabled={choices.comment}
+          onChange={(fillForms) => onChoose({ fillForms })}
+          {...(choices.comment ? { "aria-describedby": fillNote } : {})}
+        >
+          {laterMessage("protect.allow.fillForms")}
+        </Checkbox>
+        {choices.comment ? (
+          <p id={fillNote} className="paper-protect-note">
+            {laterMessage("protect.allow.fillNote")}
+          </p>
+        ) : null}
         <Checkbox isSelected={choices.assemble} onChange={(assemble) => onChoose({ assemble })}>
           {laterMessage("protect.allow.assemble")}
         </Checkbox>
@@ -123,18 +139,37 @@ function useChecks(choices: ProtectChoices | undefined) {
     permissions: permissions.current?.value ?? "",
   });
   const [problems, setProblems] = useState<ProtectProblems>({});
-  const [length, setLength] = useState(0);
-  const [againTyped, setAgainTyped] = useState(false);
+  // Whether Type it again is typed out: as long as the open password, or left. A count, never
+  // what was typed, and the count isn't shown.
+  const [againDone, setAgainDone] = useState(false);
+  const [againLeft, setAgainLeft] = useState(false);
   const check = () => {
     if (choices === undefined) return;
     const typed = read();
     setProblems(protectProblems(choices, typed));
-    setLength(typed.open.length);
-    setAgainTyped(typed.again !== "");
+    setAgainDone(typed.again !== "" && typed.again.length >= typed.open.length);
+  };
+  /** Type it again lost the focus with something typed: a mismatch shows from now on. */
+  const leftAgain = () => setAgainLeft((again.current?.value ?? "") !== "");
+  /** Puts the focus in the first field with a problem, after a press that found some. */
+  const focusFirst = (found: ProtectProblems) => {
+    const first =
+      found.open !== undefined
+        ? open
+        : found.again !== undefined
+          ? again
+          : found.permissions !== undefined
+            ? permissions
+            : undefined;
+    first?.current?.focus();
   };
   // One object for the dialog's life: the effect that empties the fields on unmount runs once.
   const refs = useMemo(() => ({ open, again, permissions }), []);
-  return { refs, read, problems, length, againTyped, check };
+  const reset = useCallback(() => {
+    setAgainDone(false);
+    setAgainLeft(false);
+  }, []);
+  return { refs, read, problems, againDone: againDone || againLeft, check, leftAgain, focusFirst, reset };
 }
 
 /** The fields' checks and what each field's problem is, as the dialog shows them. */
@@ -149,6 +184,7 @@ function OpenPasswords(props: {
 }): ReactNode {
   const { checks, error, busy, onEnter } = props;
   const helpId = useId();
+  // Errors appear as the answer to a press or to typing out the second password: announced.
   return (
     <div className="paper-protect-group paper-protect-pair">
       <PasswordField
@@ -156,6 +192,7 @@ function OpenPasswords(props: {
         showLabel={laterMessage("protect.show.open")}
         inputRef={checks.refs.open}
         error={error.open}
+        announce
         describedBy={helpId}
         onInput={checks.check}
         onEnter={onEnter}
@@ -167,14 +204,14 @@ function OpenPasswords(props: {
         showLabel={laterMessage("protect.show.again")}
         inputRef={checks.refs.again}
         error={error.again}
+        announce
         onInput={checks.check}
+        onBlur={checks.leftAgain}
         onEnter={onEnter}
         isDisabled={busy}
       />
       <p id={helpId} className="paper-password-help paper-protect-pair-help">
-        {checks.length === 0
-          ? laterMessage("protect.openHelp")
-          : laterCountMessage(checks.length, { one: "protect.openHelp.one", many: "protect.openHelp.count" })}
+        {laterMessage("protect.openHelp")}
       </p>
     </div>
   );
@@ -240,6 +277,7 @@ function PasswordTab(props: {
               showLabel={laterMessage("protect.show.permissions")}
               inputRef={checks.refs.permissions}
               error={words.permissions}
+              announce
               onInput={checks.check}
               onEnter={onEnter}
               autoFocus={!choices.requireOpen}
@@ -262,7 +300,7 @@ export function ProtectDialog(props: ProtectDialogProps): ReactNode {
   const isOpen = state !== undefined;
   const choices = state?.choices;
   const checks = useChecks(choices);
-  const { refs } = checks;
+  const { refs, reset } = checks;
   const [tried, setTried] = useState(false);
   // The choices changed (a box ticked): the fields are checked against them again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the choices change
@@ -272,15 +310,18 @@ export function ProtectDialog(props: ProtectDialogProps): ReactNode {
     if (isOpen) return;
     emptyFields([refs.open, refs.again, refs.permissions]);
     setTried(false);
-  }, [isOpen, refs]);
+    reset();
+  }, [isOpen, refs, reset]);
   // Unmounted (the document closed): what was typed goes too.
   useEffect(() => () => emptyFields([refs.open, refs.again, refs.permissions]), [refs]);
   const go = (copy: boolean) => {
     if (state === undefined) return;
     setTried(true);
     const typed = checks.read();
-    if (!canProtect(protectProblems(state.choices, typed))) {
+    const found = protectProblems(state.choices, typed);
+    if (!canProtect(found)) {
       checks.check();
+      checks.focusFirst(found);
       return;
     }
     props.onProtect(typed, copy);
@@ -291,8 +332,12 @@ export function ProtectDialog(props: ProtectDialogProps): ReactNode {
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={laterMessage("protect.title")}
-      description={laterMessage("protect.description")}
+      title={laterMessage(state?.change === true ? "protect.title.change" : "protect.title")}
+      description={laterMessage(
+        choices !== undefined && !choices.requireOpen && choices.limit
+          ? "protect.description.limits"
+          : "protect.description",
+      )}
       closeLabel={laterMessage("protect.close")}
       size="form"
       actions={
@@ -305,7 +350,7 @@ export function ProtectDialog(props: ProtectDialogProps): ReactNode {
         <PasswordTab
           state={state}
           checks={checks}
-          words={problemWords(checks.problems, tried, checks.againTyped)}
+          words={problemWords(checks.problems, tried, checks.againDone)}
           onChoose={onChoose}
           onEnter={() => go(false)}
         />
@@ -332,7 +377,10 @@ function Actions(props: {
           </Button>
         </span>
       ) : null}
-      <Button onPress={props.onClose}>{laterMessage("protect.cancel")}</Button>
+      {/* A protect and save can't be called back once it runs: Cancel waits for it. */}
+      <Button isDisabled={busy} onPress={props.onClose}>
+        {laterMessage("protect.cancel")}
+      </Button>
       <Button
         variant={signed ? "danger-filled" : "primary"}
         isPending={state.busy === "protect"}

@@ -4,7 +4,7 @@
 // Extract ask for it here, name the file, and say when it doesn't match. The password lives in
 // the field only, emptied when the dialog closes; the app checks it and keeps nothing.
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../components/button.js";
 import { laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
@@ -28,19 +28,26 @@ export interface CopyOutDialogProps {
 export function CopyOutDialog({ ask, onAnswer }: CopyOutDialogProps): ReactNode {
   const field = useRef<HTMLInputElement>(null);
   const isOpen = ask !== undefined;
+  // Copy pages with the field empty: says so under it, rather than doing nothing.
+  const [empty, setEmpty] = useState(false);
   useEffect(() => {
     if (!isOpen) emptyFields([field]);
+    setEmpty(false);
   }, [isOpen]);
   useEffect(() => () => emptyFields([field]), []);
   useEffect(() => {
     if (ask?.wrong !== true) return;
+    setEmpty(false);
     field.current?.focus();
     field.current?.select();
   }, [ask]);
   const answer = () => {
     const typed = field.current?.value ?? "";
+    setEmpty(typed === "");
     if (typed !== "") onAnswer(typed);
+    else field.current?.focus();
   };
+  const error = empty ? laterMessage("copyOut.empty") : ask?.wrong === true ? laterMessage("copyOut.wrong") : undefined;
   return (
     <Dialog
       isOpen={isOpen}
@@ -63,9 +70,8 @@ export function CopyOutDialog({ ask, onAnswer }: CopyOutDialogProps): ReactNode 
         label={laterMessage("copyOut.field")}
         showLabel={laterMessage("protect.show.permissions")}
         inputRef={field}
-        error={ask?.wrong === true ? laterMessage("copyOut.wrong") : undefined}
+        error={error}
         announce
-        purpose="existing"
         onEnter={answer}
         autoFocus
       />

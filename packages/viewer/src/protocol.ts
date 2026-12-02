@@ -153,7 +153,11 @@ export interface OpenedDocument {
   readonly forbidden?: readonly Forbidden[];
 }
 
-/** A signature as a notice names it (`signatureNames`): every part is what the file says, unchecked. */
+/**
+ * A signature as a notice names it (`signatureNames`): every part is what the file says, unchecked.
+ *
+ * @since 0.9.0
+ */
 export interface SignatureName {
   /** The field's ID, as the save plan gives it. */
   readonly field: string;
@@ -175,6 +179,8 @@ export type Forbidden = "comment" | "edit" | "organise" | "fill";
 /**
  * How the open document is protected now (`security`): its base file's protection, what that
  * forbids whoever opened it, and a change of protection waiting for the next save.
+ *
+ * @since 0.9.0
  */
 export interface DocumentSecurity {
   /** The protection of the file as opened or last saved; undefined when it isn't encrypted. Never a key. */
@@ -185,6 +191,34 @@ export interface DocumentSecurity {
   readonly pending: "set" | "remove" | undefined;
   /** Whether the file as opened or last saved asks for a password to open. */
   readonly needsPassword: boolean;
+  /**
+   * The protect waiting for the next save, without its passwords (whether each was given), when
+   * `pending` is `set`: what a status item or panel says the save writes.
+   *
+   * @since 0.9.0
+   */
+  readonly pendingProtection?: PendingProtection;
+}
+
+/**
+ * A protect waiting for the next save (`DocumentSecurity.pendingProtection`): `setEncryption`'s
+ * arguments with each password replaced by whether it was given.
+ *
+ * @since 0.9.0
+ */
+export interface PendingProtection {
+  /** An open password was given: the saved file asks for it. */
+  readonly requireOpen: boolean;
+  /** A permissions password was given: the limits bind whoever opens with the open password. */
+  readonly limit: boolean;
+  readonly permissions: {
+    readonly print: "none" | "lowResolution" | "highResolution";
+    readonly copy: boolean;
+    readonly fillForms: boolean;
+    readonly comment: boolean;
+    readonly assemble: boolean;
+  };
+  readonly encryptMetadata: boolean;
 }
 
 /**
@@ -386,6 +420,8 @@ export interface SourcePreview {
    * Whether its limits forbid copying its pages out for the password that opened it (bit 5, ISO
    * 32000-2 Table 22): its permissions password is needed before its pages go into another
    * document (`owner-password-required`).
+   *
+   * @since 0.9.0
    */
   readonly copyLimited: boolean;
   /** The PDF/A part and conformance its metadata claims (`"2B"`), if any. */

@@ -56,8 +56,6 @@ interface Picked {
   readonly key: string;
   readonly file: PlatformFile;
   readonly bytes: Uint8Array | undefined;
-  /** The password that opened it, kept until the dialog closes; never sent with an op. */
-  readonly password: string | undefined;
   readonly preview: SourcePreview | undefined;
   readonly shown: SourceFile;
 }
@@ -202,6 +200,19 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
   readonly owners = new CopyOutAsker();
 
   /**
+   * The password each preview opened with, by its key: never in the state the dialogs draw (or
+   * React's), only here until the preview closes, and given to the worker with the call that needs it.
+   */
+  readonly #passwords = new Map<number, string>();
+
+  /** The password `picked` opened with, as the worker's open options. */
+  #openOptions(picked: Picked): { readonly password?: string } {
+    const key = picked.preview?.key;
+    const password = key === undefined ? undefined : this.#passwords.get(key);
+    return password === undefined ? {} : { password };
+  }
+
+  /**
    * `picked`, opened with its permissions password when its limits forbid copying its pages out:
    * the password is asked for until one matches. Undefined when the person cancelled.
    */
@@ -228,15 +239,18 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
   async applyFromFile(choice: FromFileChoice): Promise<void> {
     const chosen = this.#state.source;
     if (chosen?.bytes === undefined) return;
+    // Read now: the dialog closes as it applies, which closes its preview and forgets its password.
+    const chosenOptions = this.#openOptions(chosen);
     const source = await this.#withCopyRights(chosen);
     if (source?.bytes === undefined) return;
+    const options = source === chosen ? chosenOptions : this.#openOptions(source);
     // The dialog closed as it applied: the preview opened with the permissions password goes now.
     if (source !== chosen) await this.#close(source);
     const pages = this.#organise.pages();
     const { client } = await this.#engine.view();
     let added: Awaited<ReturnType<ViewerClient["addSource"]>>;
     try {
-      added = await client.addSource(source.bytes, source.password === undefined ? {} : { password: source.password });
+      added = await client.addSource(source.bytes, options);
     } catch {
       this.#organise.say(sourceUnreadable(source.file.name));
       return;
@@ -344,13 +358,19 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
    * Merge's files that were read, each opened with its permissions password when its limits forbid
    * copying; undefined when the person cancelled a question for one.
    */
-  async #mergeable(): Promise<Picked[] | undefined> {
-    const files: Picked[] = [];
-    for (const p of this.#state.merge.filter((m) => m.bytes !== undefined)) {
+  async #mergeable(): Promise<
+    { readonly file: Picked; readonly options: { readonly password?: string } }[] | undefined
+  > {
+    const picked = this.#state.merge.filter((m) => m.bytes !== undefined);
+    // Read now: the dialog closes as it merges, which closes its previews and forgets their passwords.
+    const known = new Map(picked.map((p) => [p.key, this.#openOptions(p)]));
+    const files: { file: Picked; options: { readonly password?: string } }[] = [];
+    for (const p of picked) {
       const allowed = await this.#withCopyRights(p);
       if (allowed === undefined) return undefined;
+      const options = allowed === p ? (known.get(p.key) ?? {}) : this.#openOptions(allowed);
       if (allowed !== p) await this.#replaceMergeFile(allowed);
-      files.push(allowed);
+      files.push({ file: allowed, options });
     }
     return files;
   }
@@ -362,10 +382,10 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
     const { client } = await this.#engine.view();
     const options = { outline: choice.bookmarks, fields: choice.fields } as const;
     if (choice.result === "new") {
-      const inputs = files.map((p) => ({
+      const inputs = files.map(({ file: p, options: opened }) => ({
         bytes: p.bytes as Uint8Array,
         title: p.preview?.title ?? p.file.name.replace(/\.pdf$/i, ""),
-        ...(p.password === undefined ? {} : { password: p.password }),
+        ...opened,
       }));
       try {
         const merged = mergeFiles(client, inputs, { open: stem, merge: options });
@@ -377,11 +397,8 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
     }
     const sources: { source: string; title: string }[] = [];
     try {
-      for (const p of files) {
-        const added = await client.addSource(
-          p.bytes as Uint8Array,
-          p.password === undefined ? {} : { password: p.password },
-        );
+      for (const { file: p, options: opened } of files) {
+        const added = await client.addSource(p.bytes as Uint8Array, opened);
         sources.push({ source: added.id, title: p.preview?.title ?? p.file.name.replace(/\.pdf$/i, "") });
       }
     } catch {
@@ -556,7 +573,6 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
       key: `f${nextKey++}`,
       file,
       bytes: undefined,
-      password: undefined,
       preview: undefined,
       shown: { name: file.name, size: file.size, status: "loading" },
     };
@@ -571,7 +587,8 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
       try {
         const preview = await previewSource(client, bytes, password === undefined ? {} : { password });
         const pages = preview.pages.map(({ width, height }) => ({ width, height }));
-        return { ...picked, bytes, password, preview, shown: { name, size, status: "ready", pages } };
+        if (password !== undefined) this.#passwords.set(preview.key, password);
+        return { ...picked, bytes, preview, shown: { name, size, status: "ready", pages } };
       } catch (error) {
         if (hasCode(error, "password-required") || hasCode(error, "wrong-password")) {
           return { ...picked, bytes, shown: { name, size, status: "password", wrong: password !== undefined } };
@@ -586,6 +603,7 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
   async #close(picked: Picked | undefined): Promise<void> {
     const key = picked?.preview?.key;
     if (key === undefined) return;
+    this.#passwords.delete(key);
     const { client } = await this.#engine.view();
     await closeSource(client, key).catch(() => undefined);
   }

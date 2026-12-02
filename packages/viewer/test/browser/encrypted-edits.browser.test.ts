@@ -120,6 +120,23 @@ describe("edits to an encrypted file", () => {
     expect(saved.encryptionInfo()?.openedWith).toBe("user");
   });
 
+  it("says what the protect waiting for the save sets, without its passwords", async () => {
+    const client = await opened("fixtures/golden/examples/hello.pdf");
+    const protect = {
+      op: "setEncryption",
+      args: { user: "", owner: "owner-pw", permissions: { print: "none", copy: false } },
+    } as Op;
+    await client.applyEdit([protect], { label: "Protect" });
+    const security = await documentSecurity(client);
+    expect(security.pendingProtection).toEqual({
+      requireOpen: false,
+      limit: true,
+      permissions: { print: "none", copy: false, fillForms: true, comment: true, assemble: true },
+      encryptMetadata: true,
+    });
+    expect(JSON.stringify(security)).not.toContain("owner-pw");
+  });
+
   it("keeps a protect the depth limit dropped when a later protect is undone", async () => {
     const client = await opened("fixtures/golden/examples/hello.pdf");
     await client.applyEdit([{ op: "setEncryption", args: { user: "user-pw" } } as Op], { label: "P1" });

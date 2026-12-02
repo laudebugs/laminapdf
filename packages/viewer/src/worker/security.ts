@@ -7,23 +7,24 @@
 
 import type { RenderSource } from "@laminapdf/render";
 import { type CosValue, Document, isLaminaPdfError } from "@laminapdf/sdk";
-import type { DocumentSecurity, SignatureName } from "../protocol.js";
+import type { DocumentSecurity, PendingProtection, SignatureName } from "../protocol.js";
 import { current, followEdit, forbiddenBy, type Open, textModel } from "./document.js";
-import { serial } from "./edit.js";
+import { isSavedSource, serial } from "./edit.js";
 
 /** Whether each saved file asks for a password to open, by its bytes, once read. */
 const asks = new WeakMap<RenderSource, boolean>();
 
 /**
- * Whether document `opened`'s file as opened or last saved asks for a password: whether it opens
- * without one, tried once per file. A file whose bytes aren't all here yet (a remote one) answers
- * as its open did.
+ * Whether document `opened`'s file as opened or last saved asks for a password. The file opened
+ * answers as its open did; one a save wrote (in memory, so reading it copies nothing) is tried
+ * without a password, once.
  */
 function needsPassword(opened: Open): boolean {
   const { source } = opened.edit;
+  const fallback = opened.answer?.document.needsPassword ?? false;
+  if (!isSavedSource(source)) return fallback;
   const known = asks.get(source);
   if (known !== undefined) return known;
-  const fallback = opened.answer?.document.needsPassword ?? false;
   const bytes = source.readSync(0, source.size);
   if (bytes === undefined) return fallback;
   let answer = fallback;
@@ -37,16 +38,52 @@ function needsPassword(opened: Open): boolean {
   return answer;
 }
 
+/** The `setEncryption` args `args` without their passwords: whether each was given. */
+function pendingOf(args: Record<string, unknown>): PendingProtection {
+  const given = (password: unknown) => typeof password === "string" && password !== "";
+  const permissions = (args.permissions ?? {}) as Partial<PendingProtection["permissions"]>;
+  return {
+    requireOpen: given(args.user),
+    limit: given(args.owner),
+    permissions: {
+      print: permissions.print ?? "highResolution",
+      copy: permissions.copy ?? true,
+      fillForms: permissions.fillForms ?? true,
+      comment: permissions.comment ?? true,
+      assemble: permissions.assemble ?? true,
+    },
+    encryptMetadata: args.encryptMetadata !== false,
+  };
+}
+
+/**
+ * The protect the next save writes, without its passwords: the newest protection step done, else
+ * the newest the depth limit dropped.
+ */
+function pendingProtection(opened: Open): PendingProtection | undefined {
+  const { edit } = opened;
+  const { steps, position } = edit.session;
+  const step = steps
+    .slice(0, position)
+    .filter((s) => edit.security.has(s.id))
+    .at(-1);
+  const ops = step === undefined ? edit.security.floor() : edit.security.made(step.id);
+  const protect = ops?.find((op) => op.op === "setEncryption");
+  return protect === undefined ? undefined : pendingOf(protect.args as Record<string, unknown>);
+}
+
 /** How document `opened` is protected now. */
 function securityOf(opened: Open): DocumentSecurity {
   const { model } = opened;
   const pending = model.hasPendingEncryption() ? "set" : model.removesEncryption() ? "remove" : undefined;
   const info = model.encryptionInfo();
+  const protect = pending === "set" ? pendingProtection(opened) : undefined;
   return {
     info,
     forbidden: forbiddenBy(model),
     pending,
     needsPassword: info === undefined ? false : needsPassword(opened),
+    ...(protect === undefined ? {} : { pendingProtection: protect }),
   };
 }
 
@@ -89,7 +126,7 @@ function resolved(model: Document, value: CosValue | undefined): CosValue | unde
 }
 
 /** A PDF date's day as ISO 8601 (`D:20261029…` → `2026-10-29`), else undefined. */
-export function pdfDay(date: string | undefined): string | undefined {
+function pdfDay(date: string | undefined): string | undefined {
   const match = date === undefined ? null : /^(?:D:)?(\d{4})(\d{2})?(\d{2})?/.exec(date);
   if (match === null) return undefined;
   return `${match[1]}-${match[2] ?? "01"}-${match[3] ?? "01"}`;

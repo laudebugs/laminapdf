@@ -114,6 +114,41 @@ async function saved(page: Page): Promise<Document> {
 /** The pages' widths, rounded, in order. */
 const widths = (doc: Document) => doc.pages.map((p) => Math.round(p.width));
 
+/**
+ * Watches `page` for the fixture passwords: every line of its console, every request, and
+ * everything it ever adds to the document (a dialog or a toast gone by the end of the test too).
+ * `leaked` answers where one was found.
+ */
+async function watchSecrets(page: Page): Promise<{ leaked(): Promise<string[]> }> {
+  const heard: string[] = [];
+  page.on("console", (m) => heard.push(m.text()));
+  page.on("request", (r) => heard.push(`${r.url()} ${r.postData() ?? ""}`));
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Reflect.set(window, "__laminaSeen", seen);
+    const said = (record: MutationRecord): string[] => {
+      if (record.type === "characterData") return [record.target.textContent ?? ""];
+      if (record.type === "attributes") {
+        return [(record.target as Element).getAttribute(record.attributeName ?? "") ?? ""];
+      }
+      return [...record.addedNodes].map((n) => (n instanceof Element ? n.outerHTML : (n.textContent ?? "")));
+    };
+    new MutationObserver((records) => {
+      for (const record of records) seen.push(...said(record));
+    }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  return {
+    async leaked() {
+      const shown = await page.evaluate(() =>
+        [document.documentElement.outerHTML, ...(Reflect.get(window, "__laminaSeen") as string[])].join("\n"),
+      );
+      return ["user-pw", "owner-pw"].filter(
+        (secret) => shown.includes(secret) || heard.some((l) => l.includes(secret)),
+      );
+    },
+  };
+}
+
 function opening(browser: Browser): Promise<Watched> {
   return load(browser, origin, "/", PICKERS, { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 } });
 }
@@ -133,6 +168,7 @@ describe(`organising across files in ${BROWSER}`, () => {
   it("[cap C.02 web round-trip] [cap C.16 web round-trip] inserts pages from a file, from an encrypted one, and replaces a page", async () => {
     const watched = await opening(browser);
     const { page } = watched;
+    const secrets = await watchSecrets(page);
     await organise(page, pdf(4, 612), 4);
 
     // Pages 1–2 of a three-page file, after page 2.
@@ -187,6 +223,8 @@ describe(`organising across files in ${BROWSER}`, () => {
     await owner.getByRole("button", { name: "Copy pages" }).click();
     await unsaved(page, 3);
     await expect.poll(() => page.locator(".paper-page-tile").count()).toBe(8);
+    // Neither password shows anywhere but in its field, nor reaches the console or a request.
+    expect(await secrets.leaked()).toEqual([]);
 
     // Replace the last page with page 3 of a third file.
     await page.locator(".paper-page-tile").nth(7).click({ position: OFF_CENTRE });

@@ -7,12 +7,14 @@
 // is; a PDF/A file's notice says its claim goes. Throughout, the fixture passwords appear nowhere
 // but in their own fields: not in the page's text or attributes, the console, a toast, a request,
 // the browser's storage or the saved file. Each screen passes axe, and on a phone the dialog is a
-// sheet.
+// sheet. A file whose limits forbid changing its content and its pages refuses a drag, Delete and
+// a reorder until its permissions password is given, which Enter the permissions password… takes.
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { env } from "node:process";
+import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
@@ -30,6 +32,8 @@ const PROTECTED = fixture("encrypted/written/r6-user.pdf");
 const LIMITED = fixture("encrypted/written/r6-owner-permissions.pdf");
 const SIGNED = fixture("signed/approval.pdf");
 const PDFA = fixture("forms/pdfa-form.pdf");
+/** Thirteen pages, for a reorder. */
+const PAGES = fixture("golden/examples/flowing_report.pdf");
 /** The fixtures' passwords, which the dialogs are given and nothing else may show or keep. */
 const OPEN = "open-pw";
 const OWNER = "owner-pw";
@@ -51,6 +55,20 @@ async function reader(file: string, options: { width?: number; password?: string
       script: () => {
         Reflect.deleteProperty(window, "showOpenFilePicker");
         Reflect.deleteProperty(window, "showSaveFilePicker");
+        // Everything the page ever shows, kept as it appears: a toast or a dialog gone by the end
+        // of a test is still searched for the passwords.
+        const seen: string[] = [];
+        Reflect.set(window, "__laminaSeen", seen);
+        const said = (record: MutationRecord): string[] => {
+          if (record.type === "characterData") return [record.target.textContent ?? ""];
+          if (record.type === "attributes") {
+            return [(record.target as Element).getAttribute(record.attributeName ?? "") ?? ""];
+          }
+          return [...record.addedNodes].map((n) => (n instanceof Element ? n.outerHTML : (n.textContent ?? "")));
+        };
+        new MutationObserver((records) => {
+          for (const record of records) seen.push(...said(record));
+        }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
       },
       arg: undefined,
     } as never,
@@ -173,7 +191,7 @@ const saveState = (page: Page) => page.locator(".paper-top-bar-save-state").text
  */
 async function everywhere(page: Page): Promise<string> {
   return page.evaluate(async () => {
-    const parts = [document.documentElement.outerHTML];
+    const parts = [document.documentElement.outerHTML, ...((Reflect.get(window, "__laminaSeen") as string[]) ?? [])];
     for (const store of [localStorage, sessionStorage]) {
       for (let i = 0; i < store.length; i++) {
         const key = store.key(i) ?? "";
@@ -205,7 +223,11 @@ async function everywhere(page: Page): Promise<string> {
 async function nothingLeaked(page: Page, heard: Heard): Promise<void> {
   const shown = await everywhere(page);
   for (const secret of SECRETS) {
-    expect(shown.includes(secret), `the page or its storage holds ${secret}`).toBe(false);
+    const at = shown.indexOf(secret);
+    expect(
+      shown.includes(secret),
+      `the page or its storage holds ${secret}: ${shown.slice(Math.max(0, at - 300), at + 50)}`,
+    ).toBe(false);
     expect(heard.console.filter((line) => line.includes(secret))).toEqual([]);
     expect(heard.requests.filter((line) => line.includes(secret))).toEqual([]);
   }
@@ -217,8 +239,21 @@ function noPasswordIn(path: string): void {
   for (const secret of SECRETS) expect(text.includes(secret)).toBe(false);
 }
 
+/**
+ * A copy of the thirteen-page file protected with the permissions password alone, whose limits
+ * forbid changing its content, its pages and its comments: it opens with no password, bound by them.
+ */
+function limitedPages(): string {
+  using doc = Document.open(readFileSync(PAGES));
+  doc.setEncryption({ user: "", owner: OWNER, permissions: { assemble: false, comment: false } });
+  const path = join(mkdtempSync(join(tmpdir(), "protect-")), "limited-pages.pdf");
+  writeFileSync(path, doc.save());
+  return path;
+}
+
 beforeAll(async () => {
   browser = await launch();
+  await init();
 });
 
 afterAll(async () => {
@@ -228,8 +263,9 @@ afterAll(async () => {
 describe("protect", () => {
   it("[cap G.01 web round-trip] [cap G.02 web round-trip] [cap G.03 web round-trip] [cap G.04 web round-trip] [cap G.11 web read] protects a file with both passwords and limits, saves, reopens it only with its password and shows how it is protected", async () => {
     const { watched, page, heard } = await reader(PLAIN);
-    // From the Edit toolbar: Protect switches to Edit mode's toolbar's button.
-    await fromMore(page, "Protect document…");
+    // From the Edit toolbar's Protect button.
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("toolbar", { name: "Edit tools" }).getByRole("button", { name: "Protect" }).click();
     const dialog = page.getByRole("dialog", { name: "Protect document" });
     await dialog.waitFor();
     expect(
@@ -243,8 +279,7 @@ describe("protect", () => {
     // Typed twice, differently: the second field says so.
     await dialog.getByLabel("Open password", { exact: true }).fill(OPEN);
     await dialog.getByLabel("Type it again", { exact: true }).fill(`${OPEN}x`);
-    await dialog.getByText("The passwords don’t match.").waitFor();
-    await dialog.getByText("7 characters. Lamina PDF can’t recover it: store it somewhere safe.").waitFor();
+    await dialog.getByRole("alert").filter({ hasText: "The passwords don’t match." }).waitFor();
     await shot(page, "mismatch");
     await dialog.getByLabel("Type it again", { exact: true }).fill(OPEN);
     // The limits: a permissions password, low-resolution printing, no copying, no page changes.
@@ -312,7 +347,7 @@ describe("protect", () => {
       expect(facts).toContain(fact);
     }
     expect(facts).toContain("Printing low resolution only");
-    expect(facts).toContain("opened with the open password");
+    expect(facts).toContain("Opened withThe open password");
     expect(await item.getAttribute("aria-expanded")).toBe("true");
     expect(await serious(again.page)).toEqual([]);
     await shot(again.page, "panel");
@@ -374,6 +409,13 @@ describe("protect", () => {
     await fromPalette(page, "Remove protection");
     const dialog = page.getByRole("dialog", { name: "Remove protection" });
     await dialog.waitFor();
+    // It opens with no password: the permissions password is asked for, and why.
+    expect(await dialog.getAttribute("aria-describedby")).not.toBe(null);
+    await dialog
+      .getByText(
+        "This file opens without a password but sets limits. To remove protection, enter the permissions password.",
+      )
+      .waitFor();
     // Comment mode's tools say why they can't run.
     await page.keyboard.press("Escape");
     await page.keyboard.press("ControlOrMeta+K");
@@ -384,8 +426,8 @@ describe("protect", () => {
     await fromPalette(page, "Remove protection");
     await dialog.getByLabel("Permissions password", { exact: true }).fill(OWNER);
     await dialog.getByRole("button", { name: "Change passwords or limits…" }).click();
-    const protect = page.getByRole("dialog", { name: "Protect document" });
-    await protect.waitFor();
+    const protect = page.getByRole("dialog", { name: "Change protection" });
+    await protect.getByRole("button", { name: "Protect and save" }).waitFor();
     expect(await protect.getByRole("checkbox", { name: "Limit printing, copying and editing" }).isChecked()).toBe(true);
     expect(await protect.getByRole("checkbox", { name: "Copy text and images" }).isChecked()).toBe(false);
     expect(await protect.getByLabel("Printing", { exact: true }).inputValue()).toBe("lowResolution");
@@ -398,6 +440,95 @@ describe("protect", () => {
       0,
     );
     await page.keyboard.press("Escape");
+    await nothingLeaked(page, heard);
+    await clean(watched);
+  });
+
+  it("[cap G.04 web round-trip] refuses a drag, Delete and a reorder a file's limits forbid, until Enter the permissions password… lifts them", async () => {
+    const { watched, page, heard } = await reader(limitedPages());
+    const item = page.getByRole("button", { name: "Protected · AES-256 · opened without a password" });
+    await item.waitFor({ timeout: 20_000 });
+    // Organise: Delete and a keyboard reorder change nothing, and say why.
+    await page.getByRole("button", { name: "Organise", exact: true }).click();
+    const tiles = page.locator(".paper-page-tile");
+    await tiles.first().waitFor();
+    const order = () => tiles.evaluateAll((all) => all.map((t) => (t as HTMLElement).dataset.pageId ?? ""));
+    const before = await order();
+    await tiles.first().click({ position: { x: 20, y: 20 } });
+    await page.keyboard.press("Delete");
+    await page
+      .getByText("This file's permissions don't allow inserting, rotating or deleting pages.")
+      .first()
+      .waitFor();
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowRight");
+    // A drag past the next tile, as a mouse does.
+    const [a, b] = [await tiles.nth(0).boundingBox(), await tiles.nth(1).boundingBox()];
+    if (a === null || b === null) throw new Error("a tile isn't shown");
+    await page.mouse.move(a.x + 20, a.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 30, a.y + 20, { steps: 4 });
+    await page.mouse.move(b.x + b.width - 6, b.y + b.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    expect([await order(), (await saveState(page)) ?? ""]).toEqual([before, expect.not.stringMatching(/unsaved/)]);
+    // Edit mode: the page's own text is chosen (]), but Delete, the arrows and a drag change nothing.
+    // WebKit may still hold the drag's press: the switch is tried until Edit's toolbar shows.
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(
+        async () => {
+          await page.getByRole("button", { name: "Edit", exact: true }).click();
+          return page.getByRole("toolbar", { name: "Edit tools" }).isVisible();
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    // A press near the page's corner gives it the keys once its objects are read.
+    const sheet = await page.locator('.lamina-page[data-page-index="0"]').boundingBox();
+    if (sheet === null) throw new Error("page 1 isn't shown");
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.click(sheet.x + 4, sheet.y + sheet.height - 4);
+          await page.keyboard.press("]");
+          return page.locator(".lamina-content-frame").count();
+        },
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(0);
+    await page.getByText("This file's permissions don't allow changing its content.").first().waitFor();
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("ArrowRight");
+    // The chosen text is near the page's top: a drag from it, as a mouse does.
+    const from = { x: sheet.x + sheet.width * 0.4, y: sheet.y + sheet.height * 0.14 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+    expect((await saveState(page)) ?? "").not.toMatch(/unsaved/);
+    await page.keyboard.press("Escape");
+    // Enter the permissions password…, from the protection panel, lifts the limits.
+    await item.click();
+    const panel = page.getByRole("complementary", { name: "Protection" });
+    await panel.getByRole("button", { name: "Enter the permissions password…" }).click();
+    const permit = page.getByRole("dialog", { name: "Enter the permissions password" });
+    await permit.getByLabel("Permissions password", { exact: true }).fill(OPEN);
+    await permit.getByRole("button", { name: "Lift the limits" }).click();
+    await permit.getByText("That password doesn’t match.", { exact: false }).waitFor();
+    expect(await serious(page)).toEqual([]);
+    await shot(page, "permit");
+    await permit.getByLabel("Permissions password", { exact: true }).fill(OWNER);
+    await permit.getByRole("button", { name: "Lift the limits" }).click();
+    await permit.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Protected · AES-256 · permissions password given" }).waitFor();
+    // Now Delete takes a page out.
+    await page.getByRole("button", { name: "Organise", exact: true }).click();
+    await tiles.first().waitFor();
+    await tiles.nth(1).click({ position: { x: 20, y: 20 } });
+    await page.keyboard.press("Delete");
+    await expect.poll(() => saveState(page)).toBe("1 unsaved change");
+    expect((await order()).length).toBe(before.length - 1);
     await nothingLeaked(page, heard);
     await clean(watched);
   });

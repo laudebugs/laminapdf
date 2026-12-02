@@ -114,6 +114,12 @@
     grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr);
   }
 
+  .paper-protect-facts-heading {
+    margin: 0 0 calc(var(--paper-space-16) * -1);
+    font: var(--paper-type-label);
+    color: var(--paper-text-2);
+  }
+
   .paper-protect-panel-actions {
     display: flex;
     flex-wrap: wrap;

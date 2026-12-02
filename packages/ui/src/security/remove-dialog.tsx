@@ -4,6 +4,11 @@
 // note, then Change passwords or limits… (Protect, pre-filled), Cancel and Remove protection. A
 // wrong permissions password shows "That password doesn't match" under the field and changes
 // nothing. The password lives in its field only, emptied when the dialog closes.
+//
+// The same summary and field serve two siblings: Change protection (Protect document… on a file
+// whose limits bind whoever opened it), whose one action asks for the permissions password and
+// then opens Protect; and Enter the permissions password, which only lifts the limits while the
+// file is open.
 
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "../components/button.js";
@@ -22,16 +27,59 @@ export interface RemoveProtectionDialogProps {
   readonly onRemove: (password: string) => void;
   /** Change passwords or limits…, with what the field holds. */
   readonly onChange: (password: string) => void;
+  /** Lift the limits (Enter the permissions password), with what the field holds. */
+  readonly onPermit: (password: string) => void;
   /** Cancel, Close, Escape or the scrim. */
   readonly onClose: () => void;
 }
 
 /** Why the dialog asks what it asks: the field, or why it needs none. */
 function whyText(state: RemovePhase): string {
-  if (state.field) return laterMessage("remove.why.user");
+  if (state.purpose === "permit") return laterMessage("permit.why");
+  if (state.field) {
+    // A file that opens without a password but sets limits wasn't opened with any password.
+    const how = state.needsPassword ? "user" : "limits";
+    return laterMessage(state.purpose === "change" ? `change.why.${how}` : `remove.why.${how}`);
+  }
+  if (state.given) return laterMessage("remove.why.given");
   if (state.info.openedWith === "owner" || needsPermissionsPassword(state.info))
     return laterMessage("remove.why.owner");
   return laterMessage("remove.why.open");
+}
+
+/** The dialog's title and primary action, by what it is for. */
+function wordsOf(state: RemovePhase | undefined) {
+  if (state?.purpose === "permit") return { title: laterMessage("permit.title"), go: laterMessage("permit.go") };
+  if (state?.purpose === "change") return { title: laterMessage("change.title"), go: laterMessage("change.go") };
+  return { title: laterMessage("remove.title"), go: laterMessage("remove.go") };
+}
+
+/** Change passwords or limits… (Remove protection's only), Cancel, and the primary action; none while it checks. */
+function Actions(props: {
+  readonly state: RemovePhase;
+  readonly go: string;
+  readonly onGo: () => void;
+  readonly onChange: () => void;
+  readonly onClose: () => void;
+}): ReactNode {
+  const { state } = props;
+  return (
+    <>
+      {state.purpose === "remove" ? (
+        <span className="paper-protect-start">
+          <Button isDisabled={state.busy} onPress={props.onChange}>
+            {laterMessage("remove.change")}
+          </Button>
+        </span>
+      ) : null}
+      <Button isDisabled={state.busy} onPress={props.onClose}>
+        {laterMessage("protect.cancel")}
+      </Button>
+      <Button variant="primary" isPending={state.busy} onPress={props.onGo}>
+        {state.busy ? laterMessage("remove.go.busy") : props.go}
+      </Button>
+    </>
+  );
 }
 
 /** The dialog. */
@@ -50,6 +98,12 @@ export function RemoveProtectionDialog(props: RemoveProtectionDialogProps): Reac
     field.current?.select();
   }, [state?.wrong]);
   const typed = () => field.current?.value ?? "";
+  const words = wordsOf(state);
+  const go = () => {
+    if (state?.purpose === "permit") props.onPermit(typed());
+    else if (state?.purpose === "change") props.onChange(typed());
+    else props.onRemove(typed());
+  };
   const wrong =
     state?.wrong === "wrong"
       ? laterMessage("remove.wrong")
@@ -62,23 +116,13 @@ export function RemoveProtectionDialog(props: RemoveProtectionDialogProps): Reac
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={laterMessage("remove.title")}
+      title={words.title}
       {...(state === undefined ? {} : { description: whyText(state) })}
       closeLabel={laterMessage("protect.close")}
       size="form"
       actions={
         state === undefined ? null : (
-          <>
-            <span className="paper-protect-start">
-              <Button isDisabled={state.busy} onPress={() => props.onChange(typed())}>
-                {laterMessage("remove.change")}
-              </Button>
-            </span>
-            <Button onPress={onClose}>{laterMessage("protect.cancel")}</Button>
-            <Button variant="primary" isPending={state.busy} onPress={() => props.onRemove(typed())}>
-              {laterMessage(state.busy ? "remove.go.busy" : "remove.go")}
-            </Button>
-          </>
+          <Actions state={state} go={words.go} onGo={go} onChange={() => props.onChange(typed())} onClose={onClose} />
         )
       }
     >
@@ -99,13 +143,12 @@ export function RemoveProtectionDialog(props: RemoveProtectionDialogProps): Reac
               inputRef={field}
               error={wrong}
               announce
-              purpose="existing"
-              onEnter={() => props.onRemove(typed())}
+              onEnter={go}
               autoFocus
               isDisabled={state.busy}
             />
           ) : null}
-          <p className="paper-protect-note">{laterMessage("remove.note")}</p>
+          {state.purpose === "remove" ? <p className="paper-protect-note">{laterMessage("remove.note")}</p> : null}
           {state.error === undefined ? null : (
             <div role="alert">
               <Notice tone="danger" title={state.error} />

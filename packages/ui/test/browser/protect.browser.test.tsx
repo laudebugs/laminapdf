@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import {
   ProtectDialog,
   ProtectFlow,
@@ -80,6 +80,7 @@ function Connected({ flow }: { readonly flow: ProtectFlow }) {
         state={dialog.phase === "remove" ? dialog : undefined}
         onRemove={(password) => void flow.remove(password)}
         onChange={(password) => void flow.change(password)}
+        onPermit={(password) => void flow.permit(password)}
         onClose={() => flow.close()}
       />
     </>
@@ -104,7 +105,10 @@ describe("the Protect dialog", () => {
     await expect.element(dialog.getByLabelText("Open password", { exact: true })).toHaveFocus();
     await dialog.getByLabelText("Open password", { exact: true }).fill(OPEN);
     await dialog.getByLabelText("Type it again", { exact: true }).fill("open");
-    await expect.element(dialog.getByText("The passwords don’t match.")).toBeVisible();
+    // Still being typed (shorter than the first): no mismatch yet; leaving the field shows it, as an alert.
+    expect(dialog.getByText("The passwords don’t match.").query()).toBe(null);
+    await userEvent.tab();
+    await expect.element(dialog.getByRole("alert")).toHaveTextContent("The passwords don’t match.");
     // Show reveals the field's own text, as a pressed toggle; nothing else shows it.
     const show = dialog.getByRole("button", { name: "Show the open password" });
     await show.click();
@@ -119,6 +123,37 @@ describe("the Protect dialog", () => {
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBe(null);
     for (const input of document.querySelectorAll("input")) expect(input.value).not.toContain(OPEN);
     expect(shown()).not.toContain(OPEN);
+  });
+
+  it("says what is wrong as an alert and puts the focus in the first field to fix", async () => {
+    const flow = new ProtectFlow(host(UNPROTECTED));
+    renderIn(<Connected flow={flow} />);
+    await flow.openProtect();
+    await settled();
+    const dialog = page.getByRole("dialog", { name: "Protect document" });
+    await dialog.getByLabelText("Type it again", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Remove signature and protect" }).click();
+    await expect.element(dialog.getByLabelText("Open password", { exact: true })).toHaveFocus();
+    await expect
+      .element(dialog.getByRole("alert"))
+      .toHaveTextContent("Type a password to open the file, or untick Require a password to open.");
+  });
+
+  it("keeps Fill in forms and sign ticked while Add comments is, and says why", async () => {
+    const flow = new ProtectFlow(host(UNPROTECTED));
+    renderIn(<Connected flow={flow} />);
+    await flow.openProtect();
+    await settled();
+    const dialog = page.getByRole("dialog", { name: "Protect document" });
+    await dialog.getByText("Limit printing, copying and editing", { exact: true }).click();
+    const fill = dialog.getByRole("checkbox", { name: "Fill in forms and sign" });
+    await expect.element(fill).toBeDisabled();
+    await expect.element(fill).toBeChecked();
+    await expect.element(dialog.getByText("Adding comments lets people fill in forms too.")).toBeVisible();
+    await dialog.getByText("Add comments", { exact: true }).click();
+    await expect.element(fill).toBeEnabled();
+    await dialog.getByText("Fill in forms and sign", { exact: true }).click();
+    expect(flow.getState().dialog).toMatchObject({ choices: { comment: false, fillForms: false } });
   });
 
   it("says the limits are requests and that screen readers always read the text", async () => {
@@ -154,5 +189,31 @@ describe("the Remove protection dialog", () => {
       .toHaveTextContent("That password doesn’t match. Check with whoever protected the file.");
     await expect.element(field).toHaveAttribute("aria-invalid", "true");
     expect(shown()).not.toContain(OPEN);
+  });
+
+  it("says a file that opens without a password but sets limits needs the permissions password", async () => {
+    const flow = new ProtectFlow(host({ ...RESTRICTED, needsPassword: false }));
+    renderIn(<Connected flow={flow} />);
+    await flow.openRemove();
+    await settled();
+    const dialog = page.getByRole("dialog", { name: "Remove protection" });
+    await expect
+      .element(dialog)
+      .toHaveAccessibleDescription(
+        "This file opens without a password but sets limits. To remove protection, enter the permissions password.",
+      );
+  });
+
+  it("is Change protection, not Remove protection, when Protect is asked for on a limited file", async () => {
+    const flow = new ProtectFlow(host(RESTRICTED));
+    renderIn(<Connected flow={flow} />);
+    await flow.openProtect();
+    await settled();
+    const dialog = page.getByRole("dialog", { name: "Change protection" });
+    await expect.element(dialog.getByRole("button", { name: "Remove protection" })).not.toBeInTheDocument();
+    await dialog.getByLabelText("Permissions password", { exact: true }).fill(OWNER);
+    await dialog.getByRole("button", { name: "Change passwords or limits…" }).click();
+    await expect.element(page.getByRole("dialog", { name: "Change protection" })).toBeVisible();
+    await expect.poll(() => flow.getState().dialog.phase).toBe("protect");
   });
 });

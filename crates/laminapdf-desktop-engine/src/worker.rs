@@ -60,6 +60,9 @@ pub(crate) struct Opened {
     /// time and keeps no undo entry for it, so an undo makes the one before it again, and a redo
     /// the one undone (security.rs). Wiped when dropped.
     pub(crate) protections: crate::security::Protections,
+    /// Whether the file as opened or last saved asks for a password, once read (security.rs);
+    /// a save forgets it.
+    pub(crate) asks_password: std::cell::Cell<Option<bool>>,
 }
 
 /// Why a document didn't open.
@@ -487,6 +490,7 @@ impl Worker {
                 .cloned()
                 .collect(),
             protections: crate::security::Protections::default(),
+            asks_password: std::cell::Cell::new(None),
         })
     }
 

@@ -33,7 +33,7 @@ describe("Comment mode's commands", () => {
       "comments.summary": run,
     };
     const reason =
-      "This file's permissions don't allow adding comments. Open it with the permissions password to change that.";
+      "This file's permissions don't allow adding comments. Enter its permissions password (Protection in the status bar) to lift its limits.";
     expect(
       [
         "comment.highlight",

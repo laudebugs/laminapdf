@@ -1080,6 +1080,7 @@ export function adoptEdits(token: number, id: number): Promise<EditHistory> {
     followEdit(opened, { adopted: copy.bytes, historyCleared: copy.historyCleared });
     rebaseReopen(opened, copy.bytes, copy.historyCleared);
     edit.source = bytesSource(copy.bytes);
+    savedSources.add(edit.source);
     edit.drawn = undefined;
     if (copy.historyCleared) {
       clearHistory(edit.session);
@@ -1115,6 +1116,14 @@ function openWithKeys(source: RenderSource, options: RenderOpenOptions, keys: re
 
 function bytesSource(bytes: Uint8Array): RenderSource {
   return { size: bytes.length, readSync: (offset, length) => bytes.subarray(offset, offset + length) };
+}
+
+/** The files saves wrote, in memory: reading one back copies nothing. */
+const savedSources = new WeakSet<RenderSource>();
+
+/** Whether `source` is a file a save wrote (in memory), not the file opened. */
+export function isSavedSource(source: RenderSource): boolean {
+  return savedSources.has(source);
 }
 
 /**

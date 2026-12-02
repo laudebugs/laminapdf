@@ -8,11 +8,14 @@ import {
   type ProtectChoices,
   type ProtectionInfo,
   type ProtectionPermissions,
+  pendingFacts,
   protectOptions,
   protectProblems,
   signatureText,
+  statusLine,
   statusText,
   summaryFacts,
+  tiedChoices,
 } from "../src/security/protect.ts";
 import { ProtectFlow, type ProtectHost, type ProtectionNow } from "../src/security/protect-flow.ts";
 
@@ -115,6 +118,52 @@ describe("what a protect asks for (E11 plan §2.1)", () => {
       encryptMetadata: false,
     });
     expect(choicesFrom(info(), false)).toMatchObject({ requireOpen: false, limit: false, printing: "highResolution" });
+  });
+
+  it("starts with limits for a file whose only limit is on changing its content", () => {
+    expect(choicesFrom(info({}, { modify: false }), true)).toMatchObject({ limit: true });
+  });
+
+  it("keeps Fill in forms and sign ticked while Add comments is, as bit 6 grants filling", () => {
+    expect(choicesFrom(info({}, { fillForms: false }), true)).toMatchObject({ comment: true, fillForms: true });
+    const ticked = tiedChoices(limits({ comment: false, fillForms: false }), { comment: true });
+    const unticked = tiedChoices(limits(), { fillForms: false });
+    expect([ticked.fillForms, unticked.fillForms]).toEqual([true, true]);
+    expect(tiedChoices(limits({ comment: false }), { fillForms: false }).fillForms).toBe(false);
+  });
+});
+
+describe("what the next save writes", () => {
+  const now = (over: Partial<ProtectionNow>): ProtectionNow => ({
+    info: undefined,
+    needsPassword: false,
+    pending: undefined,
+    ...over,
+  });
+
+  it("says a waiting protect or removal in the status item, before the file's protection", () => {
+    expect([
+      statusLine(now({ pending: "set" })),
+      statusLine(now({ info: info(), pending: "set" })),
+      statusLine(now({ info: info(), pending: "remove" })),
+      statusLine(now({})),
+    ]).toEqual(["Protected when saved", "Protection changes when saved", "Protection removed when saved", undefined]);
+  });
+
+  it("lists a waiting protect's limits, with changing the content always off", () => {
+    const facts = pendingFacts(limits({ requireOpen: false, copy: false }));
+    expect(facts.map((f) => f.value)).toEqual([
+      "AES-256 (standard security, revision 6)",
+      "No password",
+      "No copying · no changes to the content",
+      "Title and author encrypted",
+    ]);
+  });
+
+  it("says the permissions password was given rather than opened with", () => {
+    const given = info({ openedWith: "owner" });
+    expect(statusText(given, true, true)).toBe("Protected · AES-256 · permissions password given");
+    expect(inspectorFacts(given, true, true).at(-1)?.value).toBe("The open password, then the permissions password");
   });
 });
 
@@ -256,11 +305,55 @@ describe("the protect flow", () => {
     });
   });
 
-  it("opens the summary first when Protect is asked for on a file that needs the permissions password", async () => {
+  it("opens Change protection first when Protect is asked for on a file that needs the permissions password", async () => {
     const host = new FakeHost();
     host.now = { info: info({}, { modify: false }), needsPassword: true, pending: undefined };
     const flow = new ProtectFlow(host);
     await flow.openProtect();
-    expect(flow.getState().dialog).toMatchObject({ phase: "remove", field: true });
+    expect(flow.getState().dialog).toMatchObject({ phase: "remove", purpose: "change", field: true });
+  });
+
+  it("starts Protect from the protect waiting for the save", async () => {
+    const host = new FakeHost();
+    const waiting = limits({ requireOpen: false, copy: false });
+    host.now = { info: undefined, needsPassword: false, pending: "set", pendingChoices: waiting };
+    const flow = new ProtectFlow(host);
+    await flow.openProtect();
+    expect(flow.getState().dialog).toMatchObject({ phase: "protect", change: true, choices: waiting });
+  });
+
+  it("lifts the limits with the permissions password, and says it was given", async () => {
+    const host = new FakeHost();
+    host.now = { info: info({}, { modify: false }), needsPassword: true, pending: undefined };
+    const flow = new ProtectFlow(host);
+    await flow.openPermit();
+    const asked = flow.getState().dialog;
+    expect(await flow.permit(OPEN)).toBe(false);
+    expect(await flow.permit(OWNER)).toBe(true);
+    expect([asked, flow.getState().dialog.phase, flow.getState().given]).toEqual([
+      expect.objectContaining({ phase: "remove", purpose: "permit", field: true }),
+      "closed",
+      true,
+    ]);
+    await flow.openRemove();
+    expect(flow.getState().dialog).toMatchObject({ purpose: "remove", given: true, field: false });
+  });
+
+  it("stays open while it protects and saves: Cancel can't call it back", async () => {
+    const host = new FakeHost();
+    let finish: (done: boolean) => void = () => undefined;
+    host.protect = () => new Promise<boolean>((resolve) => (finish = resolve));
+    const flow = new ProtectFlow(host);
+    await flow.openProtect();
+    const protecting = flow.protect({ open: OPEN, again: OPEN, permissions: "" }, false);
+    flow.close();
+    flow.choose({ requireOpen: false });
+    const during = flow.getState().dialog;
+    finish(true);
+    await protecting;
+    expect([during, flow.getState().dialog.phase]).toEqual([
+      expect.objectContaining({ phase: "protect", busy: "protect", choices: DEFAULT_CHOICES }),
+      "closed",
+    ]);
   });
 });

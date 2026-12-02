@@ -229,6 +229,19 @@ function protectCommands(): Command[] {
       },
       run: (ctx) => ctx.actions?.["security.remove-protection"]?.(undefined),
     },
+    {
+      // Lifts the limits while the file is open, which changes nothing in it: open from Read mode too.
+      id: "security.enter-permissions-password",
+      title: laterMessage("command.security.enter-permissions-password"),
+      keywords: ["permissions", "password", "owner", "limits", "unlock", "restrictions", "security"],
+      group: "edit",
+      icon: "lock",
+      delegated: true,
+      home: ["status-bar"],
+      enabled: (ctx) =>
+        ctx.actions?.["security.enter-permissions-password"] === undefined ? laterMessage("permit.notLimited") : true,
+      run: (ctx) => ctx.actions?.["security.enter-permissions-password"]?.(undefined),
+    },
   ];
 }
 

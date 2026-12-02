@@ -91,6 +91,7 @@ export const MENU_LAYOUT: readonly MenuLayout[] = [
       { command: "security.sanitise", dialog: true },
       { command: "security.protect", dialog: true },
       { command: "security.remove-protection", dialog: true },
+      { command: "security.enter-permissions-password", dialog: true },
       SEPARATOR,
       { command: "file.print", dialog: true },
       { separator: true, on: OTHER },

@@ -1544,3 +1544,30 @@ fn undoing_a_later_protect_should_keep_the_earlier_one_and_redo_should_bring_it_
         "the redo makes the second again"
     );
 }
+
+/// The security call says what the protect waiting for the save sets, with whether each password
+/// was given and never the password itself.
+#[test]
+fn the_protect_waiting_for_the_save_should_be_described_without_its_passwords() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    edit(
+        &engine,
+        doc,
+        &log_of("setEncryption", r#"{"owner":"owner-pw","permissions":{"print":"none","copy":false}}"#),
+    );
+    let report = edit(&engine, doc, &EditCall::Security);
+    let text = report.security.unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        json["pendingProtection"],
+        serde_json::json!({
+            "requireOpen": false,
+            "limit": true,
+            "permissions": { "print": "none", "copy": false, "fillForms": true, "comment": true, "assemble": true },
+            "encryptMetadata": true,
+        })
+    );
+    assert!(!text.contains("owner-pw"));
+}

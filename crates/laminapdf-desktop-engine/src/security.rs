@@ -91,12 +91,18 @@ fn cipher(cipher: Cipher) -> &'static str {
     }
 }
 
-/// Whether the file as opened or last saved asks for a password: whether it opens without one.
+/// Whether the file as opened or last saved asks for a password: whether it opens without one,
+/// tried once per file (a save forgets the answer).
 fn needs_password(opened: &Opened) -> bool {
-    match laminapdf::Document::open_source(Arc::clone(&opened.source), OpenOptions::new()) {
+    if let Some(known) = opened.asks_password.get() {
+        return known;
+    }
+    let asks = match laminapdf::Document::open_source(Arc::clone(&opened.source), OpenOptions::new()) {
         Ok(_) => false,
         Err(error) => error.code() == "password-required",
-    }
+    };
+    opened.asks_password.set(Some(asks));
+    asks
 }
 
 /// What a file's permission bits forbid whoever opened it, as the editors gate it (ISO 32000-2
@@ -250,6 +256,42 @@ impl Protections {
         self.done.clear();
         self.undone.clear();
     }
+
+    /// The protect the next save writes, without its passwords (whether each was given), as the
+    /// web viewer's `PendingProtection`; `None` when the newest change is a removal or none waits.
+    fn pending(&self) -> Option<Value> {
+        let log: Value = serde_json::from_str(self.done.last()?).ok()?;
+        let args = log
+            .get("ops")?
+            .as_array()?
+            .iter()
+            .find(|op| op.get("op").and_then(Value::as_str) == Some("setEncryption"))?
+            .get("args")?;
+        let given = |key: &str| args.get(key).and_then(Value::as_str).is_some_and(|p| !p.is_empty());
+        let permissions = args.get("permissions");
+        let allowed = |key: &str| {
+            permissions
+                .and_then(|p| p.get(key))
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+        };
+        let print = permissions
+            .and_then(|p| p.get("print"))
+            .and_then(Value::as_str)
+            .unwrap_or("highResolution");
+        Some(json!({
+            "requireOpen": given("user"),
+            "limit": given("owner"),
+            "permissions": {
+                "print": print,
+                "copy": allowed("copy"),
+                "fillForms": allowed("fillForms"),
+                "comment": allowed("comment"),
+                "assemble": allowed("assemble"),
+            },
+            "encryptMetadata": args.get("encryptMetadata").and_then(Value::as_bool) != Some(false),
+        }))
+    }
 }
 
 /// The permission bits the editors gate on.
@@ -273,8 +315,16 @@ pub(crate) fn security_json(opened: &Opened) -> String {
     } else {
         Value::Null
     };
+    let protect = if pending == "set" { opened.protections.pending() } else { None };
     let Some(info) = doc.encryption_info() else {
-        return json!({ "info": null, "forbidden": [], "pending": pending, "needsPassword": false }).to_string();
+        return json!({
+            "info": null,
+            "forbidden": [],
+            "pending": pending,
+            "needsPassword": false,
+            "pendingProtection": protect,
+        })
+        .to_string();
     };
     let p = info.permissions;
     let owner = matches!(info.opened_with, OpenedWith::Owner);
@@ -304,6 +354,7 @@ pub(crate) fn security_json(opened: &Opened) -> String {
         "forbidden": forbidden,
         "pending": pending,
         "needsPassword": needs_password(opened),
+        "pendingProtection": protect,
     })
     .to_string()
 }

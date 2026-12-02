@@ -594,7 +594,9 @@ export class Engine implements ExternalStore<EngineState> {
    */
   async editableMetadata(): Promise<{ metadata: DocumentMetadata; xmp: XmpText } | undefined> {
     const { client, viewer } = await this.#session;
-    if (viewer.edits.getState().blocked !== undefined) return undefined;
+    const { blocked, forbidden } = viewer.edits.getState();
+    // The file's limits forbid changing its content (bit 4): its properties show, read-only.
+    if (blocked !== undefined || forbidden.includes("edit")) return undefined;
     const [metadata, xmp] = await Promise.all([client.metadata(), client.xmpPacket()]);
     return { metadata, xmp };
   }

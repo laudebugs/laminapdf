@@ -153,10 +153,20 @@ export function setEncryptionOp(options: ProtectOptions): {
   return { op: "setEncryption", args: options };
 }
 
-/** Whether `permissions` allow everything a protect can limit. */
+/** Whether `permissions` allow everything a file can limit, changing its content among it. */
 function allowsEverything(permissions: ProtectionPermissions): boolean {
-  const { print, printHighQuality, copy, annotate, fillForms, assemble } = permissions;
-  return print && printHighQuality && copy && annotate && fillForms && assemble;
+  const { print, printHighQuality, copy, modify, annotate, fillForms, assemble } = permissions;
+  return print && printHighQuality && copy && modify && annotate && fillForms && assemble;
+}
+
+/**
+ * `choices` with `next` taken, kept true to the bits: adding comments (bit 6) lets readers fill
+ * in forms too (ISO 32000-2 Table 22), so ticking Add comments ticks Fill in forms and sign, which
+ * stays ticked while it is.
+ */
+export function tiedChoices(choices: ProtectChoices, next: Partial<ProtectChoices>): ProtectChoices {
+  const merged = { ...choices, ...next };
+  return merged.comment ? { ...merged, fillForms: true } : merged;
 }
 
 /** How `permissions` let the file be printed. */
@@ -176,7 +186,8 @@ export function choicesFrom(info: ProtectionInfo, needsPassword: boolean): Prote
     limit: !allowsEverything(permissions),
     printing: printingOf(permissions),
     copy: permissions.copy,
-    fillForms: permissions.fillForms,
+    // Adding comments lets readers fill in forms too (bit 6).
+    fillForms: permissions.fillForms || permissions.annotate,
     comment: permissions.annotate,
     assemble: permissions.assemble,
     encryptMetadata: info.encryptMetadata,
@@ -184,7 +195,7 @@ export function choicesFrom(info: ProtectionInfo, needsPassword: boolean): Prote
 }
 
 /** The cipher's name as people write it: "AES-256", "RC4 128-bit". */
-export function cipherName(cipher: string, keyBits: number): string {
+function cipherName(cipher: string, keyBits: number): string {
   if (cipher === "aes-256") return "AES-256";
   if (cipher === "aes-128") return "AES-128";
   if (cipher === "rc4") return `RC4 ${keyBits}-bit`;
@@ -200,7 +211,7 @@ function fileCipher(info: ProtectionInfo): string {
 }
 
 /** "AES-256 (standard security, revision 6)". */
-export function encryptionText(info: ProtectionInfo): string {
+function encryptionText(info: ProtectionInfo): string {
   return laterMessage("protect.summary.encryptionValue", { cipher: fileCipher(info), revision: info.revision });
 }
 
@@ -219,15 +230,114 @@ export function limitsText(permissions: ProtectionPermissions): string {
   return [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(" · ");
 }
 
-/** Which password opened the file, in words: "the open password", "the permissions password", "no password". */
-export function openedWithText(info: ProtectionInfo, needsPassword: boolean): string {
-  if (info.openedWith === "owner") return laterMessage("protect.opened.owner");
+/**
+ * Which password opened the file, in words: "opened with the open password", "opened with the
+ * permissions password", "opened without a password"; "permissions password given" once the
+ * person gave it after opening (`given`).
+ */
+function openedWithText(info: ProtectionInfo, needsPassword: boolean, given = false): string {
+  if (info.openedWith === "owner") return laterMessage(given ? "protect.opened.given" : "protect.opened.owner");
   return laterMessage(needsPassword ? "protect.opened.user" : "protect.opened.none");
 }
 
+/** The panel's Opened with: "The open password", "The permissions password", "No password", "The permissions password, given after opening". */
+function openedFact(info: ProtectionInfo, needsPassword: boolean, given: boolean): string {
+  if (info.openedWith === "owner")
+    return laterMessage(given ? "protect.facts.opened.given" : "protect.facts.opened.owner");
+  return laterMessage(needsPassword ? "protect.facts.opened.user" : "protect.facts.opened.none");
+}
+
 /** The status bar's security item: "Protected · AES-256 · opened with the open password". */
-export function statusText(info: ProtectionInfo, needsPassword: boolean): string {
-  return laterMessage("protect.status", { cipher: fileCipher(info), opened: openedWithText(info, needsPassword) });
+export function statusText(info: ProtectionInfo, needsPassword: boolean, given = false): string {
+  return laterMessage("protect.status", {
+    cipher: fileCipher(info),
+    opened: openedWithText(info, needsPassword, given),
+  });
+}
+
+/**
+ * What the status bar's security item says, the next save's protection first: "Protected when
+ * saved", "Protection changes when saved", "Protection removed when saved"; else the file's
+ * protection now; undefined when the file isn't protected and nothing waits.
+ */
+export function statusLine(
+  now: {
+    readonly info: ProtectionInfo | undefined;
+    readonly needsPassword: boolean;
+    readonly pending: "set" | "remove" | undefined;
+  },
+  given = false,
+): string | undefined {
+  if (now.pending === "remove") return laterMessage("protect.status.removed");
+  if (now.pending === "set")
+    return laterMessage(now.info === undefined ? "protect.status.protected" : "protect.status.changed");
+  return now.info === undefined ? undefined : statusText(now.info, now.needsPassword, given);
+}
+
+/** What the next save's protection allows a person without the permissions password, as a file's bits say it. */
+function pendingPermissions(choices: ProtectChoices): ProtectionPermissions {
+  const { limit } = choices;
+  return {
+    print: !limit || choices.printing !== "none",
+    printHighQuality: !limit || choices.printing === "highResolution",
+    // A protect with limits always turns off changing the content (bit 4).
+    modify: !limit,
+    copy: !limit || choices.copy,
+    annotate: !limit || choices.comment,
+    fillForms: !limit || choices.fillForms || choices.comment,
+    accessibility: true,
+    assemble: !limit || choices.assemble,
+  };
+}
+
+/** The protection the next save writes, as the panel lists it: Encryption, To open, Limits, Information. */
+export function pendingFacts(choices: ProtectChoices): ProtectionFact[] {
+  return [
+    {
+      label: laterMessage("protect.summary.encryption"),
+      value: laterMessage("protect.summary.encryptionValue", { cipher: "AES-256", revision: 6 }),
+    },
+    {
+      label: laterMessage("protect.summary.open"),
+      value: laterMessage(choices.requireOpen ? "protect.summary.open.password" : "protect.summary.open.none"),
+    },
+    { label: laterMessage("protect.summary.limits"), value: limitsText(pendingPermissions(choices)) },
+    {
+      label: laterMessage("protect.summary.information"),
+      value: laterMessage(
+        choices.encryptMetadata ? "protect.summary.information.yes" : "protect.summary.information.no",
+      ),
+    },
+  ];
+}
+
+/**
+ * The choices a protect's options stand for (`setEncryption`'s arguments without the passwords:
+ * whether each was given), as the next save's protection reads back.
+ */
+export function choicesOfPending(pending: {
+  readonly requireOpen: boolean;
+  readonly limit: boolean;
+  readonly permissions: {
+    readonly print: PrintingChoice;
+    readonly copy: boolean;
+    readonly fillForms: boolean;
+    readonly comment: boolean;
+    readonly assemble: boolean;
+  };
+  readonly encryptMetadata: boolean;
+}): ProtectChoices {
+  const { permissions } = pending;
+  return {
+    requireOpen: pending.requireOpen,
+    limit: pending.limit,
+    printing: permissions.print,
+    copy: permissions.copy,
+    fillForms: permissions.fillForms || permissions.comment,
+    comment: permissions.comment,
+    assemble: permissions.assemble,
+    encryptMetadata: pending.encryptMetadata,
+  };
 }
 
 /** A row of the protection summary: a label over its value. */
@@ -257,7 +367,7 @@ export function summaryFacts(info: ProtectionInfo, needsPassword: boolean): Prot
  * version, the ciphers, the key length, the permissions, the information and which password opened
  * the file. Never a key: the info holds none.
  */
-export function inspectorFacts(info: ProtectionInfo, needsPassword: boolean): ProtectionFact[] {
+export function inspectorFacts(info: ProtectionInfo, needsPassword: boolean, given = false): ProtectionFact[] {
   const strings = cipherName(info.stringCipher, info.keyBits);
   const streams = cipherName(info.streamCipher, info.keyBits);
   return [
@@ -282,7 +392,7 @@ export function inspectorFacts(info: ProtectionInfo, needsPassword: boolean): Pr
       label: laterMessage("protect.summary.information"),
       value: laterMessage(info.encryptMetadata ? "protect.summary.information.yes" : "protect.summary.information.no"),
     },
-    { label: laterMessage("protect.facts.opened"), value: openedWithText(info, needsPassword) },
+    { label: laterMessage("protect.facts.opened"), value: openedFact(info, needsPassword, given) },
   ];
 }
 
