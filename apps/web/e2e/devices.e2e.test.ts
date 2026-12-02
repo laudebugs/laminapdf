@@ -105,6 +105,23 @@ const firstPage = (page: Page) =>
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   });
 
+/** The first page's box once two reads 200 ms apart agree: a zoom or a scroll has come to rest. */
+async function restingPage(page: Page) {
+  let last = await firstPage(page);
+  await expect
+    .poll(
+      async () => {
+        const next = await firstPage(page);
+        const still = JSON.stringify(next) === JSON.stringify(last);
+        last = next;
+        return still;
+      },
+      { interval: 200, timeout: 10_000 },
+    )
+    .toBe(true);
+  return last;
+}
+
 describe.skipIf(PROFILES[BROWSER] === undefined)(`phones and tablets in ${BROWSER}`, () => {
   let browser: Browser;
 
@@ -168,8 +185,10 @@ describe.skipIf(PROFILES[BROWSER] === undefined)(`phones and tablets in ${BROWSE
       await expect.poll(async () => (await firstPage(page)).width).toBeGreaterThan(before.width * 1.5);
       // A pinch around the middle of the window: the fingers spread from 80 to 140 px apart while
       // both also move 30 px right and down.
+      // The double tap's zoom is still moving when the width first passes 1.5×: measure at rest (#403).
+      await restingPage(page);
       await scrollTo(page, 0.5);
-      const zoomed = await firstPage(page);
+      const zoomed = await restingPage(page);
       const mid = await page.evaluate(() => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 }));
       const share = { x: (mid.x - zoomed.left) / zoomed.width, y: (mid.y - zoomed.top) / zoomed.height };
       const steps = [0, 0.25, 0.5, 0.75, 1].map((t) => {
@@ -181,7 +200,7 @@ describe.skipIf(PROFILES[BROWSER] === undefined)(`phones and tablets in ${BROWSE
         ];
       });
       await touches(page, steps);
-      const after = await firstPage(page);
+      const after = await restingPage(page);
       const end = { x: mid.x + 30, y: mid.y + 30 };
       const now = { x: after.left + share.x * after.width, y: after.top + share.y * after.height };
       expect([after.width > zoomed.width, Math.abs(now.x - end.x) <= 2, Math.abs(now.y - end.y) <= 2]).toEqual([

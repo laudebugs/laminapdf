@@ -123,7 +123,23 @@ async function enter(page: Page, name: string, text: string): Promise<void> {
 }
 
 /** The alert note under a field has `role="alert"`: a screen reader says it. */
-const alerted = (page: Page) => message(page).getAttribute("role");
+/**
+ * Records the text of every element that comes into the page with `role="alert"`, which is what a
+ * screen reader says. The message holds the role only until the field is redrawn (#886), so it is
+ * caught as it arrives rather than read afterwards. Returns a read of what has been seen.
+ */
+async function watchAlerts(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Reflect.set(window, "__alerts", seen);
+    const alertsIn = (node: Node): string[] =>
+      node instanceof HTMLElement && node.getAttribute("role") === "alert" ? [node.textContent ?? ""] : [];
+    new MutationObserver((records) => {
+      seen.push(...records.flatMap((r) => [...r.addedNodes].flatMap(alertsIn)));
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => Reflect.get(window, "__alerts") as string[]);
+}
 
 describe(`formatted input, validation and calculated fields (${BROWSER})`, () => {
   it("[cap E.05 web round-trip] writes a date in its format on leaving the field; the saved file keeps the format and changes only that field", async () => {
@@ -170,10 +186,11 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     const watched = await fill();
     const { page } = watched;
     const due = field(page, "due");
+    const alerts = await watchAlerts(page);
     await enter(page, "due", "13/45/2027");
     await message(page).waitFor();
     expect(await message(page).textContent()).toBe("Enter a date, like November 3, 2026.");
-    expect(await alerted(page)).toBe("alert");
+    await expect.poll(alerts).toContain("Enter a date, like November 3, 2026.");
     expect(await due.getAttribute("aria-invalid")).toBe("true");
     expect(await due.getAttribute("aria-describedby")).toBe(await message(page).getAttribute("id"));
     expect(await due.inputValue()).toBe("13/45/2027");
@@ -193,22 +210,13 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
   it("[cap E.07 web read] announces each new refusal as an alert, even one worded like the last", async () => {
     const watched = await fill();
     const { page } = watched;
-    // A screen reader says an element that comes into the page with role="alert": count them.
-    await page.evaluate(() => {
-      const seen: string[] = [];
-      Reflect.set(window, "__alerts", seen);
-      const alertsIn = (node: Node): string[] =>
-        node instanceof HTMLElement && node.getAttribute("role") === "alert" ? [node.textContent ?? ""] : [];
-      new MutationObserver((records) => {
-        seen.push(...records.flatMap((r) => [...r.addedNodes].flatMap(alertsIn)));
-      }).observe(document.body, { childList: true, subtree: true });
-    });
-    const alerts = () => page.evaluate(() => (Reflect.get(window, "__alerts") as string[]).length);
+    const alerts = await watchAlerts(page);
+    const count = async () => (await alerts()).length;
     await enter(page, "due", "nonsense");
-    await expect.poll(alerts).toBe(1);
+    await expect.poll(count).toBe(1);
     // A second refusal of the same field, with the same words, is a new alert.
     await enter(page, "due", "99/99/9999");
-    await expect.poll(alerts).toBe(2);
+    await expect.poll(count).toBe(2);
     await clean(watched);
   });
 
