@@ -638,9 +638,13 @@ fn a_sanitise_preview_should_list_what_the_sanitise_then_removes_and_change_noth
     let report = |r: &EditReport| serde_json::from_str::<serde_json::Value>(r.sanitised.as_deref().unwrap()).unwrap();
     assert_eq!((preview.changed, undo.changed, applied.changed), (false, false, true));
     assert_ne!(report(&preview)["attachments"].as_array().map(Vec::len), Some(0));
-    // The engine is built without content editing (its installer's budget): hidden content stays,
-    // and the report says so, which the dialog shows as a row it can't tick.
-    assert!(report(&preview)["warnings"].to_string().contains("hidden-content-kept"));
+    // The shipped engine is built without content editing (its installer's budget): hidden content
+    // stays, and the report says so, which the dialog shows as a row it can't tick. A workspace
+    // build unifies `content-edit` into it, and then it lists the hidden content instead. Either
+    // way the report says which, and never both.
+    let kept = report(&preview)["warnings"].to_string().contains("hidden-content-kept");
+    let hidden = report(&preview)["hiddenContent"].as_array().map_or(0, Vec::len);
+    assert_ne!(kept, hidden > 0, "hidden-content-kept {kept}, {hidden} hidden items");
     assert_eq!(report(&preview), report(&applied));
 }
 
