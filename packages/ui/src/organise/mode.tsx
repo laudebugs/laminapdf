@@ -182,6 +182,8 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
     announced: "",
   };
   readonly #listeners = new Set<() => void>();
+  /** The toast of the last edit the file's limits refused. */
+  #refusal: ReturnType<ToastQueue["add"]> | undefined;
   constructor(engine: OrganiseEngine, viewer: OrganiseViewer, toasts: ToastQueue, copies?: OrganiseCopies) {
     this.#engine = engine;
     this.#viewer = viewer;
@@ -407,7 +409,9 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
   ): void {
     const refused = this.#forbidden(ops);
     if (refused !== undefined) {
-      this.#toasts.add({ message: refused });
+      // One refusal at a time: a key held down or a drag after a Delete says it once.
+      this.#refusal?.dismiss();
+      this.#refusal = this.#toasts.add({ message: refused });
       return;
     }
     void this.#engine
