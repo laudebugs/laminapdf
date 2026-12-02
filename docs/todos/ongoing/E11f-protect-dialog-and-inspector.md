@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11f` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E11b](../done/E11b-encrypt-on-write.md), [E11c](../done/E11c-remove-security.md) |
@@ -40,7 +40,7 @@ The screens for E11b's encryption and E11c's removal: the Protect dialog's Passw
 
 **Out of scope** (and which todo covers it)
 
-- The Certificates tab: [E11e](./E11e-public-key-security.md)
+- The Certificates tab: [E11e](../ready/E11e-public-key-security.md)
 
 **Editor facts**
 
