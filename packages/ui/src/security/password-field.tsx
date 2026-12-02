@@ -2,14 +2,13 @@
 // a Show toggle (a button with `aria-pressed`) inside its border, an error or a help line under it.
 // The input is uncontrolled: what is typed lives in the field alone, never in React's state or
 // props, and the parent reads it through `inputRef` when it needs it. Browsers and password
-// managers are asked not to fill or keep it: `autocomplete="off"`, and the attributes 1Password,
-// LastPass, Bitwarden and Dashlane read to leave a field alone. A browser may still offer to save
-// what was typed: the page itself never does.
+// managers are asked not to fill or keep it (password-attributes.ts).
 
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, type RefObject, useId, useState } from "react";
 import { ToggleButton as AriaToggleButton } from "react-aria-components";
 import { laterMessage } from "../later-messages.js";
+import { PASSWORD_INPUT_ATTRIBUTES } from "./password-attributes.js";
 
 /** Props of `PasswordField`. */
 export interface PasswordFieldProps {
@@ -52,13 +51,7 @@ export function PasswordField(props: PasswordFieldProps): ReactNode {
           id={id}
           className="paper-password-input"
           type={shown ? "text" : "password"}
-          // Nothing here is a sign-in to fill, suggest or remember ("new-password" would have a
-          // browser offer to generate and save one): the file's password isn't the site's.
-          autoComplete="off"
-          data-1p-ignore=""
-          data-lpignore="true"
-          data-bwignore=""
-          data-form-type="other"
+          {...PASSWORD_INPUT_ATTRIBUTES}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}

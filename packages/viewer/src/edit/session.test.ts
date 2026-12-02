@@ -131,6 +131,19 @@ describe("the edit session store", () => {
     expect(session.getState().forbidden).toEqual([]);
   });
 
+  it("says which tool the file's limits forbid that ops need, by the worker's table", () => {
+    const session = new EditSession(new FakeWorker());
+    session.reset({ ...DOCUMENT, encrypted: true, forbidden: ["organise"] });
+    const page = { op: "rotatePage", args: {} };
+    const outline = { op: "moveOutlineItem", args: {} };
+    const boxes = { op: "setPageBoxes", args: {} };
+    expect([session.forbids([page]), session.forbids([outline]), session.forbids([boxes])]).toEqual([
+      "organise",
+      "organise",
+      undefined,
+    ]);
+  });
+
   it("refuses an edit while blocked", async () => {
     const session = new EditSession(new FakeWorker());
     await expect(session.apply([], "Rotate page 1")).rejects.toThrow(/no-document/);

@@ -98,8 +98,11 @@ export interface OrganiseViewer {
     apply(ops: readonly object[], label: string): Promise<OrganiseEditResult>;
     /** Takes the newest step back. */
     undo(): Promise<unknown>;
-    /** What the file's limits forbid now (`organise`, `edit`, …): such an edit is refused before it is asked for. */
-    getState?(): { readonly forbidden: readonly string[] };
+    /**
+     * The first tool the file's limits forbid that `ops` need (`organise`, `edit`, …), else
+     * undefined: such an edit is refused before it is asked for.
+     */
+    forbids?(ops: readonly { readonly op: string; readonly args?: unknown }[]): string | undefined;
   };
   /** Shows page `index`, for a tile opened in Read. */
   goToPage(index: number): void;
@@ -149,19 +152,6 @@ export interface OrganiseState {
   /** What the last move said ("Moved pages 5–6 after page 9."), for the live region. */
   readonly announced: string;
 }
-
-/** The ops that assemble the document (bit 11): the rest of Organise's change the content (bit 4). */
-const ASSEMBLING: ReadonlySet<string> = new Set([
-  "rotatePages",
-  "insertBlankPages",
-  "deletePages",
-  "movePages",
-  "reversePages",
-  "duplicatePages",
-  "insertPagesFrom",
-  "replacePages",
-  "mergeDocuments",
-]);
 
 /** Page sizes in points for Blank pages…: US Letter and A4. */
 const SIZES = { letter: { width: 612, height: 792 }, a4: { width: 595.28, height: 841.89 } } as const;
@@ -425,14 +415,18 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
   }
 
   /**
-   * Why the file's limits forbid `ops`, else undefined: a page's place, turn or presence needs
+   * Why the file's limits forbid `ops`, else undefined, by the edit session's table (the
+   * worker's, `fixtures/security/op-permissions.json`): a page's place, turn or presence needs
    * assembling (bit 11), its boxes and labels changing the content (bit 4). The worker refuses
    * them too; saying so here spares a drag or a key that seems to do nothing.
    */
   #forbidden(ops: readonly object[]): string | undefined {
-    const forbidden = this.#viewer.edits.getState?.().forbidden ?? [];
-    const tools = new Set(ops.map((op) => (ASSEMBLING.has((op as { op?: string }).op ?? "") ? "organise" : "edit")));
-    const tool = [...tools].find((t) => forbidden.includes(t)) as "organise" | "edit" | undefined;
+    const tool = this.#viewer.edits.forbids?.(ops as { op: string; args?: unknown }[]) as
+      | "organise"
+      | "edit"
+      | "comment"
+      | "fill"
+      | undefined;
     return tool === undefined ? undefined : organiseWords(`edit.forbidden.${tool}`);
   }
 

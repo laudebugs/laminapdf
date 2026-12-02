@@ -593,7 +593,19 @@ export class FormLayer implements PageLayer {
     if (behaviour?.calculate) return this.#calculated(field, behaviour);
     const multiline = (field.flags & MULTILINE) !== 0;
     const el = multiline ? document.createElement("textarea") : document.createElement("input");
-    if (el instanceof HTMLInputElement) el.type = (field.flags & PASSWORD) !== 0 ? "password" : "text";
+    if (el instanceof HTMLInputElement && (field.flags & PASSWORD) !== 0) {
+      el.type = "password";
+      // The form's value isn't a sign-in: no browser or password manager fills, suggests or saves it.
+      el.autocomplete = "off";
+      for (const [name, value] of [
+        ["data-1p-ignore", ""],
+        ["data-lpignore", "true"],
+        ["data-bwignore", ""],
+        ["data-form-type", "other"],
+      ]) {
+        el.setAttribute(name as string, value as string);
+      }
+    } else if (el instanceof HTMLInputElement) el.type = "text";
     const checked = this.#isChecked(field);
     const raw = textOf(this.#valueOf(field));
     el.value = this.#problems.get(field.id)?.typed ?? (checked ? (this.#shown[field.id]?.shown ?? raw) : raw);

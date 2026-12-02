@@ -116,7 +116,7 @@ function diverged(cause?: unknown): LaminaPdfError<"edit-diverged"> {
  * permissions password, once given, lifts them (`forbiddenBy` reads the model, which then counts as
  * opened with it).
  */
-function permitted(opened: Open, needs: readonly (Forbidden | null)[]): void {
+function permitted(opened: Open, needs: readonly Forbidden[]): void {
   const tool = refusedTool(needs, forbiddenBy(opened.model));
   if (tool === undefined) return;
   throw new LaminaPdfError({
@@ -129,10 +129,10 @@ function permitted(opened: Open, needs: readonly (Forbidden | null)[]): void {
 }
 
 /** What `change` needs the file to allow: each op's tool, a contents page's (a page), an import's (comments). */
-function needsOf(change: Change): (Forbidden | null)[] {
+function needsOf(change: Change): Forbidden[] {
   if (change.contents !== undefined) return ["organise"];
   if (change.imported !== undefined) return ["comment"];
-  return change.ops.map((op) => needsFor(op.op));
+  return change.ops.flatMap((op) => needsFor(op));
 }
 
 /** The edit session's history of document `id`. */
@@ -288,6 +288,7 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
   const opened = current(id);
   editable(opened);
   permitted(opened, needsOf(change));
+  alone(ops);
   const { model, edit } = opened;
   const known = await knownOrder(opened, signal);
   const edited = await model.ensure(() => make(model, change), { signal });
@@ -360,6 +361,22 @@ function asksRewrite(model: Document, edited: { readonly sanitised?: SanitiseRep
 const SECURITY_OPS: ReadonlySet<string> = new Set(["setEncryption", "removeEncryption"]);
 
 /** Whether `ops` only change the protection: a protect or a removal, a step with no undo entry. */
+/**
+ * Throws `invalid-op` when `ops` mix a change of protection with other ops: a change of
+ * protection is a step of its own, which the model keeps no undo entry for, so an undo of the
+ * mixed step would take back the rest and leave the protection (the desktop engine refuses the same).
+ */
+function alone(ops: readonly Op[]): void {
+  if (ops.length < 2 || !ops.some((op) => SECURITY_OPS.has(op.op))) return;
+  throw new LaminaPdfError({
+    code: "invalid-op",
+    kind: "usage",
+    message: "a protect or a removal of protection is an edit of its own: apply it without other ops",
+    hint: "apply setEncryption or removeEncryption alone, as one step",
+    docsUrl: "https://docs.laminapdf.com/reference/codes/invalid-op/",
+  });
+}
+
 function changesProtection(ops: readonly Op[]): boolean {
   return ops.length > 0 && ops.every((op) => SECURITY_OPS.has(op.op));
 }
@@ -660,6 +677,10 @@ async function replayStep(
   signal: AbortSignal,
 ): Promise<PageOrder> {
   const { model, edit } = opened;
+  // The reopened file counts as opened with the password it opened with again, not a
+  // permissions password given before the restart (the page keeps none): a step its limits
+  // forbid fails the replay, and the edits are reported lost, as the desktop does.
+  permitted(opened, needsOf(step));
   const edited = await model.ensure(() => make(model, step), { signal });
   if (!edited.changed) {
     if (asksRewrite(model, edited)) recordRewrite(opened, step, step.label, step.at);
@@ -1019,7 +1040,7 @@ export function copyWithEdit(
     editable(opened);
     permitted(
       opened,
-      ops.map((op) => needsFor(op.op)),
+      ops.flatMap((op) => needsFor(op)),
     );
     const { model, edit } = opened;
     // One call: no abort can land between the ops and their undo. As in `apply`, the transaction

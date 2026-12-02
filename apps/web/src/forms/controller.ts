@@ -521,7 +521,12 @@ export class FormController {
     const { edits } = this.#viewer;
     // Decided before the first await: a second fill made while this one applies must not carry
     // `removeXfa` too, which would be refused once the part is gone.
-    const removing = this.#state.xfa === "static" && !this.#xfaApplying && !this.#xfaRefused;
+    // Taking the XFA part out changes the form's structure (bit 4): not where the limits forbid that.
+    const removing =
+      this.#state.xfa === "static" &&
+      !this.#xfaApplying &&
+      !this.#xfaRefused &&
+      edits.forbids([REMOVE_XFA]) === undefined;
     if (!removing) {
       await edits.apply(ops, label);
       return;

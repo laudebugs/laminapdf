@@ -17,17 +17,17 @@ describe("what a file's permissions forbid", () => {
   );
 });
 
-describe("the bit each op needs", () => {
-  it("is the shared table's for every op it lists, and edit for the rest", () => {
+describe("the bits each op needs", () => {
+  it("is the shared table's for every op it lists, edit for the rest, and by its args where they decide", () => {
     for (const tool of ["comment", "fill", "organise"] as const) {
-      for (const op of ops[tool]) expect([op, needsFor(op)]).toEqual([op, tool]);
+      for (const op of ops[tool]) expect([op, needsFor({ op })]).toEqual([op, [tool]]);
     }
-    for (const op of ops.none) expect([op, needsFor(op)]).toEqual([op, null]);
+    for (const op of ops.none) expect([op, needsFor({ op })]).toEqual([op, []]);
     for (const c of ops.cases) expect([c.op, needsFor(c.op)]).toEqual([c.op, c.needs]);
   });
 
-  it("refuses the first op a file forbids, and none the permissions password lifted", () => {
+  it("refuses the first tool a file forbids, and none the permissions password lifted", () => {
     expect(refusedTool(["comment", "edit"], ["edit"])).toBe("edit");
-    expect(refusedTool([null, "organise"], ["comment"])).toBeUndefined();
+    expect(refusedTool(["organise"], ["comment"])).toBeUndefined();
   });
 });

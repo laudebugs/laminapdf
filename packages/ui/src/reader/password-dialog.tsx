@@ -12,6 +12,7 @@ import { Button } from "../components/button.js";
 import { message } from "../messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import type { PlatformFile } from "../platform/types.js";
+import { PASSWORD_INPUT_ATTRIBUTES } from "../security/password-attributes.js";
 import { useStoreState } from "../state/hooks.js";
 import type { ReaderController } from "../state/reader-controller.js";
 
@@ -81,7 +82,8 @@ export function PasswordDialog({ reader }: PasswordDialogProps): ReactNode {
             ref={field}
             className="paper-password-input"
             type={shown ? "text" : "password"}
-            autoComplete="current-password"
+            // A PDF's password isn't a sign-in: nothing fills, suggests or saves it.
+            {...PASSWORD_INPUT_ATTRIBUTES}
             aria-label={message("reader.password.field")}
             aria-invalid={wrong || undefined}
             aria-describedby={wrong ? errorId : undefined}

@@ -1555,7 +1555,10 @@ fn the_protect_waiting_for_the_save_should_be_described_without_its_passwords() 
     edit(
         &engine,
         doc,
-        &log_of("setEncryption", r#"{"owner":"owner-pw","permissions":{"print":"none","copy":false}}"#),
+        &log_of(
+            "setEncryption",
+            r#"{"owner":"owner-pw","permissions":{"print":"none","copy":false}}"#,
+        ),
     );
     let report = edit(&engine, doc, &EditCall::Security);
     let text = report.security.unwrap();
@@ -1570,4 +1573,69 @@ fn the_protect_waiting_for_the_save_should_be_described_without_its_passwords() 
         })
     );
     assert!(!text.contains("owner-pw"));
+}
+
+/// `fpdf2.pdf` protected with the permissions password alone, whose limits allow filling in the
+/// form and signing and nothing else: it opens with no password, bound by them.
+fn fill_only() -> Vec<u8> {
+    let mut doc = laminapdf::Document::open_bytes(fixture("corpus/fpdf2.pdf"), laminapdf::OpenOptions::new()).unwrap();
+    doc.apply_log(
+        r#"{"v":1,"ops":[{"op":"setEncryption","args":{"owner":"owner-pw","permissions":{"comment":false,"assemble":false,"fillForms":true}}}]}"#,
+    )
+    .unwrap();
+    doc.save(&laminapdf::SaveOptions::default().with_entropy_seed([7; 32]))
+        .unwrap()
+        .bytes
+}
+
+/// A file whose limits allow filling in the form and signing refuses a sign that makes a new
+/// signature field (creating a field needs bits 4 and 6; bit 9 fills the fields it has).
+#[test]
+fn a_sign_into_a_new_field_should_be_refused_where_only_filling_is_allowed() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fill_only());
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let sign = log_of(
+        "sign",
+        &format!(
+            r#"{{"target":{{"kind":"newField","page":"{}","rect":{{"x0":0,"y0":0,"x1":100,"y1":40}},"name":"Sig"}},"params":{{"signingTime":"D:20261130120000Z"}}}}"#,
+            ids[0]
+        ),
+    );
+    assert_eq!(try_edit(&engine, doc, &sign).err(), Some("edit-forbidden".to_owned()));
+}
+
+/// A protect mixed with other ops is refused (`invalid-op`): the webview makes a change of
+/// protection a step of its own.
+#[test]
+fn a_protect_mixed_with_other_ops_should_be_refused() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let mixed = EditCall::Apply {
+        log: r#"{"v":1,"ops":[{"op":"setMetadata","args":{"patch":{"title":"T"}}},{"op":"setEncryption","args":{"user":"open-pw"}}]}"#.into(),
+    };
+    assert_eq!(try_edit(&engine, doc, &mixed).err(), Some("invalid-op".to_owned()));
+    let report = edit(&engine, doc, &EditCall::Security);
+    let security: serde_json::Value = serde_json::from_str(&report.security.unwrap()).unwrap();
+    assert_eq!(security["pending"], serde_json::Value::Null);
+}
+
+/// The engine keeps at most 64 changes of protection between saves: the next is refused.
+#[test]
+fn a_65th_protect_before_a_save_should_be_refused() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let protect = log_of("setEncryption", r#"{"user":"open-pw"}"#);
+    for _ in 0..64 {
+        edit(&engine, doc, &protect);
+    }
+    assert_eq!(
+        try_edit(&engine, doc, &protect).err(),
+        Some("limit-exceeded".to_owned())
+    );
 }

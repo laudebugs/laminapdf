@@ -19,6 +19,7 @@ import {
   type RevertedStep,
   type SavedCopy,
 } from "../protocol.js";
+import { needsFor, refusedTool } from "../worker/forbidden.js";
 import { withSummary } from "./with-summary.js";
 
 /** Why the document can't be edited now. */
@@ -207,6 +208,23 @@ export class EditSession {
    * @since 0.9.0
    */
   permit(forbidden: readonly Forbidden[]): void {
+    this.#permit(forbidden);
+  }
+
+  /**
+   * The first tool the file's limits forbid that `ops` need (`comment`, `edit`, `organise`,
+   * `fill`), else undefined: what the worker would refuse with `edit-forbidden`, by the same table.
+   *
+   * @since 0.9.0
+   */
+  forbids(ops: readonly { readonly op: string; readonly args?: unknown }[]): Forbidden | undefined {
+    return refusedTool(
+      ops.flatMap((op) => needsFor(op)),
+      this.#state.forbidden,
+    );
+  }
+
+  #permit(forbidden: readonly Forbidden[]): void {
     const same =
       forbidden.length === this.#state.forbidden.length && forbidden.every((f) => this.#state.forbidden.includes(f));
     if (!same) this.#set({ forbidden: forbidden.length === 0 ? NONE_FORBIDDEN : forbidden });

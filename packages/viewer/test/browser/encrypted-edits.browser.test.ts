@@ -4,9 +4,15 @@
 // permissions password lifts the file's limits, and a signature names itself for a notice.
 
 import { Document, init, type Op } from "@laminapdf/sdk";
-import { authenticateOwner, documentSecurity, signatureNames, type ViewerClient } from "@laminapdf/viewer";
+import {
+  authenticateOwner,
+  createViewer,
+  documentSecurity,
+  signatureNames,
+  type ViewerClient,
+} from "@laminapdf/viewer";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { read, rejection, testViewer } from "./helpers.js";
+import { hook, next, read, rejection, testViewer } from "./helpers.js";
 
 let rpc: ViewerClient | undefined;
 
@@ -168,6 +174,60 @@ describe("edits to an encrypted file", () => {
       ]).toEqual([["comment", "edit"], "edit-forbidden", "edit-forbidden", 1]);
     },
   );
+
+  it("refuses a sign that makes a new field where the limits allow only filling in", async () => {
+    rpc = await testViewer("pdfium");
+    const source = Document.open(await read("fixtures/golden/examples/hello.pdf"));
+    source.setEncryption({ user: "", owner: "owner-pw", permissions: { comment: false, assemble: false } });
+    const bytes = source.save();
+    source.free();
+    await rpc.open(bytes);
+    const page = rpc.document?.pages[0]?.id;
+    const sign = {
+      op: "sign",
+      args: {
+        target: { kind: "newField", page, rect: { x0: 0, y0: 0, x1: 100, y1: 40 }, name: "Sig" },
+        params: { signingTime: "D:20261130120000Z" },
+      },
+    } as unknown as Op;
+    const refused = await rejection(rpc.applyEdit([sign], { label: "Sign" }));
+    expect([(await documentSecurity(rpc)).forbidden, (refused as { code?: string }).code]).toEqual([
+      ["comment", "edit", "organise"],
+      "edit-forbidden",
+    ]);
+  });
+
+  it("refuses a protect mixed with other ops: a change of protection is a step of its own", async () => {
+    const client = await opened("fixtures/golden/examples/hello.pdf");
+    const mixed = [
+      { op: "setMetadata", args: { patch: { title: "T" } } } as Op,
+      { op: "setEncryption", args: { user: "user-pw" } } as Op,
+    ];
+    const refused = await rejection(client.applyEdit(mixed, { label: "Mixed" }));
+    expect([(refused as { code?: string }).code, (await documentSecurity(client)).pending]).toEqual([
+      "invalid-op",
+      undefined,
+    ]);
+  });
+
+  it("loses the edits the permissions password allowed when the worker restarts, and binds the limits again", async () => {
+    const client = await opened(LIMITED);
+    const view = createViewer({ client });
+    const host = document.createElement("div");
+    Object.assign(host.style, { width: "600px", height: "400px", position: "fixed", top: "0", left: "0" });
+    document.body.append(host);
+    view.mount(host);
+    view.open(client.document as NonNullable<ViewerClient["document"]>);
+    view.edits.permit((await authenticateOwner(client, "owner-pw")).forbidden);
+    await view.edits.apply([{ op: "setMetadata", args: { patch: { title: "Changed" } } } as Op], "Title");
+    const restarted = next(client, "restarted");
+    void hook(client, "__crash").catch(() => undefined);
+    const after = await restarted;
+    const state = view.edits.getState();
+    expect([after.edits, state.history.steps.length, state.forbidden]).toEqual(["lost", 0, ["comment", "edit"]]);
+    view.destroy();
+    host.remove();
+  });
 
   it("takes the edits a file's limits allow: its pages turn", async () => {
     const client = await opened(LIMITED);

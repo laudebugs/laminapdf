@@ -84,6 +84,8 @@ pub(crate) fn run(
         EditCall::Security => return report(opened, Done::security(opened)),
         EditCall::Apply { log } => {
             crate::security::permitted(&opened.lamina, &log).map_err(refused)?;
+            crate::security::alone(&log).map_err(refused)?;
+            opened.protections.admits(&log).map_err(refused)?;
             let edited = opened.lamina.apply_log(&log).map_err(|e| refused(e.code()))?;
             crate::security::keep_keys(opened, &log);
             opened.protections.applied(&log);
