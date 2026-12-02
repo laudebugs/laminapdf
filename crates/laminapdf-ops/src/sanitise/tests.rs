@@ -222,3 +222,52 @@ fn the_interpreted_work_is_charged_to_the_budget() {
     let err = super::hidden::strip(&mut deep, &mut report, &mut BTreeSet::new(), &Budget::of(50_000)).unwrap_err();
     assert_eq!(err.code(), "sanitise-limit");
 }
+
+/// Pages whose content runs past the reader's operator limit can't be read, but the work spent
+/// finding that out is charged all the same: enough of them exhaust the budget.
+#[cfg(feature = "content-edit")]
+#[test]
+fn pages_over_the_operator_limit_still_cost_the_budget() {
+    let pages = 30;
+    let font = "/Font << /F1 3 0 R >>";
+    let stream = |dict: &str, data: &str| {
+        String::from_utf8(laminapdf_test_fixtures::stream_body(dict, data.as_bytes())).unwrap()
+    };
+    let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 10 + i)).collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!("<< /Type /Pages /Kids [{}] /Count {pages} >>", kids.join(" ")),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        stream("", "/F3 Do"),
+    ];
+    // Forms 5 to 8: each draws the one below ten times.
+    for level in 0..=3 {
+        let content = if level == 0 {
+            "BT /F1 1 Tf (x) Tj ET".to_owned()
+        } else {
+            format!("/F{} Do ", level - 1).repeat(10)
+        };
+        let below = if level == 0 {
+            String::new()
+        } else {
+            format!("/XObject << /F{} {} 0 R >>", level - 1, 4 + level)
+        };
+        objects.push(stream(
+            &format!("/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << {font} {below} >>"),
+            &content,
+        ));
+    }
+    objects.push("<< /Padding true >>".to_owned());
+    for _ in 0..pages {
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << {font} /XObject << /F3 8 0 R >> >> >>"
+        ));
+    }
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let options = laminapdf_cos::OpenOptions::default()
+        .with_limits(laminapdf_cos::Limits::default().with_max_content_operators(500));
+    let mut file = laminapdf_model::Document::open(classic_with_root(&refs, ""), options).unwrap();
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    let err = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &Budget::of(5_000)).unwrap_err();
+    assert_eq!(err.code(), "sanitise-limit");
+}

@@ -5,8 +5,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use laminapdf_syntax::Object;
+
 use super::edits::leaked_state;
-use super::{ContentObjectId, ContentOps, NotEditable, ShownGlyph, Splice};
+use super::{ContentObjectId, ContentOp, ContentOps, NotEditable, ShownGlyph, Splice};
 
 /// What [`ContentOps::remove_content`] takes out.
 ///
@@ -33,6 +35,13 @@ pub struct Removal {
     ///
     /// Added in 0.7.0.
     pub operators: BTreeSet<usize>,
+    /// Marked-content sequences, as indices into [`ContentOps::marked`], whose inline property
+    /// list loses its replacement text (`/ActualText`, `/Alt`, `/E`): what they hold stays in
+    /// part, and the text could carry the part that goes. One whose `BDC` lies in an object that
+    /// stays as it is is left alone.
+    ///
+    /// Added in 0.7.0.
+    pub cleared: BTreeSet<usize>,
 }
 
 impl Removal {
@@ -49,7 +58,11 @@ impl Removal {
     /// Added in 0.7.0.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.objects.is_empty() && self.glyphs.is_empty() && self.sequences.is_empty() && self.operators.is_empty()
+        self.objects.is_empty()
+            && self.glyphs.is_empty()
+            && self.sequences.is_empty()
+            && self.operators.is_empty()
+            && self.cleared.is_empty()
     }
 }
 
@@ -80,7 +93,7 @@ impl ContentOps {
     /// Added in 0.7.0.
     #[must_use]
     pub fn glyph_refusal(&self, id: ContentObjectId, glyphs: &[ShownGlyph], gone: &[bool]) -> Option<NotEditable> {
-        self.blanked(id, glyphs, gone, &BTreeSet::new()).err()
+        self.blanked(id, glyphs, gone, &BTreeSet::new(), &BTreeMap::new()).err()
     }
 
     /// Removes what `removal` names in one pass over the operators. An object that can't go is
@@ -102,6 +115,23 @@ impl ContentOps {
             .flatten()
             .filter(|&i| self.ops.get(i).is_some_and(|op| marks(&op.keyword)))
             .collect();
+        // The `BDC`s whose property list loses its replacement text, written again without it.
+        let rewritten: BTreeMap<usize, ContentOp> = removal
+            .cleared
+            .iter()
+            .filter_map(|&i| self.marked.get(i))
+            .filter_map(|m| {
+                let op = self.ops.get(m.begin)?;
+                let mut operands = op.operands.clone();
+                let Some(Object::Dict(list)) = operands.get_mut(1) else {
+                    return None;
+                };
+                for key in ["ActualText", "Alt", "E"] {
+                    list.remove(key);
+                }
+                Some((m.begin, ContentOp::new(op.operator(), operands)))
+            })
+            .collect();
         let anchor = |ops: &Self, i: usize| ops.ops.get(i).map_or(ops.source.len(), |op| op.token_start);
         let mut edits: Vec<Splice> = Vec::new();
         for (index, object) in self.objects.iter().enumerate() {
@@ -115,17 +145,25 @@ impl ContentOps {
                         {
                             range = start..range.end + 1;
                         }
+                        let mut new = leaked_state(&ops);
+                        // A path that continues one an earlier object began is ended unpainted,
+                        // so the next path doesn't join it.
+                        if object.kind == super::ContentObjectKind::Path
+                            && ops.first().is_some_and(|op| !matches!(&op.keyword[..], b"m" | b"re"))
+                        {
+                            new.push(super::edits::op(b"n", Vec::new()));
+                        }
                         edits.push(Splice {
                             anchor: anchor(self, range.start),
                             range,
-                            new: leaked_state(&ops),
+                            new,
                             keep: None,
                         });
                     }
                     Err(reason) => refused.push((id, reason)),
                 }
             } else if let Some((glyphs, gone)) = removal.glyphs.get(&id) {
-                match self.blanked(id, glyphs, gone, &dropped) {
+                match self.blanked(id, glyphs, gone, &dropped, &rewritten) {
                     Ok(new) => edits.push(Splice {
                         range: object.ops.clone(),
                         anchor: anchor(self, object.ops.start),
@@ -176,7 +214,16 @@ impl ContentOps {
                 })
             })
             .collect();
+        // A `BDC` outside every edit that only loses its replacement text is written again in
+        // its place, so its sequence keeps its operators.
+        let in_place: Vec<(usize, ContentOp)> = rewritten
+            .into_iter()
+            .filter(|(i, _)| !dropped.contains(i) && !covered(*i) && !in_object(*i))
+            .collect();
         edits.extend(lone);
+        for (i, op) in in_place {
+            self.rewrite_operator(i, op);
+        }
         self.splice_many(edits, &removal.sequences);
         refused
     }

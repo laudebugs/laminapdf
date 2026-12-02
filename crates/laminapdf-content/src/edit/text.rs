@@ -562,7 +562,7 @@ impl ContentOps {
     /// number as wide as its advance (with `Tc`, `Tw` and `Tz`), so the glyphs after it, and
     /// the objects after the object, stay where they were. `glyphs` is every glyph the object
     /// shows, as [`ContentOps::rewrite_text`] takes them; the marked-content operators at the
-    /// indices `dropped` names go too. A show operator that keeps all its glyphs stays as it is.
+    /// indices `dropped` names go too, and the operators `rewritten` names are written as given. A show operator that keeps all its glyphs stays as it is.
     ///
     /// # Errors
     /// [`NotEditable::ClippingPath`] for text that clips; [`NotEditable::ContentUnreadable`]
@@ -575,6 +575,7 @@ impl ContentOps {
         glyphs: &[ShownGlyph],
         gone: &[bool],
         dropped: &std::collections::BTreeSet<usize>,
+        rewritten: &std::collections::BTreeMap<usize, ContentOp>,
     ) -> Result<Vec<ContentOp>, NotEditable> {
         if gone.len() != glyphs.len() {
             return Err(NotEditable::ContentUnreadable);
@@ -602,6 +603,10 @@ impl ContentOps {
             if dropped.contains(&(first + k))
                 && matches!(&original.keyword[..], b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP")
             {
+                continue;
+            }
+            if let Some(kept) = rewritten.get(&(first + k)) {
+                out.push(kept.clone());
                 continue;
             }
             spacing.update(&original.keyword, &original.operands);

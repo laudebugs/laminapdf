@@ -133,7 +133,7 @@ pub enum KeptKind {
     /// A form field's widget in an off group: `object` on page `index`.
     FormField,
     /// Text an annotation's appearance covers (a comment's box, an unapplied redaction): the
-    /// annotation can be moved or removed, so the text isn't hidden content. `count` glyphs on
+    /// annotation can be moved or removed, so the text isn't hidden content. `count` runs on
     /// page `index`.
     CoveredByAnnotation,
     /// Content outside the page but so close to it that its ink may reach onto it (a wide
@@ -143,6 +143,10 @@ pub enum KeptKind {
     /// page can't be told, so it isn't judged low contrast: `count` text objects on page
     /// `index`.
     BlendedText,
+    /// Replacement text (`/ActualText`, `/Alt`, `/E`) that could carry content that went and
+    /// that the strip couldn't clear: a named property list shared through the resources, or a
+    /// structure element of a form's content. `object` is the form or page.
+    AlternateTextKept,
 }
 
 /// Something hidden that a sanitise kept, and why.

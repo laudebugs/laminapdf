@@ -46,6 +46,9 @@ pub(super) struct Check {
     config: Option<OptionalContent>,
     off: BTreeSet<u32>,
     kept_groups: BTreeSet<u32>,
+    /// The pages the strip found nothing on and left as they were, when it edited no form: the
+    /// check needn't read them again.
+    settled: BTreeSet<usize>,
 }
 
 /// The groups' states, each object decided once.
@@ -108,13 +111,15 @@ fn entry(
 
 /// Each operator's state and each marked sequence's: hidden inside an `/OC` sequence whose group
 /// or membership is off (or one inside such a sequence), undecided inside one that can't be
-/// decided (a name `/Properties` doesn't hold included), else visible.
+/// decided (a name `/Properties` doesn't hold included), else visible. With `charge`, each
+/// operator costs the budget a step; a page's are charged when the interpreter reads them.
 fn marked_states(
     doc: &laminapdf_model::Document,
     ir: &ContentOps,
     resources: Option<&Dict>,
     layers: &mut Layers,
     budget: &Budget,
+    charge: bool,
 ) -> Result<(Vec<Visibility>, Vec<Visibility>)> {
     let marked = ir.marked();
     let begins: BTreeMap<usize, usize> = marked.iter().enumerate().map(|(i, m)| (m.begin, i)).collect();
@@ -128,7 +133,9 @@ fn marked_states(
     let mut operators = Vec::with_capacity(ir.operators().len());
     let mut stack: Vec<Visibility> = Vec::new();
     for (i, op) in ir.operators().iter().enumerate() {
-        budget.charge()?;
+        if charge {
+            budget.charge()?;
+        }
         if let Some(&seq) = begins.get(&i) {
             let own = match op.operands() {
                 [Object::Name(tag), Object::Name(name), ..] if tag.as_bytes() == b"OC" => {
@@ -292,7 +299,7 @@ fn plan_form(
         Some(value) => tolerant(doc.cos().deref(value))?.and_then(|r| r.as_dict().cloned()),
         None => None,
     };
-    let (op_states, seq_states) = marked_states(doc, &ir, resources.as_ref(), layers, budget)?;
+    let (op_states, seq_states) = marked_states(doc, &ir, resources.as_ref(), layers, budget, true)?;
     let mut undecided = 0;
     let mut staying = Vec::new();
     for object in ir.objects() {
@@ -335,7 +342,16 @@ fn plan_form(
     let owner = page::owners(&ir);
     page::strays(&mut plan, &ir, &op_states, &owner);
     page::sweep(&mut plan, &ir, &seq_states, &staying, &owner, &BTreeMap::new(), place);
-    // A form's MCIDs belong to the form's structure parent, which this doesn't edit.
+    // A form's MCIDs belong to the form's structure parent, whose replacement text this doesn't
+    // clear: listed.
+    if !plan.touched_mcids.is_empty() && stream.dict.contains_key("StructParents") {
+        plan.keep(
+            KeptKind::AlternateTextKept,
+            Some(form.num),
+            None,
+            plan.touched_mcids.len(),
+        );
+    }
     plan.touched_mcids.clear();
     Ok((plan, Some(ir)))
 }
@@ -363,6 +379,7 @@ fn write_page(
     mut plan: Plan,
     mut ir: ContentOps,
     report: &mut SanitiseReport,
+    budget: &Budget,
 ) -> Result<Option<PageId>> {
     if plan.removal.is_empty() {
         return Ok(None);
@@ -392,23 +409,56 @@ fn write_page(
         // An element whose content went may stand in for it with replacement text: it goes.
         let elements: BTreeSet<ObjRef> = plan.touched_mcids.iter().filter_map(|&m| tags.owner(m)).collect();
         tags.untag(doc, &gone)?;
-        for element in elements {
-            let dict = tolerant(doc.object(element.num))?.and_then(|o| walk::dict_of(&o).cloned());
-            if dict.as_ref().is_some_and(page::replacement_text) {
-                crate::pages::edit_dict(doc, element, |d| {
+        clear_alternates(doc, elements, place, report, budget)?;
+    }
+    Ok(Some(id))
+}
+
+/// How many levels up the structure tree [`clear_alternates`] climbs from one element.
+const MAX_ANCESTORS: usize = 64;
+
+/// Clears the replacement text (`/ActualText`, `/Alt`, `/E`) of `elements` and of every element
+/// above them, up to the structure tree root: any of them could stand in for content that went.
+/// Each element is read once, and a parent chain longer than [`MAX_ANCESTORS`] stops there.
+fn clear_alternates(
+    doc: &mut laminapdf_model::Document,
+    elements: BTreeSet<ObjRef>,
+    place: Option<u32>,
+    report: &mut SanitiseReport,
+    budget: &Budget,
+) -> Result<()> {
+    let mut seen: BTreeSet<u32> = BTreeSet::new();
+    for element in elements {
+        let mut at = Some(element);
+        let mut depth = 0;
+        while let Some(current) = at.take() {
+            if depth > MAX_ANCESTORS || !seen.insert(current.num) {
+                break;
+            }
+            depth += 1;
+            budget.charge()?;
+            let Some(dict) = tolerant(doc.object(current.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
+                break;
+            };
+            if walk::name(doc, &dict, "Type")?.as_deref() == Some(b"StructTreeRoot") {
+                break;
+            }
+            if page::replacement_text(&dict) {
+                crate::pages::edit_dict(doc, current, |d| {
                     for key in ["ActualText", "Alt", "E"] {
                         d.remove(key);
                     }
                 })?;
                 report.hidden_content.push(
-                    Removed::new(RemovedKind::AlternateText, Some(element.num))
+                    Removed::new(RemovedKind::AlternateText, Some(current.num))
                         .at(place)
                         .of_subtype(Some("structure".to_owned())),
                 );
             }
+            at = dict.get("P").and_then(Object::as_ref);
         }
     }
-    Ok(Some(id))
+    Ok(())
 }
 
 /// Moves the plan's items into the report, but for the objects the removal refused, which are
@@ -512,14 +562,18 @@ pub(super) fn strip(
         }
     }
     let count = doc.pages()?.len();
+    let mut settled = BTreeSet::new();
     for index in 0..count {
         // What a pass keeps describes the page as that pass found it: only the last one's counts.
         for pass in 1..=PASSES {
             let (mut plan, ir) = page::plan_page(doc, index, &mut layers, budget)?;
             let kept = std::mem::take(&mut plan.kept);
             let last = plan.removal.is_empty() || pass == PASSES;
+            if pass == 1 && plan.removal.is_empty() && ir.is_some() {
+                settled.insert(index);
+            }
             if let Some(ir) = ir {
-                pages.extend(write_page(doc, index, plan, ir, report)?);
+                pages.extend(write_page(doc, index, plan, ir, report, budget)?);
             }
             if last {
                 report.hidden_kept.extend(kept);
@@ -545,10 +599,14 @@ pub(super) fn strip(
             .iter()
             .map(|n| KeptItem::new(KeptKind::LayerInUse, Some(*n), None, 1)),
     );
+    if forms_edited {
+        settled.clear();
+    }
     Ok(Check {
         config,
         off,
         kept_groups,
+        settled,
     })
 }
 
@@ -573,7 +631,7 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
     for (form, stream) in forms(doc, budget)? {
         left += plan_form(doc, form, &stream, &mut layers, budget)?.0.size();
     }
-    for index in 0..doc.pages()?.len() {
+    for index in (0..doc.pages()?.len()).filter(|i| !check.settled.contains(i)) {
         left += page::plan_page(doc, index, &mut layers, budget)?.0.size();
     }
     for (_, links) in every_annotation(doc)? {
@@ -605,5 +663,6 @@ pub(super) fn unremoved(doc: &laminapdf_model::Document) -> Result<Check> {
         config,
         off,
         kept_groups: BTreeSet::new(),
+        settled: BTreeSet::new(),
     })
 }

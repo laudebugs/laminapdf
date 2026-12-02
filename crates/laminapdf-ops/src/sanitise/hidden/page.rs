@@ -27,11 +27,32 @@ impl laminapdf_content::Visitor for Meter {
 }
 
 /// The operators that only set state, which an off layer's content keeps (ISO 32000-2
-/// §8.11.3.2: what is hidden isn't drawn, but the state still changes).
-const STATE: [&[u8]; 33] = [
+/// §8.11.3.2: what is hidden isn't drawn, but the state still changes), and the ones that end a
+/// path without painting it or make it the clip (`n`, `W`, `W*`): taking one out would let the
+/// path join the next one, or lift the clip.
+const STATE: [&[u8]; 36] = [
     b"q", b"Q", b"cm", b"w", b"J", b"j", b"M", b"d", b"ri", b"i", b"gs", b"CS", b"cs", b"SC", b"SCN", b"sc", b"scn",
-    b"G", b"g", b"RG", b"rg", b"K", b"k", b"Tc", b"Tw", b"Tz", b"TL", b"Tf", b"Tr", b"Ts", b"BX", b"EX", b"d0",
+    b"G", b"g", b"RG", b"rg", b"K", b"k", b"Tc", b"Tw", b"Tz", b"TL", b"Tf", b"Tr", b"Ts", b"BX", b"EX", b"d0", b"n",
+    b"W", b"W*",
 ];
+
+/// Whether a path object stops before its painting operator: its last operator builds the path
+/// or makes it the clip, and the operator that paints it (or ends it) comes later, outside the
+/// object, which decides whether it shows.
+fn unfinished(ir: &ContentOps, object: &ContentObject) -> bool {
+    object.kind() == ContentObjectKind::Path
+        && object
+            .operators()
+            .end
+            .checked_sub(1)
+            .and_then(|i| ir.operators().get(i))
+            .is_some_and(|op| {
+                matches!(
+                    op.operator().keyword(),
+                    b"m" | b"l" | b"c" | b"v" | b"y" | b"h" | b"re" | b"W" | b"W*"
+                )
+            })
+}
 
 /// Whether the keyword opens or closes a marked-content sequence.
 fn brackets(keyword: &[u8]) -> bool {
@@ -74,17 +95,17 @@ fn grown(rect: &RectPt, margin: f64) -> RectPt {
 
 /// How far, in page units, an object's ink may reach past the box the recorder gave it: a
 /// stroke's half width at the larger axis scale, times the miter limit or the corner a cap
-/// makes; a text object's whole em, since the recorder places glyphs by a typical ascent; a
-/// form's own size, since what it draws inside is boxed the same way. `None` when it can't be
-/// told (no recorded state), and the object counts as on the page.
-fn reach(object: &ContentObject, em: f64, unit: f64) -> Option<f64> {
+/// makes; for text, `text_ink` (its em and its stroke, `None` for a font whose glyphs can draw
+/// anywhere); a form's own size, since what it draws inside is boxed the same way. `None` when it
+/// can't be told, and the object counts as on the page.
+fn reach(object: &ContentObject, text_ink: Option<f64>, unit: f64) -> Option<f64> {
     let state = object.state()?;
     Some(
         unit * match object.kind() {
             ContentObjectKind::Path => {
                 state.line_width.abs() / 2.0 * max_scale(&state.ctm) * state.miter_limit.max(std::f64::consts::SQRT_2)
             }
-            ContentObjectKind::Text => em.max(state.text.font_size.abs() * max_scale(&state.ctm)),
+            ContentObjectKind::Text => text_ink?,
             ContentObjectKind::Image | ContentObjectKind::Shading => 0.0,
             _ => object
                 .bounds()
@@ -95,7 +116,7 @@ fn reach(object: &ContentObject, em: f64, unit: f64) -> Option<f64> {
 
 /// Whether the object lies wholly outside the page with its ink's reach, and whether it lies
 /// outside by its box alone but the reach could bring it on (kept and listed).
-fn off_page(object: &ContentObject, em: f64, frame: &PageFrame) -> (bool, bool) {
+fn off_page(object: &ContentObject, text_ink: Option<f64>, frame: &PageFrame) -> (bool, bool) {
     let (width, height) = (frame.width(), frame.height());
     let Some(bounds) = object.bounds() else {
         return (false, false);
@@ -103,7 +124,7 @@ fn off_page(object: &ContentObject, em: f64, frame: &PageFrame) -> (bool, bool) 
     if !bounds.outside_page(width, height) {
         return (false, false);
     }
-    match reach(object, em, frame.user_unit()) {
+    match reach(object, text_ink, frame.user_unit()) {
         Some(margin) if grown(&bounds, margin).outside_page(width, height) => (true, false),
         _ => (false, true),
     }
@@ -199,7 +220,7 @@ fn judge_text(
     op_states: &[Visibility],
     hidden: &HiddenGlyphs,
     glyphs: &[(usize, usize)],
-    off_page: bool,
+    (off_page, text_ink): (bool, Option<f64>),
     frame: &PageFrame,
 ) -> Judged {
     let mut judged = Judged {
@@ -215,7 +236,10 @@ fn judge_text(
             && let Some(glyph) = hidden.text.glyphs.get(g)
         {
             let quad = quad_box(&glyph.quad);
-            if !grown(&quad, glyph.size * frame.user_unit()).outside_page(frame.width(), frame.height()) {
+            let outside = text_ink.is_some_and(|ink| {
+                grown(&quad, ink.max(glyph.size) * frame.user_unit()).outside_page(frame.width(), frame.height())
+            });
+            if !outside {
                 judged.near_edge = true;
                 flag = None;
             }
@@ -236,6 +260,67 @@ fn judge_text(
         judged.gone.push(goes);
     }
     judged
+}
+
+/// How far a text object's ink may reach past its glyphs' boxes, in user space: an em, and half
+/// the widest line width it strokes with (render modes 1, 2, 5, 6) at the larger axis scale.
+/// `None` when a glyph is in a Type 3 font, whose glyph procedures can draw anywhere.
+fn text_ink(
+    doc: &laminapdf_model::Document,
+    ir: &ContentOps,
+    object: &ContentObject,
+    glyphs: &[(usize, usize)],
+    hidden: &HiddenGlyphs,
+    fonts: &mut BTreeMap<ObjRef, bool>,
+) -> Result<Option<f64>> {
+    if object.kind() != ContentObjectKind::Text {
+        return Ok(Some(0.0));
+    }
+    let mut em = 0.0_f64;
+    for glyph in glyphs.iter().filter_map(|&(g, _)| hidden.text.glyphs.get(g)) {
+        em = em.max(glyph.size);
+        let Some(font) = glyph.font else { continue };
+        let type3 = match fonts.get(&font) {
+            Some(known) => *known,
+            None => {
+                let dict = tolerant(doc.object(font.num))?.and_then(|o| super::walk::dict_of(&o).cloned());
+                let known = match dict {
+                    Some(d) => super::walk::name(doc, &d, "Subtype")?.as_deref() == Some(b"Type3"),
+                    None => false,
+                };
+                fonts.insert(font, known);
+                known
+            }
+        };
+        if type3 {
+            return Ok(None);
+        }
+    }
+    let Some(state) = object.state() else {
+        return Ok(None);
+    };
+    let ops = ir.operators().get(object.operators()).unwrap_or_default();
+    let number = |op: &laminapdf_content::ContentOp| op.operands().first().and_then(Object::as_f64);
+    let stroking = |mode: f64| [1.0, 2.0, 5.0, 6.0].contains(&mode);
+    let strokes = matches!(state.text.render_mode, 1 | 2 | 5 | 6)
+        || ops
+            .iter()
+            .filter(|op| op.operator().keyword() == b"Tr")
+            .filter_map(number)
+            .any(stroking);
+    let width = ops
+        .iter()
+        .filter(|op| op.operator().keyword() == b"w")
+        .filter_map(number)
+        .fold(state.line_width, |a, b| a.max(b.abs()));
+    let stroke = if strokes {
+        width / 2.0 * max_scale(&state.ctm)
+    } else {
+        0.0
+    };
+    Ok(Some(
+        em.max(state.text.font_size.abs() * max_scale(&state.ctm)) + stroke,
+    ))
 }
 
 /// The smallest rectangle around a glyph's quad.
@@ -279,7 +364,12 @@ fn read(
         match laminapdf_extract::hidden_glyphs(doc, page, &mut Tee(&mut recorder, &mut meter), &CancelToken::new()) {
             Ok(hidden) => hidden,
             Err(ExtractError::Document(e)) if e.must_propagate() => return Err(e.into()),
-            Err(_) => return Ok(None),
+            Err(_) => {
+                // The work done before the content proved unreadable (an operator limit, say)
+                // costs the budget all the same.
+                budget.spend(meter.0)?;
+                return Ok(None);
+            }
         }
     };
     // The interpreter can't be stopped mid-walk, but its limits bound one page's work; the
@@ -311,11 +401,12 @@ pub(super) fn plan_page(
         return Ok((plan, None));
     };
     let resources = page.resources();
-    let (op_states, seq_states) = marked_states(doc, &ir, resources, layers, budget)?;
+    let (op_states, seq_states) = marked_states(doc, &ir, resources, layers, budget, false)?;
     let owner = owners(&ir);
     let text = Text::new(&ir, &hidden, &owner);
     let mut extractor = TextExtractor::new();
     let mut encoders = BTreeMap::new();
+    let mut fonts: BTreeMap<ObjRef, bool> = BTreeMap::new();
     let mut tally = Tally::default();
     // Objects that stay, whose marked content must stay around them.
     let mut staying: Vec<ContentObjectId> = Vec::new();
@@ -323,12 +414,8 @@ pub(super) fn plan_page(
         budget.charge()?;
         let (id, kind, range) = (object.id(), object.kind(), object.operators());
         let glyphs = text.objects.get(&id).map(Vec::as_slice).unwrap_or_default();
-        let em = glyphs
-            .iter()
-            .filter_map(|&(g, _)| hidden.text.glyphs.get(g))
-            .map(|g| g.size)
-            .fold(0.0, f64::max);
-        let (off, near) = off_page(object, em, &frame);
+        let ink = text_ink(doc, &ir, object, glyphs, &hidden, &mut fonts)?;
+        let (off, near) = off_page(object, ink, &frame);
         tally.near_edge += usize::from(near);
         let last = range.end.checked_sub(1).and_then(|i| op_states.get(i)).copied();
         let mut state = last.unwrap_or(Visibility::Visible);
@@ -340,6 +427,10 @@ pub(super) fn plan_page(
             let (own, number) = xobject_state(doc, &ir, &range, resources, layers, budget)?;
             state = within(state, own);
             xobject = number;
+        }
+        if unfinished(&ir, object) {
+            staying.push(id);
+            continue;
         }
         if kind != ContentObjectKind::Text || glyphs.is_empty() {
             let reason = match state {
@@ -364,7 +455,7 @@ pub(super) fn plan_page(
             }
             continue;
         }
-        let judged = judge_text(&op_states, &hidden, glyphs, off, &frame);
+        let judged = judge_text(&op_states, &hidden, glyphs, (off, ink), &frame);
         tally.undecided += usize::from(judged.unsure);
         tally.near_edge += usize::from(judged.near_edge);
         let items: Vec<Removed> = judged.reasons.iter().map(|&(r, s)| place.item(r, None, s)).collect();
@@ -436,6 +527,7 @@ pub(super) fn sweep(
     place: Place,
 ) {
     // Per operator: does it draw something that stays, or something that goes?
+    let kept: BTreeSet<ContentObjectId> = staying.iter().copied().collect();
     let mut shows_kept: BTreeSet<usize> = BTreeSet::new();
     let mut shows_gone: BTreeSet<usize> = BTreeSet::new();
     for (id, (_, gone)) in &plan.removal.glyphs {
@@ -485,6 +577,9 @@ pub(super) fn sweep(
         let hidden = states.get(index) == Some(&Visibility::Hidden);
         let (s, g) = (between(&stays, seq.begin, end + 1), between(&goes, seq.begin, end + 1));
         let emptied = g > 0 && s == 0;
+        if g > 0 && s > 0 && !hidden {
+            partial(plan, ir, seq, index, &kept, owner, place);
+        }
         if (hidden && !blocked.contains(&index)) || (emptied && !blocked.contains(&index)) {
             plan.removal.sequences.insert(index);
             let begin = ir.operators().get(seq.begin);
@@ -505,6 +600,46 @@ pub(super) fn sweep(
         {
             plan.touched_mcids.insert(mcid);
         }
+    }
+}
+
+/// A sequence that keeps some of what it holds and loses the rest: its inline replacement text,
+/// which could carry what went, goes from its property list; one the strip can't edit (a named
+/// property list, shared through the resources, or a `BDC` inside an object that stays as it
+/// is) stays and is listed.
+fn partial(
+    plan: &mut Plan,
+    ir: &ContentOps,
+    seq: &laminapdf_content::MarkedSequence,
+    index: usize,
+    kept: &BTreeSet<ContentObjectId>,
+    owner: &[Option<usize>],
+    place: Place,
+) {
+    let in_kept = owner
+        .get(seq.begin)
+        .copied()
+        .flatten()
+        .and_then(|o| ir.objects().get(o))
+        .is_some_and(|o| kept.contains(&o.id()));
+    match ir
+        .operators()
+        .get(seq.begin)
+        .map(laminapdf_content::ContentOp::operands)
+    {
+        Some([_, Object::Dict(list), ..]) if replacement_text(list) => {
+            if in_kept {
+                plan.keep(KeptKind::AlternateTextKept, place.holder, place.index, 1);
+            } else {
+                plan.removal.cleared.insert(index);
+                plan.alternate
+                    .push(place.item(RemovedKind::AlternateText, None, "marked-content"));
+            }
+        }
+        Some([Object::Name(tag), Object::Name(_), ..]) if tag.as_bytes() != b"OC" => {
+            plan.keep(KeptKind::AlternateTextKept, place.holder, place.index, 1);
+        }
+        _ => {}
     }
 }
 
@@ -572,9 +707,13 @@ impl Tally {
                 Some((_, false)) if reason && !in_object => self.strays += 1,
                 _ => {}
             }
-            if hidden.under_annotations.get(g).copied().unwrap_or(false) {
-                self.under_annotations += 1;
-            }
+        }
+        for run in &hidden.text.runs {
+            let under = run
+                .glyphs
+                .clone()
+                .any(|g| !goes(g) && hidden.under_annotations.get(g).copied().unwrap_or(false));
+            self.under_annotations += usize::from(under);
         }
     }
 

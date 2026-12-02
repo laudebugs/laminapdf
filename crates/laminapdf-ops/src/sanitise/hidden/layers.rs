@@ -70,7 +70,9 @@ pub(super) fn annotations(
 }
 
 /// Whether an annotation shows: its own `/OC`, and the `/OC` of the normal appearance it shows
-/// (the one stream, or the one its `/AS` picks), both read through references.
+/// (the one stream, or the one its `/AS` picks), both read through references. A normal
+/// appearance in an off layer with a rollover or down appearance that would show leaves it
+/// undecided.
 pub(super) fn annotation_state(
     doc: &laminapdf_model::Document,
     dict: &laminapdf_cos::Dict,
@@ -87,29 +89,48 @@ pub(super) fn annotation_state(
             None => None,
         })
     };
-    let normal = resolve(
-        resolve(dict.get("AP"))?
-            .as_ref()
-            .and_then(|ap| ap.as_dict())
-            .and_then(|ap| ap.get("N")),
-    )?;
-    let stream = match normal {
-        Some(Object::Dict(states)) => match walk::name(doc, dict, "AS")? {
-            Some(state) => resolve(
-                states
-                    .iter()
-                    .find(|(k, _)| k.as_bytes() == state.as_slice())
-                    .map(|(_, v)| v),
-            )?,
-            None => None,
-        },
-        other => other,
+    let appearances = resolve(dict.get("AP"))?;
+    let state_name = walk::name(doc, dict, "AS")?;
+    // The appearance stream a key of `/AP` shows: the one stream, or the one `/AS` picks.
+    let mut shown = |key: &str| -> Result<Option<Visibility>> {
+        let entry = resolve(
+            appearances
+                .as_ref()
+                .and_then(|ap| ap.as_dict())
+                .and_then(|ap| ap.get(key)),
+        )?;
+        let stream = match entry {
+            None => return Ok(None),
+            Some(Object::Dict(states)) => match &state_name {
+                Some(state) => resolve(
+                    states
+                        .iter()
+                        .find(|(k, _)| k.as_bytes() == state.as_slice())
+                        .map(|(_, v)| v),
+                )?,
+                None => None,
+            },
+            other => other,
+        };
+        Ok(Some(
+            match stream.as_ref().and_then(walk::dict_of).and_then(|d| d.get("OC")) {
+                Some(oc) => layers.state(doc, oc, budget)?,
+                None => Visibility::Visible,
+            },
+        ))
     };
-    let shown = match stream.as_ref().and_then(walk::dict_of).and_then(|d| d.get("OC")) {
-        Some(oc) => layers.state(doc, oc, budget)?,
-        None => Visibility::Visible,
+    let normal = shown("N")?.unwrap_or(Visibility::Visible);
+    // A rollover or down appearance that would still show leaves it undecided.
+    let other = [shown("R")?, shown("D")?]
+        .into_iter()
+        .flatten()
+        .any(|state| state != Visibility::Hidden);
+    let normal = if normal == Visibility::Hidden && other {
+        Visibility::Unknown
+    } else {
+        normal
     };
-    Ok(super::within(own, shown))
+    Ok(super::within(own, normal))
 }
 
 /// Takes the groups `gone` out of `/OCProperties`: `/OCGs`, and each configuration's `/ON`,

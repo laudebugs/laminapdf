@@ -934,6 +934,23 @@ impl ContentOps {
         });
     }
 
+    /// Writes operator `index` as `op` in its place: its source goes, and `op` is written there
+    /// canonically. Every index stays as it was.
+    fn rewrite_operator(&mut self, index: usize, mut op: ContentOp) {
+        let Some(old) = self.ops.get(index) else { return };
+        let (start, span) = (old.token_start, old.span.clone());
+        self.edited = true;
+        if let Some(span) = span {
+            self.drop_source(start..span.end);
+        }
+        mark_anchor(&self.parts, &mut self.dirty, start);
+        op.span = None;
+        op.token_start = start;
+        if let Some(slot) = self.ops.get_mut(index) {
+            *slot = op;
+        }
+    }
+
     /// Leaves `range` of the source out of what the encoder writes.
     fn drop_source(&mut self, range: Range<usize>) {
         mark_dirty(&self.parts, &mut self.dirty, range.clone());
