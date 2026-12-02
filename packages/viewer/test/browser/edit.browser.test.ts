@@ -447,12 +447,11 @@ describe("the edit session", () => {
     expect((await client.properties()).title).toBe("Title 1");
   }, 120_000);
 
-  it("refuses to edit an encrypted document, which says so when it opens", async () => {
+  it("edits an encrypted document opened with its password, which says it is encrypted", async () => {
     rpc = await testViewer("pdfium");
     const opened = await rpc.open(await read(ENCRYPTED), { password: PASSWORD });
-    expect(opened.encrypted).toBe(true);
-    const error = await rejection(rpc.applyEdit(turn(opened.pages[0]?.id as string)));
-    expect(String((error as Error).message)).toContain("encrypted");
+    const edited = await rpc.applyEdit(turn(opened.pages[0]?.id as string));
+    expect([opened.encrypted, edited.history.steps.length]).toEqual([true, 1]);
   });
 });
 
