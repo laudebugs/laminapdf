@@ -1,8 +1,9 @@
 // Sanitise document… in the desktop app (Paper G07): File ▸ Sanitise document… opens the dialog over
-// what the engine's preview finds in hidden-everything.pdf; Everything removes it all as one step,
+// what the engine's preview finds in hidden-everything.pdf; Remove takes what is ticked as one step,
 // hidden content included, and the report docks beside the page with what went and what the scan
-// after the removal found. Saved in place and opened again, the file has nothing hidden left to
-// remove. The test edits a copy of the fixture, which the test process reads as it is on disk.
+// after the removal found. Saved in place and opened again, the file holds only its comments,
+// which the dialog's opening preset keeps. The test edits a copy of the fixture, which the test
+// process reads as it is on disk.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
@@ -67,8 +68,18 @@ describe("sanitise", () => {
     await closeAll();
     await openAndWait(path);
     const again = await openDialog();
+    // Only the comments are left, which the preset the dialog opens with keeps; every other row,
+    // hidden content included, finds nothing.
     const words = await again.getText();
-    expect(words).toContain("Nothing hidden to remove");
+    for (const row of [
+      "Document information and metadata",
+      "Attachments",
+      "Scripts and actions",
+      "Hidden layers and off-page content",
+    ]) {
+      expect(words).toMatch(new RegExp(`${row}\\s*None found`));
+    }
+    expect(words).toMatch(/Comments and markup\s*[^\n]*kept in this preset/);
     expect(words).not.toContain("Can’t be removed");
   });
 });
