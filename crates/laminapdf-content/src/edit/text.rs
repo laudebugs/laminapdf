@@ -349,6 +349,65 @@ fn replaced(
     (kept, width)
 }
 
+/// Writes an operator that isn't a touched show, after the range: a line move after the range takes
+/// the width difference (`shift`), and after a sheared run each is written as the line matrix it
+/// makes. `after` is whether the line's next move took the difference, once the range has ended.
+fn follow_line(
+    original: ContentOp,
+    sheared: bool,
+    shift: f64,
+    after: &mut Option<bool>,
+    tracker: &Tracker,
+    out: &mut Vec<ContentOp>,
+) -> Result<(), NotEditable> {
+    let keyword = original.keyword.clone();
+    if sheared && matches!(&keyword[..], b"Td" | b"TD" | b"T*" | b"'" | b"\"") {
+        let moves = matches!(&keyword[..], b"Td" | b"TD");
+        let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
+        let same_line = moves && ty.abs() <= f64::EPSILON;
+        // The width difference goes to the line's moves on the range's own line, as it does for a
+        // relative `Td`, but each is written whole.
+        let adjust = if same_line && after.is_some() { shift } else { 0.0 };
+        if after.is_some() {
+            *after = same_line.then_some(true);
+        }
+        out.extend(as_line_matrix(&original, tracker, adjust)?);
+        return Ok(());
+    }
+    match (*after, &keyword[..]) {
+        (Some(moved), b"Td" | b"TD") if shift.abs() > f64::EPSILON => {
+            let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
+            let same_line = ty.abs() <= f64::EPSILON;
+            let delta = match (same_line, moved) {
+                (true, false) => Some(shift),
+                (false, true) => Some(-shift),
+                _ => None,
+            };
+            let mut written = original;
+            if let Some(delta) = delta {
+                let tx = written.operands.first().and_then(Object::as_f64).unwrap_or(0.0);
+                if let Some(first) = written.operands.first_mut() {
+                    *first = Object::number(tx + delta);
+                }
+                written.span = None;
+            }
+            out.push(written);
+            *after = same_line.then_some(true);
+        }
+        (Some(true), b"T*" | b"'" | b"\"") => {
+            out.push(op(b"Td", vec![Object::number(-shift), Object::number(0.0)]));
+            out.push(original);
+            *after = None;
+        }
+        (Some(_), b"Tm" | b"T*" | b"'" | b"\"") => {
+            out.push(original);
+            *after = None;
+        }
+        _ => out.push(original),
+    }
+    Ok(())
+}
+
 /// A line move or a `'` or `"` written as the line matrix it makes, moved `adjust` along the
 /// line: for the operators that follow a sheared run, whose `Tm` replaced the line matrix they
 /// are relative to.
@@ -515,10 +574,6 @@ impl ContentOps {
         self.rewrite_inner(id, glyphs, range, std::slice::from_ref(&segment), true)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one pass over the object's operators that every rewrite and restyle goes through, which keeps the pen, the line's shift and the show pieces in step"
-    )]
     fn rewrite_inner(
         &mut self,
         id: ContentObjectId,
@@ -603,51 +658,7 @@ impl ContentOps {
             }
             tracker.advance(drawn);
             tracker.follow(&original);
-            let shift = width.shift();
-            if sheared && matches!(&keyword[..], b"Td" | b"TD" | b"T*" | b"'" | b"\"") {
-                let moves = matches!(&keyword[..], b"Td" | b"TD");
-                let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
-                let same_line = moves && ty.abs() <= f64::EPSILON;
-                // The width difference goes to the line's moves on the range's own line, as it
-                // does for a relative `Td`, but each is written whole.
-                let adjust = if same_line && after.is_some() { shift } else { 0.0 };
-                if after.is_some() {
-                    after = same_line.then_some(true);
-                }
-                out.extend(as_line_matrix(&original, &tracker, adjust)?);
-                continue;
-            }
-            match (after, &keyword[..]) {
-                (Some(moved), b"Td" | b"TD") if shift.abs() > f64::EPSILON => {
-                    let ty = original.operands.get(1).and_then(Object::as_f64).unwrap_or(0.0);
-                    let same_line = ty.abs() <= f64::EPSILON;
-                    let delta = match (same_line, moved) {
-                        (true, false) => Some(shift),
-                        (false, true) => Some(-shift),
-                        _ => None,
-                    };
-                    let mut written = original;
-                    if let Some(delta) = delta {
-                        let tx = written.operands.first().and_then(Object::as_f64).unwrap_or(0.0);
-                        if let Some(first) = written.operands.first_mut() {
-                            *first = Object::number(tx + delta);
-                        }
-                        written.span = None;
-                    }
-                    out.push(written);
-                    after = same_line.then_some(true);
-                }
-                (Some(true), b"T*" | b"'" | b"\"") => {
-                    out.push(op(b"Td", vec![Object::number(-shift), Object::number(0.0)]));
-                    out.push(original);
-                    after = None;
-                }
-                (Some(_), b"Tm" | b"T*" | b"'" | b"\"") => {
-                    out.push(original);
-                    after = None;
-                }
-                _ => out.push(original),
-            }
+            follow_line(original, sheared, width.shift(), &mut after, &tracker, &mut out)?;
         }
         if next < range.end {
             return Err(NotEditable::ContentUnreadable);
