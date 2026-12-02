@@ -46,6 +46,17 @@ function signatureCount(violations: readonly Violation[]): number {
   return new Set(violations.map((v) => JSON.stringify(v.signature))).size;
 }
 
+/** The IDs of the steps `viewer`'s edit session has now. */
+function stepIds(viewer: Viewer): Set<number> {
+  return new Set(viewer.edits.getState().history.steps.map((step) => step.id));
+}
+
+/** Undoes step `step` when it is the newest done, so the toast's Undo never takes back another edit. */
+function undoStep(viewer: Viewer, step: number | undefined): void {
+  const { steps, position } = viewer.edits.getState().history;
+  if (step !== undefined && steps[position - 1]?.id === step) void viewer.edits.undo();
+}
+
 /** The flow of the document `viewer` shows, made on first use. */
 function sanitiseFlow(engine: Engine, viewer: Viewer, toasts: ToastQueue): SanitiseFlow {
   const known = flows.get(viewer);
@@ -57,16 +68,17 @@ function sanitiseFlow(engine: Engine, viewer: Viewer, toasts: ToastQueue): Sanit
     signatures: async (categories) =>
       signatureCount(await (await engine.view()).client.wouldViolate([sanitiseOp(categories)])),
     apply: async (categories) => {
+      const before = stepIds(viewer);
       const result = await viewer.edits.apply([sanitiseOp(categories)], laterMessage("sanitise.step"));
-      const { history } = result;
-      entry.step = history.steps[history.position - 1]?.id;
+      // The step this sanitise made, never one an edit before it made.
+      entry.step = result.history.steps.find((step) => !before.has(step.id))?.id;
       if (result.sanitised === undefined) throw new Error("the sanitise reported nothing");
       return result.sanitised as SanitiseReportData;
     },
     removed: (count) =>
       toasts.add({
         message: laterCountMessage(count, { one: "sanitise.toast.one", many: "sanitise.toast" }),
-        action: { label: laterMessage("sanitise.undo"), onPress: () => void viewer.edits.undo() },
+        action: { label: laterMessage("sanitise.undo"), onPress: () => undoStep(viewer, entry.step) },
       }),
   });
   flows.set(viewer, entry);
@@ -152,14 +164,17 @@ function Report(props: SanitiseEditingProps & { readonly flow: SanitiseFlow }): 
       unsaved={unsaved}
       keys={keys}
       onExport={(format) =>
-        void saveSanitiseReport(platform, report, format, fileName).catch((error: unknown) =>
-          console.error("exporting the sanitise report failed", error),
+        void saveSanitiseReport(platform, report, format, fileName).then(
+          (saved) => {
+            if (saved) toasts.add({ message: laterMessage("sanitise.exported") });
+          },
+          () => toasts.add({ message: laterMessage("sanitise.exportFailed") }),
         )
       }
       onCopy={() =>
         void platform.copyText(sanitiseReportText(report)).then(
           () => toasts.add({ message: laterMessage("sanitise.copied") }),
-          (error: unknown) => console.error("copying the sanitise report failed", error),
+          () => toasts.add({ message: laterMessage("sanitise.copyFailed") }),
         )
       }
       onClose={() => flow.closeReport()}

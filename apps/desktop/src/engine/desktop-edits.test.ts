@@ -14,6 +14,8 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const undone: typeof done = [];
   const calls: EditRequest["kind"][] = [];
   let redos = 0;
+  /** Whether a sanitise of earlier versions alone asked the next save for a rewrite. */
+  const state = { rewrite: false };
   const report = (touched: string[], reversal: EditOutcome["reversal"], changed = true): EditOutcome => ({
     changed,
     reversal,
@@ -26,7 +28,12 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   });
   /** Applies the log's one `rotatePage` op. */
   const apply = (log: string): EditOutcome => {
-    const { ops } = JSON.parse(log) as { ops: { args: { page: string; rotate: number } }[] };
+    const { ops } = JSON.parse(log) as { ops: { op: string; args: { page: string; rotate: number } }[] };
+    if (ops[0]?.op === "sanitise") {
+      // Nothing to remove but earlier versions: no change, a rewrite asked for, and a report.
+      state.rewrite = true;
+      return { ...report([], null, false), sanitised: { history: [{ kind: "revision" }] } as never };
+    }
     const args = ops[0]?.args;
     if (args === undefined) throw new Error("no op");
     const page = Number(args.page.slice(1, -2)) - 1;
@@ -52,6 +59,10 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     calls.push(request.kind);
     try {
       if (request.kind === "previewSanitise") throw new Error("this engine doesn't preview");
+      if (request.kind === "cancelRewrite") {
+        state.rewrite = false;
+        return Promise.resolve(report([], null, false));
+      }
       return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind));
     } catch (e) {
       return Promise.reject(e);
@@ -74,7 +85,7 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const save = () => {
     file.splice(0, file.length, ...rotations);
   };
-  return { run, pages, rotations, calls, restart, save };
+  return { run, pages, rotations, calls, restart, save, state };
 }
 
 const turn = (page: number, rotate = 90) => [{ op: "rotatePage", args: { page: `p${page}.0`, rotate } }] as never;
@@ -96,6 +107,27 @@ describe("the desktop edit session", () => {
       steps: [["Rotate page 2", [1]]],
       undone: [0, 0, 0],
       redone: [1, 1, "redo"],
+    });
+  });
+
+  it("records a sanitise of earlier versions alone as a step whose undo drops the rewrite, not another edit", async () => {
+    const fake = engine();
+    const edits = new DesktopEdits(fake.run, fake.pages);
+    await edits.apply(turn(2), "Rotate page 2");
+    const sanitised = await edits.apply([{ op: "sanitise", args: { categories: ["history"] } }] as never, "Sanitise");
+    const asked = [
+      fake.state.rewrite,
+      sanitised.history.position,
+      sanitised.history.unsaved,
+      sanitised.sanitised !== undefined,
+    ];
+    const undone = await edits.step(-1);
+    const afterUndo = [fake.state.rewrite, fake.rotations[1], undone.history.position, fake.calls.at(-1)];
+    await edits.step(1);
+    expect({ asked, afterUndo, redone: fake.state.rewrite }).toEqual({
+      asked: [true, 2, 2, true],
+      afterUndo: [false, 90, 1, "cancelRewrite"],
+      redone: true,
     });
   });
 

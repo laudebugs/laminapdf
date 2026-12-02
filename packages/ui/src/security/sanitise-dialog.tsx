@@ -2,8 +2,9 @@
 // A summary with the total found, the Preset select, the checklist (a fieldset) with what each
 // category holds in plain words, its count and a button that lists its items, "Earlier versions"
 // always ticked, and the button whose count follows the ticks. Scanning shows skeleton rows,
-// nothing found an empty state, a signed file the signatures the rewrite removes. A pure view over
-// `SanitiseFlow`'s state; on a phone, Dialog makes it a sheet at the large detent.
+// nothing found an empty state, a signed file the signatures the rewrite removes, a category that
+// can't be read its reason. One status region says each phase. A pure view over `SanitiseFlow`'s
+// state; on a phone, Dialog makes it a sheet at the large detent.
 
 import { type ReactNode, useId, useState } from "react";
 import { Button, IconButton } from "../components/button.js";
@@ -14,6 +15,7 @@ import { Notice } from "../components/notice.js";
 import { laterCountMessage, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import {
+  capped,
   categoryDetail,
   categoryName,
   itemCount,
@@ -25,10 +27,9 @@ import {
   type SanitiseCategoryName,
   type SanitisePreset,
   type SanitiseReportData,
-  selectedCount,
   totalFound,
 } from "./sanitise.js";
-import type { SanitiseState } from "./sanitise-flow.js";
+import { removeCount, type SanitiseState } from "./sanitise-flow.js";
 
 /** Props of `SanitiseDialog`. */
 export interface SanitiseDialogProps {
@@ -46,36 +47,70 @@ export interface SanitiseDialogProps {
   readonly onClose: () => void;
 }
 
+/** A list of item lines, the first few hundred, with how many more. */
+function ItemList(props: {
+  readonly id: string;
+  readonly name: string;
+  readonly lines: readonly string[];
+  readonly hidden: boolean;
+}): ReactNode {
+  const { shown, more } = capped(props.lines);
+  return (
+    <ul id={props.id} className="paper-sanitise-items" aria-label={props.name} hidden={props.hidden}>
+      {shown.map((line, i) => (
+        // Items have no id of their own; their order is the report's and never changes.
+        // biome-ignore lint/suspicious/noArrayIndexKey: the list is fixed while it shows
+        <li key={i}>{line}</li>
+      ))}
+      {more === 0 ? null : <li>{laterMessage("sanitise.more", { count: more })}</li>}
+    </ul>
+  );
+}
+
+/** What a row says under its name: why it can't be ticked, or what it found. */
+function rowDetail(
+  category: SanitiseCategoryName,
+  found: SanitiseReportData,
+  kept: boolean,
+  why: string | undefined,
+): string {
+  if (why !== undefined) return laterMessage("sanitise.unavailable", { reason: why });
+  const detail = categoryDetail(found, category);
+  return kept ? laterMessage("sanitise.keptInPreset", { detail }) : detail;
+}
+
 /** One category's row: its checkbox with what it found, its count, and the list of its items. */
 function Row(props: {
   readonly category: SanitiseCategoryName;
-  readonly preview: SanitiseReportData;
+  /** What the category holds: Earlier versions' from the preview of the ticks, the rest from the first. */
+  readonly found: SanitiseReportData;
   readonly selected: boolean;
   readonly keptByPreset: boolean;
+  /** Why the category can't be removed, when its preview failed. */
+  readonly unavailable: string | undefined;
   readonly onTick: (on: boolean) => void;
 }): ReactNode {
-  const { category, preview, selected } = props;
+  const { category, found, selected, unavailable } = props;
   const [open, setOpen] = useState(false);
   const id = useId();
-  const items = itemsOf(preview, category);
+  const items = unavailable === undefined ? itemsOf(found, category) : [];
   const name = categoryName(category);
-  const detail = categoryDetail(preview, category);
-  const warning = rowWarning(preview, category);
+  const warning = unavailable === undefined ? rowWarning(found, category) : undefined;
   const locked = category === "history";
   return (
     <li className="paper-sanitise-row">
       <div className="paper-sanitise-row-main">
         <div className="paper-sanitise-check">
           <Checkbox
-            isSelected={locked || selected}
-            isDisabled={locked}
+            isSelected={(locked || selected) && unavailable === undefined}
+            isDisabled={locked || unavailable !== undefined}
             onChange={props.onTick}
             aria-describedby={`${id}-detail ${id}-count${warning === undefined ? "" : ` ${id}-warning`}`}
           >
             <span className="paper-sanitise-name">{name}</span>
           </Checkbox>
           <span id={`${id}-detail`} className="paper-sanitise-detail">
-            {props.keptByPreset ? laterMessage("sanitise.keptInPreset", { detail }) : detail}
+            {rowDetail(category, found, props.keptByPreset, unavailable)}
           </span>
           {warning === undefined ? null : (
             <span id={`${id}-warning`} className="paper-sanitise-warning">
@@ -84,7 +119,7 @@ function Row(props: {
           )}
         </div>
         <span id={`${id}-count`} className="paper-sanitise-count">
-          {itemCount(items.length)}
+          {unavailable === undefined ? itemCount(items.length) : ""}
         </span>
         {items.length === 0 ? (
           <span className="paper-sanitise-expand-space" />
@@ -99,40 +134,30 @@ function Row(props: {
           />
         )}
       </div>
-      {open ? (
-        <ul id={`${id}-items`} className="paper-sanitise-items" aria-label={name}>
-          {items.map((item, i) => (
-            // Items have no id of their own; their order is the report's and never changes.
-            // biome-ignore lint/suspicious/noArrayIndexKey: the list is fixed while it shows
-            <li key={i}>{itemText(item)}</li>
-          ))}
-        </ul>
-      ) : null}
+      {items.length === 0 ? null : (
+        <ItemList id={`${id}-items`} name={name} lines={items.map(itemText)} hidden={!open} />
+      )}
     </li>
   );
 }
 
-/** The checklist while the file is read: skeleton rows under "Looking through the file…". */
+/** The checklist while the file is read: skeleton rows. */
 function Scanning(): ReactNode {
   return (
-    <div className="paper-sanitise-scanning">
-      <p role="status" className="paper-sanitise-status">
-        {laterMessage("sanitise.scanning")}
-      </p>
-      <ul className="paper-sanitise-list" aria-hidden="true">
-        {SANITISE_ROWS.map((category) => (
-          <li key={category} className="paper-sanitise-row paper-sanitise-skeleton">
-            <span />
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="paper-sanitise-list" aria-hidden="true">
+      {SANITISE_ROWS.map((category) => (
+        <li key={category} className="paper-sanitise-row paper-sanitise-skeleton">
+          <span />
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** The confirm button's words: the count it removes, or that it removes signatures too. */
-function goLabel(count: number, signatures: number, busy: boolean): string {
+/** The confirm button's words: plain while the count is read or nothing is ticked, else the count or the signatures. */
+function goLabel(count: number | undefined, signatures: number, busy: boolean): string {
   if (busy) return laterMessage("sanitise.go.busy");
+  if (count === undefined || count === 0) return laterMessage("sanitise.go.plain");
   if (signatures > 0) return laterMessage("sanitise.go.signed");
   return laterCountMessage(count, { one: "sanitise.go.one", many: "sanitise.go" });
 }
@@ -141,12 +166,13 @@ function goLabel(count: number, signatures: number, busy: boolean): string {
 function Found(props: {
   readonly preview: SanitiseReportData;
   readonly signatures: number;
+  readonly unavailable: ReadonlyMap<SanitiseCategoryName, string>;
   readonly state: SanitiseState;
   readonly onPreset: (preset: SanitisePreset) => void;
   readonly onTick: (category: SanitiseCategoryName, on: boolean) => void;
 }): ReactNode {
   const { preview, signatures, onPreset, onTick } = props;
-  const { selection, preset, error } = props.state;
+  const { selection, preset, error, chosen } = props.state;
   return (
     <>
       <Select
@@ -162,9 +188,11 @@ function Found(props: {
             <Row
               key={category}
               category={category}
-              preview={preview}
+              // What the rewrite drops depends on what else goes: the ticks' own preview says.
+              found={category === "history" && chosen !== undefined ? chosen : preview}
               selected={selection.has(category)}
               keptByPreset={preset !== "custom" && !selection.has(category)}
+              unavailable={props.unavailable.get(category)}
               onTick={(on) => onTick(category, on)}
             />
           ))}
@@ -188,31 +216,47 @@ function Found(props: {
   );
 }
 
-/** The dialog's buttons: Close when nothing was found, else Cancel and the count it removes. */
+/** The dialog's buttons: Close when nothing was found or the file couldn't be read, else Cancel and Remove. */
 function Actions(props: {
-  readonly nothing: boolean;
-  readonly count: number | undefined;
-  readonly signatures: number;
-  readonly busy: boolean;
+  readonly state: SanitiseState;
+  readonly closeOnly: boolean;
   readonly onRemove: () => void;
   readonly onClose: () => void;
 }): ReactNode {
-  const { nothing, count, busy } = props;
-  if (nothing) {
+  const { state, closeOnly } = props;
+  if (closeOnly) {
     return (
       <Button variant="primary" onPress={props.onClose}>
         {laterMessage("sanitise.close")}
       </Button>
     );
   }
+  const count = state.dialog.phase === "ready" ? removeCount(state) : undefined;
+  const signatures = state.dialog.phase === "ready" ? state.dialog.signatures : 0;
   return (
     <>
       <Button onPress={props.onClose}>{laterMessage("sanitise.cancel")}</Button>
-      <Button variant="primary" isDisabled={count === undefined || count === 0 || busy} onPress={props.onRemove}>
-        {goLabel(count ?? 0, props.signatures, busy)}
+      <Button variant="primary" isDisabled={count === undefined || count === 0 || state.busy} onPress={props.onRemove}>
+        {goLabel(count, signatures, state.busy)}
       </Button>
     </>
   );
+}
+
+/** What the one status region says in each phase. */
+function statusOf(state: SanitiseState, found: number): string {
+  switch (state.dialog.phase) {
+    case "scanning":
+      return laterMessage("sanitise.scanning");
+    case "failed":
+      return laterMessage("sanitise.failed", { reason: state.dialog.reason });
+    case "ready":
+      return found === 0
+        ? laterMessage("sanitise.nothing.title")
+        : laterMessage("sanitise.status.found", { count: itemCount(found) });
+    default:
+      return "";
+  }
 }
 
 /** The dialog. Each opening starts at the default preset. */
@@ -220,7 +264,11 @@ export function SanitiseDialog(props: SanitiseDialogProps): ReactNode {
   const { state, fileName, onClose } = props;
   const { dialog } = state;
   const ready = dialog.phase === "ready" ? dialog : undefined;
-  const found = ready === undefined ? 0 : totalFound(ready.preview);
+  // Earlier versions count from the preview of the ticks, as their row does.
+  const found =
+    ready === undefined
+      ? 0
+      : totalFound(ready.preview) - ready.preview.history.length + (state.chosen ?? ready.preview).history.length;
   const nothing = ready !== undefined && found === 0;
   const description =
     ready === undefined || nothing
@@ -238,19 +286,22 @@ export function SanitiseDialog(props: SanitiseDialogProps): ReactNode {
       size="form"
       actions={
         <Actions
-          nothing={nothing}
-          count={ready === undefined ? undefined : selectedCount(ready.preview, state.selection)}
-          signatures={ready?.signatures ?? 0}
-          busy={state.busy}
+          state={state}
+          closeOnly={nothing || dialog.phase === "failed"}
           onRemove={props.onRemove}
           onClose={onClose}
         />
       }
     >
+      {/* One region for the dialog's life, so each phase's words are announced. */}
+      <p
+        role="status"
+        className={ready === undefined ? "paper-sanitise-status" : "paper-visually-hidden"}
+        data-failed={dialog.phase === "failed" || undefined}
+      >
+        {statusOf(state, found)}
+      </p>
       {dialog.phase === "scanning" ? <Scanning /> : null}
-      {dialog.phase === "failed" ? (
-        <Notice tone="danger" title={laterMessage("sanitise.failed", { reason: dialog.reason })} />
-      ) : null}
       {nothing ? (
         <EmptyState title={laterMessage("sanitise.nothing.title")} headingLevel={3}>
           {laterMessage("sanitise.nothing")}
@@ -260,6 +311,7 @@ export function SanitiseDialog(props: SanitiseDialogProps): ReactNode {
         <Found
           preview={ready.preview}
           signatures={ready.signatures}
+          unavailable={ready.unavailable}
           state={state}
           onPreset={props.onPreset}
           onTick={props.onTick}

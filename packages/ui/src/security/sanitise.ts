@@ -160,7 +160,7 @@ export function itemCount(count: number): string {
   return laterCountMessage(count, { one: "sanitise.items.one", many: "sanitise.items" });
 }
 
-/** An item kind's words, with its subtype where that says more ("Comment (Highlight)"). */
+/** An item kind's words: "Highlight", "Script that runs when the file opens". */
 function kindWords(item: SanitiseItem): string {
   if (item.kind === "hidden-text" && item.subtype !== undefined && HIDDEN_TEXT.has(item.subtype)) {
     return laterMessage(`sanitise.hiddenText.${item.subtype}` as Parameters<typeof laterMessage>[0]);
@@ -169,11 +169,35 @@ function kindWords(item: SanitiseItem): string {
     const action = actionWords(item.subtype);
     return item.kind === "trigger" && item.trigger !== undefined ? `${action} ${triggerWords(item.trigger)}` : action;
   }
-  const name = LABELLED.has(item.kind)
+  if (item.kind === "annotation" && item.subtype !== undefined && ANNOTATIONS.has(item.subtype)) {
+    return laterMessage(`sanitise.annotation.${item.subtype}` as Parameters<typeof laterMessage>[0]);
+  }
+  // Every other subtype is a name the file chose, or a detail the words don't need.
+  return LABELLED.has(item.kind)
     ? laterMessage(`sanitise.kind.${item.kind}` as Parameters<typeof laterMessage>[0])
-    : item.kind;
-  return item.subtype === undefined || item.kind === "revision" ? name : `${name} (${item.subtype})`;
+    : laterMessage("sanitise.kind.other");
 }
+
+/** The annotation subtypes with words of their own. */
+const ANNOTATIONS: ReadonlySet<string> = new Set([
+  "Text",
+  "FreeText",
+  "Highlight",
+  "Underline",
+  "StrikeOut",
+  "Squiggly",
+  "Ink",
+  "Square",
+  "Circle",
+  "Line",
+  "Polygon",
+  "PolyLine",
+  "Stamp",
+  "Caret",
+  "FileAttachment",
+  "Sound",
+  "Popup",
+]);
 
 /** The action types with words of their own (`/S`). */
 const ACTIONS: ReadonlySet<string> = new Set([
@@ -186,25 +210,28 @@ const ACTIONS: ReadonlySet<string> = new Set([
   "GoToE",
 ]);
 
-/** What an action does: "Script", "Link to the web"; another type by its name: "Action (Rendition)". */
+/** What an action does: "Script", "Link to the web"; another type is an action. */
 function actionWords(subtype: string | undefined): string {
-  if (subtype !== undefined && ACTIONS.has(subtype)) {
-    return laterMessage(`sanitise.action.${subtype}` as Parameters<typeof laterMessage>[0]);
-  }
-  return subtype === undefined
-    ? laterMessage("sanitise.kind.action")
-    : `${laterMessage("sanitise.kind.action")} (${subtype})`;
+  return subtype !== undefined && ACTIONS.has(subtype)
+    ? laterMessage(`sanitise.action.${subtype}` as Parameters<typeof laterMessage>[0])
+    : laterMessage("sanitise.kind.action");
 }
 
-/** When a trigger fires: "that runs when the file opens", "that runs on event AA/WC". */
+/** The document and page events (`/AA` keys) with words of their own. */
+const EVENTS: ReadonlySet<string> = new Set(["WC", "WS", "DS", "WP", "DP", "O", "C"]);
+
+/** When a trigger fires: "that runs when the file opens", "that runs before the file closes". */
 function triggerWords(trigger: string): string {
   if (trigger === "OpenAction") return laterMessage("sanitise.trigger.open");
   if (trigger === "JavaScript") return laterMessage("sanitise.trigger.named");
   if (trigger === "A") return laterMessage("sanitise.trigger.activate");
-  return laterMessage("sanitise.trigger.event", { trigger });
+  const key = trigger.startsWith("AA/") ? trigger.slice(3) : "";
+  return EVENTS.has(key)
+    ? laterMessage(`sanitise.trigger.${key}` as Parameters<typeof laterMessage>[0])
+    : laterMessage("sanitise.trigger.other");
 }
 
-/** The kinds with words of their own; another (a newer SDK's) shows its code. */
+/** The kinds with words of their own; another (a newer SDK's) is an other hidden item. */
 const LABELLED: ReadonlySet<string> = new Set([
   "info",
   "xmp",
@@ -283,7 +310,7 @@ const KEPT_KINDS: ReadonlySet<string> = new Set([
 export function keptText(item: SanitiseKept): string {
   const name = KEPT_KINDS.has(item.kind)
     ? laterMessage(`sanitise.kept.${item.kind}` as Parameters<typeof laterMessage>[0])
-    : item.kind;
+    : laterMessage("sanitise.kind.other");
   const count = item.count > 1 ? ` (${item.count})` : "";
   return `${name}${count}${where(item)}`;
 }
@@ -300,10 +327,12 @@ export function categoryDetail(report: SanitiseReportData, category: SanitiseCat
   if (category === "history") {
     const versions = items.filter((i) => i.kind === "revision").length;
     const unused = items.length - versions;
-    const start =
-      versions === 0
+    if (versions === 0) {
+      return unused === 0
         ? laterMessage("sanitise.history.none")
-        : laterCountMessage(versions, { one: "sanitise.history.one", many: "sanitise.history" });
+        : laterCountMessage(unused, { one: "sanitise.history.onlyUnused.one", many: "sanitise.history.onlyUnused" });
+    }
+    const start = laterCountMessage(versions, { one: "sanitise.history.one", many: "sanitise.history" });
     return unused === 0
       ? start
       : `${start}${laterCountMessage(unused, { one: "sanitise.history.unused.one", many: "sanitise.history.unused" })}`;
@@ -327,37 +356,51 @@ export function rowWarning(report: SanitiseReportData, category: SanitiseCategor
 }
 
 /** What the removals change besides, as notes under the report's summary. */
-export function reportNotes(report: SanitiseReportData): string[] {
-  return report.warnings.flatMap((w) => {
-    switch (w.code) {
-      case "field-formatting-removed":
-        return [
-          laterCountMessage(w.fields?.length ?? 0, {
-            one: "sanitise.note.formatting.one",
-            many: "sanitise.note.formatting",
-          }),
-        ];
-      case "xfa-only-content-removed":
-        return [laterMessage("sanitise.note.xfa")];
-      case "conformance-claim-removed":
-        return [laterMessage("sanitise.note.claim")];
-      case "hidden-content-kept":
-        return [laterMessage("sanitise.note.hiddenKept")];
-      default:
-        // Redaction marks kept are listed in the Kept section.
-        return [];
-    }
-  });
+export function reportNotes(report: SanitiseReportData, signatures = 0): string[] {
+  const signed =
+    signatures === 0
+      ? []
+      : [laterCountMessage(signatures, { one: "sanitise.note.signatures.one", many: "sanitise.note.signatures" })];
+  return [
+    ...signed,
+    ...report.warnings.flatMap((w) => {
+      switch (w.code) {
+        case "field-formatting-removed":
+          return [
+            laterCountMessage(w.fields?.length ?? 0, {
+              one: "sanitise.note.formatting.one",
+              many: "sanitise.note.formatting",
+            }),
+          ];
+        case "xfa-only-content-removed":
+          return [laterMessage("sanitise.note.xfa")];
+        case "conformance-claim-removed":
+          return [laterMessage("sanitise.note.claim")];
+        case "hidden-content-kept":
+          return [laterMessage("sanitise.note.hiddenKept")];
+        default:
+          // Redaction marks kept are listed in the Kept section.
+          return [];
+      }
+    }),
+  ];
 }
 
-/** The categories a report removed, with their items: the report's sections but Kept. */
+/** The categories a report removed something from, with their items: the report's sections but Kept. */
 export function removedSections(
   report: SanitiseReportData,
 ): { readonly category: SanitiseCategoryName; readonly items: readonly SanitiseItem[] }[] {
-  return SANITISE_ROWS.filter((c) => report.categories.includes(c)).map((category) => ({
-    category,
-    items: itemsOf(report, category),
-  }));
+  return SANITISE_ROWS.filter((c) => report.categories.includes(c))
+    .map((category) => ({ category, items: itemsOf(report, category) }))
+    .filter((section) => section.items.length > 0);
+}
+
+/** How many lines of a list the dialog and the report show; an export keeps every one. */
+const SHOWN = 200;
+
+/** The first lines of `list` to show, and how many more there are. */
+export function capped<T>(list: readonly T[]): { readonly shown: readonly T[]; readonly more: number } {
+  return { shown: list.slice(0, SHOWN), more: Math.max(0, list.length - SHOWN) };
 }
 
 /** How many items the report removed, earlier versions included. */
@@ -370,13 +413,24 @@ export function removedCount(report: SanitiseReportData): number {
  * unapplied redactions and the rest of the hidden content that stayed.
  */
 export function keptLines(report: SanitiseReportData, preview: SanitiseReportData | undefined): string[] {
-  const categories = SANITISE_ROWS.filter((c) => report.kept.includes(c)).map((category) => {
+  // A category left alone that held nothing kept nothing: it isn't listed.
+  const left = SANITISE_ROWS.filter(
+    (c) => report.kept.includes(c) && (preview === undefined || itemsOf(preview, c).length > 0),
+  );
+  const categories = left.map((category) => {
     const found = preview === undefined ? undefined : itemsOf(preview, category).length;
     return found === undefined
       ? laterMessage("sanitise.kept.category.unknown", { name: categoryName(category) })
       : laterMessage("sanitise.kept.category", { name: categoryName(category), count: itemCount(found) });
   });
   return [...categories, ...report.hiddenKept.map(keptText)];
+}
+
+/** How many items the Kept section holds: what the categories left alone held, and the hidden content kept. */
+export function keptCount(report: SanitiseReportData, preview: SanitiseReportData | undefined): number {
+  const categories = SANITISE_ROWS.filter((c) => report.kept.includes(c));
+  const held = preview === undefined ? 0 : categories.reduce((sum, c) => sum + itemsOf(preview, c).length, 0);
+  return held + report.hiddenKept.length;
 }
 
 /**
@@ -397,9 +451,73 @@ export function scanSentence(left: number | undefined): string {
     : laterCountMessage(left, { one: "sanitise.scan.left.one", many: "sanitise.scan.left" });
 }
 
-/** The report as Export report… writes it as JSON: the `laminapdf.sanitise/1` report and the scan's result. */
+/** The names an item's `subtype` and `trigger` may carry in an export; any other is `other`. */
+const EXPORTED_NAMES: ReadonlySet<string> = new Set([
+  ...ANNOTATIONS,
+  ...ACTIONS,
+  ...HIDDEN_TEXT,
+  ...[...EVENTS].map((e) => `AA/${e}`),
+  "OpenAction",
+  "A",
+  "text",
+  "path",
+  "image",
+  "form",
+  "shading",
+  "xobject",
+  "F",
+  "Movie",
+]);
+
+/** `name` as an export writes it: a known name, else `other` (a file may write anything there). */
+function exportedName(name: string | undefined): string | undefined {
+  return name === undefined ? undefined : EXPORTED_NAMES.has(name) ? name : "other";
+}
+
+/** One removed item as an export writes it, field by field. */
+function exportedItem(item: SanitiseItem): Record<string, string | number> {
+  const out: Record<string, string | number> = { kind: LABELLED.has(item.kind) ? item.kind : "other" };
+  if (item.object !== undefined) out.object = item.object;
+  if (item.holder !== undefined) out.holder = item.holder;
+  if (item.index !== undefined) out.index = item.index;
+  const subtype = exportedName(item.subtype);
+  if (subtype !== undefined) out.subtype = subtype;
+  const trigger = exportedName(item.trigger);
+  if (trigger !== undefined) out.trigger = trigger;
+  return out;
+}
+
+/**
+ * The report as Export report… writes it as JSON: the `laminapdf.sanitise/1` report, built field by
+ * field with every name the file chose replaced by `other`, and the scan's result.
+ */
 export function reportJson(report: SanitiseReportData, left: number | undefined): string {
-  return `${JSON.stringify({ ...report, scan: left === undefined ? null : { left } }, null, 2)}\n`;
+  const out = {
+    schema: report.schema,
+    categories: report.categories,
+    kept: report.kept,
+    metadata: report.metadata.map(exportedItem),
+    annotations: report.annotations.map(exportedItem),
+    attachments: report.attachments.map(exportedItem),
+    activeContent: report.activeContent.map(exportedItem),
+    hiddenContent: report.hiddenContent.map(exportedItem),
+    hiddenKept: report.hiddenKept.map((k) => ({
+      kind: KEPT_KINDS.has(k.kind) ? k.kind : "other",
+      ...(k.object === undefined ? {} : { object: k.object }),
+      ...(k.index === undefined ? {} : { index: k.index }),
+      count: k.count,
+    })),
+    history: report.history.map(exportedItem),
+    warnings: report.warnings.map((w) => ({
+      code: w.code,
+      ...(w.fields === undefined ? {} : { fields: w.fields }),
+      ...(w.annotations === undefined ? {} : { annotations: w.annotations }),
+      ...(w.pdfa === undefined ? {} : { pdfa: w.pdfa }),
+      ...(w.pdfua === undefined ? {} : { pdfua: w.pdfua }),
+    })),
+    scan: left === undefined ? null : { left },
+  };
+  return `${JSON.stringify(out, null, 2)}\n`;
 }
 
 /**
@@ -412,6 +530,8 @@ export function reportText(
     readonly when: string;
     readonly left: number | undefined;
     readonly preview?: SanitiseReportData | undefined;
+    /** How many signatures the rewrite removes when the file is saved. */
+    readonly signatures?: number | undefined;
   },
 ): string {
   const lines = [
@@ -420,7 +540,7 @@ export function reportText(
     "",
     `${laterCountMessage(removedCount(report), { one: "sanitise.removed.one", many: "sanitise.removed" })} ${scanSentence(details.left)}`,
   ];
-  for (const note of reportNotes(report)) lines.push(note);
+  for (const note of reportNotes(report, details.signatures ?? 0)) lines.push(note);
   for (const { category, items } of removedSections(report)) {
     lines.push("", `${categoryName(category)}: ${items.length}`);
     for (const item of items) lines.push(`- ${itemText(item)}`);

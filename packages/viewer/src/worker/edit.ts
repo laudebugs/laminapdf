@@ -73,6 +73,7 @@ import {
   clearRedo,
   historyOf,
   markSaved,
+  type Outcome,
   orderOf,
   type PageOrder,
   placed,
@@ -248,7 +249,10 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
   const { model, edit } = opened;
   const known = await knownOrder(opened, signal);
   const edited = await model.ensure(() => make(model, change), { signal });
-  if (!edited.changed) return { pages: [], history: historyOf(edit.session, false, edit.order) };
+  if (!edited.changed) {
+    if (asksRewrite(model, edited)) recordRewrite(opened, change, label, Date.now());
+    return { pages: [], history: historyOf(edit.session, false, edit.order), ...sanitisedOf(edited) };
+  }
   edit.copy = undefined;
   // The transaction cleared the model's redo stack, whatever happens next.
   clearRedo(edit.session);
@@ -276,6 +280,13 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
     history: historyOf(edit.session, false, edit.order),
     ...(after.moved && after.list !== undefined ? { order: after.list } : {}),
     ...(await relabelled(model, after, relabels)),
+    ...madeBy(edited),
+  };
+}
+
+/** What edit `edited` made and found, for its result: new items, repairs, references, fields. */
+function madeBy(edited: ReturnType<typeof make>): Partial<EditResult> {
+  return {
     createdOutlineItems: edited.createdOutlineItems,
     createdAnnotations: edited.createdAnnotations,
     ...(edited.createdAttachments === undefined ? {} : { createdAttachments: edited.createdAttachments }),
@@ -284,6 +295,47 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
     ...(edited.fields === undefined || edited.fields.length === 0 ? {} : { fields: edited.fields }),
     ...sanitisedOf(edited),
   };
+}
+
+/**
+ * Whether an edit that changed nothing still asked the next save to rewrite the file: a sanitise
+ * that found nothing but earlier versions to remove. It is a step of its own, which undo takes back.
+ */
+function asksRewrite(model: Document, edited: { readonly sanitised?: SanitiseReport | undefined }): boolean {
+  return edited.sanitised !== undefined && model.rewriteRequested();
+}
+
+/** Records the rewrite-only edit `change` as a step named `label`, with no pages. */
+function recordRewrite(opened: Open, change: Change, label: string, time: number): void {
+  const { edit } = opened;
+  edit.copy = undefined;
+  const step = record(edit.session, label, [], time);
+  edit.rewrites.set(step.id, change.ops);
+  followEdit(opened, followed(change));
+}
+
+/**
+ * Undoes or redoes the rewrite-only step `id`: redoing applies its ops again (the document is as
+ * it was then, so they change nothing and ask for the rewrite again); undoing drops the rewrite,
+ * unless another rewrite-only step still done needs it.
+ */
+async function moveRewrite(opened: Open, id: number, way: "undo" | "redo"): Promise<void> {
+  const { model, edit } = opened;
+  if (way === "redo") {
+    const ops = edit.rewrites.get(id) ?? [];
+    await model.ensure(() => model.apply(ops));
+    followEdit(opened, ops);
+    return;
+  }
+  const { steps, position } = edit.session;
+  if (steps.slice(0, position).some((step) => step.id !== id && edit.rewrites.has(step.id))) return;
+  model.cancelRewrite();
+  followEdit(opened, { cancelRewrite: true });
+}
+
+/** The step an undo (`way`) or a redo of `session` moves over next. */
+function nextStep(session: Session, way: "undo" | "redo"): number | undefined {
+  return session.steps[way === "undo" ? session.position - 1 : session.position]?.id;
 }
 
 /** What a sanitising edit removed, for its result; nothing for any other edit. */
@@ -332,19 +384,7 @@ async function moveTo(position: () => number, id: number, signal: AbortSignal): 
   const known = await knownOrder(opened, signal);
   let after: PagesNow;
   try {
-    await walkTo(
-      session,
-      position(),
-      async (way) => {
-        const reverted = await model.ensure(() => (way === "undo" ? model.undo() : model.redo()), { signal });
-        // The model has no entry where the session has a step: they disagree, which only a bug does.
-        if (reverted === undefined) throw new Error(`the document has nothing to ${way}`);
-        for (const page of reverted.touchedPages) ids.add(page);
-        followEdit(opened, way);
-        return reverted.outcome;
-      },
-      done,
-    );
+    await walkTo(session, position(), (way) => moveOne(opened, way, ids, signal), done);
     // Undo and redo report no page order: the steps that changed the page list say to read it.
     const reordered = done.some((move) => edit.reorders.has(move.step.id));
     const moves = reordered && done.every((move) => edit.reorders.get(move.step.id) === true);
@@ -370,6 +410,25 @@ async function moveTo(position: () => number, id: number, signal: AbortSignal): 
 }
 
 /**
+ * Undoes or redoes (`way`) the next step of document `opened`, adding the pages it touched to
+ * `ids`, and says whether the model applied or skipped it.
+ */
+async function moveOne(opened: Open, way: "undo" | "redo", ids: Set<string>, signal: AbortSignal): Promise<Outcome> {
+  const { model, edit } = opened;
+  const step = nextStep(edit.session, way);
+  if (step !== undefined && edit.rewrites.has(step)) {
+    await moveRewrite(opened, step, way);
+    return "applied";
+  }
+  const reverted = await model.ensure(() => (way === "undo" ? model.undo() : model.redo()), { signal });
+  // The model has no entry where the session has a step: they disagree, which only a bug does.
+  if (reverted === undefined) throw new Error(`the document has nothing to ${way}`);
+  for (const page of reverted.touchedPages) ids.add(page);
+  followEdit(opened, way);
+  return reverted.outcome;
+}
+
+/**
  * Takes back the undos and redos in `done`, newest first, and puts the history back as `kept`
  * was, less the steps the model dropped (a skipped undo or redo leaves it no entry).
  */
@@ -377,8 +436,12 @@ async function takeBack(opened: Open, kept: Session, done: readonly RevertedStep
   const { model, edit } = opened;
   for (const step of [...done].reverse()) {
     if (step.outcome === "skipped") continue;
-    await revert(model, edit, step.way === "undo" ? "redo" : "undo", failure);
-    followEdit(opened, step.way === "undo" ? "redo" : "undo");
+    const back = step.way === "undo" ? "redo" : "undo";
+    if (edit.rewrites.has(step.step.id)) await moveRewrite(opened, step.step.id, back);
+    else {
+      await revert(model, edit, back, failure);
+      followEdit(opened, back);
+    }
   }
   const { session } = edit;
   restore(session, kept);
@@ -436,6 +499,12 @@ async function replay(
     let order = known;
     for (const step of steps) order = await replayStep(opened, step, order, ids, signal);
     for (let i = 0; i < undone && edit.session.position > 0; i++) {
+      const step = nextStep(edit.session, "undo");
+      if (step !== undefined && edit.rewrites.has(step)) {
+        await moveRewrite(opened, step, "undo");
+        stepBack(edit.session, "applied");
+        continue;
+      }
       const reverted = await model.ensure(() => model.undo(), { signal });
       if (reverted === undefined) break;
       stepBack(edit.session, reverted.outcome);
@@ -474,7 +543,10 @@ async function replayStep(
 ): Promise<PageOrder> {
   const { model, edit } = opened;
   const edited = await model.ensure(() => make(model, step), { signal });
-  if (!edited.changed) return order;
+  if (!edited.changed) {
+    if (asksRewrite(model, edited)) recordRewrite(opened, step, step.label, step.at);
+    return order;
+  }
   const moves = onlyMoves(step.ops);
   if (!moves) for (const page of edited.touchedPages) ids.add(page);
   followEdit(opened, followed(step));

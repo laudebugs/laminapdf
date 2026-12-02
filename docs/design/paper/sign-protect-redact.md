@@ -236,7 +236,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Platform differences.** Web identical. Phone: dialog and report become sheets (large detent).
 
-**Built in E11g, and what waits.** The dialog, its presets, counts, item lists and states, the report panel with its exports, the command, the Export… offer and the phone sheets are built, on the web and the desktop. The deviations from the boards, recorded as the [design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used) asks:
+**Built in E11g, and what waits.** The dialog, its presets, counts, item lists and states, the report panel with its exports, the command, the Export… offer and the phone sheets are built, on the web and the desktop (the desktop can't remove hidden content yet). The deviations from the boards, recorded as the [design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used) asks:
 
 - **No document text.** The boards name items by what they hold ("Author “R. Osei”", "case-notes.xlsx (48 KB)", the off-page sentence). The report the sanitise returns names each item by its kind, page and object number only, so the dialog's rows and the report say "Embedded file · object 21". The exported report can then be shared without sharing what was removed. A row's line lists its kinds with their counts ("Script (10), XFA form, …").
 - **The preset the dialog opens with** is Before sharing outside the organisation. The board's select shows Custom while its rows say "kept in this preset"; the rows win.
@@ -244,8 +244,12 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 - **Kept** lists the unticked categories with what the preview found in them, and the hidden content the sanitise keeps on purpose (a scan's invisible text, unapplied redactions and the rest of `hiddenKept`).
 - **Earlier versions** counts the objects nothing uses as well as the earlier versions, since the rewrite drops both; its line says so.
 - **The scan's sentence** is general ("found nothing left in the removed categories") rather than naming each category, and turns into a warning with the count when the scan still finds something.
+- **Hidden content on the desktop.** The desktop engine is built without content editing (its installer's budget, [#938](https://github.com/laudebugs/laminapdf/issues/938)), so its Hidden layers and off-page content row says the app can't remove hidden content yet and can't be ticked.
+- **The offer's counts** are its own: its "scripts" are the triggers, scripts and XFA forms that would run, while the dialog's Scripts and actions row counts every item removed, the action objects a trigger fires included. So the offer may say "1 script" beside a row of 3 items.
 - **The offer** is in Export… on the web, which has no Share for the file itself (Download a copy saves at once, with no dialog to put it in). The desktop app has no Export… yet, so it has no offer ([#937](https://github.com/laudebugs/laminapdf/issues/937)).
-- **Undo** takes the report away with the removal, since it no longer describes the file.
+- **Undo** takes the report away with the removal, since it no longer describes the file. A sanitise that removes nothing but earlier versions changes no object; it is still a step, whose undo drops the rewrite it asked the next save for.
+- **Counts.** The rows count what each category holds; the button and Earlier versions count from a preview of the categories ticked, read again as the ticks change, since what the rewrite drops depends on what else goes. A category whose preview fails shows why and can't be ticked; the others go on.
+- **Long lists** show their first 200 items and how many more; Export report… keeps them all.
 - **The file's `/ID[0]`**, which links the sanitised file to its source, isn't mentioned in the dialog; whether it should be is the owner's call in [#936](https://github.com/laudebugs/laminapdf/issues/936).
 - The gallery's screenshots of the dialog and the report weren't taken: its update run times out on this machine and no workflow runs it.
 

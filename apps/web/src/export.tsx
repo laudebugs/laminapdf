@@ -61,21 +61,29 @@ function readCounts(engine: Engine): Promise<ExportCounts> {
 
 /**
  * What the file holds that sharing passes on (attachments, scripts), for G07's offer to sanitise
- * first; undefined when it can't be read (an encrypted file), so no offer shows.
+ * first; undefined when the reader can't sanitise (`sanitise` undefined: no offer, so nothing is
+ * read) or the file can't be read (an encrypted file).
  */
-function readOffer(engine: Engine): Promise<OfferPreview | undefined> {
+export function readOffer(
+  engine: Pick<Engine, "view">,
+  sanitise: (() => void) | undefined,
+): Promise<OfferPreview | undefined> {
+  if (sanitise === undefined) return Promise.resolve(undefined);
   return engine
     .view()
     .then(({ client }) => client.previewSanitise(["attachments", "active-content"]))
     .catch(() => undefined);
 }
 
-/** What the file holds for the offer, and the call that reads it again (as the dialog opens). */
-function useOffer(engine: Engine): readonly [OfferPreview | undefined, () => void] {
+/**
+ * What the file holds for the offer, and the call that reads it again (as the dialog opens): read
+ * only where the reader can sanitise, since without that there is no offer to make.
+ */
+function useOffer(engine: Engine, sanitise: (() => void) | undefined): readonly [OfferPreview | undefined, () => void] {
   const [found, setFound] = useState<OfferPreview>();
   const read = () => {
     setFound(undefined);
-    void readOffer(engine).then(setFound);
+    void readOffer(engine, sanitise).then(setFound);
   };
   return [found, read];
 }
@@ -110,7 +118,7 @@ export function useExport(
   const [kind, setKind] = useState<ExportKind>();
   const [pages, setPages] = useState<readonly number[]>();
   const [counts, setCounts] = useState<ExportCounts>();
-  const [found, readFound] = useOffer(engine);
+  const [found, readFound] = useOffer(engine, sanitise);
   const [running, setRunning] = useState<ExportRunning>();
   const controller = useRef<AbortController | undefined>(undefined);
 

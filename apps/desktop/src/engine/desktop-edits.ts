@@ -34,7 +34,9 @@ export type EditRequest =
   | { readonly kind: "undo" }
   | { readonly kind: "redo" }
   /** What a sanitise of `categories` (a JSON list) would remove, with nothing removed. */
-  | { readonly kind: "previewSanitise"; readonly categories: string };
+  | { readonly kind: "previewSanitise"; readonly categories: string }
+  /** Drops the rewrite a sanitise that removed only earlier versions asked for. */
+  | { readonly kind: "cancelRewrite" };
 
 /** A page after an edit, as the main process reports it (`PageMeta` in Rust). */
 export interface EditedPage {
@@ -75,6 +77,8 @@ export class DesktopEdits {
   #diverged = false;
   /** The calls in order: each starts once the one before it settled. */
   #queue: Promise<unknown> = Promise.resolve();
+  /** The steps that only asked the next save to rewrite the file (a sanitise of earlier versions alone). */
+  readonly #rewrites = new Set<number>();
   /** The steps that changed the page list, and whether they only moved pages. */
   readonly #reorders = new Map<number, boolean>();
   /** Each step's op log, to apply again in a restarted engine. */
@@ -94,6 +98,34 @@ export class DesktopEdits {
     this.#order = orderOf(pages.map((page) => page.id));
   }
 
+  /** Records a rewrite-only step named `label`, made by op log `log`. */
+  #rewrite(label: string, log: string): void {
+    const step = record(this.#session, label, [], Date.now());
+    this.#keepLog(step.id, log);
+    this.#rewrites.add(step.id);
+  }
+
+  /**
+   * Undoes or redoes the rewrite-only step `id`: a redo sends its op log again (the document is as
+   * it was then, so it changes nothing and asks for the rewrite again); an undo drops the rewrite,
+   * unless another rewrite-only step still done needs it.
+   */
+  async #moveRewrite(id: number, way: "undo" | "redo"): Promise<void> {
+    if (way === "redo") {
+      await this.#call({ kind: "apply", log: this.#logs.get(id) ?? '{"v":1,"ops":[]}' });
+      return;
+    }
+    const { steps, position } = this.#session;
+    if (steps.slice(0, position).some((step) => step.id !== id && this.#rewrites.has(step.id))) return;
+    await this.#call({ kind: "cancelRewrite" });
+  }
+
+  /** The step an undo (`way`) or a redo moves over next. */
+  #next(way: "undo" | "redo"): number | undefined {
+    const { steps, position } = this.#session;
+    return steps[way === "undo" ? position - 1 : position]?.id;
+  }
+
   /** The history as the interface reads it. */
   history(): EditHistory {
     return historyOf(this.#session, this.#diverged, this.#order);
@@ -110,7 +142,12 @@ export class DesktopEdits {
       const log = JSON.stringify({ v: 1, ops });
       const outcome = await this.#applyLog(log);
       const sanitised = outcome.sanitised === undefined ? {} : { sanitised: outcome.sanitised };
-      if (!outcome.changed) return { pages: [], history: this.history(), ...sanitised };
+      if (!outcome.changed) {
+        // A sanitise that removed nothing but earlier versions asked the next save for a rewrite:
+        // a step of its own, which undo takes back (`cancelRewrite`).
+        if (outcome.sanitised !== undefined) this.#rewrite(label, log);
+        return { pages: [], history: this.history(), ...sanitised };
+      }
       clearRedo(this.#session);
       const pages = pagesOf(outcome);
       const moves = ops.length > 0 && ops.every((op) => MOVE_OPS.has(op.op));
@@ -165,6 +202,7 @@ export class DesktopEdits {
         this.#logs.clear();
         this.#sources.clear();
         this.#reorders.clear();
+        this.#rewrites.clear();
       } else {
         markSaved(this.#session);
       }
@@ -193,13 +231,8 @@ export class DesktopEdits {
           this.#forgetFirst(inFile);
           return undefined;
         }
-        for (const step of steps.slice(inFile)) {
-          const log = this.#logs.get(step.id);
-          if (log === undefined) throw new Error("a step has no op log");
-          await this.#restore(this.#sources.get(step.id) ?? []);
-          last = await this.#run({ kind: "apply", log });
-        }
-        for (let i = position; i < steps.length; i++) last = await this.#run({ kind: "undo" });
+        last = await this.#applyAgain(steps.slice(inFile));
+        last = (await this.#undoAgain(steps, position)) ?? last;
       } catch (e) {
         this.#diverged = true;
         throw new Error(DIVERGED, { cause: e });
@@ -214,6 +247,31 @@ export class DesktopEdits {
         this.#moved(pages),
       );
     });
+  }
+
+  /** Applies the op logs of `steps` again, oldest first; the last outcome, if any. */
+  async #applyAgain(steps: readonly { readonly id: number }[]): Promise<EditOutcome | undefined> {
+    let last: EditOutcome | undefined;
+    for (const step of steps) {
+      const log = this.#logs.get(step.id);
+      if (log === undefined) throw new Error("a step has no op log");
+      await this.#restore(this.#sources.get(step.id) ?? []);
+      last = await this.#run({ kind: "apply", log });
+    }
+    return last;
+  }
+
+  /** Undoes the steps of `steps` from `position` on, newest first; the last outcome, if any. */
+  async #undoAgain(steps: readonly { readonly id: number }[], position: number): Promise<EditOutcome | undefined> {
+    let last: EditOutcome | undefined;
+    const rewriteKept = steps.slice(0, position).some((step) => this.#rewrites.has(step.id));
+    for (let i = steps.length - 1; i >= position; i--) {
+      const id = steps[i]?.id;
+      if (id === undefined || !this.#rewrites.has(id)) last = await this.#run({ kind: "undo" });
+      // Undone, so only another step still done may keep the rewrite its op log asked for.
+      else if (!rewriteKept) last = await this.#run({ kind: "cancelRewrite" });
+    }
+    return last;
   }
 
   /**
@@ -235,6 +293,7 @@ export class DesktopEdits {
       this.#logs.delete(step.id);
       this.#sources.delete(step.id);
       this.#reorders.delete(step.id);
+      this.#rewrites.delete(step.id);
     }
     session.dropped += count;
     session.position -= count;
@@ -286,6 +345,11 @@ export class DesktopEdits {
         session,
         position,
         async (way) => {
+          const step = this.#next(way);
+          if (step !== undefined && this.#rewrites.has(step)) {
+            await this.#moveRewrite(step, way);
+            return "applied";
+          }
           const outcome = await this.#call({ kind: way });
           // The engine has no entry where the history has a step: they disagree, which only a bug does.
           if (outcome.reversal === null) throw new Error(`the document has nothing to ${way}`);
@@ -315,8 +379,7 @@ export class DesktopEdits {
     for (const move of [...done].reverse()) {
       if (move.outcome === "skipped") continue;
       try {
-        const outcome = await this.#run({ kind: move.way === "undo" ? "redo" : "undo" });
-        if (outcome.reversal === null || outcome.reversal === "skipped") throw new Error(DIVERGED);
+        await this.#takeBackOne(move);
       } catch (e) {
         this.#diverged = true;
         throw new Error(DIVERGED, { cause: e });
@@ -328,6 +391,17 @@ export class DesktopEdits {
       const index = this.#session.steps.findIndex((step) => step.id === move.step.id);
       if (index >= 0) removeStep(this.#session, index, move.way);
     }
+  }
+
+  /** Takes back the undo or redo `move`, which the engine applied. */
+  async #takeBackOne(move: RevertedStep): Promise<void> {
+    const back = move.way === "undo" ? "redo" : "undo";
+    if (this.#rewrites.has(move.step.id)) {
+      await this.#moveRewrite(move.step.id, back);
+      return;
+    }
+    const outcome = await this.#run({ kind: back });
+    if (outcome.reversal === null || outcome.reversal === "skipped") throw new Error(DIVERGED);
   }
 
   /** Sends `request`; a refusal that says the engine's document diverged marks this one too. */

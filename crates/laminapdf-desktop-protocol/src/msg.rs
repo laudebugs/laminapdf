@@ -282,6 +282,9 @@ pub enum EditCall {
         /// The categories as a JSON list of the SDK's names (`["metadata","attachments"]`).
         categories: String,
     },
+    /// Drop the full rewrite a sanitise that removed nothing but earlier versions asked for: the
+    /// undo of that sanitise's step, which the model keeps no undo entry for.
+    CancelRewrite,
 }
 
 /// How an undo or redo went (the façade's `UndoOutcome`). Its names are camelCase for the

@@ -92,6 +92,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Listed for the expand button's aria-controls even while closed. */
+  .paper-sanitise-items[hidden] {
+    display: none;
+  }
+
   .paper-sanitise-note,
   .paper-sanitise-status {
     margin: 0;
@@ -99,9 +104,8 @@
     color: var(--paper-text-2);
   }
 
-  .paper-sanitise-scanning {
-    display: grid;
-    gap: var(--paper-space-8);
+  .paper-sanitise-status[data-failed] {
+    color: var(--paper-danger);
   }
 
   .paper-sanitise-skeleton > span {

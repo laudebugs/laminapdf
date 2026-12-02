@@ -13,6 +13,7 @@ interface SanitiseExample {
 }
 
 const noop = () => {};
+const NONE = new Map<never, string>();
 
 const FOUND: SanitiseReportData = {
   schema: "laminapdf.sanitise/1",
@@ -36,6 +37,7 @@ const BASE: SanitiseState = {
   dialog: { phase: "scanning" },
   selection: new Set(["metadata", "attachments", "active-content", "hidden-content", "history"]),
   preset: "sharing",
+  chosen: undefined,
   busy: false,
   error: undefined,
   report: undefined,
@@ -59,12 +61,14 @@ export const sanitiseExamples: SanitiseExample[] = [
   {
     component: "SanitiseDialog",
     state: "found, before sharing, a dynamic XFA form",
-    element: () => dialog({ dialog: { phase: "ready", preview: FOUND, signatures: 0 } }),
+    element: () =>
+      dialog({ dialog: { phase: "ready", preview: FOUND, signatures: 0, unavailable: NONE }, chosen: FOUND }),
   },
   {
     component: "SanitiseDialog",
     state: "a signed file",
-    element: () => dialog({ dialog: { phase: "ready", preview: FOUND, signatures: 2 } }),
+    element: () =>
+      dialog({ dialog: { phase: "ready", preview: FOUND, signatures: 2, unavailable: NONE }, chosen: FOUND }),
   },
   {
     component: "SanitiseDialog",
@@ -83,8 +87,28 @@ export const sanitiseExamples: SanitiseExample[] = [
             history: [],
           },
           signatures: 0,
+          unavailable: NONE,
         },
       }),
+  },
+  {
+    component: "SanitiseDialog",
+    state: "hidden content can't be read",
+    element: () =>
+      dialog({
+        dialog: {
+          phase: "ready",
+          preview: FOUND,
+          signatures: 0,
+          unavailable: new Map([["hidden-content", "the part of Lamina PDF that edits page content didn’t load."]]),
+        },
+        chosen: FOUND,
+      }),
+  },
+  {
+    component: "SanitiseDialog",
+    state: "the file couldn't be read",
+    element: () => dialog({ dialog: { phase: "failed", reason: "a password-protected file can’t be changed yet." } }),
   },
   {
     component: "SanitiseReportPanel",
@@ -96,6 +120,7 @@ export const sanitiseExamples: SanitiseExample[] = [
           preview: FOUND,
           left: 0,
           at: new Date(Date.UTC(2026, 9, 29, 16, 52)),
+          signatures: 1,
         }}
         isOpen
         when="29 Oct 2026, 16:52"

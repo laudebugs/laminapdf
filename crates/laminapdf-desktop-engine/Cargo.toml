@@ -33,9 +33,10 @@ seccomp-trap = ["laminapdf-desktop-sandbox/seccomp-trap"]
 e2e = ["laminapdf-desktop-protocol/debug-crash", "laminapdf-desktop-crash/debug-crash"]
 
 [dependencies]
-# `content-edit` for sanitising hidden content (layers that are off, content off the page, hidden
-# text), which edits pages' content (E11g).
-laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract", "content-edit"] }
+# Without `content-edit`: sanitising hidden content would add 736 KB to the gzipped engine (E11g,
+# 2026-12-02: 3,344,744 to 4,080,607 bytes stripped and gzipped on macOS Arm64), past the
+# installer's 17 MB budget (desktop plan §4). The Sanitise dialog shows that row as unavailable.
+laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract"] }
 # Native crash capture, and the minidump reader for its `--summarize-dump` mode (ADR 0014 §10): the
 # engine, not the main process, links the minidump parser.
 laminapdf-desktop-crash = { workspace = true, features = ["summary"] }

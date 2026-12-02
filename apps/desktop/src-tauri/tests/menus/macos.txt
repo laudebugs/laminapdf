@@ -28,6 +28,7 @@ File
   Save a copy… (disabled)  <cmd:file.save-copy>
   Document properties… (disabled)  <cmd:file.properties>
   Initial view… (disabled)  <cmd:organise.initial-view>
+  Sanitise document… (disabled)  <cmd:security.sanitise>
   ---
   Print… [Cmd+P] (disabled)  <cmd:file.print>
 Edit

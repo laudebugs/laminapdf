@@ -16,8 +16,11 @@ import { Menu } from "../overlays/popover.js";
 import { BottomSheet } from "../overlays/sheet.js";
 import { DockedPanel } from "../reader/docked-panel.js";
 import {
+  capped,
   categoryName,
+  itemCount,
   itemText,
+  keptCount,
   keptLines,
   removedCount,
   removedSections,
@@ -50,15 +53,24 @@ export interface SanitiseReportPanelProps {
 
 /** A list of the report's lines, each with its icon: a tick for removed, a dash for kept. */
 function Lines({ lines, kept }: { lines: readonly string[]; kept: boolean }): ReactNode {
+  // A report may list hundreds of thousands of items: the panel shows the first few hundred, and
+  // an export keeps them all.
+  const { shown, more } = capped(lines);
   return (
     <ul className="paper-sanitise-report-items">
-      {lines.map((line, i) => (
+      {shown.map((line, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the report never changes while it shows
         <li key={i} data-kept={kept || undefined}>
           {kept ? <span className="paper-sanitise-dash" aria-hidden="true" /> : <Icon name="check" size={16} />}
           <span>{line}</span>
         </li>
       ))}
+      {more === 0 ? null : (
+        <li data-kept>
+          <span className="paper-sanitise-dash" aria-hidden="true" />
+          <span>{laterMessage("sanitise.more", { count: more })}</span>
+        </li>
+      )}
     </ul>
   );
 }
@@ -76,7 +88,7 @@ function Body(props: SanitiseReportPanelProps): ReactNode {
       >
         {scanSentence(left)}
       </Notice>
-      {reportNotes(report).map((note) => (
+      {reportNotes(report, props.state.signatures).map((note) => (
         <p key={note} className="paper-sanitise-note">
           {note}
         </p>
@@ -98,7 +110,7 @@ function Body(props: SanitiseReportPanelProps): ReactNode {
         <section className="paper-sanitise-report-section">
           <h3>
             <span>{laterMessage("sanitise.kept")}</span>
-            <span className="paper-sanitise-report-count">{kept.length}</span>
+            <span className="paper-sanitise-report-count">{itemCount(keptCount(report, preview))}</span>
           </h3>
           <Lines lines={kept} kept />
         </section>

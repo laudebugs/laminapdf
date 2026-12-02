@@ -21,6 +21,8 @@ pub(crate) enum EditRequest {
     Redo,
     /// What a sanitise of `categories` (a JSON list) would remove, with nothing removed.
     PreviewSanitise { categories: String },
+    /// Drop the rewrite a sanitise that removed only earlier versions asked for.
+    CancelRewrite,
 }
 
 /// What an edit did, as the webview reads it.
@@ -81,6 +83,7 @@ impl Engines {
             EditRequest::Undo => EditCall::Undo,
             EditRequest::Redo => EditCall::Redo,
             EditRequest::PreviewSanitise { categories } => EditCall::PreviewSanitise { categories },
+            EditRequest::CancelRewrite => EditCall::CancelRewrite,
         };
         match ask(&self.engine(window)?, |req| ToEngine::Edit { req, doc, call })? {
             FromEngine::Edited { report, .. } => Ok(EditOutcome::from(*report)),

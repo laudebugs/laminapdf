@@ -19,6 +19,7 @@ const origin = inject("origin");
 const SHOTS = env.LAMINA_PDF_E2E_SHOTS;
 let browser: Browser;
 const HIDDEN = new URL("../../../fixtures/sanitise/hidden-everything.pdf", import.meta.url);
+const SIGNED = new URL("../../../fixtures/signed/approval.pdf", import.meta.url);
 /** The markers `tools/fixtures/sanitise.py` writes into what the sanitiser removes. */
 const MARKERS = /SENTINEL-[A-Z]+-7f3a|LAMINA-OCR-7f3a/;
 
@@ -84,8 +85,9 @@ const category = (dialog: Locator, name: string) => dialog.getByRole("checkbox",
 /** The confirm button, whatever its count. */
 const removeButton = (dialog: Locator) => dialog.getByRole("button", { name: /^Remove (\d+ items|1 item)$/ });
 
-/** The count the confirm button names. */
+/** The count the confirm button names, once the preview of the ticks has given it. */
 async function buttonCount(dialog: Locator): Promise<number> {
+  await removeButton(dialog).waitFor({ timeout: 20_000 });
   const text = (await removeButton(dialog).textContent()) ?? "";
   return Number(/\d+/.exec(text)?.[0] ?? Number.NaN);
 }
@@ -118,14 +120,15 @@ describe("sanitise", () => {
     expect(await category(dialog, "Attachments").isChecked()).toBe(true);
     expect(await category(dialog, "Earlier versions").isDisabled()).toBe(true);
     const sharing = await buttonCount(dialog);
-    // Everything ticks the comments too, and the button counts them.
+    // Everything ticks the comments too, and the button counts them once it has read them.
     await dialog.getByLabel("Preset").selectOption("everything");
     expect(await category(dialog, "Comments and markup").isChecked()).toBe(true);
-    expect(await buttonCount(dialog)).toBeGreaterThan(sharing);
+    await expect.poll(() => buttonCount(dialog)).toBeGreaterThan(sharing);
     // Unticking one makes the preset Custom.
     await category(dialog, "Attachments").uncheck({ force: true });
     expect(await dialog.getByLabel("Preset").inputValue()).toBe("custom");
     await dialog.getByLabel("Preset").selectOption("everything");
+    await buttonCount(dialog);
     // A row's items, named by kind, page and object number.
     const show = dialog.getByRole("button", { name: "Show attachments" });
     await show.click();
@@ -178,12 +181,47 @@ describe("sanitise", () => {
     const watched = await reader(HIDDEN.pathname);
     const { page } = watched;
     const dialog = await fromPalette(page);
+    await buttonCount(dialog);
     await removeButton(dialog).click();
     const report = page.getByRole("complementary", { name: "Sanitise report" });
     await report.waitFor({ timeout: 30_000 });
     await page.keyboard.press("ControlOrMeta+Z");
     await report.waitFor({ state: "detached" });
     await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("No unsaved changes");
+    await clean(watched);
+  });
+
+  it("removes only the earlier versions of a signed file as a step of its own, whose undo leaves an edit before it", async () => {
+    const watched = await reader(SIGNED.pathname);
+    const { page } = watched;
+    // An edit first: the sanitise's Undo must never take it back.
+    await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Rotate page right" }).click();
+    await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
+    const dialog = await fromMore(page);
+    await dialog.getByRole("checkbox", { name: "Earlier versions" }).waitFor({ timeout: 30_000 });
+    await dialog.getByLabel("Preset").selectOption("custom");
+    for (const name of [
+      "Document information and metadata",
+      "Attachments",
+      "Scripts and actions",
+      "Hidden layers and off-page content",
+    ]) {
+      const box = category(dialog, name);
+      if ((await box.isChecked()) && !(await box.isDisabled())) await box.uncheck({ force: true });
+    }
+    const remove = dialog.getByRole("button", { name: "Remove signatures and sanitise" });
+    await remove.waitFor({ timeout: 20_000 });
+    expect(await serious(page)).toEqual([]);
+    await shot(page, "signed-history-only");
+    await remove.click();
+    const report = page.getByRole("complementary", { name: "Sanitise report" });
+    await report.waitFor({ timeout: 30_000 });
+    await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("2 unsaved changes");
+    await shot(page, "signed-history-only-report");
+    await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await report.waitFor({ state: "detached" });
+    await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
     await clean(watched);
   });
 
@@ -195,6 +233,7 @@ describe("sanitise", () => {
     expect(await dialog.evaluate((d) => d.closest(".paper-sheet") !== null)).toBe(true);
     expect(await serious(page)).toEqual([]);
     await shot(page, "phone-dialog");
+    await buttonCount(dialog);
     await removeButton(dialog).click();
     const report = page.getByRole("dialog", { name: "Sanitise report" });
     await report.waitFor({ timeout: 30_000 });

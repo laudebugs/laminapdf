@@ -15,7 +15,7 @@
 
 ## Goal
 
-The screens for E11d's sanitiser: the dialog that shows what a file hides and lets a person choose what to remove, and the report panel that lists what went. Opens the web and desktop columns of G.08, G.09, G.10 and G.13.
+The screens for E11d's sanitiser: the dialog that shows what a file hides and lets a person choose what to remove, and the report panel that lists what went. Opens the web and desktop columns of G.08, G.09 and G.10, and G.13's web column; G.13's desktop cell is not done (see As built and #938).
 
 ## Context
 
@@ -43,13 +43,13 @@ The screens for E11d's sanitiser: the dialog that shows what a file hides and le
 
 **Editor facts**
 
-- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08`, `G.09`, `G.10`, `G.13` (the screens)
+- **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.08`, `G.09`, `G.10` (web and desktop); `G.13` on the web only (the desktop can't remove hidden content yet, #938)
 - **Crates and packages:** `laminapdf`, `laminapdf-wasm`, `@laminapdf/sdk` (the preview API), `@laminapdf/ui`, `apps/web`, `apps/desktop`
 - **`Op` variants:** none new
 - **`SaveConstraint`:** as E11d's
-- **Web vs desktop:** identical
+- **Web vs desktop:** identical, except that the desktop can't remove hidden content yet (its engine is built without `content-edit`; see As built and #938)
 - **Server features:** none
-- **Capability-matrix rows to flip:** `G.08`, `G.09`, `G.10` → `round-trip` (web, desktop); `G.13` → `write` (web, desktop)
+- **Capability-matrix rows to flip:** `G.08`, `G.09`, `G.10` → `round-trip` (web, desktop); `G.13` → `write` (web only; the desktop cell stays open, see As built)
 
 ## Tasks
 
@@ -91,9 +91,10 @@ None.
 
 - **The preview API ([#911](https://github.com/laudebugs/laminapdf/issues/911)).** `laminapdf_ops::Document::preview_sanitise(categories)` runs a `Sanitise` in a transaction it then rolls back, so its report is the one applying it gives and the document keeps no change, no undo step and no rewrite request; the façade's `preview_sanitise`, WASM `previewSanitise`, and the SDK's `doc.previewSanitise(categories?)` (a method of its own rather than a `dryRun` option, so `sanitise` keeps one return type; hidden content needs the extract or text module, as for `sanitise`). Tests: the façade's `sanitise.rs` checks the preview equals the sanitise's report on all nine sanitiser fixtures and leaves no change, undo step or rewrite request; the SDK's tests do the same in the base and the extract module; the desktop engine's process test does it over the pipe.
 - **The web reader** opens documents in the base module, so the viewer client's `previewSanitise` moves the document to its extract-module copy (`editInTextCopy`) when `hidden-content` is asked for; the sanitise that follows runs there, and a restarted worker moves it again. `EditResult` carries `sanitised`. Export…'s offer previews only the attachments and active content, which the base module reads, so opening Export… doesn't load the extract module.
-- **The desktop** asks its engine through the edit call (`EditCall::PreviewSanitise`, protocol version 17), and `EditReport` carries the report as JSON. The engine now builds `laminapdf` with `content-edit`, which removing hidden content needs: its installer grows by that code (CI's installer budget measures it).
+- **The desktop** asks its engine through the edit call (`EditCall::PreviewSanitise`, protocol version 17), and `EditReport` carries the report as JSON. The engine is built without `content-edit`, which removing hidden content needs: measured on 2026-12-02 (macOS Arm64, the release engine's size settings), it would take the stripped engine from 7,273,552 to 8,746,432 bytes and the gzipped one from 3,344,744 to 4,080,607, past the installer's 17 MB budget (the `.deb` measured 16,703,530 on 2026-11-30; desktop plan §4). So the desktop's Hidden layers row says it can't remove hidden content yet, and G.13's desktop cell stays open ([#938](https://github.com/laudebugs/laminapdf/issues/938)).
 - **Shared UI** (`@laminapdf/ui`'s `security/`): the presets, counts, item words and the report as text and JSON (`sanitise.ts`), the store over a `SanitiseHost` (`sanitise-flow.ts`), the dialog, the report panel (docked, or a large-detent sheet on a phone) and the Export… offer. The command `security.sanitise` is in the web's More menu, the desktop's File menu and the palette; from Read mode it moves to Edit first. Undo takes the report away with the removal.
 - **The scan after the removal** is the same preview again, counting what is left in the removed categories but Earlier versions, which go when the file is saved.
+- **Review round 1.** A sanitise that removes nothing but earlier versions changes no object, so the model keeps no undo entry, only the rewrite request; both apps now record it as a step of its own (the viewer worker's and the desktop's `rewrites`), whose undo drops the request (`cancelRewrite`; the desktop's new `EditCall::CancelRewrite`) unless another such step still needs it, and whose redo applies the op again; a restarted worker or engine replays it the same way. The report and the toast's Undo name the step the sanitise made, never an earlier one, and on the desktop only while its tab shows. The dialog previews the base categories together (one at a time when that fails, each failing one shown as unavailable with words) and hidden content apart; the button and Earlier versions count from a preview of the categories ticked, read 150 ms after the ticks rest, one at a time. Errors are words, never the engine's message. Lists show 200 items and how many more. Item words and the JSON export name only known subtypes and events (anything else is `other`). `preview_sanitise` rolls back through a guard when the op panics.
 - **Deviations from G07** are recorded in [the area document](../../design/paper/sign-protect-redact.md#g07-sanitise): items are named by kind, page and object number (the report holds no document text), the dialog opens on Before sharing outside the organisation, the signed-file notice counts signatures rather than naming them ([#937](https://github.com/laudebugs/laminapdf/issues/937)), the offer is in Export… on the web and not yet on the desktop (#937), and the file's `/ID[0]` note is the owner's call ([#936](https://github.com/laudebugs/laminapdf/issues/936)).
 - **The reader's startup budget** rises to 295,100 bytes for the command's handler hook, the viewer client's call and the offer's state (294,591 measured here); the dialog, report, flow and words load lazily.
 - **Not checked here:** the gallery's screenshots of the new Sanitise route (its update times out on this machine and no workflow runs it), and the WebdriverIO scenario, which the full lane's `desktop-e2e` jobs run.

@@ -523,13 +523,27 @@ impl Document {
     ///
     /// Added in 0.8.0.
     pub fn preview_sanitise(&mut self, categories: &[crate::SanitiseCategory]) -> Result<crate::SanitiseReport> {
-        self.begin(Origin::Local)?;
-        let applied = self.apply(crate::Sanitise::new(categories.to_vec()));
-        // Rolled back whether the op worked or not: a preview never changes the document.
-        self.rollback()?;
-        Ok(applied?
+        let applied = self.rolled_back(|tx| tx.apply(crate::Sanitise::new(categories.to_vec())))?;
+        Ok(applied
             .sanitised
             .unwrap_or_else(|| crate::SanitiseReport::new(categories)))
+    }
+
+    /// Runs `f` in a transaction that is then rolled back, whether `f` worked, failed or
+    /// panicked: what it returns, with the document as it was. The object numbers the rollback
+    /// frees stay reserved, as after any rolled-back transaction, so later objects may skip them.
+    fn rolled_back<T>(&mut self, f: impl FnOnce(&mut Tx<'_>) -> Result<T>) -> Result<T> {
+        self.begin(Origin::Local)?;
+        // If `f` panics (and the host catches it), the guard rolls the transaction back, as in
+        // `run`.
+        let mut guard = OpenGuard {
+            doc: self,
+            settled: false,
+        };
+        let result = f(&mut guard.doc.tx()?);
+        guard.settled = true;
+        guard.doc.rollback()?;
+        result
     }
 
     /// Drops a pending [`SetEncryption`](crate::SetEncryption) or
@@ -1155,5 +1169,26 @@ impl Drop for OpenGuard<'_> {
             // closed and the journal as it was.
             let _ = self.doc.rollback();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rolled_back_transaction_closes_even_when_its_closure_panics() {
+        let bytes = laminapdf_test_fixtures::classic_with_root(
+            &[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [] /Count 0 >>",
+            ],
+            "",
+        );
+        let mut doc = Document::open(bytes, OpenOptions::default()).unwrap();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = doc.rolled_back(|_| -> Result<()> { panic!("an op panicked") });
+        }));
+        assert_eq!((result.is_err(), doc.in_transaction()), (true, false));
     }
 }

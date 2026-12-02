@@ -67,6 +67,10 @@ pub(crate) fn run(
                 },
             );
         }
+        EditCall::CancelRewrite => {
+            opened.lamina.cancel_rewrite().map_err(|e| refused(e.code()))?;
+            return report(opened, Done::nothing());
+        }
         EditCall::Apply { log } => {
             let edited = opened.lamina.apply_log(&log).map_err(|e| refused(e.code()))?;
             let sanitised = edited.sanitised.as_ref().map(json).transpose()?;
