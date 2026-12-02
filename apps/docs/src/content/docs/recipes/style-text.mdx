@@ -17,7 +17,8 @@ In the result, "Hello, world!" keeps its size and position; only "world" changes
 
 - A style names runs, as [editing text](/recipes/edit-text/) does, or glyphs inside a run. Each field is optional and changes only what it names.
 - `font` is `"helvetica"`, `"times"`, `"courier"` or the ID of a font's bytes from `addBlob`. The run's text is drawn again in that font as a new subset, so every character needs a glyph in it. The old font stays for the text that uses it.
-- `bold` and `italic` pick the face of a standard font. A font given by its bytes is one face: name the bold face as the font instead. A run whose own font has no faces to pick from (an embedded subset, a TrueType font) takes `bold: true` anyway. Its glyphs are drawn filled and stroked with a thin line, unless the font's name already says bold. `italic` has no such fallback and is refused.
+- `bold` and `italic` pick the face of a standard font. A font given by its bytes is one face: name the bold face as the font instead. A run whose own font has no faces to pick from (an embedded subset, a TrueType font) takes `bold: true` anyway. Its glyphs are drawn filled and stroked with a thin line, unless the font's name already says bold.
+- On a font with no faces, `italic: true` shears the run by 12 degrees, unless the name already says italic or oblique. A run with a text rise can't take it. `bold: false` and `italic: false` are refused on such a font, since neither can be taken off.
 - `size` is in points. `baseline` raises or lowers a run at 65 % of its size.
 - `underline` draws a line under the run as a path after the text. Lamina PDF can't tell an underline from other lines, so it can't take one off.
 - `align` and `lineSpacing` move the lines of the run's text object. A line aligns to the widest extent of all the object's lines; spacing is a multiple of the glyphs' size.
