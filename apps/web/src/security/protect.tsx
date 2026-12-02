@@ -30,6 +30,9 @@ import { PROTECTION_PANEL } from "./inspector-id.ts";
 /** The mode a protect runs in: it changes the file, which Read mode never does (§8.11). */
 const EDIT = "edit";
 
+/** How long after the history settles the protection is read again. */
+const SETTLE_MS = 250;
+
 /** One flow per document view. */
 const flows = new WeakMap<Viewer, ProtectFlow>();
 
@@ -121,13 +124,17 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
     });
   });
   // An undo, a redo or a save changes what is pending or how the file is protected.
+  // Read a moment after the history settles, so the page's own reads of what the step changed
+  // (its objects, its fields) reach the worker first: the status item can wait, they can't.
   let last = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
   viewer.edits.subscribe(() => {
     const { history, saving: writing } = viewer.edits.getState();
     const now = `${history.position}:${history.unsaved}:${writing}`;
     if (now === last) return;
     last = now;
-    if (!writing) void flow.refresh();
+    clearTimeout(timer);
+    if (!writing) timer = setTimeout(() => void flow.refresh(), SETTLE_MS);
   });
   return flow;
 }
