@@ -285,14 +285,66 @@ fn bold_on_a_font_named_bold_should_change_nothing_but_still_succeed() {
 }
 
 #[test]
-fn italic_or_a_regular_face_on_a_font_with_no_faces_should_be_refused() {
+fn italic_on_a_font_with_no_italic_face_should_shear_the_run_and_put_the_text_matrix_back() {
     let mut doc = arial("Arial");
-    let mut italic = style(&doc, "Hello");
-    italic.italic = Some(true);
-    assert_eq!(apply(&mut doc, italic).unwrap_err().code(), "invalid-op");
+    let mut op = style(&doc, "Hello");
+    op.italic = Some(true);
+    apply(&mut doc, op).unwrap();
+    let after = content(&doc);
+    // 12 degrees: tan = 0.2126, and the pen goes back to the line's own matrix after the run.
+    assert!(after.contains("1 0 0.212557 1 20 150 Tm"), "{after}");
+    let sheared = after.find("0.212557").unwrap();
+    let hello = after.find("(Hello)").unwrap();
+    assert!(sheared < hello, "{after}");
+    assert!(after[hello..].contains("1 0 0 1 "), "{after}");
+}
+
+#[test]
+fn italic_on_a_font_named_italic_should_change_nothing_but_still_succeed() {
+    let mut doc = arial("ABCDEF+Arial-ItalicMT");
+    let mut op = style(&doc, "Hello");
+    op.italic = Some(true);
+    apply(&mut doc, op).unwrap();
+    assert!(!content(&doc).contains("0.212557"), "{}", content(&doc));
+}
+
+#[test]
+fn a_regular_or_upright_face_on_a_font_with_no_faces_should_be_refused() {
+    let mut doc = arial("Arial");
+    let mut upright = style(&doc, "Hello");
+    upright.italic = Some(false);
+    assert_eq!(apply(&mut doc, upright).unwrap_err().code(), "invalid-op");
     let mut regular = style(&doc, "Hello");
     regular.bold = Some(false);
     assert_eq!(apply(&mut doc, regular).unwrap_err().code(), "invalid-op");
+}
+
+#[test]
+fn italic_before_a_line_move_in_the_same_text_object_should_write_that_move_whole() {
+    let mut doc = arial("Arial");
+    let mut op = style(&doc, "Hello");
+    op.italic = Some(true);
+    apply(&mut doc, op).unwrap();
+    let after = content(&doc);
+    // "world" follows by a `Td` from the line's start: it is its own matrix now.
+    assert!(after.contains("1 0 0 1 70 150 Tm"), "{after}");
+    assert!(
+        after.find("1 0 0 1 70 150 Tm").unwrap() < after.find("(world)").unwrap(),
+        "{after}"
+    );
+}
+
+#[test]
+fn italic_on_text_with_a_rise_should_be_refused_and_change_nothing() {
+    let mut doc = page_with(
+        b"BT /F1 12 Tf 3 Ts 20 150 Td (Hello) Tj ET\n",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Arial >>",
+    );
+    let empty = snapshot(&doc);
+    let mut op = style(&doc, "Hello");
+    op.italic = Some(true);
+    assert_eq!(apply(&mut doc, op).unwrap_err().code(), "content-not-editable");
+    assert_eq!(snapshot(&doc), empty);
 }
 
 #[test]
