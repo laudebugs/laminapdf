@@ -254,6 +254,8 @@ export class FormController {
   });
   /** What each field may do, from the probe made on entering the mode. */
   #access = new Map<string, FieldAccess>();
+  /** What the file's limits forbid, as the fields were last read under. */
+  #forbidden: readonly string[] = [];
   /** Each page's tab order, read on entering the mode: filling a field doesn't change it. */
   #orders = new Map<number, readonly { readonly widget: string; readonly field: string }[]>();
   /** The newest read, so an older one finishing late is dropped. */
@@ -402,8 +404,7 @@ export class FormController {
       () => element.removeEventListener("pointerdown", press),
       // An edit redraws the pages it touched with new appearances: read the values again.
       this.#viewer.on("invalidate", () => void this.#read()),
-      // The notice's Undo takes the removal back only while it is the newest step.
-      this.#viewer.edits.subscribe(() => this.#followHistory()),
+      this.#viewer.edits.subscribe(() => this.#followSession()),
       setEntryGate(this.#viewer, (purpose) => this.confirmInvalid(purpose)),
     ];
     void this.#probe();
@@ -545,6 +546,19 @@ export class FormController {
     } finally {
       this.#xfaApplying = false;
     }
+  }
+
+  /**
+   * After the edit session changed: the notice's Undo takes the removal back only while it is the
+   * newest step, and once the permissions password lifts the file's limits the fields open again
+   * (the read sets their access).
+   */
+  #followSession(): void {
+    this.#followHistory();
+    const { forbidden } = this.#viewer.edits.getState();
+    if (forbidden === this.#forbidden) return;
+    this.#forbidden = forbidden;
+    void this.#read();
   }
 
   /** Whether the notice's Undo still acts on the step that removed the XFA part. */
