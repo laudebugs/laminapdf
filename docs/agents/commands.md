@@ -202,7 +202,7 @@ cargo xtask desktop-notices [--bundle]  # the desktop app's THIRD_PARTY_NOTICES.
                              #   src-tauri/resources/THIRD_PARTY_NOTICES.txt, which tauri.release.conf.json bundles (Help ▸ View licences)
 cargo xtask desktop-release plan | sizes <dir> | sbom <target> <dir>  # the desktop release's decisions (D6b): the run's
                              #   version, channel, environment, matrix and Mac App Store mode (`app-store`: none, package, upload; D8c) into $GITHUB_OUTPUT (desktop_release/plan.rs, table-tested);
-                             #   installers against the 16 MB budget; the app's and engine's CycloneDX SBOMs and the npm SBOM
+                             #   installers against the 18 MB budget; the app's and engine's CycloneDX SBOMs and the npm SBOM
 cargo xtask crash symbolicate <report.json> [--symbols <dir>] [--fetch]  # a desktop crash report's native frames with
                              #   function names and lines (D7d): each module's Breakpad symbols from <dir>, else target/crash-symbols/,
                              #   and with --fetch only, fetched there from the private R2 bucket lamina-pdf-symbols by the repository's

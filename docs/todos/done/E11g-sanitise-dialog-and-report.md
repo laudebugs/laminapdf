@@ -101,6 +101,7 @@ None.
 - **Deviations from G07** are recorded in [the area document](../../design/paper/sign-protect-redact.md#g07-sanitise): items are named by kind, page and object number (the report holds no document text), the dialog opens on Before sharing outside the organisation, the signed-file notice counts signatures rather than naming them ([#937](https://github.com/laudebugs/laminapdf/issues/937)), the offer is in Export… on the web and not yet on the desktop (#937), and the file's `/ID[0]` note is the owner's call ([#936](https://github.com/laudebugs/laminapdf/issues/936)).
 - **The reader's startup budget** rises to 295,100 bytes for the command's handler hook, the viewer client's call and the offer's state (294,591 measured here); the dialog, report, flow and words load lazily.
 - **Not checked here:** the gallery's screenshots of the new Sanitise route (its update times out on this machine and no workflow runs it), and the WebdriverIO scenario, which the full lane's `desktop-e2e` jobs run.
+- **Update (2026-12-02, [#938](https://github.com/laudebugs/laminapdf/issues/938)).** The owner raised the installer's budget to 18 MB, and the desktop engine now builds with `content-edit`: the desktop removes hidden content like the web, and G.13's desktop cell is `write` (desktop plan §4).
 
 ## Definition of done
 
