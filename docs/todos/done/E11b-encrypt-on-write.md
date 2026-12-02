@@ -42,7 +42,7 @@ Encrypt on full rewrite with the standard security handler R6 (AES-256, `/V 5`, 
 
 **Out of scope** (and which todo covers it)
 
-- The Protect dialog, the status-bar security item and the encryption inspector panel: [E11f](../ongoing/E11f-protect-dialog-and-inspector.md)
+- The Protect dialog, the status-bar security item and the encryption inspector panel: [E11f](../done/E11f-protect-dialog-and-inspector.md)
 
 **Editor facts**
 
@@ -94,7 +94,7 @@ None.
 - **Deviations from the plan, which the plan now records:** the entropy is a 32-byte seed in `SaveOptions` (expanded by `SeededEntropy`), not a trait object, so the options stay `Copy`; a `Secret` serialises as `null`, not `"<secret>"`, since the placeholder could be a password; `r6-signed.pdf` waits for E10d, the first todo that writes a signature.
 - **The viewer still blocks edits to an encrypted file** (`edit.blocked.encrypted`): its edits are drawn from a copy the render backend opens without the password, and keeping the password in the worker for that is a design change of its own. E11b builds the permission gating (`Forbidden`, `forbidden` on the open result and the session state, the reason on every comment command, tested) and E11f lifts the block and extends the gating to the other modes (E11f's scope says so).
 - **Deferred from the plan, each with the todo that takes it:**
-  - `Restriction::Permissions` (the advisory warning after a `SetEncryption` that forbids something) and the veraPDF check that bit 10 keeps PDF/UA clean: [E11f](../ongoing/E11f-protect-dialog-and-inspector.md), which draws the warning.
+  - `Restriction::Permissions` (the advisory warning after a `SetEncryption` that forbids something) and the veraPDF check that bit 10 keeps PDF/UA clean: [E11f](../done/E11f-protect-dialog-and-inspector.md), which draws the warning.
   - Making `SetEncryption` unpersistable in a recovery copy or crash report: no recovery copy of an op log exists yet, and the op serialises its passwords as `null`, so nothing can leak into one. The test greps the op JSON, `Debug` output and the save error; toasts and crash reports have no password to carry until E11f's dialog.
   - **Authorisation for changing the passwords of an encrypted file.** `SetEncryption` over an encrypted base does not yet check `matched_password()` or `/P`, so a restricted user password could re-save the file with every permission. The permission bits are advisory (plan §10, item 2) and that user can already read and copy the file, but the plan's §2.2 check belongs in the core: [E11c](../done/E11c-remove-security.md) adds it for `RemoveEncryption` and for this case.
   - A fuzz target for the `/Encrypt` dictionary: the written files seed the `open` target, which reads them with each fixture password.

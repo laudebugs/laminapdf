@@ -212,9 +212,22 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G06-protect.dc.html`, `G06-remove-security.dc.html`, `G06-public-key.dc.html`.
 
+**Built in E11f, and what waits.** The Password tab, the remove dialog, the status-bar security item and the protection panel are built, on the web and the desktop; the Certificates tab waits for [E11e](../../todos/ready/E11e-public-key-security.md). The deviations from the boards, recorded as the [design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used) asks:
+
+- **No tab strip.** With only the Password tab built, the dialog has no Password | Certificates tabs; E11e adds them.
+- **Printing** is a select with its label above it, as every select in the reader, not beside it.
+- **The open password's help** counts the characters typed ("7 characters. Lamina PDF can’t recover it…") and says only the second sentence while the field is empty.
+- **The permissions password can't be the open password:** a password that is both opens the file as its owner at revision 6, so the limits would bind no one; the field says so.
+- **Without limits**, no permissions password is asked for: the save makes one, and the open password allows everything, so it is enough to remove the protection later.
+- **The remove dialog's reason** is its description, under the title, before the summary; the board puts it after the summary.
+- **The security item opens the protection panel** (design language §7.11's details panel, and §7.8's "opens the protection summary"), which lists the facts the encryption inspector shows and offers Change passwords or limits… and Remove protection…; the remove dialog's summary opens from there.
+- **Protect on a file whose open password sets limits** opens the remove dialog's summary first: changing the protection needs the permissions password, which that dialog asks for before Change passwords or limits… opens Protect pre-filled.
+- **Desktop:** Protect document… and Remove protection… are in the File menu (the desktop has no Edit toolbar yet); the signed-file notice says how many signatures go and their kind, not who signed ([#947](https://github.com/laudebugs/laminapdf/issues/947)); a protect's step can't be redone, since the webview keeps no password.
+- The gallery's screenshots of the dialogs weren't taken: its update run times out on this machine and no workflow runs it.
+
 **Deviations (E11c).** G06-remove-security is built in E11f, not E11c: the reader can't edit an encrypted file until E11f lifts that block, so E11c shipped the op, the owner-password check and `authenticateOwner` only (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done).
 
-**Todos.** [E11b](../../todos/done/E11b-encrypt-on-write.md) and [E11c](../../todos/done/E11c-remove-security.md) (the ops), [E11f](../../todos/ongoing/E11f-protect-dialog-and-inspector.md) (the Password tab, the remove dialog and the inspector), [E11e](../../todos/ready/E11e-public-key-security.md).
+**Todos.** [E11b](../../todos/done/E11b-encrypt-on-write.md) and [E11c](../../todos/done/E11c-remove-security.md) (the ops), [E11f](../../todos/done/E11f-protect-dialog-and-inspector.md) (the Password tab, the remove dialog and the inspector), [E11e](../../todos/ready/E11e-public-key-security.md).
 
 ## G07 Sanitise
 

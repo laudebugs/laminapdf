@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11f` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E11b](../done/E11b-encrypt-on-write.md), [E11c](../done/E11c-remove-security.md) |
+| Depends on | [E11b](./E11b-encrypt-on-write.md), [E11c](./E11c-remove-security.md) |
 | ADRs | Follows [0010](../../decisions/0010-platform-adapter.md), [0011](../../decisions/0011-cloudflare-topology-and-privacy.md) |
 | Branch | `feat/e11f-protect-dialog` |
 | PR title | `feat(ui): the Protect dialog and the encryption inspector` |
 | Size | XL (> 800): the remove-protection dialog, its command and its e2e add an estimated 250 lines to the Protect dialog's L; split the remove dialog into a todo of its own if the PR outgrows review |
-| PR | — |
+| PR | [#939](https://github.com/laudebugs/laminapdf/pull/939) |
 
 ## Goal
 
@@ -54,22 +54,32 @@ The screens for E11b's encryption and E11c's removal: the Protect dialog's Passw
 
 ## Tasks
 
-- [ ] The dialog and its validation states (passwords don't match, empty)
-- [ ] Lift the viewer's block on encrypted files and gate the other modes by their permission bits
-- [ ] The signed-file and PDF/A notices and their actions
-- [ ] The status-bar item and the inspector panel
-- [ ] The command, toolbar button, palette entry and phone sheet
-- [ ] Playwright and WebdriverIO scenarios; axe on each screen
-- [ ] The remove-protection dialog, **Change passwords or limits…** and `security.remove-protection` (moved from E11c, [#899](https://github.com/laudebugs/laminapdf/issues/899))
-- [ ] Help page
+- [x] The dialog and its validation states (passwords don't match, empty)
+- [x] Lift the viewer's block on encrypted files and gate the other modes by their permission bits
+- [x] The signed-file and PDF/A notices and their actions
+- [x] The status-bar item and the inspector panel
+- [x] The command, toolbar button, palette entry and phone sheet
+- [x] Playwright and WebdriverIO scenarios; axe on each screen
+- [x] The remove-protection dialog, **Change passwords or limits…** and `security.remove-protection` (moved from E11c, [#899](https://github.com/laudebugs/laminapdf/issues/899))
+- [x] Help page
 
 ## Acceptance criteria
 
-- [ ] A person can protect a file with each password and each permission, save, reopen it with the right password and see the inspector's facts; the wrong password fails
-- [ ] The dialog never shows or logs a password outside its own fields; a test greps the page, the console and the toasts for the fixture passwords
-- [ ] The signed-file notice names each signature; **Save a protected copy…** leaves the original untouched
-- [ ] Every control is reachable and named by keyboard and screen reader (axe clean); the note that bit 10 stays on is in the dialog
-- [ ] A person can remove a file's protection: opened with the permissions password, with no field; opened with the open password, after typing the permissions password, whose mismatch shows "That password doesn't match" and changes nothing; the saved file opens with no password
+- [x] A person can protect a file with each password and each permission, save, reopen it with the right password and see the inspector's facts; the wrong password fails
+- [x] The dialog never shows or logs a password outside its own fields; a test greps the page, the console and the toasts for the fixture passwords
+- [x] The signed-file notice names each signature; **Save a protected copy…** leaves the original untouched
+- [x] Every control is reachable and named by keyboard and screen reader (axe clean); the note that bit 10 stays on is in the dialog
+- [x] A person can remove a file's protection: opened with the permissions password, with no field; opened with the open password, after typing the permissions password, whose mismatch shows "That password doesn't match" and changes nothing; the saved file opens with no password
+
+## As built
+
+- **Acceptance, as tested.** The web e2e (`apps/web/e2e/protect.e2e.test.ts`, Chromium, Firefox and WebKit) protects with both passwords and three limits, saves, refuses a wrong password, opens with the right one and reads the panel; Vitest maps every control of the §2.1 table (`packages/ui/test/protect.test.ts`). The password check greps the page with every attribute, the console of the page and its workers, the toasts (in the page), every request's address and body, local and session storage, every IndexedDB record and the saved files; a `console.info` of a password put in the flow or in the worker fails it in all three browsers. The desktop's WebdriverIO scenarios (`apps/desktop/e2e/specs/protect.e2e.ts`) run in the full lane only.
+- **The signed-file notice** names each signature on the web (field, signer and day from the file, unchecked); the desktop names their kind only ([#947](https://github.com/laudebugs/laminapdf/issues/947)).
+- **#904** is done in the web reader (Insert, Replace, Merge, Split, Extract); the desktop's half, with the engine's merge that loses an owner authentication, is [#946](https://github.com/laudebugs/laminapdf/issues/946).
+- **New API:** `doc.cancelEncryption()` (façade, WASM, SDK), the viewer's `documentSecurity`, `authenticateOwner`, `signatureNames`, `EditSession.permit`, `SourcePreview.copyLimited`; the desktop engine's `EditCall::Security`, `AuthenticateOwner`, `CancelEncryption`.
+- **Budgets.** The web reader's startup script grew by about 1.1 KB (`apps/web/size-budget.json`); the desktop engine by 23,362 bytes stripped and gzipped (getrandom and the security calls; still no content editing). The WASM modules grew by `cancelEncryption` only; their budgets are the owner's call from CI.
+- **Deviations from Paper G06** are in the [area document](../../design/paper/sign-protect-redact.md#g06-protect). The gallery's screenshots weren't taken (its update run times out on this machine and no workflow runs it).
+- **Follow-ups:** [#946](https://github.com/laudebugs/laminapdf/issues/946), [#947](https://github.com/laudebugs/laminapdf/issues/947), [#948](https://github.com/laudebugs/laminapdf/issues/948).
 
 ## Post-merge checks
 
@@ -93,8 +103,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
