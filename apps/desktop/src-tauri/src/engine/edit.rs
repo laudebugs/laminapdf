@@ -19,6 +19,10 @@ pub(crate) enum EditRequest {
     Undo,
     /// Redo the newest undone one.
     Redo,
+    /// What a sanitise of `categories` (a JSON list) would remove, with nothing removed.
+    PreviewSanitise { categories: String },
+    /// Drop the rewrite a sanitise that removed only earlier versions asked for.
+    CancelRewrite,
 }
 
 /// What an edit did, as the webview reads it.
@@ -41,6 +45,9 @@ pub(crate) struct EditOutcome {
     pub created_annotations: Vec<String>,
     /// The outline's links were rewritten: read it again.
     pub outline_repaired: bool,
+    /// What a sanitise removed or would remove: the SDK's `SanitiseReport`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sanitised: Option<serde_json::Value>,
 }
 
 impl From<EditReport> for EditOutcome {
@@ -58,6 +65,8 @@ impl From<EditReport> for EditOutcome {
             created_outline_items: report.created_outline_items,
             created_annotations: report.created_annotations,
             outline_repaired: report.outline_repaired,
+            // The engine wrote it; a report it can't read is left out rather than failing the edit.
+            sanitised: report.sanitised.and_then(|json| serde_json::from_str(&json).ok()),
         }
     }
 }
@@ -73,6 +82,8 @@ impl Engines {
             EditRequest::Apply { log } => EditCall::Apply { log },
             EditRequest::Undo => EditCall::Undo,
             EditRequest::Redo => EditCall::Redo,
+            EditRequest::PreviewSanitise { categories } => EditCall::PreviewSanitise { categories },
+            EditRequest::CancelRewrite => EditCall::CancelRewrite,
         };
         match ask(&self.engine(window)?, |req| ToEngine::Edit { req, doc, call })? {
             FromEngine::Edited { report, .. } => Ok(EditOutcome::from(*report)),

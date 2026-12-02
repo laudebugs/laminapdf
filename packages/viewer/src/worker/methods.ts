@@ -11,6 +11,7 @@ import type {
   ImportCommentsOptions,
   Op,
   OutlineTarget,
+  SanitiseCategory,
   SaveOptions,
   TargetView,
   TextRunRef,
@@ -65,6 +66,7 @@ import {
   importComments,
   planEditText,
   planSave,
+  previewSanitise,
   readAddedObjects,
   readContentObjects,
   readContentsListing,
@@ -239,6 +241,10 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   },
   wouldViolate: {
     run: ([ops, id], { signal }) => wouldViolate(ops as readonly Op[], id as number, signal),
+  },
+  previewSanitise: {
+    run: ([categories, id], { signal }) =>
+      previewSanitise(categories as readonly SanitiseCategory[], id as number, signal),
   },
   copyEdits: {
     run: ([options, id], { signal }) => copyEdits(options as SaveOptions, id as number, signal),

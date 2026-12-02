@@ -1,13 +1,13 @@
 //! A file's protection across the boundary: `WasmDocument.encryptionInfo()` (G.11),
-//! `hasPendingEncryption()`, `removesEncryption()` and `authenticateOwner()` (G.05). Base
-//! module: reading the handler needs no extra module.
+//! `hasPendingEncryption()`, `removesEncryption()` and `authenticateOwner()` (G.05), and the
+//! sanitise preview `previewSanitise()`. Base module: reading the handler needs no extra module.
 
 use laminapdf::{Cipher, EncryptionInfo, OpenedWith};
 use serde::Serialize;
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
-use crate::convert::to_js;
+use crate::convert::{from_js, to_js};
 use crate::document::WasmDocument;
 use crate::error::{JsResult, lamina_error};
 
@@ -165,6 +165,26 @@ impl WasmDocument {
     #[must_use]
     pub fn rewrite_requested(&self) -> bool {
         self.shared().borrow().rewrite_requested()
+    }
+
+    /// What a sanitise of `categories` would remove, with nothing removed: the report applying
+    /// it now gives, while the document keeps no change, no undo step and no rewrite request.
+    ///
+    /// # Errors
+    /// `sanitise-incomplete`, `sanitise-limit`, reading errors; `nested-transaction`,
+    /// `saved-not-rebased`; `invalid-argument` when `categories` isn't a list of categories.
+    #[wasm_bindgen(js_name = previewSanitise, unchecked_return_type = "SanitiseReport")]
+    pub fn preview_sanitise(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "SanitiseCategory[]")] categories: &JsValue,
+    ) -> JsResult<JsValue> {
+        let categories: Vec<laminapdf::SanitiseCategory> = from_js(categories, "categories")?;
+        let report = self
+            .shared()
+            .borrow_mut()
+            .preview_sanitise(&categories)
+            .map_err(|e| lamina_error(&e))?;
+        Ok(to_js(&report))
     }
 
     /// Drops the full rewrite a sanitise that found nothing asked for.

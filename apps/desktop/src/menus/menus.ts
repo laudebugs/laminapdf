@@ -61,7 +61,7 @@ export interface MenusJson {
 
 /**
  * The edit session's commands the desktop has: undo, redo, turning the current page, saving in
- * place or as a new file, and the initial view.
+ * place or as a new file, the initial view and Sanitise document….
  */
 export const DESKTOP_EDIT_COMMANDS: readonly CommandId[] = [
   "file.save",
@@ -71,6 +71,7 @@ export const DESKTOP_EDIT_COMMANDS: readonly CommandId[] = [
   "pages.rotate-right",
   "pages.rotate-left",
   "organise.initial-view",
+  "security.sanitise",
 ];
 
 /** A registry with every command the desktop app registers (`app.tsx` registers the same). */

@@ -38,6 +38,8 @@ import {
   type PageMarkInfo,
   type PageObject,
   type PlannedSave,
+  type SanitiseCategory,
+  type SanitiseReport,
   type SaveOptions,
   type TextEditReport,
   type TextRunRef,
@@ -714,6 +716,20 @@ export class ViewerClient {
   async wouldViolate(ops: readonly Op[], call?: ViewerCallOptions): Promise<Violation[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
     return this.call("wouldViolate", [ops, this.#document?.id ?? 0], call);
+  }
+
+  /**
+   * What sanitising the open document of `categories` would remove, item by item, with nothing
+   * removed: no step, no change. Naming `"hidden-content"` moves the document to its extract-module
+   * copy first (`editInTextCopy`), which hidden content needs, so the sanitise that follows takes it
+   * too.
+   *
+   * @since 0.9.0
+   */
+  async previewSanitise(categories: readonly SanitiseCategory[], call?: ViewerCallOptions): Promise<SanitiseReport> {
+    if (categories.includes("hidden-content")) await this.editInTextCopy(call ?? {});
+    else if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
+    return this.call("previewSanitise", [categories, this.#document?.id ?? 0], call);
   }
 
   /**

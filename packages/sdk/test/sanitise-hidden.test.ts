@@ -36,6 +36,14 @@ describe("sanitise hidden content", () => {
     expect(saved.sanitise(["hidden-content"]).sanitised?.hiddenContent).toEqual([]);
   });
 
+  it("previews the hidden content a sanitise then removes", () => {
+    using doc = hidden();
+    const preview = doc.previewSanitise(["hidden-content"]);
+    expect(preview.hiddenContent.length).toBeGreaterThan(0);
+    expect(doc.hasUnsavedChanges).toBe(false);
+    expect(doc.sanitise(["hidden-content"]).sanitised).toEqual(preview);
+  });
+
   it("applies stripHiddenContent as an edit and undoes it in one step", () => {
     using doc = hidden();
     const edited = doc.apply([{ op: "stripHiddenContent", args: {} }]);

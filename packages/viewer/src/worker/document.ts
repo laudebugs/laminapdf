@@ -43,7 +43,7 @@ import { HttpRangeByteSource } from "../source/http-range.js";
 import { COPY_ABOVE, OpfsByteSource } from "../source/opfs.js";
 import { blobSource, readAll } from "../source.js";
 import { documentFingerprint, HEAD_BYTES } from "./fingerprint.js";
-import { newSession, type PageOrder, type Session } from "./session.js";
+import { newSession, type PageOrder, RewriteSteps, type Session } from "./session.js";
 
 let backend: RenderBackend | undefined;
 /** Backends loaded or loading, by name; a failed load is forgotten, so the next call retries. */
@@ -98,6 +98,7 @@ function newEditState(source: RenderSource, renderLimits: RenderOpenOptions["lim
     order: undefined,
     reorders: new Map(),
     relabels: new Set(),
+    rewrites: new RewriteSteps(),
     queue: Promise.resolve(),
   };
 }
@@ -147,6 +148,13 @@ export interface EditState {
    * when to read every page's again.
    */
   readonly relabels: Set<number>;
+  /**
+   * The steps that only asked the next save to rewrite the file (a sanitise that removed nothing
+   * but earlier versions), with their ops: the model keeps no undo entry for them, so undoing one
+   * drops the rewrite (`cancelRewrite`) unless another step still asks for it, and redoing it
+   * applies the ops again.
+   */
+  readonly rewrites: RewriteSteps<readonly Op[]>;
   /** The edit calls running and waiting, one after another (edit.ts's `serial`). */
   queue: Promise<unknown>;
 }
@@ -164,7 +172,13 @@ export type EditAction =
   | SourceAdded
   | BlobAdded
   | Adopted
-  | CommentsImported;
+  | CommentsImported
+  | RewriteCancelled;
+
+/** A rewrite the model dropped (edit.ts's undo of a rewrite-only step). */
+interface RewriteCancelled {
+  readonly cancelRewrite: true;
+}
 
 /** A comments file the model imported (edit.ts's `importComments`). */
 interface CommentsImported {
@@ -413,6 +427,7 @@ function make(copy: Document, action: EditAction): unknown {
     return copy.addSource(source, password === undefined ? {} : { password });
   }
   if ("blob" in action) return copy.addBlob(action.blob);
+  if ("cancelRewrite" in action) return copy.cancelRewrite();
   if ("adopted" in action) return copy.adoptCopy(action.adopted, action.historyCleared);
   if ("imported" in action) return copy.importAnnotations(action.imported.bytes, action.imported.options);
   if ("page" in action) return copy.insertContentsPage(action.placement, action.page);

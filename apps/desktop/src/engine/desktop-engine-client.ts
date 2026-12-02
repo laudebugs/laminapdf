@@ -203,6 +203,8 @@ export class DesktopEngineClient implements ViewerEngine {
   #cancelled: number[] = [];
   /** Each open document's edit session, by the main process's id, kept while it is in another tab. */
   readonly #edits = new Map<number, DesktopEdits>();
+  /** Told when a document's edits are forgotten (`whenDropped`). */
+  readonly #dropped = new Set<(doc: number) => void>();
   /** Each open document's page text and searchable text, kept while it is in another tab. */
   readonly #text = new Map<number, DesktopText>();
   /** Each edited document's pages as its last edit left them. */
@@ -516,8 +518,17 @@ export class DesktopEngineClient implements ViewerEngine {
     return this.#textOf(this.#shownDoc()).find(query, find, pages, options?.signal);
   }
 
+  /** Calls `listener` with each document whose edits are forgotten; returns the function that stops it. */
+  whenDropped(listener: (doc: number) => void): () => void {
+    this.#dropped.add(listener);
+    return () => {
+      this.#dropped.delete(listener);
+    };
+  }
+
   /** Forgets document `doc`'s edits: it closed, or reloaded as another document. */
   dropEdits(doc: number): void {
+    for (const listener of [...this.#dropped]) listener(doc);
     this.#text.delete(doc);
     this.#edits.delete(doc);
     this.#pagesNow.delete(doc);
@@ -577,6 +588,26 @@ export class DesktopEngineClient implements ViewerEngine {
    * and tells the viewer (`edit`).
    */
   async #edit(call: (edits: DesktopEdits) => Promise<EditResult>): Promise<EditResult> {
+    const { doc, edits } = this.#session();
+    const result = await call(edits);
+    // Another document shows now: its pages and events are its own.
+    if (this.#current?.doc !== doc) return result;
+    this.#keepPages(doc);
+    this.#text.get(doc)?.forget();
+    this.#emit("edit", result);
+    return result;
+  }
+
+  /**
+   * What a sanitise of the shown document of `categories` would remove, with nothing removed: no
+   * step, no change, so nothing is drawn again.
+   */
+  previewSanitise(categories: readonly string[]): Promise<NonNullable<EditResult["sanitised"]>> {
+    return this.#session().edits.previewSanitise(categories);
+  }
+
+  /** The shown document's edit session, made on its first call. */
+  #session(): { readonly doc: number; readonly edits: DesktopEdits } {
     const current = this.#current;
     if (current === undefined) throw new DesktopEngineError("disposed", "no document is open");
     if (current.needsPassword) throw new DesktopEngineError("password-required", "this document needs its password");
@@ -596,13 +627,7 @@ export class DesktopEngineClient implements ViewerEngine {
       edits = new DesktopEdits(run, pagesOf(current), (sources) => this.sources.restore(doc, sources));
       this.#edits.set(doc, edits);
     }
-    const result = await call(edits);
-    // Another document shows now: its pages and events are its own.
-    if (this.#current?.doc !== doc) return result;
-    this.#keepPages(doc);
-    this.#text.get(doc)?.forget();
-    this.#emit("edit", result);
-    return result;
+    return { doc, edits };
   }
 
   /** The shown document `doc`'s pages as its last edit left them, in `current` and `document`. */

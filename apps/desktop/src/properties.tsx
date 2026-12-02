@@ -5,12 +5,13 @@
 // then writes in place. A document the engine can't edit (encrypted, or its edits diverged) shows
 // the facts alone.
 
-import { message, type Platform, type PropertiesContext, type ToastQueue } from "@laminapdf/ui";
+import { type KeyPlatform, message, type Platform, type PropertiesContext, type ToastQueue } from "@laminapdf/ui";
 import { PropertiesDialog, type PropertiesEditing, type PropertiesState, propertiesOps } from "@laminapdf/ui/dialogs";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { DesktopEngine } from "./app.tsx";
 import type { DesktopDocument } from "./engine/desktop-engine-client.ts";
 import { usePrint } from "./print.tsx";
+import { useSanitise } from "./sanitise.tsx";
 
 /**
  * What the dialog shows: the document it opened over (the tab may change while it is open), its
@@ -39,18 +40,35 @@ function loading(document: DesktopDocument): Shown {
 type Ops = Parameters<DesktopEngine["viewer"]["edits"]["apply"]>[0];
 
 /**
- * Print… and Document properties, as the web reader's output.tsx groups them: both handlers, the
- * print's status-bar item, and the properties dialog.
+ * Print…, Document properties and Sanitise document…, as the web reader's output.tsx groups the
+ * first two: the handlers, the print's status-bar item, the dialogs, and the Sanitise report for
+ * the inspector.
  */
 export function useOutput(
   engine: DesktopEngine | undefined,
   platform: Platform,
   toasts: ToastQueue,
-): { readonly actions: Readonly<Record<string, () => void>>; readonly status: ReactNode; readonly dialog: ReactNode } {
+  keys: KeyPlatform,
+): {
+  readonly actions: Readonly<Record<string, () => void>>;
+  readonly status: ReactNode;
+  readonly dialog: ReactNode;
+  readonly inspector: ReactNode;
+} {
   const print = usePrint(engine, toasts);
   const properties = useDocumentProperties(engine, platform, toasts);
-  const actions = useMemo(() => ({ ...print.actions, ...properties.actions }), [print.actions, properties.actions]);
-  return { actions, status: print.status, dialog: properties.dialog };
+  const sanitise = useSanitise(engine, platform, toasts, keys);
+  const actions = useMemo(
+    () => ({ ...print.actions, ...properties.actions, ...sanitise.actions }),
+    [print.actions, properties.actions, sanitise.actions],
+  );
+  const dialog = (
+    <>
+      {properties.dialog}
+      {sanitise.dialog}
+    </>
+  );
+  return { actions, status: print.status, dialog, inspector: sanitise.inspector };
 }
 
 /**

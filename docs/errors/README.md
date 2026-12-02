@@ -379,6 +379,7 @@ A PR that adds a code adds:
 | [`wasm-trap`](wasm-trap.md) | `internal` | the WebAssembly module trapped (a bug in Lamina PDF), so its instance was discarded and the next call gets a fresh one |
 | [`out-of-memory`](out-of-memory.md) | `limit` | the WebAssembly module ran out of memory (its maximum, or what the engine could give), so its instance was discarded and the next call gets a fresh one |
 | [`instance-reset`](instance-reset.md) | `state` | a handle was used after its WebAssembly instance was replaced, by reset() or after a trap |
+| [`edit-diverged`](edit-diverged.md) | `state` | an edit, undo or redo failed and couldn't be taken back, so the document and its pages drawn may differ; the document takes no more edits |
 
 ## CLI errors (`laminapdf-cli`)
 

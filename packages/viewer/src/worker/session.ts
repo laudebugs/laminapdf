@@ -94,8 +94,17 @@ export interface TouchedPage {
   readonly index: number;
 }
 
-/** Records a transaction the model committed: the steps undone go, and the oldest past the depth. */
-export function record(session: Session, label: string, pages: readonly TouchedPage[], time: number): EditStep {
+/**
+ * Records a transaction the model committed: the steps undone go, and the oldest past the depth,
+ * each told to `dropped` (done steps that can't be undone any more).
+ */
+export function record(
+  session: Session,
+  label: string,
+  pages: readonly TouchedPage[],
+  time: number,
+  dropped?: (step: EditStep) => void,
+): EditStep {
   clearRedo(session);
   const step: EditStep = {
     id: session.nextId++,
@@ -107,11 +116,73 @@ export function record(session: Session, label: string, pages: readonly TouchedP
   session.steps.push(step);
   session.position += 1;
   while (session.steps.length > session.depth) {
-    session.steps.shift();
+    const oldest = session.steps.shift() as EditStep;
     session.position -= 1;
     session.dropped += 1;
+    dropped?.(oldest);
   }
   return step;
+}
+
+/**
+ * The steps that only asked the next save to rewrite the file (a sanitise that found nothing to
+ * remove but earlier versions), each with what made it (`T`: its ops or op log), to make it again
+ * on a redo. The model keeps no undo entry for such a step, only the request, so undoing one drops
+ * the request (`cancelRewrite`) unless another step still asks for it: one done before it, or one
+ * the depth limit dropped, which can't be undone any more. A save with the request pending rewrites
+ * the file, which empties the history ({@link clearHistory}): {@link RewriteSteps.clear} then.
+ *
+ * @since 0.9.0
+ */
+export class RewriteSteps<T> {
+  readonly #made = new Map<number, T>();
+  /** How many such steps the depth limit dropped since the history last emptied. */
+  #dropped = 0;
+
+  /** Step `id` only asked for the rewrite; `made` makes it again. */
+  add(id: number, made: T): void {
+    this.#made.set(id, made);
+  }
+
+  /** Whether step `id` only asked for the rewrite. */
+  has(id: number): boolean {
+    return this.#made.has(id);
+  }
+
+  /** What made step `id`, to make it again on a redo. */
+  made(id: number): T | undefined {
+    return this.#made.get(id);
+  }
+
+  /** The depth limit dropped step `step`, done: a rewrite it asked for stands for good. Pass it to {@link record}. */
+  readonly dropped = (step: EditStep): void => {
+    if (this.#made.delete(step.id)) this.#dropped += 1;
+  };
+
+  /**
+   * Whether a step still asks for the rewrite once `session` stands at `position`: a rewrite-only
+   * step among the first `position` steps (but `except`), or one the depth limit dropped.
+   */
+  asked(session: Session, position: number, except?: number): boolean {
+    if (this.#dropped > 0) return true;
+    return session.steps.slice(0, position).some((step) => step.id !== except && this.#made.has(step.id));
+  }
+
+  /** Whether undoing step `id`, the newest done, drops the rewrite: nothing else still asks for it. */
+  cancels(session: Session, id: number): boolean {
+    return !this.asked(session, session.position, id);
+  }
+
+  /** Forgets step `id`: the file holds it (a restarted engine opened it). */
+  delete(id: number): void {
+    this.#made.delete(id);
+  }
+
+  /** Forgets every step: the history emptied. */
+  clear(): void {
+    this.#made.clear();
+    this.#dropped = 0;
+  }
 }
 
 /** How the model's undo or redo of one step went. */

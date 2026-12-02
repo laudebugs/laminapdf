@@ -614,6 +614,41 @@ fn an_edit_should_turn_a_page_and_undo_and_redo_should_take_it_back_and_again() 
 }
 
 #[test]
+fn a_sanitise_preview_should_list_what_the_sanitise_then_removes_and_change_nothing() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("sanitise/hidden-everything.pdf"));
+    engine.open(doc, len);
+    let every = r#"["history","metadata","attachments","active-content","annotations","hidden-content"]"#;
+    let preview = edit(
+        &engine,
+        doc,
+        &EditCall::PreviewSanitise {
+            categories: every.into(),
+        },
+    );
+    // Nothing changed, so there is nothing to undo.
+    let undo = edit(&engine, doc, &EditCall::Undo);
+    let applied = edit(
+        &engine,
+        doc,
+        &EditCall::Apply {
+            log: format!(r#"{{"v":1,"ops":[{{"op":"sanitise","args":{{"categories":{every}}}}}]}}"#),
+        },
+    );
+    let report = |r: &EditReport| serde_json::from_str::<serde_json::Value>(r.sanitised.as_deref().unwrap()).unwrap();
+    assert_eq!((preview.changed, undo.changed, applied.changed), (false, false, true));
+    assert_ne!(report(&preview)["attachments"].as_array().map(Vec::len), Some(0));
+    // The shipped engine is built without content editing (its installer's budget): hidden content
+    // stays, and the report says so, which the dialog shows as a row it can't tick. A workspace
+    // build unifies `content-edit` into it, and then it lists the hidden content instead. Either
+    // way the report says which, and never both.
+    let kept = report(&preview)["warnings"].to_string().contains("hidden-content-kept");
+    let hidden = report(&preview)["hiddenContent"].as_array().map_or(0, Vec::len);
+    assert_ne!(kept, hidden > 0, "hidden-content-kept {kept}, {hidden} hidden items");
+    assert_eq!(report(&preview), report(&applied));
+}
+
+#[test]
 fn an_undo_with_nothing_to_undo_should_change_nothing() {
     let engine = Engine::start();
     let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
@@ -853,6 +888,43 @@ fn a_plan_should_say_how_the_save_would_go() {
     assert_eq!(
         (plan.mode, plan.refusal, plan.unchanged),
         (Some(SavedAs::Incremental), None, false)
+    );
+}
+
+/// A sanitise of the earlier versions alone on a signed file changes no object: it only asks the
+/// next save to rewrite the file, which the webview's step takes back with `CancelRewrite`.
+#[test]
+fn a_rewrite_only_sanitise_should_ask_for_the_rewrite_and_cancel_rewrite_should_drop_it() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("signed/approval.pdf"));
+    engine.open(doc, len);
+    let plan = |engine: &Engine| {
+        let Ok((SaveAnswer::Planned(plan), _)) = save(engine, doc, &SaveCall::Plan(SaveRequest::default())) else {
+            panic!("expected Planned");
+        };
+        (
+            plan.unchanged,
+            plan.would_invalidate.len() + plan.refusal.iter().count() > 0,
+        )
+    };
+    let applied = edit(
+        &engine,
+        doc,
+        &EditCall::Apply {
+            log: r#"{"v":1,"ops":[{"op":"sanitise","args":{"categories":["history"]}}]}"#.into(),
+        },
+    );
+    let asked = plan(&engine);
+    let cancelled = edit(&engine, doc, &EditCall::CancelRewrite);
+    assert_eq!(
+        (
+            applied.changed,
+            applied.sanitised.is_some(),
+            asked,
+            cancelled.changed,
+            plan(&engine)
+        ),
+        (false, true, (false, true), false, (true, false))
     );
 }
 

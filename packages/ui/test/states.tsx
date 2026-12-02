@@ -118,6 +118,7 @@ import { ReaderSettingsPanel, ReaderView } from "../src/reader-mode.ts";
 import { WithCommands } from "./commands.tsx";
 import { FakeEdits, FakeFind, FakeViewer, fakeFile } from "./fakes.ts";
 import { inspectorExamples } from "./states-inspector.tsx";
+import { sanitiseExamples } from "./states-sanitise.tsx";
 
 /** One rendering of one component in one state. */
 export interface Example {
@@ -2800,4 +2801,5 @@ export const EXAMPLES: readonly Example[] = [
   ...repairs,
   ...readerMode,
   ...inspectorExamples,
+  ...sanitiseExamples,
 ];

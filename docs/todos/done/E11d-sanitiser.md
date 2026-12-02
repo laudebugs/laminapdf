@@ -35,7 +35,7 @@ A sanitiser as a set of ops, each removing one category and reporting what it re
 
 **Out of scope** (and which todo covers it)
 
-- The Sanitise dialog with presets and the report panel: [E11g](../ready/E11g-sanitise-dialog-and-report.md)
+- The Sanitise dialog with presets and the report panel: [E11g](../done/E11g-sanitise-dialog-and-report.md)
 
 **Editor facts**
 

@@ -5,7 +5,7 @@
 
 import type { Platform, ToastQueue } from "@laminapdf/ui";
 import type * as Dialogs from "@laminapdf/ui/dialogs";
-import type { ExportChoice, ExportCounts, ExportKind } from "@laminapdf/ui/dialogs";
+import type { ExportChoice, ExportCounts, ExportKind, OfferPreview } from "@laminapdf/ui/dialogs";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { downloadStem } from "./download-name.ts";
 import type { ExportRunning } from "./export-run.ts";
@@ -59,12 +59,66 @@ function readCounts(engine: Engine): Promise<ExportCounts> {
     );
 }
 
-/** Export… and the palette's export commands, for the open document. */
-export function useExport(engine: Engine, platform: Platform, toasts: ToastQueue): Exporting {
+/**
+ * What the file holds that sharing passes on (attachments, scripts), for G07's offer to sanitise
+ * first; undefined when the reader can't sanitise (`sanitise` undefined: no offer, so nothing is
+ * read) or the file can't be read (an encrypted file).
+ */
+export function readOffer(
+  engine: Pick<Engine, "view">,
+  sanitise: (() => void) | undefined,
+): Promise<OfferPreview | undefined> {
+  if (sanitise === undefined) return Promise.resolve(undefined);
+  return engine
+    .view()
+    .then(({ client }) => client.previewSanitise(["attachments", "active-content"]))
+    .catch(() => undefined);
+}
+
+/**
+ * What the file holds for the offer, and the call that reads it again (as the dialog opens): read
+ * only where the reader can sanitise, since without that there is no offer to make.
+ */
+function useOffer(engine: Engine, sanitise: (() => void) | undefined): readonly [OfferPreview | undefined, () => void] {
+  const [found, setFound] = useState<OfferPreview>();
+  const read = () => {
+    setFound(undefined);
+    void readOffer(engine, sanitise).then(setFound);
+  };
+  return [found, read];
+}
+
+/** The dialog's offer, once the file is read and the reader can sanitise: Sanitise… closes Export… first. */
+function offerOf(
+  found: OfferPreview | undefined,
+  sanitise: (() => void) | undefined,
+  close: () => void,
+): Dialogs.SanitiseOffer | undefined {
+  if (found === undefined || sanitise === undefined) return undefined;
+  return {
+    found,
+    onSanitise: () => {
+      close();
+      sanitise();
+    },
+  };
+}
+
+/**
+ * Export… and the palette's export commands, for the open document. `sanitise` opens Sanitise
+ * document…, which the dialog offers when the file holds attachments or scripts.
+ */
+export function useExport(
+  engine: Engine,
+  platform: Platform,
+  toasts: ToastQueue,
+  sanitise: (() => void) | undefined,
+): Exporting {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<ExportKind>();
   const [pages, setPages] = useState<readonly number[]>();
   const [counts, setCounts] = useState<ExportCounts>();
+  const [found, readFound] = useOffer(engine, sanitise);
   const [running, setRunning] = useState<ExportRunning>();
   const controller = useRef<AbortController | undefined>(undefined);
 
@@ -76,6 +130,7 @@ export function useExport(engine: Engine, platform: Platform, toasts: ToastQueue
     setCounts(undefined);
     setOpen(true);
     void readCounts(engine).then(setCounts);
+    readFound();
   };
 
   // The work loads with the dialog it follows; it runs in the lazily loaded chunk.
@@ -114,6 +169,7 @@ export function useExport(engine: Engine, platform: Platform, toasts: ToastQueue
           counts={counts}
           pages={pages}
           running={running}
+          offer={offerOf(found, sanitise, () => setOpen(false))}
           onExport={(choice) => run(choice, document)}
           onClose={() => setOpen(false)}
           onCancel={cancel}
@@ -130,6 +186,7 @@ function ExportDialogs(props: {
   counts: ExportCounts | undefined;
   pages: readonly number[] | undefined;
   running: ExportRunning | undefined;
+  offer: Dialogs.SanitiseOffer | undefined;
   onExport: (choice: ExportChoice) => void;
   onClose: () => void;
   onCancel: () => void;
@@ -147,6 +204,7 @@ function ExportDialogs(props: {
         pageSize={document.pages[current]}
         counts={props.counts}
         pages={props.pages}
+        sanitiseOffer={props.offer}
         onExport={props.onExport}
         onClose={props.onClose}
       />

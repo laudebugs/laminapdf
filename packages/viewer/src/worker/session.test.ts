@@ -5,6 +5,7 @@ import {
   markSaved,
   newSession,
   orderOf,
+  RewriteSteps,
   record,
   removeStep,
   stepBack,
@@ -168,5 +169,85 @@ describe("the edit session's history", () => {
     const history = historyOf(session, false, orderOf(["c", "b"]));
     expect(history.steps[0]?.pages).toEqual([0]);
     expect(history.steps[0]?.pageIds).toEqual(["a", "c"]);
+  });
+});
+
+describe("the rewrite-only steps", () => {
+  /** Records a rewrite-only step in `session`, kept by `rewrites`. */
+  function rewrite(session: ReturnType<typeof newSession>, rewrites: RewriteSteps<string>, label: string) {
+    const step = record(session, label, [], 0, rewrites.dropped);
+    rewrites.add(step.id, label);
+    return step.id;
+  }
+
+  /** Records an ordinary step in `session`. */
+  function edit(session: ReturnType<typeof newSession>, rewrites: RewriteSteps<string>, label: string) {
+    return record(session, label, [{ id: "p1.0", index: 0 }], 0, rewrites.dropped).id;
+  }
+
+  it("drops the rewrite when the only step asking for it is undone", () => {
+    const session = newSession();
+    const rewrites = new RewriteSteps<string>();
+    const r1 = rewrite(session, rewrites, "R1");
+    expect([rewrites.has(r1), rewrites.made(r1), rewrites.cancels(session, r1)]).toEqual([true, "R1", true]);
+  });
+
+  it("keeps the rewrite while an earlier rewrite-only step is still done", () => {
+    const session = newSession();
+    const rewrites = new RewriteSteps<string>();
+    const r1 = rewrite(session, rewrites, "R1");
+    const r2 = rewrite(session, rewrites, "R2");
+    const kept = rewrites.cancels(session, r2);
+    stepBack(session, "applied");
+    expect([kept, rewrites.cancels(session, r1)]).toEqual([false, true]);
+  });
+
+  it("drops the rewrite when an ordinary step lies between it and the start", () => {
+    const session = newSession();
+    const rewrites = new RewriteSteps<string>();
+    edit(session, rewrites, "E1");
+    const r2 = rewrite(session, rewrites, "R2");
+    edit(session, rewrites, "E3");
+    stepBack(session, "applied");
+    expect(rewrites.cancels(session, r2)).toBe(true);
+  });
+
+  it("keeps the rewrite for good once the depth limit dropped a rewrite-only step", () => {
+    const session = newSession(2);
+    const rewrites = new RewriteSteps<string>();
+    const r1 = rewrite(session, rewrites, "R1");
+    edit(session, rewrites, "E2");
+    const r3 = rewrite(session, rewrites, "R3");
+    // R1 fell off the bottom: it can't be undone, so its rewrite stands whatever R3 does.
+    expect([labels(session), rewrites.has(r1), rewrites.cancels(session, r3), rewrites.asked(session, 0)]).toEqual([
+      ["E2", "R3"],
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("forgets the dropped steps once the history empties", () => {
+    const session = newSession(1);
+    const rewrites = new RewriteSteps<string>();
+    rewrite(session, rewrites, "R1");
+    edit(session, rewrites, "E2");
+    rewrites.clear();
+    const r3 = rewrite(session, rewrites, "R3");
+    expect(rewrites.cancels(session, r3)).toBe(true);
+  });
+
+  it("doesn't count a rewrite-only step a new edit cleared from the redo end as dropped", () => {
+    const session = newSession(3);
+    const rewrites = new RewriteSteps<string>();
+    edit(session, rewrites, "E1");
+    rewrite(session, rewrites, "R2");
+    stepBack(session, "applied");
+    // R2 is undone, then cleared by E3; E4 and E5 then push E1 off the bottom.
+    edit(session, rewrites, "E3");
+    edit(session, rewrites, "E4");
+    edit(session, rewrites, "E5");
+    const r6 = rewrite(session, rewrites, "R6");
+    expect([labels(session), rewrites.cancels(session, r6)]).toEqual([["E4", "E5", "R6"], true]);
   });
 });

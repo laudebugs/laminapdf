@@ -1,18 +1,25 @@
 /* Dialogs (§7.18): the scrim over everything below the modal layer, a centred card at most 440
    wide (560 for forms, 820 wide), raised with a chip border, radius 6, the overlay shadow, padding
-   24 and gap 16; a 20/500 serif title with the close button at its end; actions last. */
+   24 and gap 16; a 20/500 serif title with the close button at its end; actions last. A card
+   taller than the window fits it: its content scrolls, and the actions stay at its foot. */
 @layer paper.components {
   .paper-modal-overlay {
     position: fixed;
     inset: 0;
     z-index: var(--paper-z-modal);
     display: grid;
+    /* One row the window's height, so the card's height is bounded by it. */
+    grid-template-rows: minmax(0, 1fr);
     place-items: center;
     padding: var(--paper-space-16);
+    /* Toasts sit above modals: the card keeps its foot, and its actions, above them. */
+    padding-block-end: max(var(--paper-space-16), var(--ui-toast-clearance, 0rem));
     background: var(--paper-scrim);
   }
 
   .paper-dialog-frame {
+    display: flex;
+    flex-direction: column;
     inline-size: 100%;
     max-inline-size: var(--paper-dialog-width);
     max-block-size: 100%;
@@ -31,6 +38,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--paper-space-16);
+    min-block-size: 0;
     max-block-size: 100%;
     overflow: auto;
     padding: var(--paper-space-24);
@@ -63,11 +71,19 @@
     margin: 0;
   }
 
+  /* At the card's foot even while its content scrolls under them, so the confirm button is always
+     in reach. */
   .paper-dialog-actions {
+    position: sticky;
+    inset-block-end: calc(-1 * var(--paper-space-24));
+    z-index: 1;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--paper-space-8);
+    margin-block: calc(-1 * var(--paper-space-8)) calc(-1 * var(--paper-space-24));
+    padding-block: var(--paper-space-8) var(--paper-space-24);
+    background: var(--paper-raised);
   }
 
   @media (forced-colors: active) {

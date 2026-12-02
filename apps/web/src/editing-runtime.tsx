@@ -25,6 +25,7 @@ import {
   stepThreadPart,
   type ToastQueue,
   useMediaQuery,
+  usePhone,
   useStoreState,
 } from "@laminapdf/ui";
 import { InitialViewEditing, showInitialView } from "@laminapdf/ui/dialogs";
@@ -54,6 +55,7 @@ import { LinkEditing } from "./links.tsx";
 import { type OrganiseController, OrganiseMode } from "./organise.tsx";
 import type { PageInfo } from "./outline.ts";
 import type { SaveFlow } from "./save-flow.ts";
+import { SanitiseEditing } from "./security/sanitise.tsx";
 import type { Engine } from "./session.ts";
 import { followedPart, goToThreadPart } from "./thread-parts.ts";
 
@@ -300,6 +302,7 @@ export function EditingRuntime({
   const asking = useStoreState(flow, (s) => s.asking);
   const plan = useStoreState(flow, (s) => s.plan);
   const claims = useStoreState(flow, (s) => s.claims);
+  const phone = usePhone();
   useBeforeUnload(unsaved > 0);
   return (
     <>
@@ -326,6 +329,16 @@ export function EditingRuntime({
         onAnswer={(answer) => flow.answer(answer)}
       />
       <InitialViewEditing engine={engine} viewer={viewer} fitWindowHasNoEffect />
+      <SanitiseEditing
+        engine={engine}
+        viewer={viewer}
+        layout={layout}
+        toasts={toasts}
+        platform={platform}
+        fileName={fileName}
+        keys={organising.keys}
+        phone={phone}
+      />
       <ContentModes
         engine={engine}
         viewer={viewer}

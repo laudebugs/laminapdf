@@ -132,6 +132,11 @@
     flex-direction: column;
     gap: var(--paper-space-8);
     padding: var(--paper-space-8) var(--paper-space-16) calc(var(--paper-space-16) + env(safe-area-inset-bottom, 0));
+    /* Toasts sit above sheets: the actions stay above them. */
+    padding-block-end: max(
+      calc(var(--paper-space-16) + env(safe-area-inset-bottom, 0rem)),
+      var(--ui-toast-clearance, 0rem)
+    );
   }
 
   .paper-sheet-footer .paper-button {

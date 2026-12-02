@@ -4,7 +4,15 @@
 // belongs where it happened, in a notice or a field.
 
 import { MOTION } from "@laminapdf/tokens";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Toast, type ToastAction } from "../components/notice.js";
 import { Leaving } from "./presence.js";
 
@@ -88,9 +96,42 @@ export interface ToastRegionProps {
   "aria-label": string;
 }
 
+/** The custom property dialogs and sheets keep their foot above, while toasts show. */
+const CLEARANCE = "--ui-toast-clearance";
+
+/**
+ * Keeps `--ui-toast-clearance` on the root at the height the toasts take from the window's
+ * foot (0 without a toast), so an open dialog's or sheet's actions stay above them: toasts sit in
+ * a layer above modals, and must not cover the button that confirms one.
+ */
+function useToastClearance(list: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (element === null) return;
+    const root = document.documentElement;
+    const measure = () => {
+      const shown = element.childElementCount > 0;
+      const clearance = shown ? Math.max(0, window.innerHeight - element.getBoundingClientRect().top) : 0;
+      if (clearance === 0) root.style.removeProperty(CLEARANCE);
+      else root.style.setProperty(CLEARANCE, `${Math.ceil(clearance)}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty(CLEARANCE);
+    };
+  }, [list]);
+}
+
 /** The region toasts appear in. Render it once, near the root, before any toast is added. */
 export function ToastRegion({ queue, "aria-label": label }: ToastRegionProps): ReactNode {
   const entries = useSyncExternalStore(queue.subscribe, queue.entries, queue.entries);
+  const list = useRef<HTMLDivElement>(null);
+  useToastClearance(list);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
@@ -138,7 +179,7 @@ export function ToastRegion({ queue, "aria-label": label }: ToastRegionProps): R
         returnTo.current = null;
       }}
     >
-      <div role="status" className="paper-toast-list">
+      <div role="status" className="paper-toast-list" ref={list}>
         {entries.map((entry) => (
           <TimedToast
             key={entry.key}
