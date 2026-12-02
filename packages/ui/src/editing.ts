@@ -439,3 +439,4 @@ export {
   type ProtectionStatusProps,
 } from "./security/protection-panel.js";
 export { RemoveProtectionDialog, type RemoveProtectionDialogProps } from "./security/remove-dialog.js";
+export { type CopyOutAsk, CopyOutDialog, type CopyOutDialogProps } from "./security/copy-out-dialog.js";

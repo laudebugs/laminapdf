@@ -63,8 +63,7 @@ function pdf(count: number, width: number): Buffer {
 const ENCRYPTED = new URL("../../../fixtures/encrypted/r4-rc4-128-user.pdf", import.meta.url);
 /**
  * An encrypted file whose open password (`user-pw`) forbids copying: its pages need the
- * permissions password to leave it (`owner-password-required`, E11c; the app asking for it is
- * #904).
+ * permissions password (`owner-pw`) to leave it, which the app asks for.
  */
 const NO_COPYING = new URL("../../../fixtures/encrypted/r4-aes-128-user.pdf", import.meta.url);
 
@@ -167,7 +166,8 @@ describe(`organising across files in ${BROWSER}`, () => {
     await insert.getByRole("button", { name: "Insert 1 page" }).click();
     await unsaved(page, 2);
 
-    // A file whose open password forbids copying: the insert is refused, as a failed edit.
+    // A file whose open password forbids copying: its permissions password is asked for, a wrong
+    // one says so, and the right one lets its page in.
     await page.locator(".paper-page-tile").nth(0).click({ position: OFF_CENTRE });
     await picks(page, () => command(page, "Insert", "Insert pages from a file…"), NO_COPYING.pathname);
     await insert.getByRole("button", { name: "Choose another…" }).waitFor();
@@ -176,12 +176,19 @@ describe(`organising across files in ${BROWSER}`, () => {
     await insert.getByRole("button", { name: "Open", exact: true }).click();
     await insert.getByRole("textbox", { name: "Pages to insert" }).fill("1");
     await insert.getByRole("button", { name: "Insert 1 page" }).click();
-    await expect.poll(() => page.getByText(/Couldn.t insert 1 page from a file/).count()).toBe(1);
-    await unsaved(page, 2);
-    await expect.poll(() => page.locator(".paper-page-tile").count()).toBe(7);
+    const owner = page.getByRole("dialog", { name: "Enter the permissions password" });
+    await owner.getByText("limits don’t allow copying its pages", { exact: false }).waitFor();
+    await owner.getByLabel("Permissions password", { exact: true }).fill("user-pw");
+    await owner.getByRole("button", { name: "Copy pages" }).click();
+    await owner.getByText("That password doesn’t match.", { exact: false }).waitFor();
+    expect(await serious(page)).toEqual([]);
+    await owner.getByLabel("Permissions password", { exact: true }).fill("owner-pw");
+    await owner.getByRole("button", { name: "Copy pages" }).click();
+    await unsaved(page, 3);
+    await expect.poll(() => page.locator(".paper-page-tile").count()).toBe(8);
 
     // Replace the last page with page 3 of a third file.
-    await page.locator(".paper-page-tile").nth(6).click({ position: OFF_CENTRE });
+    await page.locator(".paper-page-tile").nth(7).click({ position: OFF_CENTRE });
     await picks(page, () => command(page, "Insert", "Replace pages…"), {
       name: "fix.pdf",
       mimeType: "application/pdf",
@@ -190,11 +197,11 @@ describe(`organising across files in ${BROWSER}`, () => {
     const replace = page.getByRole("dialog", { name: "Replace pages" });
     await replace.getByRole("textbox", { name: "Pages to insert" }).fill("3");
     await replace.getByRole("button", { name: "Replace 1 page with 1" }).click();
-    await unsaved(page, 3);
+    await unsaved(page, 4);
 
     using doc = await saved(page);
     const all = widths(doc);
-    expect([all.length, all.slice(1)]).toEqual([7, [612, 612, 400, 400, 612, 300]]);
+    expect([all.length, all.slice(2)]).toEqual([8, [612, 612, 400, 400, 612, 300]]);
     expect(doc.isEncrypted).toBe(false);
     await clean(watched);
   });
@@ -260,6 +267,30 @@ describe(`organising across files in ${BROWSER}`, () => {
     using part = Document.open(new Uint8Array(readFileSync(await file.path())));
     expect(part.pageCount).toBe(2);
     expect(await page.locator(".paper-top-bar-save-state").textContent()).not.toMatch(/unsaved/);
+    await clean(watched);
+  });
+
+  it("asks for the permissions password before extracting pages of a file whose limits forbid copying", async () => {
+    const watched = await opening(browser);
+    const { page } = watched;
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Choose a file" }).click();
+    await (await chooser).setFiles(NO_COPYING.pathname);
+    const prompt = page.getByRole("dialog", { name: "Enter the password" });
+    await prompt.getByLabel("Password", { exact: true }).fill("user-pw");
+    await prompt.getByRole("button", { name: "Open" }).click();
+    await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Organise", exact: true }).click();
+    await page.locator(".paper-page-tile").first().click({ position: OFF_CENTRE });
+    await command(page, "More page actions", "Extract pages…");
+    const extract = page.getByRole("dialog", { name: "Extract pages" });
+    const download = page.waitForEvent("download", { timeout: 30_000 });
+    await extract.getByRole("button", { name: "Save 1 file" }).click();
+    const owner = page.getByRole("dialog", { name: "Enter the permissions password" });
+    await owner.getByLabel("Permissions password", { exact: true }).fill("owner-pw");
+    await owner.getByRole("button", { name: "Copy pages" }).click();
+    using part = Document.open(new Uint8Array(readFileSync(await (await download).path())));
+    expect([part.pageCount, part.isEncrypted]).toEqual([1, false]);
     await clean(watched);
   });
 

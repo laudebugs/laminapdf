@@ -382,6 +382,12 @@ export interface SourcePreview {
   readonly pages: readonly { readonly width: number; readonly height: number; readonly rotate: number }[];
   /** Whether it is encrypted: its pages come in unencrypted. */
   readonly encrypted: boolean;
+  /**
+   * Whether its limits forbid copying its pages out for the password that opened it (bit 5, ISO
+   * 32000-2 Table 22): its permissions password is needed before its pages go into another
+   * document (`owner-password-required`).
+   */
+  readonly copyLimited: boolean;
   /** The PDF/A part and conformance its metadata claims (`"2B"`), if any. */
   readonly pdfa?: string;
   /** The PDF/UA part it claims, if any. */

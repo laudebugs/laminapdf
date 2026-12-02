@@ -17,6 +17,7 @@ import {
 } from "@laminapdf/ui";
 import { type ImagesToPdfChoice, ImagesToPdfDialog } from "@laminapdf/ui/dialogs";
 import {
+  CopyOutDialog,
   ExistsDialog,
   type FilesExist,
   type FromFileChoice,
@@ -34,6 +35,7 @@ import {
   laterCountMessage as words,
 } from "@laminapdf/ui/editing";
 import {
+  authenticateOwner,
   closeSource,
   mergeFiles,
   previewSource,
@@ -46,6 +48,7 @@ import { type ReactNode, useCallback, useEffect } from "react";
 import { downloadName, downloadStem } from "./download-name.ts";
 import { freeName } from "./free-name.ts";
 import type { OrganiseController } from "./organise.tsx";
+import { CopyOutAsker, withOwner } from "./security/copy-out.ts";
 import type { Engine } from "./session.ts";
 
 /** A file a dialog reads pages from: what was picked, its bytes once read, and its preview. */
@@ -195,10 +198,40 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
     }
   }
 
+  /** Asks for permissions passwords before a file's pages are copied (CopyOutDialog draws it). */
+  readonly owners = new CopyOutAsker();
+
+  /**
+   * `picked`, opened with its permissions password when its limits forbid copying its pages out:
+   * the password is asked for until one matches. Undefined when the person cancelled.
+   */
+  async #withCopyRights(picked: Picked): Promise<Picked | undefined> {
+    let current = picked;
+    let wrong = false;
+    while (current.preview?.copyLimited === true) {
+      const password = await this.owners.ask(current.file.name, wrong);
+      if (password === undefined) return undefined;
+      const read = await this.#read(current, password);
+      wrong = read.preview === undefined || read.preview === current.preview || read.preview.copyLimited;
+      if (wrong) {
+        if (read.preview !== current.preview) await this.#close(read);
+        continue;
+      }
+      await this.#close(current);
+      current = read;
+    }
+    this.owners.done();
+    return current;
+  }
+
   /** Brings the chosen pages of Insert's or Replace's file in, as one step. */
   async applyFromFile(choice: FromFileChoice): Promise<void> {
-    const source = this.#state.source;
+    const chosen = this.#state.source;
+    if (chosen?.bytes === undefined) return;
+    const source = await this.#withCopyRights(chosen);
     if (source?.bytes === undefined) return;
+    // The dialog closed as it applied: the preview opened with the permissions password goes now.
+    if (source !== chosen) await this.#close(source);
     const pages = this.#organise.pages();
     const { client } = await this.#engine.view();
     let added: Awaited<ReturnType<ViewerClient["addSource"]>>;
@@ -307,9 +340,25 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
     }
   }
 
+  /**
+   * Merge's files that were read, each opened with its permissions password when its limits forbid
+   * copying; undefined when the person cancelled a question for one.
+   */
+  async #mergeable(): Promise<Picked[] | undefined> {
+    const files: Picked[] = [];
+    for (const p of this.#state.merge.filter((m) => m.bytes !== undefined)) {
+      const allowed = await this.#withCopyRights(p);
+      if (allowed === undefined) return undefined;
+      if (allowed !== p) await this.#replaceMergeFile(allowed);
+      files.push(allowed);
+    }
+    return files;
+  }
+
   /** Merges: into the open document as one step, or into a new document, saved as a new file named from `stem`. */
   async merge(choice: MergeChoice, stem: string): Promise<void> {
-    const files = this.#state.merge.filter((p) => p.bytes !== undefined);
+    const files = await this.#mergeable();
+    if (files === undefined) return;
     const { client } = await this.#engine.view();
     const options = { outline: choice.bookmarks, fields: choice.fields } as const;
     if (choice.result === "new") {
@@ -369,7 +418,13 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
     if (how === "folder" && folder === undefined) return;
     this.#set({ progress: { done: 0, total: parts.length } });
     try {
-      await this.#write(ranges, names, how === "zip" ? `${stem} parts.zip` : folder);
+      const written = await withOwner(
+        this.owners,
+        stem,
+        () => this.#write(ranges, names, how === "zip" ? `${stem} parts.zip` : folder),
+        (password) => this.#authorise(password),
+      );
+      if (!written) throw new Cancelled();
     } catch (error) {
       if (!(error instanceof Cancelled)) this.#organise.say(word("documents.failed.split"));
       this.#set({ progress: undefined });
@@ -419,6 +474,13 @@ export class DocumentsController implements ExternalStore<DocumentsState> {
         written.then((f) => f[i] ?? noFile()),
         name,
       );
+  }
+
+  /** Gives the open document's permissions password: its limits lift, for the copy and the tools they disabled. */
+  async #authorise(password: string): Promise<void> {
+    const { client, viewer } = await this.#engine.view();
+    const { forbidden } = await authenticateOwner(client, password);
+    viewer.edits.permit(forbidden);
   }
 
   /** Closes the dialog and the previews it opened. */
@@ -625,8 +687,18 @@ export function DocumentsDialogs({
       />
       <ImagesDialog documents={documents} images={state.dialog === "images" ? state.images : undefined} />
       <ExistsDialog ask={state.exists} />
+      <CopyOut documents={documents} />
     </>
   );
+}
+
+/** The permissions password a copy of a file's pages asks for. */
+function CopyOut({ documents }: { documents: DocumentsController }): ReactNode {
+  const ask = useStoreState(documents.owners, (s) => s.ask);
+  // Asked over another dialog that closes as soon as it is answered: mounted only while asked, so
+  // its exit never waits on an overlay that is going too.
+  if (ask === undefined) return null;
+  return <CopyOutDialog ask={ask} onAnswer={(password) => documents.owners.answer(password)} />;
 }
 
 /** From images (O07): the pictures chosen, while its dialog is open (`images` undefined when it isn't). */
