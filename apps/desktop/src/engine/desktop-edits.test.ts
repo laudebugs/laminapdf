@@ -2,8 +2,15 @@
 // with an undo and redo stack as the engine's model keeps them.
 
 import { describe, expect, it } from "vitest";
+import listed from "../../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import written from "../../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { DesktopEdits, type EditOutcome, type EditRequest } from "./desktop-edits.ts";
 import fixture from "./edit-outcome.fixture.json" with { type: "json" };
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OPEN = written.files["r6-user.pdf"].password;
+const OWNER = written.owner_password;
+const USER = listed.files["r4-aes-128-user.pdf"].user;
 
 /** A stand-in engine: three pages, `rotatePage` ops, and undo/redo stacks of rotations. */
 function engine(options: { readonly failRedoAfter?: number } = {}) {
@@ -165,7 +172,7 @@ describe("the desktop edit session", () => {
   });
 
   describe("protection steps (a protect, a removal of protection)", () => {
-    const protect = [{ op: "setEncryption", args: { user: "user-pw", owner: "owner-pw" } }] as never;
+    const protect = [{ op: "setEncryption", args: { user: USER, owner: OWNER } }] as never;
     const removal = [{ op: "removeEncryption", args: {} }] as never;
 
     it("records a protect as a step whose undo drops it and whose redo makes it again", async () => {
@@ -187,8 +194,8 @@ describe("the desktop edit session", () => {
     it("keeps an earlier protect when a later one is undone, and redoes the later one", async () => {
       const fake = engine();
       const edits = new DesktopEdits(fake.run, fake.pages);
-      const first = [{ op: "setEncryption", args: { user: "user-pw" } }] as never;
-      const second = [{ op: "setEncryption", args: { user: "open-pw", owner: "owner-pw" } }] as never;
+      const first = [{ op: "setEncryption", args: { user: USER } }] as never;
+      const second = [{ op: "setEncryption", args: { user: OPEN, owner: OWNER } }] as never;
       await edits.apply(first, "Protect document");
       await edits.apply(second, "Protect document");
       await edits.step(-1);

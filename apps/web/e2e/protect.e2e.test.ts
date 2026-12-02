@@ -17,8 +17,13 @@ import { env } from "node:process";
 import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { launch } from "./browser.ts";
 import { clean, load, serious } from "./reader.ts";
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OPEN = written.files["r6-user.pdf"].password;
+const OWNER = written.owner_password;
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -35,8 +40,6 @@ const PDFA = fixture("forms/pdfa-form.pdf");
 /** Thirteen pages, for a reorder. */
 const PAGES = fixture("golden/examples/flowing_report.pdf");
 /** The fixtures' passwords, which the dialogs are given and nothing else may show or keep. */
-const OPEN = "open-pw";
-const OWNER = "owner-pw";
 const SECRETS = [OPEN, OWNER];
 
 /** What the page said and sent besides its fields: its console (workers too), requests and downloads. */

@@ -699,26 +699,30 @@ mod tests {
         );
     }
 
+    /// A secret made at run time, so no password is written in the source.
+    fn made_up() -> String {
+        use std::hash::BuildHasher;
+        format!("{:016x}", std::collections::hash_map::RandomState::new().hash_one(0_u8))
+    }
+
     #[test]
     fn debug_of_an_op_log_should_not_show_a_protect_s_passwords() {
-        let log = r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"correct horse","owner":"battery staple"}}]}"#;
+        let (user, owner) = (made_up(), made_up());
+        let log = format!(r#"{{"v":1,"ops":[{{"op":"setEncryption","args":{{"user":"{user}","owner":"{owner}"}}}}]}}"#);
         let edit = ToEngine::Edit {
             req: ReqId(1),
             doc: DocId(1),
-            call: EditCall::Apply { log: log.into() },
+            call: EditCall::Apply { log: log.clone() },
         };
         let copy = crate::SaveCall::CopyWith {
-            log: log.into(),
+            log,
             request: crate::SaveRequest::default(),
         };
-        let owner = EditCall::AuthenticateOwner {
-            password: Password::new("battery staple".into()),
+        let given = EditCall::AuthenticateOwner {
+            password: Password::new(owner.clone()),
         };
-        for shown in [format!("{edit:?}"), format!("{copy:?}"), format!("{owner:?}")] {
-            assert!(
-                !shown.contains("correct horse") && !shown.contains("battery staple"),
-                "{shown}"
-            );
+        for shown in [format!("{edit:?}"), format!("{copy:?}"), format!("{given:?}")] {
+            assert!(!shown.contains(&user) && !shown.contains(&owner), "{shown}");
         }
     }
 }

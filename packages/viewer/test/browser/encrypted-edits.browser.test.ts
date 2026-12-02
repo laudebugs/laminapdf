@@ -12,7 +12,14 @@ import {
   type ViewerClient,
 } from "@laminapdf/viewer";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import listed from "../../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import written from "../../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { hook, next, read, rejection, testViewer } from "./helpers.js";
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OPEN = written.files["r6-user.pdf"].password;
+const OWNER = written.owner_password;
+const USER = listed.files["r4-aes-128-user.pdf"].user;
 
 let rpc: ViewerClient | undefined;
 
@@ -65,7 +72,7 @@ async function drawn(client: ViewerClient): Promise<number> {
 
 describe("edits to an encrypted file", () => {
   it("takes an edit to a file opened with its open password and draws it", async () => {
-    const client = await opened("fixtures/encrypted/written/r6-user.pdf", "open-pw");
+    const client = await opened("fixtures/encrypted/written/r6-user.pdf", OPEN);
     const edited = await client.applyEdit(rotateFirst(client), { label: "Rotate" });
     const width = await drawn(client);
     expect([edited.history.steps.length, edited.pages[0]?.rotation, width > 0]).toEqual([1, 90, true]);
@@ -73,7 +80,7 @@ describe("edits to an encrypted file", () => {
 
   it("draws the edits after a protect under the passwords it set, and saves the file protected", async () => {
     const client = await opened("fixtures/golden/examples/hello.pdf");
-    const protect = { op: "setEncryption", args: { user: "user-pw", owner: "owner-pw" } } as Op;
+    const protect = { op: "setEncryption", args: { user: USER, owner: OWNER } } as Op;
     await client.applyEdit([protect], { label: "Protect" });
     await client.applyEdit(rotateFirst(client), { label: "Rotate" });
     const width = await drawn(client);
@@ -91,9 +98,9 @@ describe("edits to an encrypted file", () => {
   });
 
   it("opens the copy that lays out text from a file it protected, with the rights of whoever protected it", async () => {
-    const client = await opened("fixtures/encrypted/written/r6-user.pdf", "open-pw");
-    await authenticateOwner(client, "owner-pw");
-    const protect = { op: "setEncryption", args: { user: "user-pw", owner: "other-owner-pw" } } as Op;
+    const client = await opened("fixtures/encrypted/written/r6-user.pdf", OPEN);
+    await authenticateOwner(client, OWNER);
+    const protect = { op: "setEncryption", args: { user: USER, owner: `other-${OWNER}` } } as Op;
     await client.applyEdit([protect], { label: "Protect" });
     const copy = await client.copyEdits({ mode: "auto" });
     await client.adoptEdits(copy.token);
@@ -105,8 +112,8 @@ describe("edits to an encrypted file", () => {
 
   it("makes a protect a step of its own, which undo takes back and redo makes again", async () => {
     const client = await opened("fixtures/golden/examples/hello.pdf");
-    const first = { op: "setEncryption", args: { user: "user-pw" } } as Op;
-    const second = { op: "setEncryption", args: { user: "open-pw", owner: "owner-pw" } } as Op;
+    const first = { op: "setEncryption", args: { user: USER } } as Op;
+    const second = { op: "setEncryption", args: { user: OPEN, owner: OWNER } } as Op;
     const protect = await client.applyEdit([first], { label: "Protect" });
     await client.applyEdit([second], { label: "Protect again" });
     const seen = [(await documentSecurity(client)).pending];
@@ -121,8 +128,8 @@ describe("edits to an encrypted file", () => {
     await client.undoEdit();
     await client.redoEdit();
     const copy = await client.copyEdits({ mode: "auto" });
-    expect(() => Document.open(copy.bytes, { password: "open-pw" })).toThrow();
-    using saved = Document.open(copy.bytes, { password: "user-pw" });
+    expect(() => Document.open(copy.bytes, { password: OPEN })).toThrow();
+    using saved = Document.open(copy.bytes, { password: USER });
     expect(saved.encryptionInfo()?.openedWith).toBe("user");
   });
 
@@ -130,7 +137,7 @@ describe("edits to an encrypted file", () => {
     const client = await opened("fixtures/golden/examples/hello.pdf");
     const protect = {
       op: "setEncryption",
-      args: { user: "", owner: "owner-pw", permissions: { print: "none", copy: false } },
+      args: { user: "", owner: OWNER, permissions: { print: "none", copy: false } },
     } as Op;
     await client.applyEdit([protect], { label: "Protect" });
     const security = await documentSecurity(client);
@@ -140,20 +147,20 @@ describe("edits to an encrypted file", () => {
       permissions: { print: "none", copy: false, fillForms: true, comment: true, assemble: true },
       encryptMetadata: true,
     });
-    expect(JSON.stringify(security)).not.toContain("owner-pw");
+    expect(JSON.stringify(security)).not.toContain(OWNER);
   });
 
   it("keeps a protect the depth limit dropped when a later protect is undone", async () => {
     const client = await opened("fixtures/golden/examples/hello.pdf");
-    await client.applyEdit([{ op: "setEncryption", args: { user: "user-pw" } } as Op], { label: "P1" });
+    await client.applyEdit([{ op: "setEncryption", args: { user: USER } } as Op], { label: "P1" });
     // 500 more steps push P1 off the bottom of the history: it can't be undone any more.
     for (let i = 0; i < 500; i++) {
       await client.applyEdit([{ op: "setMetadata", args: { patch: { title: `T${i}` } } } as Op], { label: `E${i}` });
     }
-    await client.applyEdit([{ op: "setEncryption", args: { user: "open-pw" } } as Op], { label: "P2" });
+    await client.applyEdit([{ op: "setEncryption", args: { user: OPEN } } as Op], { label: "P2" });
     await client.undoEdit();
     const copy = await client.copyEdits({ mode: "auto" });
-    using saved = Document.open(copy.bytes, { password: "user-pw" });
+    using saved = Document.open(copy.bytes, { password: USER });
     expect([(await documentSecurity(client)).pending, saved.encryptionInfo()?.openedWith]).toEqual(["set", "user"]);
   }, 120_000);
 
@@ -164,7 +171,7 @@ describe("edits to an encrypted file", () => {
       const allowed = (await documentSecurity(client)).forbidden;
       const refused = await rejection(client.applyEdit(ops(client), { label: "Refused" }));
       const copy = await rejection(client.copyWithEdit(ops(client), {}));
-      await authenticateOwner(client, "owner-pw");
+      await authenticateOwner(client, OWNER);
       const edited = await client.applyEdit(ops(client), { label: "Lifted" });
       expect([
         allowed,
@@ -178,7 +185,7 @@ describe("edits to an encrypted file", () => {
   it("refuses a sign that makes a new field where the limits allow only filling in", async () => {
     rpc = await testViewer("pdfium");
     const source = Document.open(await read("fixtures/golden/examples/hello.pdf"));
-    source.setEncryption({ user: "", owner: "owner-pw", permissions: { comment: false, assemble: false } });
+    source.setEncryption({ user: "", owner: OWNER, permissions: { comment: false, assemble: false } });
     const bytes = source.save();
     source.free();
     await rpc.open(bytes);
@@ -201,7 +208,7 @@ describe("edits to an encrypted file", () => {
     const client = await opened("fixtures/golden/examples/hello.pdf");
     const mixed = [
       { op: "setMetadata", args: { patch: { title: "T" } } } as Op,
-      { op: "setEncryption", args: { user: "user-pw" } } as Op,
+      { op: "setEncryption", args: { user: USER } } as Op,
     ];
     const refused = await rejection(client.applyEdit(mixed, { label: "Mixed" }));
     expect([(refused as { code?: string }).code, (await documentSecurity(client)).pending]).toEqual([
@@ -218,7 +225,7 @@ describe("edits to an encrypted file", () => {
     document.body.append(host);
     view.mount(host);
     view.open(client.document as NonNullable<ViewerClient["document"]>);
-    view.edits.permit((await authenticateOwner(client, "owner-pw")).forbidden);
+    view.edits.permit((await authenticateOwner(client, OWNER)).forbidden);
     await view.edits.apply([{ op: "setMetadata", args: { patch: { title: "Changed" } } } as Op], "Title");
     const restarted = next(client, "restarted");
     void hook(client, "__crash").catch(() => undefined);
@@ -238,8 +245,8 @@ describe("edits to an encrypted file", () => {
   it("lifts the limits once the permissions password is given, and refuses a wrong one", async () => {
     const client = await opened("fixtures/encrypted/written/r6-owner-permissions.pdf");
     const before = await documentSecurity(client);
-    const wrong = await rejection(authenticateOwner(client, "open-pw"));
-    const after = await authenticateOwner(client, "owner-pw");
+    const wrong = await rejection(authenticateOwner(client, OPEN));
+    const after = await authenticateOwner(client, OWNER);
     expect([before.forbidden, (wrong as { code?: string }).code, after.forbidden, after.info?.openedWith]).toEqual([
       ["comment", "edit"],
       "wrong-password",

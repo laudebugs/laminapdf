@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import {
   choicesFrom,
   DEFAULT_CHOICES,
@@ -17,11 +18,13 @@ import {
   summaryFacts,
   tiedChoices,
 } from "../src/security/protect.ts";
-import { ProtectFlow, type ProtectHost, type ProtectionNow } from "../src/security/protect-flow.ts";
+import { errorCode, ProtectFlow, type ProtectHost, type ProtectionNow } from "../src/security/protect-flow.ts";
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OPEN = written.files["r6-user.pdf"].password;
+const OWNER = written.owner_password;
 
 /** The fixture passwords: the flow is given them and must keep neither. */
-const OPEN = "open-pw";
-const OWNER = "owner-pw";
 
 const ALL: ProtectionPermissions = {
   print: true,
@@ -280,6 +283,22 @@ describe("the protect flow", () => {
     expect(flow.getState().dialog).toMatchObject({ phase: "remove", wrong: "wrong", field: true });
     expect(await flow.remove(OWNER)).toBe(true);
     expect(JSON.stringify(flow.getState())).not.toMatch(/open-pw|owner-pw/);
+  });
+
+  it("says a wrong permissions password doesn't match when the desktop engine refuses it", async () => {
+    const host = new FakeHost();
+    host.now = { info: info({}, { modify: false }), needsPassword: true, pending: undefined };
+    // The desktop's shell names the refusal's kind as the code and the engine's code as the message.
+    host.authenticate = async () => {
+      throw Object.assign(new Error("wrong-password"), { code: "edit-refused" });
+    };
+    const flow = new ProtectFlow(host);
+    await flow.openRemove();
+    expect(await flow.remove(OPEN)).toBe(false);
+    expect(flow.getState().dialog).toMatchObject({ phase: "remove", wrong: "wrong", error: undefined });
+    expect(errorCode(Object.assign(new Error("encryption-pdfa-conflict"), { code: "save-refused" }))).toBe(
+      "encryption-pdfa-conflict",
+    );
   });
 
   it("asks for the permissions password when the core refuses a removal the info allowed", async () => {

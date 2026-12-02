@@ -12,8 +12,14 @@ import { readFileSync } from "node:fs";
 import { Builder, Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import listed from "../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
 import { clean, load, serious, type Watched } from "./reader.ts";
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OWNER = written.owner_password;
+const USER = listed.files["r4-aes-128-user.pdf"].user;
 
 const origin = inject("origin");
 
@@ -142,9 +148,7 @@ async function watchSecrets(page: Page): Promise<{ leaked(): Promise<string[]> }
       const shown = await page.evaluate(() =>
         [document.documentElement.outerHTML, ...(Reflect.get(window, "__laminaSeen") as string[])].join("\n"),
       );
-      return ["user-pw", "owner-pw"].filter(
-        (secret) => shown.includes(secret) || heard.some((l) => l.includes(secret)),
-      );
+      return [USER, OWNER].filter((secret) => shown.includes(secret) || heard.some((l) => l.includes(secret)));
     },
   };
 }
@@ -196,7 +200,7 @@ describe(`organising across files in ${BROWSER}`, () => {
     await password.fill("wrong");
     await insert.getByRole("button", { name: "Open", exact: true }).click();
     await expect.poll(() => insert.getByText("That password didn’t open it. Try again.").count()).toBe(1);
-    await password.fill("user-pw");
+    await password.fill(USER);
     await insert.getByRole("button", { name: "Open", exact: true }).click();
     await insert.getByRole("textbox", { name: "Pages to insert" }).fill("1");
     await insert.getByRole("combobox", { name: "Insert" }).selectOption({ label: "At the start" });
@@ -209,17 +213,17 @@ describe(`organising across files in ${BROWSER}`, () => {
     await picks(page, () => command(page, "Insert", "Insert pages from a file…"), NO_COPYING.pathname);
     await insert.getByRole("button", { name: "Choose another…" }).waitFor();
     await picks(page, () => insert.getByRole("button", { name: "Choose another…" }).click(), NO_COPYING.pathname);
-    await password.fill("user-pw");
+    await password.fill(USER);
     await insert.getByRole("button", { name: "Open", exact: true }).click();
     await insert.getByRole("textbox", { name: "Pages to insert" }).fill("1");
     await insert.getByRole("button", { name: "Insert 1 page" }).click();
     const owner = page.getByRole("dialog", { name: "Enter the permissions password" });
     await owner.getByText("limits don’t allow copying its pages", { exact: false }).waitFor();
-    await owner.getByLabel("Permissions password", { exact: true }).fill("user-pw");
+    await owner.getByLabel("Permissions password", { exact: true }).fill(USER);
     await owner.getByRole("button", { name: "Copy pages" }).click();
     await owner.getByText("That password doesn’t match.", { exact: false }).waitFor();
     expect(await serious(page)).toEqual([]);
-    await owner.getByLabel("Permissions password", { exact: true }).fill("owner-pw");
+    await owner.getByLabel("Permissions password", { exact: true }).fill(OWNER);
     await owner.getByRole("button", { name: "Copy pages" }).click();
     await unsaved(page, 3);
     await expect.poll(() => page.locator(".paper-page-tile").count()).toBe(8);
@@ -316,7 +320,7 @@ describe(`organising across files in ${BROWSER}`, () => {
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(NO_COPYING.pathname);
     const prompt = page.getByRole("dialog", { name: "Enter the password" });
-    await prompt.getByLabel("Password", { exact: true }).fill("user-pw");
+    await prompt.getByLabel("Password", { exact: true }).fill(USER);
     await prompt.getByRole("button", { name: "Open" }).click();
     await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Organise", exact: true }).click();
@@ -326,7 +330,7 @@ describe(`organising across files in ${BROWSER}`, () => {
     const download = page.waitForEvent("download", { timeout: 30_000 });
     await extract.getByRole("button", { name: "Save 1 file" }).click();
     const owner = page.getByRole("dialog", { name: "Enter the permissions password" });
-    await owner.getByLabel("Permissions password", { exact: true }).fill("owner-pw");
+    await owner.getByLabel("Permissions password", { exact: true }).fill(OWNER);
     await owner.getByRole("button", { name: "Copy pages" }).click();
     using part = Document.open(new Uint8Array(readFileSync(await (await download).path())));
     expect([part.pageCount, part.isEncrypted]).toEqual([1, false]);

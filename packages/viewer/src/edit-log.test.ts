@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+import listed from "../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { EditLog, withoutSecrets } from "./edit-log.js";
 import type { EditHistory, EditResult, EditStep } from "./protocol.js";
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OWNER = written.owner_password;
+const USER = listed.files["r4-aes-128-user.pdf"].user;
 
 const step = (id: number): EditStep => ({ id, label: `step ${id}`, pages: [0], pageIds: ["p1.0"], at: id });
 
@@ -35,7 +41,7 @@ describe("the page's edit log", () => {
   it("never keeps a protect's passwords, so the page holds none and the step isn't replayed", () => {
     const log = new EditLog();
     const protect = [
-      { op: "setEncryption", args: { user: "user-pw", owner: "owner-pw", permissions: { copy: false } } },
+      { op: "setEncryption", args: { user: USER, owner: OWNER, permissions: { copy: false } } },
     ] as never;
     log.take(result([1]), { ops: protect, label: "Protect document" });
     expect(log.replay()).toBeUndefined();

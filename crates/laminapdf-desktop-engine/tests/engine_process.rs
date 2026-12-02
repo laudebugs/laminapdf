@@ -1350,14 +1350,14 @@ fn an_encrypted_document_should_take_edits_and_lift_its_limits_with_the_permissi
         req,
         doc,
         call: EditCall::AuthenticateOwner {
-            password: Password::new("user-pw".into()),
+            password: Password::new(fixture_password("r4-aes-128-user.pdf", "user")),
         },
     });
     let lifted = edit(
         &engine,
         doc,
         &EditCall::AuthenticateOwner {
-            password: Password::new("owner-pw".into()),
+            password: Password::new(fixture_password("r4-aes-128-user.pdf", "owner")),
         },
     );
     let after: serde_json::Value = serde_json::from_str(&lifted.security.unwrap()).unwrap();
@@ -1502,7 +1502,7 @@ fn an_edit_the_files_limits_forbid_should_be_refused_until_the_permissions_passw
         &engine,
         doc,
         &EditCall::AuthenticateOwner {
-            password: Password::new("owner-pw".into()),
+            password: Password::new(written_owner_password()),
         },
     );
     let lifted = try_edit(&engine, doc, &title);
@@ -1677,4 +1677,16 @@ fn an_op_log_with_array_args_should_be_refused_before_anything_applies() {
     };
     let (_, saved) = write_and_read(&engine, doc, whole, 1 << 20);
     assert_eq!(lamina_pages(saved, None).len(), 1);
+}
+
+/// A fixture's password (`user` or `owner`), as `fixtures/encrypted/passwords.json` lists it.
+fn fixture_password(file: &str, which: &str) -> String {
+    let listed: serde_json::Value = serde_json::from_slice(&fixture("encrypted/passwords.json")).unwrap();
+    listed["files"][file][which].as_str().unwrap().to_owned()
+}
+
+/// The permissions password of the files in `fixtures/encrypted/written/`, as its `expected.json` gives it.
+fn written_owner_password() -> String {
+    let expected: serde_json::Value = serde_json::from_slice(&fixture("encrypted/written/expected.json")).unwrap();
+    expected["owner_password"].as_str().unwrap().to_owned()
 }

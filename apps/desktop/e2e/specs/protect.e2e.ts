@@ -12,9 +12,15 @@ import { $, browser, expect } from "@wdio/globals";
 import { closeAll, fixture, focusWindow, menuClick, open, openAndWait, waitForSharpSince, withText } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const WRITTEN = JSON.parse(readFileSync(fixture("fixtures", "encrypted", "written", "expected.json"), "utf8")) as {
+  owner_password: string;
+  files: Record<string, { password: string }>;
+};
+const OPEN = WRITTEN.files["r6-user.pdf"]?.password ?? "";
+const OWNER = WRITTEN.owner_password;
+
 const dir = join(workingCopies, "protect");
-const OPEN = "open-pw";
-const OWNER = "owner-pw";
 
 /** The dialog named `title`, once shown. */
 async function dialogNamed(title: string): Promise<ReturnType<typeof $>> {
@@ -77,6 +83,16 @@ async function toggle(name: string): Promise<void> {
   await browser.waitUntil(async () => (await flip(name, true)) === !before, {
     timeoutMsg: `"${name}" didn't change`,
   });
+}
+
+/** Waits until `text` shows; else fails with `what` and what the dialog says instead. */
+async function saying(dialog: ReturnType<typeof $>, text: string, what: string): Promise<void> {
+  try {
+    await withText(text).waitForDisplayed({ timeout: 20_000 });
+  } catch {
+    const said = await dialog.getText().catch(() => "(no dialog)");
+    throw new Error(`${what}; the dialog says: ${said}`);
+  }
 }
 
 /** Waits until the shown document has nothing to save. */
@@ -166,9 +182,7 @@ describe("protect", () => {
     const owner = await field(dialog, "Permissions password");
     await owner.setValue(OPEN);
     await dialog.$("button=Remove protection").click();
-    await withText("That password doesn’t match").waitForDisplayed({
-      timeoutMsg: "a wrong permissions password wasn't refused",
-    });
+    await saying(dialog, "That password doesn’t match", "a wrong permissions password wasn't refused");
     expect(await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)).toBe(0);
     await owner.setValue(OWNER);
     await dialog.$("button=Remove protection").click();

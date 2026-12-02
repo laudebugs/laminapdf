@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import written from "../../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import {
   ProtectDialog,
   ProtectFlow,
@@ -10,11 +11,13 @@ import {
 } from "../../src/editing.ts";
 import { cleanup, renderIn, settled } from "./render.tsx";
 
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OPEN = written.files["r6-user.pdf"].password;
+const OWNER = written.owner_password;
+
 afterEach(cleanup);
 
 /** The fixture passwords, which the dialogs take and must show nowhere but in their own fields. */
-const OPEN = "open-pw";
-const OWNER = "owner-pw";
 
 /** A host whose file is protected as `now` says, and that records what a protect was given. */
 function host(now: ProtectionNow): ProtectHost & { readonly given: unknown[] } {

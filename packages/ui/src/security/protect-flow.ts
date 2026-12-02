@@ -133,12 +133,19 @@ const KNOWN_ERRORS = [
   "protection-pending",
 ] as const;
 
-/** An error's code: a Lamina PDF error's `code`, or the desktop engine's, which it sends as its message. */
+/** The desktop shell's kinds for a refusal whose message is the engine's own code. */
+const REFUSALS: ReadonlySet<string> = new Set(["edit-refused", "save-refused"]);
+
+/**
+ * An error's code: a Lamina PDF error's `code`, or the desktop engine's, which it sends as its
+ * message (the shell's error then names only the refusal's kind, `edit-refused` or `save-refused`).
+ */
 export function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const { code, message } = error as { code?: unknown; message?: unknown };
-  if (typeof code === "string") return code;
-  return typeof message === "string" && /^[a-z]+(-[a-z]+)+$/.test(message) ? message : undefined;
+  const sent = typeof message === "string" && /^[a-z]+(-[a-z]+)+$/.test(message) ? message : undefined;
+  if (typeof code === "string") return REFUSALS.has(code) ? (sent ?? code) : code;
+  return sent;
 }
 
 /** Why a protect failed, in words; a raw message never reaches the person (it could hold anything). */
