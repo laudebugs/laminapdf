@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EditLog } from "./edit-log.js";
+import { EditLog, withoutSecrets } from "./edit-log.js";
 import type { EditHistory, EditResult, EditStep } from "./protocol.js";
 
 const step = (id: number): EditStep => ({ id, label: `step ${id}`, pages: [0], pageIds: ["p1.0"], at: id });
@@ -30,6 +30,26 @@ describe("the page's edit log", () => {
       sources: [],
       blobs: [],
     });
+  });
+
+  it("never keeps a protect's passwords, so the page holds none and the step isn't replayed", () => {
+    const log = new EditLog();
+    const protect = [
+      { op: "setEncryption", args: { user: "user-pw", owner: "owner-pw", permissions: { copy: false } } },
+    ] as never;
+    log.take(result([1]), { ops: protect, label: "Protect document" });
+    expect(log.replay()).toBeUndefined();
+    const kept = withoutSecrets(protect);
+    expect(JSON.stringify(kept)).not.toMatch(/user-pw|owner-pw/);
+    expect(kept).toEqual([{ op: "setEncryption", args: { permissions: { copy: false } } }]);
+    const plain = rotate(1);
+    expect(withoutSecrets(plain)).toBe(plain);
+  });
+
+  it("doesn't replay a removal of the protection, which needs the permissions password again", () => {
+    const log = new EditLog();
+    log.take(result([1]), { ops: [{ op: "removeEncryption", args: {} }] as never, label: "Remove protection" });
+    expect(log.replay()).toBeUndefined();
   });
 
   it("forgets steps a new edit cleared", () => {

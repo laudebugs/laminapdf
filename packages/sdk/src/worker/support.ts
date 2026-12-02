@@ -62,6 +62,7 @@ export const DOCUMENT_METHODS = {
   authenticateOwner: 1,
   canExtractText: 0,
   cancelRewrite: 0,
+  cancelEncryption: 0,
   hasText: 0,
   collection: 0,
   colorProfiles: 0,

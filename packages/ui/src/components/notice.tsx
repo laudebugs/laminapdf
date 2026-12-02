@@ -26,12 +26,17 @@ export interface NoticeProps {
   children?: ReactNode;
   /** The tint and icon colour; `neutral` when left out. */
   tone?: NoticeTone;
+  /**
+   * `status` when left out. `note` for a notice a dialog shows as it opens, which its description
+   * already leads to, so it isn't announced twice.
+   */
+  role?: "status" | "note";
 }
 
 /** An inline notice: a tinted strip with the tone's icon, a bold title and a sentence. */
-export function Notice({ title, children, tone = "neutral" }: NoticeProps): ReactNode {
+export function Notice({ title, children, tone = "neutral", role = "status" }: NoticeProps): ReactNode {
   return (
-    <div role="status" className="paper-notice" data-tone={tone}>
+    <div role={role} className="paper-notice" data-tone={tone}>
       <Icon name={NOTICE_ICONS[tone]} />
       <p className="paper-notice-text">
         <strong className="paper-notice-title">{title}</strong> {children}

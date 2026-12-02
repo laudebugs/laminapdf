@@ -1,5 +1,5 @@
 // Edit mode's toolbar for adding content (Paper A01, §7.24), under the top bar while Edit is the
-// mode: Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾, then the hint for the tool on. Each tool is its
+// mode: Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾ · Protect · Tools ▾, then the hint for the tool on. Each tool is its
 // command's view (useCommand), so it is disabled, with the reason, when the command can't run.
 // Shape ▾ is a split tool button: the toggle turns on the last shape used, and the chevron opens
 // the menu of the four.
@@ -175,6 +175,24 @@ function PageMarksMenu(): ReactNode {
   );
 }
 
+/** Protect (G06): opens Protect document…; visible on the toolbar, not in Tools ▾ (design language decision 3). */
+function ProtectButton(): ReactNode {
+  const view = useCommand("security.protect");
+  if (view.availability.state === "hidden") return null;
+  const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
+  return (
+    <AriaButton
+      className="paper-tool-toggle paper-protect-button"
+      isDisabled={reason !== undefined}
+      {...(reason === undefined ? {} : { "aria-description": reason })}
+      onPress={() => view.run()}
+    >
+      <Icon name="lock" size={16} />
+      <span>{laterMessage("content.protect")}</span>
+    </AriaButton>
+  );
+}
+
 /** Tools ▾: the tools of other modes that start from Edit; Form design for now. Out of view when none is registered. */
 function ToolsMenu(): ReactNode {
   const view = useCommand("form-design.open");
@@ -214,6 +232,7 @@ export function ContentToolbar({ tool, shape, hint }: ContentToolbarProps): Reac
       <Tool tool="image" on={tool === "image"} />
       <Shapes on={tool === "shape"} shape={shape} />
       <PageMarksMenu />
+      <ProtectButton />
       <ToolsMenu />
       <span className="paper-content-hint" role="status">
         {hint}

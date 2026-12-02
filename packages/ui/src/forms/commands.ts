@@ -19,10 +19,14 @@ function formCommand(
     home: CommandHome[];
     group?: Command["group"];
     keywords?: readonly string[];
+    /** The command changes the form, which the fill-in bit (9) must allow. */
+    fills?: boolean;
   },
 ): Command<undefined> {
+  const { fills, ...rest } = extra;
   return delegatedCommand(id, {
-    ...extra,
+    ...rest,
+    ...(fills === true ? { needs: "fill" as const } : {}),
     keywords: ["form", "fill", "field", ...(extra.keywords ?? [])],
     noSession: "form.unavailable",
     notInMode: "form.inFillSign",
@@ -55,9 +59,19 @@ export function formCommands(): Command<undefined>[] {
     formCommand("form.focus-next-required-field", { home: ["form-toolbar"] }),
     formCommand("form.focus-next-invalid-field", { home: ["form-toolbar"], keywords: ["error", "check", "attention"] }),
     formCommand("form.toggle-field-highlight", { home: ["form-toolbar"], group: "view" }),
-    formCommand("form.add-text", { icon: "add-text", home: ["form-toolbar"], keywords: ["flat", "text"] }),
-    formCommand("form.add-check", { icon: "check", home: ["form-toolbar"], keywords: ["flat", "check", "tick"] }),
-    formCommand("form.add-date", { icon: "date", home: ["form-toolbar"], keywords: ["flat", "date", "today"] }),
+    formCommand("form.add-text", { icon: "add-text", fills: true, home: ["form-toolbar"], keywords: ["flat", "text"] }),
+    formCommand("form.add-check", {
+      icon: "check",
+      fills: true,
+      home: ["form-toolbar"],
+      keywords: ["flat", "check", "tick"],
+    }),
+    formCommand("form.add-date", {
+      icon: "date",
+      fills: true,
+      home: ["form-toolbar"],
+      keywords: ["flat", "date", "today"],
+    }),
     formCommand("sign.add-signature-image", {
       icon: "signature-image",
       home: ["form-toolbar"],

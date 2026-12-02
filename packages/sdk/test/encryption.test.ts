@@ -120,6 +120,15 @@ describe("setEncryption", () => {
     expect(doc.hasPendingEncryption()).toBe(true);
   });
 
+  it("drops a protect waiting for the save when it is cancelled, and the saved file stays open", () => {
+    using doc = plain();
+    doc.setEncryption({ user: "user-pw", owner: "owner-pw" });
+    doc.cancelEncryption();
+    expect([doc.hasPendingEncryption(), doc.hasUnsavedChanges]).toEqual([false, false]);
+    using again = Document.open(doc.save());
+    expect(again.encryptionInfo()).toBeUndefined();
+  });
+
   it("keeps a protected file protected when it is edited and saved again", () => {
     using doc = Document.open(protect({ user: "pw", owner: "owner secret" }), { password: "pw" });
     doc.setMetadata({ title: "Edited" });

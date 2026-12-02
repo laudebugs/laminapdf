@@ -7,6 +7,7 @@ import type { CommandContext } from "../src/commands/types.ts";
 import { keyShortcuts } from "../src/edit/edit-area.tsx";
 import { inSentence, saveStateText, sessionStarted } from "../src/edit/edit-controls.ts";
 import { revertedText } from "../src/edit/outcome.ts";
+import { laterMessage } from "../src/later-messages.ts";
 import { FakeEdits, fakePlatform } from "./fakes.ts";
 
 function registry(): CommandRegistry {
@@ -96,13 +97,19 @@ describe("the edit commands", () => {
     expect(commands.availability("edit.redo", ctx).state).toBe("available");
   });
 
-  it("disable every edit for an encrypted document, saying why", () => {
+  it("disable turning pages when the file's permissions forbid page changes, saying why", () => {
     const commands = registry();
-    const ctx = context(new FakeEdits(["a"], 1, { blocked: "encrypted" }), { "pages.rotate-right": () => undefined });
+    const ctx = context(new FakeEdits(["a"], 1, { forbidden: ["organise"] }), {
+      "pages.rotate-right": () => undefined,
+    });
     expect(commands.availability("pages.rotate-right", ctx)).toEqual({
       state: "disabled",
-      reason: "This file is encrypted, so it can't be edited yet.",
+      reason: laterMessage("edit.forbidden.organise"),
     });
+    const free = context(new FakeEdits(["a"], 1, { forbidden: ["comment"] }), {
+      "pages.rotate-right": () => undefined,
+    });
+    expect(commands.availability("pages.rotate-right", free).state).toBe("available");
   });
 
   it("undo, redo and go to a step through the session", async () => {

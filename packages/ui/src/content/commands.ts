@@ -80,6 +80,7 @@ function contentCommand<Args>(
     keywords: ["edit", "add", "content", ...(extra.keywords ?? [])],
     noSession: "content.unavailable",
     notInMode: "content.inEdit",
+    needs: "edit",
   });
 }
 

@@ -5,7 +5,8 @@
 // save, the new worker opens the saved file, so only the steps since the save are replayed.
 // Steps that copy pages from another file need it again: the log keeps the bytes of each source
 // document a logged step names, and a new worker adds them before the steps. The page never keeps
-// a password, so a step that names an encrypted source can't be replayed.
+// a password, so a step that names an encrypted source, or a protect (whose passwords it drops),
+// can't be replayed.
 
 import type { Op } from "@laminapdf/sdk";
 import {
@@ -41,6 +42,25 @@ function blobsOf(ops: readonly Op[]): string[] {
   return ops.flatMap((op) => {
     const file = op.op === "attachFile" ? (op.args as { readonly file?: unknown }).file : undefined;
     return typeof file === "string" ? [file] : [];
+  });
+}
+
+/** The ops that carry passwords: the page keeps them without, so it never holds a password. */
+const SECRET_OPS: ReadonlySet<string> = new Set(["setEncryption"]);
+
+/** The ops that change the protection, which a new worker can't make again. */
+const PROTECTION_OPS: ReadonlySet<string> = new Set(["setEncryption", "removeEncryption"]);
+
+/**
+ * `ops` without their passwords (`setEncryption`'s `user` and `owner`); `ops` itself when none
+ * carries one. A step kept without them can't be applied again, so the log won't replay it.
+ */
+export function withoutSecrets(ops: readonly Op[]): readonly Op[] {
+  if (!ops.some((op) => SECRET_OPS.has(op.op))) return ops;
+  return ops.map((op) => {
+    if (!SECRET_OPS.has(op.op)) return op;
+    const { user: _user, owner: _owner, ...rest } = op.args as Record<string, unknown>;
+    return { ...op, args: rest } as Op;
   });
 }
 
@@ -123,22 +143,8 @@ export class EditLog {
     },
   ): void {
     if (result.reverted?.some((step) => step.outcome !== "applied")) this.#replayable = false;
+    if (edit !== undefined) this.#logStep(result, edit);
     const { steps, dropped } = result.history;
-    const newest = steps.at(-1);
-    if (edit !== undefined && newest !== undefined && !this.#steps.some((s) => s.id === newest.id)) {
-      // A contents page's step replays its laid-out page, which the worker's answer carries.
-      const contents = edit.contents ?? result.contents;
-      // An import's step replays its file, which the worker's answer carries.
-      const imported = edit.imported ?? result.imported;
-      this.#steps.push({
-        id: newest.id,
-        ops: edit.ops,
-        ...(contents === undefined ? {} : { contents }),
-        ...(imported === undefined ? {} : { imported }),
-        label: newest.label,
-        at: newest.at,
-      });
-    }
     // The depth limit dropped the oldest steps of the last answer, as many as `dropped` grew by:
     // still part of the document, so a replay needs those this log holds (since a save, the older
     // ones are in the saved file). A step gone otherwise was cleared by a new edit.
@@ -153,6 +159,41 @@ export class EditLog {
     // A source no step names any more is never replayed: its bytes go. Only an edit clears
     // steps for good, and only after an edit is a source just added sure to be named already.
     if (edit !== undefined) this.#forgetUnnamed();
+  }
+
+  /** Logs the step `edit` made, the newest of `result`'s history, unless it is logged already. */
+  #logStep(
+    result: EditResult,
+    edit: {
+      readonly ops: readonly Op[];
+      readonly contents?: ContentsInsert;
+      readonly imported?: ImportedFile;
+    },
+  ): void {
+    const newest = result.history.steps.at(-1);
+    if (newest === undefined || this.#steps.some((s) => s.id === newest.id)) return;
+    // A contents page's step replays its laid-out page, which the worker's answer carries.
+    const contents = edit.contents ?? result.contents;
+    // An import's step replays its file, which the worker's answer carries.
+    const imported = edit.imported ?? result.imported;
+    this.#steps.push({
+      id: newest.id,
+      ops: this.#kept(edit.ops),
+      ...(contents === undefined ? {} : { contents }),
+      ...(imported === undefined ? {} : { imported }),
+      label: newest.label,
+      at: newest.at,
+    });
+  }
+
+  /**
+   * What the log keeps of an edit's `ops`: them without their passwords. A change of protection
+   * isn't made again: a protect's passwords stay in the worker, and a removal needs the
+   * permissions password, which a new worker never gets.
+   */
+  #kept(ops: readonly Op[]): readonly Op[] {
+    if (ops.some((op) => PROTECTION_OPS.has(op.op))) this.#replayable = false;
+    return withoutSecrets(ops);
   }
 
   /** Forgets the sources and blobs no logged step names: a replay never needs them. */

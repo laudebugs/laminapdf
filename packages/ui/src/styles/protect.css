@@ -1,0 +1,129 @@
+/* Protect (Paper G06): the Protect dialog's groups under their checkboxes (the two open-password
+   fields side by side, the limits with the allowed actions in two columns), the notes, the Remove
+   protection dialog's summary, the action that sits at the start of the actions row, and the
+   protection panel's facts. */
+@layer paper.components {
+  .paper-protect {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-14);
+    min-inline-size: 0;
+  }
+
+  .paper-protect .paper-choice {
+    font-weight: 600;
+  }
+
+  /* Under the checkbox that opens it, lined up past the 16 px box and its 8 px gap. */
+  .paper-protect-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-10);
+    padding-inline-start: var(--paper-space-24);
+  }
+
+  .paper-protect-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--paper-space-12);
+  }
+
+  .paper-protect-pair-help {
+    grid-column: 1 / -1;
+  }
+
+  .paper-protect-password {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-8);
+    min-inline-size: 0;
+  }
+
+  .paper-protect-allowed {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--paper-space-4) var(--paper-space-12);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .paper-protect-allowed > legend {
+    grid-column: 1 / -1;
+    padding: 0;
+    margin-block-end: var(--paper-space-4);
+  }
+
+  .paper-protect-allowed .paper-choice {
+    font-weight: 400;
+  }
+
+  .paper-protect-note {
+    margin: 0;
+    font: var(--paper-type-caption);
+    color: var(--paper-text-2);
+  }
+
+  /* Save a protected copy… and Change passwords or limits…: at the start of the actions row. */
+  .paper-protect-start {
+    display: flex;
+    margin-inline-end: auto;
+  }
+
+  .paper-protect-summary,
+  .paper-protect-facts {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: var(--paper-space-6) var(--paper-space-16);
+    margin: 0;
+    font: var(--paper-type-caption);
+  }
+
+  .paper-protect-summary {
+    padding: var(--paper-space-12);
+    background: var(--paper-field);
+    border: var(--paper-border-width) solid var(--paper-hairline);
+    border-radius: var(--paper-radius-4);
+  }
+
+  .paper-protect-summary > div,
+  .paper-protect-facts > div {
+    display: contents;
+  }
+
+  .paper-protect-summary dt,
+  .paper-protect-facts dt {
+    font-weight: 600;
+    color: var(--paper-text-2);
+  }
+
+  .paper-protect-summary dd,
+  .paper-protect-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .paper-protect-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-22);
+  }
+
+  .paper-protect-facts {
+    grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr);
+  }
+
+  .paper-protect-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--paper-space-8);
+  }
+
+  @media (max-width: 30em) {
+    .paper-protect-pair,
+    .paper-protect-allowed {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

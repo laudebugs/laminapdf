@@ -1,0 +1,351 @@
+// Protect document… and Remove protection… (Paper G06) from opening a dialog to the file written:
+// what the file's protection is now (the status bar's item and the protection panel read it too),
+// the Protect dialog's choices with a signed file's signatures and a PDF/A claim, protecting and
+// saving or saving a protected copy, and the Remove protection dialog with its permissions
+// password, checked before anything changes. The app gives the calls (`ProtectHost`): the web
+// reader's document worker, the desktop's engine. A store, so the dialogs, the status item and
+// the panel draw from one state.
+//
+// The passwords never enter the state: a dialog reads them from its own fields and passes them to
+// one call, which hands them to the host and keeps no reference once it returns.
+
+import { laterMessage } from "../later-messages.js";
+import {
+  choicesFrom,
+  DEFAULT_CHOICES,
+  needsPermissionsPassword,
+  type ProtectChoices,
+  type ProtectionInfo,
+  type ProtectOptions,
+  type ProtectPasswords,
+  type ProtectSignature,
+  protectOptions,
+  protectProblems,
+  canProtect,
+} from "./protect.js";
+
+/** How the open document is protected now. */
+export interface ProtectionNow {
+  /** The file's protection; undefined when it isn't encrypted. */
+  readonly info: ProtectionInfo | undefined;
+  /** Whether the file asks for a password to open it. */
+  readonly needsPassword: boolean;
+  /** A protect or a removal waits for the next save. */
+  readonly pending: "set" | "remove" | undefined;
+}
+
+/** What the flow asks of the app. */
+export interface ProtectHost {
+  /** How the document is protected now. */
+  security(): Promise<ProtectionNow>;
+  /** The signatures a rewrite of the document removes, named as the file names them. */
+  signatures(): Promise<readonly ProtectSignature[]>;
+  /** Whether the file says it meets PDF/A, which forbids encryption. */
+  claimsPdfa(): Promise<boolean>;
+  /**
+   * Protects the document with `options` as one step (taking the PDF/A claim out first when
+   * `removeClaim` says so), then saves it; `signed` says the person agreed to the signatures going.
+   * Resolves whether the file was written (false: the person cancelled the save).
+   */
+  protect(options: ProtectOptions, how: { readonly removeClaim: boolean; readonly signed: boolean }): Promise<boolean>;
+  /** Writes a protected copy of the document, which stays as it is; resolves whether it was written. */
+  protectCopy(options: ProtectOptions, how: { readonly removeClaim: boolean }): Promise<boolean>;
+  /** Checks `password` as the permissions password; throws `wrong-password` when it isn't. */
+  authenticate(password: string): Promise<void>;
+  /** Removes the protection as one step, which the next save writes. */
+  remove(): Promise<void>;
+}
+
+/** The Protect dialog. */
+export interface ProtectPhase {
+  readonly phase: "protect";
+  readonly choices: ProtectChoices;
+  /** Opened to change a protected file's passwords or limits. */
+  readonly change: boolean;
+  /** The signatures protecting removes. */
+  readonly signatures: readonly ProtectSignature[];
+  /** The file says it meets PDF/A: protecting takes that claim out first. */
+  readonly pdfa: boolean;
+  /** What is running: the protect and save, or the copy. */
+  readonly busy: "protect" | "copy" | undefined;
+  /** Why the last try failed, in words. */
+  readonly error: string | undefined;
+}
+
+/** The Remove protection dialog. */
+export interface RemovePhase {
+  readonly phase: "remove";
+  readonly info: ProtectionInfo;
+  readonly needsPassword: boolean;
+  /** Whether the permissions password must be typed first. */
+  readonly field: boolean;
+  /** What is wrong with the field: a password that didn't match, or none typed. */
+  readonly wrong: "wrong" | "empty" | undefined;
+  readonly busy: boolean;
+  readonly error: string | undefined;
+}
+
+/** Which dialog shows, and its state. */
+export type ProtectDialogState =
+  | { readonly phase: "closed" }
+  | { readonly phase: "reading" }
+  | ProtectPhase
+  | RemovePhase
+  | { readonly phase: "failed"; readonly reason: string };
+
+/** What the dialogs, the status item and the panel draw. */
+export interface ProtectState {
+  readonly dialog: ProtectDialogState;
+  /** How the file is protected, as last read; undefined until read. */
+  readonly now: ProtectionNow | undefined;
+  /** Whether the protection panel shows. */
+  readonly panelOpen: boolean;
+}
+
+const START: ProtectState = { dialog: { phase: "closed" }, now: undefined, panelOpen: false };
+
+/** The error codes with words of their own. */
+const KNOWN_ERRORS = [
+  "encryption-pdfa-conflict",
+  "owner-password-required",
+  "encryption-no-password",
+  "encryption-no-entropy",
+  "edit-diverged",
+] as const;
+
+/** An error's code: a Lamina PDF error's `code`, or the desktop engine's, which it sends as its message. */
+export function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (typeof code === "string") return code;
+  return typeof message === "string" && /^[a-z]+(-[a-z]+)+$/.test(message) ? message : undefined;
+}
+
+/** Why a protect failed, in words; a raw message never reaches the person (it could hold anything). */
+function protectWords(error: unknown): string {
+  const code = errorCode(error);
+  const known = KNOWN_ERRORS.find((k) => k === code);
+  return laterMessage(known === undefined ? "protect.error.other" : `protect.error.${known}`);
+}
+
+/** The flow over `host`. */
+export class ProtectFlow {
+  readonly #host: ProtectHost;
+  readonly #listeners = new Set<() => void>();
+  #state: ProtectState = START;
+  /** Counts openings, so an answer for one since closed changes nothing. */
+  #turn = 0;
+
+  constructor(host: ProtectHost) {
+    this.#host = host;
+  }
+
+  getState = (): ProtectState => this.#state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  /** Reads how the file is protected now, for the status item and the panel. */
+  async refresh(): Promise<ProtectionNow | undefined> {
+    try {
+      const now = await this.#host.security();
+      this.#set({ now, ...(now.info === undefined ? { panelOpen: false } : {}) });
+      return now;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Opens Protect document…. A protected file whose protection may change opens it with its
+   * limits; one that needs the permissions password first opens Remove protection's summary,
+   * whose Change passwords or limits… asks for it.
+   */
+  async openProtect(): Promise<void> {
+    const turn = ++this.#turn;
+    this.#set({ dialog: { phase: "reading" } });
+    const now = await this.refresh();
+    if (turn !== this.#turn) return;
+    if (now === undefined) {
+      this.#set({ dialog: { phase: "failed", reason: laterMessage("protect.error.other") } });
+      return;
+    }
+    if (now.info !== undefined && needsPermissionsPassword(now.info)) {
+      this.#showRemove(now.info, now.needsPassword);
+      return;
+    }
+    const choices = now.info === undefined ? DEFAULT_CHOICES : choicesFrom(now.info, now.needsPassword);
+    await this.#showProtect(choices, now.info !== undefined, turn);
+  }
+
+  /** Reads what the Protect dialog warns of, then shows it with `choices`. */
+  async #showProtect(choices: ProtectChoices, change: boolean, turn: number): Promise<void> {
+    const [signatures, pdfa] = await Promise.all([
+      this.#host.signatures().catch(() => []),
+      this.#host.claimsPdfa().catch(() => false),
+    ]);
+    if (turn !== this.#turn) return;
+    this.#set({
+      dialog: { phase: "protect", choices, change, signatures, pdfa, busy: undefined, error: undefined },
+    });
+  }
+
+  /** Opens Remove protection…; nothing happens for a file that isn't protected. */
+  async openRemove(): Promise<void> {
+    const turn = ++this.#turn;
+    this.#set({ dialog: { phase: "reading" } });
+    const now = await this.refresh();
+    if (turn !== this.#turn) return;
+    if (now?.info === undefined) {
+      this.#set({ dialog: { phase: "closed" } });
+      return;
+    }
+    this.#showRemove(now.info, now.needsPassword);
+  }
+
+  #showRemove(info: ProtectionInfo, needsPassword: boolean): void {
+    this.#set({
+      dialog: {
+        phase: "remove",
+        info,
+        needsPassword,
+        field: needsPermissionsPassword(info),
+        wrong: undefined,
+        busy: false,
+        error: undefined,
+      },
+    });
+  }
+
+  /** Changes the Protect dialog's choices. */
+  choose(next: Partial<ProtectChoices>): void {
+    const { dialog } = this.#state;
+    if (dialog.phase !== "protect") return;
+    this.#set({ dialog: { ...dialog, choices: { ...dialog.choices, ...next }, error: undefined } });
+  }
+
+  /**
+   * Protects with `passwords` and the dialog's choices: and saves (`copy` false), or writes a
+   * protected copy. Resolves whether it went ahead: false when the fields have a problem (the
+   * dialog shows it), the person cancelled the save, or it failed (the dialog says why).
+   */
+  async protect(passwords: ProtectPasswords, copy: boolean): Promise<boolean> {
+    const { dialog } = this.#state;
+    if (dialog.phase !== "protect" || dialog.busy !== undefined) return false;
+    if (!canProtect(protectProblems(dialog.choices, passwords))) return false;
+    const options = protectOptions(dialog.choices, passwords);
+    const turn = this.#turn;
+    this.#set({ dialog: { ...dialog, busy: copy ? "copy" : "protect", error: undefined } });
+    try {
+      const done = copy
+        ? await this.#host.protectCopy(options, { removeClaim: dialog.pdfa })
+        : await this.#host.protect(options, { removeClaim: dialog.pdfa, signed: dialog.signatures.length > 0 });
+      if (turn !== this.#turn) return done;
+      if (done) this.close();
+      else this.#set({ dialog: { ...dialog, busy: undefined } });
+      if (done && !copy) void this.refresh();
+      return done;
+    } catch (error) {
+      if (turn === this.#turn) {
+        const pdfa = dialog.pdfa || errorCode(error) === "encryption-pdfa-conflict";
+        this.#set({ dialog: { ...dialog, pdfa, busy: undefined, error: protectWords(error) } });
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Remove protection: checks `password` as the permissions password first when the field shows
+   * (a wrong one changes nothing), then removes the protection as one step. A file the core still
+   * refuses shows the field.
+   */
+  async remove(password: string): Promise<boolean> {
+    const authorised = await this.#authorise(password);
+    if (!authorised) return false;
+    const dialog = this.#state.dialog as RemovePhase;
+    const turn = this.#turn;
+    try {
+      await this.#host.remove();
+      if (turn === this.#turn) this.close();
+      void this.refresh();
+      return true;
+    } catch (error) {
+      if (turn !== this.#turn) return false;
+      if (errorCode(error) === "owner-password-required") {
+        this.#set({ dialog: { ...dialog, field: true, busy: false, wrong: undefined } });
+      } else {
+        this.#set({
+          dialog: { ...dialog, busy: false, error: laterMessage("remove.failed", { reason: protectWords(error) }) },
+        });
+      }
+      return false;
+    }
+  }
+
+  /** Change passwords or limits…: the permissions password first when the field shows, then Protect, pre-filled. */
+  async change(password: string): Promise<boolean> {
+    if (!(await this.#authorise(password))) return false;
+    const dialog = this.#state.dialog as RemovePhase;
+    await this.#showProtect(choicesFrom(dialog.info, dialog.needsPassword), true, this.#turn);
+    return true;
+  }
+
+  /**
+   * Checks `password` when the Remove dialog's field shows; true when the protection may change.
+   * The dialog is busy meanwhile, and says what was wrong.
+   */
+  async #authorise(password: string): Promise<boolean> {
+    const { dialog } = this.#state;
+    if (dialog.phase !== "remove" || dialog.busy) return false;
+    if (!dialog.field) return true;
+    if (password === "") {
+      this.#set({ dialog: { ...dialog, wrong: "empty" } });
+      return false;
+    }
+    const turn = this.#turn;
+    this.#set({ dialog: { ...dialog, busy: true, wrong: undefined, error: undefined } });
+    try {
+      await this.#host.authenticate(password);
+      if (turn !== this.#turn) return false;
+      this.#set({ dialog: { ...dialog, field: false, busy: false, wrong: undefined } });
+      void this.refresh();
+      return true;
+    } catch (error) {
+      if (turn !== this.#turn) return false;
+      const wrong = errorCode(error) === "wrong-password";
+      this.#set({
+        dialog: {
+          ...dialog,
+          busy: false,
+          wrong: wrong ? "wrong" : undefined,
+          error: wrong ? undefined : laterMessage("remove.failed", { reason: protectWords(error) }),
+        },
+      });
+      return false;
+    }
+  }
+
+  /** Closes the dialog. */
+  close(): void {
+    this.#turn += 1;
+    this.#set({ dialog: { phase: "closed" } });
+  }
+
+  /** Shows the protection panel. */
+  openPanel(): void {
+    this.#set({ panelOpen: true });
+    void this.refresh();
+  }
+
+  /** Hides the protection panel. */
+  closePanel(): void {
+    this.#set({ panelOpen: false });
+  }
+
+  #set(next: Partial<ProtectState>): void {
+    this.#state = { ...this.#state, ...next };
+    for (const listener of [...this.#listeners]) listener();
+  }
+}

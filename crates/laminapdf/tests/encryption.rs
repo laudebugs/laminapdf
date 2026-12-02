@@ -135,6 +135,25 @@ fn runtime_password(label: &str) -> String {
     format!("{label}-{:016x}", RandomState::new().hash_one(label))
 }
 
+/// A protect waiting for the save can be dropped (an editor's undo of it): the save then writes
+/// the file unprotected, and a removal can be dropped the same way.
+#[test]
+fn a_change_of_protection_waiting_for_the_save_can_be_dropped() {
+    let (user, owner) = (runtime_password("open"), runtime_password("owner"));
+    let mut doc = plain();
+    doc.apply(vec![Op::from(SetEncryption::new(&user, &owner))]).unwrap();
+    doc.cancel_encryption().unwrap();
+    assert!(!doc.has_pending_encryption());
+    let saved = doc.save(&SaveOptions::new().with_entropy_seed(SEED)).unwrap();
+    assert!(!saved.report.encrypted());
+    let bytes = protected(SetEncryption::new(&user, &owner));
+    let mut again = Document::open_bytes(bytes, OpenOptions::new().with_password(owner.as_str())).unwrap();
+    again.apply(vec![Op::from(laminapdf::RemoveEncryption::new())]).unwrap();
+    assert!(again.removes_encryption());
+    again.cancel_encryption().unwrap();
+    assert!(!again.removes_encryption());
+}
+
 /// Removing the protection (G.05): refused for the open password, which restricts, until the
 /// permissions password is given; then one plaintext revision that opens without a password.
 /// capability: G.05 pdf round-trip

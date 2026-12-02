@@ -65,6 +65,7 @@ import type {
   Revision,
   SanitiseCategory,
   SanitiseReport,
+  EncryptionInfo,
   SaveOptions,
   SaveReport,
   StructureNode,
@@ -139,9 +140,8 @@ export interface OpenedDocument {
   /** The title in the file's metadata, for the window's title; absent when the file has none. */
   readonly title?: string;
   /**
-   * Whether the file is encrypted. The viewer still takes no edit to it: its edits are drawn from
-   * a copy the render backend opens without the password (the worker doesn't keep the password
-   * for that yet), though saving now keeps the protection.
+   * Whether the file is encrypted. It takes edits like any other: the worker keeps its password
+   * while it is open, to draw the edits, and saving keeps the protection.
    */
   readonly encrypted: boolean;
   /**
@@ -153,8 +153,39 @@ export interface OpenedDocument {
   readonly forbidden?: readonly Forbidden[];
 }
 
-/** A kind of tool an encrypted file's permissions can forbid: Comment mode's (bit 6, ISO 32000-2 Table 22). */
-export type Forbidden = "comment";
+/** A signature as a notice names it (`signatureNames`): every part is what the file says, unchecked. */
+export interface SignatureName {
+  /** The field's ID, as the save plan gives it. */
+  readonly field: string;
+  /** The field's name (its tooltip `/TU`, else its partial name `/T`). */
+  readonly fieldName?: string;
+  /** The signer's name as the signature states it (`/Name`). */
+  readonly signer?: string;
+  /** When the signature says it was signed (`/M`), as an ISO 8601 date (`2026-10-29`). */
+  readonly date?: string;
+}
+
+/**
+ * A kind of tool an encrypted file's permissions can forbid (ISO 32000-2 Table 22): Comment mode's
+ * (bit 6), Edit mode's and the page marks (`edit`, bit 4), Organise's page changes (bit 11) and
+ * Fill & Sign's (`fill`, bit 9).
+ */
+export type Forbidden = "comment" | "edit" | "organise" | "fill";
+
+/**
+ * How the open document is protected now (`security`): its base file's protection, what that
+ * forbids whoever opened it, and a change of protection waiting for the next save.
+ */
+export interface DocumentSecurity {
+  /** The protection of the file as opened or last saved; undefined when it isn't encrypted. Never a key. */
+  readonly info: EncryptionInfo | undefined;
+  /** What the protection forbids now: nothing once the permissions password opened it or was given. */
+  readonly forbidden: readonly Forbidden[];
+  /** A protect (`set`) or a removal (`remove`) waits for the next save. */
+  readonly pending: "set" | "remove" | undefined;
+  /** Whether the file as opened or last saved asks for a password to open. */
+  readonly needsPassword: boolean;
+}
 
 /**
  * What an edit, an undo or a redo did, for the view to redraw (`applyEdit`, `undoEdit`,
@@ -567,6 +598,19 @@ export interface Methods {
   /** What saving document `document` with `ops` applied would break, before they apply: each signature restriction they violate. */
   wouldViolate: { params: [ops: readonly Op[], document: number]; result: Violation[] };
   previewSanitise: { params: [categories: readonly SanitiseCategory[], document: number]; result: SanitiseReport };
+  /** How document `document` is protected now. */
+  security: { params: [document: number]; result: DocumentSecurity };
+  /**
+   * Checks `password` as document `document`'s permissions password, which lifts its limits and
+   * lets its protection change; nothing changes when it is wrong (`wrong-password`).
+   */
+  authenticateOwner: { params: [password: string, document: number]; result: DocumentSecurity };
+  /**
+   * The signatures `fields` (field IDs, as a save plan names them) hold, with the names their
+   * fields and signers give and when they say they were signed: what a notice names before a
+   * rewrite removes them.
+   */
+  signatureNames: { params: [fields: readonly string[], document: number]; result: SignatureName[] };
   copyEdits: { params: [options: SaveOptions, document: number]; result: SavedCopy };
   /** A copy of document `document` as a save with `options` writes it with `ops` applied, which leaves the document as it was. */
   copyWithEdit: { params: [ops: readonly Op[], options: SaveOptions, document: number]; result: EditedCopy };

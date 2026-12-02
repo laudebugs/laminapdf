@@ -109,6 +109,7 @@
   }
 
   .paper-marks-menu-button,
+  .paper-protect-button,
   .paper-tools-menu-button {
     display: inline-flex;
     align-items: center;

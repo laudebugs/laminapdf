@@ -11,7 +11,7 @@
 // worked does the model adopt it as its saved file (`adoptEdits`), so a failed write leaves every
 // edit unsaved.
 
-import type { RenderSource } from "@laminapdf/render";
+import { isRenderError, type RenderDocument, type RenderOpenOptions, type RenderSource } from "@laminapdf/render";
 import type {
   AddedObject,
   AnnotFont,
@@ -45,6 +45,7 @@ import type {
   EditedCopy,
   EditHistory,
   EditResult,
+  EditStep,
   ImportedComments,
   ImportedFile,
   ReplayedStep,
@@ -59,6 +60,7 @@ import {
   type EditState,
   filling,
   followEdit,
+  keepKeys,
   type Open,
   rebaseReopen,
   switchToTextCopy,
@@ -104,9 +106,6 @@ function diverged(cause?: unknown): LaminaPdfError<"edit-diverged"> {
   );
 }
 
-/** Why an encrypted document takes no edit: its edits can't be written into memory to be drawn. */
-const ENCRYPTED = "an encrypted document can't be edited yet: its edits can't be saved (encrypted-base)";
-
 /** The edit session's history of document `id`. */
 export function editHistory(id: number): EditHistory {
   const { edit } = current(id);
@@ -116,7 +115,6 @@ export function editHistory(id: number): EditHistory {
 /** Throws why document `opened` can't take an edit, undo or redo now, if it can't. */
 function editable(opened: Open): void {
   if (opened.edit.diverged) throw diverged();
-  if (opened.model.isEncrypted) throw new Error(ENCRYPTED);
 }
 
 /**
@@ -124,7 +122,7 @@ function editable(opened: Open): void {
  * module (any font) when `text` is set, else the extract module (Helvetica, Times and Courier).
  * A document opened before those modules loaded is in the base module, which refuses text boxes.
  *
- * @throws a diverged or encrypted document's error; when the file's bytes were let go; the
+ * @throws a diverged document's error; when the file's bytes were let go; the
  *   module's load error.
  */
 export function editInTextCopy(text: boolean, id: number): Promise<void> {
@@ -142,7 +140,7 @@ export function editInTextCopy(text: boolean, id: number): Promise<void> {
  *
  * @throws the op's error (nothing changed); a save or reopen error, after the transaction is
  *   undone, so the model again matches what is drawn; an error saying the document must be opened
- *   again when that undo failed too, and for every edit after it; an encrypted document's refusal.
+ *   again when that undo failed too, and for every edit after it.
  */
 export function applyEdit(
   ops: readonly Op[],
@@ -263,8 +261,11 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
   const { model, edit } = opened;
   const known = await knownOrder(opened, signal);
   const edited = await model.ensure(() => make(model, change), { signal });
+  // A protect's passwords open what is drawn from now on, changed or not.
+  keepKeys(opened, ops);
   if (!edited.changed) {
     if (asksRewrite(model, edited)) recordRewrite(opened, change, label, Date.now());
+    else if (changesProtection(ops)) recordSecurity(opened, change, label, Date.now());
     return { pages: [], history: historyOf(edit.session, false, edit.order), ...sanitisedOf(edited) };
   }
   edit.copy = undefined;
@@ -290,7 +291,7 @@ async function apply(change: Change, id: number, signal: AbortSignal, label: str
     label,
     pages.length > 0 ? pages : listed(after, edited.touchedPages),
     Date.now(),
-    edit.rewrites.dropped,
+    droppedFrom(edit),
   );
   if (after.moved) edit.reorders.set(step.id, onlyMoves(ops));
   const relabels = setsLabels(ops);
@@ -325,6 +326,77 @@ function asksRewrite(model: Document, edited: { readonly sanitised?: SanitiseRep
   return edited.sanitised !== undefined && model.rewriteRequested();
 }
 
+/** The ops that change only the protection the next save writes, which no object holds. */
+const SECURITY_OPS: ReadonlySet<string> = new Set(["setEncryption", "removeEncryption"]);
+
+/** Whether `ops` only change the protection: a protect or a removal, a step with no undo entry. */
+function changesProtection(ops: readonly Op[]): boolean {
+  return ops.length > 0 && ops.every((op) => SECURITY_OPS.has(op.op));
+}
+
+/** Tells both kinds of barrier step that the depth limit dropped `step`. Pass it to `record`. */
+function droppedFrom(edit: EditState) {
+  return (step: EditStep): void => {
+    edit.rewrites.dropped(step);
+    edit.security.dropped(step);
+  };
+}
+
+/** Records the protect or removal `change` as a step named `label`, with no pages. */
+function recordSecurity(opened: Open, change: Change, label: string, time: number): void {
+  const { edit } = opened;
+  edit.copy = undefined;
+  const step = record(edit.session, label, [], time, droppedFrom(edit));
+  edit.security.add(step.id, change.ops);
+  followEdit(opened, followed(change));
+}
+
+/**
+ * Undoes or redoes the protect or removal step `id`: redoing applies its ops again; undoing drops
+ * the change the next save would make, then makes again the newest such step still done before
+ * it, since the model holds one change of protection at a time.
+ */
+async function moveSecurity(opened: Open, id: number, way: "undo" | "redo"): Promise<void> {
+  const { model, edit } = opened;
+  const again = async (ops: readonly Op[]) => {
+    await model.ensure(() => model.apply(ops));
+    followEdit(opened, ops);
+  };
+  if (way === "redo") {
+    await again(edit.security.made(id) ?? []);
+    return;
+  }
+  await settleProtection(opened, id);
+}
+
+/**
+ * Drops the change of protection the model holds and makes again the newest protection step done
+ * (but `except`): what the session's steps say the next save writes.
+ */
+async function settleProtection(opened: Open, except?: number): Promise<void> {
+  const { model, edit } = opened;
+  model.cancelEncryption();
+  followEdit(opened, { cancelEncryption: true });
+  const { steps, position } = edit.session;
+  const before = steps
+    .slice(0, position)
+    .filter((step) => step.id !== except && edit.security.has(step.id))
+    .at(-1);
+  const ops = before === undefined ? undefined : edit.security.made(before.id);
+  if (ops === undefined) return;
+  await model.ensure(() => model.apply(ops));
+  followEdit(opened, ops);
+}
+
+/** Undoes or redoes the barrier step `id`, a rewrite-only or a protection step; false for any other step. */
+async function moveBarrier(opened: Open, id: number | undefined, way: "undo" | "redo"): Promise<boolean> {
+  if (id === undefined) return false;
+  if (opened.edit.rewrites.has(id)) await moveRewrite(opened, id, way);
+  else if (opened.edit.security.has(id)) await moveSecurity(opened, id, way);
+  else return false;
+  return true;
+}
+
 /** Records the rewrite-only edit `change` as a step named `label`, with no pages. */
 function recordRewrite(opened: Open, change: Change, label: string, time: number): void {
   const { edit } = opened;
@@ -332,7 +404,7 @@ function recordRewrite(opened: Open, change: Change, label: string, time: number
   // The session forgets its undone steps here, but the model, whose transaction changed nothing,
   // may keep their redo entries: harmless, since no step of the session redoes past this one, and
   // the next edit that changes something clears them.
-  const step = record(edit.session, label, [], time, edit.rewrites.dropped);
+  const step = record(edit.session, label, [], time, droppedFrom(edit));
   edit.rewrites.add(step.id, change.ops);
   followEdit(opened, followed(change));
 }
@@ -437,11 +509,7 @@ async function moveTo(position: () => number, id: number, signal: AbortSignal): 
  */
 async function moveOne(opened: Open, way: "undo" | "redo", ids: Set<string>, signal: AbortSignal): Promise<Outcome> {
   const { model, edit } = opened;
-  const step = nextStep(edit.session, way);
-  if (step !== undefined && edit.rewrites.has(step)) {
-    await moveRewrite(opened, step, way);
-    return "applied";
-  }
+  if (await moveBarrier(opened, nextStep(edit.session, way), way)) return "applied";
   const reverted = await model.ensure(() => (way === "undo" ? model.undo() : model.redo()), { signal });
   // The model has no entry where the session has a step: they disagree, which only a bug does.
   if (reverted === undefined) throw new Error(`the document has nothing to ${way}`);
@@ -459,8 +527,7 @@ async function takeBack(opened: Open, kept: Session, done: readonly RevertedStep
   for (const step of [...done].reverse()) {
     if (step.outcome === "skipped") continue;
     const back = step.way === "undo" ? "redo" : "undo";
-    if (edit.rewrites.has(step.step.id)) await moveRewrite(opened, step.step.id, back);
-    else {
+    if (!(await moveBarrier(opened, step.step.id, back))) {
       await revert(model, edit, back, failure);
       followEdit(opened, back);
     }
@@ -521,9 +588,7 @@ async function replay(
     let order = known;
     for (const step of steps) order = await replayStep(opened, step, order, ids, signal);
     for (let i = 0; i < undone && edit.session.position > 0; i++) {
-      const step = nextStep(edit.session, "undo");
-      if (step !== undefined && edit.rewrites.has(step)) {
-        await moveRewrite(opened, step, "undo");
+      if (await moveBarrier(opened, nextStep(edit.session, "undo"), "undo")) {
         stepBack(edit.session, "applied");
         continue;
       }
@@ -579,7 +644,7 @@ async function replayStep(
     step.label,
     pages.filter((page) => wanted.has(page.id)),
     step.at,
-    edit.rewrites.dropped,
+    droppedFrom(edit),
   );
   if (setsLabels(step.ops)) edit.relabels.add(recorded.id);
   if (samePages(pages, order)) return order;
@@ -753,7 +818,11 @@ async function reopen(opened: Open): Promise<void> {
         : joined([edit.source, bytesSource(drawn.bytes)]);
   const options = edit.renderLimits === undefined ? {} : { limits: edit.renderLimits };
   // Not the caller's signal: the model has moved on, so the reopen finishes either way.
-  const next = await filling(opened.remote, () => currentBackend().open(source, options), new AbortController().signal);
+  const next = await filling(
+    opened.remote,
+    () => openWithKeys(source, options, opened.keys),
+    new AbortController().signal,
+  );
   const old = opened.render;
   opened.render = next;
   old.close();
@@ -922,9 +991,13 @@ export function copyWithEdit(
     // clears the model's redo stack, so the session's undone steps go too (below), and the undone
     // copy transaction is left on the model's redo stack, where no step of the session names it:
     // nothing redoes it, and the next edit clears it.
+    // A protect or a removal changes no object, so there is no transaction to undo: the change
+    // of protection the copy was written with is dropped instead (`settleProtection`).
+    const protects = ops.some((op) => SECURITY_OPS.has(op.op));
     const copied = await model.ensure(
       () => {
-        if (!model.apply(ops).changed) return undefined;
+        const changed = model.apply(ops).changed;
+        if (!changed && !protects) return undefined;
         let written: { readonly bytes: Uint8Array; readonly report: SaveReport } | undefined;
         let failure: unknown;
         try {
@@ -932,17 +1005,21 @@ export function copyWithEdit(
         } catch (e) {
           failure = e;
         }
-        const reverted = model.undo();
-        return { written, failure, reverted };
+        const reverted = changed ? model.undo() : undefined;
+        return { written, failure, reverted, changed };
       },
       { signal },
     );
+    if (protects) await settleProtection(opened);
     if (copied === undefined) throw new Error("the change changes nothing: there is nothing to copy");
     edit.copy = undefined;
-    clearRedo(edit.session);
-    if (copied.reverted === undefined || copied.reverted.outcome !== "applied") {
-      edit.diverged = true;
-      throw diverged(copied.failure);
+    const { reverted } = copied;
+    if (copied.changed) {
+      clearRedo(edit.session);
+      if (reverted === undefined || reverted.outcome !== "applied") {
+        edit.diverged = true;
+        throw diverged(copied.failure);
+      }
     }
     if (copied.written === undefined) throw copied.failure;
     return { ...copied.written, history: historyOf(edit.session, false, edit.order) };
@@ -972,10 +1049,33 @@ export function adoptEdits(token: number, id: number): Promise<EditHistory> {
     if (copy.historyCleared) {
       clearHistory(edit.session);
       edit.rewrites.clear();
+      edit.security.clear();
     } else markSaved(edit.session);
     await reopen(opened);
     return historyOf(edit.session, false, edit.order);
   });
+}
+
+/**
+ * The render document of `source`: opened without a password, else with each of `keys` in turn.
+ * The copy drawn after a protect is encrypted under the passwords it set; one after a removal
+ * under none; the rest under the file's own.
+ */
+function openWithKeys(source: RenderSource, options: RenderOpenOptions, keys: readonly string[]): RenderDocument {
+  const backend = currentBackend();
+  try {
+    return backend.open(source, options);
+  } catch (e) {
+    if (!isRenderError(e) || (e.code !== "password-required" && e.code !== "wrong-password")) throw e;
+    for (const password of keys) {
+      try {
+        return backend.open(source, { ...options, password });
+      } catch (failed) {
+        if (!isRenderError(failed) || failed.code !== "wrong-password") throw failed;
+      }
+    }
+    throw e;
+  }
 }
 
 function bytesSource(bytes: Uint8Array): RenderSource {

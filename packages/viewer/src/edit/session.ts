@@ -25,8 +25,6 @@ import { withSummary } from "./with-summary.js";
 export type EditBlock =
   /** No document is open. */
   | "no-document"
-  /** It is encrypted: its edits can't be written yet (E11 adds encrypting on save). */
-  | "encrypted"
   /** An edit failed and couldn't be undone: it must be opened again. */
   | "diverged";
 
@@ -194,12 +192,22 @@ export class EditSession {
     this.#lostRemoval = false;
     this.#set({
       history: EMPTY_HISTORY,
-      blocked: document === undefined ? "no-document" : document.encrypted ? "encrypted" : undefined,
+      blocked: document === undefined ? "no-document" : undefined,
       forbidden: document?.forbidden ?? NONE_FORBIDDEN,
       notice: undefined,
       lastMs: undefined,
       saving: false,
     });
+  }
+
+  /**
+   * Takes what the file's permissions forbid now: less once the permissions password was given,
+   * or a save wrote other limits.
+   */
+  permit(forbidden: readonly Forbidden[]): void {
+    const same =
+      forbidden.length === this.#state.forbidden.length && forbidden.every((f) => this.#state.forbidden.includes(f));
+    if (!same) this.#set({ forbidden: forbidden.length === 0 ? NONE_FORBIDDEN : forbidden });
   }
 
   /**

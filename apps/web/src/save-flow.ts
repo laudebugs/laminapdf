@@ -359,9 +359,11 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
 
   /**
    * Saves as `how` says; resolves true once the file is written and the document saved, false when
-   * the user cancelled or it failed (the failure shows until dismissed or retried).
+   * the user cancelled or it failed (the failure shows until dismissed or retried). `agreed` says
+   * the person already agreed to the signatures the save removes, in the dialog that started it
+   * (Protect's notice names them), so the save doesn't ask again.
    */
-  async save(how: SaveHow): Promise<boolean> {
+  async save(how: SaveHow, agreed = false): Promise<boolean> {
     // Answers the form refused were never kept: the person says whether to go on without them.
     if (!(await confirmEntries(this.#viewer, "save"))) return false;
     const name = this.#fileName();
@@ -374,7 +376,7 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
     try {
       // A signed file keeps its signatures by saving after them: a rewrite isn't offered (O02).
       if (how === "optimised" && !rewrite && (await this.#blocksRewrite())) return false;
-      const prepared = await this.#prepare(options);
+      const prepared = await this.#prepare(options, undefined, agreed);
       if (prepared === undefined) return false;
       options = prepared;
       const saved = await this.#engine.saveEdits(options, how === "save-as" ? "pick" : "auto");
@@ -386,7 +388,7 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
       return true;
     } catch (error) {
       reportError(error);
-      this.#retry = () => void this.save(how);
+      this.#retry = () => void this.save(how, agreed);
       this.#set({ failure: { name, reason: failureReason(error) } });
       return false;
     }
@@ -422,11 +424,12 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
   /**
    * Save a copy of a change a signature refused (O06): the document with `ops` applied, written
    * without the signatures they break once the person agrees, which the confirmation names
-   * (`signatures`). The open document stays as it was, still signed. Resolves true once written.
+   * (`signatures`), unless they `agreed` already in the dialog that started it. The open document
+   * stays as it was, still signed. Resolves true once written.
    */
-  async copyWith(ops: readonly Op[], signatures: readonly SaveSignature[]): Promise<boolean> {
+  async copyWith(ops: readonly Op[], signatures: readonly SaveSignature[], agreed = false): Promise<boolean> {
     try {
-      if (!(await this.#confirm({ kind: "signatures", signatures, copy: this.#copyKind() }))) return false;
+      if (!agreed && !(await this.#confirm({ kind: "signatures", signatures, copy: this.#copyKind() }))) return false;
       const options = {
         metadataDate: this.#now().toISOString(),
         instanceId: this.#id(),
@@ -435,7 +438,9 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
       const { name, bytes } = await this.#engine.copyWithEdit(ops, options);
       return await this.#writeCopy(name, bytes);
     } catch (error) {
-      this.#failed(error, () => void this.copyWith(ops, signatures));
+      // A protect's passwords aren't kept for Try again: the page keeps no password. Protect asks again.
+      const secret = ops.some((op) => op.op === "setEncryption");
+      this.#failed(error, secret ? () => undefined : () => void this.copyWith(ops, signatures, agreed));
       return false;
     }
   }
@@ -471,7 +476,7 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
    *
    * @throws a refusal no answer can lift (an encrypted file, a rewrite a signature forbids being chosen).
    */
-  async #prepare(options: SaveOptions, copy?: CopyKind): Promise<SaveOptions | undefined> {
+  async #prepare(options: SaveOptions, copy?: CopyKind, agreed = false): Promise<SaveOptions | undefined> {
     const edits = this.#viewer.edits;
     let plan = await edits.plan(options);
     if (plan.refusal === "would-invalidate-signatures") {
@@ -480,7 +485,7 @@ export class SaveFlow implements ExternalStore<SaveFlowState> {
       if (plan.refusal !== undefined) throw new Error(plan.refusal);
       const signatures = plan.wouldInvalidate.map(signature);
       const question = copy === undefined ? { signatures } : { signatures, copy };
-      if (!(await this.#confirm({ kind: "signatures", ...question }))) return undefined;
+      if (!agreed && !(await this.#confirm({ kind: "signatures", ...question }))) return undefined;
       options = overridden;
     } else if (plan.refusal !== undefined) {
       throw new Error(plan.refusal);

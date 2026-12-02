@@ -29,7 +29,7 @@ describe("a delegated command", () => {
   });
 
   it("is refused by a blocked session unless it only reads", () => {
-    const edits = new FakeEdits([], 0, { blocked: "encrypted" });
+    const edits = new FakeEdits([], 0, { blocked: "diverged" });
     const { context } = readerCommandsFor({ edits });
     const actions = { "tool.add-text": () => undefined, "tool.select": () => undefined };
     expect(enabled(command, { ...context, actions })).not.toBe(true);

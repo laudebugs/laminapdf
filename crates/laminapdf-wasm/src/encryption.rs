@@ -199,6 +199,19 @@ impl WasmDocument {
             .map_err(|e| lamina_error(&e))
     }
 
+    /// Drops a `setEncryption` or `removeEncryption` waiting for the next save; the passwords it
+    /// held are overwritten.
+    ///
+    /// # Errors
+    /// `nested-transaction`.
+    #[wasm_bindgen(js_name = cancelEncryption)]
+    pub fn cancel_encryption(&self) -> JsResult<()> {
+        self.shared()
+            .borrow_mut()
+            .cancel_encryption()
+            .map_err(|e| lamina_error(&e))
+    }
+
     /// Checks `password` as the file's permissions (owner) password, so its protection may be
     /// removed or changed; it is not kept, and nothing changes when it is wrong. The Rust-side
     /// buffer is overwritten when dropped; the JavaScript string and the copy `wasm-bindgen`

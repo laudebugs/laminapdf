@@ -23,6 +23,7 @@ export {
   type RevertListener,
 } from "./edit/session.js";
 export { closeSource, mergeFiles, previewSource, renderSource, writeParts } from "./files.js";
+export { authenticateOwner, documentSecurity, signatureNames } from "./security.js";
 export type { FindController, FindResult, FindState } from "./find/controller.js";
 export type { FindOptions } from "./find/fold.js";
 export type { FindSnippet } from "./find/page.js";
@@ -109,7 +110,9 @@ export type {
   ExtractPicturesOptions,
   ExtractTextOptions,
   FindPageResult,
+  DocumentSecurity,
   Forbidden,
+  SignatureName,
   FormImportPlan,
   ImagesToPdfOptions,
   ImageToPdf,

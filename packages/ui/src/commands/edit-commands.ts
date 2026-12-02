@@ -9,7 +9,7 @@
 // through the platform; their home is the top bar's Save button and its options.
 
 import { type EditControls, type EditSlice, inSentence, stepToRedo, stepToUndo } from "../edit/edit-controls.js";
-import { blockedReason } from "../edit/outcome.js";
+import { blockedReason, forbiddenReason } from "../edit/outcome.js";
 import { laterMessage } from "../later-messages.js";
 import { message } from "../messages.js";
 import type { CommandRegistry } from "./registry.js";
@@ -28,6 +28,13 @@ function withSession(check: (state: EditSlice) => true | string) {
     const ok = editable(ctx);
     return ok === true ? check((ctx.edits as EditControls).getState()) : ok;
   };
+}
+
+/** `editable`, unless the file's permissions forbid page changes (bit 11), which turning a page is. */
+function pagesEditable(ctx: CommandContext): true | string {
+  const ok = editable(ctx);
+  if (ok !== true) return ok;
+  return forbiddenReason((ctx.edits as EditControls).getState().forbidden, "organise") ?? true;
 }
 
 /**
@@ -67,7 +74,7 @@ function rotateCommand(id: CommandId, icon: "rotate-left" | "rotate-right"): Com
     icon,
     delegated: true,
     home: ["edit-menu"],
-    enabled: editable,
+    enabled: pagesEditable,
     run: (ctx) => ctx.actions?.[id]?.(undefined),
   };
 }
@@ -188,9 +195,46 @@ function sanitiseCommand(): Command {
   };
 }
 
-/** The commands that open the session's own dialogs: Initial view…, Check before saving… and Sanitise document…. */
+/**
+ * Protect document… and Remove protection… (G06): the shell opens their dialogs, from Read mode
+ * switching to Edit first. Protect's homes are the Edit toolbar, the More menu and the palette;
+ * Remove protection's the protection panel and the palette, and the shell gives its handler only
+ * while the file is protected. No shortcuts.
+ */
+function protectCommands(): Command[] {
+  return [
+    {
+      id: "security.protect",
+      title: laterMessage("command.security.protect"),
+      keywords: ["protect", "password", "encrypt", "security", "permissions", "lock", "restrict"],
+      group: "edit",
+      icon: "lock",
+      delegated: true,
+      home: ["content-toolbar", "edit-menu"],
+      enabled: editable,
+      run: (ctx) => ctx.actions?.["security.protect"]?.(undefined),
+    },
+    {
+      id: "security.remove-protection",
+      title: laterMessage("command.security.remove-protection"),
+      keywords: ["decrypt", "unlock", "password", "remove", "security", "permissions", "unprotect"],
+      group: "edit",
+      icon: "lock",
+      delegated: true,
+      home: ["status-bar"],
+      enabled: (ctx) => {
+        const ok = editable(ctx);
+        if (ok !== true) return ok;
+        return ctx.actions?.["security.remove-protection"] === undefined ? laterMessage("remove.notProtected") : true;
+      },
+      run: (ctx) => ctx.actions?.["security.remove-protection"]?.(undefined),
+    },
+  ];
+}
+
+/** The commands that open the session's own dialogs: Initial view…, Check before saving…, Sanitise document…, Protect and Remove protection. */
 function sessionCommands(): Command[] {
-  return [initialViewCommand(), checkClaimsCommand(), sanitiseCommand()];
+  return [initialViewCommand(), checkClaimsCommand(), sanitiseCommand(), ...protectCommands()];
 }
 
 /** Save's keys: ⌘S and Ctrl S, in a text field too. Save as…'s: ⇧⌘S and Ctrl Shift S. */

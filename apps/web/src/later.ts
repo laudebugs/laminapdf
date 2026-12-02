@@ -32,3 +32,4 @@ export { SaveFlow } from "./save-flow.ts";
 export { SanitiseReportDock, sanitiseActions } from "./security/sanitise.tsx";
 export { askAboutSeveral } from "./several.tsx";
 export { ThreadsTab } from "./threads-tab.tsx";
+export { ProtectEditing, ProtectionDock, ProtectStatusItem, protectActions, protectFlow } from "./security/protect.tsx";
