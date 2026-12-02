@@ -20,7 +20,7 @@ The technical case for PDFium-WASM as the default renderer, behind a tile-based 
 
 **[Fact]** The 2026 market has four business models:
 
-- **Adobe: subscription-only, with AI in a higher tier.** Acrobat Studio launched in Q3 2025 at **$24.99/month**, bundling Acrobat Pro, AI Assistant, PDF Spaces and Adobe Express Premium ([PricingSaaS](https://pricingsaas.com/companies/adobe.creativecloud/diffs/2025Q3); [Schneider licensing guide](https://www.schneider.im/adobe-acrobat-studio-licensing-guide-plans-features-pricing-comparison/)). Pro sits around $19.99/month and Standard around $14.99/month ([thewearify](https://thewearify.com/acrobat-professional-price/)). The AI Assistant add-on price is unresolved: sources say $1.99 or $4.99.
+- **Adobe: subscription-only, with AI in a higher tier.** Acrobat Studio launched in Q3 2025 at **$24.99/month**, bundling Acrobat Pro, AI Assistant, PDF Spaces and Adobe Express Premium ([PricingSaaS](https://pricingsaas.com/companies/adobe.creativecloud/diffs/2025Q3); [Schneider licensing guide](https://www.schneider.im/adobe-acrobat-studio-licensing-guide-plans-features-pricing-comparison/)). Pro sits around $19.99/month and Standard around $14.99/month. The AI Assistant add-on price is unresolved: sources say $1.99 or $4.99.
 - **Challengers that sell "pay once".**
   - Foxit sells PDF Editor 14 perpetually for about **$209.99** ([casrai](https://web.archive.org/web/20260926000124/https://casrai.org/guides/foxit-pdf-editor-price)).
   - Xodo PDF Studio is **$240 perpetual** ([Xodo plans explained](https://xodo.com/blog/xodo-plans-explained)).

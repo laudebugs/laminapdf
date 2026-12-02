@@ -35,7 +35,7 @@ The export's graph scales and normalises the image itself, so the crate only res
 | Docling's model code | MIT | [docling-ibm-models](https://github.com/docling-project/docling-ibm-models) |
 | RT-DETR | Apache-2.0 | [RT-DETR](https://github.com/lyuwenyu/RT-DETR) |
 | Training data (DocLayNet) | CDLA-Permissive-1.0 | [DocLayNet](https://huggingface.co/datasets/docling-project/DocLayNet) |
-| ONNX Runtime | MIT | [onnxruntime](https://github.com/microsoft/onnxruntime) |
+| ONNX Runtime | MIT | [onnxruntime](https://onnxruntime.ai/) |
 | `ort` | MIT OR Apache-2.0 | [ort](https://github.com/pykeio/ort) |
 
 An app that ships the weights or ONNX Runtime ships their licence and notices too.
