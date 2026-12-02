@@ -42,8 +42,8 @@ export interface PdfFont {
  * dingbats and other signs the others lack (the largest, 660 KB); and Noto Sans Arabic for Arabic.
  * Newsreader, JetBrains Mono and Noto Sans Symbols 2 are whole, every character the font maps. Last
  * come two subsets of under 3 KB each, which the font selects don't list: Noto Sans Math (⇐ ⇒ ⇔ ↩ ↪ ∆)
- * and Noto Sans (₪ ⅓ ⅔), for the symbols nothing above has. All are fetched when needed and never
- * preloaded.
+ * and Noto Sans (₪ ⅓ ⅔), for the symbols nothing above has. No page preloads any of them, and the
+ * web reader's service worker installs the two subsets.
  */
 export const PDF_FONTS: readonly PdfFont[] = Object.freeze([
   Object.freeze({
