@@ -7,7 +7,7 @@ You can protect a PDF so that only people with its password can open it, and lim
 
 ## Protect a file
 
-Open the PDF and choose **Protect** on the Edit toolbar, **Protect document…** from the **More** menu (the desktop app has it in the **File** menu), or run it from the command palette. The file is encrypted with AES-256.
+Open the PDF and choose **Protect** on the Edit toolbar, **Protect document…** from the **More** menu (the desktop app has it in the **File** menu), or run it from the command palette. Lamina PDF encrypts the file with AES-256.
 
 - **Require a password to open:** type the open password twice. Lamina PDF can't recover it, so keep it somewhere safe.
 - **Limit printing, copying and editing:** type a permissions password, which is the one that lifts the limits, and choose what everyone else may do. **Printing** can be high quality, low resolution only or not allowed. You can allow copying text and images, filling in forms and signing, adding comments, and inserting, rotating or deleting pages. Use a different password from the open password, or the open password lifts the limits too.
@@ -37,10 +37,10 @@ If you opened the file with its permissions password, or with an open password t
 
 Removing protection is one step, which **Undo** takes back until you save. Saving rewrites the whole file without its encryption, so no encrypted or earlier copy stays inside it, and the saved file opens with no password.
 
-**Change passwords or limits…** opens Protect with the file's current limits, to protect it again with new ones.
+To protect it again with new passwords or limits, choose **Change passwords or limits…**, which opens Protect with the file's current limits.
 
 ## Copy pages out of a protected file
 
-A file whose limits forbid copying can’t give its pages to another document. In the web reader, when you insert pages from it, merge it, or split or extract its pages, Lamina PDF asks for its permissions password first, and with the right one the copy goes ahead. The desktop app refuses the copy for now.
+A file whose limits forbid copying can’t give its pages to another document. When you insert pages from it, merge it, or split or extract its pages in the web reader, Lamina PDF asks for its permissions password first, and the right one lets the copy go ahead. The desktop app stops the copy with a message instead.
 
 Next, see [Sanitise a PDF before you share it](/help/sanitising/).
