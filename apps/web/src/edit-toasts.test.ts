@@ -75,6 +75,20 @@ describe("the edit session's toasts", () => {
     expect([texts(toasts), session.calls]).toEqual([["Undid “Rotate page 5”"], ["redo"]]);
   });
 
+  it("leave an edit the file's limits forbid to its own toast, and say any other failure", () => {
+    const session = new FakeSession();
+    const toasts = new ToastQueue();
+    showEditToasts(session, toasts);
+    session.fail({
+      call: "apply",
+      label: "Delete page 2",
+      error: Object.assign(new Error("no"), { code: "edit-forbidden" }),
+    });
+    const forbidden = texts(toasts);
+    session.fail({ call: "apply", label: "Delete page 2", error: new Error("render-failed") });
+    expect([forbidden, texts(toasts).length]).toEqual([[], 1]);
+  });
+
   it("show one edit toast at a time: the next replaces it", () => {
     const session = new FakeSession();
     const toasts = new ToastQueue();
