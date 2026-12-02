@@ -37,7 +37,20 @@ mod page;
 use super::report::{KeptItem, KeptKind, Removed, RemovedKind, SanitiseReport};
 use super::walk::{self, Budget};
 use crate::annot::every_annotation;
-use crate::error::{Error, Result};
+use crate::error::Result;
+
+#[cfg(test)]
+thread_local! {
+    /// How many times the page list was read, for the test that bounds it.
+    pub(super) static PAGE_LISTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The document's pages, read once for many pages' work.
+fn page_list(doc: &laminapdf_model::Document) -> Result<laminapdf_model::Pages<'_>> {
+    #[cfg(test)]
+    PAGE_LISTS.with(|n| n.set(n.get() + 1));
+    Ok(doc.pages()?)
+}
 
 /// What the check after the removals needs: the configuration as it was before them, the
 /// groups it turned off, and the ones kept because something that stays still names them.
@@ -286,14 +299,19 @@ fn plan_form(
         return Ok((plan, None));
     };
     let owner = ContentOwner::Form(LaminaPdfId::object(Kind::Page, form));
-    let Some(ir) = tolerant(ContentOps::from_parts(
-        owner,
-        vec![(Some(form), bytes)],
-        doc.cos().limits(),
-    ))?
-    else {
-        plan.keep(KeptKind::UnreadableContent, place.holder, None, 1);
-        return Ok((plan, None));
+    let ir = match ContentOps::from_parts(owner, vec![(Some(form), bytes)], doc.cos().limits()) {
+        Ok(ir) => ir,
+        Err(e) if e.must_propagate() => return Err(e.into()),
+        Err(e) => {
+            // Content past the operator limit costs the limit's work, as a page's does.
+            if matches!(e, laminapdf_cos::Error::LimitExceeded { .. }) {
+                budget.spend(usize::try_from(doc.cos().limits().max_content_operators()).unwrap_or(usize::MAX))?;
+            } else {
+                budget.charge()?;
+            }
+            plan.keep(KeptKind::UnreadableContent, place.holder, None, 1);
+            return Ok((plan, None));
+        }
     };
     let resources = match stream.dict.get("Resources") {
         Some(value) => tolerant(doc.cos().deref(value))?.and_then(|r| r.as_dict().cloned()),
@@ -377,20 +395,14 @@ fn write_page(
     doc: &mut laminapdf_model::Document,
     index: usize,
     mut plan: Plan,
-    mut ir: ContentOps,
+    planned: page::Planned,
     report: &mut SanitiseReport,
     budget: &Budget,
 ) -> Result<Option<PageId>> {
     if plan.removal.is_empty() {
         return Ok(None);
     }
-    let (page, id) = {
-        let pages = doc.pages()?;
-        let page = pages
-            .get(index)
-            .ok_or(Error::InvalidOp("a page went while sanitising"))?;
-        (page.cos().clone(), page.id().clone())
-    };
+    let page::Planned { mut ir, page, id } = planned;
     let tagged_before = ir.drawn_mcids();
     let refused = ir.remove_content(&plan.removal);
     let place = u32::try_from(index).ok();
@@ -542,6 +554,80 @@ fn write_form(
 /// leave white text on nothing, which the next pass takes.
 const PASSES: usize = 3;
 
+/// How many pages are planned on one reading of the page list: the list is read again for each
+/// batch, since writing a page needs the document the list borrows.
+const BATCH: usize = 64;
+
+/// Plans and writes every page, in passes (see [`PASSES`]) and in batches of [`BATCH`].
+/// What a page keeps comes from its last pass, but for replacement text an earlier pass couldn't
+/// clear, which a later pass no longer sees once what it stood for has gone: that is carried,
+/// once per page and object at the larger count. Returns the pages the first pass found nothing
+/// on.
+fn strip_pages(
+    doc: &mut laminapdf_model::Document,
+    layers: &mut Layers,
+    report: &mut SanitiseReport,
+    touched: &mut BTreeSet<PageId>,
+    budget: &Budget,
+) -> Result<BTreeSet<usize>> {
+    type Key = (Option<u32>, Option<u32>);
+    let count = page_list(doc)?.len();
+    let mut settled = BTreeSet::new();
+    let mut unparsable = BTreeSet::new();
+    let mut alternates: BTreeMap<usize, BTreeMap<Key, KeptItem>> = BTreeMap::new();
+    let mut last: BTreeMap<usize, Vec<KeptItem>> = BTreeMap::new();
+    let mut pending: Vec<usize> = (0..count).collect();
+    for pass in 1..=PASSES {
+        let mut next = Vec::new();
+        for batch in pending.chunks(BATCH) {
+            let planned = {
+                let pages = page_list(doc)?;
+                let mut out = Vec::with_capacity(batch.len());
+                for &index in batch {
+                    let (plan, planned) = page::plan_page(doc, &pages, index, layers, budget, &mut unparsable)?;
+                    out.push((index, plan, planned));
+                }
+                out
+            };
+            for (index, mut plan, planned) in planned {
+                let (carried, kept): (Vec<KeptItem>, Vec<KeptItem>) = std::mem::take(&mut plan.kept)
+                    .into_iter()
+                    .partition(|k| k.kind == KeptKind::AlternateTextKept);
+                for item in carried {
+                    let slot = alternates
+                        .entry(index)
+                        .or_default()
+                        .entry((item.object, item.index))
+                        .or_insert_with(|| item.clone());
+                    slot.count = slot.count.max(item.count);
+                }
+                last.insert(index, kept);
+                let removing = !plan.removal.is_empty();
+                if pass == 1 && !removing && planned.is_some() {
+                    settled.insert(index);
+                }
+                if let Some(planned) = planned {
+                    touched.extend(write_page(doc, index, plan, planned, report, budget)?);
+                }
+                if removing && pass < PASSES {
+                    next.push(index);
+                }
+            }
+        }
+        pending = next;
+        if pending.is_empty() {
+            break;
+        }
+    }
+    for index in 0..count {
+        report.hidden_kept.extend(last.remove(&index).unwrap_or_default());
+        report
+            .hidden_kept
+            .extend(alternates.remove(&index).unwrap_or_default().into_values());
+    }
+    Ok(settled)
+}
+
 /// Removes the hidden content, listing what it removed and what it kept in `report`, and
 /// returns what the check after the removals needs.
 pub(super) fn strip(
@@ -561,35 +647,7 @@ pub(super) fn strip(
             None => report.hidden_kept.extend(plan.kept),
         }
     }
-    let count = doc.pages()?.len();
-    let mut settled = BTreeSet::new();
-    let mut unparsable = BTreeSet::new();
-    for index in 0..count {
-        // What each pass keeps is carried to the next: what an earlier pass found (replacement
-        // text that could carry what it removed) may no longer show once that is gone. Kept
-        // twice, an item counts once, at the larger count.
-        let mut kept: BTreeMap<(KeptKind, Option<u32>, Option<u32>), KeptItem> = BTreeMap::new();
-        for pass in 1..=PASSES {
-            let (mut plan, ir) = page::plan_page(doc, index, &mut layers, budget, &mut unparsable)?;
-            for item in std::mem::take(&mut plan.kept) {
-                let slot = kept
-                    .entry((item.kind, item.object, item.index))
-                    .or_insert_with(|| item.clone());
-                slot.count = slot.count.max(item.count);
-            }
-            let last = plan.removal.is_empty() || pass == PASSES;
-            if pass == 1 && plan.removal.is_empty() && ir.is_some() {
-                settled.insert(index);
-            }
-            if let Some(ir) = ir {
-                pages.extend(write_page(doc, index, plan, ir, report, budget)?);
-            }
-            if last {
-                break;
-            }
-        }
-        report.hidden_kept.extend(kept.into_values());
-    }
+    let mut settled = strip_pages(doc, &mut layers, report, pages, budget)?;
     layers::annotations(doc, &mut layers, report, pages, budget)?;
     if forms_edited {
         pages.extend(doc.pages()?.iter().map(|p| p.id().clone()));
@@ -641,8 +699,9 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
         left += plan_form(doc, form, &stream, &mut layers, budget)?.0.size();
     }
     let mut unparsable = BTreeSet::new();
-    for index in (0..doc.pages()?.len()).filter(|i| !check.settled.contains(i)) {
-        left += page::plan_page(doc, index, &mut layers, budget, &mut unparsable)?
+    let pages = page_list(doc)?;
+    for index in (0..pages.len()).filter(|i| !check.settled.contains(i)) {
+        left += page::plan_page(doc, &pages, index, &mut layers, budget, &mut unparsable)?
             .0
             .size();
     }

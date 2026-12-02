@@ -9,17 +9,18 @@ use super::{GROUP, OFF, kept, page, strip};
 const OC: &str = "/Properties << /oc 6 0 R >>";
 
 /// H1: a removed path whose paint consumed a pending clip or subpath is written as `n`, so the
-/// clip still clips what follows and the earlier subpath isn't painted later.
+/// clip still clips what follows and the earlier subpath isn't painted later; with a clip
+/// pending, its construction stays too, since it joins the clipping path (F5).
 #[test]
 fn a_removed_paint_still_ends_what_was_pending() {
     for (source, want) in [
         (
             "q 0 0 100 100 re W /OC /oc BDC 0 0 m 600 600 l S EMC 0 0 1 rg 0 0 612 792 re f Q",
-            "q re W n rg re f Q",
+            "q re W m l n rg re f Q",
         ),
         (
             "q 0 0 100 100 re /OC /oc BDC W 0 0 m 600 600 l S EMC 0 0 1 rg 0 0 612 792 re f Q",
-            "q re W n rg re f Q",
+            "q re W m l n rg re f Q",
         ),
         (
             "0 0 m 600 792 l /OC /oc BDC 0 792 m 600 0 l S EMC 0 0 1 RG 10 10 m 20 20 l S",

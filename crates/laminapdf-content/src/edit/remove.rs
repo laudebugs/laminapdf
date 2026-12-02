@@ -122,12 +122,42 @@ impl ContentOps {
     /// or a clip an earlier object began), and the `n` ends it the same way without painting,
     /// so the clip still clips and the next path starts afresh; with nothing pending, it does
     /// nothing.
-    fn left_behind(object: &super::ContentObject, ops: &[ContentOp]) -> Vec<ContentOp> {
-        let mut new = leaked_state(ops);
-        if object.kind == super::ContentObjectKind::Path {
-            new.push(super::edits::op(b"n", Vec::new()));
+    ///
+    /// When a clip is pending (a `W` or `W*` since the last path ended), the path's own
+    /// construction joins the clipping path, so it is kept, ended by the `n`: the clip is
+    /// exactly what it was.
+    fn left_behind(object: &super::ContentObject, ops: &[ContentOp], clip_pending: bool) -> Vec<ContentOp> {
+        if object.kind != super::ContentObjectKind::Path {
+            return leaked_state(ops);
         }
+        let mut new: Vec<ContentOp> = if clip_pending {
+            ops.iter().filter(|op| !paints(&op.keyword)).cloned().collect()
+        } else {
+            Vec::new()
+        };
+        new.push(super::edits::op(b"n", Vec::new()));
+        new.extend(leaked_state(ops));
         new
+    }
+
+    /// The objects that start while a clip is pending: a `W` or `W*` came since the last
+    /// operator that ended a path.
+    fn clip_pending(&self) -> BTreeSet<ContentObjectId> {
+        let starts: BTreeMap<usize, ContentObjectId> = self.objects.iter().map(|o| (o.ops.start, o.id)).collect();
+        let mut pending = false;
+        let mut out = BTreeSet::new();
+        for (i, op) in self.ops.iter().enumerate() {
+            if pending && let Some(&id) = starts.get(&i) {
+                out.insert(id);
+            }
+            match &op.keyword[..] {
+                b"W" | b"W*" => pending = true,
+                b"n" => pending = false,
+                keyword if paints(keyword) => pending = false,
+                _ => {}
+            }
+        }
+        out
     }
 
     /// Removes what `removal` names in one pass over the operators. An object that can't go is
@@ -150,6 +180,7 @@ impl ContentOps {
             .filter(|&i| self.ops.get(i).is_some_and(|op| marks(&op.keyword)))
             .collect();
         let rewritten = self.cleared_lists(removal);
+        let pending = self.clip_pending();
         let anchor = |ops: &Self, i: usize| ops.ops.get(i).map_or(ops.source.len(), |op| op.token_start);
         let mut edits: Vec<Splice> = Vec::new();
         for (index, object) in self.objects.iter().enumerate() {
@@ -163,7 +194,7 @@ impl ContentOps {
                         {
                             range = start..range.end + 1;
                         }
-                        let new = Self::left_behind(object, &ops);
+                        let new = Self::left_behind(object, &ops, pending.contains(&id));
                         edits.push(Splice {
                             anchor: anchor(self, range.start),
                             range,

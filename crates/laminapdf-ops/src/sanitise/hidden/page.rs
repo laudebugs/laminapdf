@@ -272,16 +272,24 @@ fn text_ink(
     glyphs: &[(usize, usize)],
     hidden: &HiddenGlyphs,
     fonts: &mut BTreeMap<ObjRef, bool>,
+    resources: Option<&Dict>,
 ) -> Result<Option<f64>> {
     if object.kind() != ContentObjectKind::Text {
         return Ok(Some(0.0));
     }
     let mut em = 0.0_f64;
+    let mut direct_checked = false;
     for glyph in glyphs.iter().filter_map(|&(g, _)| hidden.text.glyphs.get(g)) {
         em = em.max(glyph.size);
-        // A font given as a direct dictionary can't be checked for Type 3: count it as one.
         let Some(font) = glyph.font else {
-            return Ok(None);
+            // A font given as a direct dictionary: read through the names the object sets it by.
+            if !direct_checked {
+                if !direct_fonts_plain(doc, ir, object, resources)? {
+                    return Ok(None);
+                }
+                direct_checked = true;
+            }
+            continue;
         };
         let type3 = if let Some(known) = fonts.get(&font) {
             *known
@@ -324,6 +332,45 @@ fn text_ink(
     Ok(Some(
         em.max(state.text.font_size.abs() * max_scale(&state.ctm)) + stroke,
     ))
+}
+
+/// Whether every font a text object is set in by name (its state's at the start and every `Tf`
+/// inside it) resolves through `resources` to a font that isn't Type 3; `false` when one is, or
+/// one can't be read, so its glyphs could draw anywhere.
+fn direct_fonts_plain(
+    doc: &laminapdf_model::Document,
+    ir: &ContentOps,
+    object: &ContentObject,
+    resources: Option<&Dict>,
+) -> Result<bool> {
+    let ops = ir.operators().get(object.operators()).unwrap_or_default();
+    let mut names: Vec<laminapdf_cos::Name> = object
+        .state()
+        .and_then(|s| s.text.font.as_ref())
+        .and_then(|f| f.name.clone())
+        .into_iter()
+        .collect();
+    names.extend(ops.iter().filter(|op| op.operator().keyword() == b"Tf").filter_map(
+        |op| match op.operands().first() {
+            Some(Object::Name(n)) => Some(n.clone()),
+            _ => None,
+        },
+    ));
+    if names.is_empty() {
+        return Ok(false);
+    }
+    for name in names {
+        let Some(font) = super::entry(doc, resources, "Font", name.as_bytes())? else {
+            return Ok(false);
+        };
+        let Some(dict) = tolerant(doc.cos().deref(&font))?.and_then(|o| super::walk::dict_of(&o).cloned()) else {
+            return Ok(false);
+        };
+        if super::walk::name(doc, &dict, "Subtype")?.as_deref() == Some(b"Type3") {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The smallest rectangle around a glyph's quad.
@@ -395,17 +442,24 @@ fn read(
     Ok(Some((ir, hidden)))
 }
 
-/// Plans page `index`'s removals; with its IR (recorded) for the writer. `None` when the page's
+/// A page as planned: its IR (recorded) and what the writer needs of the page.
+pub(super) struct Planned {
+    pub(super) ir: ContentOps,
+    pub(super) page: laminapdf_cos::Page,
+    pub(super) id: laminapdf_model::PageId,
+}
+
+/// Plans page `index` of `pages`'s removals; with its IR (recorded) for the writer. `None` when the page's
 /// content can't be read, which the plan keeps.
 pub(super) fn plan_page(
     doc: &laminapdf_model::Document,
+    pages: &laminapdf_model::Pages<'_>,
     index: usize,
     layers: &mut Layers,
     budget: &Budget,
     unparsable: &mut BTreeSet<Vec<u32>>,
-) -> Result<(Plan, Option<ContentOps>)> {
+) -> Result<(Plan, Option<Planned>)> {
     let mut plan = Plan::default();
-    let pages = doc.pages()?;
     let Some(page) = pages.get(index) else {
         return Ok((plan, None));
     };
@@ -432,7 +486,7 @@ pub(super) fn plan_page(
         budget.charge()?;
         let (id, kind, range) = (object.id(), object.kind(), object.operators());
         let glyphs = text.objects.get(&id).map(Vec::as_slice).unwrap_or_default();
-        let ink = text_ink(doc, &ir, object, glyphs, &hidden, &mut fonts)?;
+        let ink = text_ink(doc, &ir, object, glyphs, &hidden, &mut fonts, resources)?;
         let (off, near) = off_page(object, ink, &frame);
         let last = range.end.checked_sub(1).and_then(|i| op_states.get(i)).copied();
         let mut state = last.unwrap_or(Visibility::Visible);
@@ -500,7 +554,12 @@ pub(super) fn plan_page(
     sweep(&mut plan, &ir, &seq_states, &staying, &owner, &text.objects, place);
     tally.kept_text(&plan, &ir, &text, &owner);
     tally.list(&mut plan, place);
-    Ok((plan, Some(ir)))
+    let planned = Planned {
+        ir,
+        page: page.cos().clone(),
+        id: page.id().clone(),
+    };
+    Ok((plan, Some(planned)))
 }
 
 /// For each operator, the index of the object that holds it in [`ContentOps::objects`].

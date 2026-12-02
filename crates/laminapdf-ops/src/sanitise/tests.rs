@@ -298,3 +298,53 @@ fn unparsable_pages_cost_the_budget() {
     let err = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &Budget::of(5_000)).unwrap_err();
     assert_eq!(err.code(), "sanitise-limit");
 }
+
+/// Forms whose content is past the operator limit cost the budget the limit's work each.
+#[cfg(feature = "content-edit")]
+#[test]
+fn unparsable_forms_cost_the_budget() {
+    let forms = 30;
+    let stream = String::from_utf8(laminapdf_test_fixtures::stream_body(
+        "/Type /XObject /Subtype /Form /BBox [0 0 1 1]",
+        "n\n".repeat(1_001).as_bytes(),
+    ))
+    .unwrap();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [] /Count 0 >>".to_owned(),
+    ];
+    objects.extend((0..forms).map(|_| stream.clone()));
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let options = laminapdf_cos::OpenOptions::default()
+        .with_limits(laminapdf_cos::Limits::default().with_max_content_operators(1_000));
+    let mut file = laminapdf_model::Document::open(classic_with_root(&refs, ""), options).unwrap();
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    let err = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &Budget::of(5_000)).unwrap_err();
+    assert_eq!(err.code(), "sanitise-limit");
+}
+
+/// The page list is read a bounded number of times, not once a page: a strip and its check
+/// read it a few times however many pages the file has.
+#[cfg(feature = "content-edit")]
+#[test]
+fn the_page_list_is_read_a_bounded_number_of_times() {
+    let pages = 300;
+    let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 4 + i)).collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!("<< /Type /Pages /Kids [{}] /Count {pages} >>", kids.join(" ")),
+        String::from_utf8(laminapdf_test_fixtures::stream_body("", b"0 0 1 1 re f")).unwrap(),
+    ];
+    objects.extend(
+        (0..pages).map(|_| "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R >>".to_owned()),
+    );
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let mut file = doc(&refs);
+    let budget = Budget::new();
+    let mut report = SanitiseReport::new(&[SanitiseCategory::HiddenContent]);
+    super::hidden::PAGE_LISTS.with(|n| n.set(0));
+    let check = super::hidden::strip(&mut file, &mut report, &mut BTreeSet::new(), &budget).unwrap();
+    super::hidden::residue(&file, &check, &budget).unwrap();
+    let reads = super::hidden::PAGE_LISTS.with(std::cell::Cell::get);
+    assert!(reads <= 10, "{reads} reads of the page list for {pages} pages");
+}

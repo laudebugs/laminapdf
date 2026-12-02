@@ -75,7 +75,7 @@ A font a page embeds keeps every glyph it was made with, so the shapes of remove
 
 So `reveal` can still list hidden content on a sanitised file: the invisible text, and whatever the report says was kept.
 
-To decide what to take, a sanitise reads every page and form, and the work it does is bounded: about 20 million content operators and glyphs in all. A larger file fails with `sanitise-limit` and changes nothing.
+To decide what to take, a sanitise reads every page and form, and the work it does is bounded at 64 million steps. Reading a page costs a step for each content operator it runs, its forms' included, and for each glyph it shows; reading a form costs a step for each operator. A page with nothing hidden is read once. A page with hidden content is read up to three times as the sanitise takes it out, and once more by the check that follows. So a file of about 20 million operators and glyphs, most of them on pages with hidden content, is about the largest a sanitise takes on; a file with fewer such pages can be larger. Past the limit, a sanitise fails with `sanitise-limit` and changes nothing.
 
 Removing hidden content edits what pages draw. In TypeScript that needs the extract or text module: load one with `init({ extract: true })` before you open the file. In the base module a sanitise leaves hidden content out and warns `hidden-content-kept`, and asking for `hidden-content` there fails with `extract-module-not-loaded`.
 
