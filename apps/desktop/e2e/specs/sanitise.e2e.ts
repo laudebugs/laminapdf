@@ -1,9 +1,8 @@
 // Sanitise document… in the desktop app (Paper G07): File ▸ Sanitise document… opens the dialog over
-// what the engine's preview finds in hidden-everything.pdf; Everything removes it all as one step
-// but the hidden content, which the engine can't remove (it has no content editing),
-// and the report docks beside the page with what the scan after the removal found. Saved in place
-// and opened again, the file holds only the hidden content, whose row says it can't be removed. The test edits a copy of the
-// fixture, which the test process reads as it is on disk.
+// what the engine's preview finds in hidden-everything.pdf; Everything removes it all as one step,
+// hidden content included, and the report docks beside the page with what went and what the scan
+// after the removal found. Saved in place and opened again, the file has nothing hidden left to
+// remove. The test edits a copy of the fixture, which the test process reads as it is on disk.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
@@ -34,7 +33,7 @@ describe("sanitise", () => {
     await closeAll();
   });
 
-  it("[cap G.08 desktop round-trip] [cap G.09 desktop round-trip] [cap G.10 desktop round-trip] removes what hidden-everything.pdf hides but its hidden content, reports it, saves in place, and once reopened says the hidden content left can't be removed", async () => {
+  it("[cap G.08 desktop round-trip] [cap G.09 desktop round-trip] [cap G.10 desktop round-trip] [cap G.13 desktop write] removes what hidden-everything.pdf hides, hidden content included, reports it, saves in place, and finds nothing left once reopened", async () => {
     const path = join(dir, "hidden-everything.pdf");
     copyFileSync(fixture("fixtures", "sanitise", "hidden-everything.pdf"), path);
     await openAndWait(path);
@@ -56,22 +55,20 @@ describe("sanitise", () => {
     const text = await report.getText();
     expect(text).toContain("Sanitise report");
     expect(text).toContain("A scan after removal found nothing left in the removed categories.");
+    // Hidden content has a section of its own: the engine edits page content.
+    expect(await report.$("h3*=Hidden layers and off-page content").isExisting()).toBe(true);
     await focusWindow();
     await menuClick("cmd:file.save");
     await browser.waitUntil(async () => (await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)) === 0, {
       timeout: 20_000,
       timeoutMsg: "the sanitised file wasn't saved",
     });
-    // The engine keeps hidden content (it has no content editing, for its installer's size).
-    expect(readFileSync(path).toString("latin1")).not.toMatch(/SENTINEL-(?!HIDDEN)[A-Z]+-7f3a/);
+    expect(readFileSync(path).toString("latin1")).not.toMatch(/SENTINEL-[A-Z]+-7f3a/);
     await closeAll();
     await openAndWait(path);
     const again = await openDialog();
-    // The hidden content is still there: the dialog says it can't be removed, never that nothing is hidden.
-    expect(readFileSync(path).toString("latin1")).toContain("SENTINEL-HIDDEN-7f3a");
     const words = await again.getText();
-    expect(words).toContain("Hidden layers and off-page content");
-    expect(words).toContain("Can’t be removed: this app can’t remove hidden content yet.");
-    expect(words).not.toContain("Nothing hidden to remove");
+    expect(words).toContain("Nothing hidden to remove");
+    expect(words).not.toContain("Can’t be removed");
   });
 });

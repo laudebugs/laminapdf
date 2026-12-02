@@ -3,8 +3,8 @@
 //!
 //! - `plan`: the run's version, channel, environment and build matrix (`plan.rs`), from the
 //!   Actions environment, written to `$GITHUB_OUTPUT` and the job summary.
-//! - `sizes <dir>`: every installer under `<dir>` against the desktop plan's budget (< 17 MB,
-//!   warning from 15.3 MB), as a table in the job summary.
+//! - `sizes <dir>`: every installer under `<dir>` against the desktop plan's budget (< 18 MB,
+//!   warning from 16.2 MB), as a table in the job summary.
 //! - `sbom <target> <dir>`: `CycloneDX` SBOMs of the app's crates for `<target>` and of the
 //!   frontend's npm packages, into `<dir>`.
 
@@ -123,11 +123,12 @@ fn run_plan(ws: &Workspace) -> Result<()> {
     summary(&table)
 }
 
-/// The desktop plan's installer budget (§4: under 17 MB per platform; 15 MB until the owner raised it
-/// to 16 MB on 2026-11-15 for the engine's on-computer minidump reader, and to 17 MB on 2026-12-01
-/// as the engine kept growing), and where it warns (90 %).
-const BUDGET: u64 = 17_000_000;
-const WARN: u64 = 15_300_000;
+/// The desktop plan's installer budget (§4: under 18 MB per platform; 15 MB until the owner raised it
+/// to 16 MB on 2026-11-15 for the engine's on-computer minidump reader, to 17 MB on 2026-12-01 as
+/// the engine kept growing, and to 18 MB on 2026-12-02 for content editing in the engine, #938),
+/// and where it warns (90 %).
+const BUDGET: u64 = 18_000_000;
+const WARN: u64 = 16_200_000;
 
 /// The installers the budget gates; updater bundles and signatures aren't counted.
 fn is_installer(name: &str) -> bool {
@@ -183,7 +184,7 @@ impl Verdict {
 }
 
 fn sizes(dir: &Path) -> Result<()> {
-    let mut table = String::from("## Installer sizes\n\n| File | Size | Budget 17 MB |\n| --- | ---: | --- |\n");
+    let mut table = String::from("## Installer sizes\n\n| File | Size | Budget 18 MB |\n| --- | ---: | --- |\n");
     let mut over = Vec::new();
     let mut count = 0;
     for path in files_under(dir)? {
@@ -206,10 +207,10 @@ fn sizes(dir: &Path) -> Result<()> {
         let verdict = Verdict::of(bytes);
         match verdict {
             Verdict::Over => {
-                println!("::error::{name} is {bytes} bytes, over the 17 MB budget");
+                println!("::error::{name} is {bytes} bytes, over the 18 MB budget");
                 over.push(name.clone());
             }
-            Verdict::Near => println!("::warning::{name} is {bytes} bytes, near the 17 MB budget"),
+            Verdict::Near => println!("::warning::{name} is {bytes} bytes, near the 18 MB budget"),
             Verdict::Ok => println!("{name}: {bytes} bytes"),
         }
         writeln!(
@@ -225,7 +226,7 @@ fn sizes(dir: &Path) -> Result<()> {
         bail!("no installer under {}", dir.display());
     }
     if !over.is_empty() {
-        bail!("over the 17 MB budget: {}", over.join(", "));
+        bail!("over the 18 MB budget: {}", over.join(", "));
     }
     Ok(())
 }
@@ -314,10 +315,10 @@ mod tests {
     }
 
     #[test]
-    fn the_budget_should_fail_at_17_mb_and_warn_from_15_3() {
-        assert_eq!(Verdict::of(15_299_999), Verdict::Ok);
-        assert_eq!(Verdict::of(15_300_000), Verdict::Near);
-        assert_eq!(Verdict::of(16_999_999), Verdict::Near);
-        assert_eq!(Verdict::of(17_000_000), Verdict::Over);
+    fn the_budget_should_fail_at_18_mb_and_warn_from_16_2() {
+        assert_eq!(Verdict::of(16_199_999), Verdict::Ok);
+        assert_eq!(Verdict::of(16_200_000), Verdict::Near);
+        assert_eq!(Verdict::of(17_999_999), Verdict::Near);
+        assert_eq!(Verdict::of(18_000_000), Verdict::Over);
     }
 }
