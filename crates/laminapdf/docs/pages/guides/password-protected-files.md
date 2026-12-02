@@ -1,13 +1,13 @@
 ---
-title: "Open password-protected files"
-description: "Open PDFs that need a password, ask again when it is missing or wrong, and save them afterwards."
-version: "0.7.0"
+title: "Open and protect password-protected files"
+description: "Open PDFs that need a password, ask again when it is missing or wrong, save them with their protection, and protect a file with a password and limits."
+version: "0.8.0"
 url: "https://docs.laminapdf.com/guides/password-protected-files/"
 ---
 
-# Open password-protected files
+# Open and protect password-protected files
 
-Open PDFs that need a password, ask again when it is missing or wrong, and save them afterwards.
+Open PDFs that need a password, ask again when it is missing or wrong, save them with their protection, and protect a file with a password and limits.
 
 You'll open a PDF that needs a password, and ask your user again when the password is missing or wrong. You need this for bank statements, contracts and other files that people protect before they share them.
 
@@ -63,7 +63,40 @@ A character such as "é" can be written in more than one way in Unicode, so the 
 
 ## Save an encrypted file
 
-Once you've edited an encrypted file, it saves only as an unencrypted [full rewrite](../../pages/reference/glossary.md#full-rewrite), with `removeEncryption: true`. Without that option, saving fails with `encrypted-base` (see [save a PDF](../../pages/guides/save-a-pdf.md#when-a-file-refuses-a-save)). Lamina PDF can't yet write encrypted files.
+An encrypted file keeps its protection when you save it. An [incremental save](../../pages/reference/glossary.md#incremental-save) encrypts what it appends under the key the file opened with, and a [full rewrite](../../pages/reference/glossary.md#full-rewrite) encrypts every string and stream again. You don't pass the password a second time. `doc.save()` draws the random bytes it needs from `crypto.getRandomValues`, so the call is the same as for any file.
+
+## Protect a file with a password
+
+`doc.setEncryption({ user, owner, permissions })` protects a file when you next save it, with AES-256 (the standard security handler at revision 6). The `user` password opens the file. The `owner` password, the permissions password, lifts the limits in `permissions`: `print` (`"none"`, `"lowResolution"` or `"highResolution"`), `copy`, `fillForms`, `comment` and `assemble`, each allowed unless you set it to `false`. Give at least one password, or the edit fails with `encryption-no-password`.
+
+```ts
+using doc = Document.open(bytes);
+doc.setEncryption({ user: "open sesame", owner: "owner secret", permissions: { copy: false } });
+const protectedBytes = doc.save();
+```
+
+With no `user` password the file opens for anyone and carries only the limits. With no `owner` password the save makes one and returns it in `report.generatedOwnerPassword` (use `doc.saveWithReport()`). Show it once and ask your user to keep it: nothing else can lift the limits.
+
+The save writes the whole file again, so it drops the earlier revisions and breaks any signature. On a signed file it refuses with `would-invalidate-signatures` until you allow that. A file that claims PDF/A can't be encrypted, since PDF/A forbids it: the edit fails with `encryption-pdfa-conflict`, and `removeConformanceClaims` takes the claim off first.
+
+`doc.encryptionInfo()` says how a file is protected: the handler, revision, ciphers, key length, what the file permits and which password opened it. It never returns a key.
+
+## Remove or change the protection
+
+`doc.removeEncryption()` takes the protection off when you next save. The save is a full rewrite with every string and stream in plain text, no encryption dictionary and none of the file's earlier revisions, so anyone who gets the file can read it.
+
+Only the file's owner may lift its protection, and Lamina PDF checks that itself. A file opened with its permissions password may be changed. So may one opened with an open password that allows everything, which is the case when it was protected only to be opened. A file opened with an open password that restricts anything, the empty one included, fails with `owner-password-required`. Ask your user for the permissions password and pass it to `doc.authenticateOwner()` first:
+
+```ts
+using doc = Document.open(bytes, { password: openPassword });
+doc.authenticateOwner(permissionsPassword); // throws wrong-password if it doesn't match
+doc.removeEncryption();
+const plainBytes = doc.save();
+```
+
+The same check holds when you change the passwords or limits with `doc.setEncryption(…)` on a file that is already encrypted, and when you save with `removeEncryption: true`. The password you pass to `authenticateOwner` is checked against the file and not kept. On a signed file the rewrite breaks the signatures, so the save refuses with `would-invalidate-signatures` until you allow that.
+
+> **Permissions ask readers, they don't lock the file:** Anyone who can open an encrypted file can read it, copy it and print it, whatever its permissions say. The limits ask readers to behave: Lamina PDF's editor honours them in its tools, and the owner password lifts them. To keep information from someone, don't give them the file, or [remove it first](../../pages/guides/check-what-a-file-hides.md). A password never reaches an op log, an error message or the file.
 
 > **Details:** Lamina PDF reads files encrypted with the standard security handler: RC4 (revisions 2–4), AES-128 (revision 4) and AES-256 (revisions 5 and 6), including crypt filters and unencrypted metadata. It decrypts strings and streams as the file loads.
 

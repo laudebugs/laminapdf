@@ -1,7 +1,7 @@
 ---
 title: "Using Document"
 description: "The tasks a Document is for, from reading pages to editing and saving, each with a short example, and the mistakes to avoid."
-version: "0.7.0"
+version: "0.8.0"
 url: "https://docs.laminapdf.com/reference/document-usage/"
 ---
 
@@ -94,7 +94,7 @@ export function rotateLandscapePages(bytes: Uint8Array): Uint8Array<ArrayBuffer>
   });
   // The default save mode appends the edit after the original bytes when the file allows it, and
   // writes the whole file again when it doesn't, as for a file that needed repair. An edited
-  // encrypted file is refused (`encrypted-base`) unless you pass `removeEncryption: true`.
+  // encrypted file keeps its protection either way.
   return doc.save();
 }
 ```
@@ -232,7 +232,7 @@ A signed, repaired or encrypted file limits how it can be saved. `doc.plan(optio
 - **A transaction's callback is synchronous.** `transact` applies the ops when the callback returns, so reads inside it see the document before the edit. An `async` callback is refused, and editing or saving the same document inside it fails with `nested-transaction`.
 - **Saving marks the document saved.** After `doc.save()`, later edits and saves build on its output, and `hasUnsavedChanges` is false. For a download that shouldn't count, use `doc.saveCopy()`, which leaves the edits unsaved.
 - **Removed metadata stays in earlier revisions.** An [incremental save](../../pages/reference/glossary.md#incremental-save) keeps the original bytes, old values included. To remove them from the file, save with `mode: "fullRewrite"`. `removeMetadata`'s result sets `stillInEarlierRevisions` when old values remain in earlier revisions.
-- **An edited encrypted file needs a decision.** Every encrypted file counts, including one that opens without a password (`doc.isEncrypted`). It saves only as a [full rewrite](../../pages/reference/glossary.md#full-rewrite) without its encryption, and only with `removeEncryption: true`. Without it, every mode fails with `encrypted-base`.
+- **An edited encrypted file keeps its protection.** Every encrypted file counts, including one that opens without a password (`doc.isEncrypted`). It saves encrypted under the key it opened with. `doc.removeEncryption()` writes a plaintext [full rewrite](../../pages/reference/glossary.md#full-rewrite) instead, and `doc.setEncryption(…)` changes its passwords and limits. Both need the permissions password (`doc.authenticateOwner(…)`) unless the file was opened with it or with an open password that allows everything.
 - **Treat the file's text as untrusted.** Titles, authors and page text come from whoever made the file. Escape them before you put them in a web page. Lamina PDF's own error messages never contain the file's text.
 
 Next: [using Builder](../../pages/reference/builder-usage.md).
