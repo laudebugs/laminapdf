@@ -152,29 +152,33 @@ fn still_named(
     Ok(())
 }
 
-/// Whether a stream's dictionary says it is something other than metadata: an XObject, an
-/// embedded file, a pattern, an object or cross-reference stream (`/Type`), an image, form,
-/// PostScript or font program (`/Subtype`), a Type 1 or TrueType font file (`/Length1`…), or a
-/// function, shading or pattern stream. Names are read through references.
+/// Whether a stream's dictionary says it is something other than metadata, with the keys that
+/// kind needs, so one key added to a packet's stream doesn't pass it off: an image, a form or
+/// PostScript XObject, a font file (`/Subtype`, or a positive `/Length1`), an embedded file, a
+/// tiling pattern, a function, a mesh shading, or an object or cross-reference stream. Names
+/// are read through references.
 fn typed_other(doc: &laminapdf_model::Document, dict: &laminapdf_cos::Dict) -> Result<bool> {
     let kind = name(doc, dict, "Type")?;
     let subtype = name(doc, dict, "Subtype")?;
-    Ok(matches!(
-        kind.as_deref(),
-        Some(b"XObject" | b"EmbeddedFile" | b"Pattern" | b"ObjStm" | b"XRef")
-    ) || matches!(
-        subtype.as_deref(),
-        Some(b"Image" | b"Form" | b"PS" | b"Type1C" | b"CIDFontType0C" | b"OpenType")
-    ) || [
-        "Length1",
-        "Length2",
-        "Length3",
-        "FunctionType",
-        "ShadingType",
-        "PatternType",
-    ]
-    .iter()
-    .any(|k| dict.contains_key(k)))
+    let has = |keys: &[&str]| keys.iter().all(|k| dict.contains_key(k));
+    let by_kind = match kind.as_deref() {
+        Some(b"EmbeddedFile") => true,
+        Some(b"ObjStm") => has(&["N", "First"]),
+        Some(b"XRef") => has(&["W", "Size"]),
+        _ => false,
+    };
+    let by_subtype = match subtype.as_deref() {
+        Some(b"Image") => has(&["Width", "Height"]),
+        Some(b"Form") => has(&["BBox"]),
+        Some(b"PS" | b"Type1C" | b"CIDFontType0C" | b"OpenType") => true,
+        _ => false,
+    };
+    Ok(by_kind
+        || by_subtype
+        || dict.get_int("Length1").is_some_and(|n| n > 0)
+        || (has(&["PatternType", "BBox", "XStep", "YStep"]))
+        || has(&["FunctionType", "Domain"])
+        || has(&["ShadingType", "ColorSpace"]))
 }
 
 /// How much of a stream [`holds_xmp`] decodes.

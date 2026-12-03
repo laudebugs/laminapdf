@@ -1228,11 +1228,13 @@ pub enum OtherCases {
     Forms,
     /// A review's comments imported from XFDF ([`super::roundtrip_import::imported`]).
     Imported,
+    /// The sanitiser's fixtures sanitised ([`super::roundtrip_sanitise::sanitised`]).
+    Sanitised,
 }
 
 impl OtherCases {
     /// Every kind, in the order [`run`] runs them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Copies,
         Self::Images,
         Self::Extracted,
@@ -1244,6 +1246,7 @@ impl OtherCases {
         Self::Summarised,
         Self::Forms,
         Self::Imported,
+        Self::Sanitised,
     ];
 
     /// Runs this kind's cases over the fixtures under `root`, into `suite`.
@@ -1272,6 +1275,7 @@ impl OtherCases {
                 super::roundtrip_forms::certified(root, suite);
             }
             Self::Imported => super::roundtrip_import::imported(root, suite),
+            Self::Sanitised => super::roundtrip_sanitise::sanitised(root, suite),
         }
     }
 }

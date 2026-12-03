@@ -169,9 +169,10 @@ strip_op!(
     /// `/OpenAction` action (a destination stays), every `/AA` dictionary, every `/A` whose
     /// actions run a script, launch, submit, import or go out of the file (`GoToR`, `URI`, or a
     /// target that is another file or the web), rich media (`/RichMediaContent`, its settings and
-    /// scripts) and 3D scripts, the named renditions (`/Names /Renditions`), what a viewer would
-    /// fetch from elsewhere (a reference XObject's `/Ref`, a stream's external data `/F`,
-    /// `/FFilter` and `/FDecodeParms`, a movie stored in another file), and
+    /// scripts) and 3D scripts, the named renditions (`/Names /Renditions`), what would be
+    /// fetched from elsewhere (a reference XObject's `/Ref`, a stream's external data `/F`,
+    /// `/FFilter` and `/FDecodeParms`, a movie stored in another file, an output intent's
+    /// `/DestOutputProfileRef` and an image's or form's `/OPI`), and
     /// the form's XFA part whole, with its packet streams and the catalog's `/NeedsRendering`.
     /// The `AcroForm` fields stay as the XFA form's static fallback. The report's warnings name
     /// the fields that lose their format and keystroke scripts, and say when the form was XFA

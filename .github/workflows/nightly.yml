@@ -252,6 +252,7 @@ jobs:
             ops_json,
             save_roundtrip,
             copy_pages,
+            sanitise,
             extract_text,
             extract,
             markdown,

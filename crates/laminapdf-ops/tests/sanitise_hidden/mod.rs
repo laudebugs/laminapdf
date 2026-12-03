@@ -10,6 +10,7 @@ use laminapdf_text::TextExtractor;
 
 use super::{file, sanitise, snapshot};
 
+mod places;
 mod review1;
 mod review2;
 mod review3;

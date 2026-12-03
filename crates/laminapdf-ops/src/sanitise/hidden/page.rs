@@ -13,6 +13,7 @@ use laminapdf_text::TextExtractor;
 
 use super::super::report::{KeptKind, Removed, RemovedKind};
 use super::super::walk::Budget;
+use super::alternates::replacement_text;
 use super::{Layers, Place, Plan, delete, kind_name, marked_states, within, xobject_state};
 use crate::error::Result;
 
@@ -30,10 +31,10 @@ impl laminapdf_content::Visitor for Meter {
 /// §8.11.3.2: what is hidden isn't drawn, but the state still changes), and the ones that end a
 /// path without painting it or make it the clip (`n`, `W`, `W*`): taking one out would let the
 /// path join the next one, or lift the clip.
-const STATE: [&[u8]; 36] = [
+const STATE: [&[u8]; 37] = [
     b"q", b"Q", b"cm", b"w", b"J", b"j", b"M", b"d", b"ri", b"i", b"gs", b"CS", b"cs", b"SC", b"SCN", b"sc", b"scn",
-    b"G", b"g", b"RG", b"rg", b"K", b"k", b"Tc", b"Tw", b"Tz", b"TL", b"Tf", b"Tr", b"Ts", b"BX", b"EX", b"d0", b"n",
-    b"W", b"W*",
+    b"G", b"g", b"RG", b"rg", b"K", b"k", b"Tc", b"Tw", b"Tz", b"TL", b"Tf", b"Tr", b"Ts", b"BX", b"EX", b"d0", b"d1",
+    b"n", b"W", b"W*",
 ];
 
 /// Whether a path object stops before its painting operator: its last operator builds the path
@@ -449,6 +450,16 @@ pub(super) struct Planned {
     pub(super) id: laminapdf_model::PageId,
 }
 
+impl Planned {
+    fn new(ir: ContentOps, page: &laminapdf_model::Page<'_>) -> Self {
+        Self {
+            ir,
+            page: page.cos().clone(),
+            id: page.id().clone(),
+        }
+    }
+}
+
 /// Plans page `index` of `pages`'s removals; with its IR (recorded) for the writer. `None` when the page's
 /// content can't be read, which the plan keeps.
 pub(super) fn plan_page(
@@ -499,6 +510,7 @@ pub(super) fn plan_page(
             state = within(state, own);
             xobject = number;
         }
+        plan.note_drawn(id, xobject, layers);
         if unfinished(&ir, object) {
             staying.push(id);
             continue;
@@ -552,14 +564,11 @@ pub(super) fn plan_page(
     }
     strays(&mut plan, &ir, &op_states, &owner);
     sweep(&mut plan, &ir, &seq_states, &staying, &owner, &text.objects, place);
+    let clearable = !crate::content::borrows_page_resources(doc, page.cos());
+    super::alternates::named_lists(doc, &ir, resources, &mut plan, place, clearable)?;
     tally.kept_text(&plan, &ir, &text, &owner);
     tally.list(&mut plan, place);
-    let planned = Planned {
-        ir,
-        page: page.cos().clone(),
-        id: page.id().clone(),
-    };
-    Ok((plan, Some(planned)))
+    Ok((plan, Some(Planned::new(ir, &page))))
 }
 
 /// For each operator, the index of the object that holds it in [`ContentOps::objects`].
@@ -630,6 +639,8 @@ pub(super) fn sweep(
         let (s, g) = match object {
             Some(o) if plan.removal.objects.contains(&o.id()) => (false, last),
             Some(o) if plan.removal.glyphs.contains_key(&o.id()) => (shows_kept.contains(&i), shows_gone.contains(&i)),
+            // It stays, but the form it draws lost content.
+            Some(o) if plan.holds.contains(&o.id()) => (last, last),
             Some(_) => (last, false),
             None if plan.removal.operators.contains(&i) => (false, true),
             None => (draws(op.operator().keyword()), false),
@@ -657,9 +668,14 @@ pub(super) fn sweep(
         if g > 0 && s > 0 && !hidden {
             partial(plan, ir, seq, index, &kept, owner, place);
         }
+        if g > 0
+            && let Some(name) = list_name(ir, seq)
+        {
+            plan.lists.entry(name.clone()).or_default().push(index);
+        }
         // Emptied, but an object that stays holds one of its ends: its replacement text stays,
-        // listed.
-        if emptied && !hidden && blocked.contains(&index) && carries_text(ir, seq) {
+        // listed (a named list's is decided with the other sequences that name it).
+        if emptied && !hidden && blocked.contains(&index) && inline_text(ir, seq) {
             plan.keep(KeptKind::AlternateTextKept, place.holder, place.index, 1);
         }
         if (hidden && !blocked.contains(&index)) || (emptied && !blocked.contains(&index)) {
@@ -686,9 +702,8 @@ pub(super) fn sweep(
 }
 
 /// A sequence that keeps some of what it holds and loses the rest: its inline replacement text,
-/// which could carry what went, goes from its property list; one the strip can't edit (a named
-/// property list, shared through the resources, or a `BDC` inside an object that stays as it
-/// is) stays and is listed.
+/// which could carry what went, goes from its property list; one in a `BDC` inside an object
+/// that stays as it is stays and is listed.
 fn partial(
     plan: &mut Plan,
     ir: &ContentOps,
@@ -718,31 +733,29 @@ fn partial(
                     .push(place.item(RemovedKind::AlternateText, None, "marked-content"));
             }
         }
-        Some([Object::Name(tag), Object::Name(_), ..]) if tag.as_bytes() != b"OC" => {
-            plan.keep(KeptKind::AlternateTextKept, place.holder, place.index, 1);
-        }
         _ => {}
     }
 }
 
-/// Whether a sequence's property list may hold replacement text: an inline one that does, or a
-/// named one (shared through the resources), which isn't read here.
-fn carries_text(ir: &ContentOps, seq: &laminapdf_content::MarkedSequence) -> bool {
+/// Whether a sequence's inline property list holds replacement text.
+fn inline_text(ir: &ContentOps, seq: &laminapdf_content::MarkedSequence) -> bool {
+    matches!(
+        ir.operators().get(seq.begin).map(laminapdf_content::ContentOp::operands),
+        Some([_, Object::Dict(list), ..]) if replacement_text(list)
+    )
+}
+
+/// The name of a sequence's property list in the resources, but for an `/OC` one, which names
+/// a group or membership rather than a list with text.
+fn list_name<'a>(ir: &'a ContentOps, seq: &laminapdf_content::MarkedSequence) -> Option<&'a laminapdf_cos::Name> {
     match ir
         .operators()
         .get(seq.begin)
         .map(laminapdf_content::ContentOp::operands)
     {
-        Some([_, Object::Dict(list), ..]) => replacement_text(list),
-        Some([Object::Name(tag), Object::Name(_), ..]) => tag.as_bytes() != b"OC",
-        _ => false,
+        Some([Object::Name(tag), Object::Name(name), ..]) if tag.as_bytes() != b"OC" => Some(name),
+        _ => None,
     }
-}
-
-/// Whether a property list or structure element holds replacement text that could carry the
-/// content it stands for.
-pub(super) fn replacement_text(dict: &Dict) -> bool {
-    ["ActualText", "Alt", "E"].iter().any(|k| dict.contains_key(k))
 }
 
 /// What a page's plan keeps beyond single objects, counted as it goes.

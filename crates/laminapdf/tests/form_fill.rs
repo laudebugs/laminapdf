@@ -1,12 +1,16 @@
 //! Filling form fields draws their widgets again (todo E8d) over `fixtures/forms/`
 //! (`tools/fixtures/forms.py`): every layout rule of `text-layout.pdf` filled into a byte golden,
 //! `/NeedAppearances` left alone, nothing written but the changed field's widgets and the fonts
-//! it adds, and on a PDF/A file the value drawn in the embedded font given.
+//! it adds, and on a PDF/A file the value drawn in the embedded font given; the same PDF/A form
+//! sanitised keeps its claim as long as its metadata stays.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 #[path = "common/golden.rs"]
 mod golden;
-use laminapdf::{BlobId, Document, FieldValue, Op, OpenOptions, SaveMode, SaveOptions, SetFieldValue, Warning};
+use laminapdf::{
+    BlobId, Document, FieldValue, Op, OpenOptions, Sanitise, SanitiseCategory, SanitiseWarning, SaveMode, SaveOptions,
+    SetFieldValue, Warning,
+};
 use laminapdf_cos::{ObjRef, Object};
 use laminapdf_test_fixtures::fixture;
 
@@ -182,6 +186,46 @@ fn a_pdfa_fill_with_a_font_draws_it_embedded_and_warns_of_nothing() {
         "{:?}",
         plan.conformance_warnings
     );
+}
+
+/// The PDF/A form with `categories` sanitised away, rewritten, and what the sanitise warned of.
+fn sanitised_pdfa(categories: &[SanitiseCategory]) -> (Vec<u8>, Vec<SanitiseWarning>) {
+    let mut doc = open("pdfa-form.pdf");
+    let edited = doc.apply(vec![Op::from(Sanitise::new(categories.to_vec()))]).unwrap();
+    let warnings = edited.sanitised.unwrap().warnings;
+    let options = SaveOptions::new().with_mode(SaveMode::FullRewrite);
+    (doc.save(&options).unwrap().bytes, warnings)
+}
+
+/// Everything but the metadata sanitised away leaves a PDF/A file one: a golden that veraPDF
+/// checks, as it checks every golden here that claims a profile.
+#[test]
+fn a_pdfa_file_sanitised_but_for_its_metadata_keeps_its_claim() {
+    let kept: Vec<SanitiseCategory> = SanitiseCategory::ALL
+        .into_iter()
+        .filter(|c| *c != SanitiseCategory::Metadata)
+        .collect();
+    let (bytes, warnings) = sanitised_pdfa(&kept);
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| matches!(w, SanitiseWarning::ConformanceClaimRemoved { .. })),
+        "{warnings:?}"
+    );
+    check_golden("pdfa-form-sanitised.pdf", &bytes);
+}
+
+/// Removing the metadata removes the claim with it, and the report says so.
+#[test]
+fn a_pdfa_file_sanitised_whole_loses_its_claim_and_says_so() {
+    let (bytes, warnings) = sanitised_pdfa(&SanitiseCategory::ALL);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| matches!(w, SanitiseWarning::ConformanceClaimRemoved { pdfa: Some(2), .. })),
+        "{warnings:?}"
+    );
+    assert!(!bytes.windows(8).any(|w| w == b"pdfaid:p"));
 }
 
 #[test]

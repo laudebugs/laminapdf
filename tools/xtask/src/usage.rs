@@ -230,7 +230,7 @@ tasks:
                     Python with tools/roundtrip/requirements.txt; outputs in target/xtask/roundtrip)
   fuzz <target> [--time <seconds>]
                     run a fuzz target (lex, parse_object, flate_decode, open, page_tree, form_tree, af_script, af_write, xfa_packets, content,
-                    content_append_scan, content_ir, ops_json, save_roundtrip, copy_pages, extract_text,
+                    content_append_scan, content_ir, ops_json, save_roundtrip, copy_pages, sanitise, extract_text,
                     extract, markdown, document, xmp_parse, engine_protocol_decode, xfdf, fdf, form_json, sign_cert, signature_parse, revision_diff) with
                     cargo +nightly fuzz (default 60 s); seeds come from fixtures/ and fuzz/seeds/
   fuzz --all [--time <seconds>] [--jobs <n>]
