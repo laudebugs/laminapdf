@@ -1,7 +1,7 @@
 //! A document's comments as an [`Exchange`]: each annotation's dictionary without what names
 //! other objects, its reply named by `/NM`, its Popup and its attached file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Dict, ObjRef, Object, PdfString};
 use laminapdf_model::{Annot, AnnotDetails, AnnotId, AnnotSubtype};
@@ -22,6 +22,33 @@ use crate::map::{IMPORTED, LEFT_OUT};
 ///
 /// Added in 0.7.0.
 pub fn exchange_of(doc: &laminapdf_model::Document, pages: Option<&[u32]>, file: Option<&str>) -> Result<Exchange> {
+    collect(doc, pages, None, file)
+}
+
+/// As [`exchange_of`], writing only the annotations in `annots`. Name every member of a thread
+/// to keep its replies and statuses: an annotation left out of the set is left out of the
+/// exchange, though a reply to it still names it.
+///
+/// # Errors
+/// Reading the document.
+///
+/// Added in 0.9.0.
+pub fn exchange_of_annotations(
+    doc: &laminapdf_model::Document,
+    pages: Option<&[u32]>,
+    annots: &BTreeSet<AnnotId>,
+    file: Option<&str>,
+) -> Result<Exchange> {
+    collect(doc, pages, Some(annots), file)
+}
+
+/// The comments on `pages` that `only` names (every one when `None`), as an exchange.
+fn collect(
+    doc: &laminapdf_model::Document,
+    pages: Option<&[u32]>,
+    only: Option<&BTreeSet<AnnotId>>,
+    file: Option<&str>,
+) -> Result<Exchange> {
     let mut out = Exchange {
         file: file.map(str::to_owned),
         ids: file_ids(doc),
@@ -56,6 +83,9 @@ pub fn exchange_of(doc: &laminapdf_model::Document, pages: Option<&[u32]>, file:
         .collect();
     for (page, annots) in &per_page {
         for annot in annots {
+            if only.is_some_and(|only| !only.contains(&annot.id)) {
+                continue;
+            }
             if let Some(comment) = comment(doc, *page, annot, &names, &popups)? {
                 out.comments.push(comment);
             }

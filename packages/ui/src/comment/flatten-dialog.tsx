@@ -32,6 +32,8 @@ export interface FlattenCommentsDialogProps {
   readonly counts: FlattenCounts;
   /** The names of the kinds among `scope`'s comments that can't be flattened (a sound, an attached file). */
   readonly stays: (scope: FlattenChoice) => readonly string[];
+  /** How many comments `scope` leaves out because they are hidden; the counts don't include them. */
+  readonly hidden: (scope: FlattenChoice) => number;
   /** How the file's signatures meet flattening. */
   readonly signatures: FlattenSignatures;
   /** Whether the flattening is being done. */
@@ -94,14 +96,22 @@ function SignatureNote(props: { signatures: FlattenSignatures; history: boolean 
   );
 }
 
-/** What can't be flattened in the chosen scope. */
-function Leftovers({ stays }: { stays: readonly string[] }): ReactNode {
-  if (stays.length === 0) return null;
+/** What the chosen scope's count leaves out, and what in it can't be flattened. */
+function Leftovers({ stays, hidden }: { stays: readonly string[]; hidden: number }): ReactNode {
   const kinds = laterList(stays);
   return (
-    <p className="paper-field-help">
-      {laterCountMessage(stays.length, { one: "flatten.cannot.one", many: "flatten.cannot" }, { kinds })}
-    </p>
+    <>
+      {hidden === 0 ? null : (
+        <p className="paper-field-help">
+          {laterCountMessage(hidden, { one: "flatten.hidden.one", many: "flatten.hidden" })}
+        </p>
+      )}
+      {stays.length === 0 ? null : (
+        <p className="paper-field-help">
+          {laterCountMessage(stays.length, { one: "flatten.cannot.one", many: "flatten.cannot" }, { kinds })}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -179,7 +189,7 @@ export function FlattenCommentsDialog(props: FlattenCommentsDialogProps): ReactN
       }
     >
       <Scopes counts={counts} value={answer.scope} onChange={(scope) => setAnswer((a) => ({ ...a, scope }))} />
-      <Leftovers stays={props.stays(answer.scope)} />
+      <Leftovers stays={props.stays(answer.scope)} hidden={props.hidden(answer.scope)} />
       <SignatureNote signatures={signatures} history={answer.history} />
       <HistoryOption answer={answer} signatures={signatures} onChange={setAnswer} />
     </Dialog>

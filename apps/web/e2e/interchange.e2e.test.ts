@@ -1,6 +1,7 @@
 // Import, export, flatten and the comment summary (Paper C06, C07) in this run's browser, on
 // fixtures/annotations/review.pdf: three comments deleted and brought back from an exported
-// XFDF, which the saved file keeps; every comment flattened and the saved file read back; the
+// XFDF, which the saved file keeps; the comments a search leaves shown exported on their own; an
+// XFDF file dropped on the window; flatten.pdf's hidden comments counted apart; every comment flattened and the saved file read back; the
 // summary opened in a new tab with the document unchanged; and Flatten on a file certified at P3,
 // which offers only a copy. axe finds nothing serious in the dialogs.
 
@@ -15,6 +16,8 @@ import { clean, load, serious, type Watched } from "./reader.ts";
 const origin = inject("origin");
 let browser: Browser;
 const REVIEW = new URL("../../../fixtures/annotations/review.pdf", import.meta.url);
+const HIDDEN = new URL("../../../fixtures/annotations/flatten.pdf", import.meta.url);
+const XFDF = new URL("../../../fixtures/interchange/review.xfdf", import.meta.url);
 const CERTIFIED_P3 = new URL("../../../fixtures/signed/certified-p3.pdf", import.meta.url);
 
 /** The reader with `file` open in Comment mode, a name for comments chosen and no pickers, so files download. */
@@ -160,6 +163,64 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
 
     const texts = (await saved(page)).map((a) => a.contentsObj?.str ?? "");
     expect(["Second", "Struck"].map((note) => texts.some((t) => t.includes(note)))).toEqual([true, true]);
+    await clean(watched);
+  });
+
+  it("[cap D.13 web round-trip] exports only the comments the panel's search leaves shown, of a page that has more", async () => {
+    const watched = await open(REVIEW);
+    const { page } = watched;
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
+    await panel(page).getByRole("textbox", { name: "Search comments" }).fill("Second");
+    await expect.poll(() => threads(page).count()).toBe(1);
+    await panel(page).getByRole("button", { name: "More comment actions" }).click();
+    await page.getByRole("menuitem", { name: "Export comments…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export comments" });
+    await dialog.getByRole("combobox", { name: "Comments" }).selectOption("shown");
+    const downloading: Promise<Download> = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Save as…" }).click();
+    const xfdf = readFileSync(await (await downloading).path(), "utf8");
+    expect(["Second", "Check this", "Struck"].map((note) => xfdf.includes(note))).toEqual([true, false, false]);
+    await clean(watched);
+  });
+
+  it("[cap D.13 web round-trip] opens Import on an XFDF file dropped on the window, and leaves other drops alone", async () => {
+    const watched = await open(REVIEW);
+    const { page } = watched;
+    const xfdf = readFileSync(XFDF, "utf8");
+    // Whether the page took the drag over it and the drop, as a browser's default is stopped.
+    const drop = (name: string, text: string) =>
+      page.evaluate(
+        ([name, text]) => {
+          const data = new DataTransfer();
+          data.items.add(new File([text], name));
+          const fire = (type: string) => {
+            const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+            document.querySelector(".web-viewer")?.dispatchEvent(event);
+            return event.defaultPrevented;
+          };
+          return [fire("dragover"), fire("drop")];
+        },
+        [name, text] as const,
+      );
+    // The Comment mode's listener is in once the toolbar is.
+    await page.getByRole("toolbar", { name: "Comment tools" }).waitFor();
+    expect(await drop("photo.png", "not comments")).toEqual([true, false]);
+    expect(await drop("review.xfdf", xfdf)).toEqual([true, true]);
+    const dialog = page.getByRole("dialog", { name: "Import comments" });
+    await dialog.getByText("review.xfdf").waitFor();
+    await dialog.getByRole("button", { name: /^Import( anyway| \d+ comments)$/ }).waitFor();
+    await shot(page, "import-dropped");
+    await clean(watched);
+  });
+
+  it("[cap D.14 web round-trip] counts hidden comments apart in Flatten", async () => {
+    const watched = await open(HIDDEN);
+    const { page } = watched;
+    await more(page, "Flatten comments…");
+    const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });
+    await dialog.getByText(/^Not counted: \d+ hidden comments, which stay as they are\.$/).waitFor();
+    await shot(page, "flatten-hidden");
+    expect(await serious(page)).toEqual([]);
     await clean(watched);
   });
 

@@ -1833,6 +1833,8 @@ const EN = {
   "flatten.which.page": "On this page ({count})",
   "flatten.which.shown": "Shown in the Comments panel ({count})",
   "flatten.which.selected": "Selected ({count})",
+  "flatten.hidden": "Not counted: {count} hidden comments, which stay as they are.",
+  "flatten.hidden.one": "Not counted: 1 hidden comment, which stays as it is.",
   "flatten.cannot": "{count} comments can’t be flattened and stay as they are: {kinds}.",
   "flatten.cannot.one": "1 comment can’t be flattened and stays as it is: {kinds}.",
   "flatten.signed.title": "Signed file.",

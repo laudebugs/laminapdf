@@ -1,13 +1,15 @@
 //! Comments to and from other apps: XFDF and FDF both ways, Markdown out. An export
 //! changes nothing; an import is one transaction of ordinary annotation ops, so one undo step.
 
+use std::collections::BTreeSet;
+
 use laminapdf_interchange as ix;
 pub use laminapdf_interchange::{
     CommentFormat, CommentMarkdownOptions, ImportCommentsOptions, ImportMode, ImportSummary, ImportWarning, SkipCause,
     SkippedComment,
 };
 
-use crate::{Document, Edited, Error, Result};
+use crate::{AnnotId, Document, Edited, Error, OutlineNode, PageTargetView, Result};
 
 /// Which comments an export writes.
 ///
@@ -35,6 +37,14 @@ pub struct ExportCommentsOptions {
     pub pages: Option<Vec<u32>>,
     /// Which comments.
     pub comments: ExportComments,
+    /// Only these comments, by the IDs [`Document::comment_threads`] gives them, such as those a
+    /// comments panel shows; every comment when `None`. Each comes with its replies, review
+    /// states and grouped annotations. A reply's own ID, or one that names nothing, adds nothing.
+    /// With [`pages`](ExportCommentsOptions::pages) or [`comments`](ExportCommentsOptions::comments)
+    /// set too, a comment must pass each.
+    ///
+    /// Added in 0.9.0.
+    pub ids: Option<Vec<AnnotId>>,
     /// The document's file name, which XFDF (`<f href>`) and FDF (`/F`) record so an import can
     /// tell when it is given to another PDF.
     pub file: Option<String>,
@@ -52,6 +62,7 @@ impl ExportCommentsOptions {
             format,
             pages: None,
             comments: ExportComments::All,
+            ids: None,
             file: None,
             markdown: CommentMarkdownOptions::default(),
         }
@@ -66,7 +77,8 @@ impl Document {
     /// file. Nothing in the document changes. XFDF and FDF carry the file's `/ID` and the
     /// [`file`](ExportCommentsOptions::file) name, keep each reply with its comment by `/NM`, and carry
     /// attached files; Markdown lists each page's comments with the text they mark, as an export dialog's
-    /// Copy and preview show.
+    /// Copy and preview show. Its page headings carry the title of the outline's section the page is
+    /// in: of the first bookmark down the page, else of the section running on from an earlier page.
     ///
     /// ```
     /// # #[cfg(feature = "text")] {
@@ -161,22 +173,52 @@ impl Document {
 
     /// The comments on `pages` as an exchange, those the options leave out removed.
     fn exchange(&self, pages: Option<&[u32]>, options: &ExportCommentsOptions) -> Result<ix::Exchange> {
-        let mut exchange = ix::exchange_of(self.ops(), pages, options.file.as_deref())?;
+        let file = options.file.as_deref();
+        let mut exchange = match &options.ids {
+            Some(ids) => ix::exchange_of_annotations(self.ops(), pages, &self.thread_members(ids)?, file)?,
+            None => ix::exchange_of(self.ops(), pages, file)?,
+        };
         if options.comments == ExportComments::HighlightsAndNotes {
             keep_highlights_and_notes(&mut exchange);
         }
         Ok(exchange)
     }
 
+    /// Every annotation of the threads whose comment is in `ids`: the comment, its replies, its
+    /// group and its review states.
+    fn thread_members(&self, ids: &[AnnotId]) -> Result<BTreeSet<AnnotId>> {
+        let wanted: BTreeSet<&AnnotId> = ids.iter().collect();
+        let mut members = BTreeSet::new();
+        for thread in self.ops().comment_threads()? {
+            if wanted.contains(&thread.comment.id) {
+                let rest = thread.replies.into_iter().chain(thread.group).chain(thread.states);
+                members.extend(rest.map(|m| m.annot.id));
+                members.insert(thread.comment.id);
+            }
+        }
+        Ok(members)
+    }
+
     /// The comments on `pages` as Markdown.
     fn markdown(&self, pages: Option<&[u32]>, options: &ExportCommentsOptions) -> Result<String> {
         let wanted = |subtype: &str| options.comments == ExportComments::All || HIGHLIGHTS_AND_NOTES.contains(&subtype);
+        let chosen: Option<BTreeSet<String>> = options
+            .ids
+            .as_ref()
+            .map(|ids| ids.iter().map(ToString::to_string).collect());
+        let outline = if options.markdown.headings {
+            self.outline()?
+        } else {
+            Vec::new()
+        };
+        let sections = Sections::of(&outline);
         let comments: Vec<ix::MarkdownComment> = self
             .comment_threads(pages)?
             .into_iter()
-            .filter(|t| wanted(&t.comment.subtype))
+            .filter(|t| wanted(&t.comment.subtype) && chosen.as_ref().is_none_or(|ids| ids.contains(&t.comment.id)))
             .map(|t| {
                 let mut c = ix::MarkdownComment::new(t.page);
+                c.section = sections.on(t.page).map(str::to_owned);
                 c.quote = t.quoted;
                 c.note = t.comment.contents.filter(|n| Some(n) != c.quote.as_ref());
                 c.author = t.comment.author;
@@ -197,10 +239,51 @@ impl Document {
     }
 }
 
+/// Where the outline's sections start, in the order of their places down the document, items at
+/// one place in outline order.
+struct Sections<'a>(Vec<(u32, f64, &'a str)>);
+
+impl<'a> Sections<'a> {
+    /// The sections of `outline`: its items with a title that go to a page of the document.
+    fn of(outline: &'a [OutlineNode]) -> Self {
+        let mut starts = Vec::new();
+        let mut left: Vec<&OutlineNode> = outline.iter().rev().collect();
+        while let Some(node) = left.pop() {
+            left.extend(node.children.iter().rev());
+            if let Some(target) = node.target.filter(|_| !node.title.trim().is_empty()) {
+                starts.push((target.page, top_of(target.view), node.title.as_str()));
+            }
+        }
+        starts.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        Self(starts)
+    }
+
+    /// The title for page `page`: of the section that starts highest on it, the outermost of those
+    /// at that place; else of the one running on from an earlier page, the innermost of those at
+    /// its place; none before the first section.
+    fn on(&self, page: u32) -> Option<&'a str> {
+        let before = self.0.partition_point(|s| s.0 < page);
+        match self.0.get(before) {
+            Some(first) if first.0 == page => Some(first.2),
+            _ => before.checked_sub(1).and_then(|i| self.0.get(i)).map(|s| s.2),
+        }
+    }
+}
+
+/// How far down its page, in page space, a destination's view starts: the page's top when the
+/// view names no height.
+fn top_of(view: PageTargetView) -> f64 {
+    match view {
+        PageTargetView::At { y, .. } | PageTargetView::FitWidth { y } => y.unwrap_or(0.0),
+        PageTargetView::FitRect { y0, .. } => y0,
+        _ => 0.0,
+    }
+}
+
 /// Leaves out every comment but text markup and notes, and the replies to what is left out,
 /// replies to replies included.
 fn keep_highlights_and_notes(exchange: &mut ix::Exchange) {
-    let mut kept: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut kept: BTreeSet<String> = BTreeSet::new();
     let mut keep = vec![false; exchange.comments.len()];
     loop {
         let before = kept.len();

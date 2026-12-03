@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
+use crate::annotations::annot_ids;
 use crate::convert::{from_js, from_js_or_default, to_js};
 use crate::document::WasmDocument;
 use crate::dto::EditedJs;
@@ -67,6 +68,9 @@ pub(crate) struct ExportOptionsInit {
     #[serde(default)]
     #[tsify(optional)]
     pub comments: ExportCommentsInit,
+    /// Only the comments with these IDs, each with its replies; every comment when left out.
+    #[tsify(optional)]
+    pub ids: Option<Vec<String>>,
     /// The document's file name, which XFDF and FDF record.
     #[tsify(optional)]
     pub file: Option<String>,
@@ -231,6 +235,7 @@ impl WasmDocument {
             ExportCommentsInit::All => ExportComments::All,
             ExportCommentsInit::HighlightsAndNotes => ExportComments::HighlightsAndNotes,
         };
+        options.ids = init.ids.map(|ids| annot_ids(&ids, "options")).transpose()?;
         options.file = init.file;
         let mut markdown = CommentMarkdownOptions::default();
         markdown.headings = init.markdown.headings.unwrap_or(true);
