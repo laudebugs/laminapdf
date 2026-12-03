@@ -62,7 +62,7 @@ None.
 
 ## As built
 
-The [E11 plan](../../plans/editor/e11-security-and-sanitisation.md) records it under "As built in E11j". Limits: a drawing where a form's text is off the page, clipped or invisible keeps the text, though a reader doesn't see it there either; one page that can't be read, or one stream that draws by names nothing resolves, keeps every form's text; and a file with hidden text in forms is read more times, which counts against the sanitiser's work limit.
+The [E11 plan](../../plans/editor/e11-security-and-sanitisation.md) records it under "As built in E11j". Limits: a drawing where a form's text is off the page, clipped or invisible keeps the text, though a reader doesn't see it there either; one page that can't be read, or one stream that draws by names nothing resolves, keeps every form's text; and a file with hidden text in forms is read more times, which counts against the sanitiser's work limit. An annotation that doesn't scale with the page is judged as drawn at 100 %. A run judged covered as a whole loses all its glyphs in a form, as it does on a page.
 
 ## Definition of done
 
