@@ -693,6 +693,41 @@ impl ContentOps {
         &self.show_places
     }
 
+    /// The operator whose keyword (or, for an inline image, `BI`) starts at byte `offset` of
+    /// [`ContentOps::source`], as the interpreter reports it ([`Op::offset`](crate::Op)): for a
+    /// visitor of its own, over content that no [`Recorder`] can follow, such as a form seen
+    /// among a page's events. An operator an edit wrote has no offset.
+    ///
+    /// Added in 0.9.0.
+    #[must_use]
+    pub fn operator_at(&self, offset: usize) -> Option<usize> {
+        if self.edited {
+            return None;
+        }
+        // The operators are in offset order.
+        self.ops
+            .binary_search_by_key(&offset, |o| {
+                o.span.as_ref().map_or(usize::MAX, record::keyword_offset(o))
+            })
+            .ok()
+    }
+
+    /// Records `state` as the graphics state in effect before the object `id`, as a
+    /// [`Recorder`] does, for content whose state its caller gives it: a Form `XObject` as one
+    /// of its drawings sees it. Returns `false` when no object has the ID.
+    ///
+    /// Added in 0.9.0.
+    pub fn set_object_state(&mut self, id: ContentObjectId, state: GraphicsState) -> bool {
+        let Some(index) = self.position(id) else {
+            return false;
+        };
+        let Some(object) = self.objects.get_mut(index) else {
+            return false;
+        };
+        object.state = Some(Box::new(state));
+        true
+    }
+
     /// The object's index in [`ContentOps::objects`]: a binary search while the objects are in
     /// ID order, a scan once a reorder has moved one.
     fn position(&self, id: ContentObjectId) -> Option<usize> {

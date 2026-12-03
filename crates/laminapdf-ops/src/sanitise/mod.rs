@@ -58,8 +58,8 @@ pub enum SanitiseCategory {
     /// Comments and markup: every annotation but links, widgets, popups and unapplied
     /// redactions ([`StripAnnotations`]).
     Annotations,
-    /// Content in optional content groups that are off, content wholly outside the page, and
-    /// low-contrast, tiny and covered text ([`StripHiddenContent`]). It needs content editing
+    /// Content in optional content groups that are off, content and annotations wholly outside
+    /// the page, and low-contrast, tiny and covered text ([`StripHiddenContent`]). It needs content editing
     /// (the `content-edit` feature): a build without it leaves hidden content in place, lists
     /// the category as kept and warns `hidden-content-kept`.
     ///
@@ -153,12 +153,14 @@ strip_op!(
 strip_op!(
     /// Removes hidden content (§8.11, §14.11.2): what optional content groups the default
     /// configuration turns off hide (marked content, XObjects and annotations with an off
-    /// `/OC`), content wholly outside the page, and text `laminapdf reveal` flags as low
-    /// contrast, tiny or covered; then the off groups out of `/OCProperties`. Text stays text:
-    /// nothing is flattened, and a glyph that goes leaves a gap as wide as it was. Invisible text
-    /// (OCR layers), clipped text, unapplied redactions and what can't be decided stay, and the
-    /// report's `hiddenKept` lists them. A form drawn on several pages loses the same content on
-    /// each. Only in builds with content editing (the `content-edit` feature).
+    /// `/OC`), content and annotations wholly outside the page (a popup follows its parent),
+    /// and text `laminapdf reveal` flags as low contrast, tiny or covered; then the off groups
+    /// out of `/OCProperties`. Text stays text: nothing is flattened, and a glyph that goes
+    /// leaves a gap as wide as it was. Invisible text (OCR layers), clipped text, form fields'
+    /// widgets, unapplied redactions and what can't be decided stay, and the report's
+    /// `hiddenKept` lists them. A form drawn in several places loses the same content in each:
+    /// its hidden text goes only when every place that draws it hides it. Only in builds with
+    /// content editing (the `content-edit` feature).
     StripHiddenContent,
     HiddenContent,
     "stripHiddenContent"

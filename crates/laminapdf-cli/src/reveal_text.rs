@@ -170,5 +170,10 @@ fn hidden_content(r: &RevealReport) -> Vec<String> {
             red.page.number
         )
     }));
+    out.extend(
+        h.off_page_annotations
+            .iter()
+            .map(|off| format!("{} off page {}", count(off.count, "annotation"), off.page.number)),
+    );
     out
 }

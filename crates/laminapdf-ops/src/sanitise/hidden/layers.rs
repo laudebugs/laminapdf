@@ -1,10 +1,11 @@
 //! What [`StripHiddenContent`](crate::StripHiddenContent) does beyond page content: the
-//! annotations an off group hides, and the off groups themselves out of `/OCProperties`.
+//! annotations an off group hides or that lie wholly off the page, and the off groups
+//! themselves out of `/OCProperties`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Object, tolerant};
-use laminapdf_model::{AnnotId, AnnotSubtype, PageId, Visibility};
+use laminapdf_model::{AnnotId, AnnotLink, AnnotSubtype, OffPage, PageId, Visibility};
 
 use super::super::annotations;
 use super::super::report::{KeptItem, KeptKind, SanitiseReport};
@@ -13,10 +14,62 @@ use super::Layers;
 use crate::annot::every_annotation;
 use crate::error::{Error, Result};
 
+/// What happens to an annotation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Fate {
+    /// Nothing hides it.
+    Stays,
+    /// An off group hides it, or it lies wholly off the page: it goes.
+    Goes,
+    /// Hidden so, but a form field's widget: it stays and is listed.
+    Field,
+    /// Its group can't be decided: it stays and is listed.
+    Undecided,
+    /// Its `/Rect` is off the page, but as a viewer draws it, it may reach onto it: it stays
+    /// and is listed.
+    NearEdge,
+}
+
+/// What the strip does with each annotation of the document, by its own group and by where it
+/// lies (`off`, [`laminapdf_model::Document::off_page_annotations`]). Unapplied redactions
+/// aren't judged: they always stay.
+pub(super) fn fate(
+    doc: &laminapdf_model::Document,
+    link: &AnnotLink,
+    off: &BTreeMap<AnnotId, OffPage>,
+    layers: &mut Layers,
+    budget: &Budget,
+) -> Result<Fate> {
+    if link.subtype == AnnotSubtype::Redact {
+        return Ok(Fate::Stays);
+    }
+    let layer = match link.id.as_lamina_id().obj_ref() {
+        Some(r) => match tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) {
+            Some(dict) => annotation_state(doc, &dict, layers, budget)?,
+            None => Visibility::Visible,
+        },
+        None => Visibility::Visible,
+    };
+    let place = off.get(&link.id).copied();
+    Ok(if layer == Visibility::Hidden || place == Some(OffPage::Outside) {
+        if link.subtype == AnnotSubtype::Widget {
+            Fate::Field
+        } else {
+            Fate::Goes
+        }
+    } else if layer == Visibility::Unknown {
+        Fate::Undecided
+    } else if place.is_some() {
+        Fate::NearEdge
+    } else {
+        Fate::Stays
+    })
+}
+
 /// Removes the annotations an off group hides, through their own `/OC` or the one of the
-/// appearance they show, but for form fields' widgets, which stay and are listed; unapplied
-/// redactions always stay and are listed: removing one would hide that a redaction never
-/// happened.
+/// appearance they show, and those that lie wholly off the page, with their popups; but form
+/// fields' widgets stay and are listed, and unapplied redactions always stay and are listed:
+/// removing one would hide that a redaction never happened.
 pub(super) fn annotations(
     doc: &mut laminapdf_model::Document,
     layers: &mut Layers,
@@ -25,39 +78,28 @@ pub(super) fn annotations(
     budget: &Budget,
 ) -> Result<()> {
     let all = every_annotation(doc)?;
+    let off = doc.off_page_annotations()?;
     let mut doomed: BTreeSet<AnnotId> = BTreeSet::new();
     for (index, (_, links)) in all.iter().enumerate() {
         let index = u32::try_from(index).ok();
         for link in links {
             budget.charge()?;
-            let object = link.id.as_lamina_id().obj_ref();
-            let number = object.map(|r| r.num);
-            if link.subtype == AnnotSubtype::Redact {
-                report
-                    .hidden_kept
-                    .push(KeptItem::new(KeptKind::RedactionMark, number, index, 1));
-                continue;
-            }
-            let Some(r) = object else { continue };
-            let Some(dict) = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
-                continue;
+            let number = link.id.as_lamina_id().obj_ref().map(|r| r.num);
+            let kept = if link.subtype == AnnotSubtype::Redact {
+                KeptKind::RedactionMark
+            } else {
+                match fate(doc, link, &off, layers, budget)? {
+                    Fate::Stays => continue,
+                    Fate::Goes => {
+                        doomed.insert(link.id.clone());
+                        continue;
+                    }
+                    Fate::Field => KeptKind::FormField,
+                    Fate::Undecided => KeptKind::UndecidedLayer,
+                    Fate::NearEdge => KeptKind::NearPageEdge,
+                }
             };
-            match annotation_state(doc, &dict, layers, budget)? {
-                Visibility::Hidden if link.subtype == AnnotSubtype::Widget => {
-                    report
-                        .hidden_kept
-                        .push(KeptItem::new(KeptKind::FormField, number, index, 1));
-                }
-                Visibility::Hidden => {
-                    doomed.insert(link.id.clone());
-                }
-                Visibility::Unknown => {
-                    report
-                        .hidden_kept
-                        .push(KeptItem::new(KeptKind::UndecidedLayer, number, index, 1));
-                }
-                _ => {}
-            }
+            report.hidden_kept.push(KeptItem::new(kept, number, index, 1));
         }
     }
     if doomed.is_empty() {

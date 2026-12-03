@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11j` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E11i](../done/E11i-sanitiser-follow-ups.md) |
+| Depends on | [E11i](./E11i-sanitiser-follow-ups.md) |
 | ADRs | Follows [0022](../../decisions/0022-content-stream-editing.md) |
 | Branch | `feat/sanitise-offpage-annotations-and-shared-forms` |
 | PR title | `feat(ops): sanitise off-page annotations and hidden text in shared forms` |
 | Size | XL (> 800) |
-| PR | — |
+| PR | [#979](https://github.com/laudebugs/laminapdf/pull/979) |
 
 ## Goal
 
@@ -35,14 +35,14 @@ Build the two sanitiser rules the owner decided on 2026-12-03: removing hidden c
 
 ## Tasks
 
-- [ ] Off-page annotations: one predicate in `laminapdf-model` for the sanitiser and `reveal`
-- [ ] Shared forms: judge every drawing, and edit a form only when all of them hide the text
-- [ ] Docs and a changeset
+- [x] Off-page annotations: one predicate in `laminapdf-model` for the sanitiser and `reveal`
+- [x] Shared forms: judge every drawing, and edit a form only when all of them hide the text
+- [x] Docs and a changeset
 
 ## Acceptance criteria
 
-- [ ] Each rule has tests, including one for every way a form's drawings can differ that keeps its text
-- [ ] `reveal --fail-on hidden-content` finds no off-page annotation after a sanitise, but for widgets and unapplied redactions
+- [x] Each rule has tests, including one for every way a form's drawings can differ that keeps its text
+- [x] `reveal --fail-on hidden-content` finds no off-page annotation after a sanitise, but for widgets and unapplied redactions
 
 ## Post-merge checks
 
@@ -60,10 +60,14 @@ None.
 
 None.
 
+## As built
+
+The [E11 plan](../../plans/editor/e11-security-and-sanitisation.md) records it under "As built in E11j". Limits: a drawing where a form's text is off the page, clipped or invisible keeps the text, though a reader doesn't see it there either; one page that can't be read, or one stream that draws by names nothing resolves, keeps every form's text; and a file with hidden text in forms is read more times, which counts against the sanitiser's work limit.
+
 ## Definition of done
 
 - [x] Claimed: the work PR, opened from a fresh clone, added this file to `ongoing/` in its first commit
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

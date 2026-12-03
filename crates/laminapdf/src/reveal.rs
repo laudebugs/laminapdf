@@ -182,7 +182,10 @@ impl Reveal {
             Category::Annotations => d.annotations.iter().any(|a| !a.is_plain()),
             Category::Forms => d.fields.iter().any(|f| f.value.is_some()),
             Category::HiddenContent => {
-                !self.hidden.is_empty() || !d.layers_off.is_empty() || !d.redactions().is_empty()
+                !self.hidden.is_empty()
+                    || !d.layers_off.is_empty()
+                    || !d.redactions().is_empty()
+                    || !d.off_page_annotations().is_empty()
             }
         }
     }

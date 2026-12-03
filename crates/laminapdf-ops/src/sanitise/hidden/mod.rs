@@ -1,6 +1,6 @@
 //! [`StripHiddenContent`](super::StripHiddenContent)'s removals (E11 plan §2.3): content in
-//! optional content groups the default configuration turns off, content wholly outside the
-//! page, and text that `laminapdf reveal` counts as hidden by three of its flags (low
+//! optional content groups the default configuration turns off, content and annotations wholly
+//! outside the page, and text that `laminapdf reveal` counts as hidden by three of its flags (low
 //! contrast, tiny, covered; never invisible text, which OCR layers are drawn in), then the off
 //! groups out of `/OCProperties`. Within an off layer, what lies outside every object goes too,
 //! and a marked-content sequence left with nothing that draws goes with its property list.
@@ -15,10 +15,11 @@
 //!
 //! What the removal can't decide or do stays and is listed as kept: invisible text (render mode
 //! 3 or 7, which OCR'd scans draw their text in) and clipped text; content whose group can't be
-//! decided ([`Visibility::Unknown`]); hidden text inside a Form XObject (the same form may show
-//! it on another page); text under an annotation's appearance; text under a blend mode; content
+//! decided ([`Visibility::Unknown`]); hidden text inside a Form XObject that some other drawing
+//! of the form shows or may show ([`form_text`]); text under an annotation's appearance; text under a blend mode; content
 //! just outside the page whose ink may reach onto it; content that clips what follows or can't
-//! be read; form fields' widgets in an off group; unapplied redactions; and a group still named
+//! be read; form fields' widgets in an off group or off the page; unapplied redactions; and a
+//! group still named
 //! by what stays.
 //!
 //! [`page::plan_page`] and [`streams`]' plans decide without writing, so the check after the removals
@@ -30,9 +31,10 @@ use laminapdf_content::{
     ContentObjectId, ContentObjectKind, ContentOps, NotEditable, PageContentWriter, Removal, ResourceName,
 };
 use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
-use laminapdf_model::{AnnotSubtype, OptionalContent, PageId, Visibility};
+use laminapdf_model::{OptionalContent, PageId, Visibility};
 
 mod alternates;
+mod form_text;
 mod layers;
 mod page;
 mod streams;
@@ -66,6 +68,8 @@ pub(super) struct Check {
     /// The pages the strip found nothing on and left as they were, when it edited no form,
     /// pattern or glyph procedure: the check needn't read them again.
     settled: BTreeSet<usize>,
+    /// The forms that keep text some drawing hides: nothing more is asked of them.
+    kept_forms: BTreeSet<u32>,
     /// What [`Layers::inherits_clip`] found, if the strip asked: the check's plans must
     /// answer the same way even once the strip has removed what showed it.
     clip_inherited: Option<bool>,
@@ -495,6 +499,11 @@ fn strip_pages(
     Ok(settled)
 }
 
+/// Whether the pages hid text drawn inside some form.
+fn hides_form_text(kept: &[KeptItem]) -> bool {
+    kept.iter().any(|k| k.kind == KeptKind::HiddenTextInForm)
+}
+
 /// Removes the hidden content, listing what it removed and what it kept in `report`, and
 /// returns what the check after the removals needs.
 pub(super) fn strip(
@@ -508,9 +517,35 @@ pub(super) fn strip(
     let mut layers = Layers::new(config.clone());
     let mut after = Aftermath::default();
     let streams_edited = streams::strip(doc, &mut layers, report, &mut after, budget)?;
+    let first = report.hidden_kept.len();
     let mut settled = strip_pages(doc, &mut layers, report, pages, &mut after, budget)?;
+    let of_pages = first..report.hidden_kept.len();
+    // Annotations first: one that goes no longer draws a form, nor covers its text.
     layers::annotations(doc, &mut layers, report, pages, budget)?;
-    if streams_edited {
+    // A form's hidden text goes where every drawing of it hides it. Only pages that hide some
+    // form's text ask for the whole document to be read again.
+    let forms = if hides_form_text(report.hidden_kept.get(of_pages.clone()).unwrap_or_default()) {
+        form_text::strip(doc, report, &mut after, budget)?
+    } else {
+        form_text::Outcome::default()
+    };
+    let forms_edited = !forms.edited.is_empty();
+    if forms_edited {
+        // The pages are planned again: what stands in for a drawing of an edited form goes, and
+        // they list only the form text that stayed. Replacement text an earlier pass couldn't
+        // clear stays listed.
+        let carried: Vec<KeptItem> = report
+            .hidden_kept
+            .drain(of_pages)
+            .filter(|k| k.kind == KeptKind::AlternateTextKept)
+            .collect();
+        report.hidden_kept.extend(carried);
+        streams::after_loss(doc, &mut layers, forms.edited, report, &mut after, budget)?;
+        let again = report.hidden_kept.len();
+        strip_pages(doc, &mut layers, report, pages, &mut after, budget)?;
+        streams::merge_kept(report, again);
+    }
+    if streams_edited || forms_edited {
         pages.extend(doc.pages()?.iter().map(|p| p.id().clone()));
     }
     // An off group that something kept still names stays off, so what it hides stays hidden.
@@ -529,7 +564,7 @@ pub(super) fn strip(
     );
     alternates::clear_removed(doc, report, &mut after, budget)?;
     alternates::list_survivors(doc, &after.originals, report, budget)?;
-    if streams_edited {
+    if streams_edited || forms_edited {
         settled.clear();
     }
     Ok(Check {
@@ -538,6 +573,7 @@ pub(super) fn strip(
         kept_groups,
         settled,
         clip_inherited: layers.clip_inherited,
+        kept_forms: forms.kept,
     })
 }
 
@@ -563,25 +599,20 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
     left += streams::residue(doc, &mut layers, budget)?;
     let mut unparsable = BTreeSet::new();
     let pages = page_list(doc)?;
+    let mut form_text = false;
     for index in (0..pages.len()).filter(|i| !check.settled.contains(i)) {
-        left += page::plan_page(doc, &pages, index, &mut layers, budget, &mut unparsable)?
-            .0
-            .size();
+        let plan = page::plan_page(doc, &pages, index, &mut layers, budget, &mut unparsable)?.0;
+        form_text |= hides_form_text(&plan.kept);
+        left += plan.size();
     }
+    if form_text {
+        left += form_text::residue(doc, &check.kept_forms, budget)?;
+    }
+    let off = doc.off_page_annotations()?;
     for (_, links) in every_annotation(doc)? {
         for link in links {
             budget.charge()?;
-            let Some(r) = link.id.as_lamina_id().obj_ref() else {
-                continue;
-            };
-            let Some(dict) = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
-                continue;
-            };
-            if !matches!(link.subtype, AnnotSubtype::Widget | AnnotSubtype::Redact)
-                && layers::annotation_state(doc, &dict, &mut layers, budget)? == Visibility::Hidden
-            {
-                left += 1;
-            }
+            left += usize::from(layers::fate(doc, &link, &off, &mut layers, budget)? == layers::Fate::Goes);
         }
     }
     Ok(left)
@@ -599,5 +630,6 @@ pub(super) fn unremoved(doc: &laminapdf_model::Document) -> Result<Check> {
         kept_groups: BTreeSet::new(),
         settled: BTreeSet::new(),
         clip_inherited: None,
+        kept_forms: BTreeSet::new(),
     })
 }

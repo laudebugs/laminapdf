@@ -109,7 +109,7 @@ pub struct RevealReport {
     pub annotations: Annotations,
     /// Terminal form fields.
     pub forms: Vec<FieldEntry>,
-    /// Hidden text, layers off by default, and unapplied redactions.
+    /// Hidden text, layers off by default, unapplied redactions and annotations off the page.
     pub hidden_content: HiddenContent,
     /// The warnings reading the document raised (ADR 0026 objects).
     #[schemars(schema_with = "warnings_schema")]
@@ -312,6 +312,8 @@ pub struct HiddenContent {
     pub layers_off: Vec<LayerEntry>,
     /// Pages with unapplied `Redact` annotations.
     pub redactions: Vec<RedactionEntry>,
+    /// Pages with annotations that lie wholly outside the page (its `CropBox`).
+    pub off_page_annotations: Vec<OffPageEntry>,
 }
 
 /// A layer off by default.
@@ -353,6 +355,15 @@ pub struct RedactionEntry {
     /// The page.
     pub page: PageRef,
     /// How many `Redact` annotations.
+    pub count: u32,
+}
+
+/// A page's annotations that lie wholly outside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct OffPageEntry {
+    /// The page.
+    pub page: PageRef,
+    /// How many annotations, widgets and unapplied redactions included.
     pub count: u32,
 }
 
@@ -755,6 +766,15 @@ fn hidden_content(r: &Reveal, include_text: bool) -> HiddenContent {
             .redactions()
             .into_iter()
             .map(|(page, count)| RedactionEntry {
+                page: PageRef::of(page),
+                count,
+            })
+            .collect(),
+        off_page_annotations: r
+            .disclosure
+            .off_page_annotations()
+            .into_iter()
+            .map(|(page, count)| OffPageEntry {
                 page: PageRef::of(page),
                 count,
             })

@@ -10,11 +10,13 @@ use laminapdf_text::TextExtractor;
 
 use super::{file, sanitise, snapshot};
 
+mod off_page;
 mod places;
 mod review1;
 mod review2;
 mod review3;
 mod review4;
+mod shared_forms;
 
 const HIDDEN: &str = "SENTINEL-HIDDEN-7f3a";
 
@@ -27,8 +29,13 @@ pub(super) fn lines(doc: &Document) -> Vec<Vec<String>> {
 
 /// Each glyph's text and origin on page 0.
 fn glyphs(doc: &Document) -> Vec<(String, f64, f64)> {
+    glyphs_on(doc, 0)
+}
+
+/// Each glyph's text and origin on page `index`.
+pub(super) fn glyphs_on(doc: &Document, index: usize) -> Vec<(String, f64, f64)> {
     let pages = doc.pages().unwrap();
-    let text = TextExtractor::new().page(doc, &pages.get(0).unwrap()).unwrap();
+    let text = TextExtractor::new().page(doc, &pages.get(index).unwrap()).unwrap();
     text.glyphs
         .iter()
         .map(|g| (g.text.clone(), g.origin.x, g.origin.y))

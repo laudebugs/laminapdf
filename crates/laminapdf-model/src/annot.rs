@@ -404,7 +404,7 @@ impl Document {
         Ok(())
     }
 
-    fn link(&self, id: AnnotId, index: usize, dict: &Dict) -> Result<AnnotLink> {
+    pub(crate) fn link(&self, id: AnnotId, index: usize, dict: &Dict) -> Result<AnnotLink> {
         let subtype = AnnotSubtype::from_name(&read_name(self, dict.get("Subtype"))?.unwrap_or_default());
         let flags = match dict.get("F") {
             Some(f) => self.read(f)?.and_then(|f| f.as_int()).unwrap_or(0),

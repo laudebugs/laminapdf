@@ -47,7 +47,7 @@ Release binaries include the MCP server (`laminapdf mcp`). Each release has eigh
   - `active-content`: scripts, actions and what fires them, and XFA forms
   - `annotations`: annotations by type, with each comment's author and text
   - `forms`: form fields and their values
-  - `hidden-content`: hidden text counted by reason (covered, invisible, off the page, tiny, clipped, low contrast), layers that are off, and unapplied redaction marks
+  - `hidden-content`: hidden text counted by reason (covered, invisible, off the page, tiny, clipped, low contrast), layers that are off, unapplied redaction marks, and annotations that lie wholly off their page
 
   The text report has one line per category it found. With `--json`, `reveal` prints `laminapdf.reveal/1`. `reveal` counts hidden text without showing it. `--include-hidden-text` lists each hidden run with its page, box and text. With `--fail-on history,metadata,…` (or `all`), `reveal` exits 6 when a file holds anything in those categories, so a release job can stop a file before it ships:
 
