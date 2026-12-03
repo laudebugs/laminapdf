@@ -27,6 +27,8 @@ Writes, in fixtures/encrypted/:
   `/CF/StdCF/Length`, which qpdf 12 ignores); objstm-catalog-aes-128.pdf (the catalog inside an
   encrypted object stream, with an xref stream); objstm-bad-padding-aes-128.pdf (the same with
   invalid AES padding on the object stream: damaged on purpose, so it has no facts);
+  r2-rc4-40-no-id.pdf, r3-rc4-128-no-id.pdf and r4-aes-128-no-id.pdf (a trailer without
+  `/ID`, so the file key was derived from an empty `/ID[0]`; qpdf has no flag for it);
 * passwords.json: every file's passwords (read by facts.py).
 
 It also copies the encrypted files to fuzz/seeds/open/encrypted/ and their passwords, one per
@@ -64,6 +66,15 @@ USER_UNICODE = "Pässwört-6"
 SAME = "same-pw"
 # Hand-written files whose V4 key length is only in /CF/StdCF/Length, which qpdf 12 ignores.
 QPDF_CANNOT_READ = frozenset({"v4-aes-128-cf-length.pdf", "v4-rc4-40-cf-length.pdf"})
+# Trailers without `/ID`, which Table 15 requires of an encrypted file:
+# (name, expected V, expected R, LegacyWriter options).
+NO_ID_CASES = [
+    ("r2-rc4-40-no-id.pdf", 1, 2, {"revision": 2, "cfm": "V2", "key_bits": 40}),
+    ("r3-rc4-128-no-id.pdf", 2, 3, {"revision": 3, "cfm": "V2"}),
+    ("r4-aes-128-no-id.pdf", 4, 4, {}),
+]
+# qpdf reads them with a warning ("invalid /ID in trailer dictionary"), exiting 3.
+QPDF_WARNS = frozenset(case[0] for case in NO_ID_CASES)
 
 QPDF_MIN = (11, 7)
 
@@ -192,11 +203,12 @@ def source_objects() -> tuple[dict[int, object], dict]:
     return objs, trailer
 
 
-# --- hand-written V4/R4 encryption for the cases qpdf can't write ---------------------------
+# --- hand-written R2–R4 encryption for the cases qpdf can't write ---------------------------
 
 
-class V4Writer:
-    """Encrypts with one crypt filter /StdCF (`cfm` AESV2 or V2): strings always, streams per
+class LegacyWriter:
+    """Encrypts at R4 (the default) with one crypt filter /StdCF (`cfm` AESV2 or V2), or at
+    `revision` 2 or 3 with RC4 and no crypt filter (`cfm` V2): strings always, streams per
     `stm_f` (`StdCF` or `Identity`), and `crypt_stream` through an explicit `/Crypt` filter
     selecting `crypt_name`. `top_length` / `cf_length` set the top-level and the crypt
     filter's `/Length` (omitted when None), `key_bits` the real file key length.
@@ -208,26 +220,31 @@ class V4Writer:
 
     def __init__(self, id0: bytes, *, cfm: str = "AESV2", key_bits: int = 128, top_length: int | None = 128,
                  cf_length: int | None = 16, stm_f: str = "StdCF", crypt_stream: int | None = None,
-                 crypt_name: str = "StdCF", bad_padding: frozenset[int] = frozenset()):
+                 crypt_name: str = "StdCF", bad_padding: frozenset[int] = frozenset(), revision: int = 4):
+        self.revision = revision
         self.encrypt_num = 15
         self.p = -3904 & 0xFFFFFFFF  # print, copy, accessibility, form fill; reserved bits set
-        okey = AlgV4.compute_O_value_key(OWNER.encode(), 4, key_bits)
-        self.o = AlgV4.compute_O_value(okey, USER.encode(), 4)
-        self.key = AlgV4.compute_key(USER.encode(), 4, key_bits, self.o, self.p, id0, True)
-        self.u = AlgV4.compute_U_value(self.key, 4, id0)
+        okey = AlgV4.compute_O_value_key(OWNER.encode(), revision, key_bits)
+        self.o = AlgV4.compute_O_value(okey, USER.encode(), revision)
+        self.key = AlgV4.compute_key(USER.encode(), revision, key_bits, self.o, self.p, id0, True)
+        self.u = AlgV4.compute_U_value(self.key, revision, id0)
+        self.key_bits = key_bits
         self.cfm, self.top_length, self.cf_length = cfm, top_length, cf_length
         self.stm_f, self.crypt_stream, self.crypt_name = stm_f, crypt_stream, crypt_name
         self.bad_padding = bad_padding
 
     def dict(self) -> dict:
+        passwords = {"O": HexStr(self.o), "U": HexStr(self.u), "P": self.p - (1 << 32)}
+        if self.revision < 4:
+            v = 1 if self.revision == 2 else 2
+            return {"Filter": Name("Standard"), "V": v, "R": self.revision, "Length": self.key_bits, **passwords}
         cf = {"Type": Name("CryptFilter"), "CFM": Name(self.cfm), "AuthEvent": Name("DocOpen")}
         if self.cf_length is not None:
             cf["Length"] = self.cf_length
         d = {"Filter": Name("Standard"), "V": 4, "R": 4}
         if self.top_length is not None:
             d["Length"] = self.top_length
-        d.update({"CF": {"StdCF": cf}, "StmF": Name(self.stm_f), "StrF": Name("StdCF"), "O": HexStr(self.o),
-                  "U": HexStr(self.u), "P": self.p - (1 << 32)})
+        d.update({"CF": {"StdCF": cf}, "StmF": Name(self.stm_f), "StrF": Name("StdCF"), **passwords})
         return d
 
     def _encrypt(self, num: int, data: bytes) -> bytes:
@@ -253,9 +270,12 @@ class V4Writer:
         return self._encrypt(num, stream.data) if self.stm_f == "StdCF" else stream.data
 
 
-def write_v4_case(name: str, **options) -> None:
+def write_legacy_case(name: str, no_id: bool = False, **options) -> None:
     objs, trailer = source_objects()
-    enc = V4Writer(bytes(trailer["ID"][0]), **options)
+    if no_id:
+        del trailer["ID"]
+    # Algorithm 2 hashes an empty string for a file without `/ID`.
+    enc = LegacyWriter(b"" if no_id else bytes(trailer["ID"][0]), **options)
     objs[15] = enc.dict()
     trailer = dict(trailer, Encrypt=Ref(15))
     (HERE / name).write_bytes(write_pdf(objs, trailer, enc))
@@ -270,7 +290,7 @@ def write_objstm_case(name: str, bad_padding: bool = False) -> None:
     encrypted object stream, and an xref stream: what repair must decrypt to find /Root."""
     objs, trailer = source_objects()
     objstm_num, xref_num = 16, 17
-    enc = V4Writer(bytes(trailer["ID"][0]), bad_padding=frozenset({objstm_num} if bad_padding else ()))
+    enc = LegacyWriter(bytes(trailer["ID"][0]), bad_padding=frozenset({objstm_num} if bad_padding else ()))
     objs[15] = enc.dict()
     # Members are plaintext inside the stream: the container is encrypted as a whole.
     members = [(num, ser(objs[num], None, num)) for num in IN_OBJSTM]
@@ -347,8 +367,13 @@ def check_qpdf_version() -> str:
     return version
 
 
+def tolerated(path: Path) -> list[str]:
+    """The qpdf arguments that accept the warning a file of QPDF_WARNS draws."""
+    return ["--warning-exit-0"] if path.name in QPDF_WARNS else []
+
+
 def show_encryption(path: Path, password: str) -> str:
-    return qpdf(f"--password={password}", "--show-encryption", str(path))
+    return qpdf(*tolerated(path), f"--password={password}", "--show-encryption", str(path))
 
 
 def check_revision(path: Path, password: str, v: int, r: int, qpdf_reads: bool = True) -> None:
@@ -414,11 +439,11 @@ def main() -> None:
     check_revision(empty_owner, "", 4, 4)
     passwords[empty_owner.name] = {"user": "", "owner": ""}
 
-    write_v4_case("identity-stmf.pdf", stm_f="Identity", crypt_stream=6, crypt_name="StdCF")
-    write_v4_case("crypt-filter-identity.pdf", stm_f="StdCF", crypt_stream=6, crypt_name="Identity")
+    write_legacy_case("identity-stmf.pdf", stm_f="Identity", crypt_stream=6, crypt_name="StdCF")
+    write_legacy_case("crypt-filter-identity.pdf", stm_f="StdCF", crypt_stream=6, crypt_name="Identity")
     # V4 key length from /CF/StdCF/Length, not the top-level /Length (defined for V2/V3 only).
-    write_v4_case("v4-aes-128-cf-length.pdf", top_length=40, cf_length=16)
-    write_v4_case("v4-rc4-40-cf-length.pdf", cfm="V2", key_bits=40, top_length=None, cf_length=5)
+    write_legacy_case("v4-aes-128-cf-length.pdf", top_length=40, cf_length=16)
+    write_legacy_case("v4-rc4-40-cf-length.pdf", cfm="V2", key_bits=40, top_length=None, cf_length=5)
     write_objstm_case("objstm-catalog-aes-128.pdf")
     hand_written = ("identity-stmf.pdf", "crypt-filter-identity.pdf", "v4-aes-128-cf-length.pdf",
                     "v4-rc4-40-cf-length.pdf", "objstm-catalog-aes-128.pdf")
@@ -429,6 +454,11 @@ def main() -> None:
         if qpdf_reads:
             qpdf(f"--password={USER}", "--check", str(HERE / name))
         check_revision(HERE / name, USER, 4, 4, qpdf_reads)
+        passwords[name] = {"user": USER, "owner": OWNER}
+    for name, v, r, options in NO_ID_CASES:
+        write_legacy_case(name, no_id=True, **options)
+        qpdf(*tolerated(HERE / name), f"--password={USER}", "--check", str(HERE / name))
+        check_revision(HERE / name, USER, v, r)
         passwords[name] = {"user": USER, "owner": OWNER}
     # Deliberately damaged (no facts): the object stream's AES padding is invalid.
     write_objstm_case("objstm-bad-padding-aes-128.pdf", bad_padding=True)

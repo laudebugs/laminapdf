@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pypdf
 
-from make import QPDF_CANNOT_READ
+from make import QPDF_CANNOT_READ, tolerated
 
 HERE = Path(__file__).resolve().parent
 PYPDF = "6.21.3"
@@ -80,7 +80,7 @@ def facts_from_pypdf(path: Path, password: str | None, qpdf_reads: bool = True) 
     with tempfile.TemporaryDirectory() as tmp:
         plain = Path(tmp) / "plain.pdf"
         args = [f"--password={password}", "--decrypt"] if password is not None else []
-        subprocess.run(["qpdf", *args, str(path), str(plain)], check=True)
+        subprocess.run(["qpdf", *tolerated(path), *args, str(path), str(plain)], check=True)
         decrypted = pypdf.PdfReader(plain)
         metadata = decrypted.trailer["/Root"]["/Metadata"].get_object()
         facts["content_sha256"] = [
@@ -129,7 +129,8 @@ def key_bits(encrypt) -> int:
 
 def qpdf_encryption(path: Path, password: str) -> dict:
     out = subprocess.run(
-        ["qpdf", f"--password={password}", "--show-encryption", str(path)], check=True, capture_output=True, text=True
+        ["qpdf", *tolerated(path), f"--password={password}", "--show-encryption", str(path)],
+        check=True, capture_output=True, text=True
     ).stdout
     perms = {}
     for label, key in PERMISSIONS.items():

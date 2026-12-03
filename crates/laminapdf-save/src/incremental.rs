@@ -7,7 +7,7 @@ use laminapdf_cos::{ByteSource, Dict, Document, Name, Object, OverlayEntry, merg
 
 use crate::detect::Patches;
 use crate::error::{Result, SaveError};
-use crate::id::{ContentHash, base_hash, id_array, permanent_id};
+use crate::id::{ContentHash, base_hash, id_array, kept_id0};
 use crate::options::{IncrementalOutput, MetadataFlags, SaveMode, SaveOptions, SaveReport};
 use crate::seal::Seal;
 use crate::sink::{CountingSink, WriteSink, require_empty};
@@ -38,7 +38,8 @@ const CHUNK: usize = 64 * 1024;
 ///   session ([`Document::next_number`]), the trailer's document keys as they are now
 ///   (xref-section and xref-stream keys dropped, ch. 07 §4), and `/ID` (§14.4): `/ID[0]` kept
 ///   (derived like `/ID[1]` when missing), `/ID[1]` the first 16 bytes of the SHA-256 of the
-///   base and of the revision up to its trailer.
+///   base and of the revision up to its trailer. An R2–R4 encrypted base gets the `/ID[0]` its
+///   key was derived from, empty when it had no usable one.
 /// * **Nothing to append.** With an empty overlay the base is written unchanged (nothing at
 ///   all with `AppendedOnly`), even for a repaired or encrypted base, and the report has no
 ///   append offset.
@@ -283,7 +284,7 @@ impl<'d> IncrementalWriter<'d> {
             .patches
             .and_then(|p| p.trailer.as_ref())
             .unwrap_or_else(|| doc.trailer());
-        let permanent = permanent_id(doc, current)?;
+        let permanent = kept_id0(doc, current, seal)?;
         let head = doc.free_list_head();
         let prev = i64::try_from(prev).unwrap_or(i64::MAX);
         if doc.newest_section_is_stream() {

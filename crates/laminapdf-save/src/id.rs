@@ -1,10 +1,12 @@
 //! The file identifier `/ID` (§14.4, [ADR 0007] §5).
 //!
 //! `/ID[0]` is the document's permanent identifier (and, for the standard security handler
-//! R2–R4, an input to the file key, §7.6.3.3), so every save keeps it. `/ID[1]` changes with
-//! every save: the first 16 bytes of the SHA-256 of the content written. `/ID[0]` is derived
-//! the same way (equal to `/ID[1]`) only when the document has none. No clock or random
-//! number is involved, so the output is byte-deterministic (ADR 0001).
+//! R2–R4, an input to the file key, ISO 32000-1 Algorithm 2), so every save keeps it. `/ID[1]`
+//! changes with every save: the first 16 bytes of the SHA-256 of the content written. `/ID[0]`
+//! is derived the same way (equal to `/ID[1]`) only when the document has none. The exception
+//! is a save that keeps an R2–R4 handler: it writes the `/ID[0]` the key was derived from, even
+//! an empty one, because the passwords open no other. No clock or random number is involved, so
+//! the output is byte-deterministic (ADR 0001).
 //!
 //! [ADR 0007]: https://github.com/laudebugs/laminapdf/blob/main/docs/decisions/0007-save-planner.md
 
@@ -15,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sha2::{Digest, Sha256};
 
 use crate::error::Result;
+use crate::seal::Seal;
 
 /// Bytes kept from the digest (an MD5-sized identifier, as most writers produce).
 const ID_LEN: usize = 16;
@@ -102,6 +105,21 @@ pub(crate) fn permanent_id(doc: &Document, trailer: &Dict) -> Result<Option<PdfS
         Object::String(s) if !s.bytes.is_empty() => Some(s.clone()),
         _ => None,
     })
+}
+
+/// The `/ID[0]` a save under `seal` keeps: [`permanent_id`], unless `seal` holds an R2–R4
+/// handler whose key was derived from other bytes, which then replace it. For a document
+/// without a usable `/ID[0]` those are empty. `None` leaves the writer to derive one.
+///
+/// # Errors
+/// As [`permanent_id`].
+pub(crate) fn kept_id0(doc: &Document, trailer: &Dict, seal: Option<&Seal<'_>>) -> Result<Option<PdfString>> {
+    let permanent = permanent_id(doc, trailer)?;
+    let Some(key) = seal.and_then(Seal::key_id0) else {
+        return Ok(permanent);
+    };
+    let same = permanent.filter(|id| id.bytes == key);
+    Ok(Some(same.unwrap_or_else(|| PdfString::hex(key.to_vec()))))
 }
 
 /// The `/ID` array to write: `permanent` (kept as it was written) or the content hash, then

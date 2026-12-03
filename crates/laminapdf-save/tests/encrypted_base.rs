@@ -243,7 +243,10 @@ fn auto_with_remove_encryption_writes_a_plaintext_full_rewrite_of_every_fixture(
         );
         assert!(!reopened.trailer().contains_key("Encrypt"), "{path}");
         assert_eq!(facts(&reopened).title.as_deref(), Some("Changed"), "{path}");
-        assert_eq!(ids(&reopened).0, ids(&original).0, "{path}: /ID[0] kept");
+        // A file without `/ID` has none to keep (`encrypted_without_id.rs` checks the derived one).
+        if original.trailer().contains_key("ID") {
+            assert_eq!(ids(&reopened).0, ids(&original).0, "{path}: /ID[0] kept");
+        }
         let pages = original.page_count().unwrap();
         assert_eq!(reopened.page_count().unwrap(), pages, "{path}");
         let (a, b) = (original.pages().unwrap(), reopened.pages().unwrap());

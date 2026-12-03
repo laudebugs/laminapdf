@@ -60,7 +60,8 @@ pub(crate) struct Security {
     /// The `/Encrypt` dictionary as stored (references resolved), which a save that keeps the
     /// protection writes again.
     dict: Dict,
-    /// The `/ID[0]` the handler was unlocked with (empty when the file has none).
+    /// The `/ID[0]` the handler was unlocked with: empty when the file has no `/ID` array that
+    /// starts with a string.
     id0: Vec<u8>,
 }
 
@@ -642,6 +643,17 @@ impl Encryptor {
     #[must_use]
     pub const fn dictionary(&self) -> &Dict {
         &self.security.dict
+    }
+
+    /// The `/ID[0]` a file written with this encryptor must carry, at R2–R4: the file key is
+    /// derived from it (ISO 32000-1 Algorithm 2), so these are the bytes the handler was
+    /// unlocked with, empty for a file that had no usable `/ID[0]`. `None` at R5/R6, whose key
+    /// doesn't depend on `/ID`.
+    ///
+    /// Added in 0.9.0.
+    #[must_use]
+    pub fn key_id0(&self) -> Option<&[u8]> {
+        (self.security.info.revision <= 4).then_some(self.security.id0.as_slice())
     }
 
     /// The same encryptor, told that object `num` holds the `/Encrypt` dictionary, which
