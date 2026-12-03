@@ -23,7 +23,7 @@ function redactCommand(
   icon: IconName | undefined,
   home: CommandHome[],
   keywords: string[],
-  /** Whether it changes the document; Preview result and Done only look, so they never are refused. */
+  /** Whether it changes the document; Preview result, Next to review and Done only look, so they are never refused. */
   changes = true,
 ): Command {
   return delegatedCommand(id, {
@@ -46,7 +46,7 @@ export function redactCommands(): Command[] {
     redactCommand("redact.mark-area", "mark-area", ["redact-toolbar"], ["mark", "area", "box", "rectangle"]),
     redactCommand("redact.preview", "eye", ["redact-toolbar"], ["preview", "result", "show"], false),
     redactCommand("redact.accept-all", "check", ["redact-toolbar"], ["accept", "review", "approve"]),
-    redactCommand("redact.next-to-review", "arrow-down", ["redact-toolbar"], ["next", "review"]),
+    redactCommand("redact.next-to-review", "arrow-down", ["redact-toolbar"], ["next", "review"], false),
     redactCommand("redact.done", "check", ["redact-toolbar"], ["done", "finish", "close"], false),
     {
       ...redactCommand("redact.on-larger-screen", "redact", ["edit-menu"], ["phone"]),

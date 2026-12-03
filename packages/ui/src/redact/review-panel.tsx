@@ -31,6 +31,8 @@ export interface RedactRow {
   readonly touchesSignature: boolean;
   /** The page has scan text that may not line up with this area. */
   readonly ocr: boolean;
+  /** The page has text the selection couldn't read (a font missing or unreadable). */
+  readonly unreadable: boolean;
   /** The page can't be previewed. */
   readonly unpreviewable: boolean;
 }
@@ -54,9 +56,9 @@ export interface RedactReviewPanelProps {
   readonly onNext: () => void;
 }
 
-/** How a row names its mark: the text in quotes, or "Area". */
-export function rowName(row: Pick<RedactRow, "text">): string {
-  return row.text === "" ? laterMessage("redact.kind.area") : laterMessage("redact.quoted", { text: row.text });
+/** How a row names its mark: the words applying takes, in quotes, or its kind when it takes none. */
+export function rowName(row: Pick<RedactRow, "text" | "kind">): string {
+  return row.text === "" ? laterMessage(`redact.kind.${row.kind}`) : laterMessage("redact.quoted", { text: row.text });
 }
 
 /** "Text · to review", "Area · over text · accepted". */
@@ -74,6 +76,7 @@ function rowNotes(row: RedactRow): string[] {
     ...(row.kind === "area" && row.snapped > 0 ? [laterMessage("redact.snapped")] : []),
     ...(row.touchesSignature ? [laterMessage("redact.signature")] : []),
     ...(row.ocr ? [laterMessage("redact.ocr")] : []),
+    ...(row.unreadable ? [laterMessage("redact.unreadable")] : []),
     ...(row.unpreviewable ? [laterMessage("redact.unpreviewable.row")] : []),
   ];
 }

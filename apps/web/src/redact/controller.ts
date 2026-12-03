@@ -16,7 +16,6 @@ import {
   type RedactFill,
   type RedactReview,
   type RedactTool,
-  redactRowName,
   type ToolRegistry,
 } from "@laminapdf/ui/editing";
 import type { TextSelection, Viewer, ViewerClient } from "@laminapdf/viewer";
@@ -25,14 +24,15 @@ import { type PageText, snapLines, textLines } from "../comment/marks.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { REDACT_INSPECTOR, REVIEW_TAB } from "./ids.ts";
-import { type LayerMark, RedactLayer, type RedactLayerView } from "./layer.ts";
+import { RedactLayer } from "./layer.ts";
 import {
   acceptedAreas,
   acceptedPages,
+  appearancePlaces,
   type Box,
   dragArea,
   FILL_VALUES,
-  kindOf,
+  goingPlaces,
   nextToReview,
   nudge,
   type PagePreview,
@@ -40,11 +40,9 @@ import {
   previewOf,
   quadBox,
   reviewOf,
-  rowsOf,
-  type Snapped,
-  snappedOf,
   startBox,
 } from "./marks.ts";
+import { layerViewOf } from "./view.ts";
 
 declare module "@laminapdf/ui" {
   interface InteractionModes {
@@ -67,8 +65,6 @@ export interface RedactState {
   readonly selected: string | undefined;
   /** The preview by page while it is on: what applying draws, or "failed". */
   readonly previews: ReadonlyMap<number, PagePreview | "failed">;
-  /** Each area mark's fixed-width boxes over text. */
-  readonly snapped: ReadonlyMap<string, Snapped>;
   readonly banner: RedactBanner | undefined;
   /** What a marking tool is drawing; `keyed` when the arrow keys move it. */
   readonly draft: { readonly page: number; readonly boxes: readonly Box[]; readonly keyed: boolean } | undefined;
@@ -99,7 +95,6 @@ export class RedactController {
     marks: [],
     selected: undefined,
     previews: new Map(),
-    snapped: new Map(),
     banner: undefined,
     draft: undefined,
   };
@@ -115,6 +110,8 @@ export class RedactController {
   #reading = 0;
   /** The history as last read. */
   #seen: unknown;
+  /** The pages drawn now without their redaction marks' own appearance. */
+  readonly #plain = new Set<number>();
   /** Runs once the mode has its client: a mark asked for from another mode. */
   #pending: (() => void) | undefined;
 
@@ -193,6 +190,9 @@ export class RedactController {
     for (const stop of this.#stops.splice(0)) stop();
     this.#client = undefined;
     this.#pending = undefined;
+    // The marks' own appearance shows again in every other mode.
+    for (const page of this.#plain) void this.#viewer.hideAnnotations(page, []);
+    this.#plain.clear();
     this.#texts.clear();
     if (this.#layout.getState().inspector?.id === REDACT_INSPECTOR) this.#layout.closeInspector();
     this.#set({ tool: "select", preview: false, previews: new Map(), selected: undefined, draft: undefined });
@@ -211,6 +211,9 @@ export class RedactController {
     this.#set({ tool: next, draft: undefined });
     if (next === "text") void this.#textOf(this.#viewer.getState().currentPage);
     if (next === "text" && this.#selection !== undefined) void this.markSelection();
+    // Mark area's keys (Enter, the arrows) belong to the page: a keyboard user who turned the tool
+    // on from its button would otherwise turn it off again with the next Enter.
+    if (next === "area") this.#viewer.element.focus({ preventScroll: true });
   }
 
   /** Preview result on or off. */
@@ -222,6 +225,7 @@ export class RedactController {
     if (on) this.#tools.use("select");
     this.#set({ preview: on, previews: new Map(), ...(on ? { tool: "select" as const, draft: undefined } : {}) });
     if (on) void this.#readPreviews(this.#reading);
+    if (this.#client !== undefined) void this.#hideAppearances(this.#client, this.#reading);
   }
 
   /** Selects mark `id` and shows its page; undefined clears the selection. */
@@ -287,7 +291,7 @@ export class RedactController {
     return on === undefined ? undefined : { page: on.page, lines: on.lines };
   }
 
-  /** Marks the text selection (Mark for redaction, Enter with Mark text): its lines snapped to the glyphs. */
+  /** Marks the text selection (Mark for redaction, or Mark text turned on with text selected): its lines snapped to the glyphs. */
   async markSelection(taken = this.takeSelection()): Promise<void> {
     if (taken === undefined) return;
     const text = await this.#textOf(taken.page);
@@ -367,22 +371,34 @@ export class RedactController {
     const selected = marks.some((m) => m.id === this.#state.selected) ? this.#state.selected : undefined;
     this.#set({ marks, selected });
     if (selected === undefined && this.#layout.getState().inspector?.id === REDACT_INSPECTOR) this.select(undefined);
-    await this.#readSnapped(client, marks, reading);
+    void this.#hideAppearances(client, reading);
     if (this.#state.preview) await this.#readPreviews(reading);
   }
 
-  /** What each area mark takes: the fixed-width boxes over text, and a scan that may not line up. */
-  async #readSnapped(client: ViewerClient, marks: readonly RedactMark[], reading: number): Promise<void> {
-    const snapped = new Map<string, Snapped>();
-    for (const mark of marks) {
-      if (kindOf(mark) !== "area") continue;
+  /**
+   * Draws each page with marks without the marks' own appearance, the file's red outline, which
+   * would show under the layer's outline and hide whether a mark is accepted. While previewing, the
+   * annotations an accepted mark meets go from the page too, as applying removes them whole. An
+   * edit shows the page whole again, so this follows every read and every turn of the preview.
+   */
+  async #hideAppearances(client: ViewerClient, reading: number): Promise<void> {
+    const { marks, preview } = this.#state;
+    const pages = new Set(marks.map((m) => m.page));
+    for (const page of this.#plain) if (!pages.has(page)) void this.#viewer.hideAnnotations(page, []);
+    this.#plain.clear();
+    for (const page of pages) {
+      const accepted = preview
+        ? marks.filter((m) => m.page === page && reviewOf(m) === "accepted").flatMap(boxesOf)
+        : [];
       try {
-        snapped.set(mark.id, snappedOf(await client.call("redactionSelection", [mark.page, [mark.mark.area]])));
+        const records = await client.pageAnnotations(page);
+        if (reading !== this.#reading || !this.#current) return;
+        this.#plain.add(page);
+        void this.#viewer.hideAnnotations(page, [...appearancePlaces(records), ...goingPlaces(records, accepted)]);
       } catch {
-        // The page can't be read: the row says nothing more, and the preview says it can't show the page.
+        // The page's records can't be read: it keeps the marks' own outline.
       }
     }
-    if (reading === this.#reading) this.#set({ snapped });
   }
 
   /** The preview of every page with an accepted mark; a page the worker can't answer for is "failed". */
@@ -505,7 +521,7 @@ export class RedactController {
     };
   }
 
-  /** The keys on the page: Enter marks, arrows move and size the area box, Escape stops, Delete removes. */
+  /** The keys on the page: Mark area's (Enter, arrows), Escape stops a tool, Delete removes the selected mark. */
   #key(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable]") != null || event.metaKey || event.ctrlKey) return;
@@ -517,9 +533,6 @@ export class RedactController {
     if (event.key === "Escape" && tool !== "select") {
       event.preventDefault();
       this.use(tool);
-    } else if (event.key === "Enter" && tool === "text") {
-      event.preventDefault();
-      void this.markSelection();
     } else if ((event.key === "Delete" || event.key === "Backspace") && selected !== undefined && tool === "select") {
       event.preventDefault();
       void this.remove(selected);
@@ -595,33 +608,6 @@ function reviewOp(id: string, state: RedactReview): Op {
 /** Each mark's boxes in page space. */
 function boxesOf(mark: RedactMark): Box[] {
   return mark.quads.map(quadBox);
-}
-
-/** What the layer draws for `state`: each mark named for what it marks and its state. */
-function layerViewOf(state: RedactState): RedactLayerView {
-  const rows = new Map(rowsOf(state).map((row) => [row.id, row]));
-  const marks = state.marks.map((mark): LayerMark => {
-    const row = rows.get(mark.id);
-    const review = reviewOf(mark);
-    return {
-      id: mark.id,
-      page: mark.page,
-      boxes: boxesOf(mark),
-      review,
-      label: laterMessage("redact.mark.name", {
-        name: row === undefined ? "" : redactRowName(row),
-        state: laterMessage(`redact.state.${review}`),
-      }),
-      snapped: state.snapped.get(mark.id)?.boxes ?? [],
-    };
-  });
-  return {
-    marks,
-    selected: state.selected,
-    preview: state.preview ? state.previews : undefined,
-    draft: state.draft,
-    pickable: state.tool === "select",
-  };
 }
 
 /** Why the marks can't change: the session is blocked, the file's limits forbid comments, or the preview is on. */

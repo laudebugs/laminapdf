@@ -76,7 +76,7 @@ export function RedactInspector(props: RedactInspectorProps): ReactNode {
         <p className="paper-comment-inspector-context">{props.context}</p>
       </header>
       <blockquote className="paper-redact-quote">{name}</blockquote>
-      <p className="paper-redact-state">{laterMessage(`redact.state.${row.review}`)}</p>
+      <p className="paper-redact-state">{laterMessage(`redact.stateLine.${row.review}`)}</p>
       {props.locked === undefined ? null : <p className="paper-comment-inspector-locked">{props.locked}</p>}
       <OverlayField value={props.overlayText} disabled={disabled} onCommit={props.onOverlayText} />
       <div className="paper-field">

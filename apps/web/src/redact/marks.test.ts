@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   acceptedAreas,
   acceptedPages,
+  appearancePlaces,
+  boxFigures,
   countsOf,
   dragArea,
   fillName,
+  goingPlaces,
   nextToReview,
   nudge,
   previewOf,
@@ -29,7 +32,13 @@ function mark(
   id: string,
   page: number,
   review: string,
-  options: { area?: boolean; fill?: string; text?: string } = {},
+  options: {
+    area?: boolean;
+    fill?: string;
+    text?: string;
+    stretches?: { text: string; snapped?: number[] }[];
+    warnings?: string[];
+  } = {},
 ): RedactMark {
   return {
     id,
@@ -44,7 +53,14 @@ function mark(
     text: options.text ?? "",
     touchesSignature: false,
     hasOverlayForm: false,
-  };
+    stretches: (options.stretches ?? []).map((s) => ({
+      text: s.text,
+      covers: quad(0, 0, 90, 12),
+      ...(s.snapped === undefined ? {} : { snapped: s.snapped as RedactSelection["glyphs"][number] }),
+      invisible: false,
+    })),
+    warnings: options.warnings ?? [],
+  } as RedactMark;
 }
 
 /** A selection that took `glyphs`, with `stretches` (covers) and `areas`. */
@@ -123,7 +139,7 @@ describe("acceptedAreas and acceptedPages", () => {
 
 describe("previewOf", () => {
   it("fills the stretches and the areas, and blanks every glyph taken that no box covers", () => {
-    const preview = previewOf([
+    const read = previewOf([
       {
         colour: "#000000",
         selection: selection({
@@ -133,6 +149,8 @@ describe("previewOf", () => {
         }),
       },
     ]);
+    if (read === "failed") throw new Error("the page was readable");
+    const preview = read;
     expect(preview.fills).toEqual([
       {
         colour: "#000000",
@@ -146,31 +164,57 @@ describe("previewOf", () => {
   });
 });
 
+describe("previewOf on text the selection couldn't read", () => {
+  it("fails the page closed rather than drawing less", () => {
+    const read = previewOf([
+      { colour: "#000000", selection: selection({ covers: [quad(5, 5, 50, 25)] }) },
+      { colour: "#ffffff", selection: selection({ warnings: ["unreadable-text"] }) },
+    ]);
+    expect(read).toBe("failed");
+  });
+});
+
 describe("snappedOf", () => {
-  it("lists the fixed-width boxes applying draws, and the scan's warning", () => {
-    const read = snappedOf(
-      selection({ covers: [quad(0, 0, 90, 12)], snapped: [quad(0, 0, 24, 12)], warnings: ["ocr-may-not-line-up"] }),
-    );
-    expect(read.boxes).toEqual([[0, 0, 24, 12]]);
-    expect(read.ocr).toBe(true);
+  it("lists the fixed-width boxes applying draws for a mark's stretches", () => {
+    const area = mark("b", 0, "toReview", {
+      area: true,
+      stretches: [{ text: "SECRET-text-2", snapped: quad(0, 0, 24, 12) }],
+    });
+    expect(snappedOf(area)).toEqual([[0, 0, 24, 12]]);
   });
 });
 
 describe("rowsOf", () => {
-  it("names each mark by its text and says where an area covers text or a page can't be previewed", () => {
+  it("quotes the whole words applying takes, from the mark's stretches, not the text the box happens to cross", () => {
     const rows = rowsOf({
-      marks: [mark("a", 0, "accepted", { text: "  R. Osei " }), mark("b", 1, "rejected", { area: true })],
-      snapped: new Map([["b", { boxes: [[0, 0, 24, 12]], ocr: false }]]),
+      marks: [
+        mark("a", 0, "accepted", { text: "Contact SECR", stretches: [{ text: "Contact" }, { text: "SECRET-text-2" }] }),
+        mark("b", 1, "rejected", { area: true, stretches: [{ text: "R. Osei", snapped: quad(0, 0, 24, 12) }] }),
+        mark("c", 1, "toReview", { area: true }),
+      ],
       previews: new Map([[1, "failed"]]),
     });
-    expect(rows[0]).toMatchObject({
+    expect(rows[0]).toMatchObject({ text: "Contact SECRET-text-2", kind: "text", review: "accepted", snapped: 0 });
+    expect(rows[1]).toMatchObject({
       text: "R. Osei",
-      kind: "text",
-      review: "accepted",
-      snapped: 0,
-      unpreviewable: false,
+      kind: "area",
+      review: "rejected",
+      snapped: 1,
+      unpreviewable: true,
     });
-    expect(rows[1]).toMatchObject({ text: "", kind: "area", review: "rejected", snapped: 1, unpreviewable: true });
+    expect(rows[2]).toMatchObject({ text: "", kind: "area", snapped: 0 });
+  });
+
+  it("says where the scan may not line up, and where text couldn't be read", () => {
+    const [ocr, unreadable] = rowsOf({
+      marks: [
+        mark("a", 0, "toReview", { area: true, warnings: ["ocr-may-not-line-up"] }),
+        mark("b", 0, "toReview", { warnings: ["unreadable-text"] }),
+      ],
+      previews: new Map(),
+    });
+    expect(ocr).toMatchObject({ ocr: true, unreadable: false });
+    expect(unreadable).toMatchObject({ ocr: false, unreadable: true });
   });
 });
 
@@ -200,5 +244,40 @@ describe("startBox and nudge", () => {
     expect(nudge(box, "ArrowRight", { shift: true, resize: true, ...page })).toEqual([0, 0, 110, 20]);
     expect(nudge([0, 0, 3, 3], "ArrowUp", { shift: true, resize: true, ...page })).toEqual([0, 0, 3, 2]);
     expect(nudge(box, "Enter", { shift: false, resize: false, ...page })).toBeUndefined();
+  });
+});
+
+describe("boxFigures", () => {
+  it("gives the keyboard's box as its left, top, width and height in whole points", () => {
+    expect(boxFigures([228.4, 382.6, 372.5, 418.2])).toEqual({ x: 228, y: 383, width: 144, height: 36 });
+  });
+});
+
+describe("appearancePlaces", () => {
+  it("names the places in /Annots of the redaction marks, whose own outline the page leaves out", () => {
+    const records = [
+      { index: 0, subtype: "Highlight" },
+      { index: 1, subtype: "Redact" },
+      { index: 2, subtype: "Popup" },
+      { index: 3, subtype: "Redact" },
+    ];
+    expect(appearancePlaces(records)).toEqual([1, 3]);
+  });
+});
+
+describe("goingPlaces", () => {
+  const records = [
+    { index: 0, subtype: "FreeText", rect: [10, 10, 60, 30] },
+    { index: 1, subtype: "Redact", rect: [0, 0, 100, 100] },
+    { index: 2, subtype: "Square", rect: [200, 200, 250, 250] },
+    { index: 3, subtype: "Text", rect: [60, 30, 80, 50] },
+  ];
+
+  it("names the annotations an accepted mark meets, which applying removes whole", () => {
+    expect(goingPlaces(records, [[50, 20, 120, 25]])).toEqual([0]);
+  });
+
+  it("leaves out one that only shares an edge, and the marks themselves", () => {
+    expect(goingPlaces(records, [[80, 50, 90, 60]])).toEqual([]);
   });
 });

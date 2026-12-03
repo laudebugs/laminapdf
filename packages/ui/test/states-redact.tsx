@@ -31,6 +31,7 @@ const ROWS: RedactRow[] = [
     snapped: 0,
     touchesSignature: false,
     ocr: false,
+    unreadable: false,
     unpreviewable: false,
   },
   {
@@ -42,6 +43,7 @@ const ROWS: RedactRow[] = [
     snapped: 1,
     touchesSignature: false,
     ocr: true,
+    unreadable: false,
     unpreviewable: false,
   },
   {
@@ -53,6 +55,7 @@ const ROWS: RedactRow[] = [
     snapped: 0,
     touchesSignature: true,
     ocr: false,
+    unreadable: false,
     unpreviewable: false,
   },
   {
@@ -64,6 +67,7 @@ const ROWS: RedactRow[] = [
     snapped: 0,
     touchesSignature: false,
     ocr: false,
+    unreadable: false,
     unpreviewable: false,
   },
 ];

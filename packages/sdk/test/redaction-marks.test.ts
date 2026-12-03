@@ -80,7 +80,7 @@ describe("redaction marks", () => {
     using doc = textLine();
     doc.apply([{ op: "markRedaction", args: doc.markRedactionArea(0, [120, 80, 210, 96]) }]);
     const [mark] = doc.redactionMarks();
-    expect([mark?.stretches.map((s) => s.text), mark?.warnings]).toEqual([["SECRET-text-1 Osei"], []]);
+    expect([mark?.stretches.map((s) => s.text), mark?.warnings]).toEqual([["lead: SECRET-text-1"], []]);
   });
 
   it("runs the example, whose report matches the Rust example's", () => {

@@ -115,39 +115,44 @@ function cssColour(c: readonly number[]): string | undefined {
   return undefined;
 }
 
-/** The threads `threads` as the panel shows them, in document order. */
+/**
+ * The threads `threads` as the panel shows them, in document order. Redaction marks are left out:
+ * Redact mode's Review tab lists them, and the text under one is never listed or searched here.
+ */
 export function threadViews(threads: readonly CommentThread[]): ThreadView[] {
-  return threads.map((t) => {
-    const status = statusOf(t.review);
-    // Who set the status: the latest Review state annotation's author.
-    const set = [...t.states]
-      .reverse()
-      .find((s) => s.annotation.state?.model === "Review" && s.annotation.state.state === t.review);
-    return {
-      id: t.comment.id,
-      page: t.page,
-      subtype: t.comment.subtype,
-      kind: kindOf(t.comment.subtype),
-      colour: cssColour(t.comment.color),
-      author: t.comment.author ?? undefined,
-      date: t.comment.created ?? t.comment.modified ?? undefined,
-      made: pdfTime(t.comment.created ?? t.comment.modified ?? undefined),
-      note: t.comment.contents ?? "",
-      quoted: t.quoted ?? undefined,
-      status,
-      statusBy: status === "open" ? undefined : (set?.annotation.author ?? undefined),
-      checked: t.marked === "Marked",
-      replies: t.replies.map((r) => ({
-        id: r.annotation.id,
-        author: r.annotation.author ?? undefined,
-        date: r.annotation.modified ?? r.annotation.created ?? undefined,
-        text: r.annotation.contents ?? "",
-      })),
-      parts: [...t.replies, ...t.states, ...t.group].map((p) => p.annotation.id),
-      broken: t.broken !== undefined,
-      hidden: t.hidden,
-    };
-  });
+  return threads
+    .filter((t) => t.comment.subtype !== "Redact")
+    .map((t) => {
+      const status = statusOf(t.review);
+      // Who set the status: the latest Review state annotation's author.
+      const set = [...t.states]
+        .reverse()
+        .find((s) => s.annotation.state?.model === "Review" && s.annotation.state.state === t.review);
+      return {
+        id: t.comment.id,
+        page: t.page,
+        subtype: t.comment.subtype,
+        kind: kindOf(t.comment.subtype),
+        colour: cssColour(t.comment.color),
+        author: t.comment.author ?? undefined,
+        date: t.comment.created ?? t.comment.modified ?? undefined,
+        made: pdfTime(t.comment.created ?? t.comment.modified ?? undefined),
+        note: t.comment.contents ?? "",
+        quoted: t.quoted ?? undefined,
+        status,
+        statusBy: status === "open" ? undefined : (set?.annotation.author ?? undefined),
+        checked: t.marked === "Marked",
+        replies: t.replies.map((r) => ({
+          id: r.annotation.id,
+          author: r.annotation.author ?? undefined,
+          date: r.annotation.modified ?? r.annotation.created ?? undefined,
+          text: r.annotation.contents ?? "",
+        })),
+        parts: [...t.replies, ...t.states, ...t.group].map((p) => p.annotation.id),
+        broken: t.broken !== undefined,
+        hidden: t.hidden,
+      };
+    });
 }
 
 /** The thread annotation `id` belongs to: the one it starts, or the one it is a reply, status or group member of. */

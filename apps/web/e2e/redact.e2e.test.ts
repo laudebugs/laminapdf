@@ -134,6 +134,24 @@ describe("redact", () => {
     const below = await textBox(page, "SECRET-text-2");
     await drag(page, below.x, below.y + 80, below.x + 160, below.y + 140);
     await expect.poll(() => marks(page).count(), { timeout: 20_000 }).toBe(2);
+    // With the keyboard: Enter starts a box on the page in view, and the hint says where it is.
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() =>
+        tools(page)
+          .getByText(/^Box \d+, \d+, 144 × 36 pt/)
+          .isVisible(),
+      )
+      .toBe(true);
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect
+      .poll(() =>
+        tools(page)
+          .getByText(/^Box \d+, \d+, 144 × 36 pt/)
+          .isVisible(),
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
     await expect.poll(() => review(page).getByText("0 accepted · 2 to review · 0 rejected").isVisible()).toBe(true);
 
     // Accept the text, reject the area.
@@ -202,8 +220,48 @@ describe("redact", () => {
     // The inspector shows the mark and says nothing is removed.
     const inspector = page.getByRole("complementary", { name: "Redaction mark" });
     await inspector.getByText("Marked, not removed.").waitFor();
+    // The Comments panel never lists a mark, nor finds the text under it.
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
+    const comments = page.getByRole("complementary", { name: "Comments" });
+    await comments.waitFor();
+    // The file has no comments but the mark, so the panel has nothing to list or search.
+    await comments
+      .getByText(/no comments/i)
+      .first()
+      .waitFor();
+    expect(await comments.locator(".paper-comment-thread").count()).toBe(0);
+    expect(await comments.textContent()).not.toContain("SECRET-text-2");
+    // Back in Redact, the mark goes.
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page
+      .getByRole("toolbar", { name: "Edit tools" })
+      .getByRole("button", { name: "Redact", exact: true })
+      .click();
+    await marks(page).first().click();
     await inspector.getByRole("button", { name: "Delete mark" }).click();
     await expect.poll(() => marks(page).count()).toBe(0);
+    await page.close();
+  });
+
+  it("marks an area with the keyboard alone: Mark area, then Enter, arrows and Enter", async () => {
+    const { page } = await reader(TEXT_LINE.pathname);
+    await openRedact(page);
+    const area = tools(page).getByRole("button", { name: "Mark area", exact: true });
+    await area.focus();
+    await page.keyboard.press("Enter");
+    // The page takes the keys at once: Enter starts the box rather than turning the tool off.
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() =>
+        tools(page)
+          .getByText(/^Box \d+, \d+, 144 × 36 pt/)
+          .isVisible(),
+      )
+      .toBe(true);
+    await page.keyboard.press("Alt+ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => marks(page).count(), { timeout: 20_000 }).toBe(1);
     await page.close();
   });
 });

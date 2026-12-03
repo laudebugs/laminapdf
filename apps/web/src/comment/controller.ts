@@ -31,6 +31,7 @@ import { storeAuthor, storedAuthor } from "../author.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { AnnotationChanges } from "./changes.ts";
+import { commentCount } from "./count.ts";
 import { boxInside, pointsOf, strokesHit } from "./erase.ts";
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./inspector-id.ts";
 import {
@@ -168,9 +169,6 @@ const TEXT_WORDS = {
   knee: laterMessage("textbox.handle.knee"),
   point: laterMessage("textbox.handle.point"),
 };
-
-/** The subtypes the toolbar's count leaves out: pop-ups go with their note, links and widgets aren't comments. */
-const NOT_COMMENTS = new Set(["Popup", "Link", "Widget"]);
 
 /** Comment mode's state and actions over one open document. */
 export class CommentController {
@@ -1139,7 +1137,7 @@ export class CommentController {
     const page = this.#viewer.getState().currentPage;
     try {
       const records = (await this.#client?.pageAnnotations(page)) ?? [];
-      const count = records.filter((a) => !NOT_COMMENTS.has(a.subtype)).length;
+      const count = commentCount(records);
       if (count !== this.#state.count) this.#set({ count });
     } catch {
       // The page can't be read: the count stays as it was.

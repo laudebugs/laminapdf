@@ -18,6 +18,7 @@ import {
   SelectionActionBar,
   SelectionToolbar,
   selectionBox,
+  useCommand,
   useMediaQuery,
 } from "@laminapdf/ui";
 import type { TextSelection, Viewer } from "@laminapdf/viewer";
@@ -158,21 +159,36 @@ export function useSelection(
             >
               {message("command.edit.make-link")}
             </Button>
-            {/* redact/mode.tsx (later.ts) listens for it and marks the selected text in Redact mode. */}
-            <Button
-              size={32}
-              icon="mark-text"
-              preventFocusOnPress
-              onPress={() => shown.viewer.element.dispatchEvent(new Event("lamina-mark-redaction"))}
-            >
-              {message("selection.redact")}
-            </Button>
+            <MarkForRedaction />
           </SelectionToolbar>
         )}
       </Presence>
     ),
     bar: touch ? <SelectionActionBar more={more} keys={keys} /> : undefined,
   };
+}
+
+/**
+ * Mark for redaction, as its command shows it: out of view where Redact isn't offered (a phone,
+ * before the edit commands load), disabled with the reason where the file's permissions or the
+ * session refuse it.
+ */
+function MarkForRedaction(): ReactNode {
+  const view = useCommand("redact.mark-selection");
+  if (view.availability.state === "hidden") return null;
+  const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
+  return (
+    <Button
+      size={32}
+      icon="mark-text"
+      preventFocusOnPress
+      isDisabled={reason !== undefined}
+      {...(reason === undefined ? {} : { "aria-description": reason })}
+      onPress={() => view.run()}
+    >
+      {message("selection.redact")}
+    </Button>
+  );
 }
 
 /** The viewer's box on screen: the toolbar stays inside it. */

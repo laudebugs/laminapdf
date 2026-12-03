@@ -31,16 +31,13 @@ import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { lockedReason, RedactController, type RedactState } from "./controller.ts";
 import { REDACT, REVIEW_TAB } from "./ids.ts";
-import { type Box, fillName, rowsOf } from "./marks.ts";
+import { type Box, boxFigures, fillName, rowsOf } from "./marks.ts";
 
 /** Edit mode's id: Redact's parent among the modes. */
 const EDIT = "edit";
 
 /** Each viewer's controller, once Redact mode has registered for it. */
 const controllers = new WeakMap<Viewer, RedactController>();
-
-/** The event the selection's toolbar sends the viewer for Mark for redaction (selection.tsx). */
-const MARK_FOR_REDACTION = "lamina-mark-redaction";
 
 /** Props of `RedactMode`. */
 export interface RedactModeProps {
@@ -73,9 +70,7 @@ export function RedactMode({ engine, viewer, modes, registry, layout, flow }: Re
       leave: () => made.leave(),
     });
     const commands = registerRedactCommands(registry);
-    const stopListening = listenForMarkSelection(viewer, modes);
     return () => {
-      stopListening();
       commands();
       unregister();
       made.dispose();
@@ -127,13 +122,6 @@ function markSelected(viewer: Viewer, modes: ModeRegistry): void {
   if (taken !== undefined) inRedact(viewer, modes, (c) => void c.markSelection(taken));
 }
 
-/** Listens for the selection toolbar's Mark for redaction on the viewer's element. */
-function listenForMarkSelection(viewer: Viewer, modes: ModeRegistry): () => void {
-  const mark = () => markSelected(viewer, modes);
-  viewer.element.addEventListener(MARK_FOR_REDACTION, mark);
-  return () => viewer.element.removeEventListener(MARK_FOR_REDACTION, mark);
-}
-
 /** The controller's whole state, followed. */
 function useRedactState(controller: RedactController): RedactState {
   return useSyncExternalStore(
@@ -146,7 +134,12 @@ function useRedactState(controller: RedactController): RedactState {
 function RedactBar({ controller, saving }: { controller: RedactController; saving: { flow: SaveFlow } }): ReactNode {
   const state = useRedactState(controller);
   const copy = saving.flow.copyTitle().replace(/…$/, "");
-  const hint = laterMessage(state.preview ? "redact.hint.preview" : `redact.hint.${state.tool}`);
+  const box = state.draft?.keyed === true ? state.draft.boxes[0] : undefined;
+  // While the keys move the area box, the live hint says where it is.
+  const hint =
+    box !== undefined
+      ? laterMessage("redact.hint.box", boxFigures(box))
+      : laterMessage(state.preview ? "redact.hint.preview" : `redact.hint.${state.tool}`);
   return (
     <div className="web-form-bar">
       <RedactToolbar tool={state.tool} preview={state.preview} count={state.marks.length} hint={hint} />

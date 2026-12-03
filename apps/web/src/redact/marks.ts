@@ -37,7 +37,7 @@ export function reviewOf(mark: Pick<RedactMark, "review">): RedactReview {
 }
 
 /** Whether a mark covers text quads or an area. */
-export function kindOf(mark: Pick<RedactMark, "mark">): "text" | "area" {
+function kindOf(mark: Pick<RedactMark, "mark">): "text" | "area" {
   return mark.mark.area.type === "text" ? "text" : "area";
 }
 
@@ -104,10 +104,18 @@ function inside(inner: Box, outer: Box): boolean {
   return inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 }
 
-/** The preview of one page from the worker's selections, one per fill: exactly what they take. */
+/** The selection's warning for text on the page it couldn't read (a font missing or unreadable). */
+const UNREADABLE = "unreadable-text";
+
+/**
+ * The preview of one page from the worker's selections, one per fill: exactly what they take. A
+ * page with text the selection couldn't read is "failed": it is covered and says so, never drawn
+ * with less than applying would take.
+ */
 export function previewOf(
   selections: readonly { readonly colour: string; readonly selection: RedactSelection }[],
-): PagePreview {
+): PagePreview | "failed" {
+  if (selections.some(({ selection }) => selection.warnings.includes(UNREADABLE))) return "failed";
   const fills = selections.map(({ colour, selection }) => ({
     colour,
     boxes: [...selection.stretches.map((s) => quadBox(s.covers)), ...selection.areas.map(quadBox)],
@@ -119,12 +127,9 @@ export function previewOf(
   return { fills, blanks };
 }
 
-/** The fixed-width boxes applying draws for an area mark's text, and whether a scan may not line up. */
-export function snappedOf(selection: RedactSelection): { readonly boxes: readonly Box[]; readonly ocr: boolean } {
-  return {
-    boxes: selection.stretches.flatMap((s) => (s.snapped === undefined ? [] : [quadBox(s.snapped)])),
-    ocr: selection.warnings.includes("ocr-may-not-line-up"),
-  };
+/** The fixed-width boxes applying draws for a mark's stretches of text. */
+export function snappedOf(mark: Pick<RedactMark, "stretches">): Box[] {
+  return mark.stretches.flatMap((s) => (s.snapped === undefined ? [] : [quadBox(s.snapped)]));
 }
 
 /** The smallest area a drag marks, in points: a click isn't a mark. */
@@ -187,30 +192,79 @@ export function nudge(
   return [x0 + mx, y0 + my, x1 + mx, y1 + my];
 }
 
-/** What an area mark over text draws, and whether its page's scan text may not line up. */
-export interface Snapped {
-  readonly boxes: readonly Box[];
-  readonly ocr: boolean;
-}
-
-/** The review rows of `marks`, in page order, with what the area boxes and the preview found. */
+/**
+ * The review rows of `marks`, in page order: each quotes the whole words applying takes (its
+ * stretches), and says where an area covers text, the scan may not line up, text couldn't be read
+ * or the page can't be previewed.
+ */
 export function rowsOf(state: {
   readonly marks: readonly RedactMark[];
-  readonly snapped: ReadonlyMap<string, Snapped>;
   readonly previews: ReadonlyMap<number, PagePreview | "failed">;
 }): RedactRow[] {
-  return state.marks.map((mark) => {
-    const snapped = state.snapped.get(mark.id);
-    return {
-      id: mark.id,
-      page: mark.page,
-      text: mark.text.trim(),
-      kind: kindOf(mark),
-      review: reviewOf(mark),
-      snapped: snapped?.boxes.length ?? 0,
-      touchesSignature: mark.touchesSignature,
-      ocr: snapped?.ocr ?? false,
-      unpreviewable: state.previews.get(mark.page) === "failed",
-    };
-  });
+  return state.marks.map((mark) => ({
+    id: mark.id,
+    page: mark.page,
+    text: mark.stretches
+      .map((s) => s.text.trim())
+      .filter((t) => t !== "")
+      .join(" "),
+    kind: kindOf(mark),
+    review: reviewOf(mark),
+    snapped: snappedOf(mark).length,
+    touchesSignature: mark.touchesSignature,
+    ocr: mark.warnings.includes("ocr-may-not-line-up"),
+    unreadable: mark.warnings.includes(UNREADABLE),
+    unpreviewable: state.previews.get(mark.page) === "failed",
+  }));
+}
+
+/** A box's left, top, width and height in whole points: what the hint says as the keys move it. */
+export function boxFigures(box: Box): {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+} {
+  return {
+    x: Math.round(box[0]),
+    y: Math.round(box[1]),
+    width: Math.round(box[2] - box[0]),
+    height: Math.round(box[3] - box[1]),
+  };
+}
+
+/**
+ * The places in a page's `/Annots` of its redaction marks: while Redact is the mode the page is
+ * drawn without their own appearance (the file's red outline), so the layer's solid or dashed
+ * outline is the only one, and the state it shows can be read.
+ */
+export function appearancePlaces(records: readonly { readonly index: number; readonly subtype: string }[]): number[] {
+  return records.filter((r) => r.subtype === "Redact").map((r) => r.index);
+}
+
+/** Whether boxes `a` and `b` overlap by a positive area: a shared edge doesn't count. */
+function overlaps(a: readonly number[], b: Box): boolean {
+  const [ax0 = 0, ay0 = 0, ax1 = 0, ay1 = 0] = a;
+  const [x0, x1] = [Math.min(ax0, ax1), Math.max(ax0, ax1)];
+  const [y0, y1] = [Math.min(ay0, ay1), Math.max(ay0, ay1)];
+  return Math.min(x1, b[2]) > Math.max(x0, b[0]) && Math.min(y1, b[3]) > Math.max(y0, b[1]);
+}
+
+/**
+ * The places in a page's `/Annots` of the annotations an accepted mark's box (`boxes`) meets:
+ * applying removes such an annotation whole, so the preview draws the page without it. The marks
+ * themselves and pop-ups (drawn by their parent) aren't among them.
+ */
+export function goingPlaces(
+  records: readonly {
+    readonly index: number;
+    readonly subtype: string;
+    readonly rect?: readonly number[] | undefined;
+  }[],
+  boxes: readonly Box[],
+): number[] {
+  return records
+    .filter((r) => r.subtype !== "Redact" && r.subtype !== "Popup" && r.rect !== undefined)
+    .filter((r) => boxes.some((box) => overlaps(r.rect ?? [], box)))
+    .map((r) => r.index);
 }

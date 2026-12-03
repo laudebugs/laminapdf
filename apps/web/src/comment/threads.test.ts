@@ -57,6 +57,16 @@ const THREADS: ThreadView[] = threadViews([
 ]);
 
 describe("threadViews", () => {
+  it("leaves redaction marks out: the Review tab is where they are, and their text is never listed or searched", () => {
+    const views = threadViews([
+      thread("m1", 0, "Redact", { quoted: "SECRET-text-1" }, { author: "Ada" }),
+      thread("c1", 0, "Text", {}, { contents: "Keep this" }),
+    ]);
+    expect(views.map((t) => t.id)).toEqual(["c1"]);
+    expect(shownThreads(views, NO_FILTER, "SECRET", "page")).toEqual([]);
+    expect(JSON.stringify(views)).not.toContain("SECRET-text-1");
+  });
+
   it("reads each thread's status, who set it, its kind and whether it is broken", () => {
     expect(THREADS.map((t) => [t.id, t.status, t.statusBy, t.kind, t.broken])).toEqual([
       ["a1", "open", undefined, "markup", false],
