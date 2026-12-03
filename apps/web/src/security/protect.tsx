@@ -20,7 +20,7 @@ import {
   RemoveProtectionDialog,
   setEncryptionOp,
 } from "@laminapdf/ui/editing";
-import { authenticateOwner, documentSecurity, signatureNames, type Viewer } from "@laminapdf/viewer";
+import { authenticateOwner, documentSecurity, type EditHistory, signatureNames, type Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect } from "react";
 import { forbidden } from "../edit-toasts.ts";
 import type { SaveFlow } from "../save-flow.ts";
@@ -68,6 +68,12 @@ function protectOps(options: ProtectOptions, removeClaim: boolean): Op[] {
   return [...(removeClaim ? [CLAIM_OUT] : []), setEncryptionOp(options) as Op];
 }
 
+/** Tells `flow` the newest done step of `history` changed the protection. */
+function noteStep(flow: ProtectFlow, history: EditHistory): void {
+  const step = history.steps[history.position - 1];
+  if (step !== undefined) flow.noteProtectionStep(step.id);
+}
+
 /** The flow of the document `viewer` shows, made on first use; it reads the protection again as the history moves. */
 export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, toasts: Pick<ToastQueue, "add">) {
   const known = flows.get(viewer);
@@ -75,9 +81,7 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
   const flow = new ProtectFlow({
     security: async () => {
       const { client } = await engine.view();
-      // At the tiles' lowest priority: the page's own reads of what a step changed (its objects,
-      // its fields, the pages) go first; the status item can wait, they can't.
-      const now = await documentSecurity(client, { priority: "background" });
+      const now = await documentSecurity(client);
       return {
         info: now.info as ProtectionInfo | undefined,
         needsPassword: now.needsPassword,
@@ -91,7 +95,8 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
     protect: async (options, how) => {
       // Two steps: the claim's removal is an edit of the metadata, the protect a change of protection.
       if (how.removeClaim) await viewer.edits.apply([CLAIM_OUT], laterMessage("protect.step.claim"));
-      await viewer.edits.apply([setEncryptionOp(options) as Op], laterMessage("protect.step"));
+      const made = await viewer.edits.apply([setEncryptionOp(options) as Op], laterMessage("protect.step"));
+      noteStep(flow, made.history);
       // The step is made: the save that follows asks nothing the dialog didn't, and shows its own
       // failure (with Try again) if it can't write the file.
       await saving.save("save", how.signed);
@@ -107,7 +112,8 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
       viewer.edits.permit(forbidden);
     },
     remove: async () => {
-      await viewer.edits.apply([{ op: "removeEncryption", args: {} } as Op], laterMessage("remove.step"));
+      const made = await viewer.edits.apply([{ op: "removeEncryption", args: {} } as Op], laterMessage("remove.step"));
+      noteStep(flow, made.history);
       toasts.add({ message: laterMessage("remove.toast") });
     },
   });
@@ -122,14 +128,16 @@ export function protectFlow(engine: Engine, viewer: Viewer, saving: SaveFlow, to
       action: { label: laterMessage("permit.open"), onPress: () => void flow.openPermit() },
     });
   });
-  // An undo, a redo or a save changes what is pending or how the file is protected.
+  // The protection is read again only when it can have changed (ProtectFlow.followHistory): an
+  // ordinary edit to a file that isn't protected asks the worker nothing, so Edit mode's own reads
+  // of what a step changed never wait behind it.
   let last = "";
   viewer.edits.subscribe(() => {
     const { history, saving: writing } = viewer.edits.getState();
-    const now = `${history.position}:${history.unsaved}:${writing}`;
+    const now = `${history.position}:${history.unsaved}:${writing}:${history.steps.length}`;
     if (now === last) return;
     last = now;
-    if (!writing) void flow.refresh();
+    flow.followHistory(history, writing);
   });
   return flow;
 }

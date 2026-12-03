@@ -241,6 +241,58 @@ class FakeHost implements ProtectHost {
   };
 }
 
+describe("when the flow reads the protection again", () => {
+  /** A history of `ids`, `position` of them done. */
+  const history = (ids: number[], position: number) => ({ steps: ids.map((id) => ({ id })), position });
+
+  it("asks nothing for ordinary edits, undos and redos on a file that isn't protected", async () => {
+    const host = new FakeHost();
+    let asked = 0;
+    host.security = async () => {
+      asked += 1;
+      return host.now;
+    };
+    const flow = new ProtectFlow(host);
+    await flow.refresh();
+    const opened = asked;
+    for (const [ids, position] of [
+      [[1], 1],
+      [[1, 2], 2],
+      [[1, 2], 1],
+      [[1, 2], 2],
+    ] as const) {
+      flow.followHistory(history([...ids], position), false);
+    }
+    flow.followHistory(history([1, 2], 2), true);
+    flow.followHistory(history([1, 2], 2), false);
+    await Promise.resolve();
+    expect([opened, asked]).toEqual([1, 1]);
+  });
+
+  it("asks when a protect is made, undone or redone, and on every change while one waits", async () => {
+    const host = new FakeHost();
+    let asked = 0;
+    host.security = async () => {
+      asked += 1;
+      return host.now;
+    };
+    const flow = new ProtectFlow(host);
+    await flow.refresh();
+    flow.noteProtectionStep(2);
+    flow.followHistory(history([1, 2], 2), false);
+    const made = asked;
+    host.now = { info: undefined, needsPassword: false, pending: "set" };
+    await flow.refresh();
+    flow.followHistory(history([1, 2, 3], 3), false);
+    await Promise.resolve();
+    const whileWaiting = asked;
+    host.now = { info: undefined, needsPassword: false, pending: undefined };
+    flow.followHistory(history([1, 2, 3], 1), false);
+    await Promise.resolve();
+    expect([made, whileWaiting, asked]).toEqual([2, 4, 5]);
+  });
+});
+
 describe("the protect flow", () => {
   it("protects with what the fields hold and keeps no password in its state", async () => {
     const host = new FakeHost();

@@ -162,6 +162,12 @@ export class ProtectFlow {
   #state: ProtectState = START;
   /** Counts openings, so an answer for one since closed changes nothing. */
   #turn = 0;
+  /** The steps that changed the protection, by ID (`noteProtectionStep`). */
+  readonly #protectionSteps = new Set<number>();
+  /** Those of them done, as last followed. */
+  #done = "";
+  /** A save was running when the history was last followed. */
+  #saving = false;
 
   constructor(host: ProtectHost) {
     this.#host = host;
@@ -407,6 +413,40 @@ export class ProtectFlow {
   openPanel(): void {
     this.#set({ panelOpen: true });
     void this.refresh();
+  }
+
+  /** Step `id` changed the protection (a protect or a removal): moving past it reads it again. */
+  noteProtectionStep(id: number): void {
+    this.#protectionSteps.add(id);
+  }
+
+  /**
+   * The edit history moved (an edit, an undo, a redo, a save): reads the protection again only
+   * when it can have changed, so an ordinary edit to a file that isn't protected asks the worker
+   * nothing. It can have changed when a step that changed the protection was made, undone or
+   * redone, when a save ends, and on any change while the file is protected or a change of
+   * protection waits for the save.
+   */
+  followHistory(
+    history: { readonly steps: readonly { readonly id: number }[]; readonly position: number },
+    saving: boolean,
+  ): void {
+    if (saving) {
+      this.#saving = true;
+      return;
+    }
+    const done = history.steps
+      .slice(0, history.position)
+      .filter((step) => this.#protectionSteps.has(step.id))
+      .map((step) => step.id)
+      .join(",");
+    const moved = done !== this.#done;
+    this.#done = done;
+    const { now } = this.#state;
+    const guarded = now?.info !== undefined || now?.pending !== undefined;
+    const saved = this.#saving;
+    this.#saving = false;
+    if (moved || guarded || (saved && done !== "")) void this.refresh();
   }
 
   /** Hides the protection panel. */

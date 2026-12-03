@@ -294,13 +294,15 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     expect(dragged.x).toBeGreaterThan(placed.x + 30);
     await page.getByRole("button", { name: /^Undo/ }).first().click();
     await changes(page, 4);
-    expect((await geometry(page)).x).toBeCloseTo(placed.x, 0);
+    // The inspector reads the object again after the step, so it can trail the top bar's count:
+    // waited for, until it shows exactly where the object was.
+    await expect.poll(async () => (await geometry(page)).x).toBeCloseTo(placed.x, 0);
     await page
       .getByRole("button", { name: /^Redo move/ })
       .first()
       .click();
     await changes(page, 5);
-    expect((await geometry(page)).x).toBeCloseTo(dragged.x, 0);
+    await expect.poll(async () => (await geometry(page)).x).toBeCloseTo(dragged.x, 0);
 
     // Resized by a handle of the turned picture, then undone.
     const turnedBox = await geometry(page);
@@ -325,7 +327,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
       .getByRole("button", { name: /^Redo resize/ })
       .first()
       .waitFor();
-    expect((await geometry(page)).w).toBeCloseTo(turnedBox.w, 0);
+    await expect.poll(async () => (await geometry(page)).w).toBeCloseTo(turnedBox.w, 0);
     expect(await rotate.inputValue()).toBe("30");
 
     // Cropped from the left: the inset is kept.

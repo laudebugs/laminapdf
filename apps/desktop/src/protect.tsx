@@ -60,7 +60,7 @@ function flowFor(engine: DesktopEngine, doc: number, saves: ProtectSaves, toasts
       throw Object.assign(new Error("another document shows"), { code: "document-not-shown" });
     }
   };
-  return new ProtectFlow({
+  const flow: ProtectFlow = new ProtectFlow({
     security: async () => {
       shown();
       return nowOf(await client.documentSecurity());
@@ -78,7 +78,10 @@ function flowFor(engine: DesktopEngine, doc: number, saves: ProtectSaves, toasts
     protect: async (options, how) => {
       shown();
       if (how.removeClaim) await viewer.edits.apply(CLAIM_OUT, laterMessage("protect.step.claim"));
-      await viewer.edits.apply([setEncryptionOp(options)] as unknown as Ops, laterMessage("protect.step"));
+      noteStep(
+        flow,
+        await viewer.edits.apply([setEncryptionOp(options)] as unknown as Ops, laterMessage("protect.step")),
+      );
       // The step is made: a save that fails says so itself, and the step waits for the next one.
       await saves.save();
       return true;
@@ -96,10 +99,23 @@ function flowFor(engine: DesktopEngine, doc: number, saves: ProtectSaves, toasts
     },
     remove: async () => {
       shown();
-      await viewer.edits.apply([{ op: "removeEncryption", args: {} }] as unknown as Ops, laterMessage("remove.step"));
+      noteStep(
+        flow,
+        await viewer.edits.apply([{ op: "removeEncryption", args: {} }] as unknown as Ops, laterMessage("remove.step")),
+      );
       toasts.add({ message: laterMessage("remove.toast") });
     },
   });
+  return flow;
+}
+
+/** Tells `flow` the newest done step of `result`'s history changed the protection. */
+function noteStep(
+  flow: ProtectFlow,
+  result: { readonly history: { readonly steps: readonly { readonly id: number }[]; readonly position: number } },
+): void {
+  const step = result.history.steps[result.history.position - 1];
+  if (step !== undefined) flow.noteProtectionStep(step.id);
 }
 
 /**
@@ -127,14 +143,22 @@ export function useProtect(
   );
   const state = useStoreState(flow ?? IDLE, (s) => s);
   const history = useStoreState(engine?.viewer.edits ?? IDLE, (s) => s?.history);
-  // A new document, an undo, a redo or a save changes how the file is protected: read it again
-  // (one call), and give the edit session what its limits forbid.
+  const saving = useStoreState(engine?.viewer.edits ?? IDLE, (s) => s?.saving === true);
+  // A new document: read how it is protected.
   useEffect(() => {
-    if (flow === undefined || engine === undefined) return;
-    void flow.refresh().then((now) => {
-      if (now?.forbidden !== undefined) engine.viewer.edits.permit(now.forbidden as SecurityJson["forbidden"]);
-    });
-  }, [flow, engine, history?.position, history?.unsaved]);
+    if (flow !== undefined) void flow.refresh();
+  }, [flow]);
+  // The history moved: read it again only when it can have changed (ProtectFlow.followHistory),
+  // so an ordinary edit to a file that isn't protected asks the engine nothing.
+  useEffect(() => {
+    if (flow !== undefined && history !== undefined) flow.followHistory(history, saving);
+  }, [flow, history, saving]);
+  // What the file's limits forbid, as last read, gates the edit session's tools.
+  const forbidden = state?.now?.forbidden;
+  useEffect(() => {
+    if (engine !== undefined && forbidden !== undefined)
+      engine.viewer.edits.permit(forbidden as SecurityJson["forbidden"]);
+  }, [engine, forbidden]);
   const protectedNow = state?.now?.info !== undefined;
   const limited = (state?.now?.forbidden?.length ?? 0) > 0;
   const actions = useMemo(
