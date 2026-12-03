@@ -1,9 +1,10 @@
 // Import, export, flatten and the comment summary (Paper C06, C07) in this run's browser, on
-// fixtures/annotations/review.pdf: three comments deleted and brought back from an exported
-// XFDF, which the saved file keeps; the comments a search leaves shown exported on their own; an
-// XFDF file dropped on the window; flatten.pdf's hidden comments listed but left out of the panel's and Flatten's counts; every comment flattened and the saved file read back; the
-// summary opened in a new tab with the document unchanged; and Flatten on a file certified at P3,
-// which offers only a copy. axe finds nothing serious in the dialogs.
+// fixtures/annotations/review.pdf: three comments deleted and brought back from an exported XFDF,
+// which the saved file keeps; the comments a search leaves shown exported on their own; an XFDF
+// file dropped on the window; flatten.pdf's hidden comments listed but left out of the panel's
+// and Flatten's counts; every comment flattened and the saved file read back; the summary opened
+// in a new tab with the document unchanged; and Flatten on a file certified at P3, which offers
+// only a copy. axe finds nothing serious in the dialogs.
 
 import { readFileSync } from "node:fs";
 import { env } from "node:process";

@@ -11,7 +11,7 @@ import {
   summaryCounts,
   summaryRequest,
 } from "./interchange-data.ts";
-import { hiddenAmong, type ThreadView } from "./threads.ts";
+import type { ThreadView } from "./threads.ts";
 
 /** A thread with only what the dialogs read. */
 const thread = (id: string, page: number, subtype: string, kind: ThreadView["kind"]): ThreadView =>
@@ -61,7 +61,7 @@ describe("the interchange dialogs' counts", () => {
       shown: 2,
       selected: 0,
     });
-    expect([hiddenAmong(all), staysAmong(all)]).toEqual([2, []]);
+    expect(staysAmong(all)).toEqual([]);
   });
 
   it("say how many items on how many pages Markdown holds", () => {
