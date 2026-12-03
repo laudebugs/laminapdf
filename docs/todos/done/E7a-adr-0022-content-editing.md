@@ -88,6 +88,6 @@ Spike only; no production code.
 
 ## As built
 
-- **ADR 0022** accepted by the owner on 2026-11-13. Beyond the todo's list it decides how tagging survives an edit (§4), since E7i builds on it, and what redaction reaches that editing leaves read-only (§8). E12a's choice between a placeholder advance and absolute positions stays open; the IR supports both.
+- **ADR 0022** accepted by the owner on 2026-11-13. Beyond the todo's list it decides how tagging survives an edit (§4), since E7i builds on it, and what redaction reaches that editing leaves read-only (§8). E12a's choice between a placeholder advance and absolute positions stays open; the IR supports both. (The owner chose the fixed placeholder advance on 2026-12-03, [#966](https://github.com/laudebugs/laminapdf/issues/966).)
 - **The spike** measured both encoders on the external corpus: 5,967 pages, 26 MB of content, 1.84 million operators. Copying unchanged spans kept 5,654 of 5,655 edited pages as meant and 84 % of the bytes. Writing every operator again changed 453 pages, 450 of them by rounding numbers to six decimals. Tokenizing and grouping ran at 67 MB/s. The code review caught a bug in the spike's inline-image span, and the numbers are from the rerun after the fix.
 - **Findings** are recorded in [02 §2.3](../../research/pdf/02-imaging-model.md#23-measured-editing-what-a-stream-already-holds).
