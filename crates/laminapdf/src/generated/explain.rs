@@ -4385,7 +4385,7 @@ The decisions and todos behind this code:
 
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
 - [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
-- [E11k](../todos/ongoing/E11k-encryption-follow-ups.md): placing a protected page from its source
+- [E11k](../todos/done/E11k-encryption-follow-ups.md): placing a protected page from its source
 ",
         "not-encrypted" => r#"# `not-encrypted`
 
