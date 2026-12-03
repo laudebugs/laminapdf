@@ -4,9 +4,9 @@ Text typed into a box in Edit mode disappeared when the reader couldn't download
 
 ## What the user saw
 
-A person typed a box of text that needed a bundled font, such as "Total ∑" in Helvetica, and pressed Done while offline. The box closed, no object appeared, and the text was gone. The only message came from the core's refusal of the op, which named a missing character and left out the failed download.
+A person typed text that needed a bundled font, such as "Total ∑" in Helvetica, and pressed Done while offline. The box closed, no object appeared, and the text was gone. The only message came from the core's refusal of the op, which named a missing character and left out the failed download.
 
-The same cause reached further:
+The failed download reached every action that plans fonts:
 
 | Action | With the font's download failing |
 | --- | --- |
@@ -30,4 +30,4 @@ Page marks used the same font plan and already kept their dialog open with the r
 
 The other paths awaited `DocumentFonts.forText` or `DocumentFonts.name` with no handler: `changeText`, Edit text's `planText` (through its font chain) and `TextTool.setFont`.
 
-Reading the same code showed a second fault. `#endTyping` recorded the box's new font before `#editText` compared the old look with the new one, so a change of font alone, made while typing into an added box, counted as no change and made no op.
+The same code held a second fault. `#endTyping` recorded the box's new font before `#editText` compared the old look with the new one, so a change of font alone, made while typing into an added box, counted as no change and made no op.
