@@ -20,10 +20,11 @@ The checks:
   empty or shifted `/ByteRange`, a widened gap, a moved `/Contents`) is never intact and valid in
   pyHanko either;
 * with `--make-lta`, a real pyHanko archival update (a document timestamp and the validation data
-  it writes, and a second round over the `/DSS` the first wrote) is appended to the file certified at level 1 first, made with a throwaway timestamp
+  it writes, and a second round over the `/DSS` the first wrote) is appended to the file certified at level 1 first, and one to the
+  level-1 file that has document information, XMP and a `/Version`, made with a throwaway timestamp
   authority, and lamina's verdict on it (`pyhanko-lta-at-p1.lamina.json`, which the Rust test
-  writes next) is held to what the doc says: never unmodified, and where it is `other`, only for
-  what pyHanko writes besides validation data (the document information);
+  writes next) is held to pyHanko's: `permittedLtv` with no finding, the document information
+  pyHanko writes with the validation data included (todo E10l, #894);
 * every attack file is reported modified or invalid by lamina: `none` is only for the files of
   the families `baseline` and `legitimate`.
 
@@ -100,11 +101,35 @@ def check(path: Path) -> list[str]:
     return problems
 
 
+# The real pyHanko archival updates: what each is made from, and how many rounds it gets.
+LTA = {
+    "pyhanko-lta-at-p1": ("unmodified-p1", 1),
+    # A second round updates a `/DSS` that exists, which a tool may write again as new objects.
+    "pyhanko-lta2-at-p1": ("unmodified-p1", 2),
+    # The level-1 file with document information, XMP and a `/Version` (todo E10l).
+    "pyhanko-lta-with-metadata-at-p1": ("unmodified-with-metadata-p1", 1),
+}
+
+
 def make_lta(directory: Path) -> None:
-    """Appends a real pyHanko archival update (timestamp and validation data) to the level-1 file."""
+    """Appends real pyHanko archival updates (timestamp and validation data) to the level-1 files."""
+    # Every file of the corpus is signed with the same key: one authority serves them all.
+    stamper, context = authority((directory / "unmodified-p1.pdf").read_bytes())
+    for name, (source, rounds) in LTA.items():
+        data = (directory / f"{source}.pdf").read_bytes()
+        for _ in range(rounds):
+            out = io.BytesIO()
+            stamper.timestamp_pdf(
+                IncrementalPdfFileWriter(io.BytesIO(data)), md_algorithm="sha256", validation_context=context, output=out
+            )
+            data = out.getvalue()
+        (directory / f"{name}.pdf").write_bytes(data)
+
+
+def authority(data: bytes) -> tuple[signers.PdfTimeStamper, ValidationContext]:
+    """A throwaway timestamp authority, and a validation context that trusts it and `data`'s signer."""
     import make  # fixtures/signed/make.py: its key, certificate and authority helpers
 
-    data = (directory / "unmodified-p1.pdf").read_bytes()
     sig = PdfFileReader(io.BytesIO(data)).embedded_signatures[0]
     certs = [sig.signer_cert, *sig.other_embedded_certs]
     ca_key, tsa_key = make.key(), make.key()
@@ -124,20 +149,12 @@ def make_lta(directory: Path) -> None:
         revocation_mode="soft-fail",
         moment=datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc),
     )
-    # Twice: the second round updates a `/DSS` that exists, which a tool may write again as new
-    # objects.
-    for name in ("pyhanko-lta-at-p1.pdf", "pyhanko-lta2-at-p1.pdf"):
-        out = io.BytesIO()
-        signers.PdfTimeStamper(tsa).timestamp_pdf(
-            IncrementalPdfFileWriter(io.BytesIO(data)), md_algorithm="sha256", validation_context=context, output=out
-        )
-        data = out.getvalue()
-        (directory / name).write_bytes(data)
+    return signers.PdfTimeStamper(tsa), context
 
 
 def check_lta(directory: Path) -> list[str]:
     problems = []
-    for stem in ("pyhanko-lta-at-p1", "pyhanko-lta2-at-p1"):
+    for stem in LTA:
         path = directory / f"{stem}.pdf"
         ours = directory / f"{stem}.lamina.json"
         if not path.exists():
@@ -149,13 +166,11 @@ def check_lta(directory: Path) -> list[str]:
         if theirs != "LTA_UPDATES":
             problems.append(f"{stem}.pdf: pyHanko says {theirs}, recorded LTA_UPDATES")
         found = json.loads(ours.read_text())
-        # pyHanko writes the document information with its archival update: lamina follows the ADR
-        # (anything but validation data and timestamps is suspicious) until E10l (the owner decided to permit it, #894).
-        # The `/DSS` it writes again, in new objects on the second round, is kept, not overwritten.
-        allowed = {"metadataChanged"}
-        unexplained = [f for f in found["findings"] if f not in allowed]
-        if found["lamina"] not in ("permittedLtv", "other") or unexplained:
-            problems.append(f"{stem}.pdf: lamina says {found['lamina']} for {unexplained}")
+        # pyHanko writes the document information with its archival update, which is permitted
+        # (ADR 0020, E10l amendment), and the `/DSS` it writes again in new objects on the second
+        # round is kept, not overwritten: validation data and metadata only.
+        if found["lamina"] != "permittedLtv" or found["findings"]:
+            problems.append(f"{stem}.pdf: lamina says {found['lamina']} for {found['findings']}, not permittedLtv")
     return problems
 
 

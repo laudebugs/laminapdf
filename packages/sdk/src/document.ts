@@ -2519,7 +2519,7 @@ export class Document extends Handle<BaseGlue> {
    * separate answers. A malformed, tampered or unsupported signature is reported as that, never as valid, and
    * trust is never assumed: with no `anchors` in `options`, no signature is `trusted`. What
    * changed after a signature is classified in `modifications` ({@link Document.diffRevisions} lists each
-   * change): `none`, `permittedLtv` (validation data and timestamps), `formFill`, `annotations`, or `other`
+   * change): `none`, `permittedLtv` (validation data, timestamps and the document's metadata), `formFill`, `annotations`, or `other`
    * with its `findings`; a file the analysis cannot read or bound is `other`, never `none`.
    *
    * Limits: at most 512 signatures are read: the oldest 511 and the newest by revision, which covers the whole

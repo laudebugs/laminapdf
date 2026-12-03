@@ -12,9 +12,9 @@ use laminapdf_save::{
 use super::context::Ctx;
 use super::dss::{self, Kept};
 use super::judge::{Judge, Owner, covered, inherited, is_signature_field};
-use super::structure;
 use super::walk::{Item, Limits, Rules, Walked, Work, walk};
 use super::{ChangeClass, ChangeReason, RevisionChange};
+use super::{metadata, structure};
 use crate::report::ModificationLevel;
 
 /// The most changes a level lists: the rest are counted by one `LimitReached`.
@@ -280,46 +280,44 @@ impl State<'_> {
         );
         let mut owners: BTreeMap<u32, Owner> = BTreeMap::new();
         let mut judged: BTreeSet<Item> = BTreeSet::new();
+        // What is reached through the metadata is judged last, once every walk has said what
+        // else reaches it.
+        let mut metadata: BTreeSet<Item> = BTreeSet::new();
         // The lists are judged after what names them: a parent's key that now names another list
         // says which one it replaced.
         let mut ordered: Vec<&Item> = now.items.iter().collect();
         ordered.sort_by_key(|i| matches!(i.ctx, Ctx::FieldList | Ctx::AnnotList | Ctx::PageKids));
         for item in ordered {
-            judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
             judged.insert(*item);
-            if !self.work.charge(1) {
-                break;
+            if item.ctx == Ctx::Meta {
+                metadata.insert(*item);
+                continue;
             }
-        }
-        // What the signed revision reached that the file does not, or reaches another way.
-        let changed: Vec<Item> = now
-            .items
-            .iter()
-            .filter(|item| !identical(old, self.new, item.num))
-            .copied()
-            .collect();
-        let before = walk(
-            old,
-            &mut self.work,
-            &Rules {
-                excuse: &now,
-                own: Some(&structure),
-                absent: &|num| self.new.object_location(num).is_none(),
-                skip: &|item| now.reached.contains(item) && identical(old, self.new, item.num),
-                structure_only: false,
-                seeds: &changed,
-            },
-        );
-        for item in before.items.iter().filter(|i| !judged.contains(i)) {
             judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
             if !self.work.charge(1) {
                 break;
             }
         }
-        found.extend(walk_findings(
-            &[&structure, &now, &before],
-            self.work.exhausted() || judge.overflow,
+        let before = walk_before((old, self.new), &mut self.work, &structure, &now);
+        for item in before.items.iter().filter(|i| !judged.contains(i)) {
+            if item.ctx == Ctx::Meta {
+                metadata.insert(*item);
+                continue;
+            }
+            judge_item(&mut judge, old, self.new, item, &mine, &mut owners, &mut self.work);
+            if !self.work.charge(1) {
+                break;
+            }
+        }
+        let walks = [&structure, &now, &before];
+        found.extend(judge_metadata(
+            &mut judge,
+            (old, self.new),
+            &mut self.work,
+            (&metadata, &walks),
+            (&mine, &mut owners),
         ));
+        found.extend(walk_findings(&walks, self.work.exhausted() || judge.overflow));
         if judge.dss_touched {
             found.insert(self.dss_finding(old));
         }
@@ -331,6 +329,56 @@ impl State<'_> {
         found.extend(judge.into_changes());
         finish(found, permission_of(info, covers, doc_mdp, &self.permissions))
     }
+}
+
+/// Walks the signed revision `old` for what it reached that the file `new` does not, or reaches
+/// another way: from its trailer and from what the walk of the file (`now`) found changed.
+fn walk_before((old, new): (&Cos, &Cos), work: &mut Work, structure: &Walked, now: &Walked) -> Walked {
+    let changed: Vec<Item> = now
+        .items
+        .iter()
+        .filter(|item| !identical(old, new, item.num))
+        .copied()
+        .collect();
+    walk(
+        old,
+        work,
+        &Rules {
+            excuse: now,
+            own: Some(structure),
+            absent: &|num| new.object_location(num).is_none(),
+            skip: &|item| now.reached.contains(item) && identical(old, new, item.num),
+            structure_only: false,
+            seeds: &changed,
+        },
+    )
+}
+
+/// Judges `items`, what `walks` reached through the metadata, once every walk is done, and
+/// returns what the metadata roots say ([`metadata::findings`]). Metadata is the document
+/// information and the XMP stream themselves, and only where nothing else reaches them: an object
+/// they name, or one reached another way too, is judged as anything else a viewer follows.
+fn judge_metadata(
+    judge: &mut Judge<'_>,
+    (old, new): (&Cos, &Cos),
+    work: &mut Work,
+    (items, walks): (&BTreeSet<Item>, &[&Walked]),
+    (locks, owners): (&[&FieldLock], &mut BTreeMap<u32, Owner>),
+) -> Vec<RevisionChange> {
+    let roots = metadata::roots(old, new);
+    let shared = metadata::shared(walks, &roots, work);
+    for item in items {
+        let ctx = if roots.contains(&item.num) && !shared.contains(&item.num) {
+            Ctx::Meta
+        } else {
+            Ctx::Free
+        };
+        judge_item(judge, old, new, &Item { ctx, ..*item }, locks, owners, work);
+        if !work.charge(1) {
+            break;
+        }
+    }
+    metadata::findings(old, new, &shared, work)
 }
 
 /// What comparing the `/DSS` of the signed revision with the file's found: a change to report, or
@@ -427,7 +475,7 @@ fn weight(object: &Object) -> u64 {
 
 /// Whether object `num` is the same bytes in the same place in both files: then nothing about
 /// it needs reading. An object in an object stream is the same when the stream is.
-fn identical(old: &Cos, new: &Cos, num: u32) -> bool {
+pub(super) fn identical(old: &Cos, new: &Cos, num: u32) -> bool {
     let (before, after) = (old.object_location(num), new.object_location(num));
     // An object inside an object stream is read, not trusted by place: the stream's own length or
     // filter may be an object that changed.

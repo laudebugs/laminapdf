@@ -290,6 +290,20 @@ fn a_lock_permission_limits_an_approval_signature_and_writes_no_certification() 
     assert_eq!(found, [Restriction::DocMdp(DocMdpPermission::FormFill)]);
 }
 
+/// The validator permits document information and XMP written after a certification, at every
+/// level (E10l, #894), but lamina does not write them: the planner holds a metadata change to the
+/// certification at each level.
+#[test]
+fn the_planner_still_refuses_to_write_metadata_under_a_certification() {
+    for level in [DocMdpLevel::NoChanges, DocMdpLevel::FormFill, DocMdpLevel::Annotate] {
+        let file = signed(FORM, "Certify", SignParams::new(when()).with_certify(level));
+        let planner = planner_of(file);
+        let title: Op = SetMetadata::new(MetadataPatch::new().title(Some("Later")), None).into();
+        let found: Vec<_> = planner.would_violate(&title).iter().map(|v| v.restriction).collect();
+        assert_eq!(found, [Restriction::DocMdp(DocMdpPermission::from(level))], "{level:?}");
+    }
+}
+
 /// The stricter of `certify` and a lock's `/P` is the certification; seed values' `/MDP` must agree.
 #[test]
 fn the_stricter_of_the_requested_and_the_field_s_level_certifies() {

@@ -35,6 +35,7 @@ mod context;
 mod defaults;
 mod dss;
 mod judge;
+mod metadata;
 mod structure;
 mod walk;
 
@@ -48,8 +49,8 @@ use laminapdf_ops::ModificationClass;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ChangeClass {
-    /// `/DSS` data, a document timestamp or a developer extension: allowed at every `DocMDP`
-    /// level, `/P 1` included.
+    /// `/DSS` data, a document timestamp, a developer extension, or the document's metadata
+    /// (`/Info`, XMP, the catalog's `/Version`): allowed at every `DocMDP` level, `/P 1` included.
     PermittedLtv,
     /// A form field's value or appearance.
     FormFill,
@@ -209,7 +210,8 @@ pub enum ChangeReason {
     UnsignedFieldAppearance,
     /// `/DSS` data that exists was overwritten or removed.
     DssOverwritten,
-    /// The document information or XMP metadata changed.
+    /// The document information, the XMP metadata or the catalog's `/Version` changed, and
+    /// nothing else: allowed at every level (since 0.9.0; `Other` before).
     MetadataChanged,
     /// The `DocMDP` level forbids a form fill.
     FormFillNotPermitted,
@@ -367,9 +369,11 @@ impl ChangeReason {
     #[must_use]
     pub const fn class(self) -> ChangeClass {
         match self {
-            Self::DssData | Self::DocumentTimestamp | Self::Extensions | Self::SignatureFlags => {
-                ChangeClass::PermittedLtv
-            }
+            Self::DssData
+            | Self::DocumentTimestamp
+            | Self::Extensions
+            | Self::SignatureFlags
+            | Self::MetadataChanged => ChangeClass::PermittedLtv,
             Self::FieldValue | Self::FieldAppearance | Self::FormSettings => ChangeClass::FormFill,
             Self::SignatureAdded | Self::SignatureFieldAdded | Self::VisibleSignature => ChangeClass::Signature,
             Self::AnnotationAdded | Self::AnnotationChanged | Self::AnnotationRemoved | Self::CoveringAnnotation => {
@@ -387,7 +391,6 @@ impl ChangeReason {
             | Self::SignatureNotBound
             | Self::UnsignedFieldAppearance
             | Self::DssOverwritten
-            | Self::MetadataChanged
             | Self::FormFillNotPermitted
             | Self::SignatureNotPermitted
             | Self::AnnotationNotPermitted

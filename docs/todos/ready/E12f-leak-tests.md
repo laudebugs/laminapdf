@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12d](./E12d-scrub-and-rewrite.md), [E12e](./E12e-sensitive-search.md), [T2b](../done/T2b-check-failed-redactions.md), [X3a](../done/X3a-nightly-lane.md) |
+| Depends on | [E12e](./E12e-sensitive-search.md), [E12o](./E12o-ungate-and-sdk.md), [T2b](../done/T2b-check-failed-redactions.md), [X3a](../done/X3a-nightly-lane.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `test/e12f-leak-tests` |
 | PR title | `test(redact): cross-tool leak and revision-drop suite` |
@@ -20,13 +20,18 @@ The plan's proof: for a redaction fixture set (text, images, vectors, annotation
 ## Context
 
 - [full-editor §E12](../../plans/full-editor.md#e12-redaction)
+- [E12 feature plan §10 and §11](../../plans/editor/e12-redaction.md#10-fixtures): the fixture set and the leak suite's row
 
 ## Scope
 
 **In scope**
 
-- Fixture set with secret markers
-- Four-extractor harness
+- Fixture set with secret markers: every fixture of plan §10, redacted, with the marks applied by the public op
+- Four-extractor harness: pdf.js, PDFium, pypdf and pdftotext extract text; pypdf also reads metadata, outlines, annotations and attachments; lamina's own extractor too
+- Byte check: `qpdf --qdf` decompresses each output, and the result is grepped for every marker in every encoding of plan §4 (PDFDocEncoding, UTF-16BE and LE, UTF-8, hex strings)
+- Pixel check: every image drawn in an area is decoded and its pixels there checked directly; pdf.js and PDFium render each page with the overlay stream left out
+- Fuzz: the `redact` target runs in the nightly with the full `verify_redactions` plus a marker scan as its oracle
+- Glyph-position check: `width-a` and `width-b` give identical bytes, and no gap's width depends on the removed text (plan §3.2)
 - Revision check
 - Nightly + PR lane
 
@@ -52,7 +57,8 @@ The plan's proof: for a redaction fixture set (text, images, vectors, annotation
 ## Acceptance criteria
 
 - [ ] `laminapdf check` gives no `covered-text`, `redaction-not-applied` or `text-in-earlier-revision` warning on any redacted fixture ([T2b](../done/T2b-check-failed-redactions.md))
-- [ ] Zero secret markers recovered by any tool on any fixture
+- [ ] Zero secret markers recovered by any tool on any fixture, in text, metadata, outlines, annotations, attachments or the decompressed bytes
+- [ ] Every image area decodes to the fill; every page rendered without the overlay shows only background or fill in its areas
 - [ ] Suite runs on every PR touching `laminapdf-content` or redaction code
 
 ## Post-merge checks
