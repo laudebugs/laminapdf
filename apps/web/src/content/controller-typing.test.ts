@@ -2,7 +2,7 @@ import type { AddedObject, Op } from "@laminapdf/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Typing into an added text box when a font it needs can't be fetched, or the op is refused: the
-// text stays. `∑` isn't in Helvetica, so saving it fetches a bundled font.
+// text stays (issue #974). `∑` isn't in Helvetica, so saving it fetches a bundled font.
 
 /** Whether the app's font fetches answer. */
 let online = true;
@@ -12,7 +12,7 @@ let held: (() => void)[] | undefined;
 const BOX: [number, number, number, number] = [72, 72, 300, 90];
 
 /** Just enough of an element for the content layer to build its overlay and its typing box. */
-class Node_ {
+class FakeElement {
   readonly dataset: Record<string, string> = {};
   readonly style: Record<string, string> = {};
   readonly listeners = new Map<string, (event: unknown) => void>();
@@ -31,7 +31,18 @@ class Node_ {
   append(): void {}
   remove(): void {}
   replaceChildren(): void {}
-  focus(): void {}
+  focus(): void {
+    const page = document as unknown as { activeElement: unknown };
+    if (page.activeElement === this || this.hidden) return;
+    page.activeElement = this;
+    this.listeners.get("focus")?.({});
+  }
+  blur(): void {
+    const page = document as unknown as { activeElement: unknown };
+    if (page.activeElement !== this) return;
+    page.activeElement = null;
+    this.listeners.get("blur")?.({ relatedTarget: null });
+  }
   getContext(): null {
     return null;
   }
@@ -74,24 +85,38 @@ async function world(objects: AddedObject[] = []) {
     getState: () => ({ pages: [{ id: "p1", width: 612, height: 792 }] }),
     addBlob: async () => "blob-1",
     addedObjects: async () => objects,
+    contentObjects: async () => [],
+    textRuns: async () => [
+      {
+        run: { object: { ordinal: 0, hash: "v0" }, start: 0, end: 4 },
+        text: "line",
+        bounds: [72, 100, 200, 112],
+        fontName: "Helvetica",
+        fontSize: 12,
+        line: 0,
+      },
+    ],
+    planEditText: async () => {
+      throw Object.assign(new Error("the font has no glyph for U+2211"), { code: "missing-glyph" });
+    },
     view: async () => ({ client: { editInTextCopy: async () => undefined } }),
   };
-  const made: Node_[] = [];
+  const made: FakeElement[] = [];
   vi.stubGlobal("document", {
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
     activeElement: null,
     createElement: (tag: string) => {
-      const node = new Node_(tag);
+      const node = new FakeElement(tag);
       made.push(node);
       return node;
     },
-    createElementNS: (_: string, tag: string) => new Node_(tag),
+    createElementNS: (_: string, tag: string) => new FakeElement(tag),
   });
   const viewer = {
-    element: new Node_("div"),
+    element: new FakeElement("div"),
     addLayer: (layer: { onMount: (page: number, element: unknown) => void }) => {
-      layer.onMount(0, new Node_("div"));
+      layer.onMount(0, new FakeElement("div"));
       return () => undefined;
     },
     subscribe: () => () => undefined,
@@ -136,11 +161,12 @@ async function world(objects: AddedObject[] = []) {
   controller.enter();
   /** Types `text` into the open box, as the keyboard does. */
   const type = (text: string) => {
-    const box = made.find((node) => node.tag === "textarea") as Node_;
+    const box = made.find((node) => node.tag === "textarea") as FakeElement;
     box.value = text;
     box.dispatchEvent(new Event("input"));
   };
-  return { controller, ops, said, refusal, type };
+  const box = () => made.find((node) => node.tag === "textarea") as FakeElement;
+  return { controller, ops, said, refusal, type, box };
 }
 
 /** Everything queued has run. */
@@ -169,6 +195,7 @@ describe("added text when a font can't be fetched", () => {
     const { controller, ops, said, type } = await world();
     online = false;
     controller.openText(0, BOX);
+    await settled();
     type("sum ∑");
     controller.done();
     await settled();
@@ -189,6 +216,7 @@ describe("added text when a font can't be fetched", () => {
     await settled();
     online = false;
     controller.openText(0, BOX);
+    await settled();
     type("∑ kept");
     controller.openText(0, [72, 200, 300, 220]);
     await settled();
@@ -204,6 +232,7 @@ describe("added text when a font can't be fetched", () => {
     const { controller, ops, type } = await world();
     held = [];
     controller.openText(0, BOX);
+    await settled();
     type("∑ first");
     controller.openText(0, [72, 200, 300, 220]);
     await settled();
@@ -214,10 +243,75 @@ describe("added text when a font can't be fetched", () => {
     expect(controller.getState().typing?.text).toBe("");
   });
 
+  it("gives the next box its own text when the one before still had the focus", async () => {
+    const { controller, ops, type, box } = await world();
+    held = [];
+    controller.openText(0, BOX);
+    await settled();
+    type("∑ first");
+    controller.openText(0, [72, 200, 300, 220]);
+    await settled();
+    for (const release of held) release();
+    await settled();
+    expect(box().value).toBe("");
+    controller.done();
+    await settled();
+    expect(ops).toHaveLength(1);
+  });
+
+  it("keeps the box open when the person goes back into it before the font arrives", async () => {
+    const { controller, ops, type, box } = await world();
+    held = [];
+    controller.openText(0, BOX);
+    await settled();
+    type("∑ again");
+    box().blur();
+    await settled();
+    box().focus();
+    for (const release of held) release();
+    await settled();
+    expect(controller.getState().typing?.text).toBe("∑ again");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("drops a box asked for during a download once another tool is chosen", async () => {
+    const { controller, ops, type } = await world();
+    held = [];
+    controller.openText(0, BOX);
+    await settled();
+    type("∑ first");
+    controller.openText(0, [72, 200, 300, 220]);
+    controller.useTool("shape", "rect");
+    await settled();
+    for (const release of held) release();
+    await settled();
+    expect(ops).toHaveLength(1);
+    expect(controller.getState().typing).toBeUndefined();
+  });
+
+  it("says nothing of a box that has closed when its fetch fails late", async () => {
+    const { controller, said, type } = await world();
+    held = [];
+    controller.openText(0, BOX);
+    await settled();
+    type("∑");
+    controller.done();
+    await settled();
+    type("plain");
+    controller.done();
+    await settled();
+    controller.openText(0, [72, 200, 300, 220]);
+    online = false;
+    for (const release of held) release();
+    await settled();
+    expect(said).toEqual([]);
+  });
+
   it("keeps the box open when its text changes while the font is on its way", async () => {
     const { controller, ops, type } = await world();
     held = [];
     controller.openText(0, BOX);
+    await settled();
     type("∑");
     controller.done();
     await settled();
@@ -234,6 +328,7 @@ describe("added text when a font can't be fetched", () => {
     online = false;
     controller.select(0, "box");
     controller.editSelectedText();
+    await settled();
     type("old ∑");
     controller.done();
     await settled();
@@ -259,6 +354,7 @@ describe("added text when a font can't be fetched", () => {
     const { controller, said, type } = await world();
     online = false;
     controller.openText(0, BOX);
+    await settled();
     type("∑ away");
     controller.leave();
     await settled();
@@ -277,22 +373,53 @@ describe("added text when a font can't be fetched", () => {
   });
 });
 
+describe("a line of the page's own text when a font can't be fetched", () => {
+  it("is still being typed into after Edit mode is left and entered again", async () => {
+    const { controller, said } = await world();
+    online = false;
+    controller.useTool("edit-text");
+    await controller.text.doubleClick(0, { x: 100, y: 106 });
+    controller.text.editor.typed("line ∑");
+    controller.leave();
+    await settled();
+    expect(said.at(-1)).toContain("“line ∑”");
+
+    controller.enter();
+    expect(controller.getState()).toMatchObject({ tool: "edit-text", textTyping: { text: "line ∑" } });
+  });
+});
+
 describe("added text the document refuses", () => {
+  it("takes the place of an empty box opened while it was being saved", async () => {
+    const { controller, refusal, type } = await world();
+    refusal.error = Object.assign(new Error("no"), { code: "content-glyph-missing" });
+    controller.openText(0, BOX);
+    await settled();
+    type("refused first");
+    controller.openText(0, [72, 200, 300, 220]);
+    await settled();
+    expect(controller.getState().typing?.text).toBe("refused first");
+  });
+
   it("comes back to its box", async () => {
     const { controller, refusal, type } = await world();
     refusal.error = Object.assign(new Error("no"), { code: "content-glyph-missing" });
     controller.openText(0, BOX);
+    await settled();
     type("refused");
     controller.done();
     await settled();
     expect(controller.getState().typing?.text).toBe("refused");
   });
+});
 
+describe("added text typed into again", () => {
   it("changes an existing box's font when only the font was changed while typing", async () => {
     const { controller, ops } = await world([added("old")]);
     await settled();
     controller.select(0, "box");
     controller.editSelectedText();
+    await settled();
     controller.setLook({ fontId: "times" });
     controller.done();
     await settled();

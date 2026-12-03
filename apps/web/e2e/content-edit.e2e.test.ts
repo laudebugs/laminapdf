@@ -415,7 +415,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
   });
 
   it("keeps typed text in its box while a font it needs can't be downloaded, and saves it once it can", async () => {
-    // Blocked service workers: the page's own fetch of the font is the one made to fail.
+    // Issue #974. Blocked service workers: the page's own fetch of the font is the one made to fail.
     const watched = await edit(TEXT, { serviceWorkers: "block" });
     const { page } = watched;
     const fonts = /\.(ttf|otf)$/;

@@ -201,6 +201,7 @@ describe("typing into text the page shows", () => {
   });
 });
 
+// Issue #974.
 describe("a font that doesn't load", () => {
   it("keeps the line open with its text and a plan that says why, and saves once the font arrives", async () => {
     const { editor, steps, offline } = world();

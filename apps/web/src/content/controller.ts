@@ -17,6 +17,7 @@ import { pickedFile } from "../picked-file.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { handleFrame, movedFrame } from "./drag.ts";
+import { excerptOf } from "./excerpt.ts";
 import {
   type Box,
   boxAround,
@@ -169,11 +170,6 @@ export interface PictureFacts {
   readonly smaller: boolean;
 }
 
-/** The start of `text`, for a message that names it. */
-function excerptOf(text: string): string {
-  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
-}
-
 /** Edit mode's state over one open document. */
 export class ContentController {
   readonly #engine: Engine;
@@ -201,6 +197,8 @@ export class ContentController {
   #textCopy: Promise<void> | undefined;
   /** The attempt to end typing that is waiting for its fonts, and the box it is for. */
   #ending: { readonly typing: Typing; readonly closed: Promise<boolean> } | undefined;
+  /** Bumped by whatever the person does next, so what waited for a box to close is dropped. */
+  #asked = 0;
   /** The last word on a font that didn't load, which the next one replaces. */
   #fontToast: ToastHandle | undefined;
   /** The changes in flight, in the order they were asked for. */
@@ -391,18 +389,30 @@ export class ContentController {
       });
     this.#prefetch();
     this.#render();
-    // A box that couldn't be saved when the mode was left is back, with its fields.
-    if (this.#state.typing !== undefined) this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
+    // A line or a box that couldn't be saved when the mode was left is back, with its fields.
+    if (this.#text.editor.typing !== undefined) {
+      this.#enterTextTool();
+      this.#textChanged();
+    }
+    if (this.#state.typing !== undefined) this.#showInspector();
   }
 
   /** Edit mode was left: typing ends, the selection goes and everything it put over the page is taken off. */
   leave(): void {
     if (!this.#on) return;
+    this.#asked += 1;
     void this.#endTyping();
     void this.#flushNudge();
     // Text typed into on the page is saved before what was read of it is forgotten.
     const unsaved = this.#text.editor.typing?.text;
     void this.#text.editor.finish().then((ended) => {
+      const line = this.#text.editor.typing;
+      if (!ended && line?.plan?.kind === "unloaded") {
+        // The line stays open, as an added box does, until its font arrives.
+        this.#text.editor.shelve();
+        if (!this.#on) this.#sayAway(line.text);
+        return;
+      }
       if (!ended && unsaved !== undefined) this.#sayUnsaved(unsaved);
       this.#text.editor.reset();
     });
@@ -427,6 +437,7 @@ export class ContentController {
 
   /** Turns `tool` on (a tool already on goes off, back to Select). */
   useTool(tool: ContentTool, shape?: ContentShape): void {
+    this.#asked += 1;
     if (shape !== undefined) this.#set({ shape });
     const next = tool === this.#state.tool && shape === undefined && tool !== "select" ? "select" : tool;
     void this.#endTyping();
@@ -597,6 +608,7 @@ export class ContentController {
 
   /** Selects object `id` on `page`; with no `id`, clears the selection. */
   select(page: number, id?: string): void {
+    this.#asked += 1;
     void this.#flushNudge();
     const item = id === undefined ? undefined : this.itemsOn(page).find((i) => i.id === id);
     this.#frame = undefined;
@@ -1038,12 +1050,22 @@ export class ContentController {
     return closed;
   }
 
-  /** Runs `next` once the open box has closed, unless Edit mode is left or entered meanwhile. */
+  /** Runs `next` once the open box has closed, unless the person does something else first. */
   #afterTyping(next: () => void): void {
-    const on = this.#on;
-    void this.#endTyping().then((closed) => {
-      if (closed && this.#on === on) next();
+    const closing = this.#endTyping();
+    this.#asked += 1;
+    const mine = this.#asked;
+    void closing.then((closed) => {
+      if (closed && mine === this.#asked) next();
     });
+  }
+
+  /** The person went back into the box: an attempt to end it that is still waiting is called off. */
+  #resumeTyping(): void {
+    const typing = this.#state.typing;
+    if (typing === undefined || this.#ending?.typing !== typing) return;
+    this.#asked += 1;
+    this.#state = { ...this.#state, typing: { ...typing } };
   }
 
   /** `#endTyping`'s one attempt for the box `typing`. */
@@ -1061,7 +1083,8 @@ export class ContentController {
       plan = await this.#fonts.forText(typing.look.fontId, text);
     } catch (error) {
       console.error("A font for the typed text didn't load", error);
-      this.#keptForFont();
+      // Only for the box this attempt was for: it may have closed since, and another opened.
+      if (this.#state.typing?.rect === typing.rect) this.#sayBoxKept();
       return false;
     }
     this.#set({ known: this.#state.known + 1 });
@@ -1079,14 +1102,22 @@ export class ContentController {
   }
 
   /** Says a font didn't load and that the box is kept with its text; the inspector comes back for it. */
-  #keptForFont(): void {
-    const text = this.#state.typing?.text;
-    if (text === undefined) return;
+  #sayBoxKept(): void {
+    const text = this.#state.typing?.text ?? "";
     if (this.#on) {
       this.#sayFont(laterMessage("content.font.unloaded.box"));
-      this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
-    } else this.#sayFont(laterMessage("content.font.unloaded.away", { text: excerptOf(text) }));
+      this.#showInspector();
+    } else this.#sayAway(text);
     this.#render();
+  }
+
+  /** Says text left behind when Edit mode was left isn't saved, for want of a font. */
+  #sayAway(text: string): void {
+    this.#sayFont(laterMessage("content.font.unloaded.away", { text: excerptOf(text) }));
+  }
+
+  #showInspector(): void {
+    this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
   }
 
   #sayFont(message: string): void {
@@ -1110,13 +1141,14 @@ export class ContentController {
         ? await this.#addText(typing, look, height)
         : await this.#editText(typing, typing.id, look, height);
     if (saved) return;
-    // Another box has been opened since: this one's text is said instead.
-    if (this.#state.typing !== undefined) {
-      this.#sayUnsaved(typing.text);
+    // A box opened since gives way while it is still empty; otherwise this one's text is said, whole.
+    const open = this.#state.typing;
+    if (open !== undefined && (open.id !== undefined || open.text !== "")) {
+      this.#host.toasts.add({ message: laterMessage("content.text.leftUnsaved", { text: typing.text }) });
       return;
     }
     this.#set({ typing });
-    if (this.#on) this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
+    if (this.#on) this.#showInspector();
     this.#render();
   }
 
@@ -1132,7 +1164,8 @@ export class ContentController {
       this.#objectFonts.delete(id);
       return false;
     }
-    this.select(typing.page, id);
+    // Selecting would switch to Select and end a box opened while this one was being saved.
+    if (this.#state.typing === undefined) this.select(typing.page, id);
     return true;
   }
 
@@ -1367,6 +1400,7 @@ export class ContentController {
 
   #down(event: PointerEvent): boolean {
     if (event.button !== 0 || event.pointerType === "touch") return false;
+    this.#asked += 1;
     const target = event.target as Element | null;
     if (target?.closest("[data-content-handle], .lamina-content-editor") != null) return false;
     const at = pointOn(this.#viewer, this.#engine, event);
@@ -1904,6 +1938,7 @@ export class ContentController {
       pageSize: (page) => this.sizeOf(page),
       onHandle: (handle, event) => this.#startHandle(handle, event),
       onType: (text) => this.#typed(text),
+      onTypeResume: () => this.#resumeTyping(),
       onTypeEnd: (why, next) => {
         // The inspector and the symbol picker are part of typing: focus moving there keeps the box open.
         if (why === "away" && next?.closest(".paper-content-inspector, [role=dialog]") != null) return;

@@ -30,6 +30,8 @@ export interface LayerHost {
   onHandle(handle: HandleName | "turn", event: PointerEvent): void;
   /** The text being typed changed. */
   onType(text: string): void;
+  /** The box typed into got the focus. */
+  onTypeResume(): void;
   /** Typing ends: Escape, a click away, or a tool change. */
   onTypeEnd(why: "escape" | "away", next: Element | null): void;
   /** The text typed into a line of the page's own text changed. */
@@ -244,6 +246,7 @@ export class ContentLayer {
         this.#host.onTypeEnd("escape", null);
       }
     });
+    editor.addEventListener("focus", () => this.#host.onTypeResume());
     editor.addEventListener("blur", (event) => this.#host.onTypeEnd("away", event.relatedTarget as Element | null));
     const handles = new Map<HandleName | "turn", HTMLElement>();
     root.append(svg, labels);
@@ -358,7 +361,11 @@ export class ContentLayer {
     if (draft !== undefined) this.#drawDraft(slot, draft, at);
     const editor = view.editor?.page === page ? view.editor : undefined;
     if (editor !== undefined) this.#place(slot, editor, size, at);
-    else slot.editor.hidden = true;
+    else if (!slot.editor.hidden) {
+      slot.editor.hidden = true;
+      // At once, not when the browser gets to it: a box opened next must be given its own text.
+      slot.editor.blur();
+    }
     this.#drawText(slot, view.text, page, size, at);
   }
 

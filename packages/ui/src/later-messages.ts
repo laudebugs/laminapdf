@@ -2070,9 +2070,9 @@ const EN = {
   "content.font.fallback": "{characters} isn’t in this font; lamina draws it in {font}.",
   "content.font.missing": "No font has {characters}. Remove it or add a font file that does.",
   "content.font.unloaded.box":
-    "Couldn’t load a font this text needs, so the box stays open. Check your connection and try again.",
+    "Couldn’t load a font this text needs, so the box stays open. Check your connection and try again, or delete the text to close the box.",
   "content.font.unloaded.away":
-    "Couldn’t load a font, so this text isn’t saved yet: “{text}”. Go back to Edit to finish it.",
+    "Couldn’t load a font, so this text isn’t saved: “{text}”. It stays in its box while the document is open.",
   "content.font.unloaded.change": "Couldn’t load a font, so nothing changed. Check your connection and try again.",
   "content.addFont": "Add a font file…",
   "content.fontRefused.empty": "{file} is empty.",
@@ -2389,7 +2389,7 @@ const EN = {
   "content.text.styleWaits": "Finish the line you are typing first; what needs your attention is in the inspector.",
   "content.text.unloaded.title": "Couldn’t load a font",
   "content.text.unloaded.body":
-    "This text needs a font that didn’t load. Your text stays in the box. Check your connection and try again.",
+    "Your text needs another font, so it stays in the box. Check your connection, then press Enter to try again.",
   "content.text.finishFirst":
     "The line you are typing can’t be saved yet. Finish it, or press Escape twice to give it up.",
   "content.text.underlineStays":

@@ -153,6 +153,14 @@ export class TextEditor {
     this.#runs.set(page, runs);
   }
 
+  /** Edit mode is left with the line still open: the typing is kept, and the pages are read again. */
+  shelve(): void {
+    this.#hover = undefined;
+    for (const page of this.#runs.keys()) this.#old.add(page);
+    if (this.#timer !== undefined) clearTimeout(this.#timer);
+    this.#timer = undefined;
+  }
+
   /** Forgets every pick and the typing; used when Edit mode is left. */
   reset(): void {
     this.#pick = undefined;

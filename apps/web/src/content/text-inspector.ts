@@ -6,6 +6,7 @@ import type { ContentTextRun } from "@laminapdf/sdk";
 import type { ParagraphInspectorProps, ParagraphNotice } from "@laminapdf/ui/editing";
 import { laterList, laterMessage } from "@laminapdf/ui/editing";
 import type { ContentController } from "./controller.ts";
+import { excerptOf } from "./excerpt.ts";
 import { fontOptions, rgbOfColour } from "./inspector-props.ts";
 import type { TextPick, TextTyping } from "./text-edit.ts";
 import {
@@ -23,9 +24,6 @@ export interface TextInspectorOptions {
   readonly typing: TextTyping | undefined;
   readonly locked: string | undefined;
 }
-
-/** The longest excerpt of a line's text the inspector shows. */
-const EXCERPT = 80;
 
 /** The words that say why text can't be edited in place: the engine's reason, in the catalogue's sentence. */
 function refusalBody(reason: string): string {
@@ -71,12 +69,6 @@ function noticeOf(plan: TextPlan | undefined, shown: boolean): ParagraphNotice |
     };
   }
   return undefined;
-}
-
-/** The excerpt of what the picked lines say. */
-function excerptOf(runs: readonly ContentTextRun[]): string {
-  const text = runs.map((r) => r.text).join(" ");
-  return text.length > EXCERPT ? `${text.slice(0, EXCERPT)}…` : text;
 }
 
 /** Why the picked text can't be edited in place: no line of it can be, or the engine refused the text typed. */
@@ -128,7 +120,7 @@ export function textInspectorProps(
   return {
     title: laterMessage("content.text.inspector"),
     context: laterMessage("content.text.context", { page: pick.page + 1 }),
-    excerpt: excerptOf(pick.runs),
+    excerpt: excerptOf(pick.runs.map((r) => r.text).join(" ")),
     fileFont: laterMessage("content.text.fileFont.value", {
       font: readableFont(first?.fontName ?? ""),
       size: Math.round((first?.fontSize ?? 0) * 10) / 10,
