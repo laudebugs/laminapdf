@@ -22,7 +22,7 @@ The last removal part of `ApplyRedactions`, behind the `cfg`: fonts whose shown 
 - [E12 feature plan §3.6](../../plans/editor/e12-redaction.md#36-fonts-and-tags-e12m)
 - ADR 0022 §4 (tagging survives an edit; emptied elements leave their parent); E7i's structure maintenance
 - `subsetter` (workspace dependency, used by `laminapdf-build`); E12d's term matcher
-- E12m doesn't depend on E12g: it edits fonts and the structure tree, not content streams, and E12g's pruning later drops whatever font it replaces
+- E12m doesn't depend on E12g: it edits fonts and the structure tree, not content streams. E12g's pruning drops what it is told was replaced: a font E12m replaces with an edited copy joins the `originals` that `settle` in `redaction/apply/graph.rs` takes. E12g left the refusal of a removed Type 3 glyph whose font has a procedure that shows text or draws an `XObject` in place; cutting those procedures lifts it
 
 ## Scope
 

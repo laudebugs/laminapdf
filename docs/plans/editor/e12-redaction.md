@@ -110,14 +110,14 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
 - **The overlay.** The gap's box is the first removed glyph's quad height and 2 em long, where the gap is after the layout (a little left or right of the preview's box). An area mark keeps its own box only for pieces that don't touch the band, across the whole page, of a line it removed text from. `/RO` is never drawn; reporting that it was ignored is [E12i](../../todos/ready/E12i-verify-and-report.md)'s.
 - **Refused** with `redaction-incomplete` (nothing removed):
   - a page whose selection warns `UnreadableText`
-  - a mark that meets a Form XObject's drawing, or takes a glyph a form draws
+  - a mark that meets a Form XObject's drawing, or takes a glyph a form draws (lifted by E12g for forms it can copy, §3.3)
   - a text mark whose corners cross, or whose quads cover the middle of a visible glyph it didn't take (its box would hide text that stays); the corners are read in Acrobat's or the standard's order by which of them goes round a convex shape, in the shipped preview too
   - text a form draws, a drawing (path, image, shading, form) or an annotation's rectangle within half an em of the line's band, or a glyph off the baseline (a superscript, a subscript in its own text object) whose middle is within a quarter em of it, after a removed stretch and within 2 em of the segment's end
   - a glyph kept in a rewritten text object that the layout didn't place again and that follows a removed glyph in content order with no line move, text matrix or `BT` between them, on whatever line or column it lands: the pen placed it (a `TJ` number, a rise, a tab), so its place holds the width
   - two glyphs of a line that overlap along it by more than half the narrower one's natural advance, whatever their baselines (text drawn twice: a fake bold, an invisible copy over the text)
   - text outside a text object on a line under a mark, clipping text, a line that can't be measured
   - a removed glyph inside marked content whose named property list holds replacement text (cleared by E12m)
-  - a removed Type 3 glyph on a page whose Type 3 fonts have a procedure that shows text or draws an `XObject` (cut by E12g and E12m)
+  - a removed Type 3 glyph on a page whose Type 3 fonts have a procedure that shows text or draws an `XObject` (cut by E12m; E12g leaves the refusal)
   - content that can't be parsed
 - **Refused where it needn't be** (6.1% of the review's fixture runs), each a blocker for E12o: a link or other annotation on the text after a removed stretch (its rectangle should move with the text, or the annotation go first); right-to-left marks positioned one by one; and the off-line glyph check's fixed quarter em, which should follow the glyph's size.
 - **Over-removal.** A text object whose glyphs can't be split (vertical writing) loses all of them.
@@ -145,6 +145,29 @@ Removal happens in copies, and the originals must then become unreachable, or th
 - **Shared `/Resources` and `/Contents`.** A page whose resource dictionary or content stream is shared with another page gets its own copy before anything changes, so the other page keeps the original. Nothing is over-redacted on a page without a mark.
 - **Pruning by what is drawn.** After the removals, a graph of what is actually drawn, document-wide (every `Do`, pattern, shading, Type 3 procedure, soft mask and annotation appearance from every page), decides what stays. Each replaced original leaves every resource dictionary that names it unless the graph shows it still drawn on a page without a mark. Fonts, images, forms and patterns nothing draws leave their dictionaries too.
 - **The check.** No pre-apply version of an edited object is reachable from the trailer, unless the graph shows it drawn where no area reaches.
+
+*As built in E12g* (behind the `cfg`):
+
+- **The copy is the form's content, written into the page.** A Form XObject a mark reaches is copied by writing its content into the page's own content in place of the `Do`, as drawing it does (ISO 32000-2 §8.10.1: `q`, its `/Matrix`, its `/BBox` as a clip, the content, `Q`; its `/OC` as a marked-content sequence). Each resource it names goes into the page's own resources under a fresh name; a name its resources lack gets a fresh name too, so it still finds nothing. There is one copy per `Do`, and a form inside a copy is copied in turn when a mark reaches it, round after round up to the reader's form depth. In the page, the form's text goes through E12c's selection, line layout, refusals and overlay with the page's own text, so the width pairs hold inside forms: "Jo" and "Bartholomew" give the same content, nested or not. A form counts as reached when its drawing's box meets a mark, when it shows a glyph a mark takes, or when it shows text on that glyph's visual line, so the rest of the line moves with it.
+- **The box is left out when it clips nothing.** When what the form draws lies inside its box, the copy has no clip, so a box sized to the text leaves no trace of the width. When the box does clip, its four edges join the drawings E12c checks after a removed stretch: an edge within 2 em past the line's end refuses the apply.
+- **One transformation per laid-out line.** A line's removed glyphs and every glyph the layout moves must be drawn through one transformation. Text placed by a `cm` or a form's matrix of its own, where the removed text ended, keeps that place in the operator however its glyphs move, so it is refused. This closed a leak E12c had on page content too (`q 1 0 0 1 x 700 cm BT … ET Q` after the name).
+- **Refused** (`redaction-incomplete`, "a mark reaches into a form that can't be copied"):
+  - a transparency group drawn with transparency (an alpha below 1, a blend mode, a soft mask in effect) or holding any (a graphics state that isn't opaque, a pattern, an `XObject`)
+  - a form with `/StructParent`, `/StructParents` or marked content with an MCID (its structure is E12m's)
+  - a reference (`/Ref`) or proxy (`/OPI`) form, a `/FormType` other than 1, a missing `/BBox`
+  - content that closes a `q`, `BT` or marked-content sequence it didn't open, or leaves a text object or marked-content sequence open (a `q` left open is closed)
+  - a form whose resources hold a form or Type 3 font with no resources of its own
+  - an inline image naming a colour space of the form's resources
+  - a `Do` inside a text object (as E12c, "a mark reaches into a form": it is part of the text object, not a drawing of its own)
+  - a form that draws itself, copied until the depth runs out ("its forms nest deeper than the reader follows")
+- **PostScript XObjects** the marked page draws go.
+- **Shared `/Resources` and `/Contents`.** E12c's `PageContentWriter` already writes the marked page's own resources, its own content array and new streams, never the shared objects; E12g's fixtures pin that. Once a page is done, every name its content no longer uses leaves its own resources (the copied forms, and what only the removed text drew), unless a form, Type 3 font, pattern or soft-mask group it names has no resources of its own.
+- **The graph.** The originals are the content streams a marked page drew before or along the way, the forms it copied, and the appearance streams and `/RO` of the marks that went. What is drawn starts from every page's content and from the appearances and widget icons (`/MK` `/I`, `/RI`, `/IX`) of every annotation whose rectangle meets no applied mark. It follows `Do`, Type 3 glyph procedures, tiling and shading patterns, `sh`, and the soft-mask groups and fonts of graphics states, each name read against the resources it is drawn with (a stream without its own reads its caller's). Content that can't be read counts as drawing everything its resources hold. Each original nothing draws leaves every dictionary that names it (an array holds `null` in its place) and is deleted. Then a walk from the trailer must reach none of them, or the apply is refused ("an object it replaced is still reachable"). The graph shares the sanitiser's work budget; past it, the apply fails with `limit-exceeded`.
+- **Still refused or left:**
+  - text in a Type 3 glyph procedure: E12c's refusal stays
+  - pattern cells and soft-mask groups under a mark are E12h's; their text isn't read as page text, so it isn't refused either, a residual of the gated op
+  - only the marked page's own resources lose what nothing draws; unused resources elsewhere stay
+  - a kept clip edge more than 2 em past the line's end keeps its place, as a drawing does (a blocker for E12o)
 
 ### 3.4 Paths, shadings and patterns (E12h)
 
@@ -255,7 +278,7 @@ Each `would_violate` verdict above is a test on `fixtures/signed/` (no certifica
 | --- | --- | --- |
 | `laminapdf-ops` | `Redact` annotation writing keys (with the other annotations' writers); `AnnotSpecPatch::Redact` | E12b |
 | `laminapdf-ops` | `MarkRedaction`; `redaction_marks`, `redaction_selection` (over `laminapdf-extract`'s glyph boxes) | E12b |
-| `laminapdf-content` | Line re-layout with absolute `Tm`s, `Tw`/`Tc` reset, the overlay stream; recursive copy on write, the draw graph and pruning; path cutting and polygon clipping; image blanking | E12c, E12g, E12h, E12k |
+| `laminapdf-content` | Line re-layout with absolute `Tm`s, `Tw`/`Tc` reset, the overlay stream; recursive copy on write, the draw graph and pruning (as built, in `laminapdf-ops`' `redaction/apply/`, over the content IR); path cutting and polygon clipping; image blanking | E12c, E12g, E12h, E12k |
 | `laminapdf-ops` | `ApplyRedactions` and its parts, behind `cfg(laminapdf_unstable_redaction)` until E12o; the scrubbers over E11d's walk; fonts and tags | E12c to E12m |
 | `laminapdf-ops` | `verify_redactions`, `RedactionReport`, the report in the overlay with its generation | E12i |
 | `laminapdf-save` | `RewriteReason::Redaction`, recomputing a stale report, the buffered save-time scan, the fresh `/ID[0]`, the acknowledgement option | E12n |
@@ -266,7 +289,7 @@ Each `would_violate` verdict above is a test on `fixtures/signed/` (no certifica
 
 **The gate is a compiler `cfg`, not a Cargo feature.** A Cargo feature would be reachable by anyone (`--all-features` in CI and in `cargo xtask since`, docs.rs's builds, a dependent crate turning it on). Instead the partial op sits behind `#[cfg(laminapdf_unstable_redaction)]`, set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"`, as tokio's `tokio_unstable` is. The workspace's `[lints.rust] unexpected_cfgs` declares it. A dedicated CI step (`cargo xtask check redaction`, on the Linux x64 leg) lints (clippy, native and `wasm32`) and tests `laminapdf-content` and `laminapdf-ops` with the flag in its own target directory. The published artefacts are checked to lack the op: the packaged crates build without the flag, `cargo xtask check since` fails when any published crate's rustdoc JSON names `ApplyRedactions` or `PlacedText`, and the WebAssembly smoke test greps every built module's `.d.ts`. E12o removes the `cfg`.
 
-**The partial op is safe only because it is gated.** Between E12c and E12o it removes less than a redaction must: E12c fails closed only for marks that reach into a form; patterns, annotation appearances, soft masks, paths and images under a mark stay in place until E12g, E12h and E12k, and the other layers until E12d, E12l and E12m. Nothing outside the `cfg` builds may call it.
+**The partial op is safe only because it is gated.** Between E12c and E12o it removes less than a redaction must: E12c failed closed only for marks that reach into a form, and E12g copies the forms it can and refuses the rest; pattern cells, annotation appearances, soft masks, paths and images under a mark stay in place until E12h, E12k and E12d, and the other layers until E12d, E12l and E12m. Nothing outside the `cfg` builds may call it.
 
 ## 8. Differences between the shells
 
@@ -293,7 +316,7 @@ Each todo is one reviewable pull request under about 1,500 changed lines. The re
 | [E12p](../../todos/ready/E12p-glyph-ink-boxes.md) (split from E12c) | Per-glyph ink boxes for outline fonts (#969), before E12o | E12c | M |
 | [E12q](../../todos/ready/E12q-strip-covered-placeholder.md) (split from E12c) | The strip's covered text through the placeholder layout (#926) | E12c | M |
 | [E12r](../../todos/ready/E12r-redact-fuzz-and-differential.md) (split from E12c) | The `redact` fuzz target and the pdf.js and PDFium extraction differential, before E12o | E12c | M |
-| [E12g](../../todos/ongoing/E12g-draw-graph-and-copy-on-write.md) (new) | Recursive copy on write, shared `/Resources` and `/Contents`, the draw graph, pruning, the reachability check (§3.3) | E12c | L |
+| [E12g](../../todos/done/E12g-draw-graph-and-copy-on-write.md) (new) | Recursive copy on write, shared `/Resources` and `/Contents`, the draw graph, pruning, the reachability check (§3.3) | E12c | L |
 | [E12h](../../todos/ready/E12h-paths-shadings-patterns.md) (new) | Path cutting, shadings, patterns, soft-mask groups, unknown operators and PostScript XObjects (§3.1, §3.4) | E12g | L |
 | [E12k](../../todos/ready/E12k-image-pixels.md) (new) | Image pixel blanking with the decoders and encoders (§3.5) | E12g | L |
 | [E12d](../../todos/ready/E12d-scrub-annotations-fields-actions.md) (narrowed) | Terms, the fixed replacement, annotations, fields, actions and navigation, all scripts (§4) | E8c, E11d, E12c | L |

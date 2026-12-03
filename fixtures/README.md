@@ -580,6 +580,15 @@ The files below are written by `crates/laminapdf-ops/tests/redaction_apply.rs` t
 | `text-white.pdf` | `SECRET-white-1` drawn in white between black words |
 | `bx-ex.pdf` | `SECRET-bx-1` beside unknown operators inside `BX … EX`, in and outside the text object |
 
+The draw-graph files below are written by `crates/laminapdf-ops/tests/redaction_draw_graph.rs` the same way (todo E12g, E12 plan §3.3), under the same `cfg`. Each has two pages unless noted, and a mark on page 1 must leave page 2 drawn and extracted exactly as before.
+
+| File | What it holds |
+| --- | --- |
+| `form-shared.pdf` | A form naming `SECRET-form-1`, drawn twice on page 1 and once on page 2 |
+| `form-nested.pdf` | One page: page → form → form, the inner one naming `SECRET-nested-1` |
+| `resources-shared.pdf` | Two pages sharing one resource dictionary, which names a form only page 2 draws; `SECRET-res-1` on page 1, `SECRET-res-2` on page 2 |
+| `contents-shared.pdf` | Two pages drawing one content stream, naming `SECRET-contents-1` |
+
 ### `revisions/`
 
 Files with more than one cross-reference section but one revision, for `Document::revision_ends` and `laminapdf check`'s `text-in-earlier-revision` (T2b).
