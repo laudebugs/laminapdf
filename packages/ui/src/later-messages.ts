@@ -2070,6 +2070,11 @@ const EN = {
   "content.font.download": "Downloads {size} the first time",
   "content.font.fallback": "{characters} isn’t in this font; lamina draws it in {font}.",
   "content.font.missing": "No font has {characters}. Remove it or add a font file that does.",
+  "content.font.unloaded.box":
+    "Couldn’t load a font this text needs, so the box stays open. Check your connection and try again, or delete the text to close the box.",
+  "content.font.unloaded.away":
+    "Couldn’t load a font, so this text isn’t saved: “{text}”. It stays in its box while the document is open.",
+  "content.font.unloaded.change": "Couldn’t load a font, so nothing changed. Check your connection and try again.",
   "content.addFont": "Add a font file…",
   "content.fontRefused.empty": "{file} is empty.",
   "content.fontRefused.damaged": "{file} isn’t a font lamina can read.",
@@ -2383,6 +2388,9 @@ const EN = {
     "The line changed while you were typing (an Undo, perhaps). Your text is kept; press Enter to save it over the line as it is now.",
   "content.text.discarded": "Typed text given up.",
   "content.text.styleWaits": "Finish the line you are typing first; what needs your attention is in the inspector.",
+  "content.text.unloaded.title": "Couldn’t load a font",
+  "content.text.unloaded.body":
+    "Your text needs another font, so it stays in the box. Check your connection, then press Enter to try again.",
   "content.text.finishFirst":
     "The line you are typing can’t be saved yet. Finish it, or press Escape twice to give it up.",
   "content.text.underlineStays":
@@ -2624,7 +2632,7 @@ const EN = {
   "sanitise.kept.layer-in-use": "Hidden layer still in use",
   "sanitise.kept.not-removable": "Hidden content that can’t be taken out",
   "sanitise.kept.unreadable-content": "Content that can’t be read",
-  "sanitise.kept.form-field": "Form field in a hidden layer",
+  "sanitise.kept.form-field": "Hidden form field",
   "sanitise.kept.covered-by-annotation": "Text under a comment",
   "sanitise.kept.near-page-edge": "Content at the page’s edge",
   "sanitise.kept.blended-text": "Text under a blend",

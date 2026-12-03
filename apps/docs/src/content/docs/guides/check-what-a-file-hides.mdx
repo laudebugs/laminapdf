@@ -25,7 +25,7 @@ The letter's latest revision deleted a word, but its first revision still holds 
 | `active-content` | JavaScript, actions that run on a trigger, and XFA forms |
 | `annotations` | Comments and markup, with their authors |
 | `forms` | Form fields that hold values |
-| `hidden-content` | Hidden text, layers turned off, and redaction marks never applied |
+| `hidden-content` | Hidden text, layers turned off, redaction marks never applied, and annotations that lie wholly off their page |
 
 The `Reveal` it returns also holds the details: each Info entry, each attachment's name and size, and each run of hidden text. For each earlier revision, it counts the words that revision holds and the latest one lost, and names the pages they were on.
 
@@ -59,7 +59,7 @@ Once you know what a file holds, you can take it out. `Sanitise` removes the cat
 | `attachments` | Embedded files and the comments that hold them |
 | `active-content` | Scripts, actions that run on their own, actions that launch a program, submit a form, import data or open a link outside the file, XFA forms, rich media, named renditions, and references to another file or the web: a reference XObject's `/Ref`, a stream's external data, a movie stored elsewhere, a colour profile an output intent names by reference and an image's print-shop (OPI) reference |
 | `annotations` | Comments and markup; links, form fields and redaction marks never applied stay |
-| `hidden-content` | Layers that are turned off (their text, images and comments, wherever they are drawn, and the layers themselves), content wholly outside the page, and text drawn white on nothing, under 1 point or under something painted over it |
+| `hidden-content` | Layers that are turned off (their text, images and comments, wherever they are drawn, and the layers themselves), content, comments and links wholly outside the page, and text drawn white on nothing, under 1 point or under something painted over it |
 | `history` | Earlier revisions and objects nothing refers to |
 
 `reveal` lists plain links (`URI` to a web address, `GoToR` to another file) without counting them as active content, since a person follows them only by choosing to; the sanitiser removes them all the same. Other actions whose target is another file or the web, such as an embedded-file jump, a thread or a rendition reading a file from elsewhere, do count.
@@ -67,8 +67,9 @@ Once you know what a file holds, you can take it out. `Sanitise` removes the cat
 Form values stay. Hidden content goes without turning a page into a picture: text stays text, and where hidden words sat inside a line, the words after them stay where they were. Some hidden things stay on purpose, and the report lists each in `hidden_kept` (`hiddenKept` in TypeScript):
 
 - Invisible text. A scanned page carries the words its OCR found as invisible text, so search and copy work; removing it would break that.
-- Text hidden by its clip, and redaction marks never applied. Apply the redactions first, then sanitise.
-- Hidden text inside a form, which more than one page may draw, hidden on one and plain on another. Text under an annotation's appearance, such as a comment's box or an unapplied redaction, which a reader can move or remove. Text drawn with a blend mode, whose colour on the page can't be told. Content outside the page whose ink may still reach onto it.
+- Text hidden by its clip, form fields wholly outside the page, and redaction marks never applied. Apply the redactions first, then sanitise.
+- Hidden text inside a form (a drawing that pages can share) that some place shows. One page may draw white text where it can't be seen, and another over a dark box, where it can. The text also stays when more than page content can draw the form, such as a comment's appearance or a pattern.
+- Text under an annotation's appearance, such as a comment's box or an unapplied redaction, which a reader can move or remove. Text drawn with a blend mode, whose colour on the page can't be told. Content outside the page whose ink may still reach onto it, and comments a viewer may draw onto the page from beside it: a note's icon, or markup drawn from points that reach the page.
 - Content whose layer Lamina PDF can't decide, and content it can't take out, such as a shape that clips what follows. A layer that something kept still names stays turned off.
 - Replacement text that the file also uses for content that stays. Screen readers and copy and paste take such text in place of what is drawn. Replacement text that only removed content used goes with it.
 
@@ -78,7 +79,9 @@ So `reveal` can still list hidden content on a sanitised file: the invisible tex
 
 To decide what to take, a sanitise reads every page, form, pattern and Type 3 glyph, and the work it does is bounded at 64 million steps. Reading a page costs a step for each content operator it runs, its forms' included, and for each glyph it shows; reading any of the others costs a step for each operator. 
 
-A page with nothing hidden is read once. A page with hidden content is read up to three times as the sanitise takes it out, and once more by the check that follows. So a file of about 20 million operators and glyphs, most of them on pages with hidden content, is about the largest a sanitise takes on; a file with fewer such pages can be larger. Past the limit, a sanitise fails with `sanitise-limit` and changes nothing.
+A page with nothing hidden is read once. A page with hidden content is read up to three times as the sanitise takes it out, and once more by the check that follows. So a file of about 20 million operators and glyphs, most of them on pages with hidden content, is about the largest a sanitise takes on; a file with fewer such pages can be larger.
+
+When a form holds hidden text, every page is read again to see where the form is drawn, and once more after a form is edited. Such a file reaches the limit at less than half that size. Past the limit, a sanitise fails with `sanitise-limit` and changes nothing.
 
 Removing hidden content edits what pages draw. In TypeScript that needs the extract or text module: load one with `init({ extract: true })` before you open the file. In the base module a sanitise leaves hidden content out and warns `hidden-content-kept`, and asking for `hidden-content` there fails with `extract-module-not-loaded`.
 

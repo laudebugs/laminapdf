@@ -310,11 +310,11 @@
   "budgets": {
     "base": {
       "glueGzip": 6050,
-      "wasmGzip": 1445100
+      "wasmGzip": 1451500
     },
     "extract": {
       "glueGzip": 7700,
-      "wasmGzip": 2547300
+      "wasmGzip": 2574000
     },
     "render_hayro": {
       "glueGzip": 5000,
@@ -326,7 +326,7 @@
     },
     "text": {
       "glueGzip": 7880,
-      "wasmGzip": 2982800
+      "wasmGzip": 3009100
     }
   },
   "packages": {

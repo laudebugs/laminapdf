@@ -404,7 +404,7 @@ impl Document {
         Ok(())
     }
 
-    fn link(&self, id: AnnotId, index: usize, dict: &Dict) -> Result<AnnotLink> {
+    pub(crate) fn link(&self, id: AnnotId, index: usize, dict: &Dict) -> Result<AnnotLink> {
         let subtype = AnnotSubtype::from_name(&read_name(self, dict.get("Subtype"))?.unwrap_or_default());
         let flags = match dict.get("F") {
             Some(f) => self.read(f)?.and_then(|f| f.as_int()).unwrap_or(0),
@@ -469,7 +469,7 @@ impl Document {
         })
     }
 
-    fn geometry(&self, subtype: &AnnotSubtype, dict: &Dict) -> Result<AnnotGeometry> {
+    pub(crate) fn geometry(&self, subtype: &AnnotSubtype, dict: &Dict) -> Result<AnnotGeometry> {
         Ok(match subtype {
             AnnotSubtype::Highlight
             | AnnotSubtype::Underline
@@ -560,7 +560,7 @@ impl Document {
         }))
     }
 
-    fn has_normal_appearance(&self, dict: &Dict) -> Result<bool> {
+    pub(crate) fn has_normal_appearance(&self, dict: &Dict) -> Result<bool> {
         let Some(ap) = dict.get("AP") else { return Ok(false) };
         let Some(ap) = self.read(ap)? else { return Ok(false) };
         Ok(ap.as_dict().and_then(|ap| ap.get("N")).is_some())

@@ -30,6 +30,8 @@ export interface LayerHost {
   onHandle(handle: HandleName | "turn", event: PointerEvent): void;
   /** The text being typed changed. */
   onType(text: string): void;
+  /** The box typed into got the focus. */
+  onTypeResume(): void;
   /** Typing ends: Escape, a click away, or a tool change. */
   onTypeEnd(why: "escape" | "away", next: Element | null): void;
   /** The text typed into a line of the page's own text changed. */
@@ -119,6 +121,8 @@ interface Slot {
   /** The box a line of the page's own text is typed into. */
   readonly runEditor: HTMLInputElement;
   readonly labels: HTMLElement;
+  /** The rectangle of the added box the editor last showed: another one is another box. */
+  box: EditorView["rect"] | undefined;
   /** The version of the text the run editor last showed. */
   shown: number;
   width: number;
@@ -244,7 +248,11 @@ export class ContentLayer {
         this.#host.onTypeEnd("escape", null);
       }
     });
-    editor.addEventListener("blur", (event) => this.#host.onTypeEnd("away", event.relatedTarget as Element | null));
+    editor.addEventListener("focus", () => this.#host.onTypeResume());
+    editor.addEventListener("blur", (event) => {
+      // A box taken off the page loses the focus too; there is nothing of its to end.
+      if (!editor.hidden) this.#host.onTypeEnd("away", event.relatedTarget as Element | null);
+    });
     const handles = new Map<HandleName | "turn", HTMLElement>();
     root.append(svg, labels);
     for (const name of [...HANDLES, "turn" as const]) {
@@ -265,7 +273,18 @@ export class ContentLayer {
     const runEditor = this.#makeRunEditor();
     root.append(editor, runEditor);
     element.append(root);
-    const slot: Slot = { root, svg, handles, editor, runEditor, labels, shown: -1, width: 0, height: 0 };
+    const slot: Slot = {
+      root,
+      svg,
+      handles,
+      editor,
+      runEditor,
+      labels,
+      box: undefined,
+      shown: -1,
+      width: 0,
+      height: 0,
+    };
     this.#slots.set(page, slot);
     this.#draw(page, slot);
   }
@@ -358,7 +377,11 @@ export class ContentLayer {
     if (draft !== undefined) this.#drawDraft(slot, draft, at);
     const editor = view.editor?.page === page ? view.editor : undefined;
     if (editor !== undefined) this.#place(slot, editor, size, at);
-    else slot.editor.hidden = true;
+    else if (!slot.editor.hidden) {
+      slot.editor.hidden = true;
+      // At once, not when the browser gets to it: a box opened next must be given its own text.
+      slot.editor.blur();
+    }
     this.#drawText(slot, view.text, page, size, at);
   }
 
@@ -558,7 +581,9 @@ export class ContentLayer {
     e.style.fontStyle = editor.style.italic ? "italic" : "normal";
     e.style.textAlign = editor.style.align;
     e.setAttribute("aria-label", editor.label);
-    if (e.value !== editor.text && document.activeElement !== e) e.value = editor.text;
+    // Another box takes its own text, focused or not; the same one keeps what is being typed.
+    if (slot.box !== editor.rect || (e.value !== editor.text && document.activeElement !== e)) e.value = editor.text;
+    slot.box = editor.rect;
     this.#fit(slot);
   }
 }
