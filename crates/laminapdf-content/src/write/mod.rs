@@ -491,6 +491,28 @@ impl<'d> PageContentWriter<'d> {
         self.write_page()
     }
 
+    /// Puts `value` under `name` in the page's own copy of its resources, in place of what the
+    /// name held there; other pages that share the resources keep theirs.
+    ///
+    /// # Errors
+    /// Errors resolving the resources or writing.
+    ///
+    /// Added in 0.9.0.
+    pub fn set_resource(&mut self, name: &ResourceName, value: Object) -> Result<()> {
+        let doc = self.cos.document();
+        let mut entries = match self.resources.get(name.category) {
+            Some(sub) => match &*doc.deref(sub)? {
+                Object::Dict(d) => d.clone(),
+                _ => Dict::new(),
+            },
+            None => Dict::new(),
+        };
+        entries.insert(name.name.clone(), value);
+        self.resources.insert(name.category, Object::Dict(entries));
+        self.dict.insert("Resources", Object::Dict(self.resources.clone()));
+        self.write_page()
+    }
+
     fn add_resource(&mut self, category: &'static str, prefix: &str, value: Object) -> Result<Name> {
         let doc = self.cos.document();
         let mut entries = match self.resources.get(category) {

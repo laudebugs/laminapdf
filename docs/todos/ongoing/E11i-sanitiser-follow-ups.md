@@ -11,7 +11,7 @@
 | Branch | `fix/e11i-sanitiser-follow-ups` |
 | PR title | `fix(ops): close the sanitiser follow-ups` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#963](https://github.com/laudebugs/laminapdf/pull/963) |
 
 ## Goal
 
