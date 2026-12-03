@@ -249,6 +249,10 @@ name = "add_page_marks"
 required-features = ["text"]
 
 [[example]]
+name = "mark_for_redaction"
+required-features = ["content-edit"]
+
+[[example]]
 name = "review_comments"
 required-features = ["extract"]
 
