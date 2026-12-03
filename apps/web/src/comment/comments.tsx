@@ -26,9 +26,11 @@ import type { CommentController } from "./controller.ts";
 import { kindName } from "./ops.ts";
 import {
   counts,
+  hiddenAmong,
   KINDS,
   madeAt,
   NO_FILTER,
+  onScreen,
   shownThreads,
   type ThreadFilter,
   type ThreadKind,
@@ -85,6 +87,7 @@ function item(t: ThreadView): CommentThreadItem {
     checked: t.checked,
     quoted: t.quoted,
     note: t.note,
+    hidden: t.hidden,
     replies: t.replies.map((r) => ({ id: r.id, author: r.author, when: madeAt(r.date), text: r.text })),
   };
 }
@@ -187,13 +190,16 @@ export function CommentsDock({ controller, viewer }: { controller: CommentContro
     controller.setShown(shown.map((t) => t.id));
     return () => controller.setShown(undefined);
   }, [controller, shown]);
+  // The header's counts leave hidden comments out, though the list shows them (C07).
+  const counted = onScreen(all);
   // A reply selected on the page opens the thread it answers.
   const expanded = threadOf(all, selection[0]?.id)?.id;
 
   return (
     <CommentsPanel
-      total={all.length}
-      open={all.filter((t) => t.status === "open").length}
+      total={counted.length}
+      open={counted.filter((t) => t.status === "open").length}
+      hiddenCount={hiddenAmong(all)}
       groups={grouped(shown, sort)}
       query={query}
       onQuery={setQuery}

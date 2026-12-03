@@ -14,7 +14,7 @@ import type {
 } from "@laminapdf/ui/editing";
 import { paperSize, summaryWords } from "@laminapdf/ui/editing";
 import type { CommentSummaryRequest } from "@laminapdf/viewer";
-import type { ThreadView } from "./threads.ts";
+import { onScreen, type ThreadView } from "./threads.ts";
 
 /** What the dialogs know of the document's comments when they open. */
 export interface CommentScopes {
@@ -66,16 +66,6 @@ export function previewOf(text: string, scopes: CommentScopes, choice: CommentEx
   // "Shown" and "All" in Markdown still hold only highlights and notes, as the format does.
   const items = choice.scope === "highlightsAndNotes" ? threads : notesOf(threads);
   return { text, items: items.length, pages: pagesOf(items).length };
-}
-
-/** The comments among `threads` that show on screen: the ones Flatten counts and draws. */
-export function onScreen(threads: readonly ThreadView[]): ThreadView[] {
-  return threads.filter((t) => !t.hidden);
-}
-
-/** How many comments among `threads` are hidden, which Flatten leaves as they are. */
-export function hiddenAmong(threads: readonly ThreadView[]): number {
-  return threads.length - onScreen(threads).length;
 }
 
 /** How many comments each Flatten scope names, the hidden ones left out. */

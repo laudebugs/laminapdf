@@ -359,9 +359,10 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   Eraser, Lasso), erase.ts (stroke and loop hit-testing), touch-mode.tsx (the annotate bar's
 │                        #   and the tool shelf's wiring); a mode can give the phone's bottom bar (ShellMode.bottomBar);
 │                        #   the Comments panel (C04, E5g): threads.ts (each thread's status, kind and words; filter, search,
-│                        #   sort, counts), thread-ops.ts (reply, status, Mark as checked, delete), comments.tsx (the panel
-│                        #   in the inspector's dock, the phone sheet's thread, Shift+F10's menu); src/author.ts, the name
-│                        #   comments carry, which Settings › Your name changes; import, export, flatten and the summary
+│                        #   sort; counts, which leave hidden comments out), thread-ops.ts (reply, status, Mark as checked,
+│                        #   delete), comments.tsx (the panel in the inspector's dock, the phone sheet's thread,
+│                        #   Shift+F10's menu); src/author.ts, the name comments carry, which Settings › Your name
+│                        #   changes; import, export, flatten and the summary
 │                        #   (C06, C07, E5i): interchange.ts (the dialogs' state and the work over the worker),
 │                        #   comment-files.ts (E5l: an .xfdf or .fdf file dropped on the window; Node tests),
 │                        #   interchange-data.ts (counts and requests), interchange.tsx (the dialogs), summary-print.ts, and
