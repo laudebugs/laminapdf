@@ -449,6 +449,16 @@ pub(super) struct Planned {
     pub(super) id: laminapdf_model::PageId,
 }
 
+impl Planned {
+    fn new(ir: ContentOps, page: &laminapdf_model::Page<'_>) -> Self {
+        Self {
+            ir,
+            page: page.cos().clone(),
+            id: page.id().clone(),
+        }
+    }
+}
+
 /// Plans page `index` of `pages`'s removals; with its IR (recorded) for the writer. `None` when the page's
 /// content can't be read, which the plan keeps.
 pub(super) fn plan_page(
@@ -556,12 +566,7 @@ pub(super) fn plan_page(
     super::alternates::named_lists(doc, &ir, resources, &mut plan, place, clearable)?;
     tally.kept_text(&plan, &ir, &text, &owner);
     tally.list(&mut plan, place);
-    let planned = Planned {
-        ir,
-        page: page.cos().clone(),
-        id: page.id().clone(),
-    };
-    Ok((plan, Some(planned)))
+    Ok((plan, Some(Planned::new(ir, &page))))
 }
 
 /// For each operator, the index of the object that holds it in [`ContentOps::objects`].

@@ -189,6 +189,39 @@ async function pageLabels(doc) {
   return Array.from({ length: doc.numPages }, (_, i) => labels?.[i] ?? null);
 }
 
+/** The share of a page's pixels that may differ from its source's: text under a point can mark a few. */
+const MAY_DIFFER = 0.0001;
+
+/** Page `index` of `doc` at 72 DPI, as RGBA pixels, as pdf.js shows it (layers by default). */
+async function drawn(doc, index) {
+  const page = await doc.getPage(index);
+  const viewport = page.getViewport({ scale: 1 });
+  const [width, height] = [Math.floor(viewport.width), Math.floor(viewport.height)];
+  const { canvas, context } = doc.canvasFactory.create(width, height);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+  await page.render({ canvas, canvasContext: context, viewport }).promise;
+  return context.getImageData(0, 0, width, height).data;
+}
+
+/** The pages of `doc` that don't look like those of the file at `path`, each with its share of differing pixels. */
+async function unlike(doc, path) {
+  const task = pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)), verbosity: 0 });
+  const source = await task.promise;
+  const found = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const [got, want] = [await drawn(doc, i), await drawn(source, i)];
+    let differing = got.length === want.length ? 0 : got.length / 4;
+    for (let p = 0; p < Math.min(got.length, want.length); p += 4) {
+      if ([0, 1, 2].some((k) => Math.abs(got[p + k] - want[p + k]) > 24)) differing += 1;
+    }
+    const share = differing / (got.length / 4);
+    if (share > MAY_DIFFER) found.push({ page: i, share });
+  }
+  await task.destroy();
+  return found;
+}
+
 const failures = [];
 for (const c of cases) {
   try {
@@ -288,6 +321,10 @@ for (const c of cases) {
     if (c.phrases !== undefined && c.phrases !== null) {
       got.phrases = await phrasesOf(doc, Object.keys(c.phrases));
       want.phrases = c.phrases;
+    }
+    if ((c.looks_like ?? null) !== null) {
+      got.unlike = await unlike(doc, c.looks_like);
+      want.unlike = [];
     }
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       failures.push(`${c.file}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);

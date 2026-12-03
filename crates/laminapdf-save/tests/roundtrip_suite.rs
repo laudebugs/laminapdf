@@ -92,6 +92,7 @@ fn test_of_other(other: OtherCases) -> fn() {
         OtherCases::Summarised => comment_summaries_save_and_reopen_in_lamina,
         OtherCases::Forms => filled_forms_save_and_reopen_in_lamina,
         OtherCases::Imported => imported_comments_save_and_reopen_in_lamina,
+        OtherCases::Sanitised => sanitiser_fixtures_save_and_reopen_in_lamina,
     }
 }
 
@@ -340,6 +341,13 @@ fn comment_summaries_save_and_reopen_in_lamina() {
 #[test]
 fn imported_comments_save_and_reopen_in_lamina() {
     check(|root, suite| OtherCases::Imported.run(root, suite));
+}
+
+/// Every sanitiser fixture sanitised, and the hidden ones stripped of that content alone, which
+/// (in the full lane) pdf.js draws as it drew their sources.
+#[test]
+fn sanitiser_fixtures_save_and_reopen_in_lamina() {
+    check(|root, suite| OtherCases::Sanitised.run(root, suite));
 }
 
 /// capability: E.01 core round-trip

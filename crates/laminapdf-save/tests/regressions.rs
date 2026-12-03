@@ -1,14 +1,20 @@
-//! The save fuzz targets (`ops_json`, `save_roundtrip`, `copy_pages`; ADR 0018 tier 9): every
+//! The save fuzz targets (`ops_json`, `save_roundtrip`, `copy_pages`, `sanitise`; ADR 0018 tier 9): every
 //! saved crash input in `fixtures/regressions/<target>/` replays through the entry point its
 //! target calls, and so does every seed the targets start from (the op samples, and the fixture
 //! PDFs, behind the seed control bytes for `save_roundtrip`), so the fast lane runs what the
-//! fuzzer runs.
-#![allow(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
+//! fuzzer runs. `sanitise` runs over mutations of the file that hides something in every
+//! category too.
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "tests: a panic is a test failure"
+)]
 
 mod common;
 
 use common::fixture;
-use common::fuzz_entry::{SAVE_SEED_CONTROL, TARGETS, copy_pages, op_log, ops_json, save_roundtrip};
+use common::fuzz_entry::{SAVE_SEED_CONTROL, TARGETS, copy_pages, op_log, ops_json, sanitise, save_roundtrip};
+use laminapdf_test_fixtures::Rng;
 
 fn files(dir: &str) -> Vec<std::path::PathBuf> {
     let Ok(entries) = std::fs::read_dir(common::fixtures_dir().join(dir)) else {
@@ -61,6 +67,47 @@ fn every_fixture_pdf_runs_through_save_roundtrip_with_each_mode() {
                 save_roundtrip(&seed);
             }
         }
+    }
+}
+
+#[test]
+fn every_sanitiser_fixture_runs_through_sanitise() {
+    for path in files("sanitise")
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|x| x == "pdf"))
+    {
+        sanitise(&std::fs::read(&path).unwrap());
+    }
+}
+
+/// The same few hundred mutations every run: bytes of the file changed, a stretch of it cut
+/// out or repeated elsewhere.
+#[test]
+fn mutations_of_the_file_that_hides_everything_run_through_sanitise() {
+    let base = fixture("sanitise/hidden-everything.pdf");
+    let mut rng = Rng::new(0x5a41_7175);
+    for round in 0..300 {
+        let mut data = base.clone();
+        match round % 3 {
+            0 => {
+                for _ in 0..=rng.below(4) {
+                    let at = rng.below(data.len());
+                    data[at] = b"0123456789 /<>[]()R"[rng.below(19)];
+                }
+            }
+            1 => {
+                let at = rng.below(data.len());
+                let end = data.len().min(at + 1 + rng.below(80));
+                data.drain(at..end);
+            }
+            _ => {
+                let from = rng.below(data.len());
+                let copy = data[from..data.len().min(from + 1 + rng.below(80))].to_vec();
+                let at = rng.below(data.len());
+                data.splice(at..at, copy);
+            }
+        }
+        sanitise(&data);
     }
 }
 

@@ -19,7 +19,7 @@ laminapdf-syntax = { path = "../crates/laminapdf-syntax" }
 laminapdf-cos = { path = "../crates/laminapdf-cos" }
 laminapdf-model = { path = "../crates/laminapdf-model" }
 laminapdf-content = { path = "../crates/laminapdf-content" }
-laminapdf-ops = { path = "../crates/laminapdf-ops" }
+laminapdf-ops = { path = "../crates/laminapdf-ops", features = ["content-edit"] }
 laminapdf-interchange = { path = "../crates/laminapdf-interchange" }
 laminapdf-save = { path = "../crates/laminapdf-save", features = ["test-support"] }
 laminapdf-sign = { path = "../crates/laminapdf-sign", features = ["test-support"] }
@@ -67,6 +67,13 @@ bench = false
 [[bin]]
 name = "copy_pages"
 path = "fuzz_targets/copy_pages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sanitise"
+path = "fuzz_targets/sanitise.rs"
 test = false
 doc = false
 bench = false

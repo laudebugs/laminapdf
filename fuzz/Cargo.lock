@@ -750,8 +750,10 @@ version = "0.8.0"
 dependencies = [
  "laminapdf-content",
  "laminapdf-cos",
+ "laminapdf-extract",
  "laminapdf-model",
  "laminapdf-syntax",
+ "laminapdf-text",
  "serde",
  "serde_json",
  "sha2",

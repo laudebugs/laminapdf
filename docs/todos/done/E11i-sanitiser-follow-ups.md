@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11i` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E11d](../done/E11d-sanitiser.md), [E11h](../done/E11h-strip-hidden-content.md) |
+| Depends on | [E11d](./E11d-sanitiser.md), [E11h](./E11h-strip-hidden-content.md) |
 | ADRs | Follows [0021](../../decisions/0021-pdf-javascript-policy.md), [0022](../../decisions/0022-content-stream-editing.md) |
 | Branch | `fix/e11i-sanitiser-follow-ups` |
 | PR title | `fix(ops): close the sanitiser follow-ups` |
@@ -38,14 +38,14 @@ Close the follow-ups [E11d](../done/E11d-sanitiser.md) and [E11h](../done/E11h-s
 
 ## Tasks
 
-- [ ] Hidden content: patterns and glyph procedures, clipping in forms, form structure elements, named property lists
-- [ ] Outside references: `DestOutputProfileRef`, OPI, the CLI field, the file-name rule
-- [ ] Tests: a fuzz target, a pdf.js comparison, a veraPDF golden, the sanitiser fixtures in the round-trip suite
-- [ ] Docs and a changeset
+- [x] Hidden content: patterns and glyph procedures, clipping in forms, form structure elements, named property lists
+- [x] Outside references: `DestOutputProfileRef`, OPI, the CLI field, the file-name rule
+- [x] Tests: a fuzz target, a pdf.js comparison, a veraPDF golden, the sanitiser fixtures in the round-trip suite
+- [x] Docs and a changeset
 
 ## Acceptance criteria
 
-- [ ] Each issue in scope has a test that fails without its change
+- [x] Each issue in scope has a test that fails without its change
 
 ## Post-merge checks
 
@@ -53,20 +53,24 @@ Close the follow-ups [E11d](../done/E11d-sanitiser.md) and [E11h](../done/E11h-s
 
 ## Tests
 
-- `crates/laminapdf-ops/tests/sanitise.rs`, `crates/laminapdf-save/tests/`, `tools/roundtrip/`
+- `crates/laminapdf-ops/tests/sanitise_hidden/places.rs` and `sanitise_review/outside.rs`, `crates/laminapdf-save/tests/`, `crates/laminapdf/tests/form_fill.rs`, `crates/laminapdf-cli/tests/reveal.rs`, `tools/roundtrip/`
 
 ## Docs to update
 
-- The E11 plan, `docs/agents/`, the guide's "Remove what a file hides"
+- The E11 plan, `docs/agents/`, the guide "Check what a file hides", `fuzz/README.md`, `fixtures/README.md`
 
 ## Risks and open questions
 
 None.
 
+## As built
+
+The [E11 plan](../../plans/editor/e11-security-and-sanitisation.md) records it under "As built in E11i". Two limits remain. A mode a caller sets before drawing a form is not followed to the form it draws: after any such draw, every form's text that sets no mode of its own stays. A marked-content sequence on a page that draws a form keeps its own replacement text when only the form loses content.
+
 ## Definition of done
 
 - [x] Claimed: the work PR, opened from a fresh clone, added this file to `ongoing/` in its first commit
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

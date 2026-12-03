@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::workspace::Workspace;
 
 /// The fuzz targets in `fuzz/fuzz_targets/` (ADR 0018 tier 9).
-pub(crate) const FUZZ_TARGETS: [&str; 27] = [
+pub(crate) const FUZZ_TARGETS: [&str; 28] = [
     "lex",
     "parse_object",
     "flate_decode",
@@ -32,6 +32,7 @@ pub(crate) const FUZZ_TARGETS: [&str; 27] = [
     "ops_json",
     "save_roundtrip",
     "copy_pages",
+    "sanitise",
     "extract_text",
     "extract",
     "markdown",

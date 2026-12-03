@@ -535,7 +535,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 ├── tools/cli-release/   # the CLI's release (L4d): generate.ts (the npm wrapper and platform packages from dist's archives,
 │                        #   into target/cli-npm/), archive-test.sh and install-test.sh (an archive, the npm tarballs; run by
 │                        #   cli-release.yml)
-├── tools/roundtrip/     # pdf.js (Node) and PDFium (pypdfium2) checkers for `cargo xtask roundtrip`; pinned, never run by tests
+├── tools/roundtrip/     # pdf.js (Node, with @napi-rs/canvas to compare renders) and PDFium (pypdfium2) checkers for `cargo xtask roundtrip`; pinned, never run by tests
 ├── tools/render/        # `render-golden` (hayro; its own workspace and Cargo.lock, outside the root one) and pdfium.py
 │                        #   (pypdfium2) for `cargo xtask render-golden`; `render-diff` (laminapdf-render's hayro and PDFium
 │                        #   adapters, the same parity comparison) for `cargo xtask render-diff`; `annots-parity` and
