@@ -285,11 +285,11 @@ WebAssembly memory grows as a module needs it and never shrinks, and a trap leav
 
 **Amendment (2026-11-30, [E11c](../todos/done/E11c-remove-security.md), the routine raise the owner's standing rule allows):** CI measured, gzipped, at d03bdd658: base 1,369,951 (budget 1,368,300, now 1,370,500), extract 2,336,316 (2,334,800, now 2,336,900) and text 2,786,559 (2,784,200, then 2,787,100; 2,787,493 at a7b28de59 after the review fixes, now 2,788,000). The growth, in every module, is the owner check, owner-only authentication, the copy-out gates on extract, split and merge, and `zeroize` for keys and passwords. About 500 bytes of headroom each.
 
-**Amendment (2026-12-03, [E10l](../todos/done/E10l-metadata-after-signature.md), the routine raise):** CI measured, gzipped: extract 2,430,269 (budget 2,426,600, now 2,430,800) and text 2,880,570 (2,877,700, now 2,881,100). The revision classifier's metadata judge (`revdiff/metadata`, with the shape and sharing rules) and the objects it records as reached another way add about 4 KB to extract and 3 KB to text.
-
 The growth is signature validation in the extract and text modules: the readers of certificates, CMS, timestamp tokens, OCSP responses and CRLs, chain building, the structure rules, `signatureChecks`, `validateSignatures` and `signatureSigner`, and SHA-1. No curve and no RSA code is in them: the page verifies with WebCrypto.
 
 As a data point for #889: putting validation in the extract and text modules costs about 54 KB gzipped on each, and about 0.8 KB on each SDK bundle. The first run measured 2,285,454 and 2,735,121; the review's hardening of revocation data (work budgets, scopes, lists read lazily) added about 14 KB to each.
+
+**Amendment (2026-12-03, [E10l](../todos/done/E10l-metadata-after-signature.md), the routine raise):** CI measured, gzipped: extract 2,430,269 (budget 2,426,600, now 2,430,800) and text 2,880,570 (2,877,700, now 2,881,100). The revision classifier's metadata judge (`revdiff/metadata`, with the shape and sharing rules) and the objects it records as reached another way add about 4 KB to extract and 3 KB to text.
 
 ## Alternatives considered
 
