@@ -54,6 +54,7 @@ import { confirmEntries } from "./forms/pending.ts";
 import { LinkEditing } from "./links.tsx";
 import { type OrganiseController, OrganiseMode } from "./organise.tsx";
 import type { PageInfo } from "./outline.ts";
+import { RedactMode } from "./redact/mode.tsx";
 import type { SaveFlow } from "./save-flow.ts";
 import { SanitiseEditing } from "./security/sanitise.tsx";
 import type { Engine } from "./session.ts";
@@ -257,7 +258,7 @@ function useBeforeUnload(unsaved: boolean): void {
   }, [unsaved]);
 }
 
-/** The modes that edit what the pages hold, each registered while a document is open: Comment, Fill & Sign, Edit and Form design. */
+/** The modes that edit what the pages hold, each registered while a document is open: Comment, Fill & Sign, Edit, Form design and Redact. */
 function ContentModes(props: {
   readonly engine: Engine;
   readonly viewer: Viewer;
@@ -276,6 +277,7 @@ function ContentModes(props: {
       <FormMode {...{ engine, viewer, modes, registry, flow, platform, toasts, fileName }} />
       <ContentMode {...{ engine, viewer, modes, registry, layout, flow, platform, toasts }} />
       <FormDesignMode {...{ engine, viewer, modes, registry, layout, flow }} />
+      <RedactMode {...{ engine, viewer, modes, registry, layout, flow }} />
     </>
   );
 }

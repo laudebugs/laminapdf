@@ -1,9 +1,10 @@
 // Edit mode's toolbar for adding content (Paper A01, §7.24), under the top bar while Edit is the
-// mode: Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾ · Protect · Tools ▾, then the hint for the tool on. Each tool is its
+// mode: Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾ · Redact · Protect · Tools ▾, then the hint for the tool on. Each tool is its
 // command's view (useCommand), so it is disabled, with the reason, when the command can't run.
 // Shape ▾ is a split tool button: the toggle turns on the last shape used, and the chevron opens
 // the menu of the four.
 
+import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import type { ReactNode } from "react";
 import {
@@ -17,6 +18,7 @@ import {
   Toolbar,
 } from "react-aria-components";
 import { useCommand } from "../commands/react.js";
+import type { CommandId } from "../commands/types.js";
 import { ToolToggle } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
 import { POPOVER_LAYER } from "../overlays/popover.js";
@@ -175,9 +177,12 @@ function PageMarksMenu(): ReactNode {
   );
 }
 
-/** Protect (G06): opens Protect document…; visible on the toolbar, not in Tools ▾ (design language decision 3). */
-function ProtectButton(): ReactNode {
-  const view = useCommand("security.protect");
+/**
+ * A command's button on the toolbar, visible rather than in Tools ▾ (design language decision 3):
+ * Redact (G08), which opens Redact mode, and Protect (G06), which opens Protect document….
+ */
+function CommandButton({ id, icon, label }: { id: CommandId; icon: IconName; label: string }): ReactNode {
+  const view = useCommand(id);
   if (view.availability.state === "hidden") return null;
   const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
   return (
@@ -187,8 +192,8 @@ function ProtectButton(): ReactNode {
       {...(reason === undefined ? {} : { "aria-description": reason })}
       onPress={() => view.run()}
     >
-      <Icon name="lock" size={16} />
-      <span>{laterMessage("content.protect")}</span>
+      <Icon name={icon} size={16} />
+      <span>{label}</span>
     </AriaButton>
   );
 }
@@ -232,7 +237,8 @@ export function ContentToolbar({ tool, shape, hint }: ContentToolbarProps): Reac
       <Tool tool="image" on={tool === "image"} />
       <Shapes on={tool === "shape"} shape={shape} />
       <PageMarksMenu />
-      <ProtectButton />
+      <CommandButton id="redact.open" icon="redact" label={laterMessage("content.redact")} />
+      <CommandButton id="security.protect" icon="lock" label={laterMessage("content.protect")} />
       <ToolsMenu />
       <span className="paper-content-hint" role="status">
         {hint}

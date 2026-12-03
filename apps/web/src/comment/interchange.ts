@@ -38,15 +38,13 @@ import {
   exportOptions,
   flattenCounts,
   flattenOp,
-  hiddenAmong,
-  onScreen,
   previewOf,
   scopeCounts,
   staysAmong,
   summaryCounts,
   summaryRequest,
 } from "./interchange-data.ts";
-import type { ThreadView } from "./threads.ts";
+import { hiddenAmong, onScreen, type ThreadView } from "./threads.ts";
 
 /** Which dialog is open. */
 type InterchangeDialog = "export" | "import" | "flatten" | "summary";

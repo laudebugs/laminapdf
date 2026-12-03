@@ -1,0 +1,1 @@
+{ "op": "updateAnnot", "args": { "id": "a9.0", "spec": { "type": "redact", "fill": "#ffffff", "overlayText": null, "repeat": true } } }

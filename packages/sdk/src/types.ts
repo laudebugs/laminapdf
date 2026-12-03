@@ -94,6 +94,7 @@ import type {
   LinkTargetInit,
   MarkContent as MarkContentJs,
   MarkMargins as MarkMarginsJs,
+  MarkRedaction as MarkRedactionJs,
   MarkupKind as MarkupKindJs,
   MetadataInit,
   MetadataKey as MetadataKeyJs,
@@ -127,6 +128,12 @@ import type {
   ProgressJs,
   PropertiesJs,
   RectJs,
+  RedactArea as RedactAreaJs,
+  RedactLook as RedactLookJs,
+  RedactMarkJs,
+  RedactSelectionJs,
+  RedactStretchJs,
+  RedactTermJs,
   ReferenceEditJs,
   ReferrerJs,
   Removed as RemovedJs,
@@ -299,6 +306,70 @@ export type AnnotColor = AnnotColorJs;
  * @since 0.3.0
  */
 export type MarkupKind = MarkupKindJs;
+
+/**
+ * What a redaction mark covers, in user space: `{ type: "text", quads }` (one quad per line, as
+ * a selection gives it) or `{ type: "area", rect }`.
+ *
+ * @since 0.9.0
+ */
+export type RedactArea = RedactAreaJs;
+
+/**
+ * How a redaction mark looks once applied: its `fill` (`"#rrggbb"`, black by default), the
+ * `overlayText` shown in the box and whether it `repeat`s.
+ *
+ * @since 0.9.0
+ */
+export type RedactLook = RedactLookJs;
+
+/**
+ * The arguments of a `markRedaction` op: the page, the area, the look, the author and `nm`.
+ * The mark carries no text.
+ *
+ * @since 0.9.0
+ */
+export type MarkRedaction = MarkRedactionJs;
+
+/**
+ * A redaction mark as a review list shows it: its `id`, `page`, the `mark` (area and look, in
+ * user space), its `quads` in page space (eight numbers each: upper left, upper right, lower
+ * left, lower right), its `review` state (`"toReview"`, `"accepted"`, `"rejected"`), the `text`
+ * under it now, whether it `touchesSignature` or `hasOverlayForm` (another tool's `/RO`,
+ * which applying ignores), and what it takes on its own: its `stretches` (with the fixed boxes
+ * applying draws) and `warnings`, as {@link RedactSelection} gives them.
+ *
+ * @since 0.9.0
+ */
+export type RedactMark = RedactMarkJs;
+
+/**
+ * One stretch of text a set of marks takes on a line, in page space: its `text`, the box it
+ * `covers`, and the fixed 2 em box applying draws instead (`snapped`; absent for invisible OCR
+ * text).
+ *
+ * @since 0.9.0
+ */
+export type RedactStretch = RedactStretchJs;
+
+/**
+ * A term a redaction suggests for scrubbing the document's other layers: a stretch's whole
+ * text, ticked, or one of its words of four letters or more, unticked.
+ *
+ * @since 0.9.0
+ */
+export type RedactTerm = RedactTermJs;
+
+/**
+ * Exactly what a set of marks takes on one page, in page space: the box of every glyph, the
+ * stretches, the parts of area marks over no text, the suggested terms and any warnings:
+ * `"ocr-may-not-line-up"`, and `"unreadable-text"` when the page shows text the selection
+ * couldn't place (a font missing or unreadable), so the selection is incomplete and a preview of
+ * the page must fail.
+ *
+ * @since 0.9.0
+ */
+export type RedactSelection = RedactSelectionJs;
 
 /**
  * A note's icon: `"note"`, `"comment"`, `"key"`, `"help"`, `"paragraph"`, `"newParagraph"` or

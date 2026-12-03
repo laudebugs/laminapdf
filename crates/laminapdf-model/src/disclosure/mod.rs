@@ -247,8 +247,9 @@ pub struct Disclosure {
     /// Objects that hold active content outside any action, in their own dictionary or a direct
     /// one inside it: a 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or
     /// `/RichMediaContent`, named renditions (`/Names /Renditions`), a reference XObject's
-    /// external file (`/Ref`), a movie annotation whose movie is stored elsewhere; and streams
-    /// whose data is read from another file (`/F`, `/FFilter`, `/FDecodeParms`).
+    /// external file (`/Ref`), an output intent's `/DestOutputProfileRef`, an image's or form's
+    /// `/OPI`, a movie annotation whose movie is stored elsewhere; and streams whose data is
+    /// read from another file (`/F`, `/FFilter`, `/FDecodeParms`).
     ///
     /// Added in 0.7.0.
     pub active_holders: Vec<u32>,

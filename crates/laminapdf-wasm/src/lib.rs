@@ -69,6 +69,8 @@ mod pages;
 mod plan;
 #[cfg(feature = "extract")]
 mod properties;
+#[cfg(feature = "extract")]
+mod redaction;
 #[cfg(feature = "sign")]
 mod signing;
 #[cfg(feature = "extract")]

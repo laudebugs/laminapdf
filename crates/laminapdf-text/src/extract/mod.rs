@@ -62,6 +62,21 @@ pub struct Glyph {
     pub advance: UserSpaceVector,
     /// The glyph's box in page space.
     pub quad: Quad,
+    /// The glyph's own drawing box in page space, where the font gives one per glyph: a Type 3
+    /// glyph's `d1` box, else the box its procedure draws, which can reach past
+    /// [`Glyph::quad`]. `None` for other fonts, whose glyphs are bounded by their quad here.
+    ///
+    /// Added in 0.9.0.
+    pub ink: Option<Quad>,
+    /// Whether where a viewer draws the glyph, or how wide, can't be told from its font: the
+    /// font states no width for it though it stands for visible text (a simple font without
+    /// `/Widths` for the code or a `/MissingWidth`, not one of the standard 14), or the font's
+    /// codes or widths couldn't be read whole (a CMap that isn't bundled or has entries skipped,
+    /// a Type 0 font without its CIDFont). A width of 0 the font states is placed as written,
+    /// and so is a combining mark, a format character or a space whatever its width.
+    ///
+    /// Added in 0.9.0.
+    pub unplaced: bool,
     /// The size the glyph is drawn at in user space: `Tfs` scaled by the text and current
     /// transformation matrices.
     pub size: f64,
@@ -433,6 +448,9 @@ impl Collector<'_, '_> {
                             corner(w0, ascent),
                             corner(0.0, ascent),
                         ];
+                        let ink = font
+                            .ink_box(code)
+                            .map(|[x0, y0, x1, y1]| [corner(x0, y0), corner(x1, y0), corner(x1, y1), corner(x0, y1)]);
                         let (text, mapped) = if let Some(text) = font.unicode(code) {
                             (text, true)
                         } else {
@@ -441,12 +459,15 @@ impl Collector<'_, '_> {
                             (char::REPLACEMENT_CHARACTER.to_string(), false)
                         };
                         self.glyphs.push(Glyph {
+                            // Read before `text` moves into its field.
+                            unplaced: font.unplaced(code, &text),
                             text,
                             mapped,
                             code,
                             origin: UserSpacePoint::new(trm.e, trm.f),
                             advance: (x1 - x0, y1 - y0),
                             quad,
+                            ink,
                             size: trm.c.hypot(trm.d),
                             vertical,
                             font: font_ref.object,

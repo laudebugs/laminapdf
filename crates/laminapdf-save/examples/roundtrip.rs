@@ -27,6 +27,8 @@ mod roundtrip_flatten;
 mod roundtrip_forms;
 #[path = "../tests/common/roundtrip_import.rs"]
 mod roundtrip_import;
+#[path = "../tests/common/roundtrip_sanitise.rs"]
+mod roundtrip_sanitise;
 #[path = "../tests/common/roundtrip_summary.rs"]
 mod roundtrip_summary;
 

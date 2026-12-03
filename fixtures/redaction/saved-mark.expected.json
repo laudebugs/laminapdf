@@ -1,0 +1,14 @@
+{
+  "markers": [
+    {
+      "layer": "page-text",
+      "page": 0,
+      "text": "SECRET-text-1"
+    },
+    {
+      "layer": "page-text",
+      "page": 0,
+      "text": "SECRET-text-2"
+    }
+  ]
+}

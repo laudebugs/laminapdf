@@ -4,7 +4,6 @@ import {
   exportOptions,
   flattenCounts,
   flattenOp,
-  hiddenAmong,
   pagesOf,
   previewOf,
   scopeCounts,
@@ -62,7 +61,7 @@ describe("the interchange dialogs' counts", () => {
       shown: 2,
       selected: 0,
     });
-    expect([hiddenAmong(all), staysAmong(all)]).toEqual([2, []]);
+    expect(staysAmong(all)).toEqual([]);
   });
 
   it("say how many items on how many pages Markdown holds", () => {

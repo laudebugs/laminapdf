@@ -42,7 +42,7 @@ impl Redraw<'_> {
         blobs: &BlobStore,
     ) -> Result<bool> {
         let (current, current_color, simplified) = current(doc, dict)?.ok_or(Error::InvalidOp(
-            "only text markup, notes, carets, ink, shapes, lines, polygons, text boxes, standard and dynamic stamps and file attachments have their appearance drawn again",
+            "only text markup, notes, carets, ink, shapes, lines, polygons, text boxes, standard and dynamic stamps, file attachments and redaction marks have their appearance drawn again",
         ))?;
         let spec = match self.spec {
             Some(patch) => patch.applied_to(&current).ok_or(Error::InvalidOp(match (patch, &current) {
@@ -208,6 +208,7 @@ pub(super) fn read_spec(dict: &Dict) -> Option<AnnotSpec> {
         b"FreeText" => super::freetext::read(dict).map(|r| AnnotSpec::FreeText(r.text)),
         b"Stamp" => super::Stamp::read(dict, rect).map(AnnotSpec::Stamp),
         b"FileAttachment" => super::FileAttachment::read(dict, rect).map(AnnotSpec::FileAttachment),
+        b"Redact" => super::Redact::read(dict).map(AnnotSpec::Redact),
         other => super::drawing::read(other, dict, rect),
     }
 }

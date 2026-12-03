@@ -1,5 +1,5 @@
 // The selection surfaces (UI/UX plan §5.3, ADR 0024): with a mouse or a pen, a toolbar by the
-// selected text once the pointer is up (Copy, Copy exact, Search for), hidden while a drag or a
+// selected text once the pointer is up (Copy, Copy exact, Search for, Make link, Mark for redaction), hidden while a drag or a
 // scroll goes on, Shift+F10 to reach it and Escape to dismiss it, and a command to turn it off;
 // with touch, the selection's bar in the phone's bottom bar instead, so the OS's own menu by the
 // text stays uncovered. The viewer stays headless: it reports the selection and copies; the
@@ -18,6 +18,7 @@ import {
   SelectionActionBar,
   SelectionToolbar,
   selectionBox,
+  useCommand,
   useMediaQuery,
 } from "@laminapdf/ui";
 import type { TextSelection, Viewer } from "@laminapdf/viewer";
@@ -158,12 +159,36 @@ export function useSelection(
             >
               {message("command.edit.make-link")}
             </Button>
+            <MarkForRedaction />
           </SelectionToolbar>
         )}
       </Presence>
     ),
     bar: touch ? <SelectionActionBar more={more} keys={keys} /> : undefined,
   };
+}
+
+/**
+ * Mark for redaction, as its command shows it: out of view where Redact isn't offered (a phone,
+ * before the edit commands load), disabled with the reason where the file's permissions or the
+ * session refuse it.
+ */
+function MarkForRedaction(): ReactNode {
+  const view = useCommand("redact.mark-selection");
+  if (view.availability.state === "hidden") return null;
+  const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
+  return (
+    <Button
+      size={32}
+      icon="mark-text"
+      preventFocusOnPress
+      isDisabled={reason !== undefined}
+      {...(reason === undefined ? {} : { "aria-description": reason })}
+      onPress={() => view.run()}
+    >
+      {message("selection.redact")}
+    </Button>
+  );
 }
 
 /** The viewer's box on screen: the toolbar stays inside it. */

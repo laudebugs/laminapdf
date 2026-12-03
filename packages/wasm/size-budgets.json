@@ -310,11 +310,11 @@
   "budgets": {
     "base": {
       "glueGzip": 6050,
-      "wasmGzip": 1430700
+      "wasmGzip": 1445100
     },
     "extract": {
-      "glueGzip": 7160,
-      "wasmGzip": 2434600
+      "glueGzip": 7700,
+      "wasmGzip": 2547300
     },
     "render_hayro": {
       "glueGzip": 5000,
@@ -326,7 +326,7 @@
     },
     "text": {
       "glueGzip": 7880,
-      "wasmGzip": 2884400
+      "wasmGzip": 2982800
     }
   },
   "packages": {
@@ -337,7 +337,7 @@
       "jsGzip": 5750
     },
     "@laminapdf/sdk/worker/entry": {
-      "jsGzip": 33300
+      "jsGzip": 33900
     }
   },
   "thirdParty": {

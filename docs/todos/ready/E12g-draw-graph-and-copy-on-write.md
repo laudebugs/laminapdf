@@ -21,7 +21,7 @@ Make removal reach every owner a mark draws through, and make sure no original s
 
 - [E12 feature plan §3.3](../../plans/editor/e12-redaction.md#33-the-draw-graph-copy-on-write-and-pruning-e12g)
 - ADR 0022 §3 (copy on write for what is shared); E11h's in-place form edit, which redaction must not repeat
-- [#927](https://github.com/laudebugs/laminapdf/issues/927): the sanitiser's hidden text inside forms; this helper makes its option 1 a small follow-up if the owner chooses it
+- [#927](https://github.com/laudebugs/laminapdf/issues/927): the sanitiser's hidden text inside forms. The owner decided on 2026-12-03 to edit a shared form only when every place that draws it hides the text, and otherwise to keep the text and report it; not built yet
 
 ## Scope
 
@@ -37,7 +37,7 @@ Make removal reach every owner a mark draws through, and make sure no original s
 **Out of scope** (and which todo covers it)
 
 - Paths, shadings, patterns' own removal rules: [E12h](E12h-paths-shadings-patterns.md); images: [E12k](E12k-image-pixels.md)
-- The sanitiser's use of the helper (#927): a follow-up if the owner chooses it
+- The sanitiser's rule for hidden text inside forms (#927): a follow-up
 
 **Editor facts**
 

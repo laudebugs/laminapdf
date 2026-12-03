@@ -1,0 +1,1 @@
+{ "op": "markRedaction", "args": { "page": "p9.0", "area": { "type": "text", "quads": [[{ "x": 72, "y": 714 }, { "x": 180, "y": 714 }, { "x": 72, "y": 700 }, { "x": 180, "y": 700 }]] }, "look": { "fill": "#000000", "overlayText": "Redacted", "repeat": false }, "author": "Ada" } }

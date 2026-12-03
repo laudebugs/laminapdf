@@ -6,7 +6,9 @@
 //! A reply is [`AddReply`](crate::AddReply), a status [`SetReviewState`](crate::SetReviewState),
 //! and deleting a selection is [`Document::delete_annotations`].
 
-use laminapdf_model::{AnnotGeometry, AnnotId, BrokenThread, CommentThread, PageFrame, StateModel, ThreadMember};
+use laminapdf_model::{
+    AnnotGeometry, AnnotId, AnnotSubtype, BrokenThread, CommentThread, PageFrame, StateModel, ThreadMember,
+};
 use laminapdf_ops::{FlattenIntent, annotation_shows};
 
 use crate::annotations::{PageAnnotation, record};
@@ -74,7 +76,9 @@ pub struct CommentPart {
 impl Document {
     /// The comments on `pages` (every page when `None`), as threads in document order. A reply on
     /// another page than its comment belongs to the comment's thread, so a thread is listed with
-    /// the page its comment is on.
+    /// the page its comment is on. Redaction marks aren't listed (since 0.9.0): they are reviewed
+    /// through `Document::redaction_marks`, and listing them would repeat the text they mark
+    /// wherever comments go.
     ///
     /// ```
     /// # #[cfg(feature = "text")] {
@@ -115,7 +119,10 @@ impl Document {
         let mut texts = PageTexts::default();
         for thread in self.ops().comment_threads()? {
             let page = index(thread.page_index);
-            if pages.is_some_and(|wanted| !wanted.contains(&page)) {
+            // A redaction mark isn't a comment: its place is the review list
+            // (`redaction_marks`), and its quoted text would repeat what it marks wherever
+            // comments go (an export, a summary, a comments panel).
+            if pages.is_some_and(|wanted| !wanted.contains(&page)) || thread.comment.subtype == AnnotSubtype::Redact {
                 continue;
             }
             let Some(frame) = frames.get(thread.page_index).copied().flatten() else {

@@ -152,6 +152,7 @@ mod samples {
             "remove-conformance-claims",
             "set-page-labels",
             "update-annot-redraw",
+            "update-annot-redact",
             "edit-content",
             "edit-text",
             "edit-text-fonts",
@@ -289,7 +290,7 @@ mod samples {
     }
 
     /// The annotation samples, written for the same page; the caret groups with its first link.
-    const ANNOT_SAMPLES: [&str; 11] = [
+    const ANNOT_SAMPLES: [&str; 12] = [
         "add-annot-highlight",
         "add-annot-note",
         "add-annot-caret",
@@ -301,6 +302,7 @@ mod samples {
         "add-annot-stamp",
         "add-annot-stamp-dynamic",
         "add-annot-popup",
+        "mark-redaction",
     ];
 
     #[test]

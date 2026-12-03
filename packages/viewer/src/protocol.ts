@@ -46,6 +46,7 @@ import type {
   InitialView,
   InspectedObject,
   Limits,
+  MarkRedaction,
   MergeOptions,
   NamedDestination,
   ObjectEntry,
@@ -60,6 +61,9 @@ import type {
   PageMarkInfo,
   PageObject,
   PlannedSave,
+  RedactArea,
+  RedactMark,
+  RedactSelection,
   ReferenceEdit,
   Referrer,
   Reflow,
@@ -733,6 +737,17 @@ export interface Methods {
   soundAsWav: { params: [id: string]; result: Uint8Array };
   /** The document's comments as threads, in document order, as they are now. */
   commentThreads: { params: []; result: readonly CommentThread[] };
+  /** The redaction marks in page order, with their review states and the text under each now. */
+  redactionMarks: { params: []; result: readonly RedactMark[] };
+  /** What `areas` take on page `page`: the glyphs, the stretches, the areas kept and the terms. */
+  redactionSelection: { params: [page: number, areas: readonly RedactArea[]]; result: RedactSelection };
+  /** The edit that marks text of page `page` for redaction: `lines`, one box per line in page space. */
+  markRedaction: {
+    params: [page: number, lines: readonly (readonly [number, number, number, number])[]];
+    result: MarkRedaction;
+  };
+  /** The edit that marks `area` of page `page` (page space) for redaction. */
+  markRedactionArea: { params: [page: number, area: readonly [number, number, number, number]]; result: MarkRedaction };
   properties: { params: []; result: DocumentProperties };
   /** What the inspector reads of the open document as it opens: the trailer, counts and version. */
   inspectionSummary: { params: []; result: InspectionSummary };
