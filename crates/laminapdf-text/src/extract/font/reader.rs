@@ -74,6 +74,30 @@ impl Reader<'_> {
         Ok(out)
     }
 
+    /// The numbers of an array with every slot kept: an element that isn't a finite number
+    /// becomes `fill` (viewers keep the slot, so the values after it stay where they
+    /// are), and the second value says whether any did. Not an array is no numbers and a flaw.
+    pub(super) fn numbers_kept(&mut self, object: &Object, fill: f64) -> Result<(Vec<f64>, bool)> {
+        let Some(items) = object.as_array() else {
+            self.issues.font = true;
+            return Ok((Vec::new(), true));
+        };
+        let mut out = Vec::with_capacity(items.len());
+        let mut flawed = false;
+        for item in items {
+            let value = absent_if_malformed(self.doc.deref(item))?.and_then(|resolved| resolved.as_f64());
+            match value {
+                Some(n) if n.is_finite() => out.push(n),
+                _ => {
+                    self.issues.font = true;
+                    flawed = true;
+                    out.push(fill);
+                }
+            }
+        }
+        Ok((out, flawed))
+    }
+
     /// The embedded font program of a descriptor, if TrueType or OpenType (skrifa reads
     /// those; bare CFF and Type 1 programs are not read).
     pub(super) fn program(&mut self, descriptor: Option<&Dict>) -> Result<Option<Vec<u8>>> {

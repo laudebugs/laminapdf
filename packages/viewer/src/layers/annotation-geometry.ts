@@ -55,13 +55,20 @@ export interface ShownAnnotation {
 /**
  * The annotations the layer shows, each with its rectangle, in reading order: top to bottom, then
  * left to right, so Tab moves through them as a reader does. Pop-ups, links, widgets, those
- * without a rectangle and those the file hides from view are left out.
+ * without a rectangle and those the file hides from view are left out, and so are the review
+ * states and replies of a redaction mark, which Redact mode's Review tab lists.
  */
 export function shownAnnotations(annotations: readonly PageAnnotation[]): ShownAnnotation[] {
+  const marks = new Set(annotations.filter((a) => a.subtype === "Redact").map((a) => a.id));
   const shown: ShownAnnotation[] = [];
   for (const annotation of annotations) {
     const box = boxOf(annotation);
-    if (box === undefined || NOT_SHOWN.has(annotation.subtype) || (annotation.flags & (HIDDEN | NO_VIEW)) !== 0)
+    if (
+      box === undefined ||
+      NOT_SHOWN.has(annotation.subtype) ||
+      (annotation.flags & (HIDDEN | NO_VIEW)) !== 0 ||
+      (annotation.inReplyTo !== undefined && marks.has(annotation.inReplyTo))
+    )
       continue;
     shown.push({ annotation, box });
   }

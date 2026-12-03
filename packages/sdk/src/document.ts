@@ -117,6 +117,7 @@ import type {
   InitialViewPatch,
   InspectedObject,
   LineEnding,
+  MarkRedaction,
   MarkupKind,
   MetadataKey,
   MetadataPatch,
@@ -138,6 +139,9 @@ import type {
   PreparedSignature,
   Progress,
   RawSignatureSigner,
+  RedactArea,
+  RedactMark,
+  RedactSelection,
   Referrer,
   Reverted,
   Revision,
@@ -1183,6 +1187,79 @@ export class Document extends Handle<BaseGlue> {
   markText(page: number, kind: MarkupKind, lines: readonly (readonly [number, number, number, number])[]): AddAnnot {
     const boxes = lines.map((line) => [...line] as [number, number, number, number]);
     return this.call(() => this.#doc.markText(page, kind, boxes));
+  }
+
+  /**
+   * The edit that marks text of page `page` (0-based) for redaction: `lines` are the text's
+   * boxes, one per line, as a selection gives them, each `[x0, y0, x1, y1]` in page space. Apply
+   * it with `{ op: "markRedaction", args }`. The mark holds geometry and a look (a black box by
+   * default), never the text under it; nothing is removed until the marks are applied. Needs the
+   * extract or text module.
+   *
+   * @example
+   * ```ts
+   * const args = doc.markRedaction(0, [[72, 80, 152, 94]]);
+   * doc.apply([{ op: "markRedaction", args: { ...args, look: { fill: "#000000", overlayText: "Redacted" } } }]);
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `invalid-argument`, `invalid-op` (no lines),
+   * `page-index-out-of-range`.
+   *
+   * @since 0.9.0
+   */
+  markRedaction(page: number, lines: readonly (readonly [number, number, number, number])[]): MarkRedaction {
+    const boxes = lines.map((line) => [...line] as [number, number, number, number]);
+    return this.call(() => this.#extracting("doc.markRedaction()").markRedaction(page, boxes));
+  }
+
+  /**
+   * The edit that marks `area` (`[x0, y0, x1, y1]` in page space) of page `page` for redaction:
+   * whatever is drawn there. Apply it with `{ op: "markRedaction", args }`. Needs the extract
+   * or text module.
+   *
+   * @throws {@link LaminaPdfError} `invalid-argument`, `page-index-out-of-range`.
+   *
+   * @since 0.9.0
+   */
+  markRedactionArea(page: number, area: readonly [number, number, number, number]): MarkRedaction {
+    return this.call(() => this.#extracting("doc.markRedactionArea()").markRedactionArea(page, [...area]));
+  }
+
+  /**
+   * The redaction marks in page order, each with its review state (`"toReview"`, `"accepted"`,
+   * `"rejected"`; a mark another tool made is to review), its boxes in page space and the text
+   * under it now. Accept or reject a mark with `setReviewState`, change its look with
+   * `updateAnnot` and a `redact` spec patch, delete it with `deleteAnnot`. Needs the extract or
+   * text module.
+   *
+   * @throws {@link LaminaPdfError} the reading errors.
+   *
+   * @since 0.9.0
+   */
+  redactionMarks(): RedactMark[] {
+    return this.call(() => this.#extracting("doc.redactionMarks()").redactionMarks());
+  }
+
+  /**
+   * Exactly what the marks `areas` (each mark's `mark.area`) take on page `page`: every glyph
+   * whose box meets one, whole words with them, the stretches they make on each line with the
+   * fixed box applying draws instead, the parts of area marks over no text, and the terms they
+   * suggest. A preview draws this; applying removes the same glyphs. Needs the extract or text
+   * module.
+   *
+   * @example
+   * ```ts
+   * const accepted = doc.redactionMarks().filter((m) => m.review === "accepted" && m.page === 0);
+   * const { stretches } = doc.redactionSelection(0, accepted.map((m) => m.mark.area));
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `invalid-argument`, `page-index-out-of-range`,
+   * `limit-exceeded` and the page's reading errors.
+   *
+   * @since 0.9.0
+   */
+  redactionSelection(page: number, areas: readonly RedactArea[]): RedactSelection {
+    return this.call(() => this.#extracting("doc.redactionSelection()").redactionSelection(page, [...areas]));
   }
 
   /**

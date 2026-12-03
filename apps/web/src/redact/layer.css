@@ -1,0 +1,89 @@
+/* Redact mode's marks over each page (Paper G08): a tint of the danger colour with a 1.5 px danger
+   outline, solid once accepted, dashed while to review and muted and dashed once rejected; the
+   selected mark adds the 2 px accent ring. The tint is see-through, so the text under a mark stays
+   readable until the preview. Sizes are in page points inside a box scaled to the page;
+   `--web-redact-px` is one CSS pixel in those points, so outlines keep their width at every zoom. */
+.web-redact-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.web-redact-layer > * {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.web-redact-mark {
+  outline: none;
+}
+
+.web-redact-layer[data-pickable] .web-redact-mark {
+  pointer-events: auto;
+  cursor: var(--paper-cursor-action);
+}
+
+.web-redact-quad,
+.web-redact-snapped {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.web-redact-quad {
+  background: color-mix(in srgb, var(--paper-danger) 16%, transparent);
+  border: calc(1.5 * var(--web-redact-px, 1px)) solid var(--paper-danger);
+}
+
+.web-redact-mark[data-review="toReview"] .web-redact-quad {
+  border-style: dashed;
+}
+
+.web-redact-mark[data-review="rejected"] .web-redact-quad {
+  border-style: dashed;
+  border-color: var(--paper-muted);
+  background: color-mix(in srgb, var(--paper-muted) 10%, transparent);
+}
+
+.web-redact-mark[data-selected] .web-redact-quad,
+.web-redact-mark:focus-visible .web-redact-quad {
+  box-shadow: 0 0 0 calc(2 * var(--web-redact-px, 1px)) var(--paper-accent);
+}
+
+/* In the preview an accepted mark is what applying draws, under it; the button stays to be chosen. */
+.web-redact-mark[data-previewed] .web-redact-quad {
+  background: none;
+  border-color: transparent;
+}
+
+.web-redact-snapped {
+  border: var(--web-redact-px, 1px) dotted var(--paper-danger);
+}
+
+.web-redact-draft {
+  background: color-mix(in srgb, var(--paper-danger) 12%, transparent);
+  border: calc(1.5 * var(--web-redact-px, 1px)) dashed var(--paper-danger);
+}
+
+/* The page's own colour: a white page, as the reader draws it before any page appearance. */
+.web-redact-blank {
+  background: #fff;
+}
+
+.web-redact-unpreviewable {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: repeating-linear-gradient(45deg, #fff 0 6px, #e8e4de 6px 12px);
+  color: #1f1d1a;
+  font:
+    600 14px / 1.3 system-ui,
+    sans-serif;
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .web-redact-quad {
+    border-color: Highlight;
+  }
+}

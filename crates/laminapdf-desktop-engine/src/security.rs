@@ -223,8 +223,8 @@ pub(crate) fn read_log(log: &str) -> Result<Vec<OpHead>, &'static str> {
 fn needs_for(op: &OpHead) -> Vec<&'static str> {
     match op.op.as_str() {
         "setEncryption" | "removeEncryption" | "updateSaveMetadata" => vec![],
-        "addAnnot" | "updateAnnot" | "deleteAnnot" | "addReply" | "setReviewState" | "addLink" | "updateLink"
-        | "deleteLink" => vec!["comment"],
+        "addAnnot" | "updateAnnot" | "deleteAnnot" | "addReply" | "setReviewState" | "markRedaction" | "addLink"
+        | "updateLink" | "deleteLink" => vec!["comment"],
         "setFieldValue" => vec!["fill"],
         "sign" => {
             let kind = op

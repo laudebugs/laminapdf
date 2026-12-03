@@ -20,11 +20,18 @@ pub(super) struct Simple {
     /// Widths by code, in thousandths of text space (Type 3 widths already through
     /// `/FontMatrix`).
     pub(super) widths: Vec<f64>,
+    /// For each code, whether the font states its width: in `/Widths`, through the descriptor's
+    /// `/MissingWidth`, or a standard 14 font's metrics. A width no rule gives is 0 here, while
+    /// a viewer takes the program's own.
+    pub(super) widths_known: Vec<bool>,
     pub(super) zapf: bool,
     /// Code → text from the embedded font's `cmap` (for codes the names don't map).
     pub(super) program: BTreeMap<u8, char>,
     /// Ascent and descent, thousandths of text space.
     pub(super) extent: (f64, f64),
+    /// For a Type 3 font, each code's own box in thousandths of text space
+    /// ([`type3::glyph_box`](super::type3::glyph_box)); empty for other fonts.
+    pub(super) ink: Vec<Option<[f64; 4]>>,
 }
 
 /// The text each glyph of an sfnt program stands for, from its Unicode `cmap` (lowest code
@@ -125,7 +132,7 @@ impl Simple {
             apply_differences(reader, &differences, &mut glyph_names);
         }
 
-        let widths = Self::widths(reader, dict, descriptor.as_ref(), &glyph_names, standard, type3)?;
+        let (widths, widths_known) = Self::widths(reader, dict, descriptor.as_ref(), &glyph_names, standard, type3)?;
         let program = program.map_or_else(BTreeMap::new, |bytes| {
             let by_glyph = glyph_text(&bytes);
             let Ok(font) = FontRef::new(&bytes) else {
@@ -142,13 +149,92 @@ impl Simple {
                 .collect()
         });
         let extent = extent(reader, dict, descriptor.as_ref(), standard)?;
+        let ink = if type3 {
+            Self::type3_boxes(reader, dict, &glyph_names)?
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             names: glyph_names,
             widths,
+            widths_known,
             zapf: standard == Some(Standard14::ZapfDingbats),
             program,
             extent,
+            ink,
         })
+    }
+
+    /// Each code's glyph box, from the procedure its glyph name names in `/CharProcs`, with
+    /// what a `Do` draws read from the font's `/Resources`.
+    fn type3_boxes(reader: &mut Reader<'_>, dict: &Dict, names: &[Option<Box<str>>]) -> Result<Vec<Option<[f64; 4]>>> {
+        let matrix = match reader.get(dict, "FontMatrix")? {
+            Some(m) => reader.numbers(&m)?,
+            None => Vec::new(),
+        };
+        let matrix = laminapdf_model::Matrix::from_slice(&matrix)
+            .unwrap_or_else(|| laminapdf_model::Matrix::scale(0.001, 0.001));
+        let Some(procs) = reader.dict(dict, "CharProcs")? else {
+            return Ok(Vec::new());
+        };
+        let xobjects = Self::type3_xobjects(reader, dict)?;
+        let lookup = |name: &[u8]| xobjects.iter().find(|(n, _)| n.as_slice() == name).map(|(_, b)| *b);
+        let mut boxes = Vec::with_capacity(names.len());
+        for name in names {
+            let found = match name.as_deref().and_then(|n| procs.get(n)) {
+                Some(value) => match reader.resolve(value)? {
+                    Some(object) => reader.stream(&object)?,
+                    None => None,
+                },
+                None => None,
+            };
+            boxes.push(
+                found
+                    .as_deref()
+                    .and_then(|p| super::type3::glyph_box(p, &lookup))
+                    .map(|b| super::type3::in_text_space(b, &matrix)),
+            );
+        }
+        Ok(boxes)
+    }
+
+    /// The XObjects a Type 3 font's `/Resources` names, each an image or a form with its box.
+    fn type3_xobjects(reader: &mut Reader<'_>, dict: &Dict) -> Result<Vec<(Vec<u8>, super::type3::XObjectBox)>> {
+        use super::type3::XObjectBox;
+        let Some(resources) = reader.dict(dict, "Resources")? else {
+            return Ok(Vec::new());
+        };
+        let Some(xobjects) = reader.dict(&resources, "XObject")? else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for (name, value) in xobjects.iter() {
+            let Some(object) = reader.resolve(value)? else { continue };
+            let Object::Stream(stream) = &*object else { continue };
+            let found = match name_of(stream.dict.get("Subtype")) {
+                Some(b"Image") => Some(XObjectBox::Image),
+                Some(b"Form") => {
+                    let bbox = match reader.get(&stream.dict, "BBox")? {
+                        Some(b) => reader.numbers(&b)?,
+                        None => Vec::new(),
+                    };
+                    let m = match reader.get(&stream.dict, "Matrix")? {
+                        Some(m) => reader.numbers(&m)?,
+                        None => Vec::new(),
+                    };
+                    let m = laminapdf_model::Matrix::from_slice(&m).unwrap_or(laminapdf_model::Matrix::IDENTITY);
+                    match bbox[..] {
+                        [x0, y0, x1, y1] => Some(XObjectBox::Form([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)], m)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(found) = found {
+                out.push((name.as_bytes().to_vec(), found));
+            }
+        }
+        Ok(out)
     }
 
     pub(super) fn widths(
@@ -158,11 +244,12 @@ impl Simple {
         names: &[Option<Box<str>>],
         standard: Option<Standard14>,
         type3: bool,
-    ) -> Result<Vec<f64>> {
-        let missing = match descriptor {
-            Some(d) => reader.number(d, "MissingWidth")?.unwrap_or(0.0),
-            None => 0.0,
+    ) -> Result<(Vec<f64>, Vec<bool>)> {
+        let stated_missing = match descriptor {
+            Some(d) => reader.number(d, "MissingWidth")?,
+            None => None,
         };
+        let missing = stated_missing.unwrap_or(0.0);
         // Type 3 widths are in glyph space: `/FontMatrix` maps them to text space (§9.6.4).
         let scale = if type3 {
             let matrix = match reader.get(dict, "FontMatrix")? {
@@ -178,25 +265,41 @@ impl Simple {
         // §9.6.2.1: codes outside `/Widths` take `/MissingWidth`; only a font without
         // `/Widths` (a standard 14 font written by name) takes the AFM widths.
         let afm = if listed.is_none() { standard } else { None };
+        let mut known = vec![stated_missing.is_some(); 256];
         let mut widths: Vec<f64> = (0..256)
             .map(|code| {
                 let name = names.get(code).and_then(Option::as_deref);
                 match (afm, name) {
-                    (Some(font), Some(name)) => font.width(name).map_or(missing, f64::from),
+                    (Some(font), Some(name)) => match font.width(name) {
+                        Some(w) => {
+                            if let Some(slot) = known.get_mut(code) {
+                                *slot = true;
+                            }
+                            f64::from(w)
+                        }
+                        None => missing,
+                    },
                     _ => missing,
                 }
             })
             .collect();
         if let (Some(first), Some(list)) = (first, listed) {
-            let list = reader.numbers(&list)?;
+            // A slot that isn't a number keeps its place (with the missing width), so the
+            // widths after it stay with their codes; where the font is drawn is then a guess.
+            let (list, flawed) = reader.numbers_kept(&list, missing)?;
+            reader.issues.placement |= flawed;
             let first = whole(first).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
             for (i, w) in list.into_iter().enumerate() {
-                if let Some(slot) = widths.get_mut(first.saturating_add(i)) {
+                let at = first.saturating_add(i);
+                if let Some(slot) = widths.get_mut(at) {
                     *slot = w * scale;
+                }
+                if let Some(slot) = known.get_mut(at) {
+                    *slot = true;
                 }
             }
         }
-        Ok(widths)
+        Ok((widths, known))
     }
 
     pub(super) fn unicode(&self, code: Code) -> Option<String> {

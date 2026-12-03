@@ -295,6 +295,8 @@ As a data point for #889: putting validation in the extract and text modules cos
 
 **Amendment (2026-12-03, [E10l](../todos/done/E10l-metadata-after-signature.md), the routine raise):** CI measured, gzipped: extract 2,430,269 (budget 2,426,600, now 2,430,800) and text 2,880,570 (2,877,700, now 2,881,100). The revision classifier's metadata judge (`revdiff/metadata`, with the shape and sharing rules) and the objects it records as reached another way add about 4 KB to extract and 3 KB to text. Merged with the comment and symbol-font raises, the budgets are 2,434,600 and 2,884,400, set before CI measured the combined modules.
 
+**Amendment (2026-12-03, [E12b](../todos/done/E12b-mark-and-review.md), the routine raise):** measured gzipped with main merged: base 1,444,570, extract 2,544,576 and text 2,982,228 (CI before the merge: 1,442,145, 2,525,360 and 2,954,273), so the budgets become 1,445,100, 2,547,300 and 2,982,800; the extract glue 7,700 and the worker entry 33,900. Redaction selection adds about 91 KB to extract: ICU's NFKC tables about 33 KB and its word segmenter about 26 KB, the rest the selection, Type 3 boxes and bindings. [#981](https://github.com/laudebugs/laminapdf/issues/981) looks at reducing it.
+
 ## Alternatives considered
 
 - **One module with everything** (≈ 937 KB): every user pays for shaping and ICU4X data. Rejected; the split is the point of the per-module budget.

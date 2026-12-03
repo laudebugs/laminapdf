@@ -147,6 +147,9 @@ mod invoice_from_json;
 #[path = "../examples/links_and_outlines.rs"]
 mod links_and_outlines;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/mark_for_redaction.rs"]
+mod mark_for_redaction;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/mark_up.rs"]
 mod mark_up;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
@@ -606,7 +609,7 @@ fn check_text_golden(path: &str, text: &str) {
 
 /// The examples that read a PDF instead of building one, or whose output their own test checks
 /// (`exchange_comments`, whose PDF is the marked-up report with the review's replies back).
-const READERS: [&str; 16] = [
+const READERS: [&str; 17] = [
     "add_a_total",
     "author_form",
     "configure_form",
@@ -618,6 +621,7 @@ const READERS: [&str; 16] = [
     "extract_text",
     "fill_form",
     "fill_form_from_json",
+    "mark_for_redaction",
     "prepare_signature",
     "react_to_error_codes",
     "sanitise_a_file",
@@ -675,6 +679,18 @@ fn sanitise_a_file_reports_what_it_removed_and_saves_one_revision() {
     // `UPDATE_GOLDEN=1` rewrites it.
     check_text_golden("reveal/examples/sanitise_a_file.txt", &report);
     assert_eq!(clean.windows(9).filter(|w| *w == b"startxref").count(), 1);
+}
+
+/// The text-line fixture's first name marked by area: the example reports what the mark takes
+/// (`fixtures/reveal/examples/mark_for_redaction.txt`, which the TypeScript twin prints too) and
+/// saves after the original.
+#[test]
+fn mark_for_redaction_reports_what_the_mark_takes_and_saves_after_the_original() {
+    let file = fixture("redaction/text-line.pdf");
+    let area = laminapdf::RectPt::from_points(120.0, 80.0, 90.0, 16.0);
+    let (report, marked) = mark_for_redaction::mark(file.clone(), area).unwrap_or_else(|e| panic!("{e}"));
+    check_text_golden("reveal/examples/mark_for_redaction.txt", &report);
+    assert!(marked.starts_with(&file));
 }
 
 #[test]

@@ -125,10 +125,19 @@ impl CommentThread {
     /// Added in 0.4.1.
     #[must_use]
     pub fn latest_state(&self, model: &StateModel) -> Option<&Annot> {
+        self.latest_state_on(&self.comment.id, model)
+    }
+
+    /// The latest state of `model` set on `target`, the comment or any annotation of the thread
+    /// (a reply, a member of its group), as [`CommentThread::latest_state`] judges it.
+    ///
+    /// Added in 0.9.0.
+    #[must_use]
+    pub fn latest_state_on(&self, target: &AnnotId, model: &StateModel) -> Option<&Annot> {
         self.states
             .iter()
             .map(|m| &m.annot)
-            .filter(|a| a.in_reply_to.as_ref() == Some(&self.comment.id))
+            .filter(|a| a.in_reply_to.as_ref() == Some(target))
             .filter(|a| a.state.as_ref().is_some_and(|s| s.model == *model))
             .reduce(|latest, a| if is_later(a, latest) { a } else { latest })
     }
