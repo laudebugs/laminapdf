@@ -27,7 +27,8 @@ pub fn exchange_of(doc: &laminapdf_model::Document, pages: Option<&[u32]>, file:
 
 /// As [`exchange_of`], writing only the annotations in `annots`. Name every member of a thread
 /// to keep its replies and statuses: an annotation left out of the set is left out of the
-/// exchange, though a reply to it still names it.
+/// exchange, though a reply to it still names it. A reply to the Popup of a comment left out is
+/// written as a comment of its own, as a thread list shows it.
 ///
 /// # Errors
 /// Reading the document.
@@ -86,12 +87,25 @@ fn collect(
             if only.is_some_and(|only| !only.contains(&annot.id)) {
                 continue;
             }
-            if let Some(comment) = comment(doc, *page, annot, &names, &popups)? {
+            if let Some(mut comment) = comment(doc, *page, annot, &names, &popups)? {
+                if only.is_some_and(|only| answers_the_popup_of_another(annot, &popups, only)) {
+                    comment.in_reply_to = None;
+                }
                 out.comments.push(comment);
             }
         }
     }
     Ok(out)
+}
+
+/// Whether `annot` replies to a Popup whose comment isn't in `only`: a thread of its own, whose
+/// reply to that comment an import would skip.
+fn answers_the_popup_of_another(annot: &Annot, popups: &BTreeMap<String, &Annot>, only: &BTreeSet<AnnotId>) -> bool {
+    annot
+        .in_reply_to
+        .as_ref()
+        .and_then(|to| popups.get(&to.to_string())?.parent.as_ref())
+        .is_some_and(|parent| !only.contains(parent))
 }
 
 /// The trailer's `/ID`.

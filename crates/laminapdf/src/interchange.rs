@@ -180,9 +180,6 @@ impl Document {
             Some(ids) => ix::exchange_of_annotations(self.ops(), pages, &self.thread_members(ids)?, file)?,
             None => ix::exchange_of(self.ops(), pages, file)?,
         };
-        if options.ids.is_some() {
-            unanswer_the_absent(&mut exchange);
-        }
         if options.comments == ExportComments::HighlightsAndNotes {
             keep_highlights_and_notes(&mut exchange);
         }
@@ -307,17 +304,6 @@ fn top_of(view: PageTargetView) -> f64 {
         PageTargetView::At { y, .. } | PageTargetView::FitWidth { y } => y.unwrap_or(0.0),
         PageTargetView::FitRect { y0, .. } => y0,
         _ => 0.0,
-    }
-}
-
-/// Makes a comment of each reply whose parent the exchange lacks, as when the ID chosen is that
-/// of a reply to a Popup: an import would skip a reply to a comment that isn't there.
-fn unanswer_the_absent(exchange: &mut ix::Exchange) {
-    let names: BTreeSet<String> = exchange.comments.iter().filter_map(ix::Comment::name).collect();
-    for comment in &mut exchange.comments {
-        if comment.in_reply_to.as_ref().is_some_and(|p| !names.contains(p)) {
-            comment.in_reply_to = None;
-        }
     }
 }
 
