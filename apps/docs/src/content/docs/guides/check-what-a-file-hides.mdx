@@ -93,6 +93,18 @@ Undo puts back what a sanitise removed. A sanitise that found nothing to remove 
 
 The rewrite keeps the first half of the file's ID (`/ID`), which stays the same across saves so signatures and caches can recognise the file. It also links the sanitised file to the original, so anyone holding both can tell they are one document.
 
+## Mark what must go
+
+A box drawn over text doesn't remove it. Real redaction starts with marks: each one is a `Redact` annotation over text or an area, and it holds only where it is and how the box will look, never the words under it. `mark_redaction` (`markRedaction` in TypeScript) marks the lines a selection gives, and `mark_redaction_area` (`markRedactionArea`) marks an area. A mark is a comment as far as signatures are concerned, so it saves as an update that approval signatures allow.
+
+Review the marks before anything goes. `redaction_marks` (`redactionMarks()`) lists each mark with its review state and the text under it now; `SetReviewState` (`setReviewState`) accepts or rejects one. `redaction_selection` (`redactionSelection()`) says exactly what a set of marks takes: every glyph a mark touches, the whole word around it, and invisible text within a point of it. It also gives the words to look for elsewhere in the file. A preview draws from it, and applying will remove the same glyphs.
+
+This example marks an area of the first page, accepts the mark and counts what it takes:
+
+<Example ts="packages/sdk/examples/mark-for-redaction.ts" rust="crates/laminapdf/examples/mark_for_redaction.rs" output="fixtures/reveal/examples/mark_for_redaction.txt" />
+
+Marking removes nothing yet: applying the marks comes in a later release.
+
 ## From TypeScript and the command line
 
 `@laminapdf/sdk` doesn't have `reveal` or the redaction warnings yet, though it can sanitise. The command line runs the same checks: `laminapdf reveal` reports each category, and `laminapdf check` reports failed redactions with its other warnings. [Inspect and check PDFs](/cli/inspect/) shows both.
