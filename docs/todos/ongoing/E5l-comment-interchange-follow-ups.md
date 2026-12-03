@@ -11,7 +11,7 @@
 | Branch | `feat/e5l-comment-follow-ups` |
 | PR title | `feat(ui): close the comment export, flatten and import follow-ups` |
 | Size | M (200–400): three small library additions and their use in the web reader |
-| PR | — |
+| PR | [#959](https://github.com/laudebugs/laminapdf/pull/959) |
 
 ## Goal
 
