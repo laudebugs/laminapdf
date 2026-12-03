@@ -1,5 +1,5 @@
 import type { AddedObject, Op } from "@laminapdf/sdk";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Typing into an added text box when a font it needs can't be fetched, or the op is refused: the
 // text stays (issue #974). `∑` isn't in Helvetica, so saving it fetches a bundled font.
@@ -175,6 +175,13 @@ async function world(objects: AddedObject[] = []) {
 
 /** Everything queued has run. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The controller's first import transforms hundreds of modules, which took more than a test's five
+// seconds on Windows in CI; each test's fresh copy then evaluates them again.
+vi.setConfig({ testTimeout: 30_000 });
+beforeAll(async () => {
+  await import("./controller.ts");
+}, 60_000);
 
 beforeEach(() => {
   online = true;
