@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E8c](../done/E8c-acroform-field-model.md), [E11d](../done/E11d-sanitiser.md), [E12c](./E12c-apply-content-removal.md) |
+| Depends on | [E8c](../done/E8c-acroform-field-model.md), [E11d](../done/E11d-sanitiser.md), [E12c](../ongoing/E12c-apply-content-removal.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0021](../../decisions/0021-pdf-javascript-policy.md) |
 | Branch | `feat/e12d-scrub-annotations-fields-actions` |
 | PR title | `feat(redact): scrub annotations, form fields, actions and scripts` |

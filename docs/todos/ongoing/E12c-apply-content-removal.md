@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12c` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E7c](../done/E7c-content-ir.md), [E7e](../done/E7e-text-runs-and-inline-edit.md), [E11h](../done/E11h-strip-hidden-content.md), [E12b](../done/E12b-mark-and-review.md) |
@@ -37,16 +37,16 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - `/ActualText`, `/Alt` and `/E` of marked content holding removed glyphs cleared (`Removal::cleared`)
 - The overlay as its own content stream appended to `/Contents`, tagged as an `Artifact`: fill box and `/OverlayText` (Helvetica, `/Repeat`); another tool's `/RO` ignored and reported; applied marks removed, rejected and unreviewed ones kept
 - `StripHiddenContent` uses the placeholder for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)); off-layer, low-contrast and tiny text keeps the exact advance
-- **Gate:** `ApplyRedactions` is partial after this PR and safe only because it is gated: it fails closed for marks reaching into forms, but leaves patterns, annotation appearances, soft masks, paths and images under a mark in place until E12g, E12h and E12k, and the other layers until E12d, E12l and E12m. The variant and its engine sit behind `#[cfg(laminapdf_unstable_redaction)]` in `laminapdf-ops` and `laminapdf-content`, a compiler flag set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` (as tokio's `tokio_unstable`), never a Cargo feature: `--all-features` in CI and `cargo xtask since`, docs.rs and dependent crates can't reach it. The workspace's `[lints.rust] unexpected_cfgs` declares the name. Without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). [E12o](E12o-ungate-and-sdk.md) removes the `cfg`
+- **Gate:** `ApplyRedactions` is partial after this PR and safe only because it is gated: it fails closed for marks reaching into forms, but leaves patterns, annotation appearances, soft masks, paths and images under a mark in place until E12g, E12h and E12k, and the other layers until E12d, E12l and E12m. The variant and its engine sit behind `#[cfg(laminapdf_unstable_redaction)]` in `laminapdf-ops` and `laminapdf-content`, a compiler flag set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` (as tokio's `tokio_unstable`), never a Cargo feature: `--all-features` in CI and `cargo xtask since`, docs.rs and dependent crates can't reach it. The workspace's `[lints.rust] unexpected_cfgs` declares the name. Without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). [E12o](../ready/E12o-ungate-and-sdk.md) removes the `cfg`
 - **CI:** a dedicated step in the fast lane builds, runs clippy on (native and `wasm32`) and tests `laminapdf-content` and `laminapdf-ops` with that `RUSTFLAGS`, in its own target directory so the flag doesn't invalidate the shared cache
 
 **Out of scope** (and which todo covers it)
 
-- Forms, patterns, Type 3 procedures and appearances on the draw path (copy on write, pruning): [E12g](E12g-draw-graph-and-copy-on-write.md); until then a mark whose area reaches into a Form XObject fails with `redaction-incomplete` (fail closed)
-- Paths and shadings: [E12h](E12h-paths-shadings-patterns.md); images: [E12k](E12k-image-pixels.md)
-- Annotations, fields, actions, scripts: [E12d](E12d-scrub-annotations-fields-actions.md); metadata and attachments: [E12l](E12l-scrub-metadata-attachments.md)
-- Fonts and the structure tree: [E12m](E12m-fonts-and-tags.md)
-- The verification check: [E12i](E12i-verify-and-report.md); the save and the rewrite: [E12n](E12n-save-scan-and-rewrite.md); ungating: [E12o](E12o-ungate-and-sdk.md)
+- Forms, patterns, Type 3 procedures and appearances on the draw path (copy on write, pruning): [E12g](../ready/E12g-draw-graph-and-copy-on-write.md); until then a mark whose area reaches into a Form XObject fails with `redaction-incomplete` (fail closed)
+- Paths and shadings: [E12h](../ready/E12h-paths-shadings-patterns.md); images: [E12k](../ready/E12k-image-pixels.md)
+- Annotations, fields, actions, scripts: [E12d](../ready/E12d-scrub-annotations-fields-actions.md); metadata and attachments: [E12l](../ready/E12l-scrub-metadata-attachments.md)
+- Fonts and the structure tree: [E12m](../ready/E12m-fonts-and-tags.md)
+- The verification check: [E12i](../ready/E12i-verify-and-report.md); the save and the rewrite: [E12n](../ready/E12n-save-scan-and-rewrite.md); ungating: [E12o](../ready/E12o-ungate-and-sdk.md)
 
 **Editor facts**
 
@@ -77,7 +77,7 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - [ ] `width-a.pdf` and `width-b.pdf` (standard 14 fonts, not embedded), which differ only in the redacted name's width, give identical content streams for both a text mark and an area mark; E12n extends the test to the whole file with a fixed entropy seed
 - [ ] On `text-justified.pdf` and `text-split-bt.pdf` the affected line carries no `Tw` or `Tc`, and every glyph after the gap sits at the same position in both width variants; on `text-centred.pdf`, `text-right.pdf` and `text-rtl.pdf` neither end of the line differs between width variants; on `text-columns.pdf` the next column doesn't move
 - [ ] Gate holds: without the `cfg`, `applyRedactions` JSON is rejected as an unknown op; `cargo build --all-features` of the workspace has no `ApplyRedactions`; the generated `@laminapdf/sdk` `.d.ts` has none (a test greps it); the web and desktop builds expose no apply action
-- [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12o](E12o-ungate-and-sdk.md) when the gate is removed; no v1 sample is frozen for a gated op
+- [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12o](../ready/E12o-ungate-and-sdk.md) when the gate is removed; no v1 sample is frozen for a gated op
 - [ ] Behind the `cfg`, `ApplyRedactions` reports class `Document` and `requires_rewrite = true`; a test runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock, usage rights) and asserts `Conflict` on each ([ADR 0007](../../decisions/0007-save-planner.md) §2)
 
 ## Post-merge checks
