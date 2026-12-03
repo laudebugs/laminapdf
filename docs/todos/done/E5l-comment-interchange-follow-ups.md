@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E5l` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [E5 plan §2.3](../../plans/editor/e5-review-stamps-interchange.md#23-interchange-and-the-summary) ([full-editor §E5](../../plans/full-editor.md#e5-review-stamps-and-interchange)) |
 | Round / milestone | Editor phase 3 (E4–E5) — M6 Annotator |
-| Depends on | [E5i](../done/E5i-interchange-flatten-summary-ui.md) |
+| Depends on | [E5i](./E5i-interchange-flatten-summary-ui.md) |
 | ADRs | Follows [0006](../../decisions/0006-op-log-and-undo.md), [0027](../../decisions/0027-coordinates-units-and-page-indexing.md) |
 | Branch | `feat/e5l-comment-follow-ups` |
 | PR title | `feat(ui): close the comment export, flatten and import follow-ups` |
@@ -36,15 +36,15 @@ Close the four gaps E5i left between the web reader and Paper C06 and C07 ([#825
 
 ## Tasks
 
-- [ ] `PageComment::hidden` and the Flatten dialog's "Not counted" line
-- [ ] `ExportCommentsOptions::ids` and its use in the Export dialog
-- [ ] Section titles in Markdown's page headings
-- [ ] The file drop
+- [x] `PageComment::hidden` and the Flatten dialog's "Not counted" line
+- [x] `ExportCommentsOptions::ids` and its use in the Export dialog
+- [x] Section titles in Markdown's page headings
+- [x] The file drop
 
 ## Acceptance criteria
 
-- [ ] A test fails without each change
-- [ ] The drop and the dialogs were tried in the built reader in a browser
+- [x] A test fails without each change
+- [x] The drop and the dialogs were tried in the built reader in a browser
 
 ## Post-merge checks
 
@@ -66,8 +66,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR added this file in `ongoing/` in its first commit
-- [ ] The change follows the guidelines that apply to it
-- [ ] `/code-review` process followed, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR, board regenerated
+- [x] Claimed: the work PR added this file in `ongoing/` in its first commit
+- [x] The change follows the guidelines that apply to it
+- [x] `/code-review` process followed, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR, board regenerated
