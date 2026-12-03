@@ -26,6 +26,7 @@ import type { CommentController } from "./controller.ts";
 import { kindName } from "./ops.ts";
 import {
   counts,
+  hiddenAmong,
   KINDS,
   madeAt,
   NO_FILTER,
@@ -198,7 +199,7 @@ export function CommentsDock({ controller, viewer }: { controller: CommentContro
     <CommentsPanel
       total={counted.length}
       open={counted.filter((t) => t.status === "open").length}
-      hidden={all.length - counted.length}
+      hiddenCount={hiddenAmong(all)}
       groups={grouped(shown, sort)}
       query={query}
       onQuery={setQuery}

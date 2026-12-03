@@ -68,11 +68,6 @@ export function previewOf(text: string, scopes: CommentScopes, choice: CommentEx
   return { text, items: items.length, pages: pagesOf(items).length };
 }
 
-/** How many comments among `threads` are hidden, which Flatten leaves as they are. */
-export function hiddenAmong(threads: readonly ThreadView[]): number {
-  return threads.length - onScreen(threads).length;
-}
-
 /** How many comments each Flatten scope names, the hidden ones left out. */
 export function flattenCounts(scopes: CommentScopes): FlattenCounts {
   const count = (threads: readonly ThreadView[]) => onScreen(threads).length;

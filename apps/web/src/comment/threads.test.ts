@@ -1,15 +1,6 @@
 import type { CommentThread } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import {
-  counts,
-  matches,
-  NO_FILTER,
-  onScreen,
-  pdfTime,
-  shownThreads,
-  type ThreadView,
-  threadViews,
-} from "./threads.ts";
+import { counts, matches, NO_FILTER, pdfTime, shownThreads, type ThreadView, threadViews } from "./threads.ts";
 
 /** An annotation as `commentThreads` gives it, with only what the panel reads. */
 function annotation(id: string, subtype: string, extra: Record<string, unknown> = {}) {
@@ -113,15 +104,24 @@ describe("counts", () => {
     const c = counts(THREADS);
     expect([c.statuses.get("open"), c.authors.get("Ada"), c.kinds.get("markup")]).toEqual([1, 2, 1]);
   });
+});
 
-  it("leaves hidden comments out of the counts, and keeps their authors on offer", () => {
-    const [first, second, third] = THREADS as [ThreadView, ThreadView, ThreadView];
-    const all = [first, { ...second, hidden: true }, third];
+// The panel's counts leave hidden comments out (https://github.com/laudebugs/laminapdf/issues/975).
+describe("hidden comments", () => {
+  const [first, second, third] = THREADS as [ThreadView, ThreadView, ThreadView];
+  const all = [first, { ...second, hidden: true }, third];
+
+  it("are left out of the filter menu's counts", () => {
     const c = counts(all);
-    expect(onScreen(all).map((t) => t.id)).toEqual(["a1", "a3"]);
-    expect([c.statuses.get("accepted"), c.authors.get("Ben"), c.kinds.get("drawings")]).toEqual([0, 0, 0]);
+    expect([c.statuses.get("accepted"), c.kinds.get("drawings")]).toEqual([0, 0]);
     expect([c.statuses.get("open"), c.authors.get("Ada"), c.kinds.get("notes")]).toEqual([1, 2, 1]);
-    // The list keeps it.
+  });
+
+  it("keep their authors on offer in the filter menu", () => {
+    expect(counts(all).authors.get("Ben")).toBe(0);
+  });
+
+  it("stay in the list", () => {
     expect(shownThreads(all, NO_FILTER, "", "page").map((t) => t.id)).toEqual(["a1", "a2", "a3"]);
   });
 });

@@ -71,7 +71,7 @@ export interface CommentsPanelProps {
   readonly total: number;
   readonly open: number;
   /** How many more threads are hidden: listed, and left out of `total` and `open`. */
-  readonly hidden?: number;
+  readonly hiddenCount?: number;
   /** The groups shown, after the search and the filters. */
   readonly groups: readonly CommentPageGroup[];
   /** The search field's text. */
@@ -316,7 +316,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
   const shown = groups.flatMap((g) => g.threads);
   const countShown = shown.filter((t) => t.hidden !== true).length;
   // A file whose comments are all hidden counts none, yet has threads to list.
-  const empty = total + (props.hidden ?? 0) === 0;
+  const empty = total + (props.hiddenCount ?? 0) === 0;
   const filtered = props.query.trim() !== "" || props.filters.some((s) => s.options.some((o) => o.on));
   const ticked = shown.filter((t) => props.selected.has(t.id)).map((t) => t.id);
   const all = shown.length > 0 && ticked.length === shown.length;

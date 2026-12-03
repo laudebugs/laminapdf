@@ -8,7 +8,7 @@ On a file with hidden comments, the panel's heading and Flatten disagreed. The h
 
 ## Reproduce it
 
-Open [`flatten.pdf`](../../../fixtures/annotations/flatten.pdf), choose Comment, press the Comments button and compare the heading with **More › Flatten comments…**.
+Open [`flatten.pdf`](../../../fixtures/annotations/flatten.pdf), choose Comment, press the Comments button and compare the heading with **More › Flatten comments…**. The file has 11 threads, 3 of them hidden: the heading counted 11, and Flatten counts 8.
 
 ## Cause
 

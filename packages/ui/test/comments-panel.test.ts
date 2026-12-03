@@ -24,7 +24,7 @@ const HIDDEN: CommentThreadItem = {
 const PANEL: CommentsPanelProps = {
   total: 0,
   open: 0,
-  hidden: 1,
+  hiddenCount: 1,
   groups: [{ title: undefined, threads: [HIDDEN] }],
   query: "",
   onQuery: noop,
@@ -48,6 +48,7 @@ const PANEL: CommentsPanelProps = {
 const render = (props: Partial<CommentsPanelProps>) =>
   renderToStaticMarkup(createElement(CommentsPanel, { ...PANEL, ...props }));
 
+// The panel's counts leave hidden comments out (https://github.com/laudebugs/laminapdf/issues/975).
 describe("the Comments panel with hidden comments", () => {
   it("lists them under counts that leave them out, though none is left to count", () => {
     const html = render({});
@@ -62,6 +63,6 @@ describe("the Comments panel with hidden comments", () => {
   });
 
   it("says there are no comments only for a file with none", () => {
-    expect(render({ hidden: 0, groups: [] })).toContain("No comments yet");
+    expect(render({ hiddenCount: 0, groups: [] })).toContain("No comments yet");
   });
 });

@@ -223,6 +223,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  // The panel's counts leave hidden comments out (https://github.com/laudebugs/laminapdf/issues/975).
   it("lists hidden comments in the panel and counts them apart, as Flatten does", async () => {
     const watched = await open(HIDDEN);
     const { page } = watched;

@@ -199,9 +199,19 @@ export function shownThreads(
   return shown.sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
 }
 
-/** The comments among `threads` that show on screen: the ones the panel and Flatten count (C07). */
+/** Whether `thread`'s comment shows on screen, and so is one the panel and Flatten count (C07). */
+function shows(thread: ThreadView): boolean {
+  return !thread.hidden;
+}
+
+/** The comments among `threads` that show on screen. */
 export function onScreen(threads: readonly ThreadView[]): ThreadView[] {
-  return threads.filter((t) => !t.hidden);
+  return threads.filter(shows);
+}
+
+/** How many comments among `threads` are hidden: the ones those counts leave out. */
+export function hiddenAmong(threads: readonly ThreadView[]): number {
+  return threads.length - onScreen(threads).length;
 }
 
 /**
@@ -218,7 +228,7 @@ export function counts(threads: readonly ThreadView[]): {
   const kinds = new Map<ThreadKind, number>();
   const add = <K>(map: Map<K, number>, key: K, n: number) => map.set(key, (map.get(key) ?? 0) + n);
   for (const t of threads) {
-    const n = t.hidden ? 0 : 1;
+    const n = shows(t) ? 1 : 0;
     add(statuses, t.status, n);
     add(authors, t.author ?? "", n);
     add(kinds, t.kind, n);

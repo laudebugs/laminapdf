@@ -4,7 +4,6 @@ import {
   exportOptions,
   flattenCounts,
   flattenOp,
-  hiddenAmong,
   pagesOf,
   previewOf,
   scopeCounts,
@@ -12,7 +11,7 @@ import {
   summaryCounts,
   summaryRequest,
 } from "./interchange-data.ts";
-import type { ThreadView } from "./threads.ts";
+import { hiddenAmong, type ThreadView } from "./threads.ts";
 
 /** A thread with only what the dialogs read. */
 const thread = (id: string, page: number, subtype: string, kind: ThreadView["kind"]): ThreadView =>
