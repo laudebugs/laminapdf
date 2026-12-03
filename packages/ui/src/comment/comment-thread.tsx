@@ -50,7 +50,7 @@ export interface CommentThreadItem {
   /** For text markup, the text it marks. */
   readonly quoted: string | undefined;
   readonly note: string;
-  /** Whether the comment doesn't show on screen: the panel lists it and leaves it out of its counts. */
+  /** Whether the comment doesn't show on screen: its heading says Hidden, and the panel's counts leave it out. */
   readonly hidden?: boolean;
   readonly replies: readonly CommentReplyItem[];
 }
@@ -116,7 +116,7 @@ export function CommentThreadSummary({ thread }: { thread: CommentThreadItem }):
   );
 }
 
-/** The header line: type mark, author, type, date and status. */
+/** The header line: type mark, author, type, date, status and, for a hidden comment, that it is. */
 export function CommentThreadHeading({ thread }: { thread: CommentThreadItem }): ReactNode {
   return (
     <span className="paper-comment-thread-heading">
@@ -131,6 +131,7 @@ export function CommentThreadHeading({ thread }: { thread: CommentThreadItem }):
         {thread.when === undefined ? null : ` · ${thread.when}`}
       </span>
       <StatusBadge status={thread.status} />
+      {thread.hidden === true ? <Badge tone="neutral">{laterMessage("comments.hidden")}</Badge> : null}
     </span>
   );
 }

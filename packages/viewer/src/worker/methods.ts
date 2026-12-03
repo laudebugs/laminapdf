@@ -378,7 +378,7 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   formScripts: { run: (_, { signal }) => formScripts(signal) },
   tabOrder: { run: ([index], { signal }) => tabOrder(index as number, signal) },
   textBox: { run: ([id], { signal }) => textBox(id as string, signal) },
-  commentThreads: { run: (_params, { signal }) => commentThreads(signal) },
+  commentThreads: { run: ([pages], { signal }) => commentThreads(pages as readonly number[] | undefined, signal) },
   redactionMarks: { run: (_params, { signal }) => redactionMarks(signal) },
   redactionSelection: {
     run: ([page, areas], { signal }) => redactionSelection(page as number, areas as readonly RedactArea[], signal),

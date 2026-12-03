@@ -48,7 +48,7 @@ export interface ThreadView {
   readonly parts: readonly string[];
   /** Whether the thread is broken: its parent is missing, or its replies loop. */
   readonly broken: boolean;
-  /** Whether the comment doesn't show on screen: the panel lists it uncounted, and Flatten leaves it (C07). */
+  /** Whether the comment doesn't show on screen: the panel marks it and leaves it uncounted, and Flatten leaves it (C07). */
   readonly hidden: boolean;
 }
 
@@ -204,7 +204,7 @@ export function shownThreads(
   return shown.sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
 }
 
-/** Whether `thread`'s comment shows on screen, and so is one the panel and Flatten count (C07). */
+/** Whether `thread`'s comment shows on screen, and so is one the panel, the toolbar and Flatten count (C07). */
 function shows(thread: ThreadView): boolean {
   return !thread.hidden;
 }
@@ -217,6 +217,11 @@ export function onScreen(threads: readonly ThreadView[]): ThreadView[] {
 /** How many comments among `threads` are hidden: the ones those counts leave out. */
 export function hiddenAmong(threads: readonly ThreadView[]): number {
   return threads.length - onScreen(threads).length;
+}
+
+/** The annotations of the hidden threads among `threads`, replies and states too: the toolbar's count leaves them out. */
+export function hiddenAnnotations(threads: readonly ThreadView[]): ReadonlySet<string> {
+  return new Set(threads.filter((t) => !shows(t)).flatMap((t) => [t.id, ...t.parts]));
 }
 
 /**

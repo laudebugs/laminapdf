@@ -73,7 +73,7 @@ import {
 import { TextBoxes, type TextState } from "./text-boxes.ts";
 import { TextEditor } from "./text-editor.ts";
 import { checkedOp, deleteOps, replyOp, statusOps } from "./thread-ops.ts";
-import { type ThreadView, threadOf, threadViews, uncovered } from "./threads.ts";
+import { hiddenAnnotations, type ThreadView, threadOf, threadViews, uncovered } from "./threads.ts";
 import { type MarkTool, markTools, placedMark } from "./tools.ts";
 import { type TouchHost, touchTools } from "./touch-tools.ts";
 
@@ -1132,15 +1132,29 @@ export class CommentController {
     if (mark !== undefined) void this.#finish(centre.page, mark);
   }
 
-  /** Counts the comments on the page in view. */
+  /** The page's count being read: a newer one drops it. */
+  #counting: AbortController | undefined;
+
+  /** Counts the comments on the page in view that show on screen. */
   async #count(): Promise<void> {
+    this.#counting?.abort();
+    const reading = new AbortController();
+    this.#counting = reading;
+    const client = this.#client;
+    if (client === undefined) return;
     const page = this.#viewer.getState().currentPage;
+    const { signal } = reading;
     try {
-      const records = (await this.#client?.pageAnnotations(page)) ?? [];
-      const count = commentCount(records);
-      if (count !== this.#state.count) this.#set({ count });
+      const records = await client.pageAnnotations(page, { signal });
+      let count = commentCount(records);
+      // Only a comment's thread says whether it is hidden; a page without comments needs no read.
+      if (count > 0) {
+        const threads = threadViews(await client.commentThreads({ pages: [page], signal }));
+        count = commentCount(records, hiddenAnnotations(threads));
+      }
+      if (!signal.aborted && count !== this.#state.count) this.#set({ count });
     } catch {
-      // The page can't be read: the count stays as it was.
+      // The page can't be read, or a newer count took over: the count stays as it was.
     }
   }
 

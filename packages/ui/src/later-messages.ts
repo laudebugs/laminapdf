@@ -1035,6 +1035,7 @@ const EN = {
   "comments.reply.added": "Reply added",
   "comments.status": "Status",
   "comments.checked": "Mark as checked",
+  "comments.hidden": "Hidden",
   "comments.select": "Select {thread}",
   "comments.select.all": "Select all shown",
   "comments.selected": "{count} selected",

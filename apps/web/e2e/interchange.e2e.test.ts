@@ -1,10 +1,11 @@
 // Import, export, flatten and the comment summary (Paper C06, C07) in this run's browser, on
 // fixtures/annotations/review.pdf: three comments deleted and brought back from an exported XFDF,
 // which the saved file keeps; the comments a search leaves shown exported on their own; an XFDF
-// file dropped on the window; flatten.pdf's hidden comments listed but left out of the panel's
-// and Flatten's counts; every comment flattened and the saved file read back; the summary opened
-// in a new tab with the document unchanged; and Flatten on a file certified at P3, which offers
-// only a copy. axe finds nothing serious in the dialogs.
+// file dropped on the window; flatten.pdf's hidden comments listed and marked, and left out of
+// Select all shown and of the toolbar's, the panel's and Flatten's counts; every comment flattened
+// and the saved file read back; the summary opened in a new tab with the document unchanged; and
+// Flatten on a file certified at P3, which offers only a copy. axe finds nothing serious in the
+// dialogs.
 
 import { readFileSync } from "node:fs";
 import { env } from "node:process";
@@ -228,6 +229,10 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
   it("lists hidden comments in the panel and counts them apart, as Flatten does", async () => {
     const watched = await open(HIDDEN);
     const { page } = watched;
+    // Page 1's ten comments and their one reply, less the three hidden
+    // (https://github.com/laudebugs/laminapdf/issues/983). The first read can take a while.
+    await page.getByText("8 comments on this page", { exact: true }).waitFor({ timeout: 30_000 });
+    await shot(page, "toolbar-hidden");
     await page.getByRole("button", { name: "Comments", exact: true }).click();
     // Eleven threads, of which one is Hidden, one NoView and one in a layer that is off.
     await expect.poll(() => threads(page).count()).toBe(11);
@@ -239,7 +244,19 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await page.keyboard.press("Escape");
     await panel(page).getByText("8 of 8 shown", { exact: true }).waitFor();
     expect(await threads(page).count()).toBe(11);
+    // Each hidden row says so; Select all shown ticks the others, and a hidden one by hand
+    // (https://github.com/laudebugs/laminapdf/issues/983).
+    const hidden = threads(page).filter({ has: page.getByText("Hidden", { exact: true }) });
+    expect(await hidden.count()).toBe(3);
+    await panel(page).getByText("Select all shown", { exact: true }).click();
+    await panel(page).getByRole("button", { name: "Delete 8…", exact: true }).waitFor();
+    await hidden.first().locator(".paper-comment-thread-tick").click();
+    await panel(page).getByRole("button", { name: "Delete 9…", exact: true }).waitFor();
     await shot(page, "panel-hidden");
+    await panel(page).getByText("Select all shown", { exact: true }).click();
+    await panel(page)
+      .getByRole("button", { name: /^Delete \d/ })
+      .waitFor({ state: "detached" });
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Flatten comments…", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });

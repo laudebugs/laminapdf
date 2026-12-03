@@ -10,8 +10,10 @@ The list still shows every thread, as C04 asks ("See every comment in the file a
 - [`comments-panel.test.ts`](../../../packages/ui/test/comments-panel.test.ts): the panel leaves hidden rows out of how many are shown, and lists a file's comments when all are hidden.
 - [`interchange.e2e.test.ts`](../../../apps/web/e2e/interchange.e2e.test.ts): on `flatten.pdf`, the panel's heading counts what Flatten counts, and the list holds the hidden comments too.
 
-## Left alone
+## Settled afterwards
 
-- Rows carry no mark that says a comment is hidden; the design draws none.
-- **Select all shown** ticks hidden rows too, so on `flatten.pdf` filtered to Open the header reads "8 of 8 shown" and the footer offers "Delete 11…".
-- The Comment toolbar's "n comments on this page" still counts the page's annotations, hidden ones among them.
+The first fix left three questions open, which the owner decided on 2026-12-03 ([#983](https://github.com/laudebugs/laminapdf/issues/983)):
+
+- Each hidden row now carries a **Hidden** badge.
+- **Select all shown** ticks only the comments the counts include. On `flatten.pdf` filtered to Open, the header reads "8 of 8 shown" and the footer offers "Delete 8…", not "Delete 11…".
+- The Comment toolbar's "n comments on this page" leaves hidden comments out: page 1 of `flatten.pdf` reads 8, not 11. The count reads the page's threads (`commentThreads` with `pages`), since only a thread says whether its comment is hidden.

@@ -70,7 +70,7 @@ export interface CommentsPanelProps {
   /** The threads in the file that show on screen, and how many of them are open. */
   readonly total: number;
   readonly open: number;
-  /** How many more threads are hidden: listed, and left out of `total` and `open`. */
+  /** How many more threads are hidden: listed with a mark, and left out of `total` and `open`. */
   readonly hiddenCount?: number;
   /** The groups shown, after the search and the filters. */
   readonly groups: readonly CommentPageGroup[];
@@ -314,12 +314,13 @@ function usePanelFocus({ focus, onFocused }: CommentsPanelProps) {
 export function CommentsPanel(props: CommentsPanelProps): ReactNode {
   const { total, groups } = props;
   const shown = groups.flatMap((g) => g.threads);
-  const countShown = shown.filter((t) => t.hidden !== true).length;
+  // The comments shown that the counts include: all "Select all shown" ticks. A hidden one is ticked by hand.
+  const counted = shown.filter((t) => t.hidden !== true);
   // A file whose comments are all hidden counts none, yet has threads to list.
   const empty = total + (props.hiddenCount ?? 0) === 0;
   const filtered = props.query.trim() !== "" || props.filters.some((s) => s.options.some((o) => o.on));
   const ticked = shown.filter((t) => props.selected.has(t.id)).map((t) => t.id);
-  const all = shown.length > 0 && ticked.length === shown.length;
+  const all = counted.length > 0 && counted.every((t) => props.selected.has(t.id));
   const root = usePanelFocus(props);
   const titleId = useId();
   return (
@@ -331,7 +332,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
           </h2>
           <p className="paper-comments-count" aria-live="polite">
             {filtered
-              ? laterMessage("comments.shown", { shown: countShown, count: total })
+              ? laterMessage("comments.shown", { shown: counted.length, count: total })
               : laterCountMessage(total, { one: "comments.count.one", many: "comments.count" }, { open: props.open })}
           </p>
         </div>
@@ -390,9 +391,11 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
               <Checkbox
                 isSelected={all}
                 isIndeterminate={ticked.length > 0 && !all}
+                isDisabled={counted.length === 0}
                 onChange={(on) =>
+                  // Unticking clears every row shown, the ones ticked by hand too.
                   props.onSelect(
-                    shown.map((t) => t.id),
+                    (on ? counted : shown).map((t) => t.id),
                     on,
                   )
                 }
