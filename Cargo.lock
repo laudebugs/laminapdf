@@ -3752,6 +3752,7 @@ name = "laminapdf-text"
 version = "0.8.0"
 dependencies = [
  "harfrust",
+ "icu_normalizer",
  "icu_properties",
  "icu_segmenter",
  "laminapdf-content",

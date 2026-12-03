@@ -17,6 +17,7 @@ mod freetext;
 pub(crate) mod freetext_keys;
 mod freetext_patch;
 pub(crate) mod geom;
+mod redact;
 mod redraw;
 mod reply;
 mod spec;
@@ -47,6 +48,7 @@ pub use freetext::{
 pub use freetext_patch::FreeTextPatch;
 pub(crate) use geom::quad_points;
 pub use geom::{AnnotColor, Opacity};
+pub use redact::{MarkRedaction, Redact, RedactArea, RedactLook, RedactPatch};
 pub use reply::{AddReply, ReviewState, SetReviewState};
 pub use spec::{
     AnnotSpec, AnnotSpecPatch, Caret, CaretPatch, CaretSymbol, MarkupKind, Note, NoteIcon, NotePatch, TextMarkup,
@@ -257,6 +259,11 @@ impl UpdateAnnot {
             || ((self.contents.is_some() || new_text) && flags.has(AnnotFlags::LOCKED_CONTENTS))
         {
             return Err(Error::AnnotationLocked(self.id.clone()));
+        }
+        // A redaction mark holds no text: its `/Contents` would be the place a copy of the text
+        // it covers leaks from.
+        if matches!(&self.contents, Some(Some(_))) && found.annot.subtype == AnnotSubtype::Redact {
+            return Err(Error::InvalidOp("a redaction mark holds no contents"));
         }
         // `/Contents` is the plain copy of the text the box draws, written with it.
         if self.contents.is_some() && found.annot.subtype == AnnotSubtype::FreeText {

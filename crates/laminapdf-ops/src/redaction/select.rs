@@ -1,0 +1,367 @@
+//! Which glyphs a set of marks takes (E12 plan §3.1), over glyph boxes in page space: any
+//! glyph whose box (its quad joined with its own drawing box) meets a mark in an area greater
+//! than zero, invisible text within 1 point, and then every glyph of a word the mark takes
+//! part of, in scripts written with spaces. Pure geometry and text, so it is tested on its own.
+
+use std::ops::Range;
+
+use laminapdf_text::word_spans;
+
+use super::geometry::{Quad, bounds, grown, overlaps};
+
+/// How near an invisible glyph may come to a mark and still go: OCR text is often a little off
+/// the scan's ink (§3.1).
+pub(crate) const OCR_TOLERANCE: f64 = 1.0;
+
+/// What selection reads of a glyph.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GlyphIn {
+    /// Its quad in page space.
+    pub(crate) quad: Quad,
+    /// Its own drawing box in page space, where the font gives one.
+    pub(crate) ink: Option<Quad>,
+    /// Drawn in text rendering mode 3 or 7.
+    pub(crate) invisible: bool,
+    /// The text it stands for.
+    pub(crate) text: String,
+    /// Its size in user space.
+    pub(crate) size: f64,
+}
+
+impl GlyphIn {
+    fn meets(&self, area: &Quad) -> bool {
+        let boxes = std::iter::once(&self.quad).chain(self.ink.as_ref());
+        if self.invisible {
+            boxes.into_iter().any(|b| overlaps(&grown(b, OCR_TOLERANCE), area))
+        } else {
+            boxes.into_iter().any(|b| overlaps(b, area))
+        }
+    }
+}
+
+/// A line's text with the glyph each byte of it came from: the glyphs' text in order, with a
+/// space where the pen jumps forward over a fifth of the size between two glyphs that have
+/// none.
+struct LineText {
+    text: String,
+    /// For each glyph of the line, its bytes in `text`.
+    spans: Vec<Range<usize>>,
+}
+
+fn line_text(glyphs: &[GlyphIn], line: Range<usize>) -> LineText {
+    let mut text = String::new();
+    let mut spans = Vec::with_capacity(line.len());
+    let mut previous: Option<&GlyphIn> = None;
+    for glyph in glyphs.get(line).unwrap_or_default() {
+        if let Some(prev) = previous {
+            let (end, start) = (prev.quad[1], glyph.quad[0]);
+            let gap = (start.0 - end.0).hypot(start.1 - end.1);
+            let spaced = prev.text.ends_with(char::is_whitespace) || glyph.text.starts_with(char::is_whitespace);
+            if !spaced && gap > 0.2 * prev.size.max(glyph.size) {
+                text.push(' ');
+            }
+        }
+        let start = text.len();
+        text.push_str(&glyph.text);
+        spans.push(start..text.len());
+        previous = Some(glyph);
+    }
+    LineText { text, spans }
+}
+
+/// Which of `glyphs` the marks `areas` take: those they meet, then the rest of each word they
+/// take part of. `lines` are the glyph ranges of the page's lines; a glyph in no line is taken
+/// only when a mark meets it.
+pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], areas: &[Quad]) -> Vec<bool> {
+    let mut taken: Vec<bool> = glyphs.iter().map(|g| areas.iter().any(|a| g.meets(a))).collect();
+    for line in lines {
+        let LineText { text, spans } = line_text(glyphs, line.clone());
+        for word in word_spans(&text) {
+            // In a script written without spaces a word boundary can't be found here, so only
+            // the glyphs a mark meets go (§3.1).
+            if !word.word_like || word.spaceless {
+                continue;
+            }
+            let members: Vec<usize> = spans
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.start < word.range.end && word.range.start < s.end)
+                .map(|(i, _)| line.start + i)
+                .collect();
+            if members.iter().any(|&i| taken.get(i).copied().unwrap_or(false)) {
+                for i in members {
+                    if let Some(slot) = taken.get_mut(i) {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+    }
+    taken
+}
+
+/// One removed stretch: consecutive taken glyphs of one line, all visible or all invisible.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Stretch {
+    /// Its glyphs, indices into the page's glyphs.
+    pub(crate) glyphs: Range<usize>,
+    /// Its text, white space collapsed.
+    pub(crate) text: String,
+    /// Whether its glyphs are invisible (an OCR layer).
+    pub(crate) invisible: bool,
+}
+
+/// The stretches of taken glyphs, line by line in order.
+pub(crate) fn stretches(glyphs: &[GlyphIn], lines: &[Range<usize>], taken: &[bool]) -> Vec<Stretch> {
+    let mut out = Vec::new();
+    for line in lines {
+        let LineText { text, spans } = line_text(glyphs, line.clone());
+        let mut current: Option<(usize, bool)> = None;
+        let close = |from: usize, to: usize, invisible: bool, out: &mut Vec<Stretch>| {
+            let (Some(a), Some(b)) = (spans.get(from - line.start), spans.get(to - 1 - line.start)) else {
+                return;
+            };
+            let words = text.get(a.start..b.end).unwrap_or_default();
+            out.push(Stretch {
+                glyphs: from..to,
+                text: words.split_whitespace().collect::<Vec<_>>().join(" "),
+                invisible,
+            });
+        };
+        for i in line.clone() {
+            let glyph = glyphs.get(i);
+            let is_taken = taken.get(i).copied().unwrap_or(false);
+            let invisible = glyph.is_some_and(|g| g.invisible);
+            match current {
+                Some((start, inv)) if !is_taken || inv != invisible => {
+                    close(start, i, inv, &mut out);
+                    current = is_taken.then_some((i, invisible));
+                }
+                None if is_taken => current = Some((i, invisible)),
+                _ => {}
+            }
+        }
+        if let Some((start, inv)) = current {
+            close(start, line.end, inv, &mut out);
+        }
+    }
+    out
+}
+
+/// The box a stretch's glyphs cover, along their line: from the first glyph's baseline start to
+/// the farthest glyph's end, across the tallest glyph. `None` for a stretch with no glyphs.
+pub(crate) fn covers(glyphs: &[GlyphIn]) -> Option<Quad> {
+    let (along, up, origin) = frame(glyphs)?;
+    let (mut lo, mut hi, mut down, mut top) = (f64::INFINITY, f64::NEG_INFINITY, 0.0_f64, 0.0_f64);
+    for g in glyphs {
+        for p in std::iter::once(&g.quad).chain(g.ink.as_ref()).flatten() {
+            let d = (p.0 - origin.0, p.1 - origin.1);
+            let a = d.0 * along.0 + d.1 * along.1;
+            let u = d.0 * up.0 + d.1 * up.1;
+            lo = lo.min(a);
+            hi = hi.max(a);
+            down = down.min(u);
+            top = top.max(u);
+        }
+    }
+    Some(oriented(origin, along, up, lo, hi, down, top))
+}
+
+/// The fixed 2 em box a stretch is redrawn as (§3.2): it starts where the stretch starts in
+/// writing order (its far end on a right-to-left line), 2 em of its first glyph's size long,
+/// as tall as the glyphs.
+pub(crate) fn snapped(glyphs: &[GlyphIn], right_to_left: bool) -> Option<Quad> {
+    let first = glyphs.first()?;
+    let full = covers(glyphs)?;
+    let (along, up, origin) = frame(glyphs)?;
+    let along_of = |p: (f64, f64)| (p.0 - origin.0) * along.0 + (p.1 - origin.1) * along.1;
+    let up_of = |p: (f64, f64)| (p.0 - origin.0) * up.0 + (p.1 - origin.1) * up.1;
+    let (lo, hi) = full
+        .iter()
+        .map(|p| along_of(*p))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
+    let (down, top) = full
+        .iter()
+        .map(|p| up_of(*p))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
+    let width = 2.0 * first.size;
+    let (start, end) = if right_to_left {
+        (hi - width, hi)
+    } else {
+        (lo, lo + width)
+    };
+    Some(oriented(origin, along, up, start, end, down, top))
+}
+
+/// The unit vectors along and up a stretch's line, in page space, and its first glyph's
+/// baseline start. Along runs from the first glyph's baseline start to its end (to the last
+/// glyph's end when the first has no width); up is along turned towards the glyph's top.
+fn frame(glyphs: &[GlyphIn]) -> Option<((f64, f64), (f64, f64), (f64, f64))> {
+    let first = glyphs.first()?;
+    let last = glyphs.last()?;
+    let origin = first.quad[0];
+    let unit = |d: (f64, f64)| {
+        let len = d.0.hypot(d.1);
+        (len > 1e-9).then(|| (d.0 / len, d.1 / len))
+    };
+    let along = unit((first.quad[1].0 - origin.0, first.quad[1].1 - origin.1))
+        .or_else(|| unit((last.quad[1].0 - origin.0, last.quad[1].1 - origin.1)))
+        .unwrap_or((1.0, 0.0));
+    // Turned a quarter, towards where the glyph's top is (y down in page space).
+    let top = (first.quad[3].0 - origin.0, first.quad[3].1 - origin.1);
+    let left = (along.1, -along.0);
+    let up = if left.0 * top.0 + left.1 * top.1 >= 0.0 {
+        left
+    } else {
+        (-left.0, -left.1)
+    };
+    Some((along, up, origin))
+}
+
+/// The quad from `lo` to `hi` along and `down` to `top` up, from `origin`.
+fn oriented(origin: (f64, f64), along: (f64, f64), up: (f64, f64), lo: f64, hi: f64, down: f64, top: f64) -> Quad {
+    let at = |a: f64, u: f64| (origin.0 + along.0 * a + up.0 * u, origin.1 + along.1 * a + up.1 * u);
+    [at(lo, down), at(hi, down), at(hi, top), at(lo, top)]
+}
+
+/// The axis-aligned box around a quad.
+pub(crate) fn box_of(q: &Quad) -> [f64; 4] {
+    bounds(q.iter().copied()).unwrap_or([0.0; 4])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::geometry::rect_quad;
+    use super::*;
+
+    /// Glyphs of `text`, each 6 points wide, 12 high, from `x` on the baseline y = 100.
+    fn line(text: &str, x: f64) -> Vec<GlyphIn> {
+        text.chars()
+            .enumerate()
+            .map(|(i, c)| {
+                let x0 = x + 6.0 * i as f64;
+                GlyphIn {
+                    quad: [(x0, 100.0), (x0 + 6.0, 100.0), (x0 + 6.0, 88.0), (x0, 88.0)],
+                    ink: None,
+                    invisible: false,
+                    text: c.to_string(),
+                    size: 10.0,
+                }
+            })
+            .collect()
+    }
+
+    fn texts(glyphs: &[GlyphIn], taken: &[bool]) -> String {
+        glyphs
+            .iter()
+            .zip(taken)
+            .map(|(g, t)| if *t { g.text.as_str() } else { "_" })
+            .collect()
+    }
+
+    #[test]
+    fn a_mark_over_part_of_a_word_takes_the_whole_word() {
+        let glyphs = line("Mr John Smith", 0.0);
+        // Over "hn" of John only.
+        let taken = select(&glyphs, &[0..13], &[rect_quad([32.0, 90.0, 40.0, 95.0])]);
+        assert_eq!(texts(&glyphs, &taken), "___John______");
+    }
+
+    #[test]
+    fn a_mark_touching_a_glyph_only_at_its_edge_takes_nothing() {
+        let glyphs = line("ab cd", 0.0);
+        // Exactly the space: it shares an edge with "b" and with "c".
+        let taken = select(&glyphs, &[0..5], &[rect_quad([12.0, 80.0, 18.0, 100.0])]);
+        assert_eq!(texts(&glyphs, &taken), "__ __");
+    }
+
+    #[test]
+    fn a_glyph_partly_inside_goes() {
+        let glyphs = line("ab cd", 0.0);
+        // Its last 0.1 point of "a".
+        let taken = select(&glyphs, &[0..5], &[rect_quad([5.9, 90.0, 5.95, 92.0])]);
+        assert_eq!(texts(&glyphs, &taken), "ab___");
+    }
+
+    #[test]
+    fn ink_outside_the_quad_counts() {
+        let mut glyphs = line("ab cd", 0.0);
+        // "d" draws a tail well under its quad.
+        glyphs[4].ink = Some(rect_quad([24.0, 88.0, 30.0, 110.0]));
+        let taken = select(&glyphs, &[0..5], &[rect_quad([0.0, 105.0, 40.0, 120.0])]);
+        assert_eq!(texts(&glyphs, &taken), "___cd");
+    }
+
+    #[test]
+    fn invisible_text_within_a_point_goes_and_visible_text_does_not() {
+        let mut glyphs = line("ocr", 0.0);
+        let visible = select(&glyphs, &[0..3], &[rect_quad([0.0, 100.5, 18.0, 110.0])]);
+        for g in &mut glyphs {
+            g.invisible = true;
+        }
+        let invisible = select(&glyphs, &[0..3], &[rect_quad([0.0, 100.5, 18.0, 110.0])]);
+        assert_eq!(
+            (texts(&glyphs, &visible), texts(&glyphs, &invisible)),
+            ("___".to_owned(), "ocr".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_spaceless_script_takes_only_the_glyphs_met() {
+        let glyphs = line("王小明", 0.0);
+        let taken = select(&glyphs, &[0..3], &[rect_quad([7.0, 90.0, 11.0, 95.0])]);
+        assert_eq!(texts(&glyphs, &taken), "_小_");
+    }
+
+    #[test]
+    fn a_word_across_a_tj_gap_is_one_word_and_a_wide_gap_splits_it() {
+        let mut glyphs = line("Johnny", 0.0);
+        // A wide gap before the second "n": two words, "Joh" and "nny".
+        for g in glyphs.iter_mut().skip(3) {
+            for p in &mut g.quad {
+                p.0 += 10.0;
+            }
+        }
+        let taken = select(&glyphs, &[0..6], &[rect_quad([1.0, 90.0, 2.0, 95.0])]);
+        assert_eq!(texts(&glyphs, &taken), "Joh___");
+    }
+
+    #[test]
+    fn stretches_follow_lines_and_keep_their_text() {
+        let mut glyphs = line("Mr John Smith", 0.0);
+        glyphs.extend(line("Jo Ann", 0.0).into_iter().map(|mut g| {
+            for p in &mut g.quad {
+                p.1 += 20.0;
+            }
+            g
+        }));
+        let lines = [0..13, 13..19];
+        let taken = select(&glyphs, &lines, &[rect_quad([20.0, 90.0, 60.0, 115.0])]);
+        let found: Vec<(Range<usize>, String)> = stretches(&glyphs, &lines, &taken)
+            .into_iter()
+            .map(|s| (s.glyphs, s.text))
+            .collect();
+        assert_eq!(
+            found,
+            vec![(3..13, "John Smith".to_owned()), (16..19, "Ann".to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_snapped_box_is_two_em_from_the_stretch_start() {
+        let glyphs = line("Smith", 30.0);
+        let ltr = snapped(&glyphs, false).map(|q| box_of(&q));
+        let rtl = snapped(&glyphs, true).map(|q| box_of(&q));
+        assert_eq!(
+            (ltr, rtl),
+            (Some([30.0, 88.0, 50.0, 100.0]), Some([40.0, 88.0, 60.0, 100.0]))
+        );
+    }
+
+    #[test]
+    fn covers_spans_every_glyph_and_its_ink() {
+        let mut glyphs = line("ab", 10.0);
+        glyphs[1].ink = Some(rect_quad([16.0, 80.0, 25.0, 104.0]));
+        assert_eq!(covers(&glyphs).map(|q| box_of(&q)), Some([10.0, 80.0, 25.0, 104.0]));
+    }
+}

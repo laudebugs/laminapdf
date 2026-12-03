@@ -11,7 +11,9 @@ use crate::added::{
     AddBackground, AddContentObject, AddText, AddWatermark, ApplyBates, DeleteContentObject, DeletePageMark,
     SetHeaderFooter, UpdateContentObject, UpdatePageMark,
 };
-use crate::annot::{AddAnnot, AddReply, Appearances, DeleteAnnot, FlattenAnnots, SetReviewState, UpdateAnnot};
+use crate::annot::{
+    AddAnnot, AddReply, Appearances, DeleteAnnot, FlattenAnnots, MarkRedaction, SetReviewState, UpdateAnnot,
+};
 use crate::attachments::{AttachFile, DeleteAttachment, EmbeddedFileRight, UpdateAttachment};
 use crate::class::{AnnotRight, FormRight, ModificationClass};
 #[cfg(feature = "content-edit")]
@@ -169,6 +171,10 @@ pub enum Op {
     SetReviewState(SetReviewState),
     /// Draw annotations into their pages' content and remove them.
     FlattenAnnots(FlattenAnnots),
+    /// Mark text or an area for redaction: a `Redact` annotation, nothing removed yet.
+    ///
+    /// Added in 0.9.0.
+    MarkRedaction(MarkRedaction),
     /// Add a link on an area or on text.
     AddLink(AddLink),
     /// Change a link's area, quads, target or description.
@@ -313,6 +319,7 @@ impl Op {
             | Self::AddReply(_)
             | Self::SetReviewState(_)
             | Self::AddAnnot(_)
+            | Self::MarkRedaction(_)
             | Self::AddLink(_)
             | Self::UpdateLink(_)
             | Self::DeleteLink(_)
@@ -437,6 +444,7 @@ impl Op {
             | Self::AddReply(_)
             | Self::SetReviewState(_)
             | Self::AddAnnot(_)
+            | Self::MarkRedaction(_)
             | Self::AddLink(_)
             | Self::UpdateLink(_)
             | Self::FlattenAnnots(_)
@@ -473,9 +481,11 @@ impl Op {
     #[must_use]
     pub fn annot_right(&self) -> Option<AnnotRight> {
         match self {
-            Self::AddAnnot(_) | Self::AddLink(_) | Self::AddReply(_) | Self::SetReviewState(_) => {
-                Some(AnnotRight::Create)
-            }
+            Self::AddAnnot(_)
+            | Self::MarkRedaction(_)
+            | Self::AddLink(_)
+            | Self::AddReply(_)
+            | Self::SetReviewState(_) => Some(AnnotRight::Create),
             // Hiding a field changes its widgets' flags.
             Self::UpdateAnnot(_) | Self::UpdateLink(_) | Self::SetFieldHidden(_) => Some(AnnotRight::Modify),
             // Associating a file with an annotation changes the annotation's dictionary (`/AF`).
@@ -565,6 +575,7 @@ impl Op {
             | Self::AddReply(_)
             | Self::SetReviewState(_)
             | Self::AddAnnot(_)
+            | Self::MarkRedaction(_)
             | Self::AddLink(_)
             | Self::UpdateLink(_)
             | Self::FlattenAnnots(_)
@@ -816,6 +827,7 @@ impl Op {
             Self::DeleteAnnot(op) => op.apply_to(doc),
             Self::AddReply(op) => op.apply_to(doc),
             Self::SetReviewState(op) => op.apply_to(doc),
+            Self::MarkRedaction(op) => op.apply_to(doc, appearances, content.0),
             Self::FlattenAnnots(op) => op.apply_to(doc, appearances, content.0),
             Self::FlattenForm(op) => op.apply_to(doc, appearances, content.0),
             Self::AddLink(op) => op.apply_to(doc),

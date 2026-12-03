@@ -100,6 +100,8 @@ mod pages;
 mod parent_tree;
 mod pending;
 mod record;
+#[cfg(feature = "content-edit")]
+mod redaction;
 mod rotate;
 mod sanitise;
 mod security;
@@ -127,9 +129,10 @@ pub use annot::{
     AppearanceRequest, Appearances, Border, BorderStyle, Callout, Caret, CaretPatch, CaretSymbol, DeleteAnnot,
     FieldAppearance, FieldAppearanceRequest, FieldContent, FlattenAnnots, FlattenIntent, FontSet, FreeText,
     FreeTextIntent, FreeTextPatch, Ink, InkPatch, InkStroke, IntentSpace, Leader, LineEnding, LineMark, LinePatch,
-    MarkupKind, Note, NoteIcon, NotePatch, Offset, Opacity, Poly, PolyKind, PolyPatch, PopupSpec, ReviewState,
-    RichText, SetReviewState, Shape, ShapeKind, ShapePatch, StandardFamily, TextAlign, TextBoxRead, TextMarkup,
-    TextMarkupPatch, TextSpan, UpdateAnnot, annotation_shows, delete_annotations, flatten_candidates, read_text_box,
+    MarkRedaction, MarkupKind, Note, NoteIcon, NotePatch, Offset, Opacity, Poly, PolyKind, PolyPatch, PopupSpec,
+    Redact, RedactArea, RedactLook, RedactPatch, ReviewState, RichText, SetReviewState, Shape, ShapeKind, ShapePatch,
+    StandardFamily, TextAlign, TextBoxRead, TextMarkup, TextMarkupPatch, TextSpan, UpdateAnnot, annotation_shows,
+    delete_annotations, flatten_candidates, read_text_box,
 };
 pub use annot::{
     AttachmentIcon, DynamicStamp, FileAttachment, FileAttachmentPatch, FileToAttach, Stamp, StampKind, StampName,
@@ -180,6 +183,11 @@ pub use pages::{
 };
 pub use pending::PendingChanges;
 pub use record::{Change, Field, Property, PropertyValue, SkipReason, Skipped, Target, UndoRecord};
+#[cfg(feature = "content-edit")]
+pub use redaction::{
+    MarkReview, RedactMark, RedactSelection, RedactStretch, RedactTerm, SelectedGlyph, SelectionWarning, TermKind,
+    redaction_marks, redaction_selection,
+};
 pub use rotate::RotatePage;
 #[cfg(feature = "content-edit")]
 pub use sanitise::StripHiddenContent;

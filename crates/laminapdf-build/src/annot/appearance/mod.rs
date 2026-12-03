@@ -13,6 +13,7 @@ mod field;
 mod freetext;
 mod markup;
 mod note;
+mod redact;
 mod stamp;
 
 use laminapdf_cos::{CosMut, Dict, Name, ObjRef, Object, Stream};
@@ -166,6 +167,7 @@ fn draw(spec: &AnnotSpec, paint: &Paint) -> Drawn {
         AnnotSpec::FileAttachment(f) => {
             attachment_icon(f.icon, f.at.x, f.at.y - laminapdf_ops::FileAttachment::ICON, paint)
         }
+        AnnotSpec::Redact(r) => redact::redact(r, paint).unwrap_or_else(empty),
         other => drawing::draw(other, paint).unwrap_or_else(empty),
     }
 }

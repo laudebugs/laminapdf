@@ -18,6 +18,7 @@ mod composite;
 mod extent;
 mod reader;
 mod simple;
+mod type3;
 use composite::{CidEncoding, Composite};
 use extent::{DEFAULT_EXTENT, DW2, extent};
 use reader::{Reader, name_of, whole};
@@ -147,6 +148,17 @@ impl ExtractFont {
                     |(_, vx, vy)| (vx, vy),
                 )
             }
+        }
+    }
+
+    /// A Type 3 glyph's own box in thousandths of text space (its `d1` box, else what its
+    /// procedure draws); `None` for other fonts and a glyph with no box.
+    pub(crate) fn ink_box(&self, code: Code) -> Option<[f64; 4]> {
+        match &self.kind {
+            Kind::Simple(s) => usize::try_from(code.value)
+                .ok()
+                .and_then(|i| s.ink.get(i).copied().flatten()),
+            Kind::Composite(_) => None,
         }
     }
 

@@ -25,6 +25,9 @@ pub(super) struct Simple {
     pub(super) program: BTreeMap<u8, char>,
     /// Ascent and descent, thousandths of text space.
     pub(super) extent: (f64, f64),
+    /// For a Type 3 font, each code's own box in thousandths of text space
+    /// ([`type3::glyph_box`](super::type3::glyph_box)); empty for other fonts.
+    pub(super) ink: Vec<Option<[f64; 4]>>,
 }
 
 /// The text each glyph of an sfnt program stands for, from its Unicode `cmap` (lowest code
@@ -142,13 +145,49 @@ impl Simple {
                 .collect()
         });
         let extent = extent(reader, dict, descriptor.as_ref(), standard)?;
+        let ink = if type3 {
+            Self::type3_boxes(reader, dict, &glyph_names)?
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             names: glyph_names,
             widths,
             zapf: standard == Some(Standard14::ZapfDingbats),
             program,
             extent,
+            ink,
         })
+    }
+
+    /// Each code's glyph box, from the procedure its glyph name names in `/CharProcs`.
+    fn type3_boxes(reader: &mut Reader<'_>, dict: &Dict, names: &[Option<Box<str>>]) -> Result<Vec<Option<[f64; 4]>>> {
+        let matrix = match reader.get(dict, "FontMatrix")? {
+            Some(m) => reader.numbers(&m)?,
+            None => Vec::new(),
+        };
+        let matrix = laminapdf_model::Matrix::from_slice(&matrix)
+            .unwrap_or_else(|| laminapdf_model::Matrix::scale(0.001, 0.001));
+        let Some(procs) = reader.dict(dict, "CharProcs")? else {
+            return Ok(Vec::new());
+        };
+        let mut boxes = Vec::with_capacity(names.len());
+        for name in names {
+            let found = match name.as_deref().and_then(|n| procs.get(n)) {
+                Some(value) => match reader.resolve(value)? {
+                    Some(object) => reader.stream(&object)?,
+                    None => None,
+                },
+                None => None,
+            };
+            boxes.push(
+                found
+                    .as_deref()
+                    .and_then(super::type3::glyph_box)
+                    .map(|b| super::type3::in_text_space(b, &matrix)),
+            );
+        }
+        Ok(boxes)
     }
 
     pub(super) fn widths(

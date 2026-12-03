@@ -62,6 +62,12 @@ pub struct Glyph {
     pub advance: UserSpaceVector,
     /// The glyph's box in page space.
     pub quad: Quad,
+    /// The glyph's own drawing box in page space, where the font gives one per glyph: a Type 3
+    /// glyph's `d1` box, else the box its procedure draws, which can reach past
+    /// [`Glyph::quad`]. `None` for other fonts, whose glyphs are bounded by their quad here.
+    ///
+    /// Added in 0.9.0.
+    pub ink: Option<Quad>,
     /// The size the glyph is drawn at in user space: `Tfs` scaled by the text and current
     /// transformation matrices.
     pub size: f64,
@@ -433,6 +439,9 @@ impl Collector<'_, '_> {
                             corner(w0, ascent),
                             corner(0.0, ascent),
                         ];
+                        let ink = font
+                            .ink_box(code)
+                            .map(|[x0, y0, x1, y1]| [corner(x0, y0), corner(x1, y0), corner(x1, y1), corner(x0, y1)]);
                         let (text, mapped) = if let Some(text) = font.unicode(code) {
                             (text, true)
                         } else {
@@ -447,6 +456,7 @@ impl Collector<'_, '_> {
                             origin: UserSpacePoint::new(trm.e, trm.f),
                             advance: (x1 - x0, y1 - y0),
                             quad,
+                            ink,
                             size: trm.c.hypot(trm.d),
                             vertical,
                             font: font_ref.object,
