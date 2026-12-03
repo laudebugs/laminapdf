@@ -315,8 +315,8 @@ pub use laminapdf_ops::{
 };
 #[cfg(feature = "content-edit")]
 pub use laminapdf_ops::{
-    Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, SetAlt, SetTextStyle, StackPosition,
-    StripHiddenContent, TextRunRef,
+    Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, ReplaceText, SetAlt, SetTextStyle,
+    StackPosition, StripHiddenContent, TextReplacement, TextRunRef,
 };
 pub use laminapdf_ops::{DigestAlgorithm, DocMdpLevel, PadesLevel, Sign, SignParams, SignTarget, SubFilter};
 pub use laminapdf_ops::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};

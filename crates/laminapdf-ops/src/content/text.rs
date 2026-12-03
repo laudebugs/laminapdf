@@ -133,6 +133,18 @@ impl EditText {
     }
 
     pub(crate) fn apply_to(&self, doc: &mut laminapdf_model::Document, blobs: &BlobStore) -> Result<Effect> {
+        self.apply_naming(doc, blobs, true)
+    }
+
+    /// As [`EditText::apply_to`], finding the run's object by its ordinal alone when `verify` is
+    /// off: for the later edits of an op that names several runs of one object, whose hash the
+    /// first edit changed.
+    pub(super) fn apply_naming(
+        &self,
+        doc: &mut laminapdf_model::Document,
+        blobs: &BlobStore,
+        verify: bool,
+    ) -> Result<Effect> {
         let mut reading = Reading::of(doc, &self.page)?;
         let Prepared {
             id,
@@ -144,7 +156,14 @@ impl EditText {
             old_text,
             mut report,
             old_len,
-        } = self.prepare(doc, &mut reading, blobs)?;
+        } = self.prepare(doc, &mut reading, blobs, verify)?;
+        // The rewrite on a copy of the content comes first, so a run that can't be edited fails
+        // before anything is added to the document.
+        reading
+            .ir
+            .clone()
+            .rewrite_segments(id, &shown, range.clone(), &segments(&encoded, None))
+            .map_err(|reason| Error::ContentNotEditable { reason })?;
         let tagged_before = reading.ir.drawn_mcids();
         let page = cos_page(doc, &self.page)?;
         let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
@@ -185,8 +204,18 @@ impl EditText {
     /// Reads the run, cuts the new text into the fonts that draw it and encodes it, without
     /// writing anything. The report it holds has no width yet: [`TextEditReport::measure`] sets
     /// it from what the rewrite finds.
-    fn prepare(&self, doc: &laminapdf_model::Document, reading: &mut Reading, blobs: &BlobStore) -> Result<Prepared> {
-        let id = find(&reading.ir, &self.page, self.run.object)?;
+    fn prepare(
+        &self,
+        doc: &laminapdf_model::Document,
+        reading: &mut Reading,
+        blobs: &BlobStore,
+        verify: bool,
+    ) -> Result<Prepared> {
+        let id = if verify {
+            find(&reading.ir, &self.page, self.run.object)?
+        } else {
+            reading.object_at(self.run.object.ordinal)?
+        };
         let range = self.run.glyphs();
         let RunRead { shown_ids, run, font } = reading.read_run(doc, id, range.clone())?;
         let encoder = reading
@@ -383,7 +412,7 @@ pub fn plan_edit_text(doc: &laminapdf_model::Document, op: &EditText, blobs: &Bl
         mut report,
         old_len,
         ..
-    } = op.prepare(doc, &mut reading, blobs)?;
+    } = op.prepare(doc, &mut reading, blobs, true)?;
     // The rewrite on a copy of the page's content says how wide the new text is.
     let widths = reading
         .ir

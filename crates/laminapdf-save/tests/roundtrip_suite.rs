@@ -748,6 +748,49 @@ fn text_styles_round_trip_and_keep_the_text() {
     }
 }
 
+/// capability: A.08 core round-trip
+#[test]
+fn replacing_every_match_round_trips_and_keeps_the_rest_of_the_text() {
+    use laminapdf_cos::OpenOptions;
+    use laminapdf_ops::{Document, Op, Origin, ReplaceText, TextReplacement, TextRunRef, text_runs};
+    use laminapdf_save::{Save as _, SaveMode, SaveOptions};
+
+    fn lines(doc: &laminapdf_model::Document) -> Vec<String> {
+        let page = doc.pages().unwrap().get(0).unwrap().id().clone();
+        text_runs(doc, &page).unwrap().into_iter().map(|r| r.text).collect()
+    }
+
+    let root = common::fixtures_dir();
+    for name in ["golden/examples/hello.pdf", "golden/examples/invoice.pdf"] {
+        for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
+            let bytes = std::fs::read(root.join(name)).unwrap();
+            let mut doc = Document::open(bytes, OpenOptions::default()).unwrap();
+            let before = lines(&doc);
+            let page = doc.pages().unwrap().get(0).unwrap().id().clone();
+            // Every "e" a run the page can edit shows, as a "E".
+            let mut edits = Vec::new();
+            for run in text_runs(&doc, &page).unwrap().iter().filter(|r| r.read_only.is_none()) {
+                for (at, _) in run.text.match_indices('e') {
+                    let glyph = u32::try_from(run.text[..at].chars().count()).unwrap();
+                    let range = TextRunRef::new(run.run.object, run.run.start + glyph, run.run.start + glyph + 1);
+                    edits.push(TextReplacement::new(page.clone(), range, "E".to_owned()));
+                }
+            }
+            assert!(!edits.is_empty(), "{name}");
+            let applied = doc
+                .apply_all(Origin::Local, [Op::from(ReplaceText::new(edits))])
+                .unwrap_or_else(|e| panic!("{name} {mode:?}: {e}"));
+            assert!(!applied.text_edits.is_empty(), "{name} {mode:?}");
+            let mut out = Vec::new();
+            doc.save(&mut out, &SaveOptions::new().with_mode(mode)).unwrap();
+            let reopened = laminapdf_model::Document::open(out, OpenOptions::default()).unwrap();
+            let want: Vec<String> = before.iter().map(|l| l.replace('e', "E")).collect();
+            assert_eq!(lines(&reopened), want, "{name} {mode:?}");
+            assert_eq!(reopened.warnings(), [], "{name} {mode:?}");
+        }
+    }
+}
+
 /// capability: A.02 core round-trip
 #[test]
 fn edit_text_with_a_substitute_font_round_trips_and_reports_it() {

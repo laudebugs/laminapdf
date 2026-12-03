@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E7g` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E7](../../plans/full-editor.md#e7-editing-existing-content) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
 | Depends on | [C5b](../done/C5b-find-in-document.md), [E7f](../done/E7f-font-handling-and-styling.md), [E7l](../done/E7l-inline-text-editor.md) |

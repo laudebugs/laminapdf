@@ -12,7 +12,7 @@ use crate::added::{
 use crate::annot::{AddAnnot, AddReply, DeleteAnnot, FlattenAnnots, MarkRedaction, SetReviewState, UpdateAnnot};
 use crate::attachments::{AttachFile, DeleteAttachment, UpdateAttachment};
 #[cfg(feature = "content-edit")]
-use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
+use crate::content::{EditContent, EditText, ReplaceText, SetAlt, SetTextStyle};
 use crate::forms::{
     AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField,
     SetCalculationOrder, SetFieldBehaviour, SetFieldHidden, SetFieldValue, SetTabOrder, UpdateFieldDef,
@@ -166,6 +166,13 @@ impl From<EditContent> for Op {
 impl From<EditText> for Op {
     fn from(op: EditText) -> Self {
         Self::EditText(op)
+    }
+}
+
+#[cfg(feature = "content-edit")]
+impl From<ReplaceText> for Op {
+    fn from(op: ReplaceText) -> Self {
+        Self::ReplaceText(op)
     }
 }
 

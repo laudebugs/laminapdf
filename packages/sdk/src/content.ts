@@ -20,7 +20,9 @@ import type {
   PageMark,
   PageMarkInfo,
   PageObject,
+  ReplacementPlan,
   TextEditReport,
+  TextReplacement,
   TextRunRef,
   TextStyle,
 } from "./types.js";
@@ -90,6 +92,32 @@ export interface DocumentContent {
    * @since 0.7.0
    */
   planEditText(index: number, run: TextRunRef, text: string, fonts?: readonly AnnotFont[]): TextEditReport;
+
+  /**
+   * Replaces the text of many matches, on any pages, in one step (`replaceText`, one undo): a
+   * search-and-replace names each match as the glyphs it covers and the text that takes their
+   * place. Each is an {@link DocumentContent.editText} of those glyphs, in the font they are set
+   * in; matches in one object may follow one another and may differ in length. It is all or
+   * nothing: one match that can't be replaced fails the op and changes nothing, so call
+   * {@link DocumentContent.planReplaceText} first and send the ones that can.
+   *
+   * @throws {@link LaminaPdfError} `invalid-op` for no edits or two matches that share a glyph,
+   *   `missing-glyph`, `content-not-editable` with the reason, `content-object-stale`; as
+   *   {@link Document.apply}.
+   *
+   * @since 0.8.0
+   */
+  replaceText(edits: readonly TextReplacement[], fonts?: readonly AnnotFont[]): Edited;
+
+  /**
+   * What {@link DocumentContent.replaceText} would do for each match, without doing it, in the
+   * order of `edits`: the match's `report`, or the `error` that makes it one to skip. Each match
+   * is judged alone in the document as it is. Needs a document opened while the extract or text
+   * module was loaded.
+   *
+   * @since 0.8.0
+   */
+  planReplaceText(edits: readonly TextReplacement[], fonts?: readonly AnnotFont[]): ReplacementPlan[];
 
   /**
    * Changes how `runs` on page `index` look (`setTextStyle`): font (`"helvetica"`, `"times"`,
