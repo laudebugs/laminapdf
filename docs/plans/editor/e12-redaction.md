@@ -102,7 +102,7 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
 
 *As built in E12c* (behind the `cfg`):
 
-- **Lines.** A visual line is every glyph on one baseline (direction to a thousandth, baselines within 0.4 em), whatever order the content draws them in, so a line drawn in several passes moves as one. It splits into segments at gaps wider than 2 em, so the next column stays where it is.
+- **Lines.** A visual line is every glyph on one baseline (direction to a thousandth, baselines within 0.4 em of the line's first, an em being the page's median glyph size), whatever order the content draws them in, so a line drawn in several passes moves as one, and a drop cap or a heading lends no slack to join two lines. It splits into segments at gaps wider than 2 em, so the next column stays where it is.
 - **The rewrite.** Every text object that holds a glyph of a segment that lost glyphs (or an operator inside `BX … EX`) is written again whole. Each glyph it keeps is drawn at an absolute place (a `Tm`, then the glyphs that follow at their natural advance), and every `Td`, `TD` (its leading kept as `TL`), `T*`, `TJ` number, `Tc` and `Tw` goes. An object that inherits spacing starts with `0 Tc 0 Tw`, and each later object that drew with spacing a rewritten one set sets it again itself.
 - **The layout.** Each removed stretch is a 2 em gap. Between two kept glyphs a jump of more than a tenth of an em that doesn't follow a space becomes a fixed quarter em, and any other jump goes. White space between two removed stretches goes with them. Every kept glyph of the segment gets a new place, or the apply is refused.
 - **The edge kept.** The writing start when a line within 3 em above or below starts there too; else the far edge when one ends there; else the middle when one shares the middle but not the start (centred text); else the writing start (a lone line, a heading, an indented first line). Edges are rounded to a thousandth of a point.
@@ -111,7 +111,10 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
 - **Refused** with `redaction-incomplete` (nothing removed):
   - a page whose selection warns `UnreadableText`
   - a mark that meets a Form XObject's drawing, or takes a glyph a form draws
-  - text a form draws, or a drawing (path, image, shading, form), after a removed stretch on its line
+  - a text mark whose corners cross, or whose quads cover the middle of a visible glyph it didn't take (its box would hide text that stays); the corners are read in Acrobat's or the standard's order by which of them goes round a convex shape, in the shipped preview too
+  - text a form draws, a drawing (path, image, shading, form) or an annotation's rectangle within half an em of the line's band, or a glyph off the baseline (a superscript, a subscript in its own text object) whose middle is within a quarter em of it, after a removed stretch and within 2 em of the segment's end
+  - text more than 2 em after a removed stretch (a column) in the same text object with no line move or text matrix between them: the pen placed it, so its place holds the width
+  - two glyphs of the line that overlap along it at baselines more than a tenth of an em apart
   - text outside a text object on a line under a mark, clipping text, a line that can't be measured
   - a removed glyph inside marked content whose named property list holds replacement text (cleared by E12m)
   - a removed Type 3 glyph on a page whose Type 3 fonts have a procedure that shows text or draws an `XObject` (cut by E12g and E12m)
@@ -122,8 +125,10 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
   - a misjudged alignment: a lone right-aligned or centred line keeps the start its width set
   - a `Tc` or `Tw` set outside a text object for one line stays where it is in the stream
   - a kept line whose producer relied on spacing a rewritten line set keeps that value
-  - one bit of width: text within 2 em after a removed stretch moves with the line, text further on starts a column and stays, so which one happened says whether the stretch was wider than about 2 em less the gap to the next word
-  - an underline or other drawing that starts before a removed stretch and ends after it keeps its length
+  - a narrow gutter: two columns less than 2 em apart are one segment, so the second moves with the first and is placed after it again (the output is wrong, not leaking: its new place depends only on what is kept)
+  - text more than 2 em after a removed stretch keeps its place as a column: placed by a line move or a text matrix that place doesn't hold the width, and placed from the pen it is refused (above)
+  - an underline or other drawing that starts before a removed stretch and ends after it keeps its length, and one more than half an em from the line is taken as not on it
+  - a text mark that took only invisible text draws no box; its gap keeps its place under the scan
   - the layers outside the page content, paths, images, shadings, patterns, appearances, fonts, tags and earlier revisions (E12d, E12g, E12h, E12k, E12l, E12m, E12n)
 - **Moved to other todos:** #926, the strip's covered text, to [E12q](../../todos/ready/E12q-strip-covered-placeholder.md), since the sanitiser ships and this layout is gated; per-glyph ink boxes (#969) to [E12p](../../todos/ready/E12p-glyph-ink-boxes.md), and the fuzz target and the differential to [E12r](../../todos/ready/E12r-redact-fuzz-and-differential.md), both of which E12o waits for.
 

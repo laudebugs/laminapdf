@@ -722,9 +722,7 @@ impl ContentOps {
         let mut next = 0;
         let mut out = Vec::with_capacity(ops.len());
         for (k, original) in ops.into_iter().enumerate() {
-            if dropped.contains(&(first + k))
-                && matches!(&original.keyword[..], b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP")
-            {
+            if dropped.contains(&(first + k)) && super::remove::marks(&original.keyword) {
                 continue;
             }
             if let Some(kept) = rewritten.get(&(first + k)) {

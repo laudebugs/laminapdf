@@ -1,5 +1,5 @@
 //! `ApplyRedactions` on the page's text (E12 plan §3.1, §3.2, §3.7), behind
-//! `--cfg laminapdf_unstable_redaction` until E12o: the glyphs the marks take leave every
+//! `--cfg laminapdf_unstable_redaction` until redaction is complete: the glyphs the marks take leave every
 //! content stream, the rest of each line is laid out again so no position holds the removed
 //! width (two files that differ only in a name's width give the same content), the overlay is a
 //! stream of its own, and the applied marks go. The text fixtures of `fixtures/redaction/` are
@@ -1081,5 +1081,186 @@ mod leaks {
         apply(&mut doc, &["a5.0".parse().unwrap()]).unwrap();
         let pages = doc.pages().unwrap();
         assert_eq!(doc.annotations(&pages.get(0).unwrap()).unwrap().len(), 0);
+    }
+}
+
+/// What review round 2 found.
+mod leaks2 {
+    use super::*;
+
+    const ABOVE: &str = "BT /F1 12 Tf 72 714 Td (A line above the name, in its paragraph.) Tj ET ";
+    const BELOW: &str = "BT /F1 12 Tf 72 686 Td (A line below it, in the same paragraph.) Tj ET ";
+
+    /// Applies a text mark over `word` and returns the page's content, or the error's code.
+    fn applied(bytes: &[u8], word: &str) -> Result<Vec<u8>, &'static str> {
+        let mut doc = open(bytes).with_appearances(AnnotationAppearances);
+        let quads = quads_of(&doc, word);
+        match mark_and_apply(&mut doc, vec![RedactArea::text(quads)]) {
+            Ok(_) => Ok(content(&doc)),
+            Err(e) => Err(e.code()),
+        }
+    }
+
+    fn same(build: impl Fn(&str) -> Vec<u8>) {
+        let a = applied(&build(SHORT), SHORT).unwrap();
+        let b = applied(&build(LONG), LONG).unwrap();
+        assert!(
+            a == b,
+            "{}\n---\n{}",
+            String::from_utf8_lossy(&a),
+            String::from_utf8_lossy(&b)
+        );
+    }
+
+    fn refused(build: impl Fn(&str) -> Vec<u8>) {
+        for name in [SHORT, LONG] {
+            assert_eq!(
+                applied(&build(name), name).map(|_| ()),
+                Err("redaction-incomplete"),
+                "{name}"
+            );
+        }
+    }
+
+    /// Oblique text (a skew, as producers fake italics) with narrow letters: the mark's quads
+    /// must be read the right way round, or the selection takes nothing and the box covers the
+    /// name it left.
+    #[test]
+    fn a_text_mark_over_narrow_oblique_letters_takes_them() {
+        for (skew, name) in [(0.2, "Iliji"), (0.25, "Ilti"), (0.4, "Jo")] {
+            let bytes = page(
+                format!("BT /F1 12 Tf 1 0 {skew} 1 72 714 Tm (A line above the name here.) Tj 1 0 {skew} 1 72 700 Tm (Name: {name} born in Leeds.) Tj 1 0 {skew} 1 72 686 Tm (A line below the name here.) Tj ET").as_bytes(),
+                "",
+                &[],
+            );
+            let out = applied(&bytes, name).unwrap();
+            assert!(!String::from_utf8_lossy(&out).contains(name), "{skew} {name}");
+        }
+    }
+
+    /// A text mark whose quads are a bow tie whichever order they are read in covers glyphs it
+    /// can't take: applying refuses rather than box text it left.
+    #[test]
+    fn a_text_mark_covering_text_it_did_not_take_is_refused() {
+        let bytes = width_pair(LONG);
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let q = quads_of(&doc, LONG);
+        let (first, last) = (q[0], q[q.len() - 1]);
+        // Upper left, lower right, upper right, lower left: crossed both ways.
+        let crossed = [first[0], last[3], last[1], first[2]];
+        let err = mark_and_apply(&mut doc, vec![RedactArea::text(vec![crossed])]).unwrap_err();
+        assert_eq!(err.code(), "redaction-incomplete");
+    }
+
+    /// An invisible name between visible words: its gap gets no box, and no box as wide as it.
+    #[test]
+    fn an_invisible_name_leaves_no_box_as_wide_as_it() {
+        same(|n| {
+            page(
+                format!("{ABOVE}BT /F1 12 Tf 72 700 Td (Name: ) Tj 3 Tr ({n}) Tj 0 Tr ( was born.) Tj ET {BELOW}")
+                    .as_bytes(),
+                "",
+                &[],
+            )
+        });
+    }
+
+    /// A footnote mark raised after the name, and subscripts lowered by `Ts` or placed by `Td`:
+    /// they sit off the line's baseline, can't move with it, and were placed where the name
+    /// ended. One raised less than 0.4 em is on the line and moves with it.
+    #[test]
+    fn a_raised_or_lowered_glyph_after_the_gap_is_refused() {
+        let raised = |rise: f64| {
+            move |n: &str| {
+                page(format!("{ABOVE}BT /F1 12 Tf 72 700 Td (Name: {n}) Tj /F1 7 Tf {rise} Ts (1) Tj 0 Ts /F1 12 Tf ( was born in Leeds.) Tj ET {BELOW}").as_bytes(), "", &[])
+            }
+        };
+        same(raised(3.0));
+        refused(raised(6.0));
+        refused(|n| {
+            page(format!("{ABOVE}BT /F1 12 Tf 72 700 Td (Name: {n}) Tj /F1 8 Tf -5.4 Ts (2) Tj 0 Ts /F1 12 Tf ( was born.) Tj ET {BELOW}").as_bytes(), "", &[])
+        });
+        refused(|n| {
+            let x = 72.0 + width(&format!("Name: {n}"));
+            page(
+                format!(
+                    "{ABOVE}BT /F1 12 Tf 72 700 Td (Name: {n}) Tj ET BT /F1 8 Tf {x:.3} 694.5 Td (2) Tj ET {BELOW}"
+                )
+                .as_bytes(),
+                "",
+                &[],
+            )
+        });
+    }
+
+    /// A drop cap on the third line's baseline, and a large heading close above the name's
+    /// line: neither joins the name's line.
+    #[test]
+    fn a_large_glyph_near_the_line_does_not_join_it() {
+        same(|n| {
+            page(format!("BT /F1 12 Tf 14 TL 100 700 Td (he patient was seen on the ward today.) Tj T* (Name: {n} born in Leeds, seen twice.) Tj T* (Discharged home with advice to rest.) Tj ET BT /F1 40 Tf 72 672 Td (T) Tj ET").as_bytes(), "", &[])
+        });
+        same(|n| {
+            page(format!("BT /F1 30 Tf 72 711 Td (Patient Record Heading) Tj ET BT /F1 12 Tf 72 700 Td (Name: {n} was born in Leeds today.) Tj ET {BELOW}").as_bytes(), "", &[])
+        });
+    }
+
+    /// A link annotation on the words after the name: its rectangle was placed where they were.
+    #[test]
+    fn a_link_after_the_gap_is_refused() {
+        refused(|n| {
+            let x = 72.0 + width(&format!("Name: {n} at "));
+            let w = width("bart@example.com");
+            let content = String::from_utf8(stream_body(
+                "",
+                format!("{ABOVE}BT /F1 12 Tf 72 700 Td (Name: {n} at bart@example.com today.) Tj ET {BELOW}")
+                    .as_bytes(),
+            ))
+            .unwrap();
+            let objects = [
+                "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [5 0 R] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>".to_owned(),
+                content,
+                format!("<< /Type /Annot /Subtype /Link /Rect [{x:.3} 697 {:.3} 709] /Border [0 0 0] /A << /S /URI /URI (mailto:x@example.com) >> >>", x + w),
+            ];
+            let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+            classic_with_root(&refs, "")
+        });
+    }
+
+    /// An underline under the words after the name, just below their descenders.
+    #[test]
+    fn an_underline_just_below_the_line_after_the_gap_is_refused() {
+        for dy in [2.0, 3.0, 4.0] {
+            refused(|n| {
+                let x = 72.0 + width(&format!("Name: {n} "));
+                let w = width("was born");
+                page(format!("{ABOVE}BT /F1 12 Tf 72 700 Td (Name: {n} was born in Leeds.) Tj ET {x:.3} {:.3} {w:.3} 0.6 re f {BELOW}", 700.0 - dy).as_bytes(), "", &[])
+            });
+        }
+    }
+
+    /// A glyph drawn over the words after the name, 2 points above their baseline: on the same
+    /// line, but stacked on it, so it can't be written as one line.
+    #[test]
+    fn stacked_text_on_the_line_is_refused() {
+        refused(|n| {
+            let x = 72.0 + width(&format!("Name: {n} w"));
+            page(format!("{ABOVE}BT /F1 12 Tf 72 700 Td (Name: {n} was born in Leeds.) Tj ET BT /F1 12 Tf {x:.3} 702 Td (x) Tj ET {BELOW}").as_bytes(), "", &[])
+        });
+    }
+
+    /// Text placed from the pen more than 2 em after the name (a `TJ` jump): a column of its
+    /// own, but where it starts still holds the name's width.
+    #[test]
+    fn text_placed_from_the_pen_far_after_the_gap_is_refused() {
+        refused(|n| {
+            page(
+                format!("{ABOVE}BT /F1 12 Tf 72 700 Td [(Name: {n}) -3000 (Ref 12)] TJ ET {BELOW}").as_bytes(),
+                "",
+                &[],
+            )
+        });
     }
 }

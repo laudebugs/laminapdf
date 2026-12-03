@@ -91,7 +91,7 @@ fn paints(keyword: &[u8]) -> bool {
 }
 
 /// Whether the keyword opens, closes or marks marked content.
-fn marks(keyword: &[u8]) -> bool {
+pub(super) fn marks(keyword: &[u8]) -> bool {
     matches!(keyword, b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP")
 }
 

@@ -85,13 +85,13 @@ impl Axes {
     }
 
     /// How far along the line the vector `v` reaches.
-    fn length_of(&self, v: V) -> f64 {
+    pub(super) fn length_of(&self, v: V) -> f64 {
         v[0] * self.along[0] + v[1] * self.along[1]
     }
 }
 
 /// `v` scaled to length 1, or `None` for a vector too short to give a direction.
-fn unit(v: V) -> Option<V> {
+pub(super) fn unit(v: V) -> Option<V> {
     let len = v[0].hypot(v[1]);
     (len > 1e-9 && len.is_finite()).then(|| [v[0] / len, v[1] / len])
 }
@@ -256,16 +256,8 @@ pub(super) fn lay_out(axes: &Axes, segment: &Segment, anchor: Anchor) -> Laid {
             previous = None;
             continue;
         }
-        if let Some(open) = run.take()
-            && let Some(gap) = laid.gaps.get_mut(open)
-        {
-            let em = segment
-                .glyphs
-                .iter()
-                .find(|g| g.index == gap.first)
-                .map_or(0.0, |g| g.size);
-            gap.to = gap.from + PLACEHOLDER * em;
-            at = gap.to;
+        if let Some(open) = run.take() {
+            at = close_gap(segment, &mut laid.gaps, open, at);
         }
         if let Some(prev) = previous {
             let jump = axes.along_of(glyph.origin) - axes.along_of(prev.origin) - prev.natural;
@@ -277,16 +269,8 @@ pub(super) fn lay_out(axes: &Axes, segment: &Segment, anchor: Anchor) -> Laid {
         at += glyph.natural;
         previous = Some(glyph);
     }
-    if let Some(open) = run
-        && let Some(gap) = laid.gaps.get_mut(open)
-    {
-        let em = segment
-            .glyphs
-            .iter()
-            .find(|g| g.index == gap.first)
-            .map_or(0.0, |g| g.size);
-        gap.to = gap.from + PLACEHOLDER * em;
-        at = gap.to;
+    if let Some(open) = run {
+        at = close_gap(segment, &mut laid.gaps, open, at);
     }
     let width = at;
     let left = match anchor {
@@ -303,6 +287,19 @@ pub(super) fn lay_out(axes: &Axes, segment: &Segment, anchor: Anchor) -> Laid {
         gap.to += left;
     }
     laid
+}
+
+/// Ends the open gap `open` [`PLACEHOLDER`] ems of its first glyph after it starts, and returns
+/// where the line goes on from (`at` when the gap is gone).
+fn close_gap(segment: &Segment, gaps: &mut [Gap], open: usize, at: f64) -> f64 {
+    let Some(gap) = gaps.get_mut(open) else { return at };
+    let em = segment
+        .glyphs
+        .iter()
+        .find(|g| g.index == gap.first)
+        .map_or(0.0, |g| g.size);
+    gap.to = gap.from + PLACEHOLDER * em;
+    gap.to
 }
 
 /// Which of `glyphs` go: the removed ones, and white space that only stands between two removed

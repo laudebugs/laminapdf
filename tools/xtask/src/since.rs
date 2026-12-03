@@ -140,7 +140,7 @@ pub(crate) fn missing(doc: &Value) -> Vec<Missing> {
     out
 }
 
-/// The items only the redaction `cfg` may build (E12 plan §7): until E12o makes the op public,
+/// The items only the redaction `cfg` may build (E12 plan §7): until the op is made public,
 /// no published crate's documentation may name them.
 const GATED: [&str; 2] = ["ApplyRedactions", "PlacedText"];
 

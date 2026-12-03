@@ -16,25 +16,27 @@ mod layout;
 mod lines;
 mod marks;
 mod overlay;
+mod relayout;
 mod written;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, PageContentWriter, Removal, ShownGlyph, Tee};
 use laminapdf_cos::{Dict, Object};
-use laminapdf_model::{AnnotId, AnnotLink, AnnotSubtype, PageId, PointPt};
-use laminapdf_text::{TextExtractor, is_right_to_left};
+use laminapdf_model::{AnnotId, AnnotLink, AnnotSubtype, PageId};
+use laminapdf_text::TextExtractor;
 use serde::{Deserialize, Serialize};
 
-use super::geometry::{Quad, bounds, overlaps, rect_quad};
+use super::geometry::{Quad, convex, overlaps, rect_quad, strictly_inside};
 use super::{SelectionWarning, Selector, Shows};
 use crate::annot::{Redact, RedactArea, every_annotation, object_dict, remove_annotations};
 use crate::error::{Error, Result};
 use crate::op::Effect;
 use crate::wire;
-use layout::{Axes, Fate, LineGlyph, Segment, V, anchor, lay_out, segments};
+use layout::V;
 use overlay::{OverlayBox, overlay};
-use written::{area_boxes, removal, shown};
+use relayout::Relayout;
+use written::{area_boxes, removal};
 
 /// Applies redaction marks: removes the text under them from the page content, lays out the
 /// rest of each line they were on again with a fixed 2 em gap per removed stretch, draws the
@@ -91,7 +93,7 @@ impl ApplyRedactions {
         let language = super::language(doc)?;
         let mut pages = Vec::new();
         for (index, marks) in &by_page {
-            pages.extend(redact_page(doc, *index, marks, language.as_deref(), &work)?);
+            pages.push(redact_page(doc, *index, marks, language.as_deref(), &work)?);
         }
         let links: Vec<marks::Link> = all.iter().flat_map(|(_, a)| a).map(marks::Link::of).collect();
         let doomed = marks::doomed(&links, &applied, &mut || work.spend(1))?;
@@ -186,70 +188,124 @@ fn read(doc: &laminapdf_model::Document, page: &laminapdf_model::Page<'_>, index
     Ok(Read { ir, text, selector })
 }
 
-/// A mark's quads in page space, and whether it marks an area.
-fn mark_quads(selector: &Selector, marks: &[Redact]) -> Vec<(Quad, bool, usize)> {
+/// One quad of a mark, in page space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct MarkQuad {
+    quad: Quad,
+    /// The mark is an area (else text).
+    area: bool,
+    /// Which of the page's marks it belongs to.
+    mark: usize,
+}
+
+/// The quads of the page's marks, in page space.
+fn mark_quads(selector: &Selector, marks: &[Redact]) -> Vec<MarkQuad> {
     marks
         .iter()
         .enumerate()
-        .flat_map(|(m, mark)| {
-            let is_area = matches!(mark.area, RedactArea::Area { .. });
-            mark.area
-                .quads()
-                .into_iter()
-                .map(move |q| (selector.page_quad(&crate::annot::geom::acrobat_order(q)), is_area, m))
+        .flat_map(|(mark, redact)| {
+            let area = matches!(redact.area, RedactArea::Area { .. });
+            redact.area.quads().into_iter().map(move |q| MarkQuad {
+                quad: selector.page_quad(&crate::annot::geom::acrobat_order(q)),
+                area,
+                mark,
+            })
         })
         .collect()
 }
 
-/// Where each glyph of the page is in the content: the text object of the page's own content
-/// that shows it (by position in [`ContentOps::objects`]), and whether a form shows it.
+/// Where a glyph of the page is in the content.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Place {
+    /// The text object of the page's own content that shows it, by position in
+    /// [`ContentOps::objects`]; `None` for a glyph a form shows or one outside every text object.
+    object: Option<usize>,
+    /// Its position among that text object's glyphs.
+    position: usize,
+    /// The operator of the page's content that shows it; `None` when a form shows it.
+    operator: Option<usize>,
+    /// A form shows it.
+    in_form: bool,
+}
+
+/// Where each glyph of the page is in the content, and each text object's glyphs.
 struct Places {
-    object: Vec<Option<usize>>,
-    /// Each glyph's position among its text object's glyphs.
-    position: Vec<usize>,
-    operator: Vec<Option<usize>>,
-    in_form: Vec<bool>,
+    glyphs: Vec<Place>,
     /// Each text object's glyphs, in order.
     members: BTreeMap<usize, Vec<usize>>,
 }
 
 impl Places {
     fn new(ir: &ContentOps, text: &laminapdf_text::PageText) -> Self {
-        let mut owner = vec![None; ir.operators().len()];
-        for (index, object) in ir.objects().iter().enumerate() {
-            for slot in owner.get_mut(object.operators()).unwrap_or_default() {
-                *slot = Some(index);
-            }
-        }
+        let owner = crate::content::object_owners(ir);
         let shows = ir.show_places();
-        let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
-        let mut places = Self {
-            object: Vec::with_capacity(text.glyphs.len()),
-            position: Vec::with_capacity(text.glyphs.len()),
-            operator: Vec::with_capacity(text.glyphs.len()),
-            in_form: Vec::with_capacity(text.glyphs.len()),
-            members: BTreeMap::new(),
-        };
-        for (index, glyph) in text.glyphs.iter().enumerate() {
-            let place = usize::try_from(glyph.show).ok().and_then(|s| shows.get(s));
-            let in_form = place.is_some_and(|p| p.in_form);
-            let operator = place.and_then(|p| p.operator).filter(|_| !in_form);
-            let object = operator
-                .and_then(|op| owner.get(op).copied().flatten())
-                .filter(|&o| ir.objects().get(o).is_some_and(|o| o.kind() == ContentObjectKind::Text));
-            let count = object.map_or(0, |o| {
-                let slot = counts.entry(o).or_insert(0);
-                *slot += 1;
-                places.members.entry(o).or_default().push(index);
-                *slot - 1
-            });
-            places.object.push(object);
-            places.position.push(count);
-            places.operator.push(operator);
-            places.in_form.push(in_form);
-        }
-        places
+        let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let glyphs = text
+            .glyphs
+            .iter()
+            .enumerate()
+            .map(|(index, glyph)| {
+                let show = usize::try_from(glyph.show).ok().and_then(|s| shows.get(s));
+                let in_form = show.is_some_and(|p| p.in_form);
+                let operator = show.and_then(|p| p.operator).filter(|_| !in_form);
+                let object = operator
+                    .and_then(|op| owner.get(op).copied().flatten())
+                    .filter(|&o| ir.objects().get(o).is_some_and(|o| o.kind() == ContentObjectKind::Text));
+                let position = object.map_or(0, |o| {
+                    let list = members.entry(o).or_default();
+                    list.push(index);
+                    list.len() - 1
+                });
+                Place {
+                    object,
+                    position,
+                    operator,
+                    in_form,
+                }
+            })
+            .collect();
+        Self { glyphs, members }
     }
+
+    /// Where glyph `g` is; nowhere for a glyph the page doesn't have.
+    fn of(&self, g: usize) -> Place {
+        self.glyphs.get(g).copied().unwrap_or_default()
+    }
+
+    /// The glyphs of text object `object`, in order.
+    fn members(&self, object: usize) -> &[usize] {
+        self.members.get(&object).map(Vec::as_slice).unwrap_or_default()
+    }
+}
+
+/// Refuses a text mark whose quads cross (no way of reading their corners goes round them) or
+/// cover the middle of a visible glyph the mark didn't take: the box drawn over it would hide
+/// text that stays in the file.
+fn text_marks_take_what_they_cover(
+    text: &laminapdf_text::PageText,
+    quads: &[MarkQuad],
+    taken: &BTreeSet<usize>,
+    work: &Work,
+    index: usize,
+) -> Result<()> {
+    let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
+    for mark in quads.iter().filter(|m| !m.area) {
+        if !convex(&mark.quad) {
+            return Err(incomplete("a text mark's corners cross"));
+        }
+        work.spend(text.glyphs.len())?;
+        let left_under = text.glyphs.iter().enumerate().any(|(g, t)| {
+            let middle = t
+                .quad
+                .iter()
+                .fold((0.0, 0.0), |(x, y), p| (x + p.x.get() / 4.0, y + p.y.get() / 4.0));
+            !t.invisible && !taken.contains(&g) && strictly_inside(&mark.quad, middle)
+        });
+        if left_under {
+            return Err(incomplete("a text mark covers text it doesn't take"));
+        }
+    }
+    Ok(())
 }
 
 /// A text object being written again: its glyphs, as the IR takes them, and each one's
@@ -264,7 +320,7 @@ fn redact_page(
     marks: &[Redact],
     language: Option<&str>,
     work: &Work,
-) -> Result<Option<PageId>> {
+) -> Result<PageId> {
     let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
     let (planned, cos_page, id) = {
         let pages = doc.pages()?;
@@ -275,7 +331,8 @@ fn redact_page(
             doc,
             resources: page.resources(),
         };
-        let planned = plan(&context, read, marks, language, work, index)?;
+        let annotations = annotation_boxes(doc, &page)?;
+        let planned = plan(&context, read, marks, language, annotations, work, index)?;
         (planned, page.cos().clone(), page.id().clone())
     };
     let Planned { mut ir, removal, boxes } = planned;
@@ -305,7 +362,20 @@ fn redact_page(
         };
         writer.append(&overlay(&boxes, font.as_ref()))?;
     }
-    Ok(Some(id))
+    Ok(id)
+}
+
+/// The rectangles of the page's annotations other than redaction marks and Popups, as four
+/// corners in user space: a link or a note placed on the text after a removed stretch was placed
+/// where that text was.
+fn annotation_boxes(doc: &laminapdf_model::Document, page: &laminapdf_model::Page<'_>) -> Result<Vec<[V; 4]>> {
+    Ok(doc
+        .annotations(page)?
+        .into_iter()
+        .filter(|a| !matches!(a.subtype, AnnotSubtype::Redact | AnnotSubtype::Popup))
+        .filter_map(|a| a.rect)
+        .map(|r| [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]])
+        .collect())
 }
 
 /// A page's removal, planned: the IR to edit, what it removes, and the overlay's boxes.
@@ -321,6 +391,7 @@ fn plan(
     read: Read,
     marks: &[Redact],
     language: Option<&str>,
+    annotations: Vec<[V; 4]>,
     work: &Work,
     index: usize,
 ) -> Result<Planned> {
@@ -338,9 +409,7 @@ fn plan(
         work.spend(quads.len())?;
         if matches!(object.kind(), ContentObjectKind::Form | ContentObjectKind::XObject)
             && let Some(b) = object.bounds()
-            && quads
-                .iter()
-                .any(|(q, _, _)| overlaps(&rect_quad([b.x0.get(), b.y0.get(), b.x1.get(), b.y1.get()]), q))
+            && quads.iter().any(|m| overlaps(&rect_quad(relayout::rect(&b)), &m.quad))
         {
             return Err(incomplete("a mark reaches into a form"));
         }
@@ -348,17 +417,16 @@ fn plan(
     let places = Places::new(&ir, &text);
     let taken: BTreeSet<usize> = selection.glyphs.iter().map(|g| g.index).collect();
     for &g in &taken {
-        if places.in_form.get(g).copied().unwrap_or(false) {
+        let place = places.of(g);
+        if place.in_form {
             return Err(incomplete("a mark reaches into a form"));
         }
-        if places.object.get(g).copied().flatten().is_none() {
+        if place.object.is_none() {
             return Err(incomplete("a mark takes text outside a text object"));
         }
     }
-    let operators: BTreeSet<usize> = taken
-        .iter()
-        .filter_map(|&g| places.operator.get(g).copied().flatten())
-        .collect();
+    text_marks_take_what_they_cover(&text, &quads, &taken, work, index)?;
+    let operators: BTreeSet<usize> = taken.iter().filter_map(|&g| places.of(g).operator).collect();
     if page.named_text_around(&ir, &operators)? {
         return Err(incomplete(
             "a removed glyph is in marked content whose named property list holds its text",
@@ -371,431 +439,28 @@ fn plan(
     {
         return Err(incomplete("a Type 3 font on it has a glyph procedure that shows text"));
     }
-    let mut layout = Layout::new(&ir, &text, &selector, &places, &taken, work, index)?;
-    layout.run(marks, &quads)?;
-    let Layout {
+    let read = relayout::PageRead {
+        ir: &ir,
+        text: &text,
+        selector: &selector,
+        places: &places,
+        taken: &taken,
+    };
+    let mut relayout = Relayout::new(read, annotations, work, index)?;
+    relayout.run(marks, &quads)?;
+    let Relayout {
         moved,
         splits,
         mut boxes,
         bands,
         spaces,
         ..
-    } = layout;
+    } = relayout;
     boxes.extend(area_boxes(&selector, &quads, &bands, marks, &text, &taken));
     // White space between two removed stretches goes with them.
     let gone: BTreeSet<usize> = taken.union(&spaces).copied().collect();
     let removal = removal(&ir, &text, &places, &gone, &moved, &splits, index)?;
     Ok(Planned { ir, removal, boxes })
-}
-
-/// What laying out a page's lines again found.
-struct Layout<'a> {
-    ir: &'a ContentOps,
-    text: &'a laminapdf_text::PageText,
-    selector: &'a Selector,
-    places: &'a Places,
-    taken: &'a BTreeSet<usize>,
-    work: &'a Work,
-    index: usize,
-    /// The text objects of lines that lost glyphs, each split glyph by glyph.
-    splits: BTreeMap<usize, Split>,
-    /// The new origin of each glyph that moves.
-    moved: BTreeMap<usize, V>,
-    /// The overlay's boxes over the gaps.
-    boxes: Vec<OverlayBox>,
-    /// The bands across the page of the lines that lost glyphs, in page space, which area marks
-    /// don't fill on their own.
-    bands: Vec<[f64; 4]>,
-    /// Each line's segments: its direction, and each segment's start and end on its baseline.
-    neighbours: Vec<(V, V, V)>,
-    /// The page's images, in page space.
-    images: Vec<[f64; 4]>,
-    /// The page's visual lines ([`lines::visual_lines`]): glyphs on one baseline, whatever
-    /// order the content draws them in.
-    lines: Vec<Vec<usize>>,
-    /// What the page draws besides its own text (paths, images, shadings, forms), each as its
-    /// box's corners in the page's default user space.
-    drawings: Vec<[V; 4]>,
-    /// White space that goes with the removed stretches round it ([`layout::Laid::spaces`]).
-    spaces: BTreeSet<usize>,
-}
-
-impl<'a> Layout<'a> {
-    fn new(
-        ir: &'a ContentOps,
-        text: &'a laminapdf_text::PageText,
-        selector: &'a Selector,
-        places: &'a Places,
-        taken: &'a BTreeSet<usize>,
-        work: &'a Work,
-        index: usize,
-    ) -> Result<Self> {
-        let images = ir
-            .objects()
-            .iter()
-            .filter(|o| o.kind() == ContentObjectKind::Image)
-            .filter_map(laminapdf_content::ContentObject::bounds)
-            .map(|b| [b.x0.get(), b.y0.get(), b.x1.get(), b.y1.get()])
-            .collect();
-        let to_user = |x: f64, y: f64| {
-            let u = selector.frame.to_user_space(PointPt::from_points(x, y));
-            [u.x, u.y]
-        };
-        let drawings = ir
-            .objects()
-            .iter()
-            .filter(|o| o.kind() != ContentObjectKind::Text)
-            .filter_map(laminapdf_content::ContentObject::bounds)
-            .map(|b| {
-                let (x0, y0, x1, y1) = (b.x0.get(), b.y0.get(), b.x1.get(), b.y1.get());
-                [to_user(x0, y0), to_user(x1, y0), to_user(x1, y1), to_user(x0, y1)]
-            })
-            .collect();
-        let baselines: Vec<lines::Placed> = text
-            .glyphs
-            .iter()
-            .map(|g| lines::Placed {
-                origin: [g.origin.x, g.origin.y],
-                advance: [g.advance.0, g.advance.1],
-                size: g.size,
-            })
-            .collect();
-        work.spend(baselines.len())?;
-        let mut layout = Self {
-            ir,
-            text,
-            selector,
-            places,
-            taken,
-            work,
-            index,
-            splits: BTreeMap::new(),
-            moved: BTreeMap::new(),
-            boxes: Vec::new(),
-            bands: Vec::new(),
-            neighbours: Vec::new(),
-            images,
-            lines: lines::visual_lines(&baselines),
-            drawings,
-            spaces: BTreeSet::new(),
-        };
-        layout.neighbours = layout.every_segment()?;
-        Ok(layout)
-    }
-
-    fn incomplete(&self, reason: &'static str) -> Error {
-        Error::RedactionIncomplete {
-            page: self.index,
-            reason,
-        }
-    }
-
-    /// Every line's segments as they stand, for judging each other's alignment.
-    fn every_segment(&self) -> Result<Vec<(V, V, V)>> {
-        let mut out = Vec::new();
-        for line in &self.lines {
-            self.work.spend(line.len())?;
-            let glyphs: Vec<LineGlyph> = line.iter().filter_map(|&g| self.glyph(g, Fate::Kept, 0.0)).collect();
-            let Some(axes) = Axes::of(&glyphs) else { continue };
-            for segment in segments(&axes, glyphs) {
-                out.push((axes.along, axes.at(segment.start, 0.0), axes.at(segment.end, 0.0)));
-            }
-        }
-        Ok(out)
-    }
-
-    /// The page's glyph `g` as the layout reads it.
-    fn glyph(&self, g: usize, fate: Fate, natural: f64) -> Option<LineGlyph> {
-        let glyph = self.text.glyphs.get(g)?;
-        Some(LineGlyph {
-            index: g,
-            origin: [glyph.origin.x, glyph.origin.y],
-            advance: [glyph.advance.0, glyph.advance.1],
-            natural,
-            size: glyph.size,
-            space: !glyph.text.is_empty() && glyph.text.chars().all(char::is_whitespace),
-            fate,
-            visible: !glyph.invisible,
-        })
-    }
-
-    /// The text object `object` split glyph by glyph, read once.
-    fn split(&mut self, object: usize) -> Result<&Split> {
-        if !self.splits.contains_key(&object) {
-            let id = self
-                .ir
-                .objects()
-                .get(object)
-                .map(laminapdf_content::ContentObject::id)
-                .ok_or_else(|| self.incomplete("its content changed while it was read"))?;
-            if self.ir.removal_refusal(id).is_some() {
-                return Err(self.incomplete("a mark takes text that clips what follows it"));
-            }
-            let members = self.places.members.get(&object).map(Vec::as_slice).unwrap_or_default();
-            self.work.spend(members.len())?;
-            let split = shown(&self.text.glyphs, members)
-                .and_then(|shown| self.ir.natural_advances(id, &shown).ok().map(|n| (shown, n)));
-            self.splits.insert(object, split);
-        }
-        self.splits
-            .get(&object)
-            .ok_or_else(|| self.incomplete("its content changed while it was read"))
-    }
-
-    /// Lays out again every line that lost glyphs.
-    fn run(&mut self, marks: &[Redact], quads: &[(Quad, bool, usize)]) -> Result<()> {
-        let lines: Vec<Vec<usize>> = self
-            .lines
-            .iter()
-            .filter(|l| l.iter().any(|g| self.taken.contains(g)))
-            .cloned()
-            .collect();
-        for line in lines {
-            self.work.spend(line.len())?;
-            let mut glyphs = Vec::with_capacity(line.len());
-            for &g in &line {
-                glyphs.push(self.line_glyph(g)?);
-            }
-            let glyphs: Vec<LineGlyph> = glyphs.into_iter().flatten().collect();
-            let axes = Axes::of(&glyphs).ok_or_else(|| self.incomplete("a line under a mark can't be measured"))?;
-            for segment in segments(&axes, glyphs) {
-                if segment.lost() {
-                    self.segment(&axes, &segment, marks, quads)?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Glyph `g` of a line that lost glyphs, with what happens to it.
-    fn line_glyph(&mut self, g: usize) -> Result<Option<LineGlyph>> {
-        let Some(glyph) = self.text.glyphs.get(g) else {
-            return Ok(None);
-        };
-        let object = self.places.object.get(g).copied().flatten();
-        let in_form = self.places.in_form.get(g).copied().unwrap_or(false);
-        let (fate, natural) = match object {
-            Some(object) => {
-                let position = self.places.position.get(g).copied();
-                let fate = if self.taken.contains(&g) {
-                    Fate::Removed
-                } else if glyph.invisible && self.over_image(g) {
-                    Fate::Fixed
-                } else {
-                    Fate::Kept
-                };
-                match (self.split(object)?, position) {
-                    (Some((_, natural)), Some(k)) => (fate, natural.get(k).copied().unwrap_or([0.0, 0.0])),
-                    // A text object that can't be split goes whole.
-                    _ => (Fate::Removed, [0.0, 0.0]),
-                }
-            }
-            None if in_form => (Fate::Fixed, [0.0, 0.0]),
-            None => return Err(self.incomplete("a line under a mark shows text outside a text object")),
-        };
-        let mut line_glyph = self.glyph(g, fate, 0.0);
-        if let Some(lg) = &mut line_glyph {
-            // The natural advance along the glyph's own advance.
-            let direction = [glyph.advance.0, glyph.advance.1];
-            let len = direction[0].hypot(direction[1]);
-            lg.natural = if len > 1e-12 {
-                (natural[0] * direction[0] + natural[1] * direction[1]) / len
-            } else {
-                natural[0].hypot(natural[1])
-            };
-        }
-        Ok(line_glyph)
-    }
-
-    /// Notes the band of `segment`'s line across the whole page, in page space: what the area
-    /// marks over it leave to the gap boxes. It is as tall as the removed glyphs and as long as
-    /// the page is wide, so no edge of what is left of an area falls where the removed text
-    /// ended.
-    fn push_band(&mut self, axes: &Axes, segment: &Segment) {
-        let (low, high) = segment
-            .glyphs
-            .iter()
-            .filter(|g| g.fate == Fate::Removed)
-            .filter_map(|g| self.text.glyphs.get(g.index))
-            .flat_map(|t| t.quad.iter())
-            .map(|p| {
-                let u = self.selector.frame.to_user_space(PointPt::new(p.x, p.y));
-                axes.up_of([u.x, u.y])
-            })
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
-        if low.is_finite() && high.is_finite() {
-            let far = super::MARK_REACH;
-            let corners = [
-                axes.at(-far, low),
-                axes.at(far, low),
-                axes.at(far, high),
-                axes.at(-far, high),
-            ];
-            let page = corners.map(|[x, y]| {
-                let p = self.selector.frame.to_page(laminapdf_model::UserSpacePoint::new(x, y));
-                (p.x.get(), p.y.get())
-            });
-            if let Some(band) = bounds(page.iter().copied()) {
-                self.bands.push(band);
-            }
-        }
-    }
-
-    /// Refuses a segment that holds, after its first removed glyph, something that can't move
-    /// with it: text a form draws, or a drawing (a path, an image, a shading, a form) on its
-    /// line. Its place was set by where the removed text ended.
-    fn nothing_fixed_after_the_gap(&self, axes: &Axes, segment: &Segment) -> Result<()> {
-        let Some(gap) = segment
-            .glyphs
-            .iter()
-            .filter(|g| g.fate == Fate::Removed)
-            .map(|g| axes.along_of(g.origin))
-            .reduce(f64::min)
-        else {
-            return Ok(());
-        };
-        let form_text = segment.glyphs.iter().any(|g| {
-            g.fate == Fate::Fixed
-                && self.places.in_form.get(g.index).copied().unwrap_or(false)
-                && axes.along_of(g.origin) > gap
-        });
-        if form_text {
-            return Err(self.incomplete("text a form draws follows a removed stretch on its line"));
-        }
-        // The segment's band across its line, and how far along a drawing still sits on it.
-        let (low, high) = segment
-            .glyphs
-            .iter()
-            .filter_map(|g| self.text.glyphs.get(g.index))
-            .flat_map(|t| t.quad.iter())
-            .map(|p| {
-                let u = self.selector.frame.to_user_space(PointPt::new(p.x, p.y));
-                axes.up_of([u.x, u.y])
-            })
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
-        let em = segment.glyphs.iter().map(|g| g.size).fold(0.0_f64, f64::max);
-        let reach = segment.end + layout::COLUMN_GAP * em;
-        self.work.spend(self.drawings.len())?;
-        let on_line = self.drawings.iter().any(|corners| {
-            let along = corners.iter().map(|c| axes.along_of(*c)).fold(f64::INFINITY, f64::min);
-            let (lo, hi) = corners
-                .iter()
-                .map(|c| axes.up_of(*c))
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
-            along > gap && along < reach && lo < high && hi > low
-        });
-        if on_line {
-            return Err(self.incomplete("a drawing follows a removed stretch on its line"));
-        }
-        Ok(())
-    }
-
-    /// Whether glyph `g`'s middle lies on an image the page draws: invisible text over a scan.
-    fn over_image(&self, g: usize) -> bool {
-        let Some(glyph) = self.text.glyphs.get(g) else {
-            return false;
-        };
-        let (sx, sy) = glyph
-            .quad
-            .iter()
-            .fold((0.0, 0.0), |(x, y), p| (x + p.x.get() / 4.0, y + p.y.get() / 4.0));
-        self.images
-            .iter()
-            .any(|[x0, y0, x1, y1]| (*x0..=*x1).contains(&sx) && (*y0..=*y1).contains(&sy))
-    }
-
-    /// Lays out one segment that lost glyphs, and boxes its gaps.
-    fn segment(
-        &mut self,
-        axes: &Axes,
-        segment: &Segment,
-        marks: &[Redact],
-        quads: &[(Quad, bool, usize)],
-    ) -> Result<()> {
-        // Invisible text over a scan keeps its place: its gap is under the image (§3.1).
-        if segment
-            .glyphs
-            .iter()
-            .all(|g| g.fate == Fate::Fixed || (g.fate == Fate::Removed && !g.visible))
-        {
-            return Ok(());
-        }
-        let em = segment.glyphs.iter().map(|g| g.size).fold(0.0_f64, f64::max);
-        self.work.spend(self.neighbours.len())?;
-        let near: Vec<(f64, f64)> = self
-            .neighbours
-            .iter()
-            .filter(|(along, start, _)| {
-                let across = axes.up_of(*start).abs();
-                along[0] * axes.along[0] + along[1] * axes.along[1] > 0.99 && across > 0.3 * em && across <= 3.0 * em
-            })
-            .map(|(_, start, end)| (axes.along_of(*start), axes.along_of(*end)))
-            .filter(|(s, e)| s.min(*e) < segment.end && s.max(*e) > segment.start)
-            .collect();
-        let right_to_left = segment.glyphs.iter().any(|g| {
-            self.text
-                .glyphs
-                .get(g.index)
-                .is_some_and(|t| t.text.chars().any(is_right_to_left))
-        });
-        self.nothing_fixed_after_the_gap(axes, segment)?;
-        let edge = anchor(segment.start, segment.end, right_to_left, &near);
-        let laid = lay_out(axes, segment, edge);
-        for (g, at) in laid.targets {
-            self.moved.insert(g, at);
-        }
-        self.spaces.extend(laid.spaces);
-        // Every glyph that stays on the segment has a new place or goes: one left where it was
-        // would keep the removed width.
-        if segment
-            .glyphs
-            .iter()
-            .any(|g| g.fate == Fate::Kept && !self.moved.contains_key(&g.index) && !self.spaces.contains(&g.index))
-        {
-            return Err(self.incomplete("a glyph on a line under a mark has no new place"));
-        }
-        self.push_band(axes, segment);
-        for gap in laid.gaps.iter().filter(|g| g.visible) {
-            let Some(first) = self.text.glyphs.get(gap.first) else {
-                continue;
-            };
-            let corners: Vec<V> = first
-                .quad
-                .iter()
-                .map(|p| {
-                    let u = self.selector.frame.to_user_space(PointPt::new(p.x, p.y));
-                    [u.x, u.y]
-                })
-                .collect();
-            let (lo, hi) = corners
-                .iter()
-                .map(|p| axes.up_of(*p))
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
-            if !lo.is_finite() || !hi.is_finite() {
-                continue;
-            }
-            let page_quad = first.quad.map(|p| (p.x.get(), p.y.get()));
-            let mark = quads
-                .iter()
-                .find(|(q, _, _)| overlaps(q, &page_quad))
-                .map_or(0, |(_, _, m)| *m);
-            let look = marks
-                .get(mark)
-                .or_else(|| marks.first())
-                .map(|m| m.look.clone())
-                .unwrap_or_default();
-            self.boxes.push(OverlayBox {
-                corners: [
-                    axes.at(gap.from, lo),
-                    axes.at(gap.to, lo),
-                    axes.at(gap.to, hi),
-                    axes.at(gap.from, hi),
-                ],
-                look,
-            });
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

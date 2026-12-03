@@ -115,24 +115,13 @@ pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], marks: &[MarkBo
             continue;
         }
         let LineText { text, spans } = line_text(glyphs, line.clone());
+        let mut cursor = Cursor::new(&spans);
         for word in word_spans(&text) {
+            let members = cursor.meeting(&word.range);
             // In a script written without spaces a word boundary can't be found here, so only
             // the glyphs a mark meets go (§3.1).
-            if !word.word_like || word.spaceless {
-                continue;
-            }
-            let members: Vec<usize> = spans
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| s.start < word.range.end && word.range.start < s.end)
-                .map(|(i, _)| line.start + i)
-                .collect();
-            if members.iter().any(|&i| taken.get(i).copied().unwrap_or(false)) {
-                for i in members {
-                    if let Some(slot) = taken.get_mut(i) {
-                        *slot = true;
-                    }
-                }
+            if word.word_like && !word.spaceless {
+                take_all_if_any(&mut taken, line.start + members.start..line.start + members.end);
             }
         }
         // Behind the redaction gate until the owner decides #973: the shipped preview keeps
@@ -155,6 +144,8 @@ fn widen_to_tokens(text: &str, spans: &[Range<usize>], first: usize, taken: &mut
         .filter(|w| w.spaceless)
         .map(|w| w.range)
         .collect();
+    let mut cursor = Cursor::new(spans);
+    let mut scripts = Cursor::new(&spaceless);
     let mut start = 0;
     for (at, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
         if !c.is_whitespace() {
@@ -162,22 +153,56 @@ fn widen_to_tokens(text: &str, spans: &[Range<usize>], first: usize, taken: &mut
         }
         let range = start..at;
         start = at + c.len_utf8();
-        if range.is_empty() || spaceless.iter().any(|w| w.start < range.end && range.start < w.end) {
+        let members = cursor.meeting(&range);
+        if range.is_empty() || !scripts.meeting(&range).is_empty() {
             continue;
         }
-        let members: Vec<usize> = spans
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.start < range.end && range.start < s.end)
-            .map(|(i, _)| first + i)
-            .collect();
-        if members.iter().any(|&i| taken.get(i).copied().unwrap_or(false)) {
-            for i in members {
-                if let Some(slot) = taken.get_mut(i) {
-                    *slot = true;
-                }
-            }
+        take_all_if_any(taken, first + members.start..first + members.end);
+    }
+}
+
+/// Byte ranges of a line's text in order, met by ranges that also come in order: a cursor that
+/// only moves forward, so a line costs time in proportion to its glyphs and words, however many
+/// there are of each.
+struct Cursor<'s> {
+    ranges: &'s [Range<usize>],
+    next: usize,
+}
+
+impl<'s> Cursor<'s> {
+    const fn new(ranges: &'s [Range<usize>]) -> Self {
+        Self { ranges, next: 0 }
+    }
+
+    /// The ranges (by position) that meet `range`; `range` must not start before the one
+    /// asked for last.
+    fn meeting(&mut self, range: &Range<usize>) -> Range<usize> {
+        while self.ranges.get(self.next).is_some_and(|r| r.end <= range.start) {
+            self.next += 1;
+            #[cfg(test)]
+            STEPS.with(|n| n.set(n.get() + 1));
         }
+        let mut end = self.next;
+        while self.ranges.get(end).is_some_and(|r| r.start < range.end) {
+            end += 1;
+            #[cfg(test)]
+            STEPS.with(|n| n.set(n.get() + 1));
+        }
+        self.next..end
+    }
+}
+
+// How many ranges the cursors stepped over, for the test that bounds a line's work.
+#[cfg(test)]
+thread_local! {
+    static STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Takes every glyph of `members` when a mark took any of them.
+fn take_all_if_any(taken: &mut [bool], members: Range<usize>) {
+    let Some(slots) = taken.get_mut(members) else { return };
+    if slots.iter().any(|t| *t) {
+        slots.fill(true);
     }
 }
 
@@ -385,6 +410,17 @@ mod tests {
             let taken = select(&glyphs, &[0..glyphs.len()], &[area(mark)]);
             assert_eq!(texts(&glyphs, &taken), want, "{text}");
         }
+    }
+
+    #[test]
+    fn widening_a_line_to_whole_words_costs_work_in_proportion_to_its_glyphs() {
+        // 4,000 two-letter words on one line, the first met by a mark.
+        let text = "ab ".repeat(4000);
+        let glyphs = line(&text, 0.0);
+        STEPS.with(|n| n.set(0));
+        let _ = select(&glyphs, &[0..glyphs.len()], &[area([1.0, 90.0, 2.0, 95.0])]);
+        let steps = STEPS.with(std::cell::Cell::get);
+        assert!(steps <= 4 * glyphs.len(), "{steps} steps for {} glyphs", glyphs.len());
     }
 
     #[test]

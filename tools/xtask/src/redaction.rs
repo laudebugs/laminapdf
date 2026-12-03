@@ -1,6 +1,6 @@
 //! `cargo xtask check redaction`: the redaction engine behind its compiler `cfg` (E12 plan §7).
 //! `ApplyRedactions` and the text rewrite it uses build only with
-//! `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` until E12o, so no other check compiles them:
+//! `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` until redaction is complete, so no other check compiles them:
 //! this one runs clippy (native and `wasm32`) and the tests of `laminapdf-content` and
 //! `laminapdf-ops` with the flag, in a target directory of its own so the flag doesn't
 //! invalidate the main one's build.

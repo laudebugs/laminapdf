@@ -531,7 +531,7 @@ fn plan(
         }
     }
     plan.keep(KeptKind::UndecidedLayer, place.holder, None, undecided);
-    let held = page::owners(&ir);
+    let held = crate::content::object_owners(&ir);
     page::strays(&mut plan, &ir, &op_states, &held);
     page::sweep(&mut plan, &ir, &seq_states, &staying, &held, &BTreeMap::new(), place);
     alternates::named_lists(doc, &ir, resources, &mut plan, place, false)?;

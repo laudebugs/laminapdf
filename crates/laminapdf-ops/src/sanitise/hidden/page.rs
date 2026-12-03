@@ -508,7 +508,7 @@ pub(super) fn plan_page(
     };
     let resources = page.resources();
     let (op_states, seq_states) = marked_states(doc, &ir, resources, layers, budget, false)?;
-    let owner = owners(&ir);
+    let owner = crate::content::object_owners(&ir);
     let text = Text::new(&ir, &hidden, &owner);
     let mut encoders = Encoders::default();
     let mut fonts: BTreeMap<ObjRef, bool> = BTreeMap::new();
@@ -592,17 +592,6 @@ pub(super) fn plan_page(
     tally.kept_text(&plan, &ir, &text, &owner);
     tally.list(&mut plan, place);
     Ok((plan, Some(Planned::new(ir, &page))))
-}
-
-/// For each operator, the index of the object that holds it in [`ContentOps::objects`].
-pub(super) fn owners(ir: &ContentOps) -> Vec<Option<usize>> {
-    let mut out = vec![None; ir.operators().len()];
-    for (index, object) in ir.objects().iter().enumerate() {
-        for slot in out.get_mut(object.operators()).unwrap_or_default() {
-            *slot = Some(index);
-        }
-    }
-    out
 }
 
 /// Plans the removal of what an off layer holds outside every object: a text show outside a

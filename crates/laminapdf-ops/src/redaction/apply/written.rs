@@ -8,10 +8,10 @@ use laminapdf_content::{ContentObjectKind, ContentOps, Operator, PlacedText, Rem
 use laminapdf_model::PointPt;
 
 use super::super::Selector;
-use super::super::geometry::{Quad, overlaps, subtract};
+use super::super::geometry::{overlaps, subtract};
 use super::layout::V;
 use super::overlay::OverlayBox;
-use super::{Places, Split};
+use super::{MarkQuad, Places, Split};
 use crate::annot::Redact;
 use crate::error::{Error, Result};
 
@@ -20,10 +20,11 @@ const TOUCH: f64 = 0.5;
 
 /// The boxes the marks keep on their own: the parts of area marks outside the bands of the
 /// lines that lost text (a band reaches across the page, so a box edge never falls where the
-/// removed text ended), and the quads of a text mark that took no visible text.
+/// removed text ended), and the quads of a text mark that took nothing (one that took only
+/// invisible text draws none: its quads are as wide as what it took).
 pub(super) fn area_boxes(
     selector: &Selector,
-    quads: &[(Quad, bool, usize)],
+    quads: &[MarkQuad],
     bands: &[[f64; 4]],
     marks: &[Redact],
     text: &laminapdf_text::PageText,
@@ -34,9 +35,9 @@ pub(super) fn area_boxes(
         [u.x, u.y]
     };
     let mut out = Vec::new();
-    for (quad, is_area, m) in quads {
-        let Some(mark) = marks.get(*m) else { continue };
-        if *is_area {
+    for MarkQuad { quad, area, mark } in quads {
+        let Some(mark) = marks.get(*mark) else { continue };
+        if *area {
             // A piece that touches a band shares an edge with the line it lost text on: the
             // mark's own edges along the line would show how wide the removed text was, so only
             // pieces apart from every band (over an image or a drawing) are filled.
@@ -60,12 +61,12 @@ pub(super) fn area_boxes(
                 });
             }
         } else {
-            let took_visible = taken.iter().any(|&g| {
+            let took = taken.iter().any(|&g| {
                 text.glyphs
                     .get(g)
-                    .is_some_and(|t| !t.invisible && overlaps(&t.quad.map(|p| (p.x.get(), p.y.get())), quad))
+                    .is_some_and(|t| overlaps(&t.quad.map(|p| (p.x.get(), p.y.get())), quad))
             });
-            if !took_visible {
+            if !took {
                 out.push(OverlayBox {
                     corners: quad.map(to_user),
                     look: mark.look.clone(),
@@ -96,14 +97,15 @@ pub(super) fn shown(glyphs: &[laminapdf_text::Glyph], members: &[usize]) -> Opti
         .collect()
 }
 
-/// What the page's content loses: every taken glyph, the lines laid out again, the replacement
+/// What the page's content loses: every glyph of `gone` (what the marks took, and the white
+/// space between two removed stretches), the lines laid out again (`moved`), the replacement
 /// text of the marked content holding a removed glyph, and the operators the syntax doesn't
 /// know.
 pub(super) fn removal(
     ir: &ContentOps,
     text: &laminapdf_text::PageText,
     places: &Places,
-    taken: &BTreeSet<usize>,
+    gone: &BTreeSet<usize>,
     moved: &BTreeMap<usize, V>,
     splits: &BTreeMap<usize, Split>,
     index: usize,
@@ -112,12 +114,7 @@ pub(super) fn removal(
     let mut removal = Removal::new();
     // Operators the syntax doesn't know: outside every object they go; inside a text object,
     // the object is written again without them.
-    let mut owner = vec![None; ir.operators().len()];
-    for (k, object) in ir.objects().iter().enumerate() {
-        for slot in owner.get_mut(object.operators()).unwrap_or_default() {
-            *slot = Some(k);
-        }
-    }
+    let owner = crate::content::object_owners(ir);
     let mut rewritten: BTreeSet<usize> = splits.keys().copied().collect();
     for (i, op) in ir.operators().iter().enumerate() {
         if matches!(op.operator(), Operator::Unknown(_)) {
@@ -135,7 +132,7 @@ pub(super) fn removal(
     let mut gone_operators: BTreeSet<usize> = BTreeSet::new();
     for k in rewritten {
         let Some(object) = ir.objects().get(k) else { continue };
-        let members = places.members.get(&k).map(Vec::as_slice).unwrap_or_default();
+        let members = places.members(k);
         let shown = match splits.get(&k) {
             Some(Some((shown, _))) => Some(shown.clone()),
             Some(None) => None,
@@ -153,8 +150,8 @@ pub(super) fn removal(
             let targets = members
                 .iter()
                 .map(|&g| {
-                    if taken.contains(&g) {
-                        gone_operators.extend(places.operator.get(g).copied().flatten());
+                    if gone.contains(&g) {
+                        gone_operators.extend(places.of(g).operator);
                         None
                     } else if let Some(at) = moved.get(&g) {
                         Some(*at)
@@ -165,11 +162,7 @@ pub(super) fn removal(
                 .collect();
             PlacedText::new(shown, targets)
         } else {
-            gone_operators.extend(
-                members
-                    .iter()
-                    .filter_map(|&g| places.operator.get(g).copied().flatten()),
-            );
+            gone_operators.extend(members.iter().filter_map(|&g| places.of(g).operator));
             PlacedText::emptied()
         };
         removal.placed.insert(object.id(), rewrite);

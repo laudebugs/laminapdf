@@ -85,9 +85,7 @@ impl ContentOps {
                     for piece in pieces(original, glyphs, &mut next)? {
                         if let Piece::Glyph(i) = piece {
                             let width = glyphs.get(i).map_or(0.0, |g| g.width);
-                            let along = width / 1000.0 * spacing.size * spacing.scaling;
-                            let (x, y) = (linear.a * along, linear.b * along);
-                            out.push([ctm.a * x + ctm.c * y, ctm.b * x + ctm.d * y]);
+                            out.push(natural_step(width, spacing, &linear, &ctm));
                         }
                     }
                 }
@@ -145,7 +143,7 @@ impl ContentOps {
                 // Anything else between two glyphs may change how the next is drawn.
                 flush(&mut run, &mut out);
             }
-            if dropped.contains(&(first + k)) && matches!(&keyword[..], b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP") {
+            if dropped.contains(&(first + k)) && super::remove::marks(&keyword) {
                 continue;
             }
             if let Some(kept) = rewritten.get(&(first + k)) {
@@ -182,10 +180,8 @@ impl ContentOps {
                             continue;
                         };
                         // Where the glyph after this one lands with no spacing.
-                        let along = glyph.width / 1000.0 * spacing.size * spacing.scaling;
-                        let (vx, vy) = (linear.a * along, linear.b * along);
-                        let ctm = &state.ctm;
-                        let after = [target[0] + ctm.a * vx + ctm.c * vy, target[1] + ctm.b * vx + ctm.d * vy];
+                        let [dx, dy] = natural_step(glyph.width, spacing, &linear, &state.ctm);
+                        let after = [target[0] + dx, target[1] + dy];
                         if let Some(open) = &mut run
                             && (open.expected[0] - target[0]).abs() <= RUN_SLACK
                             && (open.expected[1] - target[1]).abs() <= RUN_SLACK
@@ -270,6 +266,15 @@ impl ContentOps {
         }
         out
     }
+}
+
+/// How far a glyph `width` thousandths wide moves the pen with no spacing (its width at the font
+/// size and horizontal scaling), through the text matrix's linear part `linear` and the
+/// transformation `ctm`: a vector in the page's default user space.
+fn natural_step(width: f64, spacing: Spacing, linear: &Matrix, ctm: &Matrix) -> [f64; 2] {
+    let along = width / 1000.0 * spacing.size * spacing.scaling;
+    let (x, y) = (linear.a * along, linear.b * along);
+    [ctm.a * x + ctm.c * y, ctm.b * x + ctm.d * y]
 }
 
 /// How far, in user-space units, a glyph's target may be from where the glyph before it left
