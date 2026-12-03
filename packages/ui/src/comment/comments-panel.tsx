@@ -67,9 +67,11 @@ export interface CommentFilterSection {
 
 /** Props of `CommentsPanel`. */
 export interface CommentsPanelProps {
-  /** Every thread in the file, and how many are open. */
+  /** The threads in the file that show on screen, and how many of them are open. */
   readonly total: number;
   readonly open: number;
+  /** How many more threads are hidden: listed, and left out of `total` and `open`. */
+  readonly hidden?: number;
   /** The groups shown, after the search and the filters. */
   readonly groups: readonly CommentPageGroup[];
   /** The search field's text. */
@@ -312,6 +314,9 @@ function usePanelFocus({ focus, onFocused }: CommentsPanelProps) {
 export function CommentsPanel(props: CommentsPanelProps): ReactNode {
   const { total, groups } = props;
   const shown = groups.flatMap((g) => g.threads);
+  const countShown = shown.filter((t) => t.hidden !== true).length;
+  // A file whose comments are all hidden counts none, yet has threads to list.
+  const empty = total + (props.hidden ?? 0) === 0;
   const filtered = props.query.trim() !== "" || props.filters.some((s) => s.options.some((o) => o.on));
   const ticked = shown.filter((t) => props.selected.has(t.id)).map((t) => t.id);
   const all = shown.length > 0 && ticked.length === shown.length;
@@ -326,7 +331,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
           </h2>
           <p className="paper-comments-count" aria-live="polite">
             {filtered
-              ? laterMessage("comments.shown", { shown: shown.length, count: total })
+              ? laterMessage("comments.shown", { shown: countShown, count: total })
               : laterCountMessage(total, { one: "comments.count.one", many: "comments.count" }, { open: props.open })}
           </p>
         </div>
@@ -337,7 +342,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
           )}
         </div>
       </header>
-      {total === 0 ? (
+      {empty ? (
         <EmptyState title={laterMessage("comments.empty.title")} headingLevel={3}>
           {laterMessage("comments.empty.body")}
         </EmptyState>

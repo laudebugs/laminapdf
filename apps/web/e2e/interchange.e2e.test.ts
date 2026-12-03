@@ -1,7 +1,7 @@
 // Import, export, flatten and the comment summary (Paper C06, C07) in this run's browser, on
 // fixtures/annotations/review.pdf: three comments deleted and brought back from an exported
 // XFDF, which the saved file keeps; the comments a search leaves shown exported on their own; an
-// XFDF file dropped on the window; flatten.pdf's hidden comments counted apart; every comment flattened and the saved file read back; the
+// XFDF file dropped on the window; flatten.pdf's hidden comments listed but left out of the panel's and Flatten's counts; every comment flattened and the saved file read back; the
 // summary opened in a new tab with the document unchanged; and Flatten on a file certified at P3,
 // which offers only a copy. axe finds nothing serious in the dialogs.
 
@@ -223,12 +223,26 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await clean(watched);
   });
 
-  it("counts hidden comments apart in Flatten", async () => {
+  it("lists hidden comments in the panel and counts them apart, as Flatten does", async () => {
     const watched = await open(HIDDEN);
     const { page } = watched;
-    await more(page, "Flatten comments…");
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
+    // Eleven threads, of which one is Hidden, one NoView and one in a layer that is off.
+    await expect.poll(() => threads(page).count()).toBe(11);
+    await panel(page).getByText("8 comments · 8 open", { exact: true }).waitFor();
+    await panel(page).getByRole("button", { name: "Filter", exact: true }).click();
+    const open8 = page.getByRole("menuitemcheckbox", { name: "Open" });
+    expect(await open8.locator(".paper-comments-filter-count").textContent()).toBe("8");
+    await open8.click();
+    await page.keyboard.press("Escape");
+    await panel(page).getByText("8 of 8 shown", { exact: true }).waitFor();
+    expect(await threads(page).count()).toBe(11);
+    await shot(page, "panel-hidden");
+    await panel(page).getByRole("button", { name: "More comment actions" }).click();
+    await page.getByRole("menuitem", { name: "Flatten comments…", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });
-    await dialog.getByText(/^Not counted: \d+ hidden comments, which stay as they are\.$/).waitFor();
+    await dialog.getByText("Not counted: 3 hidden comments, which stay as they are.", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Flatten 8 comments", exact: true }).waitFor();
     await shot(page, "flatten-hidden");
     expect(await serious(page)).toEqual([]);
     await clean(watched);

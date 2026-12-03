@@ -48,7 +48,7 @@ export interface ThreadView {
   readonly parts: readonly string[];
   /** Whether the thread is broken: its parent is missing, or its replies loop. */
   readonly broken: boolean;
-  /** Whether the comment doesn't show on screen, so Flatten leaves it (C07). */
+  /** Whether the comment doesn't show on screen: the panel lists it uncounted, and Flatten leaves it (C07). */
   readonly hidden: boolean;
 }
 
@@ -199,7 +199,15 @@ export function shownThreads(
   return shown.sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
 }
 
-/** How many of `threads` have each status, author and kind: the filter menu's counts. */
+/** The comments among `threads` that show on screen: the ones the panel and Flatten count (C07). */
+export function onScreen(threads: readonly ThreadView[]): ThreadView[] {
+  return threads.filter((t) => !t.hidden);
+}
+
+/**
+ * How many comments on screen among `threads` have each status, author and kind: the filter menu's
+ * counts. An author whose comments are all hidden is listed with 0, so the filter still offers them.
+ */
 export function counts(threads: readonly ThreadView[]): {
   readonly statuses: ReadonlyMap<CommentStatus, number>;
   readonly authors: ReadonlyMap<string, number>;
@@ -208,11 +216,12 @@ export function counts(threads: readonly ThreadView[]): {
   const statuses = new Map<CommentStatus, number>();
   const authors = new Map<string, number>();
   const kinds = new Map<ThreadKind, number>();
-  const add = <K>(map: Map<K, number>, key: K) => map.set(key, (map.get(key) ?? 0) + 1);
+  const add = <K>(map: Map<K, number>, key: K, n: number) => map.set(key, (map.get(key) ?? 0) + n);
   for (const t of threads) {
-    add(statuses, t.status);
-    add(authors, t.author ?? "");
-    add(kinds, t.kind);
+    const n = t.hidden ? 0 : 1;
+    add(statuses, t.status, n);
+    add(authors, t.author ?? "", n);
+    add(kinds, t.kind, n);
   }
   return { statuses, authors, kinds };
 }
