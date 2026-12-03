@@ -322,8 +322,9 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     if (box === null) throw new Error("page 2 isn't drawn");
     // Page 2 may start above the window: click inside the part in view.
     await page.mouse.click(box.x + 100, Math.max(box.y, 0) + 100);
+    // The note is added after the click returns, which can take a while beside the toolbar's count.
+    await soon(async () => notes(await savedPages(page))).toBe(own + 1);
     const before = await savedPages(page);
-    expect(notes(before)).toBe(own + 1);
 
     await more(page, "Flatten comments…");
     const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });
