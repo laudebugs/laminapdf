@@ -2,7 +2,7 @@
 """Writes @laminapdf/fonts (todo U6b): subset WOFF2 files, fonts.css and the lock's outputs, and
 the TrueType face PDFs embed (todo E3l).
 
-The sources are four npm tarballs and three files of the Google Fonts repository at a pinned
+The sources are four npm tarballs and files of the Google Fonts repository at a pinned
 commit, listed with the SHA-256 of each file this script reads in packages/fonts/fonts.lock.json
 ("sources"). The script never touches the network: fetch the tarballs and the files (each source's
 "urls" says where) first, then point it at their folder.
@@ -32,6 +32,9 @@ owner's decision in issue #532): Newsreader Regular, JetBrains Mono Regular and 
 Symbols 2, all from Google Fonts' own builds (the npm packages only hold subsets by script, and
 Fontsource's Noto Sans Symbols 2 comes in six). The variable fonts are limited to the Regular
 instance, and hinting is dropped. None of the three reserves a font name, so they keep theirs.
+
+Two small subsets, of Noto Sans Math and Noto Sans Regular, hold the few symbols the picker offers
+that none of those fonts has (issue #839). Neither reserves a name.
 
 Source Sans 3's copyright notice reserves the font name "Source" (SIL OFL 1.1 §3), and a subset
 is a Modified Version, so its subsets are renamed "Lamina Sans"; the copyright notice and the
@@ -74,7 +77,13 @@ ARABIC = (
     "U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,"
     "U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC"
 )
-RANGES = {"latin": LATIN, "latin-ext": LATIN_EXT, "arabic": ARABIC}
+# The symbol picker's characters that no other PDF font has (issue #839), with the space every font
+# in a fallback chain is expected to have. Noto Sans lacks the arrows and ∆; Noto Sans Math lacks
+# the shekel and the thirds.
+MATH_SYMBOLS = "U+0020,U+21A9-21AA,U+21D0,U+21D2,U+21D4,U+2206"
+LATIN_SYMBOLS = "U+0020,U+20AA,U+2153-2154"
+RANGES = {"latin": LATIN, "latin-ext": LATIN_EXT, "arabic": ARABIC,
+          "math-symbols": MATH_SYMBOLS, "latin-symbols": LATIN_SYMBOLS}
 # Not a range: every character the source font maps.
 EVERYTHING = "all"
 
@@ -127,6 +136,12 @@ PDF_FACES = [
     ("Noto Sans Arabic", "normal", "400", "noto-sans-arabic",
      "package/files/noto-sans-arabic-arabic-400-normal.woff2", {}, ("arabic",), False,
      "pdf/noto-sans-arabic-regular.ttf", ARABIC_FEATURES, None),
+    # Two tiny subsets for the characters nothing above has. Neither source reserves a name.
+    ("Noto Sans Math", "normal", "400", "noto-sans-math", "noto-sans-math.ttf", {},
+     ("math-symbols",), False, "pdf/noto-sans-math-symbols-regular.ttf", FEATURES, None),
+    ("Noto Sans", "normal", "400", "noto-sans", "noto-sans-vf.ttf", {"wght": 400, "wdth": 100},
+     ("latin-symbols",), False, "pdf/noto-sans-symbols-regular.ttf", FEATURES,
+     ("Noto Sans", "NotoSans-Regular")),
 ]
 
 # The fallback faces are Arial in its four styles, whose advance widths match Helvetica's

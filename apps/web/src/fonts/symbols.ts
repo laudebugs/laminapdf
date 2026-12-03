@@ -1,8 +1,8 @@
 // The characters the symbol picker offers (the full-editor plan's A.12), in groups, each with the English name the
 // picker's search matches. Every character here has a font among the bundled ones (a test keeps
 // it so), and an inserted symbol the first font lacks takes the fallback chain's next font
-// (`fallbackChain`). Left out for want of a font: ⇐ ⇒ ⇔ ↩ ↪ ∆ ₪ ⅓ ⅔, which Noto Sans Math or Noto
-// Sans would add (issue #839). Bold and italic faces for the fonts are issue #838.
+// (`fallbackChain`). Two small subsets, of Noto Sans Math and Noto Sans, are bundled for ⇐ ⇒ ⇔ ↩ ↪ ∆
+// and ₪ ⅓ ⅔, which no other bundled font has. Bold and italic faces for the fonts are issue #838.
 
 /** A symbol: the character and the words that find it. */
 export interface SymbolEntry {
@@ -60,6 +60,11 @@ export const SYMBOL_GROUPS: readonly SymbolGroup[] = [
       s("↕", "up down arrow"),
       s("↗", "up right arrow"),
       s("↘", "down right arrow"),
+      s("⇐", "leftwards double arrow"),
+      s("⇒", "rightwards double arrow"),
+      s("⇔", "left right double arrow"),
+      s("↩", "leftwards arrow with hook"),
+      s("↪", "rightwards arrow with hook"),
       s("➜", "heavy right arrow"),
     ],
   },
@@ -79,6 +84,7 @@ export const SYMBOL_GROUPS: readonly SymbolGroup[] = [
       s("∑", "sum"),
       s("∏", "product"),
       s("∂", "partial differential"),
+      s("∆", "increment delta"),
       s("∫", "integral"),
       s("π", "pi"),
       s("Ω", "omega ohm"),
@@ -100,6 +106,7 @@ export const SYMBOL_GROUPS: readonly SymbolGroup[] = [
       s("₺", "turkish lira"),
       s("₿", "bitcoin"),
       s("₫", "dong"),
+      s("₪", "new shekel"),
     ],
   },
   {
@@ -145,6 +152,8 @@ export const SYMBOL_GROUPS: readonly SymbolGroup[] = [
       s("½", "one half"),
       s("¼", "one quarter"),
       s("¾", "three quarters"),
+      s("⅓", "one third"),
+      s("⅔", "two thirds"),
       s("¹", "superscript one"),
       s("²", "superscript two"),
       s("³", "superscript three"),

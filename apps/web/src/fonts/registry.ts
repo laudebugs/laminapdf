@@ -24,6 +24,8 @@ export interface FontChoice {
   readonly bytes?: number;
   /** Whether a fallback is tried before the others: `PdfFont.preferred` says why. */
   readonly preferred: boolean;
+  /** Left out of the font selects: `PdfFont.fallbackOnly` says why. */
+  readonly fallbackOnly?: boolean;
 }
 
 /** What `WinAnsiEncoding` encodes, which Helvetica, Times and Courier draw (ISO 32000-2 Annex D). */
@@ -87,14 +89,23 @@ export class FontRegistry {
       coverage: parseRange(font.coverage),
       bytes: font.bytes,
       preferred: font.preferred,
+      ...(font.fallbackOnly ? { fallbackOnly: true } : {}),
       href: font.href,
     }));
     this.#fetch = options.fetch ?? fetchFont;
   }
 
-  /** The fonts the picker offers, in order: standard, bundled, then the user's, oldest first. */
+  /**
+   * Every font, in order: standard, bundled, then the user's, oldest first. The fallback chain takes
+   * them all; a font select takes `selectable`.
+   */
   list(): readonly FontChoice[] {
     return [...STANDARD_FONTS, ...this.#bundled, ...[...this.#added.values()].map((a) => a.choice)];
+  }
+
+  /** The fonts a font select offers: all but the ones that only fill in for others. */
+  selectable(): readonly FontChoice[] {
+    return this.list().filter((font) => !font.fallbackOnly);
   }
 
   /**

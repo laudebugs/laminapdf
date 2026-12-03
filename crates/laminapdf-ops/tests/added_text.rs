@@ -229,6 +229,8 @@ mod adding {
             ("newsreader-regular.ttf", "Reviewed twice, Zoë", false),
             ("jetbrains-mono-regular.ttf", "fn main() { 0xFF }", false),
             ("noto-sans-symbols-2-regular.ttf", "★ ✓ ⬆ ♞", true),
+            ("noto-sans-math-symbols-regular.ttf", "⇐ ⇔ ↪ ∆", true),
+            ("noto-sans-symbols-regular.ttf", "₪ ⅓", true),
         ] {
             let bytes = std::fs::read(bundled.join(file)).unwrap();
             // OS/2 fsType 0: installable embedding.
