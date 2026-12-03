@@ -40,6 +40,8 @@ pub struct ExportCommentsOptions {
     /// Only these comments, by the IDs [`Document::comment_threads`] gives them, such as those a
     /// comments panel shows; every comment when `None`. Each comes with its replies, review
     /// states and grouped annotations. A reply's own ID, or one that names nothing, adds nothing.
+    /// A reply that answers a comment's Popup, which the threads list on its own, comes with that
+    /// comment, and chosen alone is written as a comment.
     /// With [`pages`](ExportCommentsOptions::pages) or [`comments`](ExportCommentsOptions::comments)
     /// set too, a comment must pass each.
     ///
