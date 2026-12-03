@@ -536,7 +536,7 @@ mod tests {
             content,
         ];
         for i in 0..marks {
-            let x = 72.0 + (i % 40) as f64;
+            let x = 72.0 + f64::from(u32::try_from(i % 40).unwrap_or(0));
             objects.push(format!(
                 "<< /Type /Annot /Subtype /Redact /Rect [{x} 695 {} 712] >>",
                 x + 5.0

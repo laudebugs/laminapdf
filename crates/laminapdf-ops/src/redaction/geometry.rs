@@ -82,8 +82,8 @@ fn strictly_inside(q: &Quad, p: P) -> bool {
 /// length greater than zero (Cyrus–Beck clipping); a segment that only touches an edge or a
 /// corner doesn't. A segment of no length crosses when its point is strictly inside.
 pub(crate) fn segment_crosses(a: P, b: P, q: &Quad) -> bool {
-    let d = (b.0 - a.0, b.1 - a.1);
-    let length = d.0.hypot(d.1);
+    let along = (b.0 - a.0, b.1 - a.1);
+    let length = along.0.hypot(along.1);
     if length <= 1e-9 {
         return strictly_inside(q, a);
     }
@@ -95,7 +95,7 @@ pub(crate) fn segment_crosses(a: P, b: P, q: &Quad) -> bool {
     for (p0, p1) in edges(q) {
         // The edge's inward normal, for a quad wound either way.
         let normal = (-(p1.1 - p0.1) * sign, (p1.0 - p0.0) * sign);
-        let denominator = normal.0 * d.0 + normal.1 * d.1;
+        let denominator = normal.0 * along.0 + normal.1 * along.1;
         let distance = normal.0 * (a.0 - p0.0) + normal.1 * (a.1 - p0.1);
         if denominator.abs() < 1e-12 {
             if distance <= 1e-9 {
@@ -103,11 +103,11 @@ pub(crate) fn segment_crosses(a: P, b: P, q: &Quad) -> bool {
             }
             continue;
         }
-        let t = -distance / denominator;
+        let at = -distance / denominator;
         if denominator > 0.0 {
-            lo = lo.max(t);
+            lo = lo.max(at);
         } else {
-            hi = hi.min(t);
+            hi = hi.min(at);
         }
         if lo >= hi {
             return false;

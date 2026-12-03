@@ -2,7 +2,12 @@
 //! threads (their `quoted` text), the Markdown, XFDF or FDF export, or the comment summary's
 //! list, all of which read comments. The Review list (`redaction_marks`) is the one place that
 //! shows it, from the session's own document.
-#![allow(clippy::unwrap_used, clippy::panic, reason = "tests: a panic is a test failure")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "tests: a panic is a test failure"
+)]
 
 use laminapdf::{
     CommentFormat, Document, ExportCommentsOptions, ImportCommentsOptions, ImportMode, Op, OpenOptions, RectPt,
@@ -55,10 +60,11 @@ fn comment_import_makes_no_mark_and_replace_never_deletes_one() {
 
     let mut again = marked();
     let before: Vec<_> = again.redaction_marks().unwrap().into_iter().map(|m| m.id).collect();
-    let squares: String = before
+    let squares: Vec<String> = before
         .iter()
         .map(|id| format!(r##"<square page="0" name="{id}" rect="10,10,20,20" color="#FF0000"/>"##))
         .collect();
+    let squares = squares.concat();
     let file = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve"><annots>{squares}</annots></xfdf>"#
     );

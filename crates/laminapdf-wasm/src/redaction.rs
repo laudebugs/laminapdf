@@ -169,8 +169,8 @@ impl From<PageRedactSelection> for RedactSelectionJs {
                 .iter()
                 .map(|w| match w {
                     SelectionWarning::OcrMayNotLineUp => "ocr-may-not-line-up",
-                    SelectionWarning::UnreadableText => "unreadable-text",
-                    // A warning this version doesn't name: the page can't be trusted either.
+                    // `UnreadableText`, and a warning this version doesn't name: either way the
+                    // page can't be trusted.
                     _ => "unreadable-text",
                 })
                 .collect(),
