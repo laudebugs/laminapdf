@@ -232,6 +232,13 @@ impl From<Sanitise> for Op {
     }
 }
 
+#[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+impl From<crate::redaction::ApplyRedactions> for Op {
+    fn from(op: crate::redaction::ApplyRedactions) -> Self {
+        Self::ApplyRedactions(op)
+    }
+}
+
 impl From<MarkRedaction> for Op {
     fn from(op: MarkRedaction) -> Self {
         Self::MarkRedaction(op)

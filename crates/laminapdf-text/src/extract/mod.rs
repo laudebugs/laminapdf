@@ -60,6 +60,12 @@ pub struct Glyph {
     /// How far the glyph moved the pen (with `Tc`, `Tw` and `Th`): a vector in raw user space,
     /// y up, unlike [`Glyph::quad`] (page space, y down).
     pub advance: UserSpaceVector,
+    /// Its horizontal displacement `w0` (§9.4.4), in thousandths of text space: how far it
+    /// moves the pen at a font size of 1, before `Tc`, `Tw` and `Th`. What a content edit
+    /// rewrites the glyph with.
+    ///
+    /// Added in 0.9.0.
+    pub width: f64,
     /// The glyph's box in page space.
     pub quad: Quad,
     /// The glyph's own drawing box in page space, where the font gives one per glyph: a Type 3
@@ -451,13 +457,11 @@ impl Collector<'_, '_> {
                         let ink = font
                             .ink_box(code)
                             .map(|[x0, y0, x1, y1]| [corner(x0, y0), corner(x1, y0), corner(x1, y1), corner(x0, y1)]);
-                        let (text, mapped) = if let Some(text) = font.unicode(code) {
-                            (text, true)
-                        } else {
-                            unmapped = true;
-                            self.unmapped += 1;
-                            (char::REPLACEMENT_CHARACTER.to_string(), false)
-                        };
+                        let text = font.unicode(code);
+                        let mapped = text.is_some();
+                        unmapped |= !mapped;
+                        self.unmapped += usize::from(!mapped);
+                        let text = text.unwrap_or_else(|| char::REPLACEMENT_CHARACTER.to_string());
                         self.glyphs.push(Glyph {
                             // Read before `text` moves into its field.
                             unplaced: font.unplaced(code, &text),
@@ -466,6 +470,7 @@ impl Collector<'_, '_> {
                             code,
                             origin: UserSpacePoint::new(trm.e, trm.f),
                             advance: (x1 - x0, y1 - y0),
+                            width: w0,
                             quad,
                             ink,
                             size: trm.c.hypot(trm.d),

@@ -161,6 +161,8 @@ A PR that adds a code adds:
 | [`not-encrypted`](not-encrypted.md) | `state` | a request to remove the protection of a file that isn't encrypted |
 | [`sanitise-incomplete`](sanitise-incomplete.md) | `internal` | a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone |
 | [`sanitise-limit`](sanitise-limit.md) | `limit` | a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing |
+| [`redaction-mark-missing`](redaction-mark-missing.md) | `usage` | a redaction to apply names a mark that is gone or isn't a redaction mark |
+| [`redaction-incomplete`](redaction-incomplete.md) | `unsupported` | applying redactions met content it can't remove safely on a page a mark is on (text it can't read or place, content inside a form, or a page that can't be parsed), so nothing was removed |
 
 ## Op warnings
 

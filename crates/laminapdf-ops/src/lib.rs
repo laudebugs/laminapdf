@@ -183,6 +183,8 @@ pub use pages::{
 };
 pub use pending::PendingChanges;
 pub use record::{Change, Field, Property, PropertyValue, SkipReason, Skipped, Target, UndoRecord};
+#[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+pub use redaction::ApplyRedactions;
 #[cfg(feature = "content-edit")]
 pub use redaction::{
     MarkReview, RedactMark, RedactSelection, RedactStretch, RedactTerm, SelectedGlyph, SelectionWarning, TermKind,

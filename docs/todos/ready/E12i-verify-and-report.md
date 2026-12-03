@@ -54,6 +54,7 @@
 - [ ] The report in the overlay
 - [ ] The JSON schema
 - [ ] Error codes
+- [ ] From E12c: report that another tool's `/RO` on an applied mark was ignored (E12c never draws it, but has no report to say so)
 
 ## Acceptance criteria
 

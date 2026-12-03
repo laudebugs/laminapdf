@@ -250,6 +250,9 @@ mod text {
         assert!(selection.stretches.iter().all(|s| s.snapped.is_some()));
     }
 
+    /// UAX #29's words, as the shipped selection takes them; the gated build takes whole
+    /// tokens (#973), in the test after this one.
+    #[cfg(not(laminapdf_unstable_redaction))]
     #[test]
     fn the_terms_are_the_stretch_ticked_and_its_long_words_unticked() {
         let doc = doc("text-line");
@@ -328,6 +331,7 @@ mod type3 {
 mod ocr {
     use super::*;
 
+    #[cfg(not(laminapdf_unstable_redaction))]
     #[test]
     fn invisible_text_within_a_point_of_the_mark_goes_with_its_word() {
         let doc = doc("text-ocr-misaligned");
@@ -692,5 +696,40 @@ mod fail_closed {
         ));
         // CID 1 is 2000 wide through the code given by reference: CID 3 starts at 120.
         assert_eq!(starts(&by_reference), [100.0, 120.0, 125.0]);
+    }
+}
+
+/// The selection behind the redaction gate takes the whole whitespace-delimited token a mark
+/// takes part of (#973, pending the owner's decision): the preview and applying both use it.
+#[cfg(laminapdf_unstable_redaction)]
+mod whole_tokens {
+    use super::*;
+
+    #[test]
+    fn the_terms_are_the_whole_token_ticked_and_its_long_words_unticked() {
+        let doc = doc("text-line");
+        let selection = select(&doc, &[RedactArea::text(quads_of(&doc, "Contact SECRET"))]);
+        let terms: Vec<(&str, TermKind, bool)> = selection
+            .terms
+            .iter()
+            .map(|t| (t.text.as_str(), t.kind, t.ticked))
+            .collect();
+        assert_eq!(
+            terms,
+            [
+                ("Contact SECRET-text-2", TermKind::Stretch, true),
+                ("Contact", TermKind::Word, false),
+                ("SECRET", TermKind::Word, false),
+                ("text", TermKind::Word, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn invisible_text_within_a_point_of_the_mark_goes_with_its_token() {
+        let doc = doc("text-ocr-misaligned");
+        let s = quads_of(&doc, "S")[0];
+        let selection = select(&doc, &[area(s[0].x - 5.0, 400.0, s[0].x - 0.6, 420.0)]);
+        assert_eq!(taken(&doc, &selection), "SECRET-ocr-1");
     }
 }

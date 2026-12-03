@@ -61,6 +61,8 @@ mod state;
 mod visitor;
 mod write;
 
+#[cfg(laminapdf_unstable_redaction)]
+pub use edit::PlacedText;
 pub use edit::{
     ContentObject, ContentObjectId, ContentObjectKind, ContentObjectRef, ContentOp, ContentOps, ContentOwner,
     ContentPart, EncodedContent, EncodedPart, FillColour, LineShift, MarkedSequence, NotEditable, Placement, Recorder,

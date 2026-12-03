@@ -234,3 +234,15 @@ describe("errors thrown by both modules", () => {
     });
   }
 });
+
+// Applying redactions is gated until it is complete (E12 plan §7): the op builds only with
+// `--cfg laminapdf_unstable_redaction`, which no published module sets, so no module's
+// declarations may name it.
+describe("the gated redaction op", () => {
+  it("is in no module's TypeScript declarations", () => {
+    for (const module of ["base", "text", "extract", "render_hayro", "tiff"]) {
+      const declarations = readFileSync(fromRoot(`packages/wasm/dist/lamina_pdf_${module}.d.ts`), "utf8");
+      expect(declarations, module).not.toMatch(/applyRedactions|ApplyRedactions/);
+    }
+  });
+});

@@ -70,7 +70,7 @@ fn touches_inside(flat: &Quad, q: &Quad) -> bool {
 }
 
 /// Whether `p` is strictly inside the convex quad `q`.
-fn strictly_inside(q: &Quad, p: P) -> bool {
+pub(crate) fn strictly_inside(q: &Quad, p: P) -> bool {
     let sign = area(q).signum();
     edges(q).all(|(a, b)| {
         let cross = (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
@@ -114,6 +114,38 @@ pub(crate) fn segment_crosses(a: P, b: P, q: &Quad) -> bool {
         }
     }
     (hi - lo) * length > 1e-9
+}
+
+/// Whether the quad's corners, in order, go round a convex shape with area: every turn the same
+/// way. A quad whose corners cross (a bow tie) isn't.
+#[cfg(laminapdf_unstable_redaction)]
+pub(crate) fn convex(q: &Quad) -> bool {
+    let turn = |from: P, at: P, to: P| (at.0 - from.0) * (to.1 - at.1) - (at.1 - from.1) * (to.0 - at.0);
+    let turns = [0, 1, 2, 3].map(|k| {
+        let corner = |i: usize| q.get((k + i) % 4).copied().unwrap_or_default();
+        turn(corner(0), corner(1), corner(2))
+    });
+    turns.iter().all(|t| *t > 0.0) || turns.iter().all(|t| *t < 0.0)
+}
+
+/// Whether the quad's corners all lie on one line (or one point): a quad with no area that
+/// isn't a crossed one, whose two lobes' areas cancel.
+#[cfg(laminapdf_unstable_redaction)]
+pub(crate) fn flat(q: &Quad) -> bool {
+    let twice_area = |p: P, r: P, t: P| ((r.0 - p.0) * (t.1 - p.1) - (r.1 - p.1) * (t.0 - p.0)).abs();
+    let corner = |i: usize| q.get(i).copied().unwrap_or_default();
+    [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]
+        .iter()
+        .all(|[i, j, k]| twice_area(corner(*i), corner(*j), corner(*k)) <= 1e-9)
+}
+
+/// The least and the greatest of `values`, `None` when there are none or one isn't finite.
+#[cfg(laminapdf_unstable_redaction)]
+pub(crate) fn span(values: impl IntoIterator<Item = f64>) -> Option<(f64, f64)> {
+    let (lo, hi) = values
+        .into_iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
 }
 
 /// The axis-aligned box around `points`.

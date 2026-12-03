@@ -92,6 +92,8 @@
             "not-encrypted",
             "sanitise-incomplete",
             "sanitise-limit",
+            "redaction-mark-missing",
+            "redaction-incomplete",
             "sink",
             "not-rebased",
             "sink-not-empty",

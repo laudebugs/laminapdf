@@ -42,6 +42,14 @@ pub struct Removal {
     ///
     /// Added in 0.7.0.
     pub cleared: BTreeSet<usize>,
+    /// Text objects written again for a redaction (E12 plan §3.2): every glyph each keeps
+    /// drawn at its own absolute place, nothing left that moved the pen or spaced the glyphs.
+    /// Objects after the first of them that inherit character or word spacing set it again
+    /// themselves, since a rewritten object leaves both at 0.
+    ///
+    /// Added in 0.9.0.
+    #[cfg(laminapdf_unstable_redaction)]
+    pub placed: BTreeMap<ContentObjectId, super::PlacedText>,
 }
 
 impl Removal {
@@ -63,7 +71,18 @@ impl Removal {
             && self.sequences.is_empty()
             && self.operators.is_empty()
             && self.cleared.is_empty()
+            && placed_empty(self)
     }
+}
+
+#[cfg(laminapdf_unstable_redaction)]
+fn placed_empty(removal: &Removal) -> bool {
+    removal.placed.is_empty()
+}
+
+#[cfg(not(laminapdf_unstable_redaction))]
+const fn placed_empty(_: &Removal) -> bool {
+    true
 }
 
 /// Whether the keyword paints the current path (§8.5.3).
@@ -72,7 +91,7 @@ fn paints(keyword: &[u8]) -> bool {
 }
 
 /// Whether the keyword opens, closes or marks marked content.
-fn marks(keyword: &[u8]) -> bool {
+pub(super) fn marks(keyword: &[u8]) -> bool {
     matches!(keyword, b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP")
 }
 
@@ -216,6 +235,7 @@ impl ContentOps {
                 }
             }
         }
+        redaction_splices(self, removal, (&dropped, &rewritten), &mut edits, &mut refused);
         edits.sort_by_key(|e| e.range.start);
         let starts: Vec<usize> = edits.iter().map(|e| e.range.start).collect();
         let covered = |i: usize| {
@@ -269,6 +289,67 @@ impl ContentOps {
         self.splice_many(edits, &removal.sequences);
         refused
     }
+}
+
+/// A redaction's edits (`removal.placed`): each placed text object written again, or listed in
+/// `refused` with the reason, and the objects after them that set their character and word
+/// spacing again. `marked` is the marked-content operators that go and those written again.
+#[cfg(laminapdf_unstable_redaction)]
+fn redaction_splices(
+    ir: &ContentOps,
+    removal: &Removal,
+    marked: (&BTreeSet<usize>, &BTreeMap<usize, ContentOp>),
+    edits: &mut Vec<Splice>,
+    refused: &mut Vec<(ContentObjectId, NotEditable)>,
+) {
+    let anchor = |i: usize| ir.ops.get(i).map_or(ir.source.len(), |op| op.token_start);
+    for (index, object) in ir.objects.iter().enumerate() {
+        let Some(placed) = removal.placed.get(&object.id) else {
+            continue;
+        };
+        match ir.placed_text(object.id, placed, marked.0, marked.1) {
+            Ok(new) => edits.push(Splice {
+                range: object.ops.clone(),
+                anchor: anchor(object.ops.start),
+                new,
+                keep: Some(index),
+            }),
+            Err(reason) => refused.push((object.id, reason)),
+        }
+    }
+    let placed: BTreeSet<ContentObjectId> = removal
+        .placed
+        .keys()
+        .filter(|id| !refused.iter().any(|(r, _)| r == *id))
+        .copied()
+        .collect();
+    let edited: BTreeSet<ContentObjectId> = removal
+        .objects
+        .iter()
+        .chain(removal.glyphs.keys())
+        .chain(removal.placed.keys())
+        .copied()
+        .collect();
+    for (index, new) in ir.spacing_kept(&placed, &edited) {
+        if let Some(object) = ir.objects.get(index) {
+            edits.push(Splice {
+                range: object.ops.clone(),
+                anchor: anchor(object.ops.start),
+                new,
+                keep: Some(index),
+            });
+        }
+    }
+}
+
+#[cfg(not(laminapdf_unstable_redaction))]
+const fn redaction_splices(
+    _: &ContentOps,
+    _: &Removal,
+    _: (&BTreeSet<usize>, &BTreeMap<usize, ContentOp>),
+    _: &mut Vec<Splice>,
+    _: &mut Vec<(ContentObjectId, NotEditable)>,
+) {
 }
 
 #[cfg(test)]

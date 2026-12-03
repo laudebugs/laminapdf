@@ -405,3 +405,15 @@ pub(crate) fn borrows_resources(doc: &laminapdf_model::Document, resources: &lam
     };
     entries("XObject").iter().any(|o| borrows(o, b"Form")) || entries("Font").iter().any(|o| borrows(o, b"Type3"))
 }
+
+/// For each operator, the index of the object that holds it in
+/// [`ContentOps::objects`].
+pub(crate) fn object_owners(ir: &ContentOps) -> Vec<Option<usize>> {
+    let mut out = vec![None; ir.operators().len()];
+    for (index, object) in ir.objects().iter().enumerate() {
+        for slot in out.get_mut(object.operators()).unwrap_or_default() {
+            *slot = Some(index);
+        }
+    }
+    out
+}
