@@ -178,6 +178,9 @@ impl Document {
             Some(ids) => ix::exchange_of_annotations(self.ops(), pages, &self.thread_members(ids)?, file)?,
             None => ix::exchange_of(self.ops(), pages, file)?,
         };
+        if options.ids.is_some() {
+            unanswer_the_absent(&mut exchange);
+        }
         if options.comments == ExportComments::HighlightsAndNotes {
             keep_highlights_and_notes(&mut exchange);
         }
@@ -185,18 +188,29 @@ impl Document {
     }
 
     /// Every annotation of the threads whose comment is in `ids`: the comment, its replies, its
-    /// group and its review states.
+    /// group and its review states. A reply that answers one of their Popups, which
+    /// [`Document::comment_threads`] lists as a thread of its own, comes with them.
     fn thread_members(&self, ids: &[AnnotId]) -> Result<BTreeSet<AnnotId>> {
         let wanted: BTreeSet<&AnnotId> = ids.iter().collect();
+        let mut left = self.ops().comment_threads()?;
         let mut members = BTreeSet::new();
-        for thread in self.ops().comment_threads()? {
-            if wanted.contains(&thread.comment.id) {
-                let rest = thread.replies.into_iter().chain(thread.group).chain(thread.states);
-                members.extend(rest.map(|m| m.annot.id));
-                members.insert(thread.comment.id);
+        let mut popups = BTreeSet::new();
+        loop {
+            let (taken, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|t| {
+                wanted.contains(&t.comment.id) || t.comment.in_reply_to.as_ref().is_some_and(|p| popups.contains(p))
+            });
+            if taken.is_empty() {
+                return Ok(members);
             }
+            for thread in taken {
+                let parts = thread.replies.into_iter().chain(thread.group).chain(thread.states);
+                for annot in parts.map(|m| m.annot).chain([thread.comment]) {
+                    popups.extend(annot.popup);
+                    members.insert(annot.id);
+                }
+            }
+            left = rest;
         }
-        Ok(members)
     }
 
     /// The comments on `pages` as Markdown.
@@ -239,22 +253,36 @@ impl Document {
     }
 }
 
+/// Where one of the outline's sections starts.
+struct SectionStart<'a> {
+    page: u32,
+    /// How far down the page, in page space.
+    top: f64,
+    title: &'a str,
+}
+
 /// Where the outline's sections start, in the order of their places down the document, items at
 /// one place in outline order.
-struct Sections<'a>(Vec<(u32, f64, &'a str)>);
+struct Sections<'a>(Vec<SectionStart<'a>>);
 
 impl<'a> Sections<'a> {
-    /// The sections of `outline`: its items with a title that go to a page of the document.
+    /// The sections of `outline`: its items that go to a page of the document under a title with
+    /// something to show, not only white space and controls.
     fn of(outline: &'a [OutlineNode]) -> Self {
         let mut starts = Vec::new();
         let mut left: Vec<&OutlineNode> = outline.iter().rev().collect();
         while let Some(node) = left.pop() {
             left.extend(node.children.iter().rev());
-            if let Some(target) = node.target.filter(|_| !node.title.trim().is_empty()) {
-                starts.push((target.page, top_of(target.view), node.title.as_str()));
+            let shows = node.title.chars().any(|c| !c.is_whitespace() && !c.is_control());
+            if let Some(target) = node.target.filter(|_| shows) {
+                starts.push(SectionStart {
+                    page: target.page,
+                    top: top_of(target.view),
+                    title: &node.title,
+                });
             }
         }
-        starts.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        starts.sort_by(|a, b| a.page.cmp(&b.page).then(a.top.total_cmp(&b.top)));
         Self(starts)
     }
 
@@ -262,10 +290,10 @@ impl<'a> Sections<'a> {
     /// at that place; else of the one running on from an earlier page, the innermost of those at
     /// its place; none before the first section.
     fn on(&self, page: u32) -> Option<&'a str> {
-        let before = self.0.partition_point(|s| s.0 < page);
+        let before = self.0.partition_point(|s| s.page < page);
         match self.0.get(before) {
-            Some(first) if first.0 == page => Some(first.2),
-            _ => before.checked_sub(1).and_then(|i| self.0.get(i)).map(|s| s.2),
+            Some(first) if first.page == page => Some(first.title),
+            _ => before.checked_sub(1).and_then(|i| self.0.get(i)).map(|s| s.title),
         }
     }
 }
@@ -277,6 +305,17 @@ fn top_of(view: PageTargetView) -> f64 {
         PageTargetView::At { y, .. } | PageTargetView::FitWidth { y } => y.unwrap_or(0.0),
         PageTargetView::FitRect { y0, .. } => y0,
         _ => 0.0,
+    }
+}
+
+/// Makes a comment of each reply whose parent the exchange lacks, as when the ID chosen is that
+/// of a reply to a Popup: an import would skip a reply to a comment that isn't there.
+fn unanswer_the_absent(exchange: &mut ix::Exchange) {
+    let names: BTreeSet<String> = exchange.comments.iter().filter_map(ix::Comment::name).collect();
+    for comment in &mut exchange.comments {
+        if comment.in_reply_to.as_ref().is_some_and(|p| !names.contains(p)) {
+            comment.in_reply_to = None;
+        }
     }
 }
 

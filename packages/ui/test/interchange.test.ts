@@ -98,6 +98,10 @@ describe("Flatten", () => {
     expect(startFlatten(counts)).toBe("all");
   });
 
+  it("keeps Selected for a selection of hidden comments only, so it never widens to all", () => {
+    expect([flattenScopes(counts, 1).includes("selected"), startFlatten(counts, 1)]).toEqual([true, "selected"]);
+  });
+
   it("flattens in place on an unsigned file, and on a signed one, whose signature stays valid", () => {
     expect(flattenAction(none, answer(), 14)).toEqual({ action: "flatten", enabled: true });
     expect(flattenAction({ approval: 1, certified: false }, answer(), 14)).toEqual({

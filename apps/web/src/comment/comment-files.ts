@@ -2,9 +2,15 @@
 // told by its first file's name, which is all the page can know before reading it; every other
 // drop is left to the browser, as before.
 
-/** Whether a drop carries comments to import: its first file is named .xfdf or .fdf. */
+/** A comment file's format from its name: `XFDF` or `FDF`; none for any other name. */
+export function commentsFormat(name: string): "XFDF" | "FDF" | undefined {
+  const extension = /\.(x?fdf)$/i.exec(name)?.[1]?.toUpperCase();
+  return extension as "XFDF" | "FDF" | undefined;
+}
+
+/** Whether a drop carries comments to import, as its first file's name says. */
 export function carriesComments(data: DataTransfer | null): data is DataTransfer {
-  return /\.x?fdf$/i.test(data?.files[0]?.name ?? "");
+  return commentsFormat(data?.files[0]?.name ?? "") !== undefined;
 }
 
 /**

@@ -263,8 +263,10 @@ export function CommentMode({
 }
 
 /**
- * Opens Import on an .xfdf or .fdf file dropped on the window (C06); where Import can't run now,
- * says why. A shell that takes drops itself (the desktop's main process) sends none here.
+ * Opens Import on an .xfdf or .fdf file dropped on the window (C06); where the command is
+ * disabled, says why. A drop while another dialog asks something, or while one of these dialogs
+ * is working, does nothing. A shell that takes drops itself (the desktop's main process) sends
+ * none here.
  */
 function CommentFileDrop(props: {
   readonly controller: InterchangeController;
@@ -275,6 +277,9 @@ function CommentFileDrop(props: {
   const { availability } = useCommand("comments.import");
   const take = useEffectEvent((data: DataTransfer): boolean => {
     if (availability.state === "hidden") return false;
+    // Another dialog's question isn't covered up. One of these four gives way to Import.
+    if (controller.getState().dialog === undefined && document.querySelector('[aria-modal="true"]') !== null)
+      return true;
     if (availability.state === "disabled") toasts.add({ message: availability.reason });
     else void controller.importDropped(platform.filesFromDataTransfer(data));
     return true;

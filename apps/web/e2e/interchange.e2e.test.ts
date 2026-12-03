@@ -166,7 +166,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await clean(watched);
   });
 
-  it("[cap D.13 web round-trip] exports only the comments the panel's search leaves shown, of a page that has more", async () => {
+  it("exports only the comments the panel's search leaves shown, of a page that has more", async () => {
     const watched = await open(REVIEW);
     const { page } = watched;
     await page.getByRole("button", { name: "Comments", exact: true }).click();
@@ -183,7 +183,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await clean(watched);
   });
 
-  it("[cap D.13 web round-trip] opens Import on an XFDF file dropped on the window, and leaves other drops alone", async () => {
+  it("opens Import on an XFDF file dropped on the window, and leaves other drops alone", async () => {
     const watched = await open(REVIEW);
     const { page } = watched;
     const xfdf = readFileSync(XFDF, "utf8");
@@ -205,6 +205,16 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     // The Comment mode's listener is in once the toolbar is.
     await page.getByRole("toolbar", { name: "Comment tools" }).waitFor();
     expect(await drop("photo.png", "not comments")).toEqual([true, false]);
+    // Over another question the drop does nothing: the browser's own default is still stopped.
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
+    await thread(page, "Second").locator(".paper-comment-thread-tick").click();
+    await panel(page).getByRole("button", { name: "Delete 1…" }).click();
+    const question = page.getByRole("alertdialog");
+    await question.waitFor();
+    expect(await drop("review.xfdf", xfdf)).toEqual([true, true]);
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await question.waitFor({ state: "detached" });
+    expect(await page.getByRole("dialog", { name: "Import comments" }).count()).toBe(0);
     expect(await drop("review.xfdf", xfdf)).toEqual([true, true]);
     const dialog = page.getByRole("dialog", { name: "Import comments" });
     await dialog.getByText("review.xfdf").waitFor();
@@ -213,7 +223,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await clean(watched);
   });
 
-  it("[cap D.14 web round-trip] counts hidden comments apart in Flatten", async () => {
+  it("counts hidden comments apart in Flatten", async () => {
     const watched = await open(HIDDEN);
     const { page } = watched;
     await more(page, "Flatten comments…");

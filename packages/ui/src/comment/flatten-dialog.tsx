@@ -47,6 +47,7 @@ export interface FlattenCommentsDialogProps {
 /** The scopes the dialog offers, each with its count. */
 function Scopes(props: {
   counts: FlattenCounts;
+  hiddenSelected: number;
   value: FlattenChoice;
   onChange: (scope: FlattenChoice) => void;
 }): ReactNode {
@@ -56,7 +57,7 @@ function Scopes(props: {
       value={props.value}
       onChange={(value) => props.onChange(value as FlattenChoice)}
     >
-      {flattenScopes(props.counts).map((scope) => (
+      {flattenScopes(props.counts, props.hiddenSelected).map((scope) => (
         <Radio key={scope} value={scope}>
           {laterMessage(`flatten.which.${scope}`, { count: props.counts[scope] })}
         </Radio>
@@ -154,7 +155,12 @@ export function FlattenCommentsDialog(props: FlattenCommentsDialogProps): ReactN
   const { counts, signatures } = props;
   const [answer, setAnswer] = useState<FlattenAnswer>({ scope: "all", history: false, understood: false });
   useOnOpen(props.isOpen, () =>
-    setAnswer({ scope: startFlatten(counts), history: false, understood: false, ...props.start }),
+    setAnswer({
+      scope: startFlatten(counts, props.hidden("selected")),
+      history: false,
+      understood: false,
+      ...props.start,
+    }),
   );
   const count = counts[answer.scope];
   const { action, enabled } = flattenAction(signatures, answer, count);
@@ -188,7 +194,12 @@ export function FlattenCommentsDialog(props: FlattenCommentsDialogProps): ReactN
         </>
       }
     >
-      <Scopes counts={counts} value={answer.scope} onChange={(scope) => setAnswer((a) => ({ ...a, scope }))} />
+      <Scopes
+        counts={counts}
+        hiddenSelected={props.hidden("selected")}
+        value={answer.scope}
+        onChange={(scope) => setAnswer((a) => ({ ...a, scope }))}
+      />
       <Leftovers stays={props.stays(answer.scope)} hidden={props.hidden(answer.scope)} />
       <SignatureNote signatures={signatures} history={answer.history} />
       <HistoryOption answer={answer} signatures={signatures} onChange={setAnswer} />

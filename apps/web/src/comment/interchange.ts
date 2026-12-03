@@ -32,6 +32,7 @@ import { memoryFile } from "../open/memory-file.ts";
 import { readSummaryFonts } from "../pdf-font.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
+import { commentsFormat } from "./comment-files.ts";
 import {
   type CommentScopes,
   exportOptions,
@@ -95,12 +96,6 @@ function codeOf(error: unknown): string | undefined {
   return typeof error === "object" && error !== null && "code" in error
     ? String((error as { code: unknown }).code)
     : undefined;
-}
-
-/** A file's format from its name: `XFDF` or `FDF`; none when the name says neither, and the library reads the content. */
-function formatOf(name: string): string | undefined {
-  const extension = name.slice(name.lastIndexOf(".") + 1).toLocaleUpperCase();
-  return name.includes(".") && (extension === "XFDF" || extension === "FDF") ? extension : undefined;
 }
 
 /** The dialogs of Export, Import, Flatten and the Comment summary, over one open document. */
@@ -249,7 +244,8 @@ export class InterchangeController {
     const shown: ImportFile = {
       key: `${file.name}:${file.size}:${Date.now()}`,
       name: file.name,
-      format: formatOf(file.name),
+      // None when the name says neither: the library reads the content.
+      format: commentsFormat(file.name),
     };
     if (this.#state.dialog !== "import") this.#set({ scopes: await this.#scopes() });
     this.#set({ dialog: "import", file: shown, busy: false });

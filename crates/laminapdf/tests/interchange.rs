@@ -221,7 +221,7 @@ fn exported(ids: &[&str]) -> (usize, String) {
 }
 
 #[test]
-fn an_export_by_id_writes_that_comments_whole_thread_and_nothing_else_of_its_page() {
+fn an_export_by_id_writes_that_comments_whole_thread_and_the_reply_to_its_popup_and_nothing_else() {
     let doc = open("annotations/review.pdf");
     let threads = doc.comment_threads(None).unwrap();
     let thread = threads.iter().find(|t| t.comment.id == "a10.0").unwrap();
@@ -233,7 +233,22 @@ fn an_export_by_id_writes_that_comments_whole_thread_and_nothing_else_of_its_pag
         .filter_map(|t| t.comment.contents.as_deref())
         .filter(|note| xfdf.contains(&format!("<contents>{note}</contents>")))
         .collect();
-    assert_eq!((count, others), (members, Vec::new()), "{xfdf}");
+    // "To the Popup" answers the highlight's Popup, so the threads list it on its own.
+    assert_eq!((count, others), (members + 1, vec!["To the Popup"]), "{xfdf}");
+}
+
+#[test]
+fn an_export_by_the_id_of_a_reply_to_a_popup_makes_it_a_comment() {
+    let popup_reply = open("annotations/review.pdf")
+        .comment_threads(None)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.comment.contents.as_deref() == Some("To the Popup"))
+        .unwrap()
+        .comment
+        .id;
+    let (count, xfdf) = exported(&[&popup_reply]);
+    assert_eq!((count, xfdf.contains("inreplyto")), (1, false), "{xfdf}");
 }
 
 #[test]
@@ -306,6 +321,8 @@ fn markdowns_page_headings_carry_the_section_the_page_is_in() {
     let outline = vec![
         OutlineEntry::new("Rent", place(3, 500.0)),
         OutlineEntry::new("Summary", place(1, 400.0)),
+        // A title with nothing to show names no section, though it is highest on page 4.
+        OutlineEntry::new(" \u{1} ", place(3, 10.0)),
         costs(),
     ];
     assert_eq!(
