@@ -27,7 +27,7 @@ The [report](../research/hacker-news/pdf-users-on-hacker-news.md) ranks ten reco
 | Recommendation | Already on the board | Round T adds |
 | --- | --- | --- |
 | [R1. Prove correctness in public](../research/hacker-news/pdf-users-on-hacker-news.md#r1-prove-correctness-in-public) | U5b reader benchmark | T1a, T1b |
-| [R2. Real redaction, and a check for fake redaction](../research/hacker-news/pdf-users-on-hacker-news.md#r2-ship-real-redaction-and-catch-fake-redaction-in-any-file) | E12a–E12f | T2a, T2b; a notice in E4f |
+| [R2. Real redaction, and a check for fake redaction](../research/hacker-news/pdf-users-on-hacker-news.md#r2-ship-real-redaction-and-catch-fake-redaction-in-any-file) | E12a–E12j | T2a, T2b; a notice in E4f |
 | [R3. Forms and signatures, XFA named plainly](../research/hacker-news/pdf-users-on-hacker-news.md#r3-finish-forms-and-signatures-and-name-xfa-files-plainly) | E8, E10 | nothing: the evidence raises their priority |
 | [R4. Extraction users can check](../research/hacker-news/pdf-users-on-hacker-news.md#r4-make-extraction-checkable) | L3g | T3a, T3b, T3c, T1c |
 | [R5. Flowing layout, then Markdown and JSON](../research/hacker-news/pdf-users-on-hacker-news.md#r5-decide-for-flow-layout-then-accept-markdown-and-json) | none | T4a–T4j, T1c |
@@ -148,7 +148,7 @@ This plan's PR also changes these files, so the evidence and the new todos reach
   - [E11d](../todos/done/E11d-sanitiser.md)'s sanitiser removes what `laminapdf reveal` lists, by its category names, and [E12f](../todos/ready/E12f-leak-tests.md)'s redacted fixtures must pass T2b's checks.
   - [E6d](../todos/done/E6d-watermarks-headers-footers.md) uses T4b's page-number fields.
 - **Out-of-scope pointers:** [C6b](../todos/done/C6b-links-and-history.md) and the reader design's R07 point the link preview at T5a; [C7b](../todos/done/C7b-offline-pwa.md) points the remembered position at T5b; E2b–E2d point the CLI's page commands at T6a; E16b and E16c point `optimize --target-size` at T6b.
-- **Evidence:** [E8b](../todos/done/E8b-form-filling-feature-plan.md), [E10b](../todos/done/E10b-signatures-feature-plan.md), [E11a](../todos/done/E11a-security-and-sanitisation-feature-plan.md), [E12a](../todos/ready/E12a-redaction-feature-plan.md), [U5a](../todos/ready/U5a-pricing-and-promises-page.md) and [U5b](../todos/ready/U5b-reader-benchmark.md) gain a Context line; U5a and U5b link T1b's and T1c's pages rather than repeating their numbers.
+- **Evidence:** [E8b](../todos/done/E8b-form-filling-feature-plan.md), [E10b](../todos/done/E10b-signatures-feature-plan.md), [E11a](../todos/done/E11a-security-and-sanitisation-feature-plan.md), [E12a](../todos/done/E12a-redaction-feature-plan.md), [U5a](../todos/ready/U5a-pricing-and-promises-page.md) and [U5b](../todos/ready/U5b-reader-benchmark.md) gain a Context line; U5a and U5b link T1b's and T1c's pages rather than repeating their numbers.
 - **Plans:** the [library plan](pdf-library.md)'s open question 4 points to T4a; the [architecture plan §3](architecture.md#3-decisions-to-record-adrs) reserves ADR 0032 for it; the [website plan](website.md) lists `/how-we-test`; the [roadmap](roadmap.md), the [plans index](README.md), the [todo board's ID list](../todos/README.md) and CLAUDE.md name Round T.
 
 ## 8. Risks

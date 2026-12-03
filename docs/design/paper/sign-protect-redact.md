@@ -327,7 +327,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 ## G10 Apply redactions and verification report
 
-**Purpose.** Confirm what applying will do, apply (remove glyphs, image pixels and paths under the marks, scrub every other layer, rewrite the file with no earlier versions), then prove it with a per-layer verification report; saving stays blocked while any check finds a leak (E12c, E12d).
+**Purpose.** Confirm what applying will do, apply (remove glyphs, image pixels and paths under the marks, scrub every other layer, rewrite the file with no earlier versions), then prove it with a per-layer verification report; saving stays blocked while any check finds a leak (E12c to E12o, E12j).
 
 **Entry points.** Redact toolbar **Apply redactions…** (`redact.apply`); palette "Apply redactions…". No shortcut.
 
@@ -350,7 +350,9 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G10-apply-confirm.dc.html`, `G10-verification-report.dc.html`.
 
-**Todos.** [E12c](../../todos/ready/E12c-apply-content-removal.md), [E12d](../../todos/ready/E12d-scrub-and-rewrite.md).
+**Todos.** [E12c](../../todos/ready/E12c-apply-content-removal.md) to [E12m](../../todos/ready/E12m-fonts-and-tags.md) remove and scrub; [E12i](../../todos/ready/E12i-verify-and-report.md) verifies; [E12j](../../todos/ready/E12j-apply-dialog-and-report.md) builds these screens.
+
+**Planned deviations** ([E12 plan](../../plans/editor/e12-redaction.md) §3.2, §4, §5; recorded here by E12b and E12j as they build them). The all-passed notice reads "All 13 checks passed. The text under your marks, and the copies listed here, can't be found in the file." instead of "All 10 checks passed. Nothing you redacted can be found in the file": the report has 13 rows (G10's ten plus Fonts, Unmarked copies and Terms not searched), and the checks cover the marks and the confirmed terms, not every copy a person might mean. The confirm dialog adds the terms to scrub elsewhere, editable. Area marks over text are drawn as fixed-width boxes per line (G08).
 
 ## G11 Phone: sign a document
 

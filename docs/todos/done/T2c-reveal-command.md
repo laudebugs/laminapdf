@@ -70,7 +70,7 @@ On Hacker News, the forensics and leak threads (Manafort, the Snowden and Epstei
 
 **Out of scope** (and which todo covers it)
 
-- Removing anything: [E11d](../done/E11d-sanitiser.md) (the sanitiser, by these categories) and [E12d](../ready/E12d-scrub-and-rewrite.md) (redaction scrubbing). `reveal` only reads.
+- Removing anything: [E11d](../done/E11d-sanitiser.md) (the sanitiser, by these categories) and [E12d](../ready/E12d-scrub-annotations-fields-actions.md) (redaction scrubbing). `reveal` only reads.
 - XMP properties beyond their namespaces: [E1b](../done/E1b-xmp-packet-model.md)'s packet model; port the scan to it when it lands.
 - Text drawn in layers that are off: no ADR 0030 flag finds it yet, so the report names those layers without counting their text.
 - Classifying what each revision changed under a signature's rules, and the panels: [E10h](../done/E10h-revision-diff-and-attacks.md), [E14b](../ready/E14b-revision-browser.md), [E3g](../done/E3g-inspectors.md).
