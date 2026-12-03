@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E7c](../done/E7c-content-ir.md), [E11a](../done/E11a-security-and-sanitisation-feature-plan.md) |

@@ -205,7 +205,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `laminapdf-content` removes glyphs, image pixels and vector paths under redaction areas; removes matching text from annotations, form values, metadata, bookmarks and the structure tree.
 - **Save:** `RequiresRewrite`, no prior revisions kept. Tests prove that redacted text cannot be extracted with pdf.js, PDFium, pypdf and pdftotext, and that no previous revision survives.
 - **Web vs desktop:** identical.
-- **Todos:** [E12a](../todos/ready/E12a-redaction-feature-plan.md) feature plan · [E12b](../todos/ready/E12b-mark-and-review.md) Mark and review: Redact annotations and preview · [E12c](../todos/ready/E12c-apply-content-removal.md) Apply redactions: remove glyphs, paths and image pixels · [E12d](../todos/ready/E12d-scrub-and-rewrite.md) Scrub non-content layers, full rewrite and verification report · [E12e](../todos/ready/E12e-sensitive-search.md) Search sensitive content to redact · [E12f](../todos/ready/E12f-leak-tests.md) Redaction leak tests across pdf.js, PDFium, pypdf and pdftotext; round close.
+- **Todos:** [E12a](../todos/ongoing/E12a-redaction-feature-plan.md) feature plan · [E12b](../todos/ready/E12b-mark-and-review.md) Mark and review: Redact annotations and preview · [E12c](../todos/ready/E12c-apply-content-removal.md) Apply redactions: remove glyphs, paths and image pixels · [E12d](../todos/ready/E12d-scrub-and-rewrite.md) Scrub non-content layers, full rewrite and verification report · [E12e](../todos/ready/E12e-sensitive-search.md) Search sensitive content to redact · [E12f](../todos/ready/E12f-leak-tests.md) Redaction leak tests across pdf.js, PDFium, pypdf and pdftotext; round close.
 
 #### E13. OCR and conversion
 
