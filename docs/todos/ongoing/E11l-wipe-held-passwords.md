@@ -1,0 +1,77 @@
+# E11l — Wipe the passwords held with documents and merge inputs
+
+| Field | Value |
+| --- | --- |
+| ID | `E11l` |
+| Status | `ongoing` |
+| Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
+| Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
+| Depends on | [E11c](../done/E11c-remove-security.md) |
+| ADRs | Follows [0017](../../decisions/0017-versioning-and-release.md) (a breaking change takes a minor version) |
+| Branch | `fix/e11l-wipe-held-passwords` |
+| PR title | `fix(ops)!: wipe the passwords held with documents and merge inputs` |
+| Size | S (< 200) |
+| PR | — |
+
+## Goal
+
+Wipe every password the Rust side holds for as long as a document or a merge input lives, and tell readers which copies JavaScript can't wipe ([#902](https://github.com/laudebugs/laminapdf/issues/902)).
+
+## Context
+
+- [E11c](../done/E11c-remove-security.md) (#898) made `laminapdf_cos::Document`'s own copy of the open password, the file keys and `Secret` wipe themselves on drop.
+- `OpenOptions` still held the password as a plain `Vec<u8>`, and `MergeInput::password` was a public `Option<String>`.
+- [Stability policy](../../stability-policy.md): while the version is `0.x`, a breaking change takes a `minor` changeset.
+
+## Scope
+
+**In scope**
+
+- `OpenOptions`'s password, its clones and the options `Document::reopen_options` hands out
+- `MergeInput::password` as a `Secret` (a breaking change)
+- The WASM bindings' passwords for opening, adding a source and merging, and the desktop engine's merge files
+- A reader-facing account of what JavaScript can't wipe
+
+**Out of scope** (and which todo covers it)
+
+- Passwords held for one call or one command: `RenderOpenOptions`, the CLI's `Settings` (no todo)
+- Buffers that carry a password across a boundary, such as the JSON of a `setEncryption` op or the desktop's IPC strings (no todo)
+
+## Tasks
+
+- [ ] `OpenOptions` holds the password in a wiped buffer
+- [ ] `MergeInput::password` is an `Option<Secret>`
+- [ ] The WASM bindings and the desktop engine hand their password buffers on, not copies
+- [ ] The guide, the TSDoc and the rustdoc say what is wiped and what isn't
+- [ ] A `minor` changeset
+
+## Acceptance criteria
+
+- [ ] No password stays in an unwiped Rust buffer for the lifetime of a document or a merge input
+- [ ] `Debug` of a `MergeInput` doesn't print its password
+- [ ] Opening, reopening and merging with passwords behave as before
+- [ ] The WASM size budgets hold
+
+## Post-merge checks
+
+None.
+
+## Tests
+
+Unit tests in `laminapdf-cos` and `laminapdf-ops`, the merge and encryption tests of `laminapdf` and `laminapdf-save`, and the SDK's tests over the rebuilt modules.
+
+## Docs to update
+
+The password guide, the E11 plan, the full-editor plan, `docs/agents/api-reading-and-editing.md`.
+
+## Risks and open questions
+
+Wiping can't be observed from safe Rust, so the types are the guarantee.
+
+## Definition of done
+
+- [ ] Claimed: the work PR, opened from a fresh clone, added this file in `ongoing/` in its first commit
+- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [ ] CI green
+- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
