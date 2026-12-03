@@ -37,7 +37,7 @@ pub(crate) fn mark(bytes: Vec<u8>, area: RectPt) -> Result<(String, Vec<u8>), Bo
     doc.apply(vec![Op::from(SetReviewState::new(id, ReviewState::Accepted))])?;
     let mut report = String::new();
     for mark in doc.redaction_marks()? {
-        let taken = doc.redaction_selection(mark.page, &[mark.mark.area.clone()])?;
+        let taken = doc.redaction_selection(mark.page, std::slice::from_ref(&mark.mark.area))?;
         let state = if mark.review == MarkReview::Accepted {
             "accepted"
         } else {

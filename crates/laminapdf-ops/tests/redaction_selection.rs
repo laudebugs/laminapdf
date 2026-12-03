@@ -82,7 +82,10 @@ fn ocr_misaligned() -> Vec<u8> {
     )
 }
 
-const FIXTURES: [(&str, fn() -> Vec<u8>, &str); 4] = [
+/// A fixture: its name, its builder and its secret markers.
+type Fixture = (&'static str, fn() -> Vec<u8>, &'static str);
+
+const FIXTURES: [Fixture; 4] = [
     ("text-line", text_line, "SECRET-text-1 SECRET-text-2"),
     ("partial-glyph", partial_glyph, ""),
     ("text-type3", type3, ""),
@@ -204,7 +207,7 @@ mod text {
         );
         assert_eq!(selection.stretches.len(), 2);
         // What is left of the area covers no glyph, and every stretch has its 2 em box.
-        assert!(!selection.areas.is_empty());
+        assert_ne!(selection.areas.len(), 0);
         assert!(selection.stretches.iter().all(|s| s.snapped.is_some()));
     }
 
@@ -279,7 +282,7 @@ mod type3 {
     fn an_area_beside_the_bars_takes_none() {
         let doc = doc("text-type3");
         let selection = select(&doc, &[area(115.0, 515.0, 125.0, 520.0)]);
-        assert!(selection.glyphs.is_empty());
+        assert_eq!(selection.glyphs.len(), 0);
     }
 }
 
@@ -340,5 +343,42 @@ mod marks {
                 (MarkReview::ToReview, "Contact")
             ]
         );
+    }
+
+    /// A mark in Acrobat's shape (an area by `/Rect`, an `/RO` overlay form, no review state)
+    /// reads as to review, with its overlay form noted, which applying ignores.
+    #[test]
+    fn a_mark_another_tool_made_is_to_review_and_its_overlay_form_is_noted() {
+        let overlay = String::from_utf8(stream_body(
+            "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+            b"0 g 0 0 10 10 re f",
+        ))
+        .unwrap();
+        let content = String::from_utf8(stream_body(
+            "",
+            b"BT /F1 12 Tf 72 700 Td (Case lead: SECRET-text-1) Tj ET",
+        ))
+        .unwrap();
+        let bytes = classic_with_root(
+            &[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [5 0 R] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+                &content,
+                "<< /Type /Annot /Subtype /Redact /Rect [130 695 240 712] /IC [0 0 0] /OverlayText (Withheld) /RO 6 0 R /T (Acrobat user) >>",
+                &overlay,
+            ],
+            "",
+        );
+        let doc = open(&bytes);
+        let marks = redaction_marks(&doc).unwrap();
+        assert_eq!(
+            marks
+                .iter()
+                .map(|m| (m.review, m.has_overlay_form, m.mark.look.overlay_text.as_deref()))
+                .collect::<Vec<_>>(),
+            [(MarkReview::ToReview, true, Some("Withheld"))]
+        );
+        assert!(marks[0].text.contains("SECRET-text-1"), "{}", marks[0].text);
     }
 }

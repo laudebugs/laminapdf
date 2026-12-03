@@ -44,7 +44,11 @@ pub(super) fn glyph_box(procedure: &[u8]) -> Option<[f64; 4]> {
                     (ctm, width) = (m, w);
                 }
             }
-            (Operator::Transform, &[a, b, c, d, e, f]) => ctm = Matrix::new([a, b, c, d, e, f]).then(&ctm),
+            (Operator::Transform, &[_, _, _, _, _, _]) => {
+                if let Some(m) = Matrix::from_slice(&numbers) {
+                    ctm = m.then(&ctm);
+                }
+            }
             (Operator::LineWidth, &[w]) => width = w,
             (Operator::MoveTo | Operator::LineTo, &[x, y]) => point(x, y),
             (Operator::CurveTo, &[x1, y1, x2, y2, x3, y3]) => {

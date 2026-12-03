@@ -29,9 +29,12 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> laminapdf::RectPt {
 
 /// A quad in page space: eight numbers, the corners upper left, upper right, lower left, lower
 /// right, each `x, y`.
-fn quad(q: &[PointPt; 4]) -> [f64; 8] {
-    let [a, b, c, d] = q.map(|p| [p.x.get(), p.y.get()]);
-    [a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]]
+fn quad(corners: &[PointPt; 4]) -> [f64; 8] {
+    let mut out = [0.0; 8];
+    for (slot, value) in out.iter_mut().zip(corners.iter().flat_map(|p| [p.x.get(), p.y.get()])) {
+        *slot = value;
+    }
+    out
 }
 
 /// A redaction mark as a review list shows it, in page space.

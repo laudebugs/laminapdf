@@ -270,6 +270,7 @@ impl Op {
     ///
     /// Added in 0.2.0.
     #[must_use]
+    #[expect(clippy::too_many_lines, reason = "one match arm per kind of change, every op named")]
     pub fn class(&self) -> ModificationClass {
         match self {
             Self::SetInfo(_)

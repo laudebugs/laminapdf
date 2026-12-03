@@ -431,7 +431,7 @@ impl MarkRedaction {
             color: Some(OUTLINE),
             ..AnnotCommon::default()
         };
-        add.nm = self.nm.clone();
+        add.nm.clone_from(&self.nm);
         add.write(doc, appearances, blobs)
     }
 }

@@ -168,9 +168,14 @@ impl<'a> Selector<'a> {
 
     /// A page-space quad in user space, in `/QuadPoints` order (its corners are the baseline's
     /// start and end, then the top's end and start).
-    fn user(&self, [a, b, c, d]: Quad) -> [UserSpacePoint; 4] {
-        let u = |(x, y): P| self.frame.to_user_space(laminapdf_model::PointPt::from_points(x, y));
-        [u(d), u(c), u(a), u(b)]
+    fn user(&self, [base_start, base_end, top_end, top_start]: Quad) -> [UserSpacePoint; 4] {
+        let to_user = |(x, y): P| self.frame.to_user_space(laminapdf_model::PointPt::from_points(x, y));
+        [
+            to_user(top_start),
+            to_user(top_end),
+            to_user(base_start),
+            to_user(base_end),
+        ]
     }
 
     fn page_quad(&self, q: &[UserSpacePoint; 4]) -> Quad {

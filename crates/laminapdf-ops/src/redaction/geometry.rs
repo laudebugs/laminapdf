@@ -34,13 +34,13 @@ fn project(q: &Quad, axis: P) -> (f64, f64) {
 /// with no area (a glyph with no width) overlaps when any of its points is strictly inside the
 /// other.
 pub(crate) fn overlaps(a: &Quad, b: &Quad) -> bool {
+    const EPS: f64 = 1e-9;
     match (has_area(a), has_area(b)) {
         (true, true) => {}
         (false, true) => return touches_inside(a, b),
         (true, false) => return touches_inside(b, a),
         (false, false) => return false,
     }
-    const EPS: f64 = 1e-9;
     for q in [a, b] {
         for (p0, p1) in edges(q) {
             let axis = (p0.1 - p1.1, p1.0 - p0.0);
@@ -181,6 +181,6 @@ mod tests {
 
     #[test]
     fn a_hole_covering_the_box_leaves_nothing() {
-        assert!(subtract([0.0, 0.0, 10.0, 10.0], &[[-1.0, -1.0, 11.0, 11.0]]).is_empty());
+        assert_eq!(subtract([0.0, 0.0, 10.0, 10.0], &[[-1.0, -1.0, 11.0, 11.0]]).len(), 0);
     }
 }

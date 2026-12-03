@@ -193,10 +193,13 @@ pub(crate) fn snapped(glyphs: &[GlyphIn], right_to_left: bool) -> Option<Quad> {
     Some(oriented(origin, along, up, start, end, down, top))
 }
 
+/// A line's direction along it, its direction up, and its origin, in page space.
+type LineFrame = ((f64, f64), (f64, f64), (f64, f64));
+
 /// The unit vectors along and up a stretch's line, in page space, and its first glyph's
 /// baseline start. Along runs from the first glyph's baseline start to its end (to the last
 /// glyph's end when the first has no width); up is along turned towards the glyph's top.
-fn frame(glyphs: &[GlyphIn]) -> Option<((f64, f64), (f64, f64), (f64, f64))> {
+fn frame(glyphs: &[GlyphIn]) -> Option<LineFrame> {
     let first = glyphs.first()?;
     let last = glyphs.last()?;
     let origin = first.quad[0];
@@ -230,6 +233,10 @@ pub(crate) fn box_of(q: &Quad) -> [f64; 4] {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::single_range_in_vec_init,
+    reason = "a page of one line: its glyph range, listed as the page's lines"
+)]
 mod tests {
     use super::super::geometry::rect_quad;
     use super::*;
@@ -239,7 +246,7 @@ mod tests {
         text.chars()
             .enumerate()
             .map(|(i, c)| {
-                let x0 = x + 6.0 * i as f64;
+                let x0 = x + 6.0 * f64::from(u32::try_from(i).unwrap());
                 GlyphIn {
                     quad: [(x0, 100.0), (x0 + 6.0, 100.0), (x0 + 6.0, 88.0), (x0, 88.0)],
                     ink: None,
