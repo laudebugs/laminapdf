@@ -55,7 +55,7 @@ Find redaction candidates by text, regex and built-in patterns (emails, phone nu
 
 ## Acceptance criteria
 
-- [ ] Pattern tests with positive/negative samples on `sensitive.pdf` (plan §9)
+- [ ] Pattern tests with positive/negative samples on `sensitive.pdf` (plan §10)
 - [ ] A pathological regular expression is refused or stopped by its bound, never hangs the worker
 - [ ] e2e: search, mark, apply, verify absent
 

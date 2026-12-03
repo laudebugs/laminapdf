@@ -350,7 +350,9 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G10-apply-confirm.dc.html`, `G10-verification-report.dc.html`.
 
-**Todos.** [E12c](../../todos/ready/E12c-apply-content-removal.md), [E12g](../../todos/ready/E12g-paths-images-shadings.md), [E12d](../../todos/ready/E12d-scrub-and-rewrite.md), [E12h](../../todos/ready/E12h-fonts-and-tags.md), [E12i](../../todos/ready/E12i-verify-and-ungate.md), [E12j](../../todos/ready/E12j-apply-dialog-and-report.md).
+**Todos.** [E12c](../../todos/ready/E12c-apply-content-removal.md) to [E12m](../../todos/ready/E12m-fonts-and-tags.md) remove and scrub; [E12i](../../todos/ready/E12i-verify-and-ungate.md) verifies; [E12j](../../todos/ready/E12j-apply-dialog-and-report.md) builds these screens.
+
+**Planned deviations** ([E12 plan](../../plans/editor/e12-redaction.md) §3.2, §4, §5; recorded here by E12b and E12j as they build them). The all-passed notice reads "All checks passed. The text under your marks, and the copies listed here, can't be found in the file." instead of "Nothing you redacted can be found in the file", since the checks cover the marks and the confirmed terms, not every copy a person might mean. The confirm dialog adds the terms to scrub elsewhere, editable. Area marks over text are drawn as fixed-width boxes per line (G08).
 
 ## G11 Phone: sign a document
 

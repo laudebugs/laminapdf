@@ -10,7 +10,7 @@
 | ADRs | Follows ADR 0005, 0006, 0007 |
 | Branch | `docs/e12a-redaction-feature-plan` |
 | PR title | `docs(editor): E12 feature plan (redaction)` |
-| Size | S (< 200 lines) |
+| Size | S (docs only: no code; about 330 lines of plan and the round's todo files) |
 | PR | [#965](https://github.com/laudebugs/laminapdf/pull/965) |
 
 ## Goal
@@ -84,23 +84,23 @@ Docs only: the link checker passes; `cargo xtask capabilities` (from `X2`) accep
 
 ## Risks and open questions
 
-- Glyph-position leak mitigation: proposed, pending owner decision ([#966](https://github.com/laudebugs/laminapdf/issues/966)); the plan proceeds with the fixed placeholder advance (plan §3.2, §11)
-- Partially covered glyphs: any intersection of positive area (plan §3.1, §11)
-- The plan location `docs/plans/editor/` is a recommendation; if the plans README prescribes another place, use it and update this todo's links
+- Glyph-position leak mitigation: proposed, pending owner decision ([#966](https://github.com/laudebugs/laminapdf/issues/966)); the plan proceeds with the fixed placeholder advance (plan §3.2, §12)
+- Partially covered glyphs: any intersection of positive area (plan §3.1, §12)
+- The plan's location: `docs/plans/editor/`, as E1 to E11 use (plan §12)
 
 ## As built
 
 - **The plan:** [E12 redaction](../../plans/editor/e12-redaction.md), indexed in `docs/plans/README.md` and linked from full-editor §E12.
-- **Ops:** `MarkRedaction` (class `Annotation`, incremental) and `ApplyRedactions` (class `Document`, barrier, `requires_rewrite`), plus the reads `redaction_marks`, `find_sensitive` and `verify_redactions` (plan §2). Review reuses `SetReviewState`; editing a mark reuses `UpdateAnnot`.
+- **Ops:** `MarkRedaction` (class `Annotation`, incremental) and `ApplyRedactions` (class `Document`, barrier, `requires_rewrite`), plus the reads `redaction_marks`, `redaction_selection`, `find_sensitive` and `verify_redactions` (plan §2). Review reuses `SetReviewState`; editing a mark reuses `UpdateAnnot`.
 - **Capability rows:** G.06 and G.07 already carried `round = "E12"` (target `round-trip`, status `unsupported`) in `docs/capabilities/manifest.toml` since X2, so the manifest needed no change; `cargo xtask capabilities --check` passes.
-- **Todos:** E12c and E12d split into E12c (text), E12g (paths, images, shadings), E12d (other layers), E12h (fonts and tags), E12i (verification, rewrite, ungating, library parity) and E12j (the apply dialog and report); E12e now waits on E12j and E12f on E12i; E18g waits on E12i (plan §8).
-- **Open questions:** glyph positions: proposed, pending owner decision ([#966](https://github.com/laudebugs/laminapdf/issues/966)); the plan proceeds with the fixed placeholder advance. Partially covered glyphs: any intersection, decided in the plan (§3.1). [#926](https://github.com/laudebugs/laminapdf/issues/926) follows #966 in E12c; [#927](https://github.com/laudebugs/laminapdf/issues/927) stays the owner's, made cheap by E12c's copy on write.
-- **Size:** about 250 lines of plan, four new todos and seven edited around it.
+- **Todos:** E12c and E12d split into eight: E12c (text), E12g (copy on write along the draw path and pruning), E12h (paths, shadings, patterns), E12k (image pixels), E12d (annotations, fields, actions, scripts), E12l (metadata, attachments, catalog layers), E12m (fonts and tags) and E12i (verification, the save-time scan, ungating, library parity); E12j is the apply dialog and report. E12e waits on E12j, E12f and E18g on E12i (plan §9).
+- **Open questions:** glyph positions are proposed, pending owner decision ([#966](https://github.com/laudebugs/laminapdf/issues/966)), and the plan proceeds with the fixed placeholder advance across the visual line. A fresh `/ID[0]` on a redaction save is proposed, pending owner decision ([#967](https://github.com/laudebugs/laminapdf/issues/967)), and the plan proceeds with it. Partially covered glyphs: any intersection, decided in the plan (§3.1). [#926](https://github.com/laudebugs/laminapdf/issues/926) follows #966 in E12c; [#927](https://github.com/laudebugs/laminapdf/issues/927) stays the owner's, made cheap by E12g's copy on write.
+- **Review round 1** (two reviews of `ed747b545`): the gate became a compiler `cfg`; copy on write became recursive with document-wide pruning (E12g); the placeholder now covers the whole visual line, justified lines and area marks; the report holds terms as ordinals only and lives in the overlay; the save scans the bytes it writes; the render check leaves the overlay out; terms are split, whole-word and confirmed in the apply dialog, with an "Unmarked copies" row; the scrub table gained actions, XMP thumbnails, `/PieceInfo` removal, attachments wherever they sit, form option and caption keys, catalog layers, templates and `/DSS`; `/ID[0]` got its own decision; Type 1 fonts are cut; a crate and package section was added; E12g and E12d were split further.
 
 ## Definition of done
 
 - [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
 - [x] Work PR opened from a fresh worktree; **PR** field filled in
-- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [x] CI green
+- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [ ] CI green
 - [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

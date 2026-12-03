@@ -15,43 +15,43 @@
 
 ## Goal
 
-The first part of `ApplyRedactions`, behind a gate: turn the accepted marks into areas, remove every glyph whose box meets an area (invisible, white and Type 3 text included), write the text after each removed stretch so its position doesn't encode the removed width (E12 plan §3.2), copy Form XObjects per use so a mark on one page leaves the others alone, draw the overlay as new content and remove the applied marks.
+The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted marks into areas, remove the glyphs `redaction_selection` (E12b) names on the page's own content, write the rest of each visual line so no position encodes the removed width (E12 plan §3.2), draw the overlay as a content stream of its own, and remove the applied marks.
 
 ## Context
 
 - **Design (Paper):** [G10 Apply redactions and verification report](../../design/paper/sign-protect-redact.md#g10-apply-redactions-and-verification-report). Build to match these screens; record any deviation in the area document ([Paper design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used)).
-- [E12 feature plan §2](../../plans/editor/e12-redaction.md#2-the-operations) (the payload `{ marks, terms }`, class `Document`, barrier, `requires_rewrite`) and [§3](../../plans/editor/e12-redaction.md#3-removing-content-under-a-mark) (§3.1 which glyphs go, §3.2 the placeholder, §3.3 forms and the overlay)
+- [E12 feature plan §2](../../plans/editor/e12-redaction.md#2-the-operations) (the payload `{ marks, terms }`, class `Document`, barrier, `requires_rewrite`), [§3.1](../../plans/editor/e12-redaction.md#31-which-glyphs-go), [§3.2](../../plans/editor/e12-redaction.md#32-where-the-text-after-a-removed-stretch-goes), [§3.7](../../plans/editor/e12-redaction.md#37-the-overlay) and [§7](../../plans/editor/e12-redaction.md#7-crate-and-package-changes) (the `cfg` gate)
 - [#966](https://github.com/laudebugs/laminapdf/issues/966): fixed placeholder advance or absolute repositioning; proposed, pending owner decision. Build the fixed advance (the plan's safe option) unless the owner has decided otherwise by the time this starts
 - [#926](https://github.com/laudebugs/laminapdf/issues/926): the hidden-content strip's covered text follows the placeholder
 - [04 §10.1](../../research/pdf/04-interactive-security.md#101-drawing-a-black-box-is-not-redaction) (Bland et al. glyph-position leaks), [04 §10.2](../../research/pdf/04-interactive-security.md#102-what-true-redaction-must-do)
-- ADR 0022 §3 (copy on write) and §8 (what E12 builds on); E11h's `ContentOps::remove_content` and `laminapdf_extract::hidden_glyphs`
+- E11h's `ContentOps::remove_content`; E7e's line grouping
 
 ## Scope
 
 **In scope**
 
-- `Op::ApplyRedactions { marks: Vec<AnnotId>, terms: Vec<String> }` (class `Document`, barrier, `requires_rewrite = true`), failing with `redaction-mark-missing` for a mark that is gone or isn't a `Redact` annotation; `terms` are carried for E12d
+- `Op::ApplyRedactions { marks: Vec<AnnotId>, terms: Vec<String> }` (class `Document`, barrier, `requires_rewrite = true`), failing with `redaction-mark-missing` for a mark that is gone or isn't a `Redact` annotation; `terms` are carried for E12d and E12l
 - Areas from marks in page space (rotation, `/UserUnit`, ADR 0027)
-- Glyph selection: any positive-area intersection of the glyph box (descent to ascent, widened to the font bounding box) with an area, whatever the visibility (plan §3.1); a run the IR can't edit glyph by glyph loses every glyph on the mark's line in that text object; a page that can't be parsed fails with `redaction-incomplete`
-- The placeholder (plan §3.2): text marks redrawn 2 em wide, area marks' gaps ending at the far edge plus 0.25 em, following glyphs in the same text object on the same line moved through new absolute `Tm`s; no `TJ` number, `Tc`, `Tw` or kerning spans a gap
+- Removing `redaction_selection`'s glyphs from the page's own content streams; a run the IR can't split loses every glyph on the mark's line in that text object; a page that can't be parsed fails with `redaction-incomplete`; `BX … EX` unknown operators on an edited page dropped
+- The placeholder (plan §3.2): each removed stretch a 2 em gap and box; area marks over text snapped per line; every glyph to the right on the same visual line, across text objects, moved through new absolute `Tm`s; `Tw` and `Tc` reset on each line that lost glyphs; no `TJ` number, `Tc`, `Tw` or kerning spans a gap
 - `/ActualText`, `/Alt` and `/E` of marked content holding removed glyphs cleared (`Removal::cleared`)
-- Form XObject copy on write per use, with a fresh resource name
-- Overlay drawing: fill box and `/OverlayText` (Helvetica, `/Repeat`), tagged as an `Artifact`; applied marks removed, rejected and unreviewed ones kept
+- The overlay as its own content stream appended to `/Contents`, tagged as an `Artifact`: fill box and `/OverlayText` (Helvetica, `/Repeat`); another tool's `/RO` ignored and reported; applied marks removed, rejected and unreviewed ones kept
 - `StripHiddenContent` uses the placeholder for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)) when #966 keeps the fixed advance
-- **Gate:** `ApplyRedactions` is partial after this PR (paths, images, other layers, fonts, tags and the check come in E12g, E12d, E12h and E12i), so it must not be usable as "redaction" yet. The `Op::ApplyRedactions` variant and its engine sit behind the off-by-default cargo feature `unstable-redaction` in `laminapdf-ops`/`laminapdf-content`; without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). `laminapdf`, `laminapdf-wasm`/`@laminapdf/sdk`, the web and desktop apps are built without the feature, so the op is not in the public Rust or TS API, the JSON schema or the UI. Only these crates' tests (and those of E12g, E12d and E12h) enable it. [E12i](E12i-verify-and-ungate.md) removes the gate
+- **Gate:** `ApplyRedactions` is partial after this PR, so it must not be usable as "redaction" yet. The variant and its engine sit behind `#[cfg(laminapdf_unstable_redaction)]` in `laminapdf-ops` and `laminapdf-content`, a compiler flag set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` (as tokio's `tokio_unstable`), never a Cargo feature: `--all-features` in CI and `cargo xtask since`, docs.rs and dependent crates can't reach it. The workspace's `[lints.rust] unexpected_cfgs` declares the name. Without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). [E12i](E12i-verify-and-ungate.md) removes the `cfg`
+- **CI:** a dedicated step in the fast lane builds and tests `laminapdf-content` and `laminapdf-ops` with that `RUSTFLAGS`, in its own target directory so the flag doesn't invalidate the shared cache
 
 **Out of scope** (and which todo covers it)
 
-- Paths, images, shadings, patterns, resource pruning: [E12g](E12g-paths-images-shadings.md)
-- Annotations, fields, metadata, navigation, attachments, scripts, thumbnails: [E12d](E12d-scrub-and-rewrite.md)
-- Fonts and the structure tree: [E12h](E12h-fonts-and-tags.md)
+- Forms, patterns, Type 3 procedures and appearances on the draw path (copy on write, pruning): [E12g](E12g-draw-graph-and-copy-on-write.md); until then a mark whose area reaches into a Form XObject fails with `redaction-incomplete` (fail closed)
+- Paths and shadings: [E12h](E12h-paths-shadings-patterns.md); images: [E12k](E12k-image-pixels.md)
+- Annotations, fields, actions, scripts: [E12d](E12d-scrub-annotations-fields-actions.md); metadata and attachments: [E12l](E12l-scrub-metadata-attachments.md)
+- Fonts and the structure tree: [E12m](E12m-fonts-and-tags.md)
 - The verification check, the rewrite, ungating: [E12i](E12i-verify-and-ungate.md)
-- Hidden text inside forms for the sanitiser ([#927](https://github.com/laudebugs/laminapdf/issues/927)): a follow-up on this PR's copy on write if the owner chooses it
 
 **Editor facts**
 
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.06` permanent redaction (in part, gated)
-- **Crates and packages:** `laminapdf-content`, `laminapdf-ops`
+- **Crates and packages:** `laminapdf-content`, `laminapdf-ops`, the workspace `Cargo.toml` lints, the CI workflow
 - **`Op` variants:** `ApplyRedactions` (barrier, requires rewrite)
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
 - **Web vs desktop:** identical; very large files may be routed to desktop (web `Limits`)
@@ -61,23 +61,22 @@ The first part of `ApplyRedactions`, behind a gate: turn the accepted marks into
 ## Tasks
 
 - [ ] Op, payload, areas from marks
-- [ ] Glyph selection and removal
-- [ ] Placeholder and line re-layout
-- [ ] Form XObject copy on write
-- [ ] Overlay and mark removal
+- [ ] Glyph removal on page content
+- [ ] Placeholder and line re-layout across text objects; ragged justified lines; snapped area marks
+- [ ] Overlay stream and mark removal
 - [ ] `StripHiddenContent`'s covered glyphs (#926)
-- [ ] `unstable-redaction` feature gate in `laminapdf-ops`/`laminapdf-content`; CI builds the default feature set and checks the op is absent
-- [ ] Fixtures: the plan §9 text set
+- [ ] The `cfg` gate, its lint declaration and its CI step
+- [ ] Fixtures: the plan §10 text set
 
 ## Acceptance criteria
 
 - [ ] Property tests: for every new op, before save, undo restores the snapshot and the next save is byte-identical to the previous one (ADR 0006 §3); redo re-applies the same bytes
-- [ ] Text under areas is absent from the content streams (a token scan of every decoded content stream for the removed codes), invisible, white and Type 3 text included
-- [ ] `width-a.pdf` and `width-b.pdf`, which differ only in the redacted name's width, save to identical bytes
-- [ ] A mark on one page of `form-shared.pdf` leaves the form as drawn on the other page unchanged
-- [ ] Gate holds: with default features, `applyRedactions` JSON is rejected as an unknown op, `laminapdf` and the generated `@laminapdf/sdk` types contain no `ApplyRedactions` (a test greps the generated `.d.ts`), and the web/desktop builds expose no apply action
+- [ ] Text under areas is absent from the page content streams (a token scan of every decoded content stream for the removed codes), invisible, white and Type 3 text included
+- [ ] `width-a.pdf` and `width-b.pdf` (standard 14 fonts, not embedded), which differ only in the redacted name's width, give identical content streams for both a text mark and an area mark; E12i extends the test to the whole file with a fixed entropy seed
+- [ ] On `text-justified.pdf` and `text-split-bt.pdf` the affected line carries no `Tw` or `Tc`, and every glyph right of the gap sits at the same position in both width variants
+- [ ] Gate holds: without the `cfg`, `applyRedactions` JSON is rejected as an unknown op; `cargo build --all-features` of the workspace has no `ApplyRedactions`; the generated `@laminapdf/sdk` `.d.ts` has none (a test greps it); the web and desktop builds expose no apply action
 - [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12i](E12i-verify-and-ungate.md) when the gate is removed; no v1 sample is frozen for a gated op
-- [ ] Behind the feature, `ApplyRedactions` reports class `Document` and `requires_rewrite = true`; a test runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts `Conflict` on each ([ADR 0007](../../decisions/0007-save-planner.md) §2)
+- [ ] Behind the `cfg`, `ApplyRedactions` reports class `Document` and `requires_rewrite = true`; a test runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock, usage rights) and asserts `Conflict` on each ([ADR 0007](../../decisions/0007-save-planner.md) §2)
 
 ## Post-merge checks
 
@@ -85,20 +84,21 @@ None.
 
 ## Tests
 
-- Unit and fixture tests per content kind; golden outputs of the text fixtures
-- Fuzz: a new `redact` target (random marks on every fuzz seed: no panic, no glyph left in an area); its `fixtures/regressions/redact` folder joins `laminapdf-model`'s guard list
+- Unit and fixture tests per case of plan §3.1 and §3.2; golden outputs of the text fixtures
+- Fuzz: a new `redact` target (random marks on every fuzz seed), built with the `cfg`; its oracle is a token scan for removed codes here, and the full `verify_redactions` plus a marker scan once E12i lands; its `fixtures/regressions/redact` folder joins `laminapdf-model`'s guard list
 - Differential: pdf.js and PDFium extract the same text as lamina outside the marks
 
 ## Docs to update
 
 - Security notes: redaction
-- [E12 feature plan](../../plans/editor/e12-redaction.md): an "As built" note under §3
+- `docs/agents/commands.md`: the `cfg` and its CI step
+- [E12 feature plan](../../plans/editor/e12-redaction.md): an "As built" note under §3.2
 - [full-editor §E12](../../plans/full-editor.md#e12-redaction) and its §10 to-dos: tick what this PR completes and point the round's todo link at `done/`
 
 ## Risks and open questions
 
 - [#966](https://github.com/laudebugs/laminapdf/issues/966) may change §3.2 to absolute repositioning; the line re-layout then shrinks to writing each remaining run with its own `Tm`, and the identical-bytes test becomes "no `TJ` number spans a gap"
-- Line grouping comes from E7e; a line it can't find falls back to the whole run (fail closed)
+- A line E7e's grouping can't find falls back to the whole run on that line (fail closed)
 
 ## Definition of done
 

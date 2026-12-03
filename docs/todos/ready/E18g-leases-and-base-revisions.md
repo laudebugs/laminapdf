@@ -23,6 +23,7 @@ Non-mergeable changes (content edits, page structure if decided, applied redacti
 - ADR 0012
 - [editing notes §3](../../research/architecture/notes/editing-architecture.md#3-collaboration-annotation-layer-sync-crdt-vs-server-authoritative-conflict-semantics)
 - What runs under a lease or as a job: content-edit ops from [E7d](../done/E7d-select-transform-existing.md), the `Sign` op from [E10d](../done/E10d-pades-signing-core.md), `ApplyRedactions` from [E12i](E12i-verify-and-ungate.md); server jobs reuse the `apps/jobs` Workflow/Container pipeline from [E13e](E13e-server-jobs-infrastructure.md)
+- [E12 feature plan §8](../../plans/editor/e12-redaction.md#8-differences-between-the-shells): three requirements for redaction under collaboration: a redaction purges every earlier base the server keeps, `ApplyRedactions`' terms never sync to the server or other clients, and each client purges its local recovery copy
 
 ## Scope
 
