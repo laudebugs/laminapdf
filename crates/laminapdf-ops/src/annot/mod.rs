@@ -436,6 +436,11 @@ impl DeleteAnnot {
         let all = every_annotation(doc)?;
         let found = Found::locate(&all, &self.id)?;
         let doomed = doomed(&found.annot, &all);
+        if takes_a_mark(&self.id, &doomed, &all) {
+            return Err(Error::InvalidOp(
+                "deleting this annotation would delete a redaction mark grouped with or answering it: delete the mark first",
+            ));
+        }
         if let Some(locked) = all
             .iter()
             .flat_map(|(_, annots)| annots)
@@ -583,9 +588,18 @@ pub(crate) fn every_annotation(doc: &laminapdf_model::Document) -> Result<Vec<(P
     Ok(all)
 }
 
+/// Whether `cascade`, what deleting or flattening `target` takes with it, holds a redaction mark
+/// other than `target` itself: another tool can group a mark with a comment or make it a reply,
+/// and taking it along would drop a mark the person didn't choose to drop.
+pub(crate) fn takes_a_mark(target: &AnnotId, cascade: &[AnnotId], all: &[(PageId, Vec<AnnotLink>)]) -> bool {
+    all.iter()
+        .flat_map(|(_, annots)| annots)
+        .any(|a| a.subtype == AnnotSubtype::Redact && a.id != *target && cascade.contains(&a.id))
+}
+
 /// The annotation, the group it belongs to, and everything that replies to or pops up for
 /// any of them, followed to a fixed point (so cycles end).
-fn doomed(target: &AnnotLink, all: &[(PageId, Vec<AnnotLink>)]) -> Vec<AnnotId> {
+pub(crate) fn doomed(target: &AnnotLink, all: &[(PageId, Vec<AnnotLink>)]) -> Vec<AnnotId> {
     let annots: Vec<&AnnotLink> = all.iter().flat_map(|(_, a)| a).collect();
     // Only annotations some page lists are deleted: an `/IRT` or `/Popup` that names any other
     // object (a page, a font, in a malformed file) is ignored, never freed.

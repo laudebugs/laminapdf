@@ -45,6 +45,8 @@ pub(crate) struct ExtractFont {
     pub(crate) name: Arc<str>,
     /// Ascent and descent in thousandths of text space, for glyph boxes.
     pub(crate) extent: (f64, f64),
+    /// [`Issues::placement`]: the glyphs' places and widths may not be a viewer's.
+    pub(crate) placement_uncertain: bool,
 }
 
 #[derive(Debug)]
@@ -91,6 +93,10 @@ impl<T: Copy> Widths<T> {
 pub(crate) struct Issues {
     pub(crate) font: bool,
     pub(crate) cmap: bool,
+    /// The font's codes or widths couldn't be read whole (a predefined CMap that isn't bundled,
+    /// an encoding CMap with entries skipped, a Type 0 font without its CIDFont): where its
+    /// glyphs fall and how wide they are may not be what a viewer draws.
+    pub(crate) placement: bool,
 }
 
 impl ExtractFont {
@@ -131,6 +137,7 @@ impl ExtractFont {
                 to_unicode,
                 name,
                 extent,
+                placement_uncertain: reader.issues.placement,
             },
             reader.issues,
         ))
@@ -218,10 +225,42 @@ impl ExtractFont {
         }
     }
 
+    /// Whether the font states `code`'s width ([`Simple::widths_known`]); a composite font's
+    /// widths always come from `/W` or `/DW`, whose default the standard gives.
+    pub(crate) fn width_known(&self, code: Code) -> bool {
+        match &self.kind {
+            Kind::Simple(s) => usize::try_from(code.value)
+                .ok()
+                .and_then(|i| s.widths_known.get(i).copied())
+                .unwrap_or(false),
+            Kind::Composite(_) => true,
+        }
+    }
+
+    /// Whether a viewer may draw `code`, standing for `text`, elsewhere or wider than here
+    /// ([`Glyph::unplaced`](crate::Glyph::unplaced)).
+    pub(crate) fn unplaced(&self, code: Code, text: &str) -> bool {
+        self.placement_uncertain || (!self.width_known(code) && takes_room(text))
+    }
+
     /// Whether `Tw` applies to `code`: the single-byte code 32 (§9.3.3).
     pub(crate) const fn is_word_space(code: Code) -> bool {
         code.len == 1 && code.value == 32
     }
+}
+
+/// Whether `text` holds a character a viewer draws with a width of its own: anything but white
+/// space, combining marks (`Mn`, `Me`, set on the character before) and format characters (`Cf`,
+/// such as a zero-width space).
+fn takes_room(text: &str) -> bool {
+    use icu_properties::props::{EnumeratedProperty as _, GeneralCategory};
+    text.chars().any(|c| {
+        !c.is_whitespace()
+            && !matches!(
+                GeneralCategory::for_char(c),
+                GeneralCategory::NonspacingMark | GeneralCategory::EnclosingMark | GeneralCategory::Format
+            )
+    })
 }
 
 /// Fonts already loaded in one document, by font object: each is parsed once.

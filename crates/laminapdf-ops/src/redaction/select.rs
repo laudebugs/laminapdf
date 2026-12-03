@@ -27,7 +27,13 @@ pub(crate) struct GlyphIn {
     pub(crate) text: String,
     /// Its size in user space.
     pub(crate) size: f64,
+    /// A line along the glyph a fifth of an em above its baseline, in page space: low in
+    /// every letter's ink whatever the font says of its ascent.
+    pub(crate) low_line: Option<(Point, Point)>,
 }
+
+/// A point in page space.
+type Point = (f64, f64);
 
 /// A mark's box in page space, and whether it marks text (a selection's line box) or an area.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,8 +45,10 @@ pub(crate) struct MarkBox {
 impl GlyphIn {
     /// Whether `mark` takes the glyph. An area takes any glyph its box meets. A text mark is a
     /// selection's line box, which reaches into the lines above and below where the font's
-    /// ascent and descent are tall: it takes a glyph when it crosses the glyph's middle line,
-    /// the line halfway between its baseline and its top, for any length (E12 plan §3.1).
+    /// ascent and descent are tall: it takes a glyph when it crosses the glyph's middle line
+    /// (halfway between the bottom and the top of its quad) or its low line (a fifth of an em
+    /// above its baseline), for any length (E12 plan §3.1). The low line catches a mark drawn
+    /// tight round the letters of a font whose stated ascent is far above them.
     fn meets(&self, mark: &MarkBox) -> bool {
         if !mark.text {
             return self.meets_area(&mark.quad);
@@ -53,6 +61,7 @@ impl GlyphIn {
         let [base_start, base_end, top_end, top_start] = self.quad;
         let mid = |a: (f64, f64), b: (f64, f64)| (f64::midpoint(a.0, b.0), f64::midpoint(a.1, b.1));
         segment_crosses(mid(base_start, top_start), mid(base_end, top_end), &area)
+            || self.low_line.is_some_and(|(a, b)| segment_crosses(a, b, &area))
     }
 
     fn meets_area(&self, area: &Quad) -> bool {
@@ -286,6 +295,7 @@ mod tests {
                     invisible: false,
                     text: c.to_string(),
                     size: 10.0,
+                    low_line: None,
                 }
             })
             .collect()
@@ -419,8 +429,32 @@ mod tests {
         for g in &mut glyphs {
             let (x0, x1) = (g.quad[0].0, g.quad[1].0);
             g.quad = [(x0, y + 3.6), (x1, y + 3.6), (x1, y - 12.0), (x0, y - 12.0)];
+            g.low_line = Some(((x0, y - 2.4), (x1, y - 2.4)));
         }
         glyphs
+    }
+
+    /// The same glyphs in a font whose stated ascent is 2600: the quad's middle line is 13
+    /// points above the baseline, far above the letters.
+    fn towering_line(text: &str, y: f64) -> Vec<GlyphIn> {
+        let mut glyphs = tall_line(text, y);
+        for g in &mut glyphs {
+            let (x0, x1) = (g.quad[0].0, g.quad[1].0);
+            g.quad = [(x0, y + 4.8), (x1, y + 4.8), (x1, y - 31.2), (x0, y - 31.2)];
+        }
+        glyphs
+    }
+
+    #[test]
+    fn a_text_mark_tight_round_letters_takes_them_however_tall_the_font_says_it_is() {
+        let glyphs = towering_line("SECRET", 100.0);
+        // Another tool's line box: 3 points under the baseline to 10 above it.
+        let mark = MarkBox {
+            quad: rect_quad([0.0, 90.0, 36.0, 103.0]),
+            text: true,
+        };
+        let taken = select(&glyphs, &[0..6], &[mark]);
+        assert_eq!(texts(&glyphs, &taken), "SECRET");
     }
 
     #[test]

@@ -68,6 +68,15 @@ pub struct Glyph {
     ///
     /// Added in 0.9.0.
     pub ink: Option<Quad>,
+    /// Whether where a viewer draws the glyph, or how wide, can't be told from its font: the
+    /// font states no width for it though it stands for visible text (a simple font without
+    /// `/Widths` for the code or a `/MissingWidth`, not one of the standard 14), or the font's
+    /// codes or widths couldn't be read whole (a CMap that isn't bundled or has entries skipped,
+    /// a Type 0 font without its CIDFont). A width of 0 the font states is placed as written,
+    /// and so is a combining mark, a format character or a space whatever its width.
+    ///
+    /// Added in 0.9.0.
+    pub unplaced: bool,
     /// The size the glyph is drawn at in user space: `Tfs` scaled by the text and current
     /// transformation matrices.
     pub size: f64,
@@ -450,6 +459,8 @@ impl Collector<'_, '_> {
                             (char::REPLACEMENT_CHARACTER.to_string(), false)
                         };
                         self.glyphs.push(Glyph {
+                            // Read before `text` moves into its field.
+                            unplaced: font.unplaced(code, &text),
                             text,
                             mapped,
                             code,

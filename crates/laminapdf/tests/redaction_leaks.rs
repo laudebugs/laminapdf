@@ -74,3 +74,24 @@ fn comment_import_makes_no_mark_and_replace_never_deletes_one() {
     let after: Vec<_> = again.redaction_marks().unwrap().into_iter().map(|m| m.id).collect();
     assert_eq!(after, before);
 }
+
+/// A file's reply to a mark, matched by the mark's name, isn't made: a mark holds no text and
+/// takes review states only. The import goes on and reports it skipped.
+#[test]
+fn a_files_reply_to_a_mark_is_left_out() {
+    let mut doc = marked();
+    let mark = doc.redaction_marks().unwrap()[0].id.to_string();
+    let file = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve"><annots><text page="0" name="r1" inreplyto="{mark}" rect="10,10,30,30"><contents>John Smith</contents></text></annots></xfdf>"#
+    );
+    let (summary, _) = doc
+        .import_annotations(file.as_bytes(), &ImportCommentsOptions::new(ImportMode::Merge))
+        .unwrap();
+    let replies = doc
+        .page_annotations(0)
+        .unwrap()
+        .into_iter()
+        .filter(|a| a.in_reply_to.as_deref() == Some(mark.as_str()))
+        .count();
+    assert_eq!((replies, summary.added), (0, 0), "{summary:?}");
+}

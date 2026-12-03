@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::{fixture, open};
+use common::{classic_with_root, fixture, open, stream_body};
 use laminapdf_build::AnnotationAppearances;
 use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, PageId, StateModel, UserSpacePoint, UserSpaceRect};
@@ -283,6 +283,45 @@ fn a_mark_refuses_a_subject_and_replies() {
         [
             refused(&mut doc, update),
             refused(&mut doc, AddReply::new(id, "John Smith is the tenant")),
+        ],
+        ["invalid-op"; 2]
+    );
+}
+
+/// A page with a square comment and two marks another tool tied to it: one grouped with it
+/// (`/RT /Group`), one replying to it. Objects: square 5, group mark 6, reply mark 7.
+fn tied_marks() -> Document {
+    let content = String::from_utf8(stream_body("", b"BT /F1 12 Tf 72 700 Td (SECRET Osei) Tj ET")).unwrap();
+    open(&classic_with_root(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [5 0 R 6 0 R 7 0 R] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+            &content,
+            "<< /Type /Annot /Subtype /Square /NM (sq) /Rect [10 10 50 50] /C [1 0 0] >>",
+            "<< /Type /Annot /Subtype /Redact /Rect [72 695 120 712] /IRT 5 0 R /RT /Group >>",
+            "<< /Type /Annot /Subtype /Redact /Rect [120 695 200 712] /IRT 5 0 R >>",
+        ],
+        "",
+    ))
+    .with_appearances(AnnotationAppearances)
+}
+
+#[test]
+fn a_mark_tied_to_another_comment_is_listed_and_never_taken_with_it() {
+    let mut doc = tied_marks();
+    let square: AnnotId = "a5.0".parse().unwrap();
+    let marks: Vec<String> = laminapdf_ops::redaction_marks(&doc)
+        .unwrap()
+        .iter()
+        .map(|m| m.id.to_string())
+        .collect();
+    assert_eq!(marks, ["a6.0", "a7.0"]);
+    assert_eq!(flatten_candidates(&doc, None).unwrap(), Vec::<AnnotId>::new());
+    assert_eq!(
+        [
+            refused(&mut doc, FlattenAnnots::new(vec![square.clone()], FlattenIntent::View)),
+            refused(&mut doc, DeleteAnnot::new(square)),
         ],
         ["invalid-op"; 2]
     );

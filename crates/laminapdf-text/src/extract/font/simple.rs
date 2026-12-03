@@ -20,6 +20,10 @@ pub(super) struct Simple {
     /// Widths by code, in thousandths of text space (Type 3 widths already through
     /// `/FontMatrix`).
     pub(super) widths: Vec<f64>,
+    /// For each code, whether the font states its width: in `/Widths`, through the descriptor's
+    /// `/MissingWidth`, or a standard 14 font's metrics. A width no rule gives is 0 here, while
+    /// a viewer takes the program's own.
+    pub(super) widths_known: Vec<bool>,
     pub(super) zapf: bool,
     /// Code → text from the embedded font's `cmap` (for codes the names don't map).
     pub(super) program: BTreeMap<u8, char>,
@@ -128,7 +132,7 @@ impl Simple {
             apply_differences(reader, &differences, &mut glyph_names);
         }
 
-        let widths = Self::widths(reader, dict, descriptor.as_ref(), &glyph_names, standard, type3)?;
+        let (widths, widths_known) = Self::widths(reader, dict, descriptor.as_ref(), &glyph_names, standard, type3)?;
         let program = program.map_or_else(BTreeMap::new, |bytes| {
             let by_glyph = glyph_text(&bytes);
             let Ok(font) = FontRef::new(&bytes) else {
@@ -153,6 +157,7 @@ impl Simple {
         Ok(Self {
             names: glyph_names,
             widths,
+            widths_known,
             zapf: standard == Some(Standard14::ZapfDingbats),
             program,
             extent,
@@ -239,11 +244,12 @@ impl Simple {
         names: &[Option<Box<str>>],
         standard: Option<Standard14>,
         type3: bool,
-    ) -> Result<Vec<f64>> {
-        let missing = match descriptor {
-            Some(d) => reader.number(d, "MissingWidth")?.unwrap_or(0.0),
-            None => 0.0,
+    ) -> Result<(Vec<f64>, Vec<bool>)> {
+        let stated_missing = match descriptor {
+            Some(d) => reader.number(d, "MissingWidth")?,
+            None => None,
         };
+        let missing = stated_missing.unwrap_or(0.0);
         // Type 3 widths are in glyph space: `/FontMatrix` maps them to text space (§9.6.4).
         let scale = if type3 {
             let matrix = match reader.get(dict, "FontMatrix")? {
@@ -259,11 +265,20 @@ impl Simple {
         // §9.6.2.1: codes outside `/Widths` take `/MissingWidth`; only a font without
         // `/Widths` (a standard 14 font written by name) takes the AFM widths.
         let afm = if listed.is_none() { standard } else { None };
+        let mut known = vec![stated_missing.is_some(); 256];
         let mut widths: Vec<f64> = (0..256)
             .map(|code| {
                 let name = names.get(code).and_then(Option::as_deref);
                 match (afm, name) {
-                    (Some(font), Some(name)) => font.width(name).map_or(missing, f64::from),
+                    (Some(font), Some(name)) => match font.width(name) {
+                        Some(w) => {
+                            if let Some(slot) = known.get_mut(code) {
+                                *slot = true;
+                            }
+                            f64::from(w)
+                        }
+                        None => missing,
+                    },
                     _ => missing,
                 }
             })
@@ -272,12 +287,16 @@ impl Simple {
             let list = reader.numbers(&list)?;
             let first = whole(first).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
             for (i, w) in list.into_iter().enumerate() {
-                if let Some(slot) = widths.get_mut(first.saturating_add(i)) {
+                let at = first.saturating_add(i);
+                if let Some(slot) = widths.get_mut(at) {
                     *slot = w * scale;
+                }
+                if let Some(slot) = known.get_mut(at) {
+                    *slot = true;
                 }
             }
         }
-        Ok(widths)
+        Ok((widths, known))
     }
 
     pub(super) fn unicode(&self, code: Code) -> Option<String> {

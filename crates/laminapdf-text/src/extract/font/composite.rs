@@ -46,11 +46,13 @@ impl Composite {
             }
             _ => {
                 reader.issues.font = true;
+                reader.issues.placement = true;
                 (CidEncoding::Identity, false)
             }
         };
         let Some(cid_font) = descendant(reader, dict)? else {
             reader.issues.font = true;
+            reader.issues.placement = true;
             return Ok(Self {
                 encoding,
                 vertical,
@@ -176,6 +178,7 @@ pub(super) fn predefined(reader: &mut Reader<'_>, name: &[u8]) -> (CidEncoding, 
         }
         _ => {
             reader.issues.cmap = true;
+            reader.issues.placement = true;
             (CidEncoding::Identity, vertical)
         }
     }
@@ -193,6 +196,7 @@ fn embedded_cmap(reader: &mut Reader<'_>, object: &Object, depth: usize) -> Resu
     };
     let mut cmap = CMap::parse(&bytes);
     reader.issues.cmap |= cmap.skipped() > 0;
+    reader.issues.placement |= cmap.skipped() > 0;
     let Object::Stream(stream) = object else {
         return Ok(cmap);
     };

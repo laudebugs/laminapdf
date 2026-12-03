@@ -460,4 +460,132 @@ mod fail_closed {
         assert_eq!(selection.glyphs.len(), all.glyphs.len());
         assert_ne!(all.glyphs.len(), 0);
     }
+
+    /// A page of `content` in the font `font` (`/F1`), on its own.
+    fn font_page(font: &str, content: &[u8]) -> Document {
+        let stream = String::from_utf8(stream_body("", content)).unwrap();
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 {font} >> >> >>"
+        );
+        open(&classic_with_root(
+            &[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                &page,
+                &stream,
+            ],
+            "",
+        ))
+    }
+
+    fn warns(doc: &Document) -> bool {
+        select(doc, &[area(0.0, 0.0, 612.0, 792.0)])
+            .warnings
+            .contains(&SelectionWarning::UnreadableText)
+    }
+
+    const DESCRIPTOR: &str = "/FontDescriptor << /Type /FontDescriptor /FontName /ABCDEF+Foo /Flags 32 /Ascent 900 /Descent -200 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /StemV 80 >>";
+
+    /// A TrueType font that isn't one of the standard 14 and has no `/Widths`: every glyph has
+    /// no width here, while a viewer draws it with the program's. A space in the show, or
+    /// character spacing, must not hide that.
+    #[test]
+    fn a_font_without_widths_is_unreadable_whatever_else_the_show_holds() {
+        let font = format!(
+            "<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Foo /FirstChar 32 /LastChar 126 {DESCRIPTOR} >>"
+        );
+        assert!(warns(&font_page(&font, b"BT /F1 12 Tf 72 700 Td (SECRET Osei) Tj ET")));
+        assert!(warns(&font_page(
+            &font,
+            b"BT /F1 12 Tf 0.2 Tc 72 700 Td (SECRETOsei) Tj ET"
+        )));
+    }
+
+    /// A Type 0 font whose predefined CMap isn't bundled, or that has no CIDFont: its codes and
+    /// widths are guesses.
+    #[test]
+    fn a_type0_font_read_by_guess_is_unreadable() {
+        let unknown = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /90ms-RKSJ-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 >>] >>";
+        let orphan = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H >>";
+        for font in [unknown, orphan] {
+            assert!(
+                warns(&font_page(font, b"BT /F1 12 Tf 72 700 Td <0041004200430044> Tj ET")),
+                "{font}"
+            );
+        }
+    }
+
+    /// What has no width on purpose is placed as written: a combining mark in a show of its own
+    /// (an Arabic vowel mark), a zero-width space, text at size 0 or squeezed to nothing by `Tz`.
+    #[test]
+    fn marks_format_characters_and_text_of_no_size_are_not_unreadable() {
+        let marks = format!(
+            "<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Foo /FirstChar 65 /LastChar 67 /Widths [600 0 0] /Encoding << /Differences [65 /A /uni064F /uni200B] >> {DESCRIPTOR} >>"
+        );
+        let helvetica = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+        for (font, content) in [
+            (marks.as_str(), &b"BT /F1 12 Tf 72 700 Td (A) Tj (B) Tj (C) Tj ET"[..]),
+            (helvetica, b"BT /F1 0 Tf 72 700 Td (hidden) Tj ET"),
+            (helvetica, b"BT /F1 12 Tf 0 Tz 72 700 Td (hidden) Tj ET"),
+        ] {
+            let doc = font_page(font, content);
+            assert!(!warns(&doc), "{}", String::from_utf8_lossy(content));
+        }
+    }
+
+    /// Of every fixture in the repository, the only pages whose text a selection can't place
+    /// are those that are built for it.
+    #[test]
+    fn only_fixtures_made_unreadable_warn_that_their_text_is_unreadable() {
+        let mut found = Vec::new();
+        let mut stack = vec![fixtures_dir()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "pdf") {
+                    continue;
+                }
+                let Ok(bytes) = std::fs::read(&path) else { continue };
+                let Ok(doc) = Document::open(bytes, laminapdf_cos::OpenOptions::default()) else {
+                    continue;
+                };
+                let Ok(pages) = doc.pages() else { continue };
+                let ids: Vec<PageId> = pages.iter().take(50).map(|p| p.id().clone()).collect();
+                drop(pages);
+                let whole = [area(-1e5, -1e5, 1e5, 1e5)];
+                for (index, id) in ids.iter().enumerate() {
+                    if let Ok(selection) = redaction_selection(&doc, id, &whole)
+                        && selection.warnings.contains(&SelectionWarning::UnreadableText)
+                    {
+                        let name = path.strip_prefix(fixtures_dir()).unwrap_or(&path).display().to_string();
+                        found.push(format!("{name} p{index}"));
+                    }
+                }
+            }
+        }
+        found.sort();
+        found.dedup_by(|a, b| a.split(' ').next() == b.split(' ').next());
+        let files: Vec<&str> = found.iter().filter_map(|f| f.split(' ').next()).collect();
+        assert_eq!(files, ["errors/marker-text.pdf"], "{found:?}");
+    }
+
+    /// Another tool's text mark tight round the letters of a font whose stated ascent (2600) is
+    /// far above them still takes them; the selection's own line boxes keep to their line.
+    #[test]
+    fn a_tight_mark_over_a_font_with_a_towering_ascent_takes_its_letters() {
+        let widths = vec!["600"; 26].join(" ");
+        let font = format!(
+            "<< /Type /Font /Subtype /TrueType /BaseFont /Tall /FirstChar 65 /LastChar 90 /Widths [{widths}] /FontDescriptor << /Type /FontDescriptor /FontName /Tall /Flags 32 /Ascent 2600 /Descent -400 /FontBBox [0 -400 1000 2600] /ItalicAngle 0 /StemV 80 >> >>"
+        );
+        let doc = font_page(&font, b"BT /F1 12 Tf 72 700 Td (SECRET) Tj ET");
+        let p = UserSpacePoint::new;
+        let quad = [p(72.0, 710.0), p(250.0, 710.0), p(72.0, 697.0), p(250.0, 697.0)];
+        let selection = select(&doc, &[RedactArea::text(vec![quad])]);
+        assert_eq!(selection.glyphs.len(), 6);
+    }
 }

@@ -175,6 +175,7 @@ pub fn import(
         steps,
         doomed,
         existing,
+        marks,
         pages,
         mut summary,
     } = plan;
@@ -183,6 +184,7 @@ pub fn import(
             tx,
             pages: &pages,
             existing,
+            marks: &marks,
             created: BTreeMap::new(),
             lost: Vec::new(),
         };
@@ -231,8 +233,8 @@ struct Step<'e> {
 struct Existing {
     id: AnnotId,
     contents: Option<String>,
-    /// A redaction mark, which an import never replaces: deleting it would drop a mark the
-    /// person made to remove what is under it.
+    /// A redaction mark, or an annotation a mark answers or is grouped with, which an import
+    /// never replaces: deleting it would drop a mark made to remove what is under it.
     mark: bool,
 }
 
@@ -243,6 +245,8 @@ struct Plan<'e> {
     doomed: Vec<AnnotId>,
     /// Each page's annotations by `/NM` (or ID), less the doomed.
     existing: Vec<BTreeMap<String, AnnotId>>,
+    /// The redaction marks here, which a file's reply or group member never attaches to.
+    marks: BTreeSet<AnnotId>,
     pages: Vec<PageId>,
     summary: ImportSummary,
 }
@@ -252,6 +256,7 @@ impl<'e> Plan<'e> {
         let all = doc.pages()?;
         let mut pages = Vec::with_capacity(all.len());
         let mut here: Vec<BTreeMap<String, Existing>> = Vec::with_capacity(all.len());
+        let (marks, holding) = marks_and_holders(doc)?;
         for page in all.iter() {
             pages.push(page.id().clone());
             // By `/NM`, or by ID for one without, as an export names them, so a file exported
@@ -264,7 +269,7 @@ impl<'e> Plan<'e> {
                         (
                             name,
                             Existing {
-                                mark: a.subtype == laminapdf_model::AnnotSubtype::Redact,
+                                mark: marks.contains(&a.id) || holding.contains(&a.id),
                                 id: a.id,
                                 contents: a.contents,
                             },
@@ -339,10 +344,40 @@ impl<'e> Plan<'e> {
             steps,
             doomed,
             existing,
+            marks,
             pages,
             summary,
         })
     }
+}
+
+/// The document's redaction marks, and every annotation a mark answers or is grouped with,
+/// followed up its `/IRT` chain: deleting one of those would take the mark with it.
+fn marks_and_holders(doc: &laminapdf_model::Document) -> Result<(BTreeSet<AnnotId>, BTreeSet<AnnotId>)> {
+    let mut parents: BTreeMap<AnnotId, AnnotId> = BTreeMap::new();
+    let mut marks = BTreeSet::new();
+    for page in doc.pages()?.iter() {
+        for a in doc.annotations(&page)? {
+            if a.subtype == laminapdf_model::AnnotSubtype::Redact {
+                marks.insert(a.id.clone());
+            }
+            if let Some(parent) = a.in_reply_to {
+                parents.insert(a.id, parent);
+            }
+        }
+    }
+    let mut holding = BTreeSet::new();
+    for mark in &marks {
+        let mut at = mark;
+        // Each step reaches an annotation not seen yet, so a ring of replies ends.
+        while let Some(parent) = parents.get(at) {
+            if !holding.insert(parent.clone()) {
+                break;
+            }
+            at = parent;
+        }
+    }
+    Ok((marks, holding))
 }
 
 /// `name`, or when it is taken on the page, the first of `name-2`, `name-3`, … that isn't.
@@ -517,6 +552,9 @@ struct Run<'t, 'd> {
     pages: &'t [PageId],
     /// Each page's annotations by `/NM` (or ID), less those deleted.
     existing: Vec<BTreeMap<String, AnnotId>>,
+    /// The redaction marks here: a file's reply to one, or a comment grouped with one, is left
+    /// out, since a mark holds no text and takes review states only.
+    marks: &'t BTreeSet<AnnotId>,
     /// The annotations this import made or kept, by page and the `/NM` the file gave them.
     created: BTreeMap<(u32, String), AnnotId>,
     /// Comments that couldn't be made after all.
@@ -571,6 +609,10 @@ impl Run<'_, '_> {
             Action::Add(kind) => *kind,
         };
         let parent = c.in_reply_to.as_deref().and_then(|p| self.find(c.page, p));
+        if matches!(kind, Kind::Reply | Kind::Group) && parent.as_ref().is_some_and(|p| self.marks.contains(p)) {
+            self.lose(c, SkipCause::Unsupported);
+            return Ok(());
+        }
         let common = AnnotCommon::from_entries(&c.entries);
         let page = self.pages.get(usize::try_from(c.page).unwrap_or(usize::MAX)).cloned();
         let op: Op = match (kind, parent, page) {

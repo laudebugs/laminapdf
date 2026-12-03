@@ -69,9 +69,10 @@ pub enum SelectionWarning {
     /// not line up with the scan.
     OcrMayNotLineUp,
     /// The page shows text the selection couldn't place: a text-showing operator whose font
-    /// is missing or can't be read drew no glyph, or only glyphs of no width. What it shows
-    /// can't be judged against the marks, so the selection is incomplete: a preview must
-    /// treat the page as failed, and applying refuses it (E12 plan §3.1).
+    /// is missing or can't be read drew no glyph, or a glyph's font can't say where a viewer
+    /// draws it or how wide ([`laminapdf_text::Glyph::unplaced`]). What it shows can't be
+    /// judged against the marks, so the selection is incomplete: a preview must treat the page
+    /// as failed, and applying refuses it (E12 plan §3.1).
     UnreadableText,
 }
 
@@ -184,27 +185,31 @@ impl Selector {
         let mut shows = Shows::default();
         let text = TextExtractor::new().page_with(doc, page, &mut shows)?;
         let quad = |q: &laminapdf_text::Quad| q.map(|p| (p.x.get(), p.y.get()));
+        let unit = frame.user_unit();
         let glyphs: Vec<GlyphIn> = text
             .glyphs
             .iter()
-            .map(|g| GlyphIn {
-                quad: quad(&g.quad),
-                ink: g.ink.as_ref().map(quad),
-                invisible: g.invisible,
-                text: g.text.clone(),
-                size: g.size,
+            .map(|g| {
+                let q = quad(&g.quad);
+                GlyphIn {
+                    low_line: low_line(&frame, g.origin, &q, 0.2 * g.size * unit),
+                    quad: q,
+                    ink: g.ink.as_ref().map(quad),
+                    invisible: g.invisible,
+                    text: g.text.clone(),
+                    size: g.size,
+                }
             })
             .collect();
-        // A show with bytes and no glyph, or only glyphs of no width that aren't spaces, drew
-        // something the extractor couldn't place.
-        let unreadable = shows.0.iter().enumerate().any(|(index, has_bytes)| {
-            let Ok(index) = u32::try_from(index) else { return false };
-            let mut of_show = text.glyphs.iter().filter(|g| g.show == index).peekable();
-            if of_show.peek().is_none() {
-                return *has_bytes;
-            }
-            of_show.all(|g| g.advance.0.hypot(g.advance.1) < 1e-9 && !g.text.trim().is_empty())
-        });
+        // A show with bytes and no glyph drew text the extractor couldn't read (a font missing
+        // or not a font); a glyph its font can't place (`Glyph::unplaced`) may be drawn
+        // elsewhere, or wider, than its quad says.
+        let with_glyphs: std::collections::BTreeSet<u32> = text.glyphs.iter().map(|g| g.show).collect();
+        let unreadable =
+            text.glyphs.iter().any(|g| g.unplaced)
+                || shows.0.iter().enumerate().any(|(index, has_bytes)| {
+                    *has_bytes && u32::try_from(index).is_ok_and(|i| !with_glyphs.contains(&i))
+                });
         Ok(Self {
             frame,
             shows: text.glyphs.iter().map(|g| g.show).collect(),
@@ -344,6 +349,21 @@ impl GlyphIn {
     }
 }
 
+/// The line along a glyph `lift` page points above its baseline: from its origin across its
+/// width, moved towards its top. `None` for a glyph with no height.
+fn low_line(frame: &PageFrame, origin: UserSpacePoint, quad: &Quad, lift: f64) -> Option<(P, P)> {
+    let [base_start, base_end, _, top_start] = *quad;
+    let up = (top_start.0 - base_start.0, top_start.1 - base_start.1);
+    let height = up.0.hypot(up.1);
+    if height <= 1e-9 {
+        return None;
+    }
+    let o = frame.to_page(origin);
+    let start = (o.x.get() + up.0 / height * lift, o.y.get() + up.1 / height * lift);
+    let along = (base_end.0 - base_start.0, base_end.1 - base_start.1);
+    Some((start, (start.0 + along.0, start.1 + along.1)))
+}
+
 /// How a mark stands in review.
 ///
 /// Added in 0.9.0.
@@ -406,49 +426,61 @@ pub fn redaction_marks(doc: &laminapdf_model::Document) -> Result<Vec<RedactMark
     // The marks come page by page, so one page's text is read once for all its marks.
     let mut cache: Option<(usize, Selector)> = None;
     for thread in doc.comment_threads()? {
-        if thread.comment.subtype != AnnotSubtype::Redact {
-            continue;
+        // A mark is listed wherever its thread puts it: as the comment, or as a reply or a
+        // member of a group another tool made it, so no mark goes unreviewed.
+        let members = std::iter::once((thread.page_index, &thread.comment)).chain(
+            thread
+                .replies
+                .iter()
+                .chain(&thread.group)
+                .map(|m| (m.page_index, &m.annot)),
+        );
+        let mut found: Vec<(usize, &laminapdf_model::Annot)> =
+            members.filter(|(_, a)| a.subtype == AnnotSubtype::Redact).collect();
+        found.sort_by_key(|(page, a)| (*page, a.index));
+        for (page_index, annot) in found {
+            let Some(object) = annot.id.as_lamina_id().obj_ref() else {
+                continue;
+            };
+            let Some(dict) = crate::annot::object_dict(doc, object)? else {
+                continue;
+            };
+            let Some(mark) = Redact::read(&dict) else { continue };
+            let review = match thread
+                .latest_state_on(&annot.id, &StateModel::Review)
+                .and_then(|a| a.state.as_ref())
+                .map(|s| s.state.as_str())
+            {
+                Some("Accepted") => MarkReview::Accepted,
+                Some("Rejected") => MarkReview::Rejected,
+                _ => MarkReview::ToReview,
+            };
+            let Some(page) = pages.get(page_index) else {
+                continue;
+            };
+            if cache.as_ref().is_none_or(|(i, _)| *i != page_index) {
+                cache = Some((page_index, Selector::read(doc, &page)?));
+            }
+            let Some((_, selector)) = cache.as_ref() else {
+                continue;
+            };
+            let selection = selector.select(std::slice::from_ref(&mark.area), language.as_deref());
+            let words: Vec<&str> = selection.stretches.iter().map(|s| s.text.as_str()).collect();
+            out.push(RedactMark {
+                id: annot.id.clone(),
+                page: page.id().clone(),
+                page_index,
+                text: words.join(" "),
+                touches_signature: touches_signature(doc, &page, &mark.area)?,
+                has_overlay_form: dict.get("RO").is_some(),
+                author: annot.author.clone(),
+                mark,
+                review,
+                selection,
+            });
         }
-        let Some(object) = thread.comment.id.as_lamina_id().obj_ref() else {
-            continue;
-        };
-        let Some(dict) = crate::annot::object_dict(doc, object)? else {
-            continue;
-        };
-        let Some(mark) = Redact::read(&dict) else { continue };
-        let review = match thread
-            .latest_state(&StateModel::Review)
-            .and_then(|a| a.state.as_ref())
-            .map(|s| s.state.as_str())
-        {
-            Some("Accepted") => MarkReview::Accepted,
-            Some("Rejected") => MarkReview::Rejected,
-            _ => MarkReview::ToReview,
-        };
-        let Some(page) = pages.get(thread.page_index) else {
-            continue;
-        };
-        if cache.as_ref().is_none_or(|(i, _)| *i != thread.page_index) {
-            cache = Some((thread.page_index, Selector::read(doc, &page)?));
-        }
-        let Some((_, selector)) = cache.as_ref() else {
-            continue;
-        };
-        let selection = selector.select(std::slice::from_ref(&mark.area), language.as_deref());
-        let words: Vec<&str> = selection.stretches.iter().map(|s| s.text.as_str()).collect();
-        out.push(RedactMark {
-            id: thread.comment.id.clone(),
-            page: thread.page.clone(),
-            page_index: thread.page_index,
-            text: words.join(" "),
-            touches_signature: touches_signature(doc, &page, &mark.area)?,
-            has_overlay_form: dict.get("RO").is_some(),
-            author: thread.comment.author.clone(),
-            mark,
-            review,
-            selection,
-        });
     }
+    out.sort_by_key(|m| m.page_index);
     Ok(out)
 }
 
