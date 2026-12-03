@@ -8,7 +8,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, soon, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -77,7 +77,7 @@ describe(`Comments panel in ${BROWSER}`, () => {
     const watched = await open();
     const { page } = watched;
     await page.getByRole("button", { name: "Comments", exact: true }).click();
-    await expect.poll(() => threads(page).count()).toBe(6);
+    await soon(() => threads(page).count()).toBe(6);
     // review.pdf's orphan and its reply cycle show on their own, under the notice.
     expect(await panel(page).getByText("Some replies in this file point to missing comments").isVisible()).toBe(true);
     expect(await serious(page)).toEqual([]);
@@ -87,9 +87,9 @@ describe(`Comments panel in ${BROWSER}`, () => {
     const second = thread(page, "Second");
     await second.getByRole("textbox").fill("Agreed, moved it");
     await second.getByRole("button", { name: "Reply", exact: true }).click();
-    await expect.poll(() => thread(page, "Second").locator(".paper-comment-reply").count()).toBe(1);
+    await soon(() => thread(page, "Second").locator(".paper-comment-reply").count()).toBe(1);
     await thread(page, "Second").getByLabel("Status").selectOption("rejected");
-    await expect.poll(() => thread(page, "Second").getByText("Rejected", { exact: true }).count()).toBe(1);
+    await soon(() => thread(page, "Second").getByText("Rejected", { exact: true }).count()).toBe(1);
     await thread(page, "Second").getByText("Mark as checked").click();
 
     // Filter by status, then search.
@@ -98,10 +98,10 @@ describe(`Comments panel in ${BROWSER}`, () => {
       .click();
     await page.getByRole("menuitemcheckbox", { name: /^Rejected/ }).click();
     await page.keyboard.press("Escape");
-    await expect.poll(() => threads(page).count()).toBe(1);
+    await soon(() => threads(page).count()).toBe(1);
     await panel(page).getByRole("button", { name: "Clear filters" }).first().click();
     await panel(page).getByRole("textbox", { name: "Search comments" }).fill("struck");
-    await expect.poll(() => threads(page).count()).toBe(1);
+    await soon(() => threads(page).count()).toBe(1);
     await panel(page).getByRole("textbox", { name: "Search comments" }).fill("");
 
     // Three ticked and deleted, after the question.
@@ -110,7 +110,7 @@ describe(`Comments panel in ${BROWSER}`, () => {
     }
     await panel(page).getByRole("button", { name: "Delete 3…" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete 3" }).click();
-    await expect.poll(() => threads(page).count()).toBe(3);
+    await soon(() => threads(page).count()).toBe(3);
     expect(await serious(page)).toEqual([]);
 
     const annotations = await saved(page);

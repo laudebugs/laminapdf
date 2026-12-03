@@ -20,19 +20,24 @@ import {
 
 /** Props of `Checkbox`. */
 export interface CheckboxProps extends Omit<AriaCheckboxProps, "children" | "className" | "style"> {
-  /** The visible label. */
-  children: ReactNode;
+  /** The visible label; a box without one is named by `aria-label`. */
+  children?: ReactNode;
+  /** A class that places the checkbox, added to its own. */
+  className?: string;
 }
 
 /** A checkbox: checked, unchecked or mixed (`isIndeterminate`). */
-export function Checkbox({ children, ...rest }: CheckboxProps): ReactNode {
+export function Checkbox({ children, className, ...rest }: CheckboxProps): ReactNode {
   return (
-    <AriaCheckbox {...rest} className="paper-choice paper-checkbox">
+    <AriaCheckbox
+      {...rest}
+      className={className === undefined ? "paper-choice paper-checkbox" : `paper-choice paper-checkbox ${className}`}
+    >
       <span className="paper-checkbox-box" aria-hidden="true">
         <Icon name="check" size={16} strokeWidth={2} className="paper-checkbox-check" />
         <span className="paper-checkbox-dash" />
       </span>
-      <span className="paper-choice-label">{children}</span>
+      {children === undefined ? null : <span className="paper-choice-label">{children}</span>}
     </AriaCheckbox>
   );
 }

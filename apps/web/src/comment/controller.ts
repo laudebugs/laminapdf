@@ -31,7 +31,7 @@ import { storeAuthor, storedAuthor } from "../author.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { AnnotationChanges } from "./changes.ts";
-import { commentCount } from "./count.ts";
+import { pageCommentCount } from "./count.ts";
 import { boxInside, pointsOf, strokesHit } from "./erase.ts";
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./inspector-id.ts";
 import {
@@ -1132,15 +1132,21 @@ export class CommentController {
     if (mark !== undefined) void this.#finish(centre.page, mark);
   }
 
-  /** Counts the comments on the page in view. */
+  /** The page's count being read: a newer one drops it. */
+  #counting: AbortController | undefined;
+
+  /** Counts the comments on the page in view that show on screen. */
   async #count(): Promise<void> {
-    const page = this.#viewer.getState().currentPage;
+    this.#counting?.abort();
+    const reading = new AbortController();
+    this.#counting = reading;
+    const client = this.#client;
+    if (client === undefined) return;
     try {
-      const records = (await this.#client?.pageAnnotations(page)) ?? [];
-      const count = commentCount(records);
-      if (count !== this.#state.count) this.#set({ count });
+      const count = await pageCommentCount(client, this.#viewer.getState().currentPage, reading.signal);
+      if (!reading.signal.aborted && count !== this.#state.count) this.#set({ count });
     } catch {
-      // The page can't be read: the count stays as it was.
+      // The page can't be read, or a newer count took over: the count stays as it was.
     }
   }
 
