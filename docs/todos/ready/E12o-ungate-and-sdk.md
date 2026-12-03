@@ -50,7 +50,9 @@ With removal, scrubbing, the check and the save complete, remove the `laminapdf_
   - a lone centred or right-aligned line, and a line whose end falls within half a point of a neighbour's by chance, keeping an edge the width set (and, since E12g, a lone line placed by a `cm` or a form's matrix set from its width keeping that transformation)
   - false refusals: annotations on the text after a removed stretch (move their rectangles with the text or delete them first), right-to-left marks positioned one by one, and a size-aware pad for the off-line glyph check
 - [ ] Before removing the gate, close E12g's open items (E12 plan §3.3, "As built"):
-  - a copied form's kept clip whose edge lies more than 2 em past the line's end keeps its place, which the form's producer may have set from the text's width
+  - a copied form's kept clip whose edge lies more than 2 em past the line's end keeps its place, which the form's producer may have set from the text's width (measured: edges 40 and 150 points past the line give the width pair different content)
+  - an original a page still draws somewhere no one sees it (a second `Do` placed off the page, under an opaque box or clipped away) stays in the file; the draw graph counts every drawing of a page, wherever it lands
+  - an annotation meeting an applied mark loses the originals its appearance drew, outside the mark too, until E12d removes such annotations whole
   - resources nothing draws stay in every dictionary but the marked pages' own ([#991](https://github.com/laudebugs/laminapdf/issues/991))
 - [ ] Remove the gate
 - [ ] SDK surface, example, `fixtures/ops/v1/` sample

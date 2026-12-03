@@ -6,7 +6,7 @@
 //! the trailer, or applying fails (`redaction-incomplete`).
 //!
 //! What is drawn starts from every page's content and from the appearances (and widget icons)
-//! of every annotation that isn't hidden and whose rectangle meets no applied mark, and follows
+//! of every annotation someone can see and no applied mark meets, and follows
 //! every `Do`, Type 3 glyph procedure, tiling pattern, shading and soft-mask group they name,
 //! each name read
 //! against the resources it is drawn with (a form or glyph procedure without its own reads its
@@ -154,7 +154,11 @@ impl<'d> Graph<'d> {
                 if let Some(shading) = d.get("Shading") {
                     self.mark(shading);
                 }
-                Ok(())
+                // Its graphics state, with any soft mask's group (ISO 32000-2 §8.7.4.1).
+                match d.get("ExtGState") {
+                    Some(state) => self.state(state, caller),
+                    None => Ok(()),
+                }
             }
             _ => Ok(()),
         }
@@ -312,11 +316,14 @@ impl<'d> Graph<'d> {
                 }
                 let mut streams = Vec::new();
                 for (key, names) in [("AP", ["N", "R", "D"]), ("MK", ["I", "RI", "IX"])] {
-                    let Some(holder) = annotation.get(key).map(|v| self.dict(v)).transpose()?.flatten() else {
-                        continue;
-                    };
+                    let Some(value) = annotation.get(key) else { continue };
+                    // The dictionaries on the way count as drawn too: another annotation may
+                    // share them with one that went.
+                    self.mark(value);
+                    let Some(holder) = self.dict(value)? else { continue };
                     for name in names {
                         let Some(value) = holder.get(name) else { continue };
+                        self.mark(value);
                         match self.deref(value)? {
                             // One stream, or one for each appearance state.
                             Some(Object::Dict(states)) => streams.extend(states.iter().map(|(_, s)| s.clone())),
@@ -334,12 +341,21 @@ impl<'d> Graph<'d> {
     }
 }
 
-/// Whether the annotation `annotation` on page `index` keeps its appearances counted: it isn't
-/// hidden (`/F` bit 2, ISO 32000-2 §12.5.3: neither shown nor printed), and its rectangle meets
-/// none of the applied marks' boxes on its page (`marks`, in user space).
-fn drawn_where_no_mark_is(
+/// Where applying's marks and the pages' crop boxes are, for judging which annotations draw.
+struct Seen<'a> {
+    /// Each marked page's applied marks, as boxes in user space.
+    marks: &'a BTreeMap<usize, Vec<[f64; 4]>>,
+    /// Each page's crop box in user space, by position; `None` when it can't be read.
+    crops: Vec<Option<[f64; 4]>>,
+}
+
+/// Whether the annotation `annotation` on page `index` keeps its appearances counted: someone
+/// can see it, and no applied mark meets it. It is not seen when hidden or not viewed (`/F`
+/// bits 2 and 6, ISO 32000-2 §12.5.3), in an optional content group that is off as the file
+/// opens, or with a rectangle that is empty or off the page's crop box.
+fn seen_where_no_mark_is(
     doc: &laminapdf_model::Document,
-    marks: &BTreeMap<usize, Vec<[f64; 4]>>,
+    seen: &Seen<'_>,
     index: usize,
     annotation: &Dict,
 ) -> Result<bool> {
@@ -347,12 +363,15 @@ fn drawn_where_no_mark_is(
         Some(f) => tolerant(doc.cos().deref(f))?.and_then(|o| o.as_int()).unwrap_or(0),
         None => 0,
     };
-    if flags & 2 != 0 {
+    if flags & (2 | 32) != 0 {
         return Ok(false);
     }
-    let Some(boxes) = marks.get(&index) else {
-        return Ok(true);
-    };
+    if let Some(oc) = annotation.get("OC")
+        && doc.optional_content_off(oc)?
+    {
+        return Ok(false);
+    }
+    // An annotation without a readable rectangle can't be placed, so it is taken as seen.
     let Some(rect) = annotation.get("Rect") else {
         return Ok(true);
     };
@@ -365,9 +384,11 @@ fn drawn_where_no_mark_is(
     };
     let (ax0, ax1) = (ax0.min(*ax1), ax0.max(*ax1));
     let (ay0, ay1) = (ay0.min(*ay1), ay0.max(*ay1));
-    Ok(!boxes
-        .iter()
-        .any(|[x0, y0, x1, y1]| ax0 < *x1 && *x0 < ax1 && ay0 < *y1 && *y0 < ay1))
+    let meets = |[x0, y0, x1, y1]: &[f64; 4]| ax0 < *x1 && *x0 < ax1 && ay0 < *y1 && *y0 < ay1;
+    if ax1 <= ax0 || ay1 <= ay0 || seen.crops.get(index).copied().flatten().is_some_and(|c| !meets(&c)) {
+        return Ok(false);
+    }
+    Ok(!seen.marks.get(&index).is_some_and(|boxes| boxes.iter().any(meets)))
 }
 
 /// Takes every reference to one of `gone` out of `value`: a dictionary loses the entry, an
@@ -447,10 +468,16 @@ fn settle_within(
     if originals.is_empty() {
         return Ok(());
     }
+    let mut crops = Vec::new();
+    for page in doc.pages()?.iter() {
+        budget.charge()?;
+        crops.push(page.crop_box()?.map(|c| [c.x0, c.y0, c.x1, c.y1]));
+    }
+    let seen = Seen { marks, crops };
     let drawn = {
         let mut graph = Graph::new(doc, budget);
         graph.pages()?;
-        graph.appearances(&|index, annotation| drawn_where_no_mark_is(doc, marks, index, annotation))?;
+        graph.appearances(&|index, annotation| seen_where_no_mark_is(doc, &seen, index, annotation))?;
         graph.drain()?;
         graph.drawn
     };

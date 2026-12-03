@@ -23,13 +23,24 @@ use laminapdf_content::{ContentObjectKind, ContentOp, ContentOps, ContentOwner, 
 use laminapdf_cos::{Dict, Name, ObjRef, Object, Stream, tolerant};
 use laminapdf_model::{BlendMode, Kind, LaminaPdfId, Matrix, PageFrame, UserSpaceRect};
 
+use super::super::SelectionWarning;
 use super::super::geometry::{overlaps, rect_quad};
 use super::layout::V;
-use super::{MarkQuad, Read, Work, lines};
+use super::{MarkQuad, Read, Work, lines, mark_quads, read};
+use crate::annot::{Redact, RedactArea};
 use crate::error::{Error, Result};
 
-/// Why a form a mark reaches is refused.
-const CANT_COPY: &str = "a mark reaches into a form that can't be copied";
+/// The refusal of a form a mark reaches on page `index` that can't be copied.
+const fn cant_copy(index: usize) -> Error {
+    Error::RedactionIncomplete {
+        page: index,
+        reason: "a mark reaches into a form that can't be copied",
+    }
+}
+
+/// The most forms one page may have copied into it: far past what a page draws under its marks,
+/// and an end to forms that draw the next form many times over.
+const MAX_COPIES: usize = 1024;
 
 /// The resource categories whose names an operator gives (ISO 32000-2 §7.8.3, Table 34).
 const CATEGORIES: [&str; 7] = [
@@ -253,10 +264,7 @@ struct Form {
 
 /// Reads the form `object`, refusing what can't be copied.
 fn form(doc: &laminapdf_model::Document, object: ObjRef, stream: &Stream, index: usize) -> Result<Form> {
-    let refuse = || Error::RedactionIncomplete {
-        page: index,
-        reason: CANT_COPY,
-    };
+    let refuse = || cant_copy(index);
     let dict = &stream.dict;
     // `n` numbers, each read through a reference; `None` when the key is absent.
     let numbers = |key: &str, n: usize| -> Result<Option<Vec<f64>>> {
@@ -342,11 +350,8 @@ struct Writing<'a> {
 }
 
 impl Writing<'_> {
-    fn refuse(&self) -> Error {
-        Error::RedactionIncomplete {
-            page: self.index,
-            reason: CANT_COPY,
-        }
+    const fn refuse(&self) -> Error {
+        cant_copy(self.index)
     }
 
     /// The operand an operator names a resource by, and its category.
@@ -365,17 +370,14 @@ impl Writing<'_> {
     }
 
     /// `op` with the resource it names renamed for the page; `None` operands untouched.
-    fn renamed(&mut self, op: &ContentOp, form: &Form, entries: &BTreeMap<&'static str, Dict>) -> Result<ContentOp> {
+    fn renamed(&mut self, op: &ContentOp, form: &Form, entries: &BTreeMap<&'static str, Dict>) -> ContentOp {
         let keyword = op.operator().keyword().to_vec();
         if op.inline_image().is_some() {
-            // Its colour space is named inside the image's own bytes, which can't be renamed.
-            if form.resources.is_some() && entries.get("ColorSpace").is_some_and(|d| !d.is_empty()) {
-                return Err(self.refuse());
-            }
-            return Ok(op.clone());
+            // `inline_names` refused an image naming one of the form's colour spaces.
+            return op.clone();
         }
         let Some((category, last)) = Self::named(&keyword) else {
-            return Ok(op.clone());
+            return op.clone();
         };
         let mut operands = op.operands().to_vec();
         let at = match (keyword.as_slice(), last) {
@@ -384,11 +386,11 @@ impl Writing<'_> {
             _ => 0,
         };
         let Some(Object::Name(name)) = operands.get(at).cloned() else {
-            return Ok(op.clone());
+            return op.clone();
         };
         if form.resources.is_none() {
             // It reads the page's resources, as the copy will.
-            return Ok(op.clone());
+            return op.clone();
         }
         let device = category == "ColorSpace"
             && matches!(
@@ -398,14 +400,14 @@ impl Writing<'_> {
         let held = entries.get(category).and_then(|d| entry(d, &name).cloned());
         let new = match held {
             Some(value) => self.names.enter(category, value),
-            None if device => return Ok(op.clone()),
+            None if device => return op.clone(),
             // A name the form's resources lack draws nothing; a fresh name keeps it so.
             None => self.names.fresh(),
         };
         if let Some(slot) = operands.get_mut(at) {
             *slot = Object::Name(new);
         }
-        Ok(ContentOp::new(Operator::from_keyword(&keyword), operands))
+        ContentOp::new(Operator::from_keyword(&keyword), operands)
     }
 
     /// The operators that draw `form` where `Do` did. `clip` keeps its box as a clip.
@@ -415,6 +417,28 @@ impl Writing<'_> {
         for category in CATEGORIES {
             if let Some(d) = category_of(self.doc, form.resources.as_ref(), category)? {
                 entries.insert(category, d);
+            }
+        }
+        // A colour space an inline image names is inside the image's own bytes, which can't be
+        // renamed: one the form's resources hold would read the page's in the copy.
+        if form.resources.is_some() {
+            let spaces = entries.get("ColorSpace");
+            for object in ir.objects().iter().filter(|o| o.kind() == ContentObjectKind::Image) {
+                let inline = ir
+                    .operators()
+                    .get(object.operators().start)
+                    .is_some_and(|o| o.inline_image().is_some());
+                let names = if inline {
+                    ir.object_resource_names(object.id())
+                } else {
+                    BTreeSet::new()
+                };
+                if names
+                    .iter()
+                    .any(|n| n.category == "ColorSpace" && spaces.is_some_and(|d| entry(d, &n.name).is_some()))
+                {
+                    return Err(self.refuse());
+                }
             }
         }
         let mut out = vec![op(b"q", Vec::new())];
@@ -454,7 +478,7 @@ impl Writing<'_> {
                 b"EMC" => marked = marked.checked_sub(1).ok_or_else(|| self.refuse())?,
                 _ => {}
             }
-            out.push(self.renamed(original, form, &entries)?);
+            out.push(self.renamed(original, form, &entries));
         }
         // A text object or marked content left open has no one right place to close it.
         if text || marked > 0 {
@@ -527,11 +551,12 @@ fn group_is_opaque(
     Ok(true)
 }
 
-/// Whether the content `ir` draws, in page space (`bounds`), lies inside the form's box drawn
+/// Whether the content the form draws, in page space (`bounds`), lies inside its box drawn
 /// through `to_user`: then the box clips nothing and the copy leaves it out, so no number of it
-/// (which may have been set by the text the form drew) reaches the page.
+/// (which may have been set by the text the form drew) reaches the page. No bounds keep the box:
+/// what was drawn can't be told.
 fn inside_box(frame: &PageFrame, bounds: Option<laminapdf_model::RectPt>, form: &Form, to_user: &Matrix) -> bool {
-    let Some(bounds) = bounds else { return true };
+    let Some(bounds) = bounds else { return false };
     // Only an upright box is judged; a turned one keeps its clip.
     if to_user.b.abs() > 1e-9 || to_user.c.abs() > 1e-9 {
         return false;
@@ -540,6 +565,49 @@ fn inside_box(frame: &PageFrame, bounds: Option<laminapdf_model::RectPt>, form: 
     let [bx0, by0, bx1, by1] = super::relayout::rect(&page);
     let [x0, y0, x1, y1] = super::relayout::rect(&bounds);
     x0 >= bx0 && y0 >= by0 && x1 <= bx1 && y1 <= by1
+}
+
+/// Whether the recorded bounds of what `ir` draws (its names read in `resources`) may stop
+/// short of what it paints: a shading painted with `sh` fills the clip (and the clip already
+/// stops at the box), a form it draws may do so in turn, and a Type 3 glyph's procedure draws
+/// what it likes past the glyph's box. A name that can't be read counts as one that may.
+fn paints_past_bounds(doc: &laminapdf_model::Document, ir: &ContentOps, resources: Option<&Dict>) -> Result<bool> {
+    let fonts = category_of(doc, resources, "Font")?;
+    let xobjects = category_of(doc, resources, "XObject")?;
+    let subtype = |held: Option<&Dict>, op: &ContentOp| -> Result<Option<Vec<u8>>> {
+        let value = match (held, op.operands().first()) {
+            (Some(held), Some(Object::Name(name))) => entry(held, name).cloned(),
+            _ => None,
+        };
+        let Some(value) = value else { return Ok(None) };
+        Ok(tolerant(doc.cos().deref(&value))?
+            .as_deref()
+            .and_then(|o| match o {
+                Object::Dict(d) => Some(d),
+                Object::Stream(s) => Some(&s.dict),
+                _ => None,
+            })
+            .and_then(|d| d.get_name("Subtype").map(<[u8]>::to_vec)))
+    };
+    for op in ir.operators() {
+        let past = match op.operator().keyword() {
+            b"sh" => true,
+            b"Do" => subtype(xobjects.as_ref(), op)?.is_none_or(|s| s != b"Image"),
+            b"Tf" => subtype(fonts.as_ref(), op)?.is_none_or(|s| s == b"Type3"),
+            _ => false,
+        };
+        if past {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `ir` paints with a pattern (`scn` or `SCN` with a name).
+fn paints_with_a_pattern(ir: &ContentOps) -> bool {
+    ir.operators().iter().any(|op| {
+        matches!(op.operator().keyword(), b"scn" | b"SCN") && matches!(op.operands().last(), Some(Object::Name(_)))
+    })
 }
 
 /// Copies each form of `reached` into page `index`'s content in place of its `Do`, drops the
@@ -551,10 +619,7 @@ pub(super) fn copy(
     reached: &Reached,
     work: &Work,
 ) -> Result<Copied> {
-    let refuse = || Error::RedactionIncomplete {
-        page: index,
-        reason: CANT_COPY,
-    };
+    let refuse = || cant_copy(index);
     let (cos_page, frame, resources) = {
         let pages = doc.pages()?;
         let page = pages.get(index).ok_or(Error::RedactionIncomplete {
@@ -584,17 +649,23 @@ pub(super) fn copy(
         let form = form(doc, object_ref, &stream, index)?;
         let content = form_ir(doc, object_ref, &stream)?.ok_or_else(refuse)?;
         work.spend(content.operators().len())?;
-        let lends = form
-            .resources
-            .as_ref()
-            .is_some_and(|r| crate::content::borrows_resources(doc, r));
+        let lends = match &form.resources {
+            Some(r) => crate::content::borrows_resources(doc, r) || super::pruning::lends_to_groups(doc, r)?,
+            None => false,
+        };
         let structure = content.marked().iter().any(|m| m.mcid.is_some());
         if lends || structure || (form.group && !group_is_opaque(doc, object.state(), &form, &content)?) {
             return Err(refuse());
         }
         let state = object.state().ok_or_else(refuse)?;
         let to_user = form.matrix.then(&state.ctm);
-        let clip = !inside_box(&frame, object.bounds(), &form, &to_user);
+        // A pattern's space is the default space of the stream that paints with it (ISO 32000-2
+        // §8.7.2): copied into the page, it would be the page's.
+        if to_user != Matrix::IDENTITY && paints_with_a_pattern(&content) {
+            return Err(refuse());
+        }
+        let read_in = form.resources.as_ref().or(resources.as_ref());
+        let clip = paints_past_bounds(doc, &content, read_in)? || !inside_box(&frame, object.bounds(), &form, &to_user);
         if clip {
             let corners = [
                 (form.bbox.x0, form.bbox.y0),
@@ -621,6 +692,8 @@ pub(super) fn copy(
         copied.originals.insert(form.object.num);
     }
     for (id, ops) in replaced {
+        // Each splice moves the operators after it, so it costs the page's length.
+        work.spend(ir.operators().len() + ops.len())?;
         if !ir.replace(id, ops) {
             return Err(refuse());
         }
@@ -642,4 +715,55 @@ pub(super) fn copy(
     writer.write_parts(&ir, &ir.encode())?;
     writer.set_resources(added)?;
     Ok(copied)
+}
+
+/// Copies into page `index` each form its marks reach and drops its PostScript `XObject`s
+/// ([`copy`]), round after round until none is left (a copy may hold another form a mark
+/// reaches), at most as deep as the reader follows forms. Returns the forms copied and the
+/// clips the copies kept.
+pub(super) fn copy_reached(
+    doc: &mut laminapdf_model::Document,
+    index: usize,
+    marks: &[Redact],
+    language: Option<&str>,
+    work: &Work,
+    streams: &mut BTreeSet<u32>,
+) -> Result<Copied> {
+    let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
+    let areas: Vec<RedactArea> = marks.iter().map(|m| m.area.clone()).collect();
+    let mut all = Copied::default();
+    let mut taken = 0usize;
+    let depth = doc.cos().limits().max_xobject_depth();
+    for round in 0..=depth {
+        let (reached, ir) = {
+            let pages = doc.pages()?;
+            let page = pages.get(index).ok_or(incomplete("it is gone"))?;
+            let read = read(doc, &page, index)?;
+            work.spend(read.text.glyphs.len())?;
+            let selection = read.selector.select(&areas, language);
+            if selection.warnings.contains(&SelectionWarning::UnreadableText) {
+                return Err(incomplete("it shows text that can't be read or placed"));
+            }
+            let quads = mark_quads(&read.selector, marks);
+            let taken: BTreeSet<usize> = selection.glyphs.iter().map(|g| g.index).collect();
+            (reached(doc, page.resources(), &read, &quads, &taken, work)?, read.ir)
+        };
+        if reached.is_empty() {
+            return Ok(all);
+        }
+        if round == depth {
+            return Err(incomplete("its forms nest deeper than the reader follows"));
+        }
+        taken += reached.forms.len();
+        if taken > MAX_COPIES {
+            return Err(incomplete(
+                "its marks reach more drawings of forms than applying copies",
+            ));
+        }
+        let copied = copy(doc, index, ir, &reached, work)?;
+        all.originals.extend(copied.originals);
+        all.clips.extend(copied.clips);
+        streams.extend(super::pruning::contents_of(doc, index)?);
+    }
+    Ok(all)
 }
