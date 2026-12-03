@@ -274,11 +274,12 @@ fn place(doc: &Document, blob: BlobId) -> Op {
 }
 
 /// A plaintext document that can draw a placed page.
-fn place_target() -> Document {
+fn target_document() -> Document {
     open("encrypted/source.pdf", "").with_appearances(laminapdf_build::AnnotationAppearances)
 }
 
-/// `target` with `op` applied: the error's code, if any. A save of a success is plaintext.
+/// Applies `op` to `target`; on success, saves it and asserts the output isn't encrypted.
+/// The result is the error's code, if any.
 fn apply_and_save(target: &mut Document, op: Op) -> Result<(), &'static str> {
     target.apply_all(Origin::Local, [op]).map_err(|e| e.code())?;
     let mut out = Vec::new();
@@ -292,12 +293,12 @@ fn apply_and_save(target: &mut Document, op: Op) -> Result<(), &'static str> {
 #[test]
 fn a_page_placed_as_a_form_from_a_blob_needs_the_extract_permission() {
     for path in ["corpus/enc.pdf", "encrypted/written/r6-owner-permissions.pdf"] {
-        let mut doc = place_target();
+        let mut doc = target_document();
         let blob = doc.add_blob(fixture(path));
         let op = place(&doc, blob);
         assert_eq!(apply_and_save(&mut doc, op), REFUSED, "{path}");
     }
-    let mut doc = place_target();
+    let mut doc = target_document();
     let blob = doc.add_blob(fixture("encrypted/r6-aes-256-empty.pdf"));
     let op = place(&doc, blob);
     assert_eq!(apply_and_save(&mut doc, op), Ok(()));
@@ -309,7 +310,7 @@ fn a_page_placed_as_a_form_from_a_blob_needs_the_extract_permission() {
 fn a_page_of_a_file_with_an_open_password_is_placed_from_its_authorised_source() {
     let file = "r6-aes-256-user.pdf";
     let bytes = fixture(&format!("encrypted/{file}"));
-    let mut doc = place_target();
+    let mut doc = target_document();
     let blob = doc.add_blob(bytes.clone());
     let op = place(&doc, blob);
     assert_eq!(apply_and_save(&mut doc, op.clone()), Err("content-object-invalid"));
@@ -324,7 +325,7 @@ fn a_page_of_a_file_with_an_open_password_is_placed_from_its_authorised_source()
 #[test]
 fn a_page_of_a_restricted_file_is_placed_from_its_authorised_source() {
     let path = "encrypted/written/r6-owner-permissions.pdf";
-    let mut doc = place_target();
+    let mut doc = target_document();
     let blob = doc.add_source(fixture(path), None).unwrap();
     let op = place(&doc, blob);
     assert_eq!(apply_and_save(&mut doc, op.clone()), REFUSED);
@@ -338,7 +339,7 @@ fn a_page_of_a_restricted_file_is_placed_from_its_authorised_source() {
 fn an_empty_owner_password_places_a_page_once_given_for_the_source() {
     let file = "r4-aes-128-empty-owner.pdf";
     let bytes = fixture(&format!("encrypted/{file}"));
-    let mut doc = place_target();
+    let mut doc = target_document();
     let blob = doc.add_source(bytes.clone(), None).unwrap();
     let op = place(&doc, blob);
     assert_eq!(apply_and_save(&mut doc, op.clone()), REFUSED);
@@ -351,7 +352,7 @@ fn an_empty_owner_password_places_a_page_once_given_for_the_source() {
 fn a_placed_page_is_replaced_from_an_authorised_source() {
     let file = "r6-aes-256-user.pdf";
     let bytes = fixture(&format!("encrypted/{file}"));
-    let mut doc = place_target();
+    let mut doc = target_document();
     let plain = doc.add_blob(fixture("encrypted/source.pdf"));
     let op = place(&doc, plain);
     doc.apply_all(Origin::Local, [op]).unwrap();

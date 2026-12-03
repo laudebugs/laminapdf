@@ -159,8 +159,9 @@ export interface DocumentContent {
    * square, so `[w, 0, 0, h, x, y]` draws it `w` by `h` points with its top-left corner at
    * `(x, y)`; a shape's path is in page space, so the identity draws it where its points are.
    * Add the bytes an image or a page names with {@link Document.addBlob} first. For a page of
-   * a PDF that needs a password, or whose limits forbid copying, add that PDF with
-   * {@link Document.addSource} and the password instead, and give the source's ID as `blob`.
+   * a PDF that needs a password, add that PDF with {@link Document.addSource} and the password
+   * instead, and give the source's ID as `blob`. If its limits forbid copying, the password
+   * has to be its permissions password.
    *
    * ```ts
    * const blob = doc.addBlob(logoPng);

@@ -1,10 +1,11 @@
 // Comments to and from other apps, and the comment summary, in the document worker.
 // Export and the import preview read the extract module's document, which follows the edit
 // session, so they give the document as it is now, edits included. Import is an edit (edit.ts's
-// `importComments`). The summary is a new document, laid out by the open document in the text
-// module (which has the fonts), so an encrypted file is read with the password it opened with and
-// any permissions password given since. The worker saves the summary and lets it go: the edit
-// session is untouched and the page only ever holds the saved bytes.
+// `importComments`). The summary is a new document, laid out by the open model in the text module
+// (which has the fonts), so an encrypted file is read with the password it opened with and any
+// permissions password given since. The worker may first move the model to its text-module copy,
+// which has the same history and rights. The summary adds no edit, and the page only ever holds
+// its saved bytes.
 
 import type { ExportCommentsOptions, ImportCommentsOptions, ImportSummary } from "@laminapdf/sdk";
 import { Font } from "@laminapdf/sdk";
@@ -42,10 +43,12 @@ export function previewImport(
  * A summary of document `id`'s comments as its edits leave them. The model becomes its
  * text-module copy if it isn't one yet, as for a text box in any font. The worker runs the
  * summary as one call, not a stepped job, so a cancel only drops the answer: the call stops
- * waiting and the bytes are let go.
+ * waiting and the bytes are let go. A cancel during the move to the text copy takes effect
+ * once the copy is open.
  *
  * @throws `missing-glyph` for text no given font draws, `font-not-embedded`, `invalid-font`,
- *   `limit-exceeded`.
+ *   `limit-exceeded`; the text module's load error; an Error when the file's bytes were let go,
+ *   so no text copy can open.
  */
 export function commentSummary(request: CommentSummaryRequest, id: number, signal: AbortSignal): Promise<MadeSummary> {
   const opened = current(id);

@@ -12,6 +12,7 @@ import { env } from "node:process";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
 import { clean, load, serious, type Watched } from "./reader.ts";
 
@@ -22,12 +23,8 @@ const HIDDEN = new URL("../../../fixtures/annotations/flatten.pdf", import.meta.
 const XFDF = new URL("../../../fixtures/interchange/review.xfdf", import.meta.url);
 const CERTIFIED_P3 = new URL("../../../fixtures/signed/certified-p3.pdf", import.meta.url);
 const PROTECTED = new URL("../../../fixtures/encrypted/written/r6-user.pdf", import.meta.url);
-/** The protected fixtures' open password, read from their sidecar. */
-const PROTECTED_PASSWORD = (
-  JSON.parse(readFileSync(new URL("expected.json", PROTECTED), "utf8")) as {
-    files: { "r6-user.pdf": { password: string } };
-  }
-).files["r6-user.pdf"].password;
+/** Its open password, read from the sidecar: no password is written in a test. */
+const PROTECTED_PASSWORD = written.files["r6-user.pdf"].password;
 
 /**
  * The reader with `file` open in Comment mode, a name for comments chosen and no pickers, so files

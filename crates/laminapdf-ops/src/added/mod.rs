@@ -822,8 +822,9 @@ fn draw(
     let source = match spec {
         ContentObjectSpec::Form { blob, page } => {
             let bytes = blobs.get(blob).ok_or(Error::UnknownBlob(*blob))?;
-            // A source held under the same ID is these bytes, opened with its password and
-            // perhaps authorised since: no op holds a password, so this is how one reaches a form.
+            // A source with the blob's ID holds the same bytes (the ID is their hash). Prefer it:
+            // it was opened with its password and may have been authorised as the owner since.
+            // Ops carry no password, so this is the only way a form can use one.
             let source = if let Some(held) = sources.get(blob) {
                 held
             } else {
