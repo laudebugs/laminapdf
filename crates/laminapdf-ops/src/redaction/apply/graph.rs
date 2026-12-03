@@ -6,8 +6,9 @@
 //! the trailer, or applying fails (`redaction-incomplete`).
 //!
 //! What is drawn starts from every page's content and from the appearances (and widget icons)
-//! of every annotation whose rectangle meets no applied mark, and follows every `Do`, Type 3
-//! glyph procedure, tiling pattern, shading and soft-mask group they name, each name read
+//! of every annotation that isn't hidden and whose rectangle meets no applied mark, and follows
+//! every `Do`, Type 3 glyph procedure, tiling pattern, shading and soft-mask group they name,
+//! each name read
 //! against the resources it is drawn with (a form or glyph procedure without its own reads its
 //! caller's, §7.8.3). Content that can't be read counts as drawing everything its resources
 //! hold, so what it may draw stays. The walk shares the sanitiser's work budget: running
@@ -333,14 +334,22 @@ impl<'d> Graph<'d> {
     }
 }
 
-/// Whether the annotation `annotation` on page `index` keeps its appearances counted: its
-/// rectangle meets none of the applied marks' boxes on its page (`marks`, in user space).
-fn meets_no_mark(
+/// Whether the annotation `annotation` on page `index` keeps its appearances counted: it isn't
+/// hidden (`/F` bit 2, ISO 32000-2 §12.5.3: neither shown nor printed), and its rectangle meets
+/// none of the applied marks' boxes on its page (`marks`, in user space).
+fn drawn_where_no_mark_is(
     doc: &laminapdf_model::Document,
     marks: &BTreeMap<usize, Vec<[f64; 4]>>,
     index: usize,
     annotation: &Dict,
 ) -> Result<bool> {
+    let flags = match annotation.get("F") {
+        Some(f) => tolerant(doc.cos().deref(f))?.and_then(|o| o.as_int()).unwrap_or(0),
+        None => 0,
+    };
+    if flags & 2 != 0 {
+        return Ok(false);
+    }
     let Some(boxes) = marks.get(&index) else {
         return Ok(true);
     };
@@ -441,7 +450,7 @@ fn settle_within(
     let drawn = {
         let mut graph = Graph::new(doc, budget);
         graph.pages()?;
-        graph.appearances(&|index, annotation| meets_no_mark(doc, marks, index, annotation))?;
+        graph.appearances(&|index, annotation| drawn_where_no_mark_is(doc, marks, index, annotation))?;
         graph.drain()?;
         graph.drawn
     };

@@ -611,6 +611,54 @@ mod widths {
         }
     }
 
+    /// A right-aligned block whose lines are each placed by a transformation of their own, set
+    /// from each line's width so that it ends at x = 540: the line keeps its end, and its
+    /// transformation, which nothing else shares, holds the width, on the page or as a form's
+    /// placement.
+    #[test]
+    fn a_line_in_a_transformation_of_its_own_laid_out_from_its_end_is_refused() {
+        let lines = |name: &str| {
+            [
+                format!("Prepared for {name} by the clinic"),
+                "Second line of the block".to_owned(),
+            ]
+        };
+        let on_page = |name: &str| {
+            let mut content = String::from("BT /F1 12 Tf 72 760 Td (A heading at the margin.) Tj ET ");
+            for (k, line) in lines(name).iter().enumerate() {
+                let x = 540.0 - width(line);
+                let y = 700 - 14 * k;
+                content.push_str(&format!(
+                    "q 1 0 0 1 {x:.3} {y} cm BT /F1 12 Tf 0 0 Td ({line}) Tj ET Q "
+                ));
+            }
+            file(&[
+                "<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>".to_owned(),
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+                page_object(4, &format!("<< {HELVETICA} >>")),
+                content_object(&content),
+            ])
+        };
+        let in_a_form = |name: &str| {
+            let [first, second] = lines(name);
+            let x = 540.0 - width(&first);
+            let x2 = 540.0 - width(&second);
+            file(&[
+                "<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>".to_owned(),
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+                page_object(4, &format!("<< {HELVETICA} /XObject << /Fx 5 0 R >> >>")),
+                content_object(&format!(
+                    "BT /F1 12 Tf 72 760 Td (A heading at the margin.) Tj ET q 1 0 0 1 {x:.3} 700 cm /Fx Do Q BT /F1 12 Tf {x2:.3} 686 Td ({second}) Tj ET"
+                )),
+                form_object("0 -4 480 12", "", &format!("BT /F1 12 Tf 0 0 Td ({first}) Tj ET")),
+            ])
+        };
+        for name in [SHORT, LONG] {
+            assert_eq!(applied(&on_page(name), name), Err("redaction-incomplete"), "{name}");
+            assert_eq!(applied(&in_a_form(name), name), Err("redaction-incomplete"), "{name}");
+        }
+    }
+
     /// The rest of the line drawn by a form placed with the page's own transformation, its
     /// text placed where the name (drawn by the page) ended: the mark doesn't reach the form,
     /// but its text is on the name's line, so it is copied into the page and moves with it.
@@ -670,7 +718,12 @@ mod graph {
     /// Page 1 draws a form under a mark; an annotation on `page` (0 or 1) at `rect` draws the
     /// same form in its appearance.
     fn drawn_by_an_annotation(page: usize, rect: &str) -> Document {
-        let annotation = format!("<< /Type /Annot /Subtype /Stamp /Rect [{rect}] /AP << /N 9 0 R >> >>");
+        drawn_by(page, rect, "")
+    }
+
+    /// As [`drawn_by_an_annotation`], the annotation's dictionary holding `extra` too.
+    fn drawn_by(page: usize, rect: &str, extra: &str) -> Document {
+        let annotation = format!("<< /Type /Annot /Subtype /Stamp /Rect [{rect}] /AP << /N 9 0 R >> {extra} >>");
         let resources = format!("<< {HELVETICA} /XObject << /Fm1 7 0 R >> >>");
         let annots = |p: usize| if p == page { " /Annots [8 0 R]" } else { "" };
         let page_with = |contents: u32, p: usize| {
@@ -714,6 +767,15 @@ mod graph {
     #[test]
     fn an_appearance_under_the_mark_does_not_keep_the_original() {
         let mut doc = drawn_by_an_annotation(0, "72 690 540 730");
+        redact(&mut doc, 0, &[("SECRET-ap-1", 0)]).unwrap();
+        assert!(!reachable(&doc).contains(&7));
+        assert!(!reachable_streams_hold(&doc, "SECRET-ap-1"));
+    }
+
+    /// A hidden annotation (`/F` 2) draws nothing, so it doesn't keep the original either.
+    #[test]
+    fn a_hidden_appearance_does_not_keep_the_original() {
+        let mut doc = drawn_by(1, "72 300 540 340", "/F 2");
         redact(&mut doc, 0, &[("SECRET-ap-1", 0)]).unwrap();
         assert!(!reachable(&doc).contains(&7));
         assert!(!reachable_streams_hold(&doc, "SECRET-ap-1"));

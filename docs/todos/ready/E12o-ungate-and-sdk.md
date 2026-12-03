@@ -47,7 +47,7 @@ With removal, scrubbing, the check and the save complete, remove the `laminapdf_
 
 - [ ] Before removing the gate, close E12c's open leaks and false refusals (E12 plan §3.2, "As built"):
   - a column placed by a line move or a text matrix whose numbers came from the removed text (words placed one by one with `Td` from a name's start, a text object at the name's end plus a gap)
-  - a lone centred or right-aligned line, and a line whose end falls within half a point of a neighbour's by chance, keeping an edge the width set
+  - a lone centred or right-aligned line, and a line whose end falls within half a point of a neighbour's by chance, keeping an edge the width set (and, since E12g, a lone line placed by a `cm` or a form's matrix set from its width keeping that transformation)
   - false refusals: annotations on the text after a removed stretch (move their rectangles with the text or delete them first), right-to-left marks positioned one by one, and a size-aware pad for the off-line glyph check
 - [ ] Before removing the gate, close E12g's open items (E12 plan §3.3, "As built"):
   - a copied form's kept clip whose edge lies more than 2 em past the line's end keeps its place, which the form's producer may have set from the text's width
