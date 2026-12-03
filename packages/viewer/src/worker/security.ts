@@ -8,7 +8,7 @@
 import type { RenderSource } from "@laminapdf/render";
 import { type CosValue, Document, isLaminaPdfError } from "@laminapdf/sdk";
 import type { DocumentSecurity, PendingProtection, SignatureName } from "../protocol.js";
-import { current, followEdit, forbiddenBy, type Open, textModel } from "./document.js";
+import { current, followEdit, forbiddenBy, keepKey, type Open, textModel } from "./document.js";
 import { isSavedSource, serial } from "./edit.js";
 
 /** Whether each saved file asks for a password to open, by its bytes, once read. */
@@ -96,14 +96,16 @@ export function security(id: number, signal: AbortSignal): Promise<DocumentSecur
 /**
  * Checks `password` as document `id`'s permissions password. On success the model and any
  * text-capable copy count as opened with it, which lifts the limits and lets the protection
- * change; a wrong one throws `wrong-password` and changes nothing. The worker keeps it only in the
- * log a copy opened later makes again, which goes with the document.
+ * change; a wrong one throws `wrong-password` and changes nothing. The worker keeps it with the
+ * document's other passwords and in the log a copy opened later makes again; both go with the
+ * document.
  */
 export function authenticateOwner(password: string, id: number, signal: AbortSignal): Promise<DocumentSecurity> {
   const opened = current(id);
   return serial(opened, async () => {
     const { model } = opened;
     await model.ensure(() => model.authenticateOwner(password), { signal });
+    keepKey(opened, password);
     followEdit(opened, { owner: password });
     return securityOf(opened);
   });

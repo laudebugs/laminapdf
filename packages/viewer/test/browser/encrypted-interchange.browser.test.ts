@@ -28,7 +28,7 @@ afterEach(() => {
 
 /** A one-page form that needs `USER` to open and forbids copying until `OWNER` is given. */
 function lockedForm(): Uint8Array {
-  const builder = new Builder({ id: new TextEncoder().encode("lamina-e11k-form"), producer: "lamina tests" });
+  const builder = new Builder({ id: new TextEncoder().encode("lamina-locked-fm"), producer: "lamina tests" });
   // A page with no text, so no font keeps the summary from drawing it.
   builder.page([612, 792]).finish();
   using doc = builder.finish();
@@ -64,11 +64,11 @@ async function openedWithComment(): Promise<ViewerClient> {
   return rpc;
 }
 
-/** The summary of the open document: whether it is protected, and why pages weren't drawn. */
+/** The summary of the open document: whether it is protected, and the reason of each warning. */
 async function summarised(client: ViewerClient) {
   const made = await client.commentSummary({ fonts: [font.slice()] });
   using summary = Document.open(made.bytes);
-  return { encrypted: summary.isEncrypted, notDrawn: made.warnings.map((w) => w.data?.reason) };
+  return { encrypted: summary.isEncrypted, reasons: made.warnings.map((w) => w.data?.reason) };
 }
 
 describe("a password-protected file", () => {
@@ -78,16 +78,29 @@ describe("a password-protected file", () => {
     await authenticateOwner(client, OWNER);
     const after = await summarised(client);
     expect([before, after]).toEqual([
-      { encrypted: false, notDrawn: ["copying-not-allowed"] },
-      { encrypted: false, notDrawn: [] },
+      { encrypted: false, reasons: ["copying-not-allowed"] },
+      { encrypted: false, reasons: [] },
     ]);
   });
 
-  it("keeps the permissions password for a summary when the model was already in the text module", async () => {
+  it("summarises with a permissions password given after the model moved to the text module", async () => {
     const client = await openedWithComment();
     await client.editInTextCopy({ text: true });
     await authenticateOwner(client, OWNER);
-    expect(await summarised(client)).toEqual({ encrypted: false, notDrawn: [] });
+    expect(await summarised(client)).toEqual({ encrypted: false, reasons: [] });
+  });
+
+  it("keeps the permissions password and the added sources past a save that rewrites the file", async () => {
+    const client = await openedWithComment();
+    await authenticateOwner(client, OWNER);
+    const source = await client.addSource(await read("fixtures/golden/examples/hello.pdf"));
+    const copy = await client.copyEdits({ mode: "fullRewrite" });
+    await client.adoptEdits(copy.token);
+    // The summary moves the model to a copy opened from the saved file.
+    const summary = await summarised(client);
+    const insert = { op: "insertPagesFrom", args: { source: source.id, pages: source.pages, at: "end" } } as Op;
+    const inserted = await client.applyEdit([insert], { label: "Insert" });
+    expect([summary.reasons, inserted.pages.length > 0]).toEqual([[], true]);
   });
 
   it("exports its comments, the session's included", async () => {
