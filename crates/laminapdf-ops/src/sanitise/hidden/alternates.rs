@@ -259,9 +259,9 @@ pub(super) fn clear_xobject(
         && touched.is_none_or(|t| !t.is_empty())
     {
         budget.charge()?;
-        let value = parents(doc, after, budget)?.get(&key).cloned();
-        let value = match value {
-            Some(value) => tolerant(doc.cos().deref(&value))?,
+        let entry = parents(doc, after, budget)?.get(&key).cloned();
+        let value = match &entry {
+            Some(entry) => tolerant(doc.cos().deref(entry))?,
             None => None,
         };
         match (value.as_deref().and_then(Object::as_array), touched) {
