@@ -1,5 +1,6 @@
 //! What the strip ops share: a work budget, reading every object, the walk over every
-//! dictionary an object holds, and deleting objects.
+//! dictionary an object holds, and deleting objects. Applying redactions walks its draw graph
+//! with the same budget and helpers.
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -18,21 +19,22 @@ pub(super) const MAX_CHAIN: usize = 10_000;
 /// step of an action target check, the post-removal scan's too, charged before each (a target
 /// check's own bounded steps just after it). Ordinary files take a few dozen steps an object;
 /// one that needs more fails the op with `sanitise-limit` (kind `limit`), so a sanitise never
-/// stops halfway and says it finished.
+/// stops halfway and says it finished. Redaction's draw graph spends a budget of its own of the
+/// same size, and turns running out into `limit-exceeded`.
 const WORK_LIMIT: usize = 64_000_000;
 
 /// How deep the walk over an object's own dictionaries and arrays goes. The reader's nesting
 /// limit stops far sooner; a deeper object fails the op.
-pub(super) const MAX_DEPTH: usize = 256;
+pub(crate) const MAX_DEPTH: usize = 256;
 
 /// The work one op may still do, charged before each step; every walk of the op shares it.
 #[derive(Debug)]
-pub(super) struct Budget {
+pub(crate) struct Budget {
     left: Cell<usize>,
 }
 
 impl Budget {
-    pub(super) const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             left: Cell::new(WORK_LIMIT),
         }
@@ -55,7 +57,7 @@ impl Budget {
     /// # Errors
     /// [`Error::SanitiseLimit`] when fewer are left.
     #[cfg(feature = "content-edit")]
-    pub(super) fn spend(&self, steps: usize) -> Result<()> {
+    pub(crate) fn spend(&self, steps: usize) -> Result<()> {
         let left = self.left.get().checked_sub(steps);
         self.left.set(left.unwrap_or(0));
         left.map(|_| ()).ok_or(Error::SanitiseLimit)
@@ -65,7 +67,7 @@ impl Budget {
     ///
     /// # Errors
     /// [`Error::SanitiseLimit`] when none is left.
-    pub(super) fn charge(&self) -> Result<()> {
+    pub(crate) fn charge(&self) -> Result<()> {
         match self.left.get().checked_sub(1) {
             Some(left) => {
                 self.left.set(left);
@@ -77,7 +79,7 @@ impl Budget {
 }
 
 /// Object `num` with the generation it has now, for an edit.
-pub(super) fn object_ref(doc: &laminapdf_model::Document, num: u32) -> ObjRef {
+pub(crate) fn object_ref(doc: &laminapdf_model::Document, num: u32) -> ObjRef {
     let generation = match doc.cos().object_location(num) {
         Some(ObjectLocation::Offset { generation, .. }) => generation,
         _ => 0,
@@ -88,7 +90,7 @@ pub(super) fn object_ref(doc: &laminapdf_model::Document, num: u32) -> ObjRef {
 /// Every object that exists now, by number, with its value; one that can't be read is left out
 /// (ADR 0003). The walk is as long as the cross-reference table, which the reader's limits
 /// bound, and each object is charged to `budget`.
-pub(super) fn every_object(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<(u32, Arc<Object>)>> {
+pub(crate) fn every_object(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<(u32, Arc<Object>)>> {
     let numbers: Vec<u32> = doc.object_numbers().collect();
     let mut out = Vec::with_capacity(numbers.len());
     for num in numbers {
@@ -101,7 +103,7 @@ pub(super) fn every_object(doc: &laminapdf_model::Document, budget: &Budget) -> 
 }
 
 /// The dictionary of a dictionary or stream object.
-pub(super) fn dict_of(object: &Object) -> Option<&Dict> {
+pub(crate) fn dict_of(object: &Object) -> Option<&Dict> {
     match object {
         Object::Dict(d) => Some(d),
         Object::Stream(s) => Some(&s.dict),
@@ -233,7 +235,7 @@ pub(super) fn exists(doc: &mut laminapdf_model::Document, num: u32) -> Result<bo
 }
 
 /// Deletes object `num` when it still exists.
-pub(super) fn delete(doc: &mut laminapdf_model::Document, num: u32) -> Result<()> {
+pub(crate) fn delete(doc: &mut laminapdf_model::Document, num: u32) -> Result<()> {
     if exists(doc, num)? {
         let r = object_ref(doc, num);
         doc.cos_mut().edit().delete(r)?;
@@ -254,7 +256,7 @@ pub(super) fn name(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> R
 }
 
 /// The object number `value` names, when it is a reference.
-pub(super) fn number(value: &Object) -> Option<u32> {
+pub(crate) fn number(value: &Object) -> Option<u32> {
     value.as_ref().map(|r| r.num)
 }
 
@@ -265,7 +267,7 @@ pub(super) fn number(value: &Object) -> Option<u32> {
 /// # Errors
 /// [`Error::SanitiseLimit`] past the budget; reading errors that must propagate.
 #[cfg(feature = "content-edit")]
-pub(super) fn reachable(
+pub(crate) fn reachable(
     doc: &laminapdf_model::Document,
     budget: &Budget,
     skip: Option<&str>,

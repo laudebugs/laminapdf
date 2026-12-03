@@ -331,6 +331,7 @@ impl<'a> Relayout<'a> {
             &self.neighbours_of(axes, segment)?,
         );
         let laid = lay_out(axes, segment, edge);
+        self.one_transformation(segment, &laid.targets)?;
         self.moved.extend(laid.targets);
         self.spaces.extend(laid.spaces);
         // Every glyph that stays on the segment has a new place or goes: one left where it was
@@ -467,6 +468,37 @@ impl<'a> Relayout<'a> {
             .any(|corners| after.holds(axes, corners, BAND_PAD * em))
         {
             return Err(self.incomplete("a drawing follows a removed stretch on its line"));
+        }
+        Ok(())
+    }
+
+    /// Refuses a segment whose removed glyphs and the glyphs it moves aren't all drawn through
+    /// one transformation: a text object placed by a `cm` (or a form's matrix) of its own where
+    /// the removed text ended keeps that place in the operator however its text is laid out
+    /// inside it, so the transformation would hold the width.
+    fn one_transformation(&self, segment: &Segment, moved: &[(usize, V)]) -> Result<()> {
+        let moved: BTreeSet<usize> = moved.iter().map(|(g, _)| *g).collect();
+        let mut first: Option<laminapdf_model::Matrix> = None;
+        for glyph in segment
+            .glyphs
+            .iter()
+            .filter(|g| g.fate == Fate::Removed || moved.contains(&g.index))
+        {
+            let ctm = self
+                .places
+                .of(glyph.index)
+                .object
+                .and_then(|o| self.ir.objects().get(o))
+                .and_then(laminapdf_content::ContentObject::state)
+                .map(|s| s.ctm);
+            match (first, ctm) {
+                (_, None) => return Err(self.incomplete("a line under a mark can't be measured")),
+                (None, Some(ctm)) => first = Some(ctm),
+                (Some(seen), Some(ctm)) if seen == ctm => {}
+                _ => {
+                    return Err(self.incomplete("text on a line under a mark is placed by a transformation of its own"));
+                }
+            }
         }
         Ok(())
     }

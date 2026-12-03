@@ -1,0 +1,50 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources 7 0 R >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources 7 0 R >>
+endobj
+5 0 obj
+<<  /Length 55 >>
+stream
+BT /F1 12 Tf 72 700 Td (Name: SECRET-res-1 here.) Tj ET
+endstream
+endobj
+6 0 obj
+<<  /Length 94 >>
+stream
+BT /F1 12 Tf 72 700 Td (Page two keeps SECRET-res-2 here.) Tj ET q 1 0 0 1 72 600 cm /Fm1 Do Q
+endstream
+endobj
+7 0 obj
+<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> /XObject << /Fm1 8 0 R >> >>
+endobj
+8 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 300 30] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >>  >> /Length 46 >>
+stream
+BT /F1 12 Tf 0 10 Td (Shared form text.) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f
+0000000009 00000 n
+0000000072 00000 n
+0000000135 00000 n
+0000000239 00000 n
+0000000343 00000 n
+0000000449 00000 n
+0000000594 00000 n
+0000000739 00000 n
+trailer
+<< /Size 9 /Root 1 0 R  >>
+startxref
+1000
+%%EOF

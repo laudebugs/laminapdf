@@ -4,13 +4,19 @@
 //! holds the removed width (§3.2), the overlay is drawn as a stream of its own (§3.7), and the
 //! applied marks leave the file.
 //!
+//! A Form `XObject` a mark reaches is copied into the page for that one drawing and edited
+//! there ([`copies`], plan §3.3); once every page is done, the draw graph decides which of the
+//! objects applying replaced still draw somewhere, and the rest leave the file ([`graph`]).
+//!
 //! What this part does not remove yet, and why the op stays gated: paths, shadings, patterns,
-//! images and annotation appearances under a mark (plan §3.3 to §3.5), the text in other layers
+//! images and annotation appearances under a mark (plan §3.4, §3.5), the text in other layers
 //! (comments, fields, metadata, bookmarks, tags, fonts: §3.6, §4) and earlier revisions (§6).
-//! It refuses (`redaction-incomplete`) what it can't remove safely: a mark reaching into
-//! a Form XObject (copy on write, plan §3.3, comes later), text it can't read or place, text outside a text
-//! object, clipping text, and content it can't parse.
+//! It refuses (`redaction-incomplete`) what it can't remove safely: a form it can't copy, text
+//! it can't read or place, text outside a text object, clipping text, and content it can't
+//! parse.
 
+mod copies;
+mod graph;
 mod layers;
 mod layout;
 mod lines;
@@ -92,15 +98,26 @@ impl ApplyRedactions {
         }
         let language = super::language(doc)?;
         let mut pages = Vec::new();
+        let mut originals = BTreeSet::new();
         for (index, marks) in &by_page {
-            pages.push(redact_page(doc, *index, marks, language.as_deref(), &work)?);
+            let done = redact_page(doc, *index, marks, language.as_deref(), &work)?;
+            pages.push(done.id);
+            originals.extend(done.originals);
         }
         let links: Vec<marks::Link> = all.iter().flat_map(|(_, a)| a).map(marks::Link::of).collect();
         let doomed = marks::doomed(&links, &applied, &mut || work.spend(1))?;
+        originals.extend(appearances_of(doc, &doomed)?);
         for page in remove_annotations(doc, &all, &doomed)? {
             if !pages.contains(&page) {
                 pages.push(page);
             }
+        }
+        let boxes: BTreeMap<usize, Vec<[f64; 4]>> = by_page
+            .iter()
+            .map(|(index, marks)| (*index, marks.iter().filter_map(|m| user_box(&m.area)).collect()))
+            .collect();
+        if let Some(&first) = by_page.keys().next() {
+            graph::settle(doc, &originals, &boxes, first)?;
         }
         Ok(Effect {
             pages,
@@ -109,6 +126,38 @@ impl ApplyRedactions {
             ..Effect::default()
         })
     }
+}
+
+/// The upright box round a mark's area, in user space.
+fn user_box(area: &RedactArea) -> Option<[f64; 4]> {
+    let points: Vec<(f64, f64)> = area.quads().iter().flatten().map(|p| (p.x, p.y)).collect();
+    super::geometry::bounds(points)
+}
+
+/// The appearance streams (and `/RO` overlay forms) of the annotations `doomed`, which leave
+/// with them: originals the draw graph keeps only where something else draws them.
+fn appearances_of(doc: &laminapdf_model::Document, doomed: &[AnnotId]) -> Result<BTreeSet<u32>> {
+    let mut out = BTreeSet::new();
+    for id in doomed {
+        let Some(object) = id.as_lamina_id().obj_ref() else {
+            continue;
+        };
+        let Some(dict) = object_dict(doc, object)? else {
+            continue;
+        };
+        out.extend(dict.get("RO").and_then(Object::as_ref).map(|r| r.num));
+        let Some(ap) = dict.get("AP") else { continue };
+        let Some(ap) = laminapdf_cos::tolerant(doc.cos().deref(ap))?.and_then(|o| o.as_dict().cloned()) else {
+            continue;
+        };
+        for (_, value) in ap.iter() {
+            out.extend(value.as_ref().map(|r| r.num));
+            if let Some(Object::Dict(states)) = laminapdf_cos::tolerant(doc.cos().deref(value))?.as_deref() {
+                out.extend(states.iter().filter_map(|(_, s)| s.as_ref()).map(|r| r.num));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The page (by position) and keys of the mark `id`.
@@ -362,16 +411,179 @@ fn text_marks_take_what_they_cover(
 /// natural advance; `None` when its codes can't be read glyph by glyph, so all of it goes.
 type Split = Option<(Vec<ShownGlyph>, Vec<[f64; 2]>)>;
 
+/// A page applying has finished: its ID, and the objects it no longer draws that it drew
+/// before or along the way (content streams, copied forms).
+struct PageDone {
+    id: PageId,
+    originals: BTreeSet<u32>,
+}
+
+/// Every content stream page `index` draws now (and the array holding them, when that is an
+/// object of its own).
+fn contents_of(doc: &laminapdf_model::Document, index: usize) -> Result<BTreeSet<u32>> {
+    let pages = doc.pages()?;
+    let Some(page) = pages.get(index) else {
+        return Ok(BTreeSet::new());
+    };
+    let Some(contents) = page.cos().dict.get("Contents") else {
+        return Ok(BTreeSet::new());
+    };
+    let mut out: BTreeSet<u32> = contents.as_ref().map(|r| r.num).into_iter().collect();
+    if let Some(Object::Array(items)) = laminapdf_cos::tolerant(doc.cos().deref(contents))?.as_deref() {
+        out.extend(items.iter().filter_map(Object::as_ref).map(|r| r.num));
+    }
+    Ok(out)
+}
+
+/// Copies into page `index` each form its marks reach and drops its PostScript `XObject`s
+/// ([`copies`]), round after round until none is left (a copy may hold another form a mark
+/// reaches), at most as deep as the reader follows forms. Returns the forms copied and the
+/// clips the copies kept.
+fn copy_reached_forms(
+    doc: &mut laminapdf_model::Document,
+    index: usize,
+    marks: &[Redact],
+    language: Option<&str>,
+    work: &Work,
+    streams: &mut BTreeSet<u32>,
+) -> Result<copies::Copied> {
+    let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
+    let areas: Vec<RedactArea> = marks.iter().map(|m| m.area.clone()).collect();
+    let mut all = copies::Copied::default();
+    let depth = doc.cos().limits().max_xobject_depth();
+    for round in 0..=depth {
+        let (reached, ir) = {
+            let pages = doc.pages()?;
+            let page = pages.get(index).ok_or(incomplete("it is gone"))?;
+            let read = read(doc, &page, index)?;
+            work.spend(read.text.glyphs.len())?;
+            let selection = read.selector.select(&areas, language);
+            if selection.warnings.contains(&SelectionWarning::UnreadableText) {
+                return Err(incomplete("it shows text that can't be read or placed"));
+            }
+            let quads = mark_quads(&read.selector, marks);
+            let taken: BTreeSet<usize> = selection.glyphs.iter().map(|g| g.index).collect();
+            (
+                copies::reached(doc, page.resources(), &read, &quads, &taken, work)?,
+                read.ir,
+            )
+        };
+        if reached.is_empty() {
+            return Ok(all);
+        }
+        if round == depth {
+            return Err(incomplete("its forms nest deeper than the reader follows"));
+        }
+        let copied = copies::copy(doc, index, ir, &reached, work)?;
+        all.originals.extend(copied.originals);
+        all.clips.extend(copied.clips);
+        streams.extend(contents_of(doc, index)?);
+    }
+    Ok(all)
+}
+
+/// Takes out of page `index`'s own resources every name its content no longer uses: the forms
+/// it copied, and what only the removed text drew. Left alone when something the page draws
+/// reads the page's resources for want of its own.
+fn prune_resources(doc: &mut laminapdf_model::Document, index: usize) -> Result<()> {
+    let (cos_page, unused) = {
+        let pages = doc.pages()?;
+        let Some(page) = pages.get(index) else { return Ok(()) };
+        let Some(resources) = page.resources() else {
+            return Ok(());
+        };
+        if crate::content::borrows_resources(doc, resources) || lends_to_groups(doc, resources)? {
+            return Ok(());
+        }
+        let Ok(ir) = ContentOps::read_page(doc, page.cos(), ContentOwner::Page(page.id().clone())) else {
+            return Ok(());
+        };
+        let used = ir.resource_names();
+        let mut unused = BTreeSet::new();
+        for category in [
+            "XObject",
+            "Font",
+            "ExtGState",
+            "Shading",
+            "Pattern",
+            "ColorSpace",
+            "Properties",
+        ] {
+            let Some(value) = resources.get(category) else { continue };
+            let Some(entries) = laminapdf_cos::tolerant(doc.cos().deref(value))?.and_then(|o| o.as_dict().cloned())
+            else {
+                continue;
+            };
+            for (name, _) in entries.iter() {
+                let named = laminapdf_content::ResourceName::new(category, name.clone());
+                if !used.contains(&named) {
+                    unused.insert(named);
+                }
+            }
+        }
+        (page.cos().clone(), unused)
+    };
+    if unused.is_empty() {
+        return Ok(());
+    }
+    PageContentWriter::new(doc.cos_mut().edit(), &cos_page)?.remove_resources(&unused)?;
+    Ok(())
+}
+
+/// Whether a pattern or a soft mask's group that `resources` name has no resources of its own,
+/// and so may read the page's.
+fn lends_to_groups(doc: &laminapdf_model::Document, resources: &Dict) -> Result<bool> {
+    let streams = |category: &str| -> Result<Vec<Dict>> {
+        let Some(value) = resources.get(category) else {
+            return Ok(Vec::new());
+        };
+        let Some(entries) = laminapdf_cos::tolerant(doc.cos().deref(value))?.and_then(|o| o.as_dict().cloned()) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for (_, entry) in entries.iter() {
+            let Some(object) = laminapdf_cos::tolerant(doc.cos().deref(entry))? else {
+                continue;
+            };
+            match &*object {
+                Object::Stream(s) => out.push(s.dict.clone()),
+                Object::Dict(d) => {
+                    // A graphics state: its soft mask's group.
+                    let group = d
+                        .get("SMask")
+                        .map(|m| laminapdf_cos::tolerant(doc.cos().deref(m)))
+                        .transpose()?
+                        .flatten()
+                        .and_then(|m| m.as_dict().and_then(|m| m.get("G").cloned()));
+                    if let Some(group) = group
+                        && let Some(Object::Stream(s)) = laminapdf_cos::tolerant(doc.cos().deref(&group))?.as_deref()
+                    {
+                        out.push(s.dict.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    };
+    Ok(streams("Pattern")?
+        .into_iter()
+        .chain(streams("ExtGState")?)
+        .any(|d| d.get("Resources").is_none()))
+}
+
 /// Removes what `marks` take from page `index`, lays out the lines they were on again and draws
-/// the overlay. Returns the page.
+/// the overlay. Returns the page and the objects it no longer draws.
 fn redact_page(
     doc: &mut laminapdf_model::Document,
     index: usize,
     marks: &[Redact],
     language: Option<&str>,
     work: &Work,
-) -> Result<PageId> {
+) -> Result<PageDone> {
     let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
+    let mut streams = contents_of(doc, index)?;
+    let copied = copy_reached_forms(doc, index, marks, language, work, &mut streams)?;
     let (planned, cos_page, id) = {
         let pages = doc.pages()?;
         let page = pages.get(index).ok_or(incomplete("it is gone"))?;
@@ -381,7 +593,8 @@ fn redact_page(
             doc,
             resources: page.resources(),
         };
-        let annotations = annotation_boxes(doc, &page)?;
+        let mut annotations = annotation_boxes(doc, &page)?;
+        annotations.extend(copied.clips);
         let planned = plan(&context, read, marks, language, annotations, work, index)?;
         (planned, page.cos().clone(), page.id().clone())
     };
@@ -412,7 +625,12 @@ fn redact_page(
         };
         writer.append(&overlay(&boxes, font.as_ref()))?;
     }
-    Ok(id)
+    prune_resources(doc, index)?;
+    streams.extend(contents_of(doc, index)?);
+    let now = contents_of(doc, index)?;
+    let mut originals = copied.originals;
+    originals.extend(streams.difference(&now));
+    Ok(PageDone { id, originals })
 }
 
 /// The rectangles of the page's annotations other than redaction marks and Popups, as four

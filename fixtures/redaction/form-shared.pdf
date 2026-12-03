@@ -1,0 +1,46 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> /XObject << /Fm1 7 0 R >> >> >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> /XObject << /Fm1 7 0 R >> >> >>
+endobj
+5 0 obj
+<<  /Length 107 >>
+stream
+BT /F1 12 Tf 72 740 Td (Page one heading) Tj ET q 1 0 0 1 72 690 cm /Fm1 Do Q q 1 0 0 1 72 490 cm /Fm1 Do Q
+endstream
+endobj
+6 0 obj
+<<  /Length 77 >>
+stream
+BT /F1 12 Tf 72 740 Td (Page two heading) Tj ET q 1 0 0 1 72 690 cm /Fm1 Do Q
+endstream
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 468 40] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >>  >> /Length 63 >>
+stream
+BT /F1 12 Tf 0 20 Td (Patient: SECRET-form-1 seen today.) Tj ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f
+0000000009 00000 n
+0000000072 00000 n
+0000000135 00000 n
+0000000363 00000 n
+0000000591 00000 n
+0000000750 00000 n
+0000000878 00000 n
+trailer
+<< /Size 8 /Root 1 0 R  >>
+startxref
+1156
+%%EOF
