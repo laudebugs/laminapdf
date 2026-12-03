@@ -27,6 +27,8 @@ The two test tiers E12c's todo listed and left: a `redact` fuzz target (random m
 **In scope**
 
 - `fuzz/fuzz_targets/redact.rs`, its nightly step with the `cfg`, the regressions folder
+- Seeds with forms (E12g): `fixtures/redaction/form-shared.pdf`, `form-nested.pdf`, `resources-shared.pdf` and `contents-shared.pdf`, and files with a form in a form, a form drawing a shading or a pattern, and forms that fan out; the oracle also checks that no original applying replaced is reachable from the trailer
+- A malformed form a lenient reader repairs (a stream dictionary with a stray `>>`, review round 2's `p11`): applying must refuse it or copy what readers draw, never draw something else
 - The pdf.js and PDFium extraction differential, sampled in the full lane's `live-differentials` job with its exceptions file
 
 **Out of scope** (and which todo covers it)

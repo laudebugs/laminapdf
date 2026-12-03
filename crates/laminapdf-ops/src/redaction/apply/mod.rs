@@ -4,18 +4,25 @@
 //! holds the removed width (§3.2), the overlay is drawn as a stream of its own (§3.7), and the
 //! applied marks leave the file.
 //!
+//! A Form `XObject` a mark reaches is copied into the page for that one drawing and edited
+//! there ([`copies`], plan §3.3); once every page is done, the draw graph decides which of the
+//! objects applying replaced still draw somewhere, and the rest leave the file ([`graph`]).
+//!
 //! What this part does not remove yet, and why the op stays gated: paths, shadings, patterns,
-//! images and annotation appearances under a mark (plan §3.3 to §3.5), the text in other layers
+//! images and annotation appearances under a mark (plan §3.4, §3.5), the text in other layers
 //! (comments, fields, metadata, bookmarks, tags, fonts: §3.6, §4) and earlier revisions (§6).
-//! It refuses (`redaction-incomplete`) what it can't remove safely: a mark reaching into
-//! a Form XObject (copy on write, plan §3.3, comes later), text it can't read or place, text outside a text
-//! object, clipping text, and content it can't parse.
+//! It refuses (`redaction-incomplete`) what it can't remove safely: a form it can't copy, text
+//! it can't read or place, text outside a text object, clipping text, and content it can't
+//! parse.
 
+mod copies;
+mod graph;
 mod layers;
 mod layout;
 mod lines;
 mod marks;
 mod overlay;
+mod pruning;
 mod relayout;
 mod written;
 
@@ -92,15 +99,26 @@ impl ApplyRedactions {
         }
         let language = super::language(doc)?;
         let mut pages = Vec::new();
+        let mut originals = BTreeSet::new();
         for (index, marks) in &by_page {
-            pages.push(redact_page(doc, *index, marks, language.as_deref(), &work)?);
+            let done = redact_page(doc, *index, marks, language.as_deref(), &work)?;
+            pages.push(done.id);
+            originals.extend(done.originals);
         }
         let links: Vec<marks::Link> = all.iter().flat_map(|(_, a)| a).map(marks::Link::of).collect();
         let doomed = marks::doomed(&links, &applied, &mut || work.spend(1))?;
+        originals.extend(appearances_of(doc, &doomed)?);
         for page in remove_annotations(doc, &all, &doomed)? {
             if !pages.contains(&page) {
                 pages.push(page);
             }
+        }
+        let boxes: BTreeMap<usize, Vec<[f64; 4]>> = by_page
+            .iter()
+            .map(|(index, marks)| (*index, marks.iter().filter_map(|m| user_box(&m.area)).collect()))
+            .collect();
+        if let Some(&first) = by_page.keys().next() {
+            graph::settle(doc, &originals, &boxes, first)?;
         }
         Ok(Effect {
             pages,
@@ -109,6 +127,38 @@ impl ApplyRedactions {
             ..Effect::default()
         })
     }
+}
+
+/// The upright box round a mark's area, in user space.
+fn user_box(area: &RedactArea) -> Option<[f64; 4]> {
+    let points: Vec<(f64, f64)> = area.quads().iter().flatten().map(|p| (p.x, p.y)).collect();
+    super::geometry::bounds(points)
+}
+
+/// The appearance streams (and `/RO` overlay forms) of the annotations `doomed`, which leave
+/// with them: originals the draw graph keeps only where something else draws them.
+fn appearances_of(doc: &laminapdf_model::Document, doomed: &[AnnotId]) -> Result<BTreeSet<u32>> {
+    let mut out = BTreeSet::new();
+    for id in doomed {
+        let Some(object) = id.as_lamina_id().obj_ref() else {
+            continue;
+        };
+        let Some(dict) = object_dict(doc, object)? else {
+            continue;
+        };
+        out.extend(dict.get("RO").and_then(Object::as_ref).map(|r| r.num));
+        let Some(ap) = dict.get("AP") else { continue };
+        let Some(ap) = laminapdf_cos::tolerant(doc.cos().deref(ap))?.and_then(|o| o.as_dict().cloned()) else {
+            continue;
+        };
+        for (_, value) in ap.iter() {
+            out.extend(value.as_ref().map(|r| r.num));
+            if let Some(Object::Dict(states)) = laminapdf_cos::tolerant(doc.cos().deref(value))?.as_deref() {
+                out.extend(states.iter().filter_map(|(_, s)| s.as_ref()).map(|r| r.num));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The page (by position) and keys of the mark `id`.
@@ -362,16 +412,25 @@ fn text_marks_take_what_they_cover(
 /// natural advance; `None` when its codes can't be read glyph by glyph, so all of it goes.
 type Split = Option<(Vec<ShownGlyph>, Vec<[f64; 2]>)>;
 
+/// A page applying has finished: its ID, and the objects it no longer draws that it drew
+/// before or along the way (content streams, copied forms).
+struct PageDone {
+    id: PageId,
+    originals: BTreeSet<u32>,
+}
+
 /// Removes what `marks` take from page `index`, lays out the lines they were on again and draws
-/// the overlay. Returns the page.
+/// the overlay. Returns the page and the objects it no longer draws.
 fn redact_page(
     doc: &mut laminapdf_model::Document,
     index: usize,
     marks: &[Redact],
     language: Option<&str>,
     work: &Work,
-) -> Result<PageId> {
+) -> Result<PageDone> {
     let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
+    let mut streams = pruning::contents_of(doc, index)?;
+    let copied = copies::copy_reached(doc, index, marks, language, work, &mut streams)?;
     let (planned, cos_page, id) = {
         let pages = doc.pages()?;
         let page = pages.get(index).ok_or(incomplete("it is gone"))?;
@@ -381,7 +440,8 @@ fn redact_page(
             doc,
             resources: page.resources(),
         };
-        let annotations = annotation_boxes(doc, &page)?;
+        let mut annotations = annotation_boxes(doc, &page)?;
+        annotations.extend(copied.clips);
         let planned = plan(&context, read, marks, language, annotations, work, index)?;
         (planned, page.cos().clone(), page.id().clone())
     };
@@ -412,7 +472,11 @@ fn redact_page(
         };
         writer.append(&overlay(&boxes, font.as_ref()))?;
     }
-    Ok(id)
+    pruning::prune_resources(doc, index)?;
+    let now = pruning::contents_of(doc, index)?;
+    let mut originals = copied.originals;
+    originals.extend(streams.difference(&now));
+    Ok(PageDone { id, originals })
 }
 
 /// The rectangles of the page's annotations other than redaction marks and Popups, as four

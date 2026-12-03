@@ -696,9 +696,10 @@ mod refusals {
         }
     }
 
-    /// A page whose name is drawn by a form: copy on write is E12g's, so it is refused.
+    /// A page whose name is drawn by a form: the form is copied into the page for that
+    /// drawing (E12g) and the name goes from the copy.
     #[test]
-    fn a_mark_reaching_into_a_form_is_refused() {
+    fn a_mark_reaching_into_a_form_takes_the_name_from_a_copy() {
         let form = String::from_utf8(stream_body(
             "/Type /XObject /Subtype /Form /BBox [0 0 300 50] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>",
             b"BT /F1 12 Tf 10 10 Td (SECRET-form-1) Tj ET",
@@ -706,16 +707,15 @@ mod refusals {
         .unwrap();
         let bytes = page(b"q 1 0 0 1 72 690 cm /Fm0 Do Q", "/XObject << /Fm0 5 0 R >>", &[form]);
         let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
-        let err = mark_and_apply(&mut doc, vec![area(80.0, 695.0, 120.0, 710.0)]).unwrap_err();
-        assert_eq!(reason(&err), "a mark reaches into a form");
-        // Nothing changed.
-        assert!(content_holds(&doc, "SECRET-form-1") || page_text(&doc).contains("SECRET-form-1"));
+        mark_and_apply(&mut doc, vec![area(80.0, 695.0, 120.0, 710.0)]).unwrap();
+        assert!(!content_holds(&doc, "SECRET-form-1"));
+        assert!(!page_text(&doc).contains("SECRET-form-1"));
     }
 
-    /// A form that draws only a box: no glyph of it is taken, but its drawing can't be removed
-    /// in place.
+    /// A form that draws only a box is copied too; the box itself stays until paths are cut
+    /// (E12h).
     #[test]
-    fn a_mark_over_a_form_s_drawing_is_refused() {
+    fn a_mark_over_a_form_s_drawing_copies_the_form() {
         let form = String::from_utf8(stream_body(
             "/Type /XObject /Subtype /Form /BBox [0 0 300 50]",
             b"0 0 100 20 re f",
@@ -723,8 +723,9 @@ mod refusals {
         .unwrap();
         let bytes = page(b"q 1 0 0 1 72 690 cm /Fm0 Do Q", "/XObject << /Fm0 5 0 R >>", &[form]);
         let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
-        let err = mark_and_apply(&mut doc, vec![area(80.0, 695.0, 120.0, 705.0)]).unwrap_err();
-        assert_eq!(reason(&err), "a mark reaches into a form");
+        mark_and_apply(&mut doc, vec![area(80.0, 695.0, 120.0, 705.0)]).unwrap();
+        let bytes = content(&doc);
+        assert!(!holds(&bytes, b"Fm0 Do") && holds(&bytes, b"re"));
     }
 
     /// A font that states no width for its glyphs: the selection warns `UnreadableText`.

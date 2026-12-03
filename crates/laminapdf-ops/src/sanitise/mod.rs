@@ -22,7 +22,7 @@ mod report;
 mod scan;
 #[cfg(test)]
 mod tests;
-mod walk;
+pub(crate) mod walk;
 
 use std::collections::BTreeSet;
 

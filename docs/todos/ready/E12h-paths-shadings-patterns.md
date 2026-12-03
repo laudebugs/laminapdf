@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12g](./E12g-draw-graph-and-copy-on-write.md) |
+| Depends on | [E12g](../done/E12g-draw-graph-and-copy-on-write.md) |
 | ADRs | Uses ADR 0022; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e12h-paths-shadings-patterns` |
 | PR title | `feat(redact): cut paths and remove shadings and patterns under redaction marks` |
@@ -30,6 +30,7 @@ The vector part of `ApplyRedactions`, behind the `cfg`: cut paths at each area i
 - Shadings: types 2 and 3 stay; types 1 and 4 to 7 meeting an area go whole
 - Patterns: the painting operator (fill, stroke or `sh`) that uses a tiling pattern or a type 1 or 4 to 7 shading pattern meeting an area leaves the content; the pattern leaves the resources when E12g's graph shows nothing else draws it
 - Soft-mask `/G` groups: content under an area removed as in any owner on the draw path
+- E12g copies a form a mark reaches by writing its content into the page; a tiling pattern's cell and a soft mask's group can't be written there, so they need copies as objects of their own (one per use, the original left to the draw graph: add each replaced object to the `originals` that `settle` in `redaction/apply/graph.rs` takes). Until then text in them under a mark is neither removed nor refused
 
 **Out of scope** (and which todo covers it)
 

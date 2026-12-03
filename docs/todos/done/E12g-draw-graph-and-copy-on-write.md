@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12g` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12c](../done/E12c-apply-content-removal.md) |
+| Depends on | [E12c](./E12c-apply-content-removal.md) |
 | ADRs | Uses ADR 0022 §3; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e12g-draw-graph` |
 | PR title | `feat(redact): copy on write along the draw path and prune what nothing draws` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#989](https://github.com/laudebugs/laminapdf/pull/989) |
 
 ## Goal
 
@@ -36,7 +36,7 @@ Make removal reach every owner a mark draws through, and make sure no original s
 
 **Out of scope** (and which todo covers it)
 
-- Paths, shadings, patterns' own removal rules: [E12h](E12h-paths-shadings-patterns.md); images: [E12k](E12k-image-pixels.md)
+- Paths, shadings, patterns' own removal rules: [E12h](../ready/E12h-paths-shadings-patterns.md); images: [E12k](../ready/E12k-image-pixels.md)
 - The sanitiser's rule for hidden text inside forms (#927): a follow-up
 
 **Editor facts**
@@ -51,18 +51,20 @@ Make removal reach every owner a mark draws through, and make sure no original s
 
 ## Tasks
 
-- [ ] Copy on write along the draw path
-- [ ] Shared `/Resources` and `/Contents`
-- [ ] Draw graph and pruning
-- [ ] Reachability check
-- [ ] Fixtures: `form-shared.pdf`, `form-nested.pdf`, `resources-shared.pdf`, `contents-shared.pdf` (plan §10)
+- [ ] Copy on write along the draw path. Built for forms (page → form → form, one copy per `Do`, written into the page's content with fresh resource names; plan §3.3 "As built"). Not built: pattern cells and soft-mask groups, which [E12h](../ready/E12h-paths-shadings-patterns.md) edits (their text is neither removed nor refused until then), and Type 3 glyph procedures, which stay refused until [E12m](../ready/E12m-fonts-and-tags.md) cuts them
+- [x] Shared `/Resources` and `/Contents`: E12c's `PageContentWriter` already wrote the marked page's own copies; the fixtures pin it
+- [x] Draw graph
+- [ ] Pruning: every replaced original leaves every dictionary that names it; resources nothing draws leave the marked pages' own resources only, the rest in [#991](https://github.com/laudebugs/laminapdf/issues/991)
+- [x] Reachability check
+- [x] Fixtures: `form-shared.pdf`, `form-nested.pdf`, `resources-shared.pdf`, `contents-shared.pdf` (plan §10)
+- [x] PostScript XObjects on an edited page dropped
 
 ## Acceptance criteria
 
-- [ ] On each fixture, a page without a mark renders and extracts exactly as before, and the page with one has no glyph left in its areas
-- [ ] No pre-apply version of an edited form, pattern, procedure or content stream is reachable from the trailer after the apply
-- [ ] A form drawn both under a mark and on an unmarked page keeps the original for the unmarked page only
-- [ ] Undo restores the snapshot and the next save is byte-identical (ADR 0006 §3)
+- [x] On each fixture, a page without a mark renders and extracts exactly as before (its glyphs, its content and every object its resources name compared), and the page with one has no glyph left in its areas
+- [x] No pre-apply version of an edited form or content stream is reachable from the trailer after the apply (no pattern or procedure is edited yet)
+- [x] A form drawn both under a mark and on an unmarked page keeps the original for the unmarked page only
+- [x] Undo restores the snapshot and the next save is byte-identical to a save that never applied (ADR 0006 §3)
 
 ## Post-merge checks
 
@@ -70,7 +72,7 @@ None.
 
 ## Tests
 
-- Unit per sharing case; the `redact` fuzz target covers nested forms
+- Unit per sharing case; the `redact` fuzz target covers nested forms. Built: `crates/laminapdf-ops/tests/redaction_draw_graph.rs` (each sharing case, width pairs inside a form and a nested form, refusals, the graph's keep and drop cases, undo). The fuzz target is [E12r](../ready/E12r-redact-fuzz-and-differential.md)'s
 
 ## Docs to update
 
@@ -80,12 +82,12 @@ None.
 
 ## Risks and open questions
 
-- The graph walks every page; it shares E11d's work budget, and running out fails the op (fail closed)
+- The graph walks every page; it shares E11d's work budget, and running out fails the op (fail closed). Reading only the pages that can reach an original: [#992](https://github.com/laudebugs/laminapdf/issues/992)
 
 ## Definition of done
 
-- [ ] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
-- [ ] Work PR opened from a fresh worktree; **PR** field filled in
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

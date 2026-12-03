@@ -75,6 +75,8 @@ pub(super) struct Relayout<'a> {
     images: Vec<[f64; 4]>,
     /// The page's visual lines ([`lines::visual_lines`]).
     lines: Vec<Vec<usize>>,
+    /// The visual line each glyph is on, by position in `lines`.
+    line_of: BTreeMap<usize, usize>,
     /// What the page draws besides its own text (paths, images, shadings, forms) and the
     /// rectangles of its annotations, each as four corners in the page's default user space.
     drawings: Vec<[V; 4]>,
@@ -149,8 +151,15 @@ impl<'a> Relayout<'a> {
             neighbours: Vec::new(),
             images,
             lines: lines::visual_lines(&baselines),
+            line_of: BTreeMap::new(),
             drawings,
         };
+        relayout.line_of = relayout
+            .lines
+            .iter()
+            .enumerate()
+            .flat_map(|(k, line)| line.iter().map(move |&g| (g, k)))
+            .collect();
         relayout.neighbours = relayout.every_segment()?;
         Ok(relayout)
     }
@@ -331,6 +340,13 @@ impl<'a> Relayout<'a> {
             &self.neighbours_of(axes, segment)?,
         );
         let laid = lay_out(axes, segment, edge);
+        let from_start = edge
+            == if right_to_left {
+                layout::Anchor::End
+            } else {
+                layout::Anchor::Start
+            };
+        self.one_transformation(segment, &laid.targets, from_start)?;
         self.moved.extend(laid.targets);
         self.spaces.extend(laid.spaces);
         // Every glyph that stays on the segment has a new place or goes: one left where it was
@@ -469,6 +485,62 @@ impl<'a> Relayout<'a> {
             return Err(self.incomplete("a drawing follows a removed stretch on its line"));
         }
         Ok(())
+    }
+
+    /// The transformation glyph `g` is drawn through; `None` when the content wasn't recorded.
+    fn ctm_of(&self, g: usize) -> Option<laminapdf_model::Matrix> {
+        self.places
+            .of(g)
+            .object
+            .and_then(|o| self.ir.objects().get(o))
+            .and_then(laminapdf_content::ContentObject::state)
+            .map(|s| s.ctm)
+    }
+
+    /// Refuses a segment whose removed glyphs and the glyphs it moves aren't all drawn through
+    /// one transformation; and one laid out from its far edge or its middle (`from_start` false)
+    /// through a transformation other than the page's own that nothing off its line shares (no
+    /// text of another line, no drawing). A text object placed by a `cm` (or a form's matrix) of
+    /// its own, where the removed text ended or where its own width puts its end at a margin,
+    /// keeps that place in the operator however its text is laid out inside it, so the
+    /// transformation would hold the width; one the paragraph's other lines or its drawings
+    /// share was set for more than the line.
+    fn one_transformation(&self, segment: &Segment, moved: &[(usize, V)], from_start: bool) -> Result<()> {
+        let moved: BTreeSet<usize> = moved.iter().map(|(g, _)| *g).collect();
+        let mut first: Option<laminapdf_model::Matrix> = None;
+        for glyph in segment
+            .glyphs
+            .iter()
+            .filter(|g| g.fate == Fate::Removed || moved.contains(&g.index))
+        {
+            let ctm = self.ctm_of(glyph.index);
+            match (first, ctm) {
+                (_, None) => return Err(self.incomplete("a line under a mark can't be measured")),
+                (None, Some(ctm)) => first = Some(ctm),
+                (Some(seen), Some(ctm)) if seen == ctm => {}
+                _ => {
+                    return Err(self.incomplete("text on a line under a mark is placed by a transformation of its own"));
+                }
+            }
+        }
+        let Some(ctm) = first else { return Ok(()) };
+        if from_start || ctm == laminapdf_model::Matrix::IDENTITY {
+            // Laid out from where its writing starts, which the line's width didn't set (a lone
+            // line misjudged as such is the plan's residual), or in the page's own space.
+            return Ok(());
+        }
+        // Glyphs on the segment's own line don't count: their transformation may be its own.
+        let line = segment.glyphs.first().and_then(|g| self.line_of.get(&g.index));
+        self.work.spend(self.text.glyphs.len() + self.ir.objects().len())?;
+        let shared = (0..self.text.glyphs.len()).any(|g| self.line_of.get(&g) != line && self.ctm_of(g) == Some(ctm))
+            || self.ir.objects().iter().any(|o| {
+                o.kind() != laminapdf_content::ContentObjectKind::Text && o.state().is_some_and(|s| s.ctm == ctm)
+            });
+        if shared {
+            Ok(())
+        } else {
+            Err(self.incomplete("text on a line under a mark is placed by a transformation of its own"))
+        }
     }
 
     /// Refuses a segment holding two glyphs that overlap along the line by more than half the
