@@ -9,7 +9,7 @@ use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
 use laminapdf_extract::{DropReason, ExtractError, HiddenGlyphs};
 use laminapdf_model::{PageFrame, Pt, RectPt, Visibility};
 use laminapdf_syntax::CancelToken;
-use laminapdf_text::TextExtractor;
+use laminapdf_text::{Code, TextExtractor};
 
 use super::super::report::{KeptKind, Removed, RemovedKind};
 use super::super::walk::Budget;
@@ -139,6 +139,8 @@ struct Text<'h> {
     places: Vec<Option<(usize, bool)>>,
     /// Each text object's glyphs, with the operator that shows each.
     objects: BTreeMap<ContentObjectId, Vec<(usize, usize)>>,
+    /// Every glyph of the page, as it was read.
+    read: Vec<Read>,
 }
 
 impl<'h> Text<'h> {
@@ -163,44 +165,65 @@ impl<'h> Text<'h> {
             hidden,
             places,
             objects,
+            read: hidden.text.glyphs.iter().map(as_read).collect(),
         }
+    }
+
+    /// The glyphs of the object that shows `glyphs`, as the page read them.
+    fn own(&self, glyphs: &[(usize, usize)]) -> Option<Vec<Read>> {
+        glyphs.iter().map(|&(g, _)| self.read.get(g).copied()).collect()
     }
 }
 
-/// The glyphs of a text object as [`ContentOps::remove_content`] takes them, from each glyph's
-/// font; `None` when a font is direct or can't be read, or the text is vertical.
-fn shown(
-    doc: &laminapdf_model::Document,
-    text: &Text<'_>,
-    glyphs: &[(usize, usize)],
-    extractor: &mut TextExtractor,
-    encoders: &mut BTreeMap<ObjRef, Option<laminapdf_text::FontEncoder>>,
-) -> Result<Option<Vec<ShownGlyph>>> {
-    let page = &text.hidden.text.glyphs;
-    let mut out = Vec::with_capacity(glyphs.len());
-    for &(g, _) in glyphs {
-        let Some(glyph) = page.get(g) else { return Ok(None) };
-        let Some(font) = glyph.font else { return Ok(None) };
-        if glyph.vertical {
-            return Ok(None);
-        }
-        let encoder = match encoders.entry(font) {
-            std::collections::btree_map::Entry::Occupied(found) => found.into_mut(),
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                let used: Vec<_> = page.iter().filter(|x| x.font == Some(font)).map(|x| x.code).collect();
-                slot.insert(match extractor.font_encoder(doc, font, &used) {
-                    Ok(encoder) => Some(encoder),
-                    Err(e) if e.must_propagate() => return Err(e.into()),
-                    Err(_) => None,
-                })
+/// A glyph as it was read: its font and code, and whether it is written vertically.
+pub(super) type Read = (Option<ObjRef>, Code, bool);
+
+/// The fonts' encoders, each read once.
+#[derive(Default)]
+pub(super) struct Encoders {
+    extractor: TextExtractor,
+    known: BTreeMap<ObjRef, Option<laminapdf_text::FontEncoder>>,
+}
+
+impl Encoders {
+    /// The glyphs of a text object as [`ContentOps::remove_content`] takes them, from each
+    /// glyph's font; `None` when a font is direct or can't be read, or the text is vertical.
+    /// `used` lists the codes a font's encoder is read with.
+    pub(super) fn encoded(
+        &mut self,
+        doc: &laminapdf_model::Document,
+        glyphs: &[Read],
+        used: &[Read],
+    ) -> Result<Option<Vec<ShownGlyph>>> {
+        let mut out = Vec::with_capacity(glyphs.len());
+        for &(font, code, vertical) in glyphs {
+            let Some(font) = font else { return Ok(None) };
+            if vertical {
+                return Ok(None);
             }
-        };
-        let Some(encoder) = encoder else {
-            return Ok(None);
-        };
-        out.push(crate::content::shown_glyph(encoder.glyph(glyph.code)));
+            let encoder = match self.known.entry(font) {
+                std::collections::btree_map::Entry::Occupied(found) => found.into_mut(),
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    let used: Vec<_> = used.iter().filter(|x| x.0 == Some(font)).map(|x| x.1).collect();
+                    slot.insert(match self.extractor.font_encoder(doc, font, &used) {
+                        Ok(encoder) => Some(encoder),
+                        Err(e) if e.must_propagate() => return Err(e.into()),
+                        Err(_) => None,
+                    })
+                }
+            };
+            let Some(encoder) = encoder else {
+                return Ok(None);
+            };
+            out.push(crate::content::shown_glyph(encoder.glyph(code)));
+        }
+        Ok(Some(out))
     }
-    Ok(Some(out))
+}
+
+/// How a page's glyph was read.
+pub(super) fn as_read(glyph: &laminapdf_text::Glyph) -> Read {
+    (glyph.font, glyph.code, glyph.vertical)
 }
 
 /// What judging one text object's glyphs found.
@@ -487,8 +510,7 @@ pub(super) fn plan_page(
     let (op_states, seq_states) = marked_states(doc, &ir, resources, layers, budget, false)?;
     let owner = owners(&ir);
     let text = Text::new(&ir, &hidden, &owner);
-    let mut extractor = TextExtractor::new();
-    let mut encoders = BTreeMap::new();
+    let mut encoders = Encoders::default();
     let mut fonts: BTreeMap<ObjRef, bool> = BTreeMap::new();
     let mut tally = Tally::default();
     // Objects that stay, whose marked content must stay around them.
@@ -547,7 +569,8 @@ pub(super) fn plan_page(
         if gone.iter().all(|g| *g) {
             delete(&mut plan, &ir, id, items, place, &mut staying);
         } else if gone.iter().any(|g| *g) {
-            match shown(doc, &text, glyphs, &mut extractor, &mut encoders)? {
+            let shown = text.own(glyphs).map(|own| encoders.encoded(doc, &own, &text.read));
+            match shown.transpose()?.flatten() {
                 Some(shown) if ir.glyph_refusal(id, &shown, &gone).is_none() => {
                     plan.removal.glyphs.insert(id, (shown, gone));
                     plan.items.insert(id, items);

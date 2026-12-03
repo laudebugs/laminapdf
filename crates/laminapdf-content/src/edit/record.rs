@@ -74,12 +74,7 @@ impl Visitor for Recorder<'_> {
         if depth > 0 || self.ops.edited {
             return;
         }
-        // The operators are in offset order; a written one has no span and isn't looked for.
-        let Ok(index) = self
-            .ops
-            .ops
-            .binary_search_by_key(&op.offset, |o| o.span.as_ref().map_or(usize::MAX, keyword_offset(o)))
-        else {
+        let Some(index) = self.ops.operator_at(op.offset) else {
             self.current = None;
             self.operator = None;
             return;
@@ -163,7 +158,7 @@ impl Visitor for Recorder<'_> {
 
 /// The keyword's offset of a source operator with this span: its span ends at the keyword's
 /// end, or at `EI` for an inline image, which starts with `BI`.
-fn keyword_offset(op: &super::ContentOp) -> impl Fn(&std::ops::Range<usize>) -> usize + '_ {
+pub(super) fn keyword_offset(op: &super::ContentOp) -> impl Fn(&std::ops::Range<usize>) -> usize + '_ {
     move |span| match &op.inline_image {
         Some(image) => span.end - image.len(),
         None => span.end - op.keyword.len(),

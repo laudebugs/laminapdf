@@ -2631,7 +2631,7 @@ const EN = {
   "sanitise.kept.layer-in-use": "Hidden layer still in use",
   "sanitise.kept.not-removable": "Hidden content that can’t be taken out",
   "sanitise.kept.unreadable-content": "Content that can’t be read",
-  "sanitise.kept.form-field": "Form field in a hidden layer",
+  "sanitise.kept.form-field": "Hidden form field",
   "sanitise.kept.covered-by-annotation": "Text under a comment",
   "sanitise.kept.near-page-edge": "Content at the page’s edge",
   "sanitise.kept.blended-text": "Text under a blend",

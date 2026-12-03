@@ -187,6 +187,11 @@ pub struct Annotation {
     pub author: Option<String>,
     /// `/Contents`, decoded.
     pub contents: Option<String>,
+    /// Whether it lies wholly outside the page ([`Document::off_page_annotations`]'s
+    /// [`OffPage::Outside`](crate::OffPage::Outside)), where no reader sees it.
+    ///
+    /// Added in 0.9.0.
+    pub off_page: bool,
 }
 
 impl Annotation {
@@ -272,8 +277,22 @@ impl Disclosure {
     /// Added in 0.2.0.
     #[must_use]
     pub fn redactions(&self) -> Vec<(usize, u32)> {
+        self.per_page(|a| a.subtype == "Redact")
+    }
+
+    /// The annotations that lie wholly outside their page ([`Annotation::off_page`]), as
+    /// `(page, count)` with pages ascending.
+    ///
+    /// Added in 0.9.0.
+    #[must_use]
+    pub fn off_page_annotations(&self) -> Vec<(usize, u32)> {
+        self.per_page(|a| a.off_page)
+    }
+
+    /// The annotations `chosen` picks, counted page by page.
+    fn per_page(&self, chosen: impl Fn(&Annotation) -> bool) -> Vec<(usize, u32)> {
         let mut out: BTreeMap<usize, u32> = BTreeMap::new();
-        for annot in self.annotations.iter().filter(|a| a.subtype == "Redact") {
+        for annot in self.annotations.iter().filter(|a| chosen(a)) {
             let n = out.entry(annot.page).or_default();
             *n = n.saturating_add(1);
         }

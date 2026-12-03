@@ -23,7 +23,7 @@ const WORK_LIMIT: usize = 64_000_000;
 
 /// How deep the walk over an object's own dictionaries and arrays goes. The reader's nesting
 /// limit stops far sooner; a deeper object fails the op.
-const MAX_DEPTH: usize = 256;
+pub(super) const MAX_DEPTH: usize = 256;
 
 /// The work one op may still do, charged before each step; every walk of the op shares it.
 #[derive(Debug)]

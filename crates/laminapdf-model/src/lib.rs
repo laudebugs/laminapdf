@@ -78,6 +78,7 @@
 
 mod annot;
 mod annot_details;
+mod annot_off_page;
 mod appearance;
 mod attachments;
 mod comments;
@@ -120,6 +121,7 @@ pub mod xmp;
 
 pub use annot::{Annot, AnnotFlags, AnnotGeometry, AnnotLink, AnnotSubtype, ReplyType};
 pub use annot_details::AnnotDetails;
+pub use annot_off_page::OffPage;
 pub use appearance::{AppearancePlacement, NormalAppearance};
 pub use attachments::{
     AfRelationship, AttachedFile, AttachmentBytes, AttachmentHolder, Checksum, Collection, CollectionField,
