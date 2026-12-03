@@ -45,7 +45,10 @@ fn laid(glyphs: Vec<LineGlyph>, anchor: Anchor) -> (Vec<V>, Vec<(f64, f64)>) {
     (
         laid.targets.iter().map(|(_, p)| *p).collect(),
         // Along the line from its first glyph: as page x, so lines that start apart compare.
-        laid.gaps.iter().map(|g| (axes.at(g.from, 0.0)[0], axes.at(g.to, 0.0)[0])).collect(),
+        laid.gaps
+            .iter()
+            .map(|g| (axes.at(g.from, 0.0)[0], axes.at(g.to, 0.0)[0]))
+            .collect(),
     )
 }
 
@@ -166,7 +169,10 @@ fn the_anchor_follows_the_edge_the_neighbours_share() {
     assert_eq!(anchor(100.0, 300.0, false, &[(100.0, 400.0)]), Anchor::Start);
     assert_eq!(anchor(100.0, 400.0, false, &[(50.0, 400.0)]), Anchor::End);
     assert_eq!(anchor(100.0, 300.0, false, &[(50.0, 350.0)]), Anchor::Middle);
-    assert_eq!(anchor(100.0, 300.0, false, &[]), Anchor::Middle);
+    // Nothing to judge by: the start in writing order.
+    assert_eq!(anchor(100.0, 300.0, false, &[]), Anchor::Start);
+    assert_eq!(anchor(100.0, 300.0, true, &[]), Anchor::End);
+    assert_eq!(anchor(90.0, 300.0, false, &[(72.0, 400.0)]), Anchor::Start);
     // Right to left: the start in writing order is the right edge.
     assert_eq!(anchor(100.0, 400.0, true, &[(50.0, 400.0)]), Anchor::End);
     assert_eq!(anchor(100.0, 300.0, true, &[(100.0, 400.0)]), Anchor::Start);

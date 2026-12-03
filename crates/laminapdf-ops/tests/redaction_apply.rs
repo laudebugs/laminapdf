@@ -557,6 +557,17 @@ mod positions {
         content(&doc)
     }
 
+    /// The character and word spacing a content sets other than to 0: none may stay once a
+    /// line's text is laid out again, since it held what the line's justification needed.
+    fn spacing(bytes: &[u8]) -> Vec<String> {
+        String::from_utf8_lossy(bytes)
+            .split('\n')
+            .flat_map(|l| l.split(" Tj ").map(str::trim).collect::<Vec<_>>())
+            .filter(|l| (l.ends_with(" Tw") || l.ends_with(" Tc")) && !l.starts_with("0 "))
+            .map(str::to_owned)
+            .collect()
+    }
+
     fn same_both_ways(pair: &str, short: &str, long: &str) {
         for text_mark in [true, false] {
             let a = applied(&format!("{pair}-a"), short, text_mark);
@@ -579,10 +590,13 @@ mod positions {
     #[test]
     fn a_justified_line_gives_the_same_content_and_keeps_no_spacing() {
         same_both_ways("text-justified", SHORT, LONG);
-        let bytes = applied("text-justified-b", LONG, true);
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(!text.contains(" Tw") || text.contains("0 Tw"));
-        assert!(!text.contains(" Tc") || text.contains("0 Tc"));
+        for (name, word) in [
+            ("text-justified-a", SHORT),
+            ("text-justified-b", LONG),
+            ("text-split-bt-b", LONG),
+        ] {
+            assert_eq!(spacing(&applied(name, word, true)), Vec::<String>::new(), "{name}");
+        }
     }
 
     #[test]
@@ -825,4 +839,247 @@ fn every_corpus_file_is_redacted_or_refused() {
         }
     }
     assert!(applied > 0, "no corpus file was redacted");
+}
+
+/// What review round 1 found: ways the removed width stayed recoverable or a layer stayed, each
+/// a width pair that must give the same content, or a page that must be refused.
+mod leaks {
+    use super::*;
+
+    /// Applies `marks(doc)` to `bytes` and returns the page's content, or the error's code.
+    fn applied_with(bytes: &[u8], marks: &dyn Fn(&Document) -> Vec<RedactArea>) -> Result<Vec<u8>, &'static str> {
+        let mut doc = open(bytes).with_appearances(AnnotationAppearances);
+        let areas = marks(&doc);
+        match mark_and_apply(&mut doc, areas) {
+            Ok(_) => Ok(content(&doc)),
+            Err(e) => Err(e.code()),
+        }
+    }
+
+    /// A text mark over each of `words`.
+    fn over(words: &[&'static str]) -> impl Fn(&Document) -> Vec<RedactArea> {
+        move |doc| words.iter().map(|w| RedactArea::text(quads_of(doc, w))).collect()
+    }
+
+    fn same(build: fn(&str) -> Vec<u8>, extra: &[&'static str]) {
+        let marks = |name: &'static str| {
+            let mut words = vec![name];
+            words.extend(extra);
+            words
+        };
+        let a = applied_with(&build(SHORT), &over(&marks(SHORT))).unwrap();
+        let b = applied_with(&build(LONG), &over(&marks(LONG))).unwrap();
+        assert!(
+            a == b,
+            "the content differs\n{}\n---\n{}",
+            String::from_utf8_lossy(&a),
+            String::from_utf8_lossy(&b)
+        );
+        for name in [SHORT, LONG] {
+            let bytes = applied_with(&build(name), &over(&marks(name))).unwrap();
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(!text.contains(name), "{name} is still in the content");
+        }
+    }
+
+    /// One visual line drawn in two passes: the words round the name first, placed where the
+    /// name ends, then the name itself.
+    fn two_passes(name: &str) -> Vec<u8> {
+        let x_name = 72.0 + width("The patient ");
+        let x_after = x_name + width(name) + width(" ");
+        page(
+            format!(
+                "BT /F1 12 Tf 72 714 Td (A line above the name, in its paragraph.) Tj ET BT /F1 12 Tf 72 700 Td (The patient ) Tj ET BT /F1 12 Tf {x_after:.3} 700 Td (was admitted today.) Tj ET BT /F1 12 Tf 72 686 Td (A line below it, in the same paragraph.) Tj ET BT /F1 12 Tf {x_name:.3} 700 Td ({name}) Tj ET"
+            )
+            .as_bytes(),
+            "",
+            &[],
+        )
+    }
+
+    #[test]
+    fn a_line_drawn_in_two_passes_moves_as_one() {
+        same(two_passes, &[]);
+    }
+
+    /// Two words marked apart, the space between them under neither mark.
+    fn two_words(first: &str) -> Vec<u8> {
+        page(
+            format!(
+                "BT /F1 12 Tf 14 TL 72 714 Td (A line above the name, in its paragraph.) Tj T* (Name: {first} Smith born in Leeds.) Tj T* (A line below it, in the same paragraph.) Tj ET"
+            )
+            .as_bytes(),
+            "",
+            &[],
+        )
+    }
+
+    #[test]
+    fn the_space_between_two_marks_goes_with_them() {
+        same(two_words, &["Smith"]);
+    }
+
+    /// A lone left-aligned line, with the margin set by a heading far above it.
+    fn lone(name: &str) -> Vec<u8> {
+        page(
+            format!(
+                "BT /F1 12 Tf 72 750 Td (Heading at the margin far above.) Tj ET BT /F1 12 Tf 72 700 Td (Name: {name} born in Leeds.) Tj ET"
+            )
+            .as_bytes(),
+            "",
+            &[],
+        )
+    }
+
+    #[test]
+    fn a_lone_line_keeps_its_start() {
+        same(lone, &[]);
+    }
+
+    /// The indented first line of a ragged-right paragraph.
+    fn indented(name: &str) -> Vec<u8> {
+        page(
+            format!(
+                "BT /F1 12 Tf 14 TL 72 742 Td (Last line of the paragraph before.) Tj ET BT /F1 12 Tf 14 TL 90 714 Td (Dear {name}, thank you for your letter.) Tj T* -18 0 Td (We have looked into the matter you raised) Tj T* (and will write again soon.) Tj ET"
+            )
+            .as_bytes(),
+            "",
+            &[],
+        )
+    }
+
+    #[test]
+    fn an_indented_first_line_keeps_its_start() {
+        same(indented, &[]);
+    }
+
+    /// An area mark drawn round the name with a margin of a point: its own width is the
+    /// name's, so what is left of it must not be drawn.
+    #[test]
+    fn an_area_round_a_name_leaves_no_sliver_as_wide_as_it() {
+        let around = |name: &'static str| {
+            move |_: &Document| {
+                let x0 = 72.0 + width("Name: ");
+                let x1 = x0 + width(name);
+                vec![area(x0 - 1.0, 698.0, x1 + 1.0, 709.0)]
+            }
+        };
+        let a = applied_with(&two_words(SHORT), &around(SHORT)).unwrap();
+        let b = applied_with(&two_words(LONG), &around(LONG)).unwrap();
+        assert!(
+            a == b,
+            "{}\n---\n{}",
+            String::from_utf8_lossy(&a),
+            String::from_utf8_lossy(&b)
+        );
+    }
+
+    /// The rest of the line drawn by a form placed after the name: it can't move, so applying
+    /// is refused.
+    fn form_after(name: &str) -> Vec<u8> {
+        let x_after = 72.0 + width("Name: ") + width(name) + 4.0;
+        let form = String::from_utf8(stream_body(
+            "/Type /XObject /Subtype /Form /BBox [0 -2 120 9] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>",
+            b"BT /F1 12 Tf 0 0 Td (aged 42, of Leeds.) Tj ET",
+        ))
+        .unwrap();
+        page(
+            format!(
+                "BT /F1 12 Tf 72 714 Td (A line above the name, in its paragraph.) Tj ET BT /F1 12 Tf 72 700 Td (Name: {name}) Tj ET q 1 0 0 1 {x_after:.3} 700 cm /Fx Do Q BT /F1 12 Tf 72 686 Td (A line below it, in the same paragraph.) Tj ET"
+            )
+            .as_bytes(),
+            "/XObject << /Fx 5 0 R >>",
+            &[form],
+        )
+    }
+
+    #[test]
+    fn a_form_after_the_gap_on_the_line_is_refused() {
+        for name in [SHORT, LONG] {
+            assert_eq!(
+                applied_with(&form_after(name), &over(&[name])),
+                Err("redaction-incomplete")
+            );
+        }
+    }
+
+    /// A drawing (a box) after the name on its line: its place holds the width too.
+    #[test]
+    fn a_drawing_after_the_gap_on_the_line_is_refused() {
+        let build = |name: &str| {
+            let x = 72.0 + width("Name: ") + width(name) + 4.0;
+            page(
+                format!("BT /F1 12 Tf 72 700 Td (Name: {name}) Tj ET {x:.3} 698 6 6 re f").as_bytes(),
+                "",
+                &[],
+            )
+        };
+        assert_eq!(applied_with(&build(LONG), &over(&[LONG])), Err("redaction-incomplete"));
+    }
+
+    /// Replacement text in a named property list stays in the resources until the structure
+    /// and property lists are scrubbed, so applying is refused.
+    #[test]
+    fn replacement_text_in_a_named_property_list_is_refused() {
+        let bytes = page(
+            b"BT /F1 12 Tf 14 TL 72 714 Td (A line above the name.) Tj T* (Name: ) Tj /Span /P1 BDC (Bartholomew) Tj EMC ( born in Leeds.) Tj ET",
+            "/Properties << /P1 << /ActualText (Bartholomew) >> >>",
+            &[],
+        );
+        assert_eq!(
+            applied_with(&bytes, &over(&["Bartholomew"])),
+            Err("redaction-incomplete")
+        );
+    }
+
+    /// A Type 3 glyph whose procedure shows text: the procedure stays in the font until fonts
+    /// are cut, so applying is refused.
+    #[test]
+    fn a_type3_glyph_whose_procedure_shows_text_is_refused() {
+        let procedure =
+            String::from_utf8(stream_body("", b"1000 0 d0 BT /F1 400 Tf 0 100 Td (SECRET-NAME) Tj ET")).unwrap();
+        let bytes = page(
+            b"BT /F1 12 Tf 72 700 Td (Name: ) Tj /T3 12 Tf (a) Tj /F1 12 Tf ( born in Leeds.) Tj ET",
+            "/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /T3 << /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 5 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> >>",
+            &[procedure],
+        );
+        let x = 72.0 + width("Name: ");
+        let marks = move |_: &Document| vec![area(x + 2.0, 700.0, x + 8.0, 708.0)];
+        assert_eq!(applied_with(&bytes, &marks), Err("redaction-incomplete"));
+    }
+
+    /// A mark with a chain of 2,000 replies listed newest first: the replies go with it, in
+    /// work that grows with their number.
+    #[test]
+    fn a_long_reply_chain_goes_with_its_mark() {
+        let count = 2000;
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        ];
+        let annots: Vec<String> = (5..6 + count).map(|n| format!("{n} 0 R")).collect();
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Annots [{}] >>",
+            annots.join(" ")
+        ));
+        objects.push(
+            String::from_utf8(stream_body(
+                "",
+                b"BT /F1 12 Tf 72 700 Td (Name: Bartholomew born) Tj ET",
+            ))
+            .unwrap(),
+        );
+        objects.push("<< /Type /Annot /Subtype /Redact /Rect [100 695 190 712] /P 3 0 R >>".to_owned());
+        for k in 0..count {
+            let parent = if k + 1 == count { 5 } else { 7 + k };
+            objects.push(format!(
+                "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Contents (r{k}) /IRT {parent} 0 R >>"
+            ));
+        }
+        let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+        let mut doc = open(&classic_with_root(&refs, ""));
+        apply(&mut doc, &["a5.0".parse().unwrap()]).unwrap();
+        let pages = doc.pages().unwrap();
+        assert_eq!(doc.annotations(&pages.get(0).unwrap()).unwrap().len(), 0);
+    }
 }

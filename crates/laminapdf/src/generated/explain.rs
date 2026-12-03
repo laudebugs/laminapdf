@@ -4537,7 +4537,7 @@ Applying a mark drawn over a letterhead that the page draws from a form.
 
 ## Data fields
 
-None: the page and the reason are in the message.
+None. The `location`'s `page_index` is the page; the reason is in the message.
 
 ## For contributors
 

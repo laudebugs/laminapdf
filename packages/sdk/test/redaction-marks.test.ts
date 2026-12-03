@@ -59,18 +59,14 @@ describe("redaction marks", () => {
     expect(isLaminaPdfError(e, "invalid-op")).toBe(true);
   });
 
-  it("selects whole tokens and gives each stretch its fixed box and its terms", () => {
+  it("selects whole words and gives each stretch its fixed box and its terms", () => {
     using doc = textLine();
-    // Part of "SECRET-text-2" on the second line only: the whole token goes.
+    // Part of "SECRET-text-2" on the second line only.
     const selection = doc.redactionSelection(0, [{ type: "area", rect: { x0: 150, y0: 680, x1: 156, y1: 690 } }]);
-    expect(selection.stretches.map((s) => s.text)).toEqual(["SECRET-text-2"]);
+    expect(selection.stretches.map((s) => s.text)).toEqual(["SECRET"]);
     expect(selection.stretches[0]?.snapped).toHaveLength(8);
-    // The stretch, ticked, and its words of four letters or more, offered unticked.
-    expect(selection.terms.map((t) => [t.text, t.kind, t.ticked])).toEqual([
-      ["SECRET-text-2", "stretch", true],
-      ["SECRET", "word", false],
-      ["text", "word", false],
-    ]);
+    // The word is the stretch itself, so it is offered once.
+    expect(selection.terms.map((t) => [t.text, t.kind, t.ticked])).toEqual([["SECRET", "stretch", true]]);
   });
 
   it("applies the frozen markRedaction sample", () => {

@@ -37,6 +37,8 @@ The two test tiers E12c's todo listed and left: a `redact` fuzz target (random m
 
 - [ ] Fuzz target and nightly step
 - [ ] Differential with exceptions
+- [ ] From E12c: `fixtures/redaction/text-ocr.pdf` (a scan with aligned invisible text) and `text-area-mark.pdf` (an area drawn round a name), with apply tests
+- [ ] From E12c: golden outputs of the text fixtures after applying, and secret markers in the `.expected.json` of the width pairs (`width-*`, `text-justified-*`, `text-split-bt-*`, `text-td-words-*`, `text-centred-*`, `text-right-*`, `text-rtl-*`, `text-rtl-justified`, `text-columns`), which list none now
 
 ## Acceptance criteria
 

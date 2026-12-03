@@ -47,7 +47,8 @@ With removal, scrubbing, the check and the save complete, remove the `laminapdf_
 
 - [ ] Remove the gate
 - [ ] SDK surface, example, `fixtures/ops/v1/` sample
-- [ ] Docs
+- [ ] Docs, including the security notes on redaction (what it removes, what it refuses, the residual leaks of E12 plan §3.2)
+- [ ] Re-tag the `Added in` lines of everything the `cfg` kept out of published builds (`ApplyRedactions`, `PlacedText`, `Removal::placed`) with the release that ships them
 
 ## Acceptance criteria
 

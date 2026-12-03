@@ -39,6 +39,7 @@ Fill `laminapdf_text::Glyph::ink` for TrueType, CFF and Type 1 glyphs, not only 
 - [ ] skrifa bounds for embedded programs
 - [ ] AFM boxes for the standard 14
 - [ ] A selection test per font kind where only the ink meets a mark
+- [ ] From E12c: `fixtures/redaction/text-type0.pdf` (an embedded Identity-H font with `ToUnicode`) and its apply test
 
 ## Acceptance criteria
 

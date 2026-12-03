@@ -57,6 +57,7 @@ Make the save the last line of defence: a save that includes an applied redactio
 - [ ] `redaction-leak` and acknowledgements
 - [ ] Rewrite reason and fresh `/ID[0]`
 - [ ] Redact-then-sign test
+- [ ] From E12c: a property test that applying then undoing redactions saves byte-identical output and redo the same bytes as the first apply (E12c checks the overlay snapshot only)
 
 ## Acceptance criteria
 

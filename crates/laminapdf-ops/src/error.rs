@@ -788,6 +788,10 @@ impl Error {
             | Self::AnnotationNotEditable(annot)
             | Self::FlattenWidget(annot)
             | Self::NotALink(annot) => annot_location(annot),
+            Self::RedactionIncomplete { page, .. } => Location {
+                page_index: u64::try_from(*page).ok(),
+                ..Location::NONE
+            },
             Self::UnknownField(field) | Self::FieldIsSignature(field) | Self::SignFieldSigned(field) => {
                 field_location(field)
             }
@@ -861,7 +865,6 @@ impl Error {
             | Self::NotEncrypted
             | Self::SanitiseIncomplete(_)
             | Self::SanitiseLimit
-            | Self::RedactionIncomplete { .. }
             | Self::ContentObjectStale { .. }
             | Self::ContentNotEditable { .. } => Location::NONE,
         }

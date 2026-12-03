@@ -35,7 +35,7 @@
 
 ## Tasks
 
-- [ ] Ungate the primitive and the layout
+- [ ] Ungate the primitive and the layout, and drop `PlacedText` from `GATED` in `tools/xtask/src/since.rs` once it is public
 - [ ] Covered text through it
 - [ ] Width-pair test: two files whose covered name differs in width strip to the same content
 

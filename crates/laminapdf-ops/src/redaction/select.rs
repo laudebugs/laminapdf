@@ -135,6 +135,9 @@ pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], marks: &[MarkBo
                 }
             }
         }
+        // Behind the redaction gate until the owner decides #973: the shipped preview keeps
+        // UAX #29's words, and the gated preview and apply both take whole tokens.
+        #[cfg(laminapdf_unstable_redaction)]
         widen_to_tokens(&text, &spans, line.start, &mut taken);
     }
     taken
@@ -145,6 +148,7 @@ pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], marks: &[MarkBo
 /// name a mark takes part of goes whole (`@example.com`, `555-` and `Jo-` don't stay). A token
 /// with a character of a script written without spaces is left as UAX #29 took it: there a
 /// token can be a whole sentence. Proposed, pending the owner's decision (#973).
+#[cfg(laminapdf_unstable_redaction)]
 fn widen_to_tokens(text: &str, spans: &[Range<usize>], first: usize, taken: &mut [bool]) {
     let spaceless: Vec<Range<usize>> = word_spans(text)
         .into_iter()
@@ -362,6 +366,7 @@ mod tests {
         assert_eq!(texts(&glyphs, &taken), "___John______");
     }
 
+    #[cfg(laminapdf_unstable_redaction)]
     #[test]
     fn a_mark_over_part_of_an_email_a_phone_number_or_a_hyphenated_name_takes_it_whole() {
         for (text, mark, want) in [

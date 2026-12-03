@@ -114,7 +114,7 @@ impl Segment {
 
 /// How wide a gap between two glyphs starts another column or table cell (E12 plan §3.2), in
 /// ems of the larger glyph.
-const COLUMN_GAP: f64 = 2.0;
+pub(super) const COLUMN_GAP: f64 = 2.0;
 
 /// The width of the gap a removed stretch leaves, in ems of its first glyph (E12 plan §3.2).
 pub(super) const PLACEHOLDER: f64 = 2.0;
@@ -161,7 +161,7 @@ pub(super) enum Anchor {
     Start,
     /// The end along the line.
     End,
-    /// The middle: centred, or not known.
+    /// The middle: centred.
     Middle,
 }
 
@@ -171,15 +171,32 @@ const EDGE_SLACK: f64 = 0.5;
 /// The edge a segment from `start` to `end` keeps, from the segments `neighbours` (start and end
 /// along the same line) of the lines around it: its start in writing order (the right of
 /// right-to-left text) when a neighbour shares it, else its far edge when a neighbour shares
-/// that, else its middle.
+/// that, else its middle when a neighbour shares its middle but not its start (centred text),
+/// else its start in writing order. Keeping the writing start is the default: a lone line, a
+/// heading or an indented first line starts where the margin or the indent puts it, which the
+/// removed text didn't set; only a line misjudged this way (a lone right-aligned or centred one)
+/// keeps an edge the width set.
 pub(super) fn anchor(start: f64, end: f64, right_to_left: bool, neighbours: &[(f64, f64)]) -> Anchor {
-    let starts = neighbours.iter().any(|(s, _)| (s - start).abs() <= EDGE_SLACK);
-    let ends = neighbours.iter().any(|(_, e)| (e - end).abs() <= EDGE_SLACK);
-    let (writing_start, far) = if right_to_left { (ends, starts) } else { (starts, ends) };
-    match (writing_start, far, right_to_left) {
-        (true, _, false) | (false, true, true) => Anchor::Start,
-        (true, _, true) | (false, true, false) => Anchor::End,
-        (false, false, _) => Anchor::Middle,
+    let near = |a: f64, b: f64| (a - b).abs() <= EDGE_SLACK;
+    let starts = neighbours.iter().any(|(s, _)| near(*s, start));
+    let ends = neighbours.iter().any(|(_, e)| near(*e, end));
+    let middle = f64::midpoint(start, end);
+    let centred = neighbours
+        .iter()
+        .any(|(s, e)| near(f64::midpoint(*s, *e), middle) && !near(*s, start));
+    let (writing, far, keep_writing, keep_far) = if right_to_left {
+        (ends, starts, Anchor::End, Anchor::Start)
+    } else {
+        (starts, ends, Anchor::Start, Anchor::End)
+    };
+    if writing {
+        keep_writing
+    } else if far {
+        keep_far
+    } else if centred {
+        Anchor::Middle
+    } else {
+        keep_writing
     }
 }
 
@@ -199,6 +216,8 @@ pub(super) struct Gap {
 pub(super) struct Laid {
     pub(super) targets: Vec<(usize, V)>,
     pub(super) gaps: Vec<Gap>,
+    /// Kept white space that goes with the removed stretches on both sides of it.
+    pub(super) spaces: Vec<usize>,
 }
 
 /// `v` to a thousandth: an edge measured as a sum of advances keeps none of the sum's noise.
@@ -217,6 +236,9 @@ pub(super) fn lay_out(axes: &Axes, segment: &Segment, anchor: Anchor) -> Laid {
     let mut placed: Vec<(usize, f64, f64)> = Vec::new();
     for (k, glyph) in glyphs.iter().enumerate() {
         if removed.get(k).copied().unwrap_or(false) {
+            if glyph.fate == Fate::Kept {
+                laid.spaces.push(glyph.index);
+            }
             if let Some(gap) = run.and_then(|open| laid.gaps.get_mut(open)) {
                 if glyph.index < gap.first {
                     gap.first = glyph.index;
