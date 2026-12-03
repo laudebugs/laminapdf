@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E10l` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E10h](../done/E10h-revision-diff-and-attacks.md) |
+| Depends on | [E10h](./E10h-revision-diff-and-attacks.md) |
 | ADRs | Amends ADR 0020 §8 |
 | Branch | `feat/e10l-metadata-after-signature` |
 | PR title | `feat(sign): permit metadata updates after a signature` |
 | Size | S (50–200) |
-| PR | — |
+| PR | [#960](https://github.com/laudebugs/laminapdf/pull/960) |
 
 ## Goal
 
@@ -50,19 +50,19 @@ Classify a change to `/Info`, the XMP stream, the catalog `/Version` or the cata
 
 ## Tasks
 
-- [ ] Judge: the four metadata changes are `permittedLtv` at every level
-- [ ] ADR 0020 §8 amendment and the known-limits sentence
-- [ ] Attack corpus and `check_attacks.py`, including the real pyHanko LTA files
-- [ ] Fuzz seeds and regression inputs
-- [ ] SDK and WASM docs and types if they change; `cargo xtask gen codes` if sources change
-- [ ] Capability rows, if affected
+- [x] Judge: the four metadata changes are `permittedLtv` at every level
+- [x] ADR 0020 §8 amendment and the known-limits sentence
+- [x] Attack corpus and `check_attacks.py`, including the real pyHanko LTA files
+- [x] Fuzz seeds and regression inputs
+- [x] SDK and WASM docs and types if they change; `cargo xtask gen codes` if sources change
+- [x] Capability rows, if affected (none: F.10 names no verdict)
 
 ## Acceptance criteria
 
-- [ ] A pyHanko archival update that writes `/Info` is `permittedLtv` on a `/P 1` certified file
-- [ ] A metadata change plus any other change is judged by the other change
-- [ ] `check_attacks.py` passes with no `milder_because` left for a metadata case
-- [ ] The planner still refuses to write metadata under a certification
+- [x] A pyHanko archival update that writes `/Info` is `permittedLtv` on a `/P 1` certified file
+- [x] A metadata change plus any other change is judged by the other change
+- [x] `check_attacks.py` passes with no `milder_because` left for a metadata case
+- [x] The planner still refuses to write metadata under a certification
 
 ## Post-merge checks
 
@@ -83,8 +83,18 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: this file moved `ready/` → `ongoing/` on `main`
-- [ ] Work PR opened; **PR** field filled in
+- [x] Claimed: this file moved `ready/` → `ongoing/` on `main`
+- [x] Work PR opened; **PR** field filled in
 - [ ] `/code-review` process followed
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR
+- [x] This file moved `ongoing/` → `done/` in the work PR
+
+## Outcome
+
+Built: `MetadataChanged` is class `PermittedLtv`, so a revision that changes only `/Info`, the XMP stream or the catalog `/Version` is `permittedLtv` at every level, `/P 1` included; with anything else it is judged by the rest. The real pyHanko archival updates (`pyhanko-lta-at-p1`, `pyhanko-lta2-at-p1`) are `permittedLtv` with no finding, and `fixtures/signed/two-signatures.pdf`'s first signature is `formFill` (the second signature) where it was `other`.
+
+The allowance is narrow (`revdiff/metadata.rs`, ADR 0020 amendment of 2026-12-02): what the metadata reaches is judged last, once every walk is done; only the `/Info` dictionary and the XMP stream themselves are metadata, and only where no walk reaches them in another context: an object they name, or a root reached otherwise, is judged as anything else a viewer follows; a moved or rewritten `/Info` must name a dictionary and `/Metadata` a stream held in the file, unfiltered or deflated once, neither reached otherwise, or the root is `catalogChanged`; a direct `/Metadata` is `catalogChanged`; `/Version` may only be raised to a version that exists (lowered, removed, a string, a reference or no version is `catalogChanged`); a trailer `/Info` moved or dropped, which E10h did not see at all (`none`), is `metadataChanged`. Work stays counted: a 10,000-entry `/Info` and a 9 MiB XMP rewrite are `permittedLtv` within the standard budget and `limitReached` within a small one.
+
+Judgement calls: an XMP stream with a filter chain, `/DecodeParms` or an external file is not metadata (no writer makes one; the classifier never decodes it either way); a new or changed object that the document information names is not metadata, as in pyHanko (an `/Info` with indirect values written after a signature is `other`); a `/Version` equal to the declared one is allowed. pyHanko allows any `/Info` and `/Version`, so the corpus records it as milder on the misshapen ones, where lamina is stricter.
+
+Corpus: 42 new files (the four changes at each level and on a file that has them, mixed with a content change, a fill, an annotation and other catalog keys, the metadata pointing at a page, a font, a field, the page content and a revived reference, misshapen roots, and `/Version` lowered, removed or garbled); `check_attacks.py` passes on all 134 against pyHanko 0.38.0, with no `milder_because` on a metadata case. Four of them are new `revision_diff` seeds.

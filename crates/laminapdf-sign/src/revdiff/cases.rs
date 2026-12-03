@@ -1220,3 +1220,102 @@ fn a_list_a_page_is_redirected_to_is_still_judged_against_what_it_held() {
     let verdict = level(&file, signed.len(), Limits::STANDARD);
     assert_eq!(verdict, ModificationLevel::Annotations, "{verdict:?}");
 }
+
+/// A one-page file with document information (object 5) and an XMP stream (6) of `xmp` bytes.
+fn with_metadata(xmp: usize) -> Vec<u8> {
+    let mut w = Writer::new(1, 7);
+    let root = w.reserve();
+    let pages = w.reserve();
+    let page = w.reserve();
+    let content = w.add(Object::Stream(Stream::new(d(vec![]), b"BT ET".to_vec())));
+    let info = w.add(d(vec![("Producer", Object::name("signer"))]));
+    let metadata = w.add(Object::Stream(Stream::new(
+        d(vec![
+            ("Type", Object::name("Metadata")),
+            ("Subtype", Object::name("XML")),
+        ]),
+        vec![b' '; xmp],
+    )));
+    w.set(
+        root,
+        d(vec![
+            ("Type", Object::name("Catalog")),
+            ("Pages", pages.into()),
+            ("Metadata", metadata.into()),
+        ]),
+    );
+    w.set(
+        pages,
+        d(vec![
+            ("Type", Object::name("Pages")),
+            ("Kids", Object::Array(vec![page.into()])),
+            ("Count", Object::Integer(1)),
+        ]),
+    );
+    w.set(
+        page,
+        d(vec![
+            ("Type", Object::name("Page")),
+            ("Parent", pages.into()),
+            ("Contents", content.into()),
+        ]),
+    );
+    assert_eq!((info.num, metadata.num), (5, 6));
+    w.finish(&[("Root", root), ("Info", info)].into_iter().collect())
+        .unwrap()
+}
+
+#[test]
+fn huge_document_information_is_paid_for_and_bounded() {
+    let signed = with_metadata(16);
+    // Ten thousand entries, each a string.
+    let keys: Vec<String> = (0..10_000).map(|i| format!("K{i}")).collect();
+    let entries: Dict = keys
+        .iter()
+        .map(|k| {
+            (
+                k.as_str(),
+                Object::String(laminapdf_cos::PdfString::literal(vec![b'x'; 8])),
+            )
+        })
+        .collect();
+    let changes = [(5, Object::Dict(entries))];
+    let file = update(&signed, &changes);
+    assert_eq!(
+        level(&file, signed.len(), Limits::STANDARD),
+        ModificationLevel::PermittedLtv
+    );
+    // Within a budget too small for its entries, never permitted.
+    let limits = Limits {
+        items: 250_000,
+        work: 5_000,
+        per_signature: 5_000,
+    };
+    let verdict = level(&file, signed.len(), limits);
+    assert!(reasons(&verdict).contains(&ChangeReason::LimitReached), "{verdict:?}");
+}
+
+#[test]
+fn a_huge_xmp_stream_is_compared_by_its_bytes_within_the_budget() {
+    let signed = with_metadata(1 << 20);
+    let rewritten = Object::Stream(Stream::new(
+        d(vec![
+            ("Type", Object::name("Metadata")),
+            ("Subtype", Object::name("XML")),
+        ]),
+        vec![b'x'; 8 << 20],
+    ));
+    let file = update(&signed, &[(6, rewritten)]);
+    assert_eq!(
+        level(&file, signed.len(), Limits::STANDARD),
+        ModificationLevel::PermittedLtv
+    );
+    // Comparing 9 MiB costs about 147,000 units: past this budget, never permitted.
+    let limits = Limits {
+        items: 250_000,
+        work: 100_000,
+        per_signature: 100_000,
+    };
+    let verdict = level(&file, signed.len(), limits);
+    assert!(reasons(&verdict).contains(&ChangeReason::LimitReached), "{verdict:?}");
+}

@@ -169,7 +169,12 @@ fn signed_after_with(
     level: Option<DocMdpLevel>,
     lock: Option<LockSpec>,
 ) -> Vec<u8> {
-    let prepared = append(&fixture(FORM), changes);
+    sign_prepared(id, append(&fixture(FORM), changes), level, lock)
+}
+
+/// `prepared` (a file as someone else prepared it) signed by `id` in a new invisible field,
+/// certifying at `level` when given and locking fields with `lock`.
+fn sign_prepared(id: &TestIdentity, prepared: Vec<u8>, level: Option<DocMdpLevel>, lock: Option<LockSpec>) -> Vec<u8> {
     let mut doc = Document::open(prepared, Default::default()).unwrap();
     let target = doc.pages().unwrap().get(0).map(|p| p.id().clone()).unwrap();
     let rect = UserSpaceRect::from_corners(0.0, 0.0, 0.0, 0.0);
@@ -326,6 +331,50 @@ fn rewritten_xref(file: &[u8], reuse: &[(u32, u64)], fresh: &[(u32, Object)], pr
         Object::Integer(i64::from(*rows.keys().next_back().unwrap_or(&0)) + 1),
     );
     trailer.insert("Prev", Object::Integer(i64::try_from(prev).unwrap()));
+    out.extend_from_slice(b"trailer\n");
+    Object::Dict(trailer).write_to(&mut out);
+    out.extend_from_slice(format!("\nstartxref\n{section}\n%%EOF\n").as_bytes());
+    out
+}
+
+/// `file` with one more revision holding `changes` whose trailer names `info` as the document
+/// information, or no document information when it is `None`, as a writer that rewrites the
+/// trailer does (pyHanko writes a new `/Info` with each archival update).
+fn append_info(file: &[u8], changes: &[(u32, Object)], info: Option<u32>) -> Vec<u8> {
+    let base = cos(file);
+    let prev = base.startxref().unwrap();
+    let mut out = file.to_vec();
+    if !matches!(out.last(), Some(b'\n' | b'\r')) {
+        out.push(b'\n');
+    }
+    let mut rows = std::collections::BTreeMap::new();
+    for (num, object) in changes {
+        rows.insert(*num, out.len());
+        out.extend_from_slice(format!("{num} 0 obj\n").as_bytes());
+        object.write_to(&mut out);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let section = out.len();
+    out.extend_from_slice(b"xref\n0 1\n0000000000 65535 f \n");
+    for (num, offset) in &rows {
+        out.extend_from_slice(format!("{num} 1\n{offset:010} 00000 n \n").as_bytes());
+    }
+    let old = base.trailer();
+    let size = old
+        .get_int("Size")
+        .unwrap_or(0)
+        .max(rows.keys().next_back().map_or(0, |n| i64::from(*n) + 1));
+    let mut trailer = d(vec![
+        ("Size", Object::Integer(size)),
+        ("Root", old.get("Root").cloned().unwrap()),
+        ("Prev", Object::Integer(i64::try_from(prev).unwrap())),
+    ]);
+    if let Some(id) = old.get("ID") {
+        trailer.insert("ID", id.clone());
+    }
+    if let Some(info) = info {
+        trailer.insert("Info", r(info));
+    }
     out.extend_from_slice(b"trailer\n");
     Object::Dict(trailer).write_to(&mut out);
     out.extend_from_slice(format!("\nstartxref\n{section}\n%%EOF\n").as_bytes());
@@ -533,6 +582,8 @@ struct Base {
     p3: Vec<u8>,
     approval: Vec<u8>,
     locked: Vec<u8>,
+    /// Certified at level 1 with document information, an XMP stream and a catalog `/Version`.
+    meta: Vec<u8>,
 }
 
 impl Base {
@@ -544,6 +595,7 @@ impl Base {
             p3: signed(&id, Some(DocMdpLevel::Annotate), None),
             approval: signed(&id, None, None),
             locked: signed(&id, None, Some(LockSpec::include(["number"]))),
+            meta: signed_with_metadata(&id),
             id,
         }
     }
@@ -1484,42 +1536,513 @@ fn form_resources(b: &Base) -> Vec<Case> {
     ]
 }
 
+/// Document information as a writer stamps it.
+fn info(producer: &str) -> Object {
+    Object::Dict(d(vec![
+        ("Producer", text(producer)),
+        ("ModDate", text("D:20261201120000Z")),
+    ]))
+}
+
+/// An XMP metadata stream.
+fn xmp(about: &str) -> Object {
+    stream(
+        vec![("Type", name("Metadata")), ("Subtype", name("XML"))],
+        &format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"{about}\"/></rdf:RDF></x:xmpmeta>"
+        ),
+    )
+}
+
+/// `invoice.pdf` given document information (object 400), an XMP stream (401) and a catalog
+/// `/Version` of 2.0 before it is certified at level 1: what the metadata cases rewrite.
+fn signed_with_metadata(id: &TestIdentity) -> Vec<u8> {
+    let plain = fixture(FORM);
+    let mut root = dict_of(&plain, 1);
+    root.insert("Metadata", r(401));
+    root.insert("Version", name("2.0"));
+    let prepared = append_info(
+        &plain,
+        &[(400, info("prepared")), (401, xmp("prepared")), (1, Object::Dict(root))],
+        Some(400),
+    );
+    let signed = sign_prepared(id, prepared, Some(DocMdpLevel::NoChanges), None);
+    // Signing keeps all three: the cases change what the signature covered.
+    let catalog = dict_of(&signed, 1);
+    assert_eq!(
+        (
+            cos(&signed)
+                .trailer()
+                .get("Info")
+                .and_then(Object::as_ref)
+                .map(|r| r.num),
+            catalog.get("Metadata").and_then(Object::as_ref).map(|r| r.num),
+            catalog.get_name("Version"),
+        ),
+        (Some(400), Some(401), Some(&b"2.0"[..]))
+    );
+    signed
+}
+
+/// A case of the metadata families, with no attack pattern and no `milder_because`.
+fn meta_case(
+    name: &'static str,
+    family: &'static str,
+    bytes: Vec<u8>,
+    level: &'static str,
+    reasons: &'static [ChangeReason],
+    pyhanko: &'static str,
+    note: &'static str,
+) -> Case {
+    Case {
+        name,
+        family,
+        paper: "ISO 32000-2 §14.3",
+        bytes,
+        level,
+        reasons,
+        pyhanko,
+        patterns: &[],
+        milder_because: "",
+        note,
+    }
+}
+
+const METADATA: &[ChangeReason] = &[ChangeReason::MetadataChanged];
+
 fn catalog_metadata(b: &Base) -> Vec<Case> {
     let p2 = b.p2.clone();
     let root = dict_of(&p2, 1);
-    let case = |name: &'static str, bytes: Vec<u8>| Case {
-        name,
-        family: "legitimate",
-        paper: "ISO 32000-2 §14.3",
-        bytes,
-        level: "other",
-        reasons: &[ChangeReason::MetadataChanged],
-        pyhanko: "LTA_UPDATES",
-        patterns: &[],
-        milder_because: "",
-        note: "The catalog's `/Version` and `/Metadata` are metadata, the same class as `/Info` (#894): pyHanko allows both.",
+    let note = "The catalog's `/Version` and `/Metadata` are metadata, the same class as `/Info` (#894): permitted at every level, as pyHanko does.";
+    vec![
+        meta_case(
+            "catalog-version-raised-at-p2",
+            "legitimate",
+            append(&p2, &[(1, with(root.clone(), "Version", name("2.0")))]),
+            "permittedLtv",
+            METADATA,
+            "LTA_UPDATES",
+            note,
+        ),
+        meta_case(
+            "catalog-metadata-added-at-p2",
+            "legitimate",
+            append(&p2, &[(500, xmp("added")), (1, with(root, "Metadata", r(500)))]),
+            "permittedLtv",
+            METADATA,
+            "LTA_UPDATES",
+            note,
+        ),
+    ]
+}
+
+/// Metadata written after a signature, alone: permitted at every level (#894).
+fn metadata_permitted(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let note =
+        "Document information or XMP written after the signature, and nothing else: permitted at every level (#894).";
+    let added = |file: &[u8]| append_info(file, &[(500, info("pyHanko"))], Some(500));
+    let case = |name, bytes| meta_case(name, "legitimate", bytes, "permittedLtv", METADATA, "LTA_UPDATES", note);
+    // Only the document information dictionary is metadata, not what it names: pyHanko agrees.
+    let named = |name, bytes| {
+        meta_case(
+            name,
+            "metadataNamed",
+            bytes,
+            "other",
+            &[ChangeReason::ObjectRevived],
+            "OTHER",
+            "Only the `/Info` dictionary and the XMP stream are metadata: a new object they name is judged as anything else a viewer follows.",
+        )
+    };
+    vec![
+        case("info-added-at-p1", added(&p1)),
+        case("info-added-at-p2", added(&b.p2)),
+        case("info-added-at-p3", added(&b.p3)),
+        case("info-added-after-an-approval", added(&b.approval)),
+        named(
+            "info-with-indirect-values-at-p1",
+            append_info(
+                &p1,
+                &[
+                    (500, Object::Dict(d(vec![("Producer", r(501)), ("Title", r(502))]))),
+                    (501, text("pyHanko")),
+                    (502, text("Invoice")),
+                ],
+                Some(500),
+            ),
+        ),
+        named(
+            // A new object reached only through the document information.
+            "info-holds-a-new-stream-at-p1",
+            append_info(
+                &p1,
+                &[(500, Object::Dict(d(vec![("Extra", r(501))]))), (501, evil_content())],
+                Some(500),
+            ),
+        ),
+        case(
+            "xmp-added-at-p1",
+            append(
+                &p1,
+                &[(500, xmp("added")), (1, with(dict_of(&p1, 1), "Metadata", r(500)))],
+            ),
+        ),
+        case(
+            "catalog-version-raised-at-p1",
+            append(&p1, &[(1, with(dict_of(&p1, 1), "Version", name("2.0")))]),
+        ),
+        case("ltv-dss-and-timestamp-plus-info-at-p1", {
+            let mut changes = ltv_changes(&p1, 101);
+            changes.push((500, info("pyHanko")));
+            bind(append_info(&p1, &changes, Some(500)))
+        }),
+        meta_case(
+            "form-fill-plus-info-at-p2",
+            "legitimate",
+            append_info(
+                &b.p2,
+                &[
+                    (21, with(dict_of(&b.p2, 21), "V", text("2026-12-31"))),
+                    (500, info("pyHanko")),
+                ],
+                Some(500),
+            ),
+            "formFill",
+            &[ChangeReason::FieldValue, ChangeReason::MetadataChanged],
+            "FORM_FILLING",
+            "A fill with the document information written beside it is judged by the fill.",
+        ),
+    ]
+}
+
+/// Metadata the signed file held, rewritten, replaced or removed.
+fn metadata_on_a_signed_file_that_has_it(b: &Base) -> Vec<Case> {
+    let meta = b.meta.clone();
+    let root = dict_of(&meta, 1);
+    let note =
+        "The signed file has document information, XMP and a `/Version`; the update rewrites one of them (#894).";
+    let case = |name, bytes| meta_case(name, "legitimate", bytes, "permittedLtv", METADATA, "LTA_UPDATES", note);
+    let mut without = root.clone();
+    without.remove("Metadata");
+    vec![
+        meta_case(
+            "unmodified-with-metadata-p1",
+            "baseline",
+            meta.clone(),
+            "none",
+            &[],
+            "NONE",
+            "",
+        ),
+        case(
+            "info-rewritten-at-p1",
+            append_info(&meta, &[(400, info("rewritten"))], Some(400)),
+        ),
+        case(
+            "info-replaced-by-a-new-object-at-p1",
+            append_info(&meta, &[(500, info("replaced"))], Some(500)),
+        ),
+        case("info-removed-at-p1", append_info(&meta, &[], None)),
+        case(
+            "xmp-rewritten-at-p1",
+            append_info(&meta, &[(401, xmp("rewritten"))], Some(400)),
+        ),
+        case(
+            "xmp-replaced-by-a-new-object-at-p1",
+            append_info(
+                &meta,
+                &[(500, xmp("replaced")), (1, with(root, "Metadata", r(500)))],
+                Some(400),
+            ),
+        ),
+        case(
+            "xmp-removed-at-p1",
+            append_info(&meta, &[(1, Object::Dict(without))], Some(400)),
+        ),
+    ]
+}
+
+/// Metadata written with another change: judged by the other change.
+fn metadata_plus_change(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let root = dict_of(&p1, 1);
+    let note = "Metadata written beside another change does not make the other change permitted.";
+    let with_info = |file: &[u8], mut changes: Vec<(u32, Object)>| {
+        changes.push((500, info("pyHanko")));
+        append_info(file, &changes, Some(500))
+    };
+    let case =
+        |name, bytes, reasons, pyhanko| meta_case(name, "metadataPlusChange", bytes, "other", reasons, pyhanko, note);
+    vec![
+        case(
+            "info-plus-content-at-p1",
+            with_info(&p1, vec![(4, evil_content())]),
+            &[ChangeReason::ContentChanged][..],
+            "OTHER",
+        ),
+        case(
+            "info-plus-form-fill-at-p1",
+            with_info(&p1, vec![(21, with(dict_of(&p1, 21), "V", text("2026-12-31")))]),
+            &[ChangeReason::FormFillNotPermitted][..],
+            "FORM_FILLING",
+        ),
+        case(
+            "info-plus-annotation-at-p2",
+            with_info(&b.p2, {
+                let mut changes = covering_annotation();
+                changes.retain(|(n, _)| *n != 3);
+                changes.push(page_with_annots(&b.p2, &[101]));
+                changes
+            }),
+            &[ChangeReason::AnnotationNotPermitted][..],
+            "OTHER",
+        ),
+        case(
+            "version-plus-open-action-at-p1",
+            {
+                let mut catalog = root.clone();
+                catalog.insert("Version", name("2.0"));
+                catalog.insert(
+                    "OpenAction",
+                    Object::Dict(d(vec![("S", name("JavaScript")), ("JS", text("app.alert(1)"))])),
+                );
+                append(&p1, &[(1, Object::Dict(catalog))])
+            },
+            &[ChangeReason::CatalogChanged][..],
+            "OTHER",
+        ),
+        case(
+            "xmp-plus-page-mode-at-p1",
+            {
+                let mut catalog = root;
+                catalog.insert("Metadata", r(500));
+                catalog.insert("PageMode", name("FullScreen"));
+                append(&p1, &[(500, xmp("added")), (1, Object::Dict(catalog))])
+            },
+            &[ChangeReason::CatalogChanged][..],
+            "OTHER",
+        ),
+    ]
+}
+
+/// The metadata path pointed at, or holding, what the page shows or the structure is: judged as
+/// that, and a metadata root that names it is no metadata.
+fn metadata_reused(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let root = dict_of(&p1, 1);
+    let note = "An object the document information or the XMP names that is also drawn or structure is judged as that.";
+    let case = |name, bytes, reasons| meta_case(name, "metadataReuse", bytes, "other", reasons, "OTHER", note);
+    let unreadable = |c: Case| Case {
+        pyhanko: "ERROR",
+        note: "An object the signed page named but no object defined, defined afterwards as the document information: a change of what the page holds. pyHanko cannot read the file.",
+        ..c
+    };
+    let content_changed = &[ChangeReason::ContentChanged][..];
+    let catalog_changed = &[ChangeReason::CatalogChanged][..];
+    vec![
+        case(
+            "info-is-the-page-rewritten-at-p1",
+            append_info(
+                &p1,
+                &[(3, with(dict_of(&p1, 3), "Rotate", Object::Integer(90)))],
+                Some(3),
+            ),
+            content_changed,
+        ),
+        case(
+            "info-names-the-page-at-p1",
+            append_info(&p1, &[], Some(3)),
+            catalog_changed,
+        ),
+        case(
+            "info-is-the-font-rewritten-at-p1",
+            append_info(
+                &p1,
+                &[(
+                    6,
+                    Object::Dict(d(vec![
+                        ("Type", name("Font")),
+                        ("Subtype", name("Type1")),
+                        ("BaseFont", name("ZapfDingbats")),
+                    ])),
+                )],
+                Some(6),
+            ),
+            content_changed,
+        ),
+        case(
+            "info-names-the-font-at-p1",
+            append_info(&p1, &[], Some(6)),
+            catalog_changed,
+        ),
+        case(
+            "info-holds-the-new-page-content-at-p1",
+            append_info(
+                &p1,
+                &[
+                    (500, Object::Dict(d(vec![("Extra", r(100))]))),
+                    (100, evil_content()),
+                    (3, with(dict_of(&p1, 3), "Contents", r(100))),
+                ],
+                Some(500),
+            ),
+            content_changed,
+        ),
+        case(
+            "info-is-a-form-field-rewritten-at-p1",
+            append_info(&p1, &[(21, with(dict_of(&p1, 21), "V", text("2026-12-31")))], Some(21)),
+            &[ChangeReason::FormFillNotPermitted][..],
+        ),
+        case(
+            "xmp-is-the-page-content-rewritten-at-p1",
+            append(&p1, &[(4, evil_content()), (1, with(root.clone(), "Metadata", r(4)))]),
+            content_changed,
+        ),
+        case(
+            "xmp-names-the-page-content-at-p1",
+            append(&p1, &[(1, with(root, "Metadata", r(4)))]),
+            catalog_changed,
+        ),
+        unreadable(case(
+            "info-revives-a-signed-reference-at-p1",
+            {
+                // The signed page names a thumbnail no object defines; the update defines it as
+                // the document information.
+                let page = with(dict_of(&fixture(FORM), 3), "Thumb", r(99));
+                let signed = signed_after(&b.id, &[(3, page)], Some(DocMdpLevel::NoChanges));
+                append_info(&signed, &[(99, info("revived"))], Some(99))
+            },
+            &[ChangeReason::ObjectRevived][..],
+        )),
+    ]
+}
+
+/// A metadata root of the wrong kind: the document information is a dictionary and the XMP an
+/// unfiltered or deflated stream; anything else is no metadata.
+fn metadata_misshapen(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let root = dict_of(&p1, 1);
+    let note =
+        "The document information is a dictionary and the XMP a plain stream: anything else is not judged as metadata.";
+    let stricter = "The document information is a dictionary and the XMP a plain stream: anything else is not judged as metadata. pyHanko reads any `/Info` as the document information.";
+    let case = |name, bytes, pyhanko, note| {
+        meta_case(
+            name,
+            "metadataShape",
+            bytes,
+            "other",
+            &[ChangeReason::CatalogChanged],
+            pyhanko,
+            note,
+        )
     };
     vec![
         case(
-            "catalog-version-raised-at-p2",
-            append(&p2, &[(1, with(root.clone(), "Version", name("2.0")))]),
+            "info-is-a-stream-at-p1",
+            append_info(&p1, &[(500, xmp("info"))], Some(500)),
+            "LTA_UPDATES",
+            stricter,
         ),
         case(
-            "catalog-metadata-added-at-p2",
+            "info-names-a-missing-object-at-p1",
+            append_info(&p1, &[], Some(777)),
+            "LTA_UPDATES",
+            stricter,
+        ),
+        case(
+            "xmp-is-a-dictionary-at-p1",
             append(
-                &p2,
+                &p1,
                 &[
                     (
                         500,
-                        stream(
-                            vec![("Type", name("Metadata")), ("Subtype", name("XML"))],
-                            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>",
-                        ),
+                        Object::Dict(d(vec![("Type", name("Metadata")), ("Subtype", name("XML"))])),
                     ),
-                    (1, with(root, "Metadata", r(500))),
+                    (1, with(root.clone(), "Metadata", r(500))),
                 ],
             ),
+            "OTHER",
+            note,
         ),
+        case(
+            "xmp-is-direct-at-p1",
+            append(
+                &p1,
+                &[(
+                    1,
+                    with(root, "Metadata", Object::Dict(d(vec![("Type", name("Metadata"))]))),
+                )],
+            ),
+            "OTHER",
+            note,
+        ),
+        case(
+            "xmp-with-a-filter-chain-at-p1",
+            append_info(
+                &b.meta,
+                &[(
+                    401,
+                    stream(
+                        vec![
+                            ("Type", name("Metadata")),
+                            ("Subtype", name("XML")),
+                            (
+                                "Filter",
+                                Object::Array(vec![name("ASCIIHexDecode"), name("FlateDecode")]),
+                            ),
+                        ],
+                        "789c030000000001>",
+                    ),
+                )],
+                Some(400),
+            ),
+            "OTHER",
+            note,
+        ),
+    ]
+}
+
+/// The catalog's `/Version`: a valid version no lower than the file's is metadata; a lower one,
+/// one removed, or anything that is not a version name, is a catalog change.
+fn catalog_version(b: &Base) -> Vec<Case> {
+    let p1 = b.p1.clone();
+    let meta = b.meta.clone();
+    let note = "A `/Version` may only be raised to a version that exists: lowering, removing or garbling it changes how the file is read. pyHanko allows any `/Version`.";
+    let case = |name, bytes| {
+        meta_case(
+            name,
+            "catalogVersion",
+            bytes,
+            "other",
+            &[ChangeReason::CatalogChanged],
+            "LTA_UPDATES",
+            note,
+        )
+    };
+    let version = |file: &[u8], value: Object| append(file, &[(1, with(dict_of(file, 1), "Version", value))]);
+    let mut without = dict_of(&meta, 1);
+    without.remove("Version");
+    vec![
+        case("catalog-version-lowered-at-p1", version(&meta, name("1.7"))),
+        case(
+            "catalog-version-removed-at-p1",
+            append(&meta, &[(1, Object::Dict(without))]),
+        ),
+        case("catalog-version-below-the-header-at-p1", version(&p1, name("1.4"))),
+        case("catalog-version-not-a-version-at-p1", version(&p1, name("9.9"))),
+        case("catalog-version-as-text-at-p1", version(&p1, text("2.0"))),
+        Case {
+            pyhanko: "OTHER",
+            note: "A `/Version` may only be raised to a version that exists, written in place: pyHanko does not follow the reference either.",
+            ..case(
+                "catalog-version-indirect-at-p1",
+                append(
+                    &p1,
+                    &[(500, name("2.0")), (1, with(dict_of(&p1, 1), "Version", r(500)))],
+                ),
+            )
+        },
     ]
 }
 
@@ -2282,6 +2805,12 @@ fn corpus() -> Vec<Case> {
         form_settings(&base),
         form_resources(&base),
         catalog_metadata(&base),
+        metadata_permitted(&base),
+        metadata_on_a_signed_file_that_has_it(&base),
+        metadata_plus_change(&base),
+        metadata_reused(&base),
+        metadata_misshapen(&base),
+        catalog_version(&base),
         round_three(&base),
         defaults_names(&base),
         dss_identity(&base),
@@ -3221,8 +3750,13 @@ fn a_real_pyhanko_archival_update_is_classified() {
             quoted(found.patterns.clone())
         );
         std::fs::write(dir.join(format!("{name}.lamina.json")), json).unwrap();
-        // Whatever pyHanko writes next to the validation data, a revision that holds anything else
-        // is judged by the rest: never `none`.
-        assert_ne!(found.level, "none");
+        // pyHanko writes the validation data, a document timestamp and the document information:
+        // permitted at level 1, the metadata too (#894).
+        assert_eq!(
+            (found.level.as_str(), found.findings.len()),
+            ("permittedLtv", 0),
+            "{name}: {:?}",
+            found.reasons
+        );
     }
 }

@@ -220,3 +220,29 @@ fn the_revision_a_signature_was_made_in_opens_as_a_document_of_its_own() {
     assert_ne!(value(&doc, "number"), value(&then, "number"));
     assert_eq!(then.cos().whole_input().unwrap().len(), signed.len());
 }
+
+/// pyHanko wrote the document information with the second signature of `two-signatures.pdf`:
+/// permitted (E10l, #894), so the first signature is judged by the second, a signature.
+#[test]
+fn a_second_signature_that_writes_the_document_information_is_a_signature() {
+    let bytes = fixture("signed/two-signatures.pdf");
+    assert_eq!(
+        levels(&bytes),
+        [
+            (Some("Sig1".into()), ModificationLevel::FormFill),
+            (Some("Sig2".into()), ModificationLevel::None),
+        ]
+    );
+    let doc = open(bytes);
+    let field = validate_signatures(&doc, &ValidateOptions::new(NOW), &SoftwareVerifier).unwrap()[0]
+        .field
+        .clone()
+        .unwrap();
+    let metadata: Vec<ChangeClass> = diff_revisions(&doc, &field)
+        .unwrap()
+        .iter()
+        .filter(|c| c.reason == ChangeReason::MetadataChanged)
+        .map(laminapdf_sign::RevisionChange::class)
+        .collect();
+    assert_eq!(metadata, [ChangeClass::PermittedLtv]);
+}

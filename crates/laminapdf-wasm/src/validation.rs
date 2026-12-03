@@ -428,10 +428,10 @@ pub(crate) struct RevisionChangeJs {
     pub object: Option<u32>,
     /// Why it is classified as it is: `dssData`, `documentTimestamp`, `extensions`, `fieldValue`,
     /// `fieldAppearance`, `formSettings`, `signatureFlags`, `signatureAdded`, `signatureFieldAdded`, `annotationAdded`,
-    /// `annotationChanged`, `annotationRemoved` (allowed), or `contentChanged`, `objectFreed`,
+    /// `annotationChanged`, `annotationRemoved`, `metadataChanged` (allowed), or `contentChanged`, `objectFreed`,
     /// `objectRevived`, `catalogChanged`, `pageTreeChanged`, `formFieldChanged`, `fieldCreated`,
     /// `fieldLocked`, `signatureChanged`, `signatureNotBound`, `visibleSignature`, `coveringAnnotation`, `unsignedFieldAppearance`, `dssOverwritten`,
-    /// `metadataChanged`, `formFillNotPermitted`, `signatureNotPermitted`, `annotationNotPermitted`,
+    /// `formFillNotPermitted`, `signatureNotPermitted`, `annotationNotPermitted`,
     /// `repaired`, `prevSkipsSignedRevision`, `unlistedObject`, `unreadable` or `limitReached`.
     #[tsify(
         type = "\"dssData\" | \"documentTimestamp\" | \"extensions\" | \"fieldValue\" | \"fieldAppearance\" | \"formSettings\" | \"signatureFlags\" | \"signatureAdded\" | \"signatureFieldAdded\" | \"annotationAdded\" | \"annotationChanged\" | \"annotationRemoved\" | \"contentChanged\" | \"objectFreed\" | \"objectRevived\" | \"catalogChanged\" | \"pageTreeChanged\" | \"formFieldChanged\" | \"fieldCreated\" | \"fieldLocked\" | \"signatureChanged\" | \"signatureNotBound\" | \"visibleSignature\" | \"coveringAnnotation\" | \"unsignedFieldAppearance\" | \"dssOverwritten\" | \"metadataChanged\" | \"formFillNotPermitted\" | \"signatureNotPermitted\" | \"annotationNotPermitted\" | \"repaired\" | \"prevSkipsSignedRevision\" | \"unlistedObject\" | \"unreadable\" | \"limitReached\""

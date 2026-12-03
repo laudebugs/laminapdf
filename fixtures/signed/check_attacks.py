@@ -22,8 +22,8 @@ The checks:
 * with `--make-lta`, a real pyHanko archival update (a document timestamp and the validation data
   it writes, and a second round over the `/DSS` the first wrote) is appended to the file certified at level 1 first, made with a throwaway timestamp
   authority, and lamina's verdict on it (`pyhanko-lta-at-p1.lamina.json`, which the Rust test
-  writes next) is held to what the doc says: never unmodified, and where it is `other`, only for
-  what pyHanko writes besides validation data (the document information);
+  writes next) is held to pyHanko's: `permittedLtv` with no finding, the document information
+  pyHanko writes with the validation data included (todo E10l, #894);
 * every attack file is reported modified or invalid by lamina: `none` is only for the files of
   the families `baseline` and `legitimate`.
 
@@ -149,13 +149,11 @@ def check_lta(directory: Path) -> list[str]:
         if theirs != "LTA_UPDATES":
             problems.append(f"{stem}.pdf: pyHanko says {theirs}, recorded LTA_UPDATES")
         found = json.loads(ours.read_text())
-        # pyHanko writes the document information with its archival update: lamina follows the ADR
-        # (anything but validation data and timestamps is suspicious) until E10l (the owner decided to permit it, #894).
-        # The `/DSS` it writes again, in new objects on the second round, is kept, not overwritten.
-        allowed = {"metadataChanged"}
-        unexplained = [f for f in found["findings"] if f not in allowed]
-        if found["lamina"] not in ("permittedLtv", "other") or unexplained:
-            problems.append(f"{stem}.pdf: lamina says {found['lamina']} for {unexplained}")
+        # pyHanko writes the document information with its archival update, which is permitted
+        # (ADR 0020, E10l amendment), and the `/DSS` it writes again in new objects on the second
+        # round is kept, not overwritten: validation data and metadata only.
+        if found["lamina"] != "permittedLtv" or found["findings"]:
+            problems.append(f"{stem}.pdf: lamina says {found['lamina']} for {found['findings']}, not permittedLtv")
     return problems
 
 

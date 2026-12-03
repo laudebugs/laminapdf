@@ -221,20 +221,20 @@ describe("what changed after a signature", () => {
   it("[cap F.10 pdf read] says what followed the first of two signatures, and that nothing followed the newest", async () => {
     using doc = open("two-signatures.pdf");
     const reports = await validate(doc, { now: NOW });
-    // pyHanko updated the document information when it made the second signature, which lamina
-    // reports with the signature instead of passing over (pyHanko's analysis allows it).
+    // pyHanko updated the document information when it made the second signature: permitted, as
+    // pyHanko's analysis allows it, so the second signature is what the first is judged by.
     expect(reports.map((r) => [r.fieldName, r.modifications.status])).toEqual([
-      ["Sig1", "other"],
+      ["Sig1", "formFill"],
       ["Sig2", "none"],
     ]);
-    expect(reports[0]?.modifications.findings?.map((f) => f.reason)).toEqual(["metadataChanged"]);
+    expect(reports[0]?.modifications.findings).toBeUndefined();
     const first = reports[0]?.field ?? "";
     // Both records are exported by name.
     const changes: RevisionChange[] = doc.diffRevisions(first);
     const modifications: SignatureModifications | undefined = reports[0]?.modifications;
-    expect(modifications?.status).toBe("other");
+    expect(modifications?.status).toBe("formFill");
     expect(changes.map((c) => c.class)).toContain("signature");
-    expect(changes.map((c) => c.reason)).toContain("metadataChanged");
+    expect(changes.find((c) => c.reason === "metadataChanged")?.class).toBe("permittedLtv");
     // The change in plain words, never an empty string.
     expect(changes.every((c) => c.description.length > 0)).toBe(true);
     expect(doc.diffRevisions(reports[1]?.field ?? "")).toEqual([]);
