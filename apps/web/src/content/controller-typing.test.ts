@@ -196,8 +196,9 @@ beforeEach(() => {
   });
 });
 
+// The stubbed globals stay: a test's controller can still draw after the test has ended, and each
+// test stubs them again. The file's own environment is discarded with them.
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 

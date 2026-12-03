@@ -66,3 +66,32 @@ describe("the Comments panel with hidden comments", () => {
     expect(render({ hiddenCount: 0, groups: [] })).toContain("No comments yet");
   });
 });
+
+// Select all shown ticks what the counts include, and a hidden row says it is one
+// (https://github.com/laudebugs/laminapdf/issues/983).
+describe("a hidden comment's row", () => {
+  const SEEN: CommentThreadItem = { ...HIDDEN, id: "a2", note: "In sight", hidden: false };
+  const both = { total: 1, open: 1, groups: [{ title: undefined, threads: [HIDDEN, SEEN] }] };
+  /** The "Select all shown" checkbox's markup: the label holding those words. */
+  const selectAll = (html: string) => html.match(/<label(?:(?!<\/label>).)*Select all shown/s)?.[0] ?? "";
+
+  it("says Hidden, and no other row does", () => {
+    expect(render(both).match(/>Hidden</g)).toHaveLength(1);
+  });
+
+  it("leaves Select all shown ticked once every counted comment is, though it isn't", () => {
+    const html = selectAll(render({ ...both, selected: new Set(["a2"]) }));
+    expect(html).toContain('data-selected="true"');
+    expect(html).not.toContain("data-indeterminate");
+  });
+
+  it("ticked by hand leaves Select all shown mixed, and counts in the footer", () => {
+    const html = render({ ...both, selected: new Set(["a1"]) });
+    expect(selectAll(html)).toContain('data-indeterminate="true"');
+    expect(html).toContain("1 selected");
+  });
+
+  it("alone gives Select all shown nothing to tick", () => {
+    expect(selectAll(render({}))).toContain('data-disabled="true"');
+  });
+});

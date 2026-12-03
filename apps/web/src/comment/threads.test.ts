@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   counts,
   hiddenAmong,
+  hiddenAnnotations,
   matches,
   NO_FILTER,
   onScreen,
@@ -143,6 +144,11 @@ describe("hidden comments", () => {
 
   it("are counted apart", () => {
     expect([onScreen(all).map((t) => t.id), hiddenAmong(all)]).toEqual([["a1", "a3"], 1]);
+  });
+
+  it("take their replies and states with them out of the toolbar's count", () => {
+    const parts = ["r1", "s1"];
+    expect([...hiddenAnnotations([first, { ...second, hidden: true, parts }])]).toEqual(["a2", "r1", "s1"]);
   });
 
   it("stay in the list", () => {

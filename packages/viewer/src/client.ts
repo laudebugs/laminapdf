@@ -1147,12 +1147,16 @@ export class ViewerClient {
   /**
    * The document's comments as threads in document order, as they are now: each comment with
    * its replies, review states, the text it marks and whether its thread is broken, what a
-   * Comments panel lists.
+   * Comments panel lists. `pages` (0-based, since 0.9.0) keeps the threads whose comments are on
+   * those pages.
    *
    * @since 0.7.0
    */
-  async commentThreads(options: ViewerCallOptions = {}): Promise<readonly CommentThread[]> {
-    return this.call("commentThreads", [], { priority: "background", ...options });
+  async commentThreads(
+    options: ViewerCallOptions & { readonly pages?: readonly number[] } = {},
+  ): Promise<readonly CommentThread[]> {
+    const { pages, ...call } = options;
+    return this.call("commentThreads", pages === undefined ? [] : [pages], { priority: "background", ...call });
   }
 
   /**
