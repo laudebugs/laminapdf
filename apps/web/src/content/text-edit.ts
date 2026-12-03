@@ -400,7 +400,7 @@ export class TextEditor {
     if (this.#typing === undefined || this.#typing.text !== text) return false;
     const shown = this.#typing.shown;
     this.#typing = { ...this.#typing, plan, planned: text, shown };
-    if (plan.kind === "refused" || plan.kind === "missing") {
+    if (plan.kind === "refused" || plan.kind === "missing" || plan.kind === "unloaded") {
       this.#host.changed();
       return false;
     }

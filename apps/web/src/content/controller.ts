@@ -6,11 +6,11 @@
 // once, when the edit is made.
 
 import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
-import type { Platform, ShellLayout, ToastQueue, ToolModule } from "@laminapdf/ui";
+import type { Platform, ShellLayout, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { carriesComments } from "../comment/comment-files.ts";
-import { DocumentFonts } from "../fonts/document-fonts.ts";
+import { DocumentFonts, type TextFonts } from "../fonts/document-fonts.ts";
 import { type FontChoice, FontFileError, FontRegistry } from "../fonts/registry.ts";
 import { pointOn, turn, unturn } from "../page-points.ts";
 import { pickedFile } from "../picked-file.ts";
@@ -169,6 +169,11 @@ export interface PictureFacts {
   readonly smaller: boolean;
 }
 
+/** The start of `text`, for a message that names it. */
+function excerptOf(text: string): string {
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+}
+
 /** Edit mode's state over one open document. */
 export class ContentController {
   readonly #engine: Engine;
@@ -194,6 +199,10 @@ export class ContentController {
   #polygon: { page: number; points: Point[]; hover: Point | undefined } | undefined;
   #nudge: { item: Item; dx: number; dy: number; timer: ReturnType<typeof setTimeout> } | undefined;
   #textCopy: Promise<void> | undefined;
+  /** The attempt to end typing that is waiting for its fonts, and the box it is for. */
+  #ending: { readonly typing: Typing; readonly closed: Promise<boolean> } | undefined;
+  /** The last word on a font that didn't load, which the next one replaces. */
+  #fontToast: ToastHandle | undefined;
   /** The changes in flight, in the order they were asked for. */
   #queue: Promise<void> = Promise.resolve();
   #measured = 0;
@@ -382,6 +391,8 @@ export class ContentController {
       });
     this.#prefetch();
     this.#render();
+    // A box that couldn't be saved when the mode was left is back, with its fields.
+    if (this.#state.typing !== undefined) this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
   }
 
   /** Edit mode was left: typing ends, the selection goes and everything it put over the page is taken off. */
@@ -392,10 +403,7 @@ export class ContentController {
     // Text typed into on the page is saved before what was read of it is forgotten.
     const unsaved = this.#text.editor.typing?.text;
     void this.#text.editor.finish().then((ended) => {
-      if (!ended && unsaved !== undefined) {
-        const text = unsaved.length > 80 ? `${unsaved.slice(0, 80)}…` : unsaved;
-        this.#host.toasts.add({ message: laterMessage("content.text.leftUnsaved", { text }) });
-      }
+      if (!ended && unsaved !== undefined) this.#sayUnsaved(unsaved);
       this.#text.editor.reset();
     });
     // A question still open is answered with a cancel, or it would return with the mode.
@@ -968,8 +976,12 @@ export class ContentController {
     this.#render();
   }
 
-  /** Opens a box on `page` in `rect` for typing a new text. */
+  /** Opens a box on `page` in `rect` for typing a new text, once any open box has closed. */
   openText(page: number, rect: Box): void {
+    if (this.#state.typing !== undefined) {
+      this.#afterTyping(() => this.openText(page, rect));
+      return;
+    }
     this.select(page);
     this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
     this.#set({ typing: { page, id: undefined, rect, text: "", look: this.#state.look } });
@@ -982,6 +994,13 @@ export class ContentController {
     const item = this.#state.selected;
     const spec = item?.added.object;
     if (item === undefined || spec === undefined || !("text" in spec)) return;
+    const open = this.#state.typing;
+    if (open !== undefined) {
+      // Already typing into it: starting again from the object would drop what was typed.
+      if (open.id === item.id) requestAnimationFrame(() => this.#layer.focusEditor());
+      else this.#afterTyping(() => this.editSelectedText());
+      return;
+    }
     const look = lookOfBlock(spec.text, this.#objectFonts.get(item.id));
     const rect = boxAround(corners(item.frame));
     const text = spec.text.runs.map((r) => r.text).join("");
@@ -1001,77 +1020,158 @@ export class ContentController {
     return this.#state.typing !== undefined;
   }
 
-  /** Ends typing: the text becomes an object, or changes the one being edited; an empty new box goes without an op. */
-  async #endTyping(): Promise<void> {
+  /**
+   * Ends typing: the text becomes an object, or changes the one being edited; an empty new box goes
+   * without an op. The box stays open, with its text, until the fonts it needs are here. Whether it
+   * closed.
+   */
+  #endTyping(): Promise<boolean> {
     const typing = this.#state.typing;
-    if (typing === undefined) return;
-    const text = this.#layer.typed() || typing.text;
-    this.#set({ typing: undefined });
-    this.#render();
-    if (text.trim() === "" || this.sizeOf(typing.page) === undefined) {
-      // Nothing typed: no op, and no inspector for a box that never was.
-      if (typing.id === undefined) this.select(0);
-      return;
-    }
-    const plan = await this.#fonts
-      .forText(typing.look.fontId, text)
-      .catch(() => ({ fonts: [typing.look.fontId], missing: [] as string[] }));
-    this.#set({ known: this.#state.known + 1 });
-    if (plan.missing.length > 0) {
-      this.#host.toasts.add({ message: laterMessage("content.font.missing", { characters: plan.missing.join(" ") }) });
-      this.#set({ typing });
-      this.#render();
-      return;
-    }
-    const look: TextLook = { ...typing.look, fonts: plan.fonts };
-    const [x0, , x1] = typing.rect;
-    const width = Math.max(x1 - x0, 24);
-    const measured = heightFor(text, width, look.size, cssFamily(typing.look.fontId), look.bold, look.italic);
-    const height = Math.max(this.#layer.typedHeight(typing.page), measured);
-    const id = typing.id ?? newId();
-    this.#objectFonts.set(id, typing.look.fontId);
-    if (typing.id === undefined) await this.#addText(typing, id, text, look, height);
-    else await this.#editText(typing, text, look, height);
+    if (typing === undefined) return Promise.resolve(true);
+    // A press and the blur it causes are one attempt.
+    if (this.#ending?.typing === typing) return this.#ending.closed;
+    const closed = this.#closeTyping(typing);
+    this.#ending = { typing, closed };
+    void closed.finally(() => {
+      if (this.#ending?.closed === closed) this.#ending = undefined;
+    });
+    return closed;
   }
 
-  async #addText(typing: Typing, id: string, text: string, look: TextLook, height: number): Promise<void> {
+  /** Runs `next` once the open box has closed, unless Edit mode is left or entered meanwhile. */
+  #afterTyping(next: () => void): void {
+    const on = this.#on;
+    void this.#endTyping().then((closed) => {
+      if (closed && this.#on === on) next();
+    });
+  }
+
+  /** `#endTyping`'s one attempt for the box `typing`. */
+  async #closeTyping(typing: Typing): Promise<boolean> {
+    const text = this.#layer.typed() || typing.text;
+    if (text.trim() === "" || this.sizeOf(typing.page) === undefined) {
+      this.#set({ typing: undefined });
+      this.#render();
+      // Nothing typed: no op, and no inspector for a box that never was.
+      if (typing.id === undefined) this.select(0);
+      return true;
+    }
+    let plan: TextFonts;
+    try {
+      plan = await this.#fonts.forText(typing.look.fontId, text);
+    } catch (error) {
+      console.error("A font for the typed text didn't load", error);
+      this.#keptForFont();
+      return false;
+    }
+    this.#set({ known: this.#state.known + 1 });
+    // More was typed, or the look changed, while the fonts were on their way: the box is still in use.
+    if (this.#state.typing !== typing) return false;
+    if (plan.missing.length > 0) {
+      this.#host.toasts.add({ message: laterMessage("content.font.missing", { characters: plan.missing.join(" ") }) });
+      this.#render();
+      return false;
+    }
+    this.#set({ typing: undefined });
+    this.#render();
+    void this.#saveTyping({ ...typing, text }, plan.fonts);
+    return true;
+  }
+
+  /** Says a font didn't load and that the box is kept with its text; the inspector comes back for it. */
+  #keptForFont(): void {
+    const text = this.#state.typing?.text;
+    if (text === undefined) return;
+    if (this.#on) {
+      this.#sayFont(laterMessage("content.font.unloaded.box"));
+      this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
+    } else this.#sayFont(laterMessage("content.font.unloaded.away", { text: excerptOf(text) }));
+    this.#render();
+  }
+
+  #sayFont(message: string): void {
+    this.#fontToast?.dismiss();
+    this.#fontToast = this.#host.toasts.add({ message });
+  }
+
+  #sayUnsaved(text: string): void {
+    this.#host.toasts.add({ message: laterMessage("content.text.leftUnsaved", { text: excerptOf(text) }) });
+  }
+
+  /** Makes the op for the box just closed; if it is refused, the box comes back with its text. */
+  async #saveTyping(typing: Typing, fonts: readonly string[]): Promise<void> {
+    const look: TextLook = { ...typing.look, fonts };
+    const [x0, , x1] = typing.rect;
+    const width = Math.max(x1 - x0, 24);
+    const measured = heightFor(typing.text, width, look.size, cssFamily(typing.look.fontId), look.bold, look.italic);
+    const height = Math.max(this.#layer.typedHeight(typing.page), measured);
+    const saved =
+      typing.id === undefined
+        ? await this.#addText(typing, look, height)
+        : await this.#editText(typing, typing.id, look, height);
+    if (saved) return;
+    // Another box has been opened since: this one's text is said instead.
+    if (this.#state.typing !== undefined) {
+      this.#sayUnsaved(typing.text);
+      return;
+    }
+    this.#set({ typing });
+    if (this.#on) this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
+    this.#render();
+  }
+
+  /** Adds the typed text as an object and selects it; false when the op was refused. */
+  async #addText(typing: Typing, look: TextLook, height: number): Promise<boolean> {
+    const id = newId();
     const [x0, y0, x1] = typing.rect;
     const rect: Box = [x0, y0, x0 + Math.max(x1 - x0, 24), y0 + height];
     const kind = laterMessage("content.object.text").toLocaleLowerCase();
-    const op = addTextOp(this.#pageId(typing.page), id, rect, text, look);
-    if (await this.#apply([op], laterMessage("content.step.add", { kind }), [typing.page]))
-      this.select(typing.page, id);
+    const op = addTextOp(this.#pageId(typing.page), id, rect, typing.text, look);
+    this.#objectFonts.set(id, typing.look.fontId);
+    if (!(await this.#apply([op], laterMessage("content.step.add", { kind }), [typing.page]))) {
+      this.#objectFonts.delete(id);
+      return false;
+    }
+    this.select(typing.page, id);
+    return true;
   }
 
-  async #editText(typing: Typing, text: string, look: TextLook, height: number): Promise<void> {
-    const item = this.itemsOn(typing.page).find((i) => i.id === typing.id);
+  /** Changes object `id` to the typed text; false when the op was refused. */
+  async #editText(typing: Typing, id: string, look: TextLook, height: number): Promise<boolean> {
+    const item = this.itemsOn(typing.page).find((i) => i.id === id);
     const spec = item?.added.object;
-    if (item === undefined || spec === undefined || !("text" in spec)) return;
+    if (item === undefined || spec === undefined || !("text" in spec)) {
+      // Deleted while it was being typed into: there is no box to go back to.
+      this.#sayUnsaved(typing.text);
+      return true;
+    }
     // Nothing changed: no step to undo.
-    const before = lookOfBlock(spec.text, this.#objectFonts.get(item.id));
+    const font = this.#objectFonts.get(id);
+    const before = lookOfBlock(spec.text, font);
     const same =
-      spec.text.runs.map((r) => r.text).join("") === text &&
+      spec.text.runs.map((r) => r.text).join("") === typing.text &&
       before.size === look.size &&
       before.align === look.align &&
       before.bold === look.bold &&
       before.italic === look.italic &&
       before.fontId === typing.look.fontId &&
       before.color.every((v, i) => Math.abs(v - (look.color[i] ?? 0)) < 1e-6);
-    if (same) return;
+    if (same) return true;
     const block: TextBlock = {
       ...spec.text,
-      runs: [{ text, ...(look.bold ? { bold: true } : {}), ...(look.italic ? { italic: true } : {}) }],
+      runs: [{ text: typing.text, ...(look.bold ? { bold: true } : {}), ...(look.italic ? { italic: true } : {}) }],
       fonts: [...look.fonts],
       size: look.size,
       align: look.align,
       color: colour(look.color),
       height: Math.max(height, spec.text.height),
     };
-    await this.#apply(
-      [updateOp(this.#pageId(typing.page), item.id, { text: block })],
-      laterMessage("content.step.edit"),
-      [typing.page],
-    );
+    this.#objectFonts.set(id, typing.look.fontId);
+    const op = updateOp(this.#pageId(typing.page), id, { text: block });
+    if (await this.#apply([op], laterMessage("content.step.edit"), [typing.page])) return true;
+    if (font === undefined) this.#objectFonts.delete(id);
+    else this.#objectFonts.set(id, font);
+    return false;
   }
 
   /** Changes the look of the selected text as one step: its font (with the fallbacks its characters need), size, style, alignment or colour. */
@@ -1082,7 +1182,14 @@ export class ContentController {
     const block = spec.text;
     const text = block.runs.map((r) => r.text).join("");
     const look: Look = { ...lookOfBlock(block, this.#objectFonts.get(item.id)), ...change };
-    const plan = await this.#fonts.forText(look.fontId, text);
+    let plan: TextFonts;
+    try {
+      plan = await this.#fonts.forText(look.fontId, text);
+    } catch (error) {
+      console.error("A font for the selected text didn't load", error);
+      this.#sayFont(laterMessage("content.font.unloaded.change"));
+      return;
+    }
     this.#set({ known: this.#state.known + 1 });
     if (plan.missing.length > 0) {
       this.#host.toasts.add({ message: laterMessage("content.font.missing", { characters: plan.missing.join(" ") }) });

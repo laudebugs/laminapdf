@@ -1,0 +1,301 @@
+import type { AddedObject, Op } from "@laminapdf/sdk";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Typing into an added text box when a font it needs can't be fetched, or the op is refused: the
+// text stays. `∑` isn't in Helvetica, so saving it fetches a bundled font.
+
+/** Whether the app's font fetches answer. */
+let online = true;
+/** Fetches held until released, while a test holds them. */
+let held: (() => void)[] | undefined;
+
+const BOX: [number, number, number, number] = [72, 72, 300, 90];
+
+/** Just enough of an element for the content layer to build its overlay and its typing box. */
+class Node_ {
+  readonly dataset: Record<string, string> = {};
+  readonly style: Record<string, string> = {};
+  readonly listeners = new Map<string, (event: unknown) => void>();
+  className = "";
+  value = "";
+  hidden = false;
+  selectionStart = 0;
+  selectionEnd = 0;
+  scrollHeight = 0;
+  clientWidth = 612;
+  readonly tag: string;
+  constructor(tag: string) {
+    this.tag = tag;
+  }
+  setAttribute(): void {}
+  append(): void {}
+  remove(): void {}
+  replaceChildren(): void {}
+  focus(): void {}
+  getContext(): null {
+    return null;
+  }
+  setSelectionRange(from: number, to: number): void {
+    this.selectionStart = from;
+    this.selectionEnd = to;
+  }
+  setRangeText(text: string, from: number, to: number): void {
+    this.value = this.value.slice(0, from) + text + this.value.slice(to);
+    this.setSelectionRange(from + text.length, from + text.length);
+  }
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.set(type, listener);
+  }
+  removeEventListener(): void {}
+  dispatchEvent(event: Event): void {
+    this.listeners.get(event.type)?.(event);
+  }
+}
+
+/** An added text box saying `text` in Helvetica, as the engine reads it back. */
+function added(text: string): AddedObject {
+  return {
+    id: "box",
+    object: { text: { runs: [{ text }], fonts: ["helvetica"], size: 12, width: 200, height: 16 } },
+    matrix: [1, 0, 0, 1, 72, 700],
+    opacity: 1,
+    layer: "above",
+  } as unknown as AddedObject;
+}
+
+async function world(objects: AddedObject[] = []) {
+  // A fresh module each time: the session's registry keeps every font it has fetched.
+  vi.resetModules();
+  const { ContentController } = await import("./controller.ts");
+  const ops: Op[] = [];
+  const said: string[] = [];
+  const refusal: { error?: Error } = {};
+  const engine = {
+    getState: () => ({ pages: [{ id: "p1", width: 612, height: 792 }] }),
+    addBlob: async () => "blob-1",
+    addedObjects: async () => objects,
+    view: async () => ({ client: { editInTextCopy: async () => undefined } }),
+  };
+  const made: Node_[] = [];
+  vi.stubGlobal("document", {
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    activeElement: null,
+    createElement: (tag: string) => {
+      const node = new Node_(tag);
+      made.push(node);
+      return node;
+    },
+    createElementNS: (_: string, tag: string) => new Node_(tag),
+  });
+  const viewer = {
+    element: new Node_("div"),
+    addLayer: (layer: { onMount: (page: number, element: unknown) => void }) => {
+      layer.onMount(0, new Node_("div"));
+      return () => undefined;
+    },
+    subscribe: () => () => undefined,
+    getState: () => ({ currentPage: 0, rotation: 0 }),
+    edits: {
+      subscribe: () => () => undefined,
+      getState: () => ({ history: { position: 0 }, blocked: undefined, forbidden: [] }),
+      apply: async (step: Op[]) => {
+        if (refusal.error !== undefined) throw refusal.error;
+        ops.push(...step);
+      },
+      undo: async () => undefined,
+      redo: async () => undefined,
+    },
+  };
+  let inspector: unknown;
+  const layout = {
+    openInspector: (what: unknown) => {
+      inspector = what;
+    },
+    closeInspector: () => {
+      inspector = undefined;
+    },
+    getState: () => ({ inspector }),
+  };
+  const tools = { register: () => () => undefined, use: () => undefined };
+  const toasts = {
+    add: ({ message }: { message: string }) => {
+      said.push(message);
+      return { dismiss: () => undefined };
+    },
+  };
+  const controller = new ContentController(
+    engine as never,
+    viewer as never,
+    tools as never,
+    layout as never,
+    {
+      toasts,
+    } as never,
+  );
+  controller.enter();
+  /** Types `text` into the open box, as the keyboard does. */
+  const type = (text: string) => {
+    const box = made.find((node) => node.tag === "textarea") as Node_;
+    box.value = text;
+    box.dispatchEvent(new Event("input"));
+  };
+  return { controller, ops, said, refusal, type };
+}
+
+/** Everything queued has run. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => {
+  online = true;
+  held = undefined;
+  // The failures under test are logged.
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => setTimeout(run, 0));
+  vi.stubGlobal("fetch", async () => {
+    if (held !== undefined) await new Promise<void>((release) => held?.push(release));
+    if (!online) throw new TypeError("Failed to fetch");
+    return new Response(new Uint8Array([0, 1, 0, 0]));
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("added text when a font can't be fetched", () => {
+  it("keeps a new box open with its text, says why, and saves it once the font arrives", async () => {
+    const { controller, ops, said, type } = await world();
+    online = false;
+    controller.openText(0, BOX);
+    type("sum ∑");
+    controller.done();
+    await settled();
+
+    expect(controller.getState().typing?.text).toBe("sum ∑");
+    expect(said.at(-1)).toContain("Couldn’t load a font");
+    expect(ops).toHaveLength(0);
+
+    online = true;
+    controller.done();
+    await settled();
+    expect(controller.getState().typing).toBeUndefined();
+    expect(ops.map((op) => op.op)).toEqual(["addText"]);
+  });
+
+  it("doesn't let another box take the place of one it can't save", async () => {
+    const { controller, type } = await world([added("old")]);
+    await settled();
+    online = false;
+    controller.openText(0, BOX);
+    type("∑ kept");
+    controller.openText(0, [72, 200, 300, 220]);
+    await settled();
+    expect(controller.getState().typing?.text).toBe("∑ kept");
+
+    controller.select(0, "box");
+    controller.editSelectedText();
+    await settled();
+    expect(controller.getState().typing?.text).toBe("∑ kept");
+  });
+
+  it("opens the next box once a slow download has saved the one before", async () => {
+    const { controller, ops, type } = await world();
+    held = [];
+    controller.openText(0, BOX);
+    type("∑ first");
+    controller.openText(0, [72, 200, 300, 220]);
+    await settled();
+    expect(controller.getState().typing?.text).toBe("∑ first");
+    for (const release of held) release();
+    await settled();
+    expect(ops).toHaveLength(1);
+    expect(controller.getState().typing?.text).toBe("");
+  });
+
+  it("keeps the box open when its text changes while the font is on its way", async () => {
+    const { controller, ops, type } = await world();
+    held = [];
+    controller.openText(0, BOX);
+    type("∑");
+    controller.done();
+    await settled();
+    type("∑ and more");
+    for (const release of held) release();
+    await settled();
+    expect(controller.getState().typing?.text).toBe("∑ and more");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("keeps the changed text of an existing box", async () => {
+    const { controller, ops, said, type } = await world([added("old")]);
+    await settled();
+    online = false;
+    controller.select(0, "box");
+    controller.editSelectedText();
+    type("old ∑");
+    controller.done();
+    await settled();
+    expect(controller.getState().typing).toMatchObject({ id: "box", text: "old ∑" });
+    expect(said.at(-1)).toContain("Couldn’t load a font");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("puts a symbol into the selected text and keeps both", async () => {
+    const { controller, ops } = await world([added("old")]);
+    await settled();
+    online = false;
+    controller.select(0, "box");
+    controller.insertSymbol("∑");
+    await settled();
+    controller.done();
+    await settled();
+    expect(controller.getState().typing?.text).toBe("old∑");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("keeps the text when Edit mode is left, and says it isn't saved", async () => {
+    const { controller, said, type } = await world();
+    online = false;
+    controller.openText(0, BOX);
+    type("∑ away");
+    controller.leave();
+    await settled();
+    expect(controller.getState().typing?.text).toBe("∑ away");
+    expect(said.at(-1)).toContain("“∑ away”");
+  });
+
+  it("says why a font change to the selected text was not made", async () => {
+    const { controller, ops, said } = await world([added("old")]);
+    await settled();
+    online = false;
+    controller.select(0, "box");
+    await controller.changeText({ fontId: "lamina-sans" });
+    expect(said.at(-1)).toContain("nothing changed");
+    expect(ops).toHaveLength(0);
+  });
+});
+
+describe("added text the document refuses", () => {
+  it("comes back to its box", async () => {
+    const { controller, refusal, type } = await world();
+    refusal.error = Object.assign(new Error("no"), { code: "content-glyph-missing" });
+    controller.openText(0, BOX);
+    type("refused");
+    controller.done();
+    await settled();
+    expect(controller.getState().typing?.text).toBe("refused");
+  });
+
+  it("changes an existing box's font when only the font was changed while typing", async () => {
+    const { controller, ops } = await world([added("old")]);
+    await settled();
+    controller.select(0, "box");
+    controller.editSelectedText();
+    controller.setLook({ fontId: "times" });
+    controller.done();
+    await settled();
+    expect(ops.map((op) => op.op)).toEqual(["updateContentObject"]);
+  });
+});

@@ -95,6 +95,8 @@ function world(lines: Line[] = []) {
   const left: string[] = [];
   let objectsOf: () => PageObject[] = () => [];
   const focus = { count: 0 };
+  /** Whether the fonts' fetches answer. */
+  let online = true;
   editor = new TextEditor({
     textRuns: async () => runs(),
     plan: async (_page, _run, text, fonts) => {
@@ -105,7 +107,10 @@ function world(lines: Line[] = []) {
       }
       return report([]);
     },
-    chain: async (primary, text) => ({ fonts: [primary, "times"], missing: [...text].filter((c) => c === "你") }),
+    chain: async (primary, text) => {
+      if (!online) throw new TypeError("Failed to fetch");
+      return { fonts: [primary, "times"], missing: [...text].filter((c) => c === "你") };
+    },
     pageId: (p) => `p${p}`,
     apply,
     applyNow: apply,
@@ -133,6 +138,9 @@ function world(lines: Line[] = []) {
     /** The history moves under the editor, as an Undo does: every run is renamed. */
     undo: () => {
       version += 1;
+    },
+    offline: (away: boolean) => {
+      online = !away;
     },
     objects: (make: () => PageObject[]) => {
       objectsOf = make;
@@ -190,6 +198,33 @@ describe("typing into text the page shows", () => {
     editor.typed("");
     expect(await editor.commit("enter")).toBe(true);
     expect(steps[0]?.label).toBe("Delete text");
+  });
+});
+
+describe("a font that doesn't load", () => {
+  it("keeps the line open with its text and a plan that says why, and saves once the font arrives", async () => {
+    const { editor, steps, offline } = world();
+    offline(true);
+    await editor.press(0, { x: 100, y: 106 }, false);
+    editor.typed("č");
+    expect(await editor.commit("enter")).toBe(false);
+    expect(editor.typing).toMatchObject({ text: "č", plan: { kind: "unloaded" } });
+    expect(steps).toHaveLength(0);
+
+    offline(false);
+    expect(await editor.commit("enter")).toBe(false); // the substitution is shown first
+    expect(await editor.commit("enter")).toBe(true);
+    expect(steps).toHaveLength(1);
+  });
+
+  it("lets a second Escape give the text up", async () => {
+    const { editor, offline } = world();
+    offline(true);
+    await editor.press(0, { x: 100, y: 106 }, false);
+    editor.typed("č");
+    expect(await editor.escape()).toBe(false);
+    expect(await editor.escape()).toBe(true);
+    expect(editor.typing).toBeUndefined();
   });
 });
 

@@ -35,7 +35,7 @@ function refusalBody(reason: string): string {
     : laterMessage("content.text.refused.other", { reason });
 }
 
-/** The notice for what the engine said of the text being typed: a substitution or a character no font has. */
+/** The notice for the plan of the text being typed: a substitution, a font that didn't load or a character no font has. */
 function noticeOf(plan: TextPlan | undefined, shown: boolean): ParagraphNotice | undefined {
   if (plan?.kind === "substituted") {
     const characters = substitutedCharacters(plan.substitutions);
@@ -53,6 +53,13 @@ function noticeOf(plan: TextPlan | undefined, shown: boolean): ParagraphNotice |
         ),
         font: substituteFont(plan.substitutions) ?? "",
       })}${shown ? "" : ` ${laterMessage("content.text.substitution.confirm")}`}`,
+    };
+  }
+  if (plan?.kind === "unloaded") {
+    return {
+      tone: "warning",
+      title: laterMessage("content.text.unloaded.title"),
+      body: laterMessage("content.text.unloaded.body"),
     };
   }
   if (plan?.kind === "missing") {
