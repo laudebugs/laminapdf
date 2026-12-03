@@ -135,8 +135,46 @@ pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], marks: &[MarkBo
                 }
             }
         }
+        widen_to_tokens(&text, &spans, line.start, &mut taken);
     }
     taken
+}
+
+/// Widens what a line's marks take to whole tokens: the runs of glyphs between white space (or
+/// a jump wide enough to read as a space), so an email address, a phone number or a hyphenated
+/// name a mark takes part of goes whole (`@example.com`, `555-` and `Jo-` don't stay). A token
+/// with a character of a script written without spaces is left as UAX #29 took it: there a
+/// token can be a whole sentence. Proposed, pending the owner's decision (#973).
+fn widen_to_tokens(text: &str, spans: &[Range<usize>], first: usize, taken: &mut [bool]) {
+    let spaceless: Vec<Range<usize>> = word_spans(text)
+        .into_iter()
+        .filter(|w| w.spaceless)
+        .map(|w| w.range)
+        .collect();
+    let mut start = 0;
+    for (at, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
+        if !c.is_whitespace() {
+            continue;
+        }
+        let range = start..at;
+        start = at + c.len_utf8();
+        if range.is_empty() || spaceless.iter().any(|w| w.start < range.end && range.start < w.end) {
+            continue;
+        }
+        let members: Vec<usize> = spans
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.start < range.end && range.start < s.end)
+            .map(|(i, _)| first + i)
+            .collect();
+        if members.iter().any(|&i| taken.get(i).copied().unwrap_or(false)) {
+            for i in members {
+                if let Some(slot) = taken.get_mut(i) {
+                    *slot = true;
+                }
+            }
+        }
+    }
 }
 
 /// One removed stretch: consecutive taken glyphs of one line, all visible or all invisible.
@@ -322,6 +360,26 @@ mod tests {
         // Over "hn" of John only.
         let taken = select(&glyphs, &[0..13], &[area([32.0, 90.0, 40.0, 95.0])]);
         assert_eq!(texts(&glyphs, &taken), "___John______");
+    }
+
+    #[test]
+    fn a_mark_over_part_of_an_email_a_phone_number_or_a_hyphenated_name_takes_it_whole() {
+        for (text, mark, want) in [
+            // Over "smith" of the address.
+            (
+                "to john.smith@example.com now",
+                [48.0, 90.0, 60.0, 95.0],
+                "___john.smith@example.com____",
+            ),
+            // Over "1234".
+            ("call 555-1234 today", [62.0, 90.0, 70.0, 95.0], "_____555-1234______"),
+            // Over "Ann".
+            ("Dear Jo-Ann,", [44.0, 90.0, 50.0, 95.0], "_____Jo-Ann,"),
+        ] {
+            let glyphs = line(text, 0.0);
+            let taken = select(&glyphs, &[0..glyphs.len()], &[area(mark)]);
+            assert_eq!(texts(&glyphs, &taken), want, "{text}");
+        }
     }
 
     #[test]

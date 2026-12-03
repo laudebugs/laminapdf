@@ -1,0 +1,828 @@
+//! `ApplyRedactions` on the page's text (E12 plan §3.1, §3.2, §3.7), behind
+//! `--cfg laminapdf_unstable_redaction` until E12o: the glyphs the marks take leave every
+//! content stream, the rest of each line is laid out again so no position holds the removed
+//! width (two files that differ only in a name's width give the same content), the overlay is a
+//! stream of its own, and the applied marks go. The text fixtures of `fixtures/redaction/` are
+//! written here (`UPDATE_GOLDEN=1` rewrites them).
+#![cfg(laminapdf_unstable_redaction)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "tests: a panic is a test failure"
+)]
+#![allow(
+    clippy::format_push_string,
+    clippy::format_collect,
+    clippy::needless_pass_by_value,
+    reason = "test builders: clarity over allocations"
+)]
+
+mod common;
+
+use common::{classic_with_root, fixture, fixtures_dir, open, stream_body};
+use laminapdf_build::AnnotationAppearances;
+use laminapdf_content::{ContentOps, ContentOwner};
+use laminapdf_model::{AnnotId, PageId, UserSpacePoint, UserSpaceRect};
+use laminapdf_ops::{ApplyRedactions, Document, MarkRedaction, Op, Origin, RedactArea, RedactLook};
+use laminapdf_save::{ConstraintKind, SavePlanner};
+use laminapdf_text::TextExtractor;
+
+/// A page of US Letter with `content` drawn in Helvetica (`/F1`, not embedded), `resources`
+/// added to the page's and objects from 5 on given by `extra`.
+fn page(content: &[u8], resources: &str, extra: &[String]) -> Vec<u8> {
+    let content = String::from_utf8(stream_body("", content)).unwrap();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> {resources} >> >>"
+        ),
+        content,
+    ];
+    objects.extend(extra.iter().cloned());
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    classic_with_root(&refs, "")
+}
+
+/// The width of `text` in Helvetica at 12 points, as Lamina PDF measures it.
+fn width(text: &str) -> f64 {
+    let doc = open(&page(format!("BT /F1 12 Tf 0 0 Td ({text}) Tj ET").as_bytes(), "", &[]));
+    let pages = doc.pages().unwrap();
+    let glyphs = TextExtractor::new().page(&doc, &pages.get(0).unwrap()).unwrap().glyphs;
+    glyphs.iter().map(|g| g.advance.0).sum()
+}
+
+/// The names the width pairs redact: one word each, so an area over the first letter takes
+/// the whole name in both.
+const SHORT: &str = "Jo";
+const LONG: &str = "Bartholomew";
+
+/// A left-aligned paragraph of three lines at x = 72, the middle one naming `name`.
+fn width_pair(name: &str) -> Vec<u8> {
+    page(
+        format!(
+            "BT /F1 12 Tf 14 TL 72 700 Td (The patient was seen on the ward today.) Tj T* (Name: ) Tj ({name}) Tj ( born in Leeds, seen twice.) Tj T* (Discharged home with advice to rest.) Tj ET"
+        )
+        .as_bytes(),
+        "",
+        &[],
+    )
+}
+
+/// The same paragraph justified to 468 points: each line's word spacing (`Tw`) fills it, and
+/// the middle line is kerned with a `TJ`.
+fn justified(name: &str) -> Vec<u8> {
+    let lines = [
+        "The patient was seen on the ward today.".to_owned(),
+        format!("Name: {name} born in Leeds, seen twice."),
+        "Discharged home with advice to rest.".to_owned(),
+    ];
+    let tw = |line: &str| (468.0 - width(line)) / f64::from(u32::try_from(line.matches(' ').count()).unwrap());
+    let mut content = String::from("BT /F1 12 Tf 72 700 Td ");
+    for (k, line) in lines.iter().enumerate() {
+        if k > 0 {
+            content.push_str("0 -14 Td ");
+        }
+        if k == 1 {
+            content.push_str(&format!(
+                "{:.4} Tw [(Na) 15 (me: {name} b) -10 (orn in Leeds, seen twice.)] TJ ",
+                tw(line)
+            ));
+        } else {
+            content.push_str(&format!("{:.4} Tw ({line}) Tj ", tw(line)));
+        }
+    }
+    content.push_str("ET");
+    page(content.as_bytes(), "", &[])
+}
+
+/// One visual line in three text objects: the name's object and the one after it are placed
+/// absolutely, where the name before them ended.
+fn split_bt(name: &str) -> Vec<u8> {
+    let after = 72.0 + width("Name: ") + width(name);
+    page(
+        format!(
+            "BT /F1 12 Tf 72 714 Td (A line above the name, in its paragraph.) Tj ET BT /F1 12 Tf 72 700 Td (Name: ) Tj ET BT /F1 12 Tf {:.4} 700 Td ({name}) Tj ET BT /F1 12 Tf {after:.4} 700 Td ( was born in Leeds.) Tj ET BT /F1 12 Tf 72 686 Td (A line below it, in the same paragraph.) Tj ET",
+            72.0 + width("Name: ")
+        )
+        .as_bytes(),
+        "",
+        &[],
+    )
+}
+
+/// Three lines aligned by `edge` (`centre` round x = 306, `right` to x = 540), the middle one
+/// naming `name`.
+fn aligned(name: &str, edge: &str) -> Vec<u8> {
+    let lines = [
+        "A heading of some length".to_owned(),
+        format!("Prepared for {name} today"),
+        "Second edition".to_owned(),
+    ];
+    let mut content = String::from("BT /F1 12 Tf ");
+    for (k, line) in lines.iter().enumerate() {
+        let x = match edge {
+            "centre" => 306.0 - width(line) / 2.0,
+            _ => 540.0 - width(line),
+        };
+        let y = 700.0 - 14.0 * f64::from(u32::try_from(k).unwrap());
+        content.push_str(&format!("1 0 0 1 {x:.4} {y} Tm ({line}) Tj "));
+    }
+    content.push_str("ET");
+    page(content.as_bytes(), "", &[])
+}
+
+/// Right-to-left text right-aligned to x = 540: Helvetica's lower-case codes read through a
+/// `/ToUnicode` map as Hebrew letters, in visual order as files draw them.
+fn rtl(name: &str) -> Vec<u8> {
+    let lines = [
+        "abc defg hij".to_owned(),
+        format!("klm {name} nop"),
+        "qrs tuv".to_owned(),
+    ];
+    let mut content = String::from("BT /F2 12 Tf ");
+    for (k, line) in lines.iter().enumerate() {
+        let x = 540.0 - width(line);
+        let y = 700.0 - 14.0 * f64::from(u32::try_from(k).unwrap());
+        content.push_str(&format!("1 0 0 1 {x:.4} {y} Tm ({line}) Tj "));
+    }
+    content.push_str("ET");
+    page(content.as_bytes(), HEBREW_FONTS, &[hebrew_cmap()])
+}
+
+/// Helvetica as `/F1`, and as `/F2` read through the Hebrew `/ToUnicode` map (object 5).
+const HEBREW_FONTS: &str = "/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 5 0 R >> >>";
+
+/// A `/ToUnicode` stream reading Helvetica's lower-case codes as Hebrew letters (`a` → U+05D0).
+fn hebrew_cmap() -> String {
+    String::from_utf8(stream_body(
+        "",
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Hebrew def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <61> <7A> <05D0> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end",
+    ))
+    .unwrap()
+}
+
+/// The right-to-left paragraph justified to 468 points (each line's `Tw` spreads it from x = 72
+/// to x = 540), so its lines share both edges: a right-to-left line keeps its right edge, the
+/// start of its writing, where a left-to-right one would keep its left.
+fn rtl_justified() -> Vec<u8> {
+    let lines = ["abc defg hij klmn", "klm wxyzwxyz nop qrs", "qrs tuv abcd efg"];
+    let tw = |line: &str| (468.0 - width(line)) / f64::from(u32::try_from(line.matches(' ').count()).unwrap());
+    let mut content = String::from("BT /F2 12 Tf ");
+    for (k, line) in lines.iter().enumerate() {
+        let y = 700.0 - 14.0 * f64::from(u32::try_from(k).unwrap());
+        content.push_str(&format!("{:.4} Tw 1 0 0 1 72 {y} Tm ({line}) Tj ", tw(line)));
+    }
+    content.push_str("ET");
+    page(content.as_bytes(), HEBREW_FONTS, &[hebrew_cmap()])
+}
+
+/// Two columns on one baseline: the name in the left one, at x = 72; the right one at x = 320.
+fn columns(name: &str) -> Vec<u8> {
+    page(
+        format!(
+            "BT /F1 12 Tf 72 700 Td (Left column first line) Tj 248 0 Td (Right column first line) Tj -248 -14 Td (Seen by {name} on) Tj 248 0 Td (Right column second) Tj -248 -14 Td (Left column last line) Tj 248 0 Td (Right column last line) Tj ET"
+        )
+        .as_bytes(),
+        "",
+        &[],
+    )
+}
+
+/// Words placed one by one with `Td` from the start of each, as some producers write them: the
+/// move after the name holds its width.
+fn td_words(name: &str) -> Vec<u8> {
+    page(
+        format!(
+            "BT /F1 12 Tf 72 714 Td (A line above the name, in its paragraph.) Tj 0 -14 Td (Name:) Tj {:.4} 0 Td ({name}) Tj {:.4} 0 Td (born in Leeds.) Tj {:.4} -14 Td (A line below it, in the same paragraph.) Tj ET",
+            width("Name: "),
+            width(&format!("{name} ")),
+            -(width("Name: ") + width(&format!("{name} ")))
+        )
+        .as_bytes(),
+        "",
+        &[],
+    )
+}
+
+/// White text on the page (`1 g`): a failed redaction's hidden name.
+fn white() -> Vec<u8> {
+    page(
+        b"BT /F1 12 Tf 72 700 Td (Visible words ) Tj 1 g (SECRET-white-1) Tj 0 g ( and more) Tj ET",
+        "",
+        &[],
+    )
+}
+
+/// An unknown operator inside `BX … EX`, beside a name.
+fn bx_ex() -> Vec<u8> {
+    page(
+        b"BX 1 2 bogus EX BT /F1 12 Tf 72 700 Td (Name: SECRET-bx-1 here) Tj BX /Q 3 alsobogus EX ET",
+        "",
+        &[],
+    )
+}
+
+type Fixture = (&'static str, fn() -> Vec<u8>, &'static str);
+
+const FIXTURES: [Fixture; 18] = [
+    ("text-rtl-justified", rtl_justified, ""),
+    ("text-td-words-a", || td_words(SHORT), ""),
+    ("text-td-words-b", || td_words(LONG), ""),
+    ("width-a", || width_pair(SHORT), ""),
+    ("width-b", || width_pair(LONG), ""),
+    ("text-justified-a", || justified(SHORT), ""),
+    ("text-justified-b", || justified(LONG), ""),
+    ("text-split-bt-a", || split_bt(SHORT), ""),
+    ("text-split-bt-b", || split_bt(LONG), ""),
+    ("text-centred-a", || aligned(SHORT, "centre"), ""),
+    ("text-centred-b", || aligned(LONG, "centre"), ""),
+    ("text-right-a", || aligned(SHORT, "right"), ""),
+    ("text-right-b", || aligned(LONG, "right"), ""),
+    ("text-rtl-a", || rtl("wx"), ""),
+    ("text-rtl-b", || rtl("wxyzwxyz"), ""),
+    ("text-columns", || columns(LONG), ""),
+    ("text-white", white, "SECRET-white-1"),
+    ("bx-ex", bx_ex, "SECRET-bx-1"),
+];
+
+fn updating() -> bool {
+    std::env::var_os("UPDATE_GOLDEN").is_some()
+}
+
+/// Each fixture's committed bytes are what its builder writes, and its `.expected.json` lists
+/// its secret markers on page text.
+#[test]
+fn the_fixtures_match_their_builders() {
+    for (name, build, markers) in FIXTURES {
+        let bytes = build();
+        let markers: Vec<serde_json::Value> = markers
+            .split_whitespace()
+            .map(|m| serde_json::json!({ "text": m, "page": 0, "layer": "page-text" }))
+            .collect();
+        let expected = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&serde_json::json!({ "markers": markers })).unwrap()
+        );
+        if updating() {
+            let dir = fixtures_dir().join("redaction");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("{name}.pdf")), &bytes).unwrap();
+            std::fs::write(dir.join(format!("{name}.expected.json")), &expected).unwrap();
+            continue;
+        }
+        assert!(
+            bytes == fixture(&format!("redaction/{name}.pdf")),
+            "{name}: run with UPDATE_GOLDEN=1"
+        );
+        assert_eq!(
+            String::from_utf8(fixture(&format!("redaction/{name}.expected.json"))).unwrap(),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+fn doc(name: &str) -> Document {
+    open(&fixture(&format!("redaction/{name}.pdf"))).with_appearances(AnnotationAppearances)
+}
+
+fn first_page(doc: &Document) -> PageId {
+    doc.pages().unwrap().get(0).unwrap().id().clone()
+}
+
+/// The glyphs of the page, read again.
+fn glyphs(doc: &Document) -> Vec<laminapdf_text::Glyph> {
+    let pages = doc.pages().unwrap();
+    TextExtractor::new().page(doc, &pages.get(0).unwrap()).unwrap().glyphs
+}
+
+/// The page's text, glyph by glyph.
+fn page_text(doc: &Document) -> String {
+    glyphs(doc).iter().map(|g| g.text.as_str()).collect()
+}
+
+/// The quads of the glyphs that spell `word` on the page (one character per glyph), in
+/// `/QuadPoints` order: what a text selection gives a mark.
+fn quads_of(doc: &Document, word: &str) -> Vec<[UserSpacePoint; 4]> {
+    let pages = doc.pages().unwrap();
+    let text = TextExtractor::new().page(doc, &pages.get(0).unwrap()).unwrap();
+    let all: Vec<&str> = text.glyphs.iter().map(|g| g.text.as_str()).collect();
+    let joined: String = all.concat();
+    let start = joined.find(word).unwrap_or_else(|| panic!("{word} not on the page"));
+    let first = joined[..start].chars().count();
+    text.glyphs[first..first + word.chars().count()]
+        .iter()
+        .map(|g| {
+            let [a, b, c, d] = g.quad.map(|p| text.frame.to_user_space(p));
+            [d, c, a, b]
+        })
+        .collect()
+}
+
+fn area(x0: f64, y0: f64, x1: f64, y1: f64) -> RedactArea {
+    RedactArea::area(UserSpaceRect::from_corners(x0, y0, x1, y1))
+}
+
+/// Marks `areas` (accepted marks need no review state to be applied by ID), then applies them.
+fn mark_and_apply(doc: &mut Document, areas: Vec<RedactArea>) -> laminapdf_ops::Result<Vec<AnnotId>> {
+    let marks = mark(doc, areas, RedactLook::default());
+    apply(doc, &marks).map(|()| marks)
+}
+
+fn mark(doc: &mut Document, areas: Vec<RedactArea>, look: RedactLook) -> Vec<AnnotId> {
+    let page = first_page(doc);
+    let ops: Vec<Op> = areas
+        .into_iter()
+        .map(|a| MarkRedaction::new(page.clone(), a).with_look(look.clone()).into())
+        .collect();
+    doc.apply_all(Origin::Local, ops).unwrap().created_annotations
+}
+
+fn apply(doc: &mut Document, marks: &[AnnotId]) -> laminapdf_ops::Result<()> {
+    doc.apply_all(Origin::Local, [ApplyRedactions::new(marks.to_vec(), Vec::new()).into()])
+        .map(|_| ())
+}
+
+/// Every content stream of the page, decoded and joined.
+fn content(doc: &Document) -> Vec<u8> {
+    let pages = doc.pages().unwrap();
+    let page = pages.get(0).unwrap();
+    ContentOps::read_page(doc, page.cos(), ContentOwner::Page(page.id().clone()))
+        .unwrap()
+        .source()
+        .to_vec()
+}
+
+/// Whether `needle` is anywhere in `haystack`.
+fn holds(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Whether the page's content still holds the codes of `name` in any form a string can take:
+/// literal, and hexadecimal in either case.
+fn content_holds(doc: &Document, name: &str) -> bool {
+    let bytes = content(doc);
+    let hex: String = name.bytes().map(|b| format!("{b:02X}")).collect();
+    holds(&bytes, name.as_bytes()) || holds(&bytes, hex.as_bytes()) || holds(&bytes, hex.to_lowercase().as_bytes())
+}
+
+mod removal {
+    use super::*;
+
+    #[test]
+    fn a_text_mark_takes_the_name_out_of_every_content_stream_and_the_text() {
+        let mut doc = doc("width-b");
+        let quads = quads_of(&doc, LONG);
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        assert!(!content_holds(&doc, LONG));
+        assert!(!page_text(&doc).contains(LONG));
+        assert!(
+            page_text(&doc).contains("born in Leeds"),
+            "{}\n{}",
+            page_text(&doc),
+            String::from_utf8_lossy(&content(&doc))
+        );
+    }
+
+    #[test]
+    fn white_text_goes_like_any_other() {
+        let mut doc = doc("text-white");
+        let quads = quads_of(&doc, "SECRET-white-1");
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        assert!(!content_holds(&doc, "SECRET-white-1"));
+        assert!(page_text(&doc).contains("Visible words"));
+    }
+
+    #[test]
+    fn a_type3_glyph_goes_and_the_others_stay() {
+        let mut doc = doc("text-type3");
+        assert_eq!(glyphs(&doc).len(), 3);
+        // Over the middle glyph's bar only.
+        mark_and_apply(&mut doc, vec![area(131.0, 520.0, 133.0, 530.0)]).unwrap();
+        let left: Vec<f64> = glyphs(&doc).iter().map(|g| g.origin.x).collect();
+        assert_eq!(left.len(), 2, "{left:?}");
+    }
+
+    /// Invisible text over a scan: the name goes, and what stays keeps its place over the
+    /// scan's ink, since moving it would take it further from what it reads (§3.2).
+    #[test]
+    fn invisible_text_over_a_scan_goes_and_the_rest_keeps_its_place() {
+        let mut doc = doc("text-ocr-misaligned");
+        let before: Vec<(String, f64)> = glyphs(&doc)
+            .iter()
+            .filter(|g| g.text != " ")
+            .map(|g| (g.text.clone(), g.origin.x))
+            .collect();
+        let quads = quads_of(&doc, "SECRET-ocr-1");
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        assert!(!content_holds(&doc, "SECRET-ocr-1"));
+        let after: Vec<(String, f64)> = glyphs(&doc)
+            .iter()
+            .filter(|g| g.text != " ")
+            .map(|g| (g.text.clone(), g.origin.x))
+            .collect();
+        let filed: Vec<&(String, f64)> = before.iter().filter(|(t, _)| "filed".contains(t.as_str())).collect();
+        assert_eq!(after.iter().collect::<Vec<_>>(), filed[filed.len() - 5..].to_vec());
+    }
+
+    #[test]
+    fn replacement_text_of_marked_content_holding_a_removed_glyph_goes() {
+        let bytes = page(
+            b"BT /F1 12 Tf 72 700 Td /Span << /ActualText (SECRET-alt-1) /Alt (SECRET-alt-1) >> BDC (SECRET-alt-1) Tj EMC ( stays) Tj ET",
+            "",
+            &[],
+        );
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let quads = quads_of(&doc, "SECRET-alt-1");
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        assert!(
+            !content_holds(&doc, "SECRET-alt-1"),
+            "{}",
+            String::from_utf8_lossy(&content(&doc))
+        );
+        assert!(page_text(&doc).contains("stays"));
+    }
+
+    /// A text object after the rewritten one that draws with the word spacing the rewritten one
+    /// set keeps it: the rewrite leaves the spacing at 0, so the later object sets it itself.
+    #[test]
+    fn text_after_a_rewritten_object_keeps_the_spacing_it_inherited() {
+        let bytes = page(
+            b"BT /F1 12 Tf 3 Tw 72 700 Td (Name: SECRET-tw-1 here) Tj ET BT /F1 12 Tf 72 650 Td (a b c d e) Tj ET",
+            "",
+            &[],
+        );
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let below = |doc: &Document| -> Vec<f64> {
+            glyphs(doc)
+                .iter()
+                .filter(|g| g.origin.y < 660.0)
+                .map(|g| g.origin.x)
+                .collect()
+        };
+        let before = below(&doc);
+        let quads = quads_of(&doc, "SECRET-tw-1");
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        assert_eq!(below(&doc), before);
+    }
+
+    #[test]
+    fn unknown_operators_on_an_edited_page_go() {
+        let mut doc = doc("bx-ex");
+        let quads = quads_of(&doc, "SECRET-bx-1");
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        let bytes = content(&doc);
+        assert!(!holds(&bytes, b"bogus") && !holds(&bytes, b"alsobogus"));
+        assert!(!content_holds(&doc, "SECRET-bx-1"));
+    }
+
+    #[test]
+    fn the_applied_marks_leave_the_file_and_the_others_stay() {
+        let mut doc = doc("width-b");
+        let quads = quads_of(&doc, LONG);
+        let page = first_page(&doc);
+        let kept = doc
+            .apply_all(
+                Origin::Local,
+                [MarkRedaction::new(page, area(72.0, 650.0, 100.0, 660.0)).into()],
+            )
+            .unwrap()
+            .created_annotations;
+        let applied = mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        let marks: Vec<AnnotId> = laminapdf_ops::redaction_marks(&doc)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert_eq!(marks, kept);
+        assert!(!marks.contains(&applied[0]));
+    }
+
+    #[test]
+    fn a_mark_that_is_gone_or_not_a_mark_is_refused() {
+        let mut doc = doc("width-b");
+        let err = apply(&mut doc, &["a99.0".parse().unwrap()]).unwrap_err();
+        assert_eq!(err.code(), "redaction-mark-missing");
+    }
+
+    #[test]
+    fn the_overlay_is_a_stream_of_its_own_tagged_as_an_artifact() {
+        let mut doc = doc("width-b");
+        let quads = quads_of(&doc, LONG);
+        let mut look = RedactLook::default();
+        look.overlay_text = Some("Redacted".to_owned());
+        let marks = mark(&mut doc, vec![RedactArea::text(quads)], look);
+        apply(&mut doc, &marks).unwrap();
+        let bytes = content(&doc);
+        let text = String::from_utf8_lossy(&bytes);
+        let overlay = text.rfind("/Artifact BMC").unwrap();
+        // The box is the 2 em placeholder (24 points at 12), not the name's width.
+        let corners: Vec<f64> = text[overlay..]
+            .lines()
+            .filter(|l| l.ends_with(" m") || l.ends_with(" l"))
+            .take(2)
+            .map(|l| l.split(' ').next().unwrap().parse().unwrap())
+            .collect();
+        assert!((corners[1] - corners[0] - 24.0).abs() < 1e-6, "{corners:?}");
+        assert!(text[overlay..].contains(" re W n") || text[overlay..].contains("W n"));
+        assert!(text[overlay..].contains("(Redacted) Tj"));
+    }
+}
+
+mod positions {
+    use super::*;
+
+    /// Applies a mark over the name of fixture `name` (a text mark, or an area over its first
+    /// letter) and returns the page's content.
+    fn applied(name: &str, word: &str, text_mark: bool) -> Vec<u8> {
+        let mut doc = doc(name);
+        let squeezed = |t: String| t.split_whitespace().collect::<String>();
+        let kept = squeezed(page_text(&doc).replacen(word, "", 1));
+        let quads = quads_of(&doc, word);
+        let area_mark = {
+            let first = quads[0];
+            let xs = first.map(|p| p.x);
+            let ys = first.map(|p| p.y);
+            let lo = |v: [f64; 4]| v.into_iter().fold(f64::INFINITY, f64::min);
+            let hi = |v: [f64; 4]| v.into_iter().fold(f64::NEG_INFINITY, f64::max);
+            area(lo(xs) + 1.0, lo(ys) + 2.0, hi(xs) - 1.0, hi(ys) - 2.0)
+        };
+        let mark = if text_mark { RedactArea::text(quads) } else { area_mark };
+        mark_and_apply(&mut doc, vec![mark]).unwrap();
+        assert!(!content_holds(&doc, word), "{name}: {word} is still in the content");
+        // Only the name went: the rest of the page is still there, in the same order.
+        assert_eq!(squeezed(page_text(&doc)), kept, "{name}");
+        content(&doc)
+    }
+
+    fn same_both_ways(pair: &str, short: &str, long: &str) {
+        for text_mark in [true, false] {
+            let a = applied(&format!("{pair}-a"), short, text_mark);
+            let b = applied(&format!("{pair}-b"), long, text_mark);
+            assert!(
+                a == b,
+                "{pair} ({}): the content differs\n{}\n---\n{}",
+                if text_mark { "text mark" } else { "area mark" },
+                String::from_utf8_lossy(&a),
+                String::from_utf8_lossy(&b)
+            );
+        }
+    }
+
+    #[test]
+    fn names_of_different_widths_give_the_same_content() {
+        same_both_ways("width", SHORT, LONG);
+    }
+
+    #[test]
+    fn a_justified_line_gives_the_same_content_and_keeps_no_spacing() {
+        same_both_ways("text-justified", SHORT, LONG);
+        let bytes = applied("text-justified-b", LONG, true);
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains(" Tw") || text.contains("0 Tw"));
+        assert!(!text.contains(" Tc") || text.contains("0 Tc"));
+    }
+
+    #[test]
+    fn one_line_in_several_text_objects_gives_the_same_content() {
+        same_both_ways("text-split-bt", SHORT, LONG);
+    }
+
+    #[test]
+    fn words_placed_by_td_give_the_same_content() {
+        same_both_ways("text-td-words", SHORT, LONG);
+    }
+
+    #[test]
+    fn centred_right_aligned_and_right_to_left_lines_give_the_same_content() {
+        same_both_ways("text-centred", SHORT, LONG);
+        same_both_ways("text-right", SHORT, LONG);
+        same_both_ways(
+            "text-rtl",
+            "\u{5E6}\u{5E7}",
+            "\u{5E6}\u{5E7}\u{5E8}\u{5E9}\u{5E6}\u{5E7}\u{5E8}\u{5E9}",
+        );
+    }
+
+    /// Where a paragraph shares both edges, a right-to-left line keeps its right edge (where its
+    /// writing starts) and lets its left move; a left-to-right one would do the opposite.
+    #[test]
+    fn a_justified_right_to_left_line_keeps_its_right_edge() {
+        let mut doc = doc("text-rtl-justified");
+        let name = "\u{5E6}\u{5E7}\u{5E8}\u{5E9}\u{5E6}\u{5E7}\u{5E8}\u{5E9}";
+        let quads = quads_of(&doc, name);
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        let line: Vec<laminapdf_text::Glyph> = glyphs(&doc)
+            .into_iter()
+            .filter(|g| (g.origin.y - 686.0).abs() < 0.5)
+            .collect();
+        let left = line.iter().map(|g| g.origin.x).fold(f64::INFINITY, f64::min);
+        let right = line
+            .iter()
+            .map(|g| g.origin.x + g.advance.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!((right - 540.0).abs() < 0.01, "right edge {right}");
+        assert!(left > 72.5, "left edge {left} stayed");
+    }
+
+    #[test]
+    fn the_next_column_does_not_move() {
+        let mut doc = doc("text-columns");
+        let before: Vec<(String, [f64; 2])> = glyphs(&doc)
+            .iter()
+            .filter(|g| g.origin.x >= 300.0)
+            .map(|g| (g.text.clone(), [g.origin.x, g.origin.y]))
+            .collect();
+        let quads = quads_of(&doc, LONG);
+        mark_and_apply(&mut doc, vec![RedactArea::text(quads)]).unwrap();
+        let after: Vec<(String, [f64; 2])> = glyphs(&doc)
+            .iter()
+            .filter(|g| g.origin.x >= 300.0)
+            .map(|g| (g.text.clone(), [g.origin.x, g.origin.y]))
+            .collect();
+        assert_eq!(before.len(), after.len(), "{before:?}\n{after:?}");
+        for ((t0, p0), (t1, p1)) in before.iter().zip(&after) {
+            assert_eq!(t0, t1);
+            assert!(
+                (p0[0] - p1[0]).abs() < 1e-3 && (p0[1] - p1[1]).abs() < 1e-3,
+                "{t0} moved"
+            );
+        }
+    }
+}
+
+mod undo {
+    use super::*;
+    use common::snapshot;
+
+    #[test]
+    fn undo_restores_the_overlay_and_redo_the_same_redaction() {
+        let mut doc = doc("text-justified-b");
+        let quads = quads_of(&doc, LONG);
+        let marks = mark(&mut doc, vec![RedactArea::text(quads)], RedactLook::default());
+        let before = snapshot(&doc);
+        apply(&mut doc, &marks).unwrap();
+        let after = snapshot(&doc);
+        doc.undo().unwrap();
+        assert_eq!(snapshot(&doc), before);
+        doc.redo().unwrap();
+        assert_eq!(snapshot(&doc), after);
+    }
+}
+
+mod refusals {
+    use super::*;
+
+    fn reason(err: &laminapdf_ops::Error) -> &'static str {
+        match err {
+            laminapdf_ops::Error::RedactionIncomplete { reason, .. } => reason,
+            other => panic!("{other}"),
+        }
+    }
+
+    /// A page whose name is drawn by a form: copy on write is E12g's, so it is refused.
+    #[test]
+    fn a_mark_reaching_into_a_form_is_refused() {
+        let form = String::from_utf8(stream_body(
+            "/Type /XObject /Subtype /Form /BBox [0 0 300 50] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>",
+            b"BT /F1 12 Tf 10 10 Td (SECRET-form-1) Tj ET",
+        ))
+        .unwrap();
+        let bytes = page(b"q 1 0 0 1 72 690 cm /Fm0 Do Q", "/XObject << /Fm0 5 0 R >>", &[form]);
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let err = mark_and_apply(&mut doc, vec![area(80.0, 695.0, 120.0, 710.0)]).unwrap_err();
+        assert_eq!(reason(&err), "a mark reaches into a form");
+        // Nothing changed.
+        assert!(content_holds(&doc, "SECRET-form-1") || page_text(&doc).contains("SECRET-form-1"));
+    }
+
+    /// A form that draws only a box: no glyph of it is taken, but its drawing can't be removed
+    /// in place.
+    #[test]
+    fn a_mark_over_a_form_s_drawing_is_refused() {
+        let form = String::from_utf8(stream_body(
+            "/Type /XObject /Subtype /Form /BBox [0 0 300 50]",
+            b"0 0 100 20 re f",
+        ))
+        .unwrap();
+        let bytes = page(b"q 1 0 0 1 72 690 cm /Fm0 Do Q", "/XObject << /Fm0 5 0 R >>", &[form]);
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let err = mark_and_apply(&mut doc, vec![area(80.0, 695.0, 120.0, 705.0)]).unwrap_err();
+        assert_eq!(reason(&err), "a mark reaches into a form");
+    }
+
+    /// A font that states no width for its glyphs: the selection warns `UnreadableText`.
+    #[test]
+    fn a_page_with_text_that_can_t_be_placed_is_refused() {
+        let bytes = page(
+            b"BT /F2 12 Tf 72 700 Td (SECRET-unplaced-1) Tj ET",
+            "/Font << /F2 << /Type /Font /Subtype /Type1 /BaseFont /NotAStandardFont >> >>",
+            &[],
+        );
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let err = mark_and_apply(&mut doc, vec![area(60.0, 690.0, 300.0, 715.0)]).unwrap_err();
+        assert_eq!(reason(&err), "it shows text that can't be read or placed");
+    }
+
+    #[test]
+    fn clipping_text_is_refused() {
+        let bytes = page(b"BT /F1 12 Tf 7 Tr 72 700 Td (SECRET-clip-1) Tj ET", "", &[]);
+        let mut doc = open(&bytes).with_appearances(AnnotationAppearances);
+        let err = mark_and_apply(&mut doc, vec![area(60.0, 690.0, 300.0, 715.0)]).unwrap_err();
+        assert_eq!(err.code(), "redaction-incomplete");
+    }
+}
+
+mod saving {
+    use super::*;
+    use laminapdf_save::{Restriction, RewriteReason};
+
+    /// `ApplyRedactions` is class `Document` and needs a full rewrite, so every signed fixture
+    /// judges it a `Conflict` (E12 plan §6): no certification, P1, P2, P3, a `FieldMDP` lock and
+    /// usage rights.
+    #[test]
+    fn every_signed_fixture_judges_applying_a_conflict() {
+        let op: Op = ApplyRedactions::new(vec!["a90.0".parse().unwrap()], Vec::new()).into();
+        assert_eq!(op.class(), laminapdf_ops::ModificationClass::Document);
+        assert!(op.requires_rewrite());
+        for name in [
+            "approval.pdf",
+            "certified-p1.pdf",
+            "certified-p2.pdf",
+            "certified-p3.pdf",
+            "locked.pdf",
+            "usage-rights.pdf",
+        ] {
+            let doc = open(&fixture(&format!("signed/{name}")));
+            let planner = SavePlanner::new(&doc).unwrap();
+            let violations = planner.would_violate(&op);
+            let signatures = planner.constraint().signatures.len();
+            let signed_bytes = violations
+                .iter()
+                .filter(|v| v.restriction == Restriction::SignedBytes)
+                .count();
+            assert!(signatures > 0 && signed_bytes == signatures, "{name}");
+            let mut constraint = planner.constraint().clone();
+            constraint.violations.extend(violations);
+            constraint.rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
+            assert_eq!(constraint.kind(), ConstraintKind::Conflict, "{name}");
+        }
+    }
+}
+
+/// The corpus tier (E12 plan §11): an area over the top half of each corpus file's first page
+/// is applied or refused with a code, never a panic; when applied, every glyph it took is gone
+/// from the page's text, whatever font drew it.
+#[test]
+fn every_corpus_file_is_redacted_or_refused() {
+    let dir = fixtures_dir().join("corpus");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        })
+        .collect();
+    names.sort();
+    let mut applied = 0;
+    for name in names {
+        let Ok(doc) = Document::open(
+            std::fs::read(dir.join(&name)).unwrap(),
+            laminapdf_cos::OpenOptions::default(),
+        ) else {
+            continue;
+        };
+        let mut doc = doc.with_appearances(AnnotationAppearances);
+        let Some(page) = doc.pages().ok().and_then(|p| p.get(0).map(|p| p.id().clone())) else {
+            continue;
+        };
+        let half = area(-1.0e4, 396.0, 1.0e4, 1.0e4);
+        let taken: Vec<String> = laminapdf_ops::redaction_selection(&doc, &page, std::slice::from_ref(&half))
+            .map(|s| s.stretches.into_iter().map(|s| s.text).collect())
+            .unwrap_or_default();
+        let Ok(marked) = doc.apply_all(Origin::Local, [MarkRedaction::new(page, half).into()]) else {
+            continue;
+        };
+        match apply(&mut doc, &marked.created_annotations) {
+            Ok(()) => {
+                applied += 1;
+                let left = page_text(&doc);
+                for stretch in taken.iter().filter(|t| t.len() > 6) {
+                    assert!(
+                        !left.contains(stretch.as_str()),
+                        "{name}: {stretch} is still on the page"
+                    );
+                }
+            }
+            Err(e) => assert!(
+                matches!(e.code(), "redaction-incomplete" | "limit-exceeded"),
+                "{name}: {e}"
+            ),
+        }
+    }
+    assert!(applied > 0, "no corpus file was redacted");
+}

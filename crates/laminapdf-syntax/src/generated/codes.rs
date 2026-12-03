@@ -218,6 +218,10 @@ pub enum ErrorCode {
     SanitiseIncomplete,
     /// `sanitise-limit`: a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing.
     SanitiseLimit,
+    /// `redaction-mark-missing`: a redaction to apply names a mark that is gone or isn't a redaction mark.
+    RedactionMarkMissing,
+    /// `redaction-incomplete`: applying redactions met content it can't remove safely on a page a mark is on (text it can't read or place, content inside a form, or a page that can't be parsed), so nothing was removed.
+    RedactionIncomplete,
     /// `sink`: the sink failed to take the bytes or could not give them back.
     Sink,
     /// `not-rebased`: the output was written, but rebasing the document onto it failed.
@@ -506,6 +510,8 @@ impl ErrorCode {
         Self::NotEncrypted,
         Self::SanitiseIncomplete,
         Self::SanitiseLimit,
+        Self::RedactionMarkMissing,
+        Self::RedactionIncomplete,
         Self::Sink,
         Self::NotRebased,
         Self::SinkNotEmpty,
@@ -713,6 +719,8 @@ impl ErrorCode {
             Self::NotEncrypted => "not-encrypted",
             Self::SanitiseIncomplete => "sanitise-incomplete",
             Self::SanitiseLimit => "sanitise-limit",
+            Self::RedactionMarkMissing => "redaction-mark-missing",
+            Self::RedactionIncomplete => "redaction-incomplete",
             Self::Sink => "sink",
             Self::NotRebased => "not-rebased",
             Self::SinkNotEmpty => "sink-not-empty",
@@ -906,6 +914,8 @@ impl ErrorCode {
             Self::NotEncrypted => ErrorKind::State,
             Self::SanitiseIncomplete => ErrorKind::Internal,
             Self::SanitiseLimit => ErrorKind::Limit,
+            Self::RedactionMarkMissing => ErrorKind::Usage,
+            Self::RedactionIncomplete => ErrorKind::Unsupported,
             Self::Sink => ErrorKind::Io,
             Self::NotRebased => ErrorKind::State,
             Self::SinkNotEmpty => ErrorKind::Usage,
@@ -1099,6 +1109,8 @@ impl ErrorCode {
             Self::NotEncrypted => "a request to remove the protection of a file that isn't encrypted",
             Self::SanitiseIncomplete => "a sanitising edit checked the document after its removals and found something it should have removed, so the edit was undone",
             Self::SanitiseLimit => "a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing",
+            Self::RedactionMarkMissing => "a redaction to apply names a mark that is gone or isn't a redaction mark",
+            Self::RedactionIncomplete => "applying redactions met content it can't remove safely on a page a mark is on (text it can't read or place, content inside a form, or a page that can't be parsed), so nothing was removed",
             Self::Sink => "the sink failed to take the bytes or could not give them back",
             Self::NotRebased => "the output was written, but rebasing the document onto it failed",
             Self::SinkNotEmpty => "the sink already held bytes before the save started",
@@ -1292,6 +1304,8 @@ impl ErrorCode {
             Self::NotEncrypted => "check whether the file is encrypted before offering to remove its protection",
             Self::SanitiseIncomplete => "report the file: nothing was removed or saved; the other sanitising options may still work on it",
             Self::SanitiseLimit => "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
+            Self::RedactionMarkMissing => "read the marks again (redactionMarks) and apply the ones that are there",
+            Self::RedactionIncomplete => "nothing was changed or saved; report the file, or remove the marks on that page and redact it another way",
             Self::Sink => "check the destination and retry the save; the document is unchanged",
             Self::NotRebased => "retry rebase with the saved output carried by the error",
             Self::SinkNotEmpty => "pass an empty sink: output offsets count from the sink's first byte",

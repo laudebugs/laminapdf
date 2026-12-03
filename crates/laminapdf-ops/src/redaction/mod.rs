@@ -7,6 +7,8 @@
 //! Both read; neither changes the document. What they return holds document text (the marked
 //! words), which is the reader's to show and never goes into an op, a log or a report.
 
+#[cfg(laminapdf_unstable_redaction)]
+mod apply;
 mod geometry;
 mod select;
 mod terms;
@@ -18,6 +20,8 @@ use laminapdf_text::{TextExtractor, is_right_to_left};
 
 use crate::annot::{Redact, RedactArea};
 use crate::error::{Error, Result};
+#[cfg(laminapdf_unstable_redaction)]
+pub use apply::ApplyRedactions;
 use geometry::{P, Quad, rect_quad, subtract};
 use select::{GlyphIn, MarkBox, box_of, covers, select, snapped, stretches};
 pub use terms::{RedactTerm, TermKind};
@@ -184,6 +188,13 @@ impl Selector {
         let frame = page.frame()?;
         let mut shows = Shows::default();
         let text = TextExtractor::new().page_with(doc, page, &mut shows)?;
+        Ok(Self::from_text(frame, &text, &shows))
+    }
+
+    /// The selector of a page whose text `text` was read with `shows` watching the same walk:
+    /// what [`redaction_selection`] reads, and what applying reads with the content IR's
+    /// recorder in the walk too, so both select the same glyphs.
+    fn from_text(frame: PageFrame, text: &laminapdf_text::PageText, shows: &Shows) -> Self {
         let quad = |q: &laminapdf_text::Quad| q.map(|p| (p.x.get(), p.y.get()));
         let unit = frame.user_unit();
         let glyphs: Vec<GlyphIn> = text
@@ -214,13 +225,13 @@ impl Selector {
                 || shows.0.iter().enumerate().any(|(index, has_bytes)| {
                     *has_bytes && u32::try_from(index).is_ok_and(|i| !with_glyphs.contains(&i))
                 });
-        Ok(Self {
+        Self {
             frame,
             shows: text.glyphs.iter().map(|g| g.show).collect(),
             lines: text.text_lines().into_iter().map(|l| l.glyphs).collect(),
             glyphs,
             unreadable,
-        })
+        }
     }
 
     /// A page-space quad in user space, in `/QuadPoints` order (its corners are the baseline's

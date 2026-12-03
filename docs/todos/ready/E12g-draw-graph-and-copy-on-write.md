@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12c](../ongoing/E12c-apply-content-removal.md) |
+| Depends on | [E12c](../done/E12c-apply-content-removal.md) |
 | ADRs | Uses ADR 0022 §3; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e12g-draw-graph` |
 | PR title | `feat(redact): copy on write along the draw path and prune what nothing draws` |

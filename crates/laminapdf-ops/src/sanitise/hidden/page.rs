@@ -176,31 +176,13 @@ fn shown(
     extractor: &mut TextExtractor,
     encoders: &mut BTreeMap<ObjRef, Option<laminapdf_text::FontEncoder>>,
 ) -> Result<Option<Vec<ShownGlyph>>> {
-    let page = &text.hidden.text.glyphs;
-    let mut out = Vec::with_capacity(glyphs.len());
-    for &(g, _) in glyphs {
-        let Some(glyph) = page.get(g) else { return Ok(None) };
-        let Some(font) = glyph.font else { return Ok(None) };
-        if glyph.vertical {
-            return Ok(None);
-        }
-        let encoder = match encoders.entry(font) {
-            std::collections::btree_map::Entry::Occupied(found) => found.into_mut(),
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                let used: Vec<_> = page.iter().filter(|x| x.font == Some(font)).map(|x| x.code).collect();
-                slot.insert(match extractor.font_encoder(doc, font, &used) {
-                    Ok(encoder) => Some(encoder),
-                    Err(e) if e.must_propagate() => return Err(e.into()),
-                    Err(_) => None,
-                })
-            }
-        };
-        let Some(encoder) = encoder else {
-            return Ok(None);
-        };
-        out.push(crate::content::shown_glyph(encoder.glyph(glyph.code)));
-    }
-    Ok(Some(out))
+    crate::content::shown_glyphs(
+        doc,
+        &text.hidden.text.glyphs,
+        glyphs.iter().map(|&(g, _)| g),
+        extractor,
+        encoders,
+    )
 }
 
 /// What judging one text object's glyphs found.

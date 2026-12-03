@@ -262,9 +262,11 @@ mod text {
         assert_eq!(
             terms,
             [
-                ("Contact SECRET", TermKind::Stretch, true),
+                // The mark takes part of `SECRET-text-2`, so the whole token goes (#973).
+                ("Contact SECRET-text-2", TermKind::Stretch, true),
                 ("Contact", TermKind::Word, false),
                 ("SECRET", TermKind::Word, false),
+                ("text", TermKind::Word, false),
             ]
         );
     }
@@ -334,7 +336,8 @@ mod ocr {
         // A mark drawn on the scan's ink ends 0.6 points short of the invisible "S".
         let s = quads_of(&doc, "S")[0];
         let selection = select(&doc, &[area(s[0].x - 5.0, 400.0, s[0].x - 0.6, 420.0)]);
-        assert_eq!(taken(&doc, &selection), "SECRET");
+        // The whole token, not only UAX #29's word `SECRET` (#973).
+        assert_eq!(taken(&doc, &selection), "SECRET-ocr-1");
         assert!(selection.stretches.iter().all(|s| s.invisible && s.snapped.is_none()));
     }
 

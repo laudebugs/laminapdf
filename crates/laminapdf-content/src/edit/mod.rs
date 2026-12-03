@@ -8,6 +8,8 @@ mod encode;
 mod marked;
 mod parse;
 mod record;
+#[cfg(laminapdf_unstable_redaction)]
+mod redact;
 mod remove;
 mod style;
 mod text;
@@ -25,6 +27,8 @@ use crate::state::GraphicsState;
 pub use edits::{Placement, ResourceName};
 pub use encode::{EncodedContent, EncodedPart};
 pub use record::Recorder;
+#[cfg(laminapdf_unstable_redaction)]
+pub use redact::PlacedText;
 pub use remove::Removal;
 pub use style::{FillColour, LineShift, Segment, SegmentStyle};
 pub use text::{Rewritten, ShownGlyph};

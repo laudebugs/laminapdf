@@ -102,6 +102,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "xmp-claim-read-only":
     case "invalid-xmp-property":
     case "unknown-annotation":
+    case "redaction-mark-missing":
     case "not-a-link":
     case "flatten-widget":
     case "sink-not-empty":
@@ -214,6 +215,7 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "edit-forbidden":
       return "security";
     case "signature-algorithm-unsupported":
+    case "redaction-incomplete":
       return "unsupported";
     case "cancelled":
       return "cancelled";

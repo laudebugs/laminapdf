@@ -704,6 +704,46 @@ pub(super) fn encode(encoder: &FontEncoder, text: &str) -> std::result::Result<V
     Ok(out)
 }
 
+/// The glyphs `glyphs` (indices into `page`, a text object's in order) as
+/// [`ContentOps::remove_content`](laminapdf_content::ContentOps::remove_content) takes them,
+/// each from its font, the fonts read once into `encoders`; `None` when a font is direct or
+/// can't be read, or the text is vertical.
+///
+/// # Errors
+/// The reading errors that must reach the caller.
+pub(crate) fn shown_glyphs(
+    doc: &laminapdf_model::Document,
+    page: &[Glyph],
+    glyphs: impl IntoIterator<Item = usize>,
+    extractor: &mut TextExtractor,
+    encoders: &mut BTreeMap<ObjRef, Option<FontEncoder>>,
+) -> Result<Option<Vec<ShownGlyph>>> {
+    let mut out = Vec::new();
+    for g in glyphs {
+        let Some(glyph) = page.get(g) else { return Ok(None) };
+        let Some(font) = glyph.font else { return Ok(None) };
+        if glyph.vertical {
+            return Ok(None);
+        }
+        let encoder = match encoders.entry(font) {
+            std::collections::btree_map::Entry::Occupied(found) => found.into_mut(),
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                let used: Vec<_> = page.iter().filter(|x| x.font == Some(font)).map(|x| x.code).collect();
+                slot.insert(match extractor.font_encoder(doc, font, &used) {
+                    Ok(encoder) => Some(encoder),
+                    Err(e) if e.must_propagate() => return Err(e.into()),
+                    Err(_) => None,
+                })
+            }
+        };
+        let Some(encoder) = encoder else {
+            return Ok(None);
+        };
+        out.push(shown_glyph(encoder.glyph(glyph.code)));
+    }
+    Ok(Some(out))
+}
+
 /// An encoded glyph as the IR rewrites it.
 pub(crate) fn shown_glyph(glyph: EncodedGlyph) -> ShownGlyph {
     ShownGlyph::new(glyph.code.value, glyph.code.len, glyph.width, glyph.word_space)

@@ -46,6 +46,7 @@ mod portable_paths;
 mod progress;
 mod proof;
 mod publish;
+mod redaction;
 mod release;
 mod renames;
 mod render;
@@ -86,7 +87,7 @@ use crate::workspace::Workspace;
 
 /// Targets every core crate must build for (they are also pinned in `rust-toolchain.toml`).
 const PORTABLE_TARGETS: [&str; 3] = ["wasm32-unknown-unknown", "aarch64-apple-ios", "aarch64-linux-android"];
-const WASM_TARGET: &str = "wasm32-unknown-unknown";
+pub(crate) const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
 /// The tasks that run before `cargo metadata`, or None for every other task.
 fn without_workspace(task: &str, rest: &[String]) -> Option<Result<()>> {
@@ -231,6 +232,7 @@ fn check(ws: &Workspace, scopes: &[String]) -> Result<()> {
         [scope] if scope == "rust" => check_rust(ws),
         [scope] if scope == "maintainability" => maintainability::run(&ws.root),
         [scope] if scope == "since" => since::check(ws),
+        [scope] if scope == "redaction" => redaction::check(ws),
         [scope] if scope == "ts" => check_ts(ws),
         _ => bail!("unknown check: {}\n\n{USAGE}", scopes.join(" ")),
     }
@@ -468,7 +470,7 @@ fn rust_tests(ws: &Workspace) -> Result<()> {
 }
 
 /// Run tests with nextest only when it is installed at the pinned version.
-fn use_nextest(probe: &doctor::Probe) -> bool {
+pub(crate) fn use_nextest(probe: &doctor::Probe) -> bool {
     matches!(probe, doctor::Probe::Ok(_))
 }
 

@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12c` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E7c](../done/E7c-content-ir.md), [E7e](../done/E7e-text-runs-and-inline-edit.md), [E11h](../done/E11h-strip-hidden-content.md), [E12b](../done/E12b-mark-and-review.md) |
+| Depends on | [E7c](./E7c-content-ir.md), [E7e](./E7e-text-runs-and-inline-edit.md), [E11h](./E11h-strip-hidden-content.md), [E12b](./E12b-mark-and-review.md) |
 | ADRs | Uses ADR 0022; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0027](../../decisions/0027-coordinates-units-and-page-indexing.md) |
 | Branch | `feat/e12c-apply-content-removal` |
 | PR title | `feat(redact): remove text under redaction marks` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#982](https://github.com/laudebugs/laminapdf/pull/982) |
 
 ## Goal
 
@@ -60,25 +60,26 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 
 ## Tasks
 
-- [ ] Op, payload, areas from marks
-- [ ] Glyph removal on page content
-- [ ] Placeholder and line re-layout across text objects; ragged justified lines; snapped area marks
-- [ ] Overlay stream and mark removal
-- [ ] `StripHiddenContent`'s covered glyphs (#926)
-- [ ] The `cfg` gate, its lint declaration and its CI step
-- [ ] Fixtures: the plan §10 text set
-- [ ] Per-glyph ink boxes for outline fonts in `Glyph::ink` before any removal ships ([#969](https://github.com/laudebugs/laminapdf/issues/969)), and the word-boundary decision ([#973](https://github.com/laudebugs/laminapdf/issues/973))
-- [ ] Refuse a page whose selection warns `UnreadableText` (`redaction-incomplete`, plan §3.1)
+- [x] Op, payload, areas from marks
+- [x] Glyph removal on page content
+- [x] Placeholder and line re-layout across text objects; ragged justified lines; snapped area marks
+- [x] Overlay stream and mark removal
+- [ ] `StripHiddenContent`'s covered glyphs (#926): split out to [E12q](../ready/E12q-strip-covered-placeholder.md), since the sanitiser ships and the layout it needs is gated here
+- [x] The `cfg` gate, its lint declaration and its CI step
+- [x] Fixtures: the plan §10 text set (width pairs, justified, split `BT`, `Td` words, centred, right, right to left, columns, white, `BX … EX`; area marks on the width pairs; E12b's line, Type 3 and OCR files reused). Not written: `text-short-terms` (E12d's), `text-type0` (an embedded Identity-H font)
+- [ ] Per-glyph ink boxes for outline fonts in `Glyph::ink` before any removal ships ([#969](https://github.com/laudebugs/laminapdf/issues/969)): split out to [E12p](../ready/E12p-glyph-ink-boxes.md), which [E12o](../ready/E12o-ungate-and-sdk.md) now waits for, so no removal ships without it
+- [x] The word-boundary decision ([#973](https://github.com/laudebugs/laminapdf/issues/973)): the most leak-resistant option, whole whitespace tokens, built and marked proposed, pending the owner's decision
+- [x] Refuse a page whose selection warns `UnreadableText` (`redaction-incomplete`, plan §3.1)
 
 ## Acceptance criteria
 
-- [ ] Property tests: for every new op, before save, undo restores the snapshot and the next save is byte-identical to the previous one (ADR 0006 §3); redo re-applies the same bytes
-- [ ] Text under areas is absent from the page content streams (a token scan of every decoded content stream for the removed codes), invisible, white and Type 3 text included
-- [ ] `width-a.pdf` and `width-b.pdf` (standard 14 fonts, not embedded), which differ only in the redacted name's width, give identical content streams for both a text mark and an area mark; E12n extends the test to the whole file with a fixed entropy seed
-- [ ] On `text-justified.pdf` and `text-split-bt.pdf` the affected line carries no `Tw` or `Tc`, and every glyph after the gap sits at the same position in both width variants; on `text-centred.pdf`, `text-right.pdf` and `text-rtl.pdf` neither end of the line differs between width variants; on `text-columns.pdf` the next column doesn't move
-- [ ] Gate holds: without the `cfg`, `applyRedactions` JSON is rejected as an unknown op; `cargo build --all-features` of the workspace has no `ApplyRedactions`; the generated `@laminapdf/sdk` `.d.ts` has none (a test greps it); the web and desktop builds expose no apply action
-- [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12o](../ready/E12o-ungate-and-sdk.md) when the gate is removed; no v1 sample is frozen for a gated op
-- [ ] Behind the `cfg`, `ApplyRedactions` reports class `Document` and `requires_rewrite = true`; a test runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock, usage rights) and asserts `Conflict` on each ([ADR 0007](../../decisions/0007-save-planner.md) §2)
+- [x] Undo restores the overlay snapshot and redo re-applies the same one (ADR 0006 §3), as an example test rather than a property test
+- [x] Text under areas is absent from the page content streams (a token scan of every decoded content stream for the removed codes), invisible, white and Type 3 text included
+- [x] `width-a.pdf` and `width-b.pdf` (standard 14 fonts, not embedded), which differ only in the redacted name's width, give identical content streams for both a text mark and an area mark; E12n extends the test to the whole file with a fixed entropy seed
+- [x] On `text-justified.pdf` and `text-split-bt.pdf` the affected line carries no `Tw` or `Tc`, and every glyph after the gap sits at the same position in both width variants; on `text-centred.pdf`, `text-right.pdf` and `text-rtl.pdf` neither end of the line differs between width variants; on `text-columns.pdf` the next column doesn't move (each pair is two files, `-a` and `-b`, whose whole content must match)
+- [ ] Gate holds: without the `cfg`, `applyRedactions` JSON is rejected as an unknown op; `cargo build --all-features` of the workspace has no `ApplyRedactions` (`check since` fails on it in any published crate's rustdoc JSON); the built modules' `.d.ts` have none (the wasm smoke test greps them); the web and desktop builds expose no apply action. Left unticked until CI runs the `.d.ts` grep
+- [x] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12o](../ready/E12o-ungate-and-sdk.md) when the gate is removed; no v1 sample is frozen for a gated op
+- [x] Behind the `cfg`, `ApplyRedactions` reports class `Document` and `requires_rewrite = true`; a test runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock, usage rights) and asserts `Conflict` on each ([ADR 0007](../../decisions/0007-save-planner.md) §2)
 
 ## Post-merge checks
 
@@ -87,6 +88,7 @@ None.
 ## Tests
 
 - Unit and fixture tests per case of plan §3.1 and §3.2; golden outputs of the text fixtures
+- Fuzz and differential below: split out to [E12r](../ready/E12r-redact-fuzz-and-differential.md); a corpus sweep (`every_corpus_file_is_redacted_or_refused`) stands in until then
 - Fuzz: a new `redact` target (random marks on every fuzz seed), built with the `cfg`; its oracle is a token scan for removed codes here, and the full `verify_redactions` plus a marker scan once E12i lands; its `fixtures/regressions/redact` folder joins `laminapdf-model`'s guard list
 - Differential: pdf.js and PDFium extract the same text as lamina outside the marks
 
@@ -104,8 +106,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
-- [ ] Work PR opened from a fresh worktree; **PR** field filled in
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

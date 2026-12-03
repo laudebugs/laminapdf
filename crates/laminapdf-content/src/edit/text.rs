@@ -80,6 +80,17 @@ pub(super) struct Spacing {
 }
 
 impl Spacing {
+    /// The spacing a text state sets.
+    #[cfg(laminapdf_unstable_redaction)]
+    pub(super) const fn of(text: &crate::state::TextState) -> Self {
+        Self {
+            size: text.font_size,
+            character: text.char_spacing,
+            word: text.word_spacing,
+            scaling: text.horizontal_scaling,
+        }
+    }
+
     /// How far a glyph moves the pen, in unscaled text space (§9.4.4).
     pub(super) fn advance(self, glyph: ShownGlyph) -> f64 {
         if glyph.is_gap() {
@@ -112,7 +123,7 @@ impl Spacing {
 }
 
 /// One piece of a show operator: a glyph (its index among the object's glyphs) or a `TJ` number.
-enum Piece {
+pub(super) enum Piece {
     Glyph(usize),
     Kern(f64),
     /// Operators written between two show operators: a style set before text and put back after.
@@ -145,7 +156,7 @@ fn split(bytes: &[u8], glyphs: &[ShownGlyph], next: &mut usize, out: &mut Vec<Pi
 }
 
 /// The pieces of a show operator, in order.
-fn pieces(op: &ContentOp, glyphs: &[ShownGlyph], next: &mut usize) -> Result<Vec<Piece>, NotEditable> {
+pub(super) fn pieces(op: &ContentOp, glyphs: &[ShownGlyph], next: &mut usize) -> Result<Vec<Piece>, NotEditable> {
     let mut out = Vec::new();
     match op.operands.last() {
         Some(Object::String(s)) => split(&s.bytes, glyphs, next, &mut out)?,

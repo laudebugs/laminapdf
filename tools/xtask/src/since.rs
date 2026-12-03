@@ -140,6 +140,19 @@ pub(crate) fn missing(doc: &Value) -> Vec<Missing> {
     out
 }
 
+/// The items only the redaction `cfg` may build (E12 plan §7): until E12o makes the op public,
+/// no published crate's documentation may name them.
+const GATED: [&str; 2] = ["ApplyRedactions", "PlacedText"];
+
+/// The first gated item a crate's rustdoc JSON names, if any.
+pub(crate) fn gated(doc: &Value) -> Option<&'static str> {
+    let index = doc.get("index").and_then(Value::as_object)?;
+    index
+        .values()
+        .filter_map(|it| it.get("name").and_then(Value::as_str))
+        .find_map(|name| GATED.iter().find(|g| **g == name).copied())
+}
+
 /// An item ID as the index's key: rustdoc writes IDs as numbers and keys as their strings.
 fn id_key(id: &Value) -> String {
     id.as_str().map_or_else(|| id.to_string(), str::to_owned)
@@ -196,6 +209,11 @@ pub(crate) fn check(ws: &Workspace) -> Result<()> {
         let path = target.join("doc").join(format!("{}.json", name.replace('-', "_")));
         let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
         let doc: Value = serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        if let Some(item) = gated(&doc) {
+            bail!(
+                "{name}'s published docs name `{item}`, which only builds with --cfg laminapdf_unstable_redaction (E12 plan §7): a gated item reached the default build"
+            );
+        }
         for m in missing(&doc) {
             count += 1;
             let _ = writeln!(report, "  {}:{}: {}", m.file, m.line, m.name);
@@ -213,6 +231,14 @@ pub(crate) fn check(ws: &Workspace) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_gated_item_in_the_docs_is_found() {
+        let mut doc = crate_json();
+        assert_eq!(gated(&doc), None);
+        doc["index"]["4"]["name"] = json!("ApplyRedactions");
+        assert_eq!(gated(&doc), Some("ApplyRedactions"));
+    }
 
     #[test]
     fn an_added_in_line_needs_a_full_version_and_a_full_stop() {

@@ -384,6 +384,25 @@ pub enum Error {
     /// Added in 0.7.0.
     #[error("the file is too large or too deeply nested to sanitise within the limits")]
     SanitiseLimit,
+    /// A redaction to apply names a mark that is gone or isn't a `Redact` annotation (E12 plan
+    /// §2).
+    ///
+    /// Added in 0.9.0.
+    #[error("no redaction mark {}", ShownAnnot(.0))]
+    RedactionMarkMissing(AnnotId),
+    /// Applying redactions met content on a marked page it can't remove safely (E12 plan §3.1):
+    /// text it can't read or place, content inside a form, a page that can't be parsed. Nothing
+    /// is removed: the op rolls back. The page is named by its position, from 0; the message
+    /// holds no document text.
+    ///
+    /// Added in 0.9.0.
+    #[error("applying redactions can't remove what is under a mark on page {page}: {reason}")]
+    RedactionIncomplete {
+        /// The page, from 0.
+        page: usize,
+        /// What stopped it, in words that hold no document text.
+        reason: &'static str,
+    },
 }
 
 /// Where a form field is: its object and ID, when the ID names an object.
@@ -391,6 +410,15 @@ fn field_location(field: &FieldId) -> Location {
     field.as_lamina_id().obj_ref().map_or(Location::NONE, |r| Location {
         object: Some(r.num),
         id: Some(field.to_string()),
+        ..Location::NONE
+    })
+}
+
+/// Where an annotation is: its object and ID, when the ID names an object.
+fn annot_location(annot: &AnnotId) -> Location {
+    annot.as_lamina_id().obj_ref().map_or(Location::NONE, |r| Location {
+        object: Some(r.num),
+        id: Some(annot.to_string()),
         ..Location::NONE
     })
 }
@@ -566,6 +594,8 @@ impl Error {
         "not-encrypted",
         "sanitise-incomplete",
         "sanitise-limit",
+        "redaction-mark-missing",
+        "redaction-incomplete",
     ];
 
     /// A stable kebab-case code for this error; COS errors report [`laminapdf_cos::Error::code`].
@@ -645,6 +675,8 @@ impl Error {
             Self::NotEncrypted => "not-encrypted",
             Self::SanitiseIncomplete(_) => "sanitise-incomplete",
             Self::SanitiseLimit => "sanitise-limit",
+            Self::RedactionMarkMissing(_) => "redaction-mark-missing",
+            Self::RedactionIncomplete { .. } => "redaction-incomplete",
         }
     }
 
@@ -715,6 +747,8 @@ impl Error {
             Self::OwnerPasswordRequired => ErrorKind::Security,
             Self::SanitiseIncomplete(_) => ErrorKind::Internal,
             Self::SanitiseLimit => ErrorKind::Limit,
+            Self::RedactionMarkMissing(_) => ErrorKind::Usage,
+            Self::RedactionIncomplete { .. } => ErrorKind::Unsupported,
             Self::DirectPage(_)
             | Self::UnsupportedVersion(_)
             | Self::DirectOutlineItem(_)
@@ -749,17 +783,11 @@ impl Error {
                 None => Location::NONE,
             },
             Self::UnknownAnnotation(annot)
+            | Self::RedactionMarkMissing(annot)
             | Self::AnnotationLocked(annot)
             | Self::AnnotationNotEditable(annot)
             | Self::FlattenWidget(annot)
-            | Self::NotALink(annot) => match annot.as_lamina_id().obj_ref() {
-                Some(r) => Location {
-                    object: Some(r.num),
-                    id: Some(annot.to_string()),
-                    ..Location::NONE
-                },
-                None => Location::NONE,
-            },
+            | Self::NotALink(annot) => annot_location(annot),
             Self::UnknownField(field) | Self::FieldIsSignature(field) | Self::SignFieldSigned(field) => {
                 field_location(field)
             }
@@ -833,6 +861,7 @@ impl Error {
             | Self::NotEncrypted
             | Self::SanitiseIncomplete(_)
             | Self::SanitiseLimit
+            | Self::RedactionIncomplete { .. }
             | Self::ContentObjectStale { .. }
             | Self::ContentNotEditable { .. } => Location::NONE,
         }
@@ -925,6 +954,11 @@ mod tests {
             Error::NotEncrypted,
             Error::SanitiseIncomplete(1),
             Error::SanitiseLimit,
+            Error::RedactionMarkMissing("a7.0".parse().unwrap()),
+            Error::RedactionIncomplete {
+                page: 0,
+                reason: "a form",
+            },
         ]
     }
 
