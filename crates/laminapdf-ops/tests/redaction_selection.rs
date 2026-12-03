@@ -562,7 +562,14 @@ mod fail_closed {
                     if let Ok(selection) = redaction_selection(&doc, id, &whole)
                         && selection.warnings.contains(&SelectionWarning::UnreadableText)
                     {
-                        let name = path.strip_prefix(fixtures_dir()).unwrap_or(&path).display().to_string();
+                        // `/` on every platform, so the name compares the same on Windows.
+                        let name = path
+                            .strip_prefix(fixtures_dir())
+                            .unwrap_or(&path)
+                            .components()
+                            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                            .collect::<Vec<_>>()
+                            .join("/");
                         found.push(format!("{name} p{index}"));
                     }
                 }
