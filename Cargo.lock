@@ -3479,6 +3479,7 @@ dependencies = [
 name = "laminapdf-desktop-engine"
 version = "0.8.0"
 dependencies = [
+ "getrandom 0.3.4",
  "laminapdf",
  "laminapdf-desktop-crash",
  "laminapdf-desktop-protocol",
@@ -3488,6 +3489,7 @@ dependencies = [
  "laminapdf-test-fixtures",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

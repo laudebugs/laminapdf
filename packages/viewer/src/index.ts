@@ -94,6 +94,7 @@ export type {
   BackendName,
   CommentSummaryRequest,
   ContentsPreview,
+  DocumentSecurity,
   EditedCopy,
   EditHistory,
   EditResult,
@@ -144,6 +145,7 @@ export type {
   Result,
   RevertedStep,
   SavedCopy,
+  SignatureName,
   SourceInit,
   SourcePreview,
   StreamRead,
@@ -155,6 +157,7 @@ export type {
   WrittenParts,
 } from "./protocol.js";
 export { EMPTY_HISTORY, HISTORY_DEPTH } from "./protocol.js";
+export { authenticateOwner, documentSecurity, signatureNames } from "./security.js";
 export { CACHE_FOLDER } from "./source/opfs.js";
 export { type ThumbnailSource, ThumbnailStrip, type ThumbnailStripOptions } from "./thumbnails/strip.js";
 export type { LinkPreviewPicture } from "./view/previews.js";

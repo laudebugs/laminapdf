@@ -27,6 +27,7 @@ mod query;
 mod queue;
 mod remote;
 mod save;
+mod security;
 #[cfg(feature = "selftest")]
 pub mod selftest;
 mod source;

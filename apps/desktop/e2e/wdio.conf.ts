@@ -93,6 +93,7 @@ export const config: WebdriverIO.Config = {
     "organise",
     "organise-documents",
     "sanitise",
+    "protect",
   ]),
   // The restart scenario kills the engine, which would ask about the crash (D7a): as if the user
   // had once said Don't send, so no notice comes between the scenarios and nothing is sent.

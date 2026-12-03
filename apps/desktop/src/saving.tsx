@@ -42,6 +42,17 @@ export interface DesktopSaving {
   readonly dialog: ReactNode;
   /** Save a copy of a change a signature refused, for the Organise mode's certification banner. */
   readonly copies: OrganiseCopies | undefined;
+  /**
+   * Protect's saves (Paper G06), whose dialog already named the signatures they remove, so they
+   * ask about them no more: the shown document in place, or a protected copy of it with `ops`.
+   */
+  readonly protect: ProtectSaves | undefined;
+}
+
+/** Protect's saves: the person agreed to the signatures going in the Protect dialog. */
+export interface ProtectSaves {
+  save(): Promise<boolean>;
+  copyWith(ops: readonly object[]): Promise<boolean>;
 }
 
 /** Why a save failed, in words: the file is read-only, the disk is full, … */
@@ -130,18 +141,28 @@ export function useDesktopSaving(
         : { copyWith: flow.copyWith, copyTitle: () => message("command.file.save-copy.save") },
     [flow],
   );
-  return { actions, save, dialog, copies };
+  const protect = useMemo(
+    (): ProtectSaves | undefined =>
+      flow === undefined
+        ? undefined
+        : { save: () => flow.save("in-place", true), copyWith: (ops) => flow.copyWith(ops, [], true) },
+    [flow],
+  );
+  return { actions, save, dialog, copies, protect };
 }
 
 /** Saving the shown document, and what it asks. */
 interface SaveFlow {
-  /** Saves to `target`: true once saved; false when the user said no, or it failed (and said so). */
-  save(target: SaveTarget): Promise<boolean>;
+  /**
+   * Saves to `target`: true once saved; false when the user said no, or it failed (and said so).
+   * `agreed` says the signatures the save removes were agreed to already.
+   */
+  save(target: SaveTarget, agreed?: boolean): Promise<boolean>;
   /**
    * Saves a copy of the shown document with `ops` applied, which `signatures` refused, to a new
    * file, once the person agrees to lose them; the document stays as it was. True once written.
    */
-  copyWith(ops: readonly object[], signatures: readonly SaveSignature[]): Promise<boolean>;
+  copyWith(ops: readonly object[], signatures: readonly SaveSignature[], agreed?: boolean): Promise<boolean>;
   /** Asks what to do about document `doc`'s file, which another app changed, and does it. */
   resolveConflict(doc: number): Promise<void>;
 }
@@ -154,15 +175,18 @@ function saveFlow(
 ): SaveFlow {
   const { client, viewer, shell } = engine;
   const flow: SaveFlow = {
-    async save(target) {
+    async save(target, agreed = false) {
       const current = client.current;
       if (current === undefined) return false;
       try {
-        const options = await prepare({
-          mode: "auto",
-          metadataDate: new Date().toISOString(),
-          instanceId: crypto.randomUUID(),
-        });
+        const options = await prepare(
+          {
+            mode: "auto",
+            metadataDate: new Date().toISOString(),
+            instanceId: crypto.randomUUID(),
+          },
+          agreed,
+        );
         if (options === undefined) return false;
         const saved = await client.saveTo(viewer.edits, target, options);
         if (saved === undefined) return false;
@@ -183,7 +207,7 @@ function saveFlow(
         return false;
       }
     },
-    copyWith: (ops, signatures) => copyWith(engine, toasts, ask, ops, signatures),
+    copyWith: (ops, signatures, agreed = false) => copyWith(engine, toasts, ask, ops, signatures, agreed),
     async resolveConflict(doc) {
       const current = client.current;
       if (current?.doc !== doc) return;
@@ -212,14 +236,14 @@ function saveFlow(
    *
    * @throws a refusal no answer can lift (an encrypted file).
    */
-  async function prepare(options: SaveOptions): Promise<SaveOptions | undefined> {
+  async function prepare(options: SaveOptions, agreed = false): Promise<SaveOptions | undefined> {
     let plan = await viewer.edits.plan(options);
     if (plan.refusal === "would-invalidate-signatures") {
       const overridden = { ...options, invalidateSignatures: true };
       plan = await viewer.edits.plan(overridden);
       if (plan.refusal !== undefined) throw refusal(plan.refusal);
       const signatures = plan.wouldInvalidate.map(signature);
-      if (!(await ask<boolean>({ kind: "signatures", signatures }))) return undefined;
+      if (!agreed && !(await ask<boolean>({ kind: "signatures", signatures }))) return undefined;
       options = overridden;
     } else if (plan.refusal !== undefined) {
       throw refusal(plan.refusal);
@@ -242,12 +266,13 @@ async function copyWith(
   ask: <T extends string | boolean>(question: Question) => Promise<T>,
   ops: readonly object[],
   signatures: readonly SaveSignature[],
+  agreed: boolean,
 ): Promise<boolean> {
   const current = client.current;
   if (current === undefined) return false;
   try {
     // Worded for a copy, which leaves the open file signed.
-    if (!(await ask<boolean>({ kind: "signatures", signatures, copy: "save" }))) return false;
+    if (!agreed && !(await ask<boolean>({ kind: "signatures", signatures, copy: "save" }))) return false;
     const options: SaveOptions = {
       mode: "fullRewrite",
       metadataDate: new Date().toISOString(),

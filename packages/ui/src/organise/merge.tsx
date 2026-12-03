@@ -67,10 +67,8 @@ export function MergeDialog(props: MergeDialogProps): ReactNode {
   const [result, setResult] = useState<MergeResult>("add");
   const [bookmarks, setBookmarks] = useState<MergeChoice["bookmarks"]>("perFile");
   const [fields, setFields] = useState<MergeChoice["fields"]>("rename");
-  const [passwords, setPasswords] = useState<ReadonlyMap<string, string>>(new Map());
   useOnOpen(props.isOpen, () => {
     setResult(current === undefined ? "new" : "add");
-    setPasswords(new Map());
   });
   const count = files.length + (current === undefined ? 0 : 1);
   const ready = files.every((file) => file.source.status === "ready");
@@ -104,7 +102,7 @@ export function MergeDialog(props: MergeDialogProps): ReactNode {
         </>
       }
     >
-      <MergeOrder current={current} files={files} passwords={passwords} onPasswords={setPasswords} actions={props} />
+      <MergeOrder current={current} files={files} actions={props} />
       <Button size={30} icon="file" onPress={props.onAdd}>
         {laterMessage("documents.merge.add")}
       </Button>
@@ -152,14 +150,10 @@ export function MergeDialog(props: MergeDialogProps): ReactNode {
 function MergeOrder({
   current,
   files,
-  passwords,
-  onPasswords,
   actions: props,
 }: {
   current: MergeDialogProps["current"];
   files: readonly MergeFile[];
-  passwords: ReadonlyMap<string, string>;
-  onPasswords: (passwords: ReadonlyMap<string, string>) => void;
   actions: Pick<MergeDialogProps, "onAdd" | "onMove" | "onRemove" | "onPassword">;
 }): ReactNode {
   return (
@@ -178,9 +172,7 @@ function MergeOrder({
           <li key={file.key} className="paper-documents-order-item">
             <FileCard
               source={file.source}
-              password={passwords.get(file.key) ?? ""}
-              onPassword={(value) => onPasswords(new Map(passwords).set(file.key, value))}
-              onTry={() => props.onPassword(file.key, passwords.get(file.key) ?? "")}
+              onTry={(password) => props.onPassword(file.key, password)}
               onChoose={props.onAdd}
             />
             {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons for one list item; <fieldset> holds form controls. */}

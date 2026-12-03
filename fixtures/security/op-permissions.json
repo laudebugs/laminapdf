@@ -1,0 +1,42 @@
+{
+  "$comment": "Which of the editors' gated tools (fixtures/security/forbidden.json) each op needs the file to allow (ISO 32000-2 Table 22): comment (bit 6), fill (bit 9), organise (bit 11) or edit (bit 4, modify). An op not listed needs edit. `none` ops change the protection, which the core authorises itself. `cases` hold whole ops, args and all, where the args decide: a sign into a field the form has needs fill alone, one that makes a new signature field needs edit and comment (Table 22: bit 9 fills existing fields; creating one needs bits 4 and 6). removeXfa changes the form's structure, not its values, so it needs edit. The web viewer's worker (packages/viewer/src/worker/forbidden.ts) and the desktop engine (crates/laminapdf-desktop-engine/src/security.rs) refuse an op its file forbids (edit-forbidden); both read this file in their tests.",
+  "none": ["setEncryption", "removeEncryption", "updateSaveMetadata"],
+  "comment": ["addAnnot", "updateAnnot", "deleteAnnot", "addReply", "setReviewState", "addLink", "updateLink", "deleteLink"],
+  "fill": ["setFieldValue"],
+  "organise": [
+    "rotatePage",
+    "rotatePages",
+    "insertBlankPages",
+    "deletePages",
+    "movePages",
+    "reversePages",
+    "duplicatePages",
+    "insertPagesFrom",
+    "replacePages",
+    "mergeDocuments",
+    "addOutlineItem",
+    "updateOutlineItem",
+    "moveOutlineItem",
+    "deleteOutlineItem"
+  ],
+  "cases": [
+    { "op": { "op": "addContentObject", "args": {} }, "needs": ["edit"] },
+    { "op": { "op": "setMetadata", "args": {} }, "needs": ["edit"] },
+    { "op": { "op": "attachFile", "args": {} }, "needs": ["edit"] },
+    { "op": { "op": "sanitise", "args": {} }, "needs": ["edit"] },
+    { "op": { "op": "removeXfa", "args": {} }, "needs": ["edit"] },
+    { "op": { "op": "createField", "args": {} }, "needs": ["edit"] },
+    { "op": { "op": "addAnnot", "args": {} }, "needs": ["comment"] },
+    { "op": { "op": "setFieldValue", "args": {} }, "needs": ["fill"] },
+    { "op": { "op": "deletePages", "args": {} }, "needs": ["organise"] },
+    { "op": { "op": "setEncryption", "args": {} }, "needs": [] },
+    { "op": { "op": "sign", "args": { "target": { "kind": "field", "field": "f5.0" } } }, "needs": ["fill"] },
+    {
+      "op": {
+        "op": "sign",
+        "args": { "target": { "kind": "newField", "page": "p1.0", "rect": { "x0": 0, "y0": 0, "x1": 100, "y1": 40 }, "name": "Sig" } }
+      },
+      "needs": ["edit", "comment"]
+    }
+  ]
+}

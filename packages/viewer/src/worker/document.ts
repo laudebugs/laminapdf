@@ -1,6 +1,8 @@
 // The one document a viewer worker holds (ADR 0009 §2: one worker per document): Lamina PDF's
 // Document for the model (page sizes, warnings, later text and structure) and a RenderDocument
-// for pixels, both opened from the same bytes. The password is used here and kept nowhere else.
+// for pixels, both opened from the same bytes. The passwords that open it are kept here, in the
+// worker, while it is open (`keys`): its edits are drawn from copies the render backend opens, and
+// a protect or a save under new passwords needs them too. They go when it closes.
 // A remote file is read through one HttpRangeByteSource: Lamina PDF opens it range by range and
 // the backend reads its block cache, each fetching only what it needs (a render that meets bytes
 // not fetched yet fills them and draws again).
@@ -43,6 +45,7 @@ import { HttpRangeByteSource } from "../source/http-range.js";
 import { COPY_ABOVE, OpfsByteSource } from "../source/opfs.js";
 import { blobSource, readAll } from "../source.js";
 import { documentFingerprint, HEAD_BYTES } from "./fingerprint.js";
+import { forbiddenOf } from "./forbidden.js";
 import { newSession, type PageOrder, RewriteSteps, type Session } from "./session.js";
 
 let backend: RenderBackend | undefined;
@@ -73,6 +76,13 @@ export interface Open {
    * be running on one, and WebAssembly memory never shrinks, so freeing them sooner gains nothing.
    */
   readonly retired: Promise<Document>[];
+  /**
+   * The passwords that may open the file and the copies drawn from its edits: the one it opened
+   * with, and those a protect in this session set (`keepKeys`). Tried in turn wherever a copy is
+   * opened, never sent to the page, and emptied when the document closes. JavaScript strings
+   * can't be wiped, so letting go of them is all the worker can do.
+   */
+  readonly keys: string[];
   /** What its open answered, and the page's number for that open (`currentDocument`). */
   answer?: { readonly document: OpenedDocument; readonly ticket: number | undefined };
 }
@@ -99,6 +109,7 @@ function newEditState(source: RenderSource, renderLimits: RenderOpenOptions["lim
     reorders: new Map(),
     relabels: new Set(),
     rewrites: new RewriteSteps(),
+    security: new RewriteSteps(),
     queue: Promise.resolve(),
   };
 }
@@ -155,6 +166,14 @@ export interface EditState {
    * applies the ops again.
    */
   readonly rewrites: RewriteSteps<readonly Op[]>;
+  /**
+   * The steps that only changed the protection the next save writes (a protect or a removal),
+   * with their ops: the model keeps no undo entry for them, being barriers, so undoing one drops
+   * the change (`cancelEncryption`) and makes the newest such step still done again, and redoing
+   * it applies its ops again. The ops hold the passwords, kept here, in the worker, until the
+   * history empties or the document closes.
+   */
+  readonly security: RewriteSteps<readonly Op[]>;
   /** The edit calls running and waiting, one after another (edit.ts's `serial`). */
   queue: Promise<unknown>;
 }
@@ -173,7 +192,14 @@ export type EditAction =
   | BlobAdded
   | Adopted
   | CommentsImported
-  | RewriteCancelled;
+  | RewriteCancelled
+  | EncryptionCancelled
+  | OwnerGiven;
+
+/** A change of protection the model dropped (edit.ts's undo of a protect or a removal). */
+interface EncryptionCancelled {
+  readonly cancelEncryption: true;
+}
 
 /** A rewrite the model dropped (edit.ts's undo of a rewrite-only step). */
 interface RewriteCancelled {
@@ -194,6 +220,11 @@ interface Adopted {
 /** Bytes the model keeps for the ops that name them (an attached file). */
 interface BlobAdded {
   readonly blob: Uint8Array;
+}
+
+/** The permissions password a person gave to lift the file's limits (edit.ts's `authenticateOwner`). */
+interface OwnerGiven {
+  readonly owner: string;
 }
 
 /** A source document the model was given: its bytes, and the password it opened with. */
@@ -331,8 +362,8 @@ function openCopy(
     await load();
     const { model } =
       bytes !== undefined
-        ? await openModel((o) => Document.open(bytes, o), options)
-        : await openModel((o) => Document.openRange(ranged as RangeSource, o), options);
+        ? await openModel((o) => Document.open(bytes, o), options, opened.keys)
+        : await openModel((o) => Document.openRange(ranged as RangeSource, o), options, opened.keys);
     if (!can(model)) {
       model.free();
       throw new RenderError("render-failed", "the module didn't load");
@@ -341,6 +372,7 @@ function openCopy(
     if (!wantsReopen(model)) opened.reopen = undefined;
     // It opened from the file as it was: the edits made since then come next.
     await catchUp(opened, copy, model);
+    await model.ensure(() => sameRights(opened, model));
     return model;
   })();
   opened.text = copy;
@@ -418,6 +450,23 @@ async function catchUp(opened: Open, copy: TextCopy, doc: Document): Promise<voi
   }
 }
 
+/**
+ * Gives `copy` the permissions password when the model counts as opened with it and the copy
+ * doesn't: a copy opened from a file a protect saved opens with the first password that fits,
+ * while the model, which saved it, counts as its owner. Nothing when no kept key is that password.
+ */
+function sameRights(opened: Open, copy: Document): void {
+  if (opened.model.encryptionInfo()?.openedWith !== "owner" || copy.encryptionInfo()?.openedWith !== "user") return;
+  for (const key of opened.keys) {
+    try {
+      copy.authenticateOwner(key);
+      return;
+    } catch {
+      // Not this one: the next key may be.
+    }
+  }
+}
+
 /** Makes `action` in `copy`, as the model made it. */
 function make(copy: Document, action: EditAction): unknown {
   if (action === "undo") return copy.undo();
@@ -427,7 +476,9 @@ function make(copy: Document, action: EditAction): unknown {
     return copy.addSource(source, password === undefined ? {} : { password });
   }
   if ("blob" in action) return copy.addBlob(action.blob);
+  if ("owner" in action) return copy.authenticateOwner(action.owner);
   if ("cancelRewrite" in action) return copy.cancelRewrite();
+  if ("cancelEncryption" in action) return copy.cancelEncryption();
   if ("adopted" in action) return copy.adoptCopy(action.adopted, action.historyCleared);
   if ("imported" in action) return copy.importAnnotations(action.imported.bytes, action.imported.options);
   if ("page" in action) return copy.insertContentsPage(action.placement, action.page);
@@ -437,11 +488,10 @@ function make(copy: Document, action: EditAction): unknown {
 /**
  * Whether a document like `model` may yet want a copy opened from its file: one that can't
  * read its text wants one for that, and one that edits wants one in the text module for text
- * boxes in any font. An encrypted file takes no edits, so once it reads its text it wants none,
- * and its password goes.
+ * boxes in any font.
  */
 function wantsReopen(model: Document): boolean {
-  return !model.canExtractText || (!model.hasText && !model.isEncrypted);
+  return !model.canExtractText || !model.hasText;
 }
 
 /**
@@ -474,6 +524,7 @@ function closeOpen(): void {
   open.render.close();
   open.model.free();
   open.local?.close();
+  open.keys.length = 0;
   // A text-capable copy goes with it, once opened (a failed one has nothing to free), and every
   // model and copy it replaced.
   for (const doc of [open.text?.document, ...open.retired]) {
@@ -530,20 +581,48 @@ export async function filling<T>(
 
 /**
  * Lamina PDF's document: opened without the password first, so `needsPassword` says whether a
- * restarted worker must ask again (trying is cheap: opening reads the xref, not the file).
+ * restarted worker must ask again (trying is cheap: opening reads the xref, not the file). A copy
+ * opened again from a file saved under passwords a protect set tries `keys` after the password
+ * the document opened with.
  */
 async function openModel(
   open: (options: OpenOptions) => Promise<Document> | Document,
   options: ViewerOpenOptions,
+  keys: readonly string[] = [],
 ): Promise<{ model: Document; needsPassword: boolean }> {
   const { password, limits } = options;
   const withLimits = limits === undefined ? {} : { limits };
   try {
     return { model: await open(withLimits), needsPassword: false };
   } catch (e) {
-    if (password === undefined || password === "" || !isLaminaPdfError(e, "password-required")) throw e;
-    return { model: await open({ ...withLimits, password }), needsPassword: true };
+    if (!isLaminaPdfError(e, "password-required")) throw e;
+    const tries = [...new Set([...keysOf(password), ...keys])];
+    return { model: await openWithOne(open, withLimits, tries, e), needsPassword: true };
   }
+}
+
+/** The passwords a document opened with `password` keeps: none for no password or the empty one. */
+function keysOf(password: string | undefined): string[] {
+  return password === undefined || password === "" ? [] : [password];
+}
+
+/** The document `open` opens with the first of `tries` that fits; `refused` when none was given. */
+async function openWithOne(
+  open: (options: OpenOptions) => Promise<Document> | Document,
+  options: OpenOptions,
+  tries: readonly string[],
+  refused: unknown,
+): Promise<Document> {
+  let last = refused;
+  for (const key of tries) {
+    try {
+      return await open({ ...options, password: key });
+    } catch (failed) {
+      if (!isLaminaPdfError(failed, "wrong-password")) throw failed;
+      last = failed;
+    }
+  }
+  throw last;
 }
 
 /** Where an opening document's bytes are: in memory, at a remote site, or in an OPFS copy. */
@@ -655,6 +734,7 @@ async function openFrom(
     local: from.kind === "copy" ? from.source : undefined,
     reopen: reopenFor(model, from.kind === "memory" ? from.bytes : undefined, options),
     retired: [],
+    keys: keysOf(password),
   };
   // ADR 0003 warnings (a repaired xref, a dropped object) for the UI.
   for (const warning of model.warnings) emit("warning", warning);
@@ -673,14 +753,30 @@ async function openFrom(
 }
 
 /**
- * What `model`'s permissions forbid the person who opened it: Comment mode's tools when `/P` has
- * no annotate bit (bit 6) and the owner password didn't open the file. Nothing for a file that
- * isn't encrypted.
+ * What `model`'s permissions forbid the person who opened it, when the owner password didn't open
+ * the file (or wasn't given since): Comment mode's tools without the annotate bit (bit 6), Edit
+ * mode's and the page marks without the modify bit (bit 4), Organise's page changes without the
+ * assemble bit (bit 11) and Fill & Sign without the fill-in bit (bit 9; ISO 32000-2 Table 22).
+ * Nothing for a file that isn't encrypted.
  */
-function forbiddenBy(model: Document): Forbidden[] {
+export function forbiddenBy(model: Document): Forbidden[] {
   const info = model.encryptionInfo();
-  if (info === undefined || info.openedWith === "owner") return [];
-  return info.permissions.annotate ? [] : ["comment"];
+  return info === undefined ? [] : forbiddenOf(info.permissions, info.openedWith);
+}
+
+/**
+ * Keeps the passwords a protect among `ops` sets, so the copies drawn from the edits and a copy
+ * opened from the file it saves open: the permissions password first, which opens them as the
+ * person who just set it may.
+ */
+export function keepKeys(opened: Open, ops: readonly Op[]): void {
+  for (const op of ops) {
+    if (op.op !== "setEncryption") continue;
+    const { user, owner } = op.args as { readonly user?: string | null; readonly owner?: string | null };
+    for (const key of [owner, user]) {
+      if (typeof key === "string" && key !== "" && !opened.keys.includes(key)) opened.keys.push(key);
+    }
+  }
 }
 
 /** The worker's WebAssembly memory in bytes: the backend's (0 before one loads) and Lamina PDF's. */

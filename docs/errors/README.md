@@ -380,6 +380,8 @@ A PR that adds a code adds:
 | [`out-of-memory`](out-of-memory.md) | `limit` | the WebAssembly module ran out of memory (its maximum, or what the engine could give), so its instance was discarded and the next call gets a fresh one |
 | [`instance-reset`](instance-reset.md) | `state` | a handle was used after its WebAssembly instance was replaced, by reset() or after a trap |
 | [`edit-diverged`](edit-diverged.md) | `state` | an edit, undo or redo failed and couldn't be taken back, so the document and its pages drawn may differ; the document takes no more edits |
+| [`edit-forbidden`](edit-forbidden.md) | `security` | the file's permissions don't allow this edit for the password that opened it (adding comments, changing the content, assembling pages, or filling in the form) |
+| [`protection-pending`](protection-pending.md) | `state` | a copy with a protect or a removal of protection was asked for while another change of protection waits for the save |
 
 ## CLI errors (`laminapdf-cli`)
 

@@ -134,6 +134,20 @@ impl Document {
         Ok(self.ops_mut().cancel_rewrite()?)
     }
 
+    /// Drops a [`SetEncryption`](crate::SetEncryption) or a
+    /// [`RemoveEncryption`](crate::RemoveEncryption) waiting for the next save (the person
+    /// cancelled, or undid it, before saving); the passwords it held are overwritten. The other
+    /// unsaved edits stay as they were. Both are barriers, which undo doesn't reach: an editor
+    /// that offers to undo one calls this.
+    ///
+    /// # Errors
+    /// `nested-transaction` while a transaction is open.
+    ///
+    /// Added in 0.9.0.
+    pub fn cancel_encryption(&mut self) -> crate::Result<()> {
+        Ok(self.ops_mut().cancel_encryption()?)
+    }
+
     /// Gives the permissions (owner) password of a file opened with its user password, so its
     /// protection may be removed or changed ([`RemoveEncryption`](crate::RemoveEncryption), or
     /// [`SetEncryption`](crate::SetEncryption) over it): the remove-protection dialog's

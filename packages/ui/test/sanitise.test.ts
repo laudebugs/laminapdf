@@ -371,7 +371,7 @@ describe("the Sanitise flow after review", () => {
     await flow.open();
     expect(flow.getState().dialog).toEqual({
       phase: "failed",
-      reason: "a password-protected file can’t be changed yet.",
+      reason: "a password-protected file can’t be changed here.",
     });
   });
 });
@@ -447,7 +447,7 @@ describe("the Sanitise dialog after the second review", () => {
     ]).toEqual([
       "an earlier edit failed; open the file again.",
       "something stayed after the removal, so nothing was removed.",
-      "a password-protected file can’t be changed yet.",
+      "a password-protected file can’t be changed here.",
       "something in the file stopped it.",
       "something in the file stopped it.",
     ]);

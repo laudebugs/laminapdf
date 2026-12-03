@@ -1325,3 +1325,368 @@ fn a_file_to_attach_should_get_an_id_an_attach_edit_names_it_by() {
         (Some("data.csv"), &contents[..])
     );
 }
+
+/// How document `doc` is protected, as the engine's security call answers it.
+fn security(engine: &Engine, doc: DocId) -> serde_json::Value {
+    let report = edit(engine, doc, &EditCall::Security);
+    serde_json::from_str(&report.security.unwrap()).unwrap()
+}
+
+/// An encrypted file opened with its open password takes edits (drawn from copies PDFium opens with
+/// the kept password), its limits gate the tools until its permissions password is given, and a
+/// wrong one changes nothing.
+#[test]
+fn an_encrypted_document_should_take_edits_and_lift_its_limits_with_the_permissions_password() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("encrypted/r4-aes-128-user.pdf"));
+    engine.open(doc, len);
+    engine.unlock(doc, "user-pw");
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let turned = edit(&engine, doc, &rotate(&ids[0], 90));
+    let before = security(&engine, doc);
+    let wrong = engine.ask(|req| ToEngine::Edit {
+        req,
+        doc,
+        call: EditCall::AuthenticateOwner {
+            password: Password::new(fixture_password("r4-aes-128-user.pdf", "user")),
+        },
+    });
+    let lifted = edit(
+        &engine,
+        doc,
+        &EditCall::AuthenticateOwner {
+            password: Password::new(fixture_password("r4-aes-128-user.pdf", "owner")),
+        },
+    );
+    let after: serde_json::Value = serde_json::from_str(&lifted.security.unwrap()).unwrap();
+    assert!(turned.changed);
+    assert_eq!(before["info"]["openedWith"], "user");
+    assert_eq!(before["needsPassword"], true);
+    assert!(matches!(wrong, FromEngine::Error { ref message, .. } if message == "wrong-password"));
+    assert_eq!(
+        (after["info"]["openedWith"].clone(), after["forbidden"].clone()),
+        ("owner".into(), serde_json::json!([]))
+    );
+}
+
+/// A protect is drawn under the passwords it set, and every save is given entropy, so the saved
+/// file is encrypted; cancelling a protect waiting for the save drops it.
+#[test]
+fn a_protect_should_draw_and_save_encrypted_and_cancel_encryption_should_drop_it() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let protect = EditCall::Apply {
+        log: r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"user-pw","owner":"owner-pw"}}]}"#.into(),
+    };
+    edit(&engine, doc, &protect);
+    let pending = security(&engine, doc)["pending"].clone();
+    edit(&engine, doc, &EditCall::CancelEncryption);
+    let cancelled = security(&engine, doc)["pending"].clone();
+    edit(&engine, doc, &protect);
+    let turned = edit(&engine, doc, &rotate(&ids[0], 90));
+    let (_, bytes) = write_and_read(&engine, doc, SaveRequest::default(), 1 << 20);
+    assert_eq!((pending, cancelled), ("set".into(), serde_json::Value::Null));
+    assert!(turned.changed, "an edit after a protect is drawn under its passwords");
+    assert_eq!(lamina_pages(bytes.clone(), Some("user-pw")).len(), 1);
+    assert!(laminapdf::Document::open_bytes(bytes, laminapdf::OpenOptions::new()).is_err());
+}
+
+/// The page an edit of an encrypted file changed is drawn: PDFium opens the copy with the kept password.
+#[test]
+#[ignore = "needs the PDFium library: cargo xtask render-golden"]
+fn an_edited_page_of_an_encrypted_document_should_draw() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("encrypted/r4-aes-128-user.pdf"));
+    engine.open(doc, len);
+    engine.unlock(doc, "user-pw");
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    edit(&engine, doc, &rotate(&ids[0], 90));
+    let (tile, _) = engine
+        .supervisor
+        .request(|req| {
+            ToEngine::RenderTile(TileRequest {
+                req,
+                doc,
+                page: 0,
+                scale: 0.25,
+                rotation: ViewRotation::None,
+                appearance: TileAppearance::Original,
+                x: 0,
+                y: 0,
+                w: 32,
+                h: 32,
+                format: TileFormat::Rgba8,
+                priority: Priority::Visible,
+            })
+        })
+        .unwrap();
+    assert!(
+        matches!(tile, FromEngine::Tile { .. }),
+        "the edited page wasn't drawn: {tile:?}"
+    );
+}
+
+/// Save a protected copy… of a signed file: the copy is encrypted, and the document keeps no protect.
+#[test]
+fn a_protected_copy_should_be_encrypted_and_leave_the_document_unprotected() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("signed/approval.pdf"));
+    engine.open(doc, len);
+    let request = SaveRequest {
+        rewrite: true,
+        invalidate_signatures: true,
+        ..SaveRequest::default()
+    };
+    let log = r#"{"v":1,"ops":[{"op":"setEncryption","args":{"user":"user-pw","owner":"owner-pw"}}]}"#.to_owned();
+    let copy = written_output(&engine, doc, &SaveCall::CopyWith { log, request });
+    assert!(laminapdf::Document::open_bytes(copy.clone(), laminapdf::OpenOptions::new()).is_err());
+    assert_eq!(lamina_pages(copy, Some("user-pw")).len(), 1);
+    assert_eq!(security(&engine, doc)["pending"], serde_json::Value::Null);
+}
+
+/// The answer to `call` on `doc`: the report, or the refusal's code.
+fn try_edit(engine: &Engine, doc: DocId, call: &EditCall) -> Result<EditReport, String> {
+    match engine.ask(|req| ToEngine::Edit {
+        req,
+        doc,
+        call: call.clone(),
+    }) {
+        FromEngine::Edited { report, .. } => Ok(*report),
+        FromEngine::Error { message, .. } => Err(message),
+        other => panic!("expected Edited or Error, got {other:?}"),
+    }
+}
+
+/// An op log of one op named `op` with `args`.
+fn log_of(op: &str, args: &str) -> EditCall {
+    EditCall::Apply {
+        log: format!(r#"{{"v":1,"ops":[{{"op":"{op}","args":{args}}}]}}"#),
+    }
+}
+
+/// A file opened without a password whose limits forbid comments and content changes refuses
+/// those edits (`edit-forbidden`), takes the page changes it allows, and takes them all once its
+/// permissions password is given; a copy with a forbidden change is refused too.
+#[test]
+fn an_edit_the_files_limits_forbid_should_be_refused_until_the_permissions_password() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("encrypted/written/r6-owner-permissions.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let title = log_of("setMetadata", r#"{"patch":{"title":"Edited"}}"#);
+    let comment = log_of("addAnnot", "{}");
+    let refused = (try_edit(&engine, doc, &title), try_edit(&engine, doc, &comment));
+    let turned = try_edit(&engine, doc, &rotate(&ids[0], 90));
+    let EditCall::Apply { log } = title.clone() else {
+        panic!("a log")
+    };
+    let copy = save(
+        &engine,
+        doc,
+        &SaveCall::CopyWith {
+            log,
+            request: SaveRequest::default(),
+        },
+    );
+    edit(
+        &engine,
+        doc,
+        &EditCall::AuthenticateOwner {
+            password: Password::new(written_owner_password()),
+        },
+    );
+    let lifted = try_edit(&engine, doc, &title);
+    assert_eq!(
+        (refused.0.err(), refused.1.err()),
+        (Some("edit-forbidden".to_owned()), Some("edit-forbidden".to_owned()))
+    );
+    assert!(turned.is_ok(), "rotating is allowed: {turned:?}");
+    assert_eq!(copy.err().map(|(_, code)| code), Some("edit-forbidden".to_owned()));
+    assert!(lifted.is_ok(), "the permissions password lifts the limits: {lifted:?}");
+}
+
+/// Undoing a later protect makes the earlier one again, and a redo makes the later one again: the
+/// engine keeps their op logs, so what the next save writes follows the history.
+#[test]
+fn undoing_a_later_protect_should_keep_the_earlier_one_and_redo_should_bring_it_back() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let first = log_of("setEncryption", r#"{"user":"user-pw"}"#);
+    let second = log_of("setEncryption", r#"{"user":"open-pw","owner":"owner-pw"}"#);
+    edit(&engine, doc, &first);
+    edit(&engine, doc, &second);
+    edit(&engine, doc, &EditCall::CancelEncryption);
+    let (_, undone) = write_and_read(&engine, doc, SaveRequest::default(), 1 << 20);
+    save(&engine, doc, &SaveCall::Drop).unwrap();
+    edit(&engine, doc, &EditCall::RedoProtection);
+    let (_, redone) = write_and_read(&engine, doc, SaveRequest::default(), 1 << 20);
+    assert!(
+        !lamina_pages(undone.clone(), Some("user-pw")).is_empty(),
+        "the first protect stays"
+    );
+    assert!(laminapdf::Document::open_bytes(undone, laminapdf::OpenOptions::new().with_password("open-pw")).is_err());
+    assert!(
+        !lamina_pages(redone, Some("open-pw")).is_empty(),
+        "the redo makes the second again"
+    );
+}
+
+/// The security call says what the protect waiting for the save sets, with whether each password
+/// was given and never the password itself.
+#[test]
+fn the_protect_waiting_for_the_save_should_be_described_without_its_passwords() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    edit(
+        &engine,
+        doc,
+        &log_of(
+            "setEncryption",
+            r#"{"owner":"owner-pw","permissions":{"print":"none","copy":false}}"#,
+        ),
+    );
+    let report = edit(&engine, doc, &EditCall::Security);
+    let text = report.security.unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        json["pendingProtection"],
+        serde_json::json!({
+            "requireOpen": false,
+            "limit": true,
+            "permissions": { "print": "none", "copy": false, "fillForms": true, "comment": true, "assemble": true },
+            "encryptMetadata": true,
+        })
+    );
+    assert!(!text.contains("owner-pw"));
+}
+
+/// `fpdf2.pdf` protected with the permissions password alone, whose limits allow filling in the
+/// form and signing and nothing else: it opens with no password, bound by them.
+fn fill_only() -> Vec<u8> {
+    let mut doc = laminapdf::Document::open_bytes(fixture("corpus/fpdf2.pdf"), laminapdf::OpenOptions::new()).unwrap();
+    doc.apply_log(
+        r#"{"v":1,"ops":[{"op":"setEncryption","args":{"owner":"owner-pw","permissions":{"comment":false,"assemble":false,"fillForms":true}}}]}"#,
+    )
+    .unwrap();
+    doc.save(&laminapdf::SaveOptions::default().with_entropy_seed([7; 32]))
+        .unwrap()
+        .bytes
+}
+
+/// A file whose limits allow filling in the form and signing refuses a sign that makes a new
+/// signature field (creating a field needs bits 4 and 6; bit 9 fills the fields it has).
+#[test]
+fn a_sign_into_a_new_field_should_be_refused_where_only_filling_is_allowed() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fill_only());
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let sign = log_of(
+        "sign",
+        &format!(
+            r#"{{"target":{{"kind":"newField","page":"{}","rect":{{"x0":0,"y0":0,"x1":100,"y1":40}},"name":"Sig"}},"params":{{"signingTime":"D:20261130120000Z"}}}}"#,
+            ids[0]
+        ),
+    );
+    assert_eq!(try_edit(&engine, doc, &sign).err(), Some("edit-forbidden".to_owned()));
+}
+
+/// A protect mixed with other ops is refused (`invalid-op`): the webview makes a change of
+/// protection a step of its own.
+#[test]
+fn a_protect_mixed_with_other_ops_should_be_refused() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let mixed = EditCall::Apply {
+        log: r#"{"v":1,"ops":[{"op":"setMetadata","args":{"patch":{"title":"T"}}},{"op":"setEncryption","args":{"user":"open-pw"}}]}"#.into(),
+    };
+    assert_eq!(try_edit(&engine, doc, &mixed).err(), Some("invalid-op".to_owned()));
+    let report = edit(&engine, doc, &EditCall::Security);
+    let security: serde_json::Value = serde_json::from_str(&report.security.unwrap()).unwrap();
+    assert_eq!(security["pending"], serde_json::Value::Null);
+}
+
+/// The engine keeps at most 64 changes of protection between saves: the next is refused.
+#[test]
+fn a_65th_protect_before_a_save_should_be_refused() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    let protect = log_of("setEncryption", r#"{"user":"open-pw"}"#);
+    for _ in 0..64 {
+        edit(&engine, doc, &protect);
+    }
+    assert_eq!(
+        try_edit(&engine, doc, &protect).err(),
+        Some("limit-exceeded".to_owned())
+    );
+}
+
+/// An op log the engine can't read through its own view of the ops (args given as an array,
+/// which the core's op log accepts) is refused before anything applies (`invalid-op-log`): no
+/// protect slips past the guards, none waits for the save, and no password is kept.
+#[test]
+fn an_op_log_with_array_args_should_be_refused_before_anything_applies() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("corpus/fpdf2.pdf"));
+    engine.open(doc, len);
+    for log in [
+        r#"{"v":1,"ops":[{"op":"setMetadata","args":[{"title":"T"}]},{"op":"setEncryption","args":{"user":"pw"}}]}"#,
+        r#"{"v":1,"ops":[{"op":"setEncryption","args":["open-pw"]}]}"#,
+    ] {
+        let call = EditCall::Apply { log: log.into() };
+        assert_eq!(
+            try_edit(&engine, doc, &call).err(),
+            Some("invalid-op-log".to_owned()),
+            "{log}"
+        );
+        let EditCall::Apply { log } = call else { panic!("a log") };
+        let copy = save(
+            &engine,
+            doc,
+            &SaveCall::CopyWith {
+                log,
+                request: SaveRequest::default(),
+            },
+        );
+        assert_eq!(copy.err().map(|(_, code)| code), Some("invalid-op-log".to_owned()));
+    }
+    let report = edit(&engine, doc, &EditCall::Security);
+    let security: serde_json::Value = serde_json::from_str(&report.security.unwrap()).unwrap();
+    assert_eq!(security["pending"], serde_json::Value::Null);
+    // Saved after an edit, the file opens without a password: nothing was protected.
+    edit(&engine, doc, &log_of("setMetadata", r#"{"patch":{"title":"After"}}"#));
+    let whole = SaveRequest {
+        rewrite: true,
+        ..SaveRequest::default()
+    };
+    let (_, saved) = write_and_read(&engine, doc, whole, 1 << 20);
+    assert_eq!(lamina_pages(saved, None).len(), 1);
+}
+
+/// A fixture's password (`user` or `owner`), as `fixtures/encrypted/passwords.json` lists it.
+fn fixture_password(file: &str, which: &str) -> String {
+    let listed: serde_json::Value = serde_json::from_slice(&fixture("encrypted/passwords.json")).unwrap();
+    listed["files"][file][which].as_str().unwrap().to_owned()
+}
+
+/// The permissions password of the files in `fixtures/encrypted/written/`, as its `expected.json` gives it.
+fn written_owner_password() -> String {
+    let expected: serde_json::Value = serde_json::from_slice(&fixture("encrypted/written/expected.json")).unwrap();
+    expected["owner_password"].as_str().unwrap().to_owned()
+}

@@ -40,6 +40,8 @@ function designCommand(
     keywords: ["form", "field", "design", "author", ...(extra.keywords ?? [])],
     noSession: "form.design.unavailable",
     notInMode: "form.design.inDesign",
+    // Making and changing fields is changing the content (bit 4 with bit 6, ISO 32000-2 Table 22).
+    needs: "edit",
   });
 }
 

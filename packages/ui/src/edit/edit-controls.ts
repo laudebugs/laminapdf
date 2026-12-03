@@ -27,10 +27,14 @@ export interface RevertedSlice {
 }
 
 /** Why the document can't be edited now. */
-export type EditBlockReason = "no-document" | "encrypted" | "diverged";
+export type EditBlockReason = "no-document" | "diverged";
 
-/** A kind of tool the file's permissions forbid the person who opened it: Comment mode's. */
-export type EditForbidden = "comment";
+/**
+ * A kind of tool the file's permissions forbid the person who opened it: Comment mode's (bit 6),
+ * Edit mode's and the page marks (`edit`, bit 4), Organise's page changes (bit 11) and Fill &
+ * Sign's (`fill`, bit 9).
+ */
+export type EditForbidden = "comment" | "edit" | "organise" | "fill";
 
 /** The part of the edit session's state the chrome shows. */
 export interface EditSlice {
@@ -50,7 +54,7 @@ export interface EditSlice {
   readonly blocked: EditBlockReason | undefined;
   /**
    * The tools the file's permissions forbid, which the commands refuse with the reason: a file
-   * opened with its user password whose `/P` has no annotate bit. Left out, or empty, when nothing is.
+   * opened with its user password whose `/P` lacks their bit. Left out, or empty, when nothing is.
    */
   readonly forbidden?: readonly EditForbidden[];
   /** The last undo or redo that left part of a step alone, until the next edit. */

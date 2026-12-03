@@ -16,6 +16,9 @@
   Document properties… (disabled)  <cmd:file.properties>
   Initial view… (disabled)  <cmd:organise.initial-view>
   Sanitise document… (disabled)  <cmd:security.sanitise>
+  Protect document… (disabled)  <cmd:security.protect>
+  Remove protection… (disabled)  <cmd:security.remove-protection>
+  Enter the permissions password… (disabled)  <cmd:security.enter-permissions-password>
   ---
   Print… [Ctrl+P] (disabled)  <cmd:file.print>
   ---

@@ -13,6 +13,7 @@ import { laterCountMessage, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import { formatBytes } from "../reader/bytes.js";
 import { parsePrintPages } from "../reader/print-pages.js";
+import { emptyFields, PasswordField } from "../security/password-field.js";
 import { pageNamed } from "./dialogs.js";
 import { pageRanges } from "./moves.js";
 import { useOnOpen } from "./on-open.js";
@@ -111,7 +112,6 @@ function useFromFileForm(props: PagesFromFileDialogProps) {
   const [page, setPage] = useState("");
   const [annotations, setAnnotations] = useState(true);
   const [linkFields, setLinkFields] = useState(false);
-  const [password, setPassword] = useState("");
   const [seededFor, setSeededFor] = useState<SourceFile | undefined>(undefined);
   useOnOpen(props.isOpen, () => {
     const some = selected.length > 0;
@@ -119,13 +119,11 @@ function useFromFileForm(props: PagesFromFileDialogProps) {
     setPage(some ? (labels[selected.at(-1) as number] ?? "") : "");
     setAnnotations(true);
     setLinkFields(false);
-    setPassword("");
   });
   // A newly read file starts with every page chosen.
   if (source !== seededFor) {
     setSeededFor(source);
     if (source?.status === "ready") setRange(total === 1 ? "1" : `1–${total}`);
-    if (source?.status !== "password") setPassword("");
   }
   return {
     total,
@@ -139,8 +137,6 @@ function useFromFileForm(props: PagesFromFileDialogProps) {
     setAnnotations,
     linkFields,
     setLinkFields,
-    password,
-    setPassword,
   };
 }
 
@@ -179,13 +175,7 @@ export function PagesFromFileDialog(props: PagesFromFileDialogProps): ReactNode 
         </>
       }
     >
-      <FileCard
-        source={source}
-        password={form.password}
-        onPassword={form.setPassword}
-        onTry={() => props.onPassword(form.password)}
-        onChoose={props.onChoose}
-      />
+      <FileCard source={source} onTry={props.onPassword} onChoose={props.onChoose} />
       {source?.status === "ready" ? (
         <>
           <PagesPicker form={form} pages={source.pages} chosen={chosen} error={rangeError} draw={props.draw} />
@@ -300,14 +290,58 @@ function PlaceFields({
 /** Props of `FileCard`. */
 interface FileCardProps {
   readonly source: SourceFile | undefined;
-  readonly password: string;
-  readonly onPassword: (password: string) => void;
-  readonly onTry: () => void;
+  /** Tries the password typed in the card. */
+  readonly onTry: (password: string) => void;
   readonly onChoose: () => void;
 }
 
+/**
+ * An encrypted file's password, in its own field only: what is typed never enters React's state
+ * or props, and the field empties when the card goes or the file is read.
+ */
+function FilePassword({ wrong, onTry }: { readonly wrong: boolean; readonly onTry: (password: string) => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState(false);
+  useEffect(() => () => emptyFields([field]), []);
+  // A wrong one: the field keeps the focus with what was typed selected, to type it again.
+  useEffect(() => {
+    if (!wrong) return;
+    field.current?.focus();
+    field.current?.select();
+  }, [wrong]);
+  const tryIt = () => {
+    const password = field.current?.value ?? "";
+    if (password !== "") onTry(password);
+  };
+  return (
+    <form
+      className="paper-documents-password"
+      // The field shows a wrong password as its error, which the browser would take for a
+      // reason to stop the next submit: the form leaves checking to the dialog.
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        tryIt();
+      }}
+    >
+      <PasswordField
+        label={laterMessage("documents.file.password")}
+        showLabel={laterMessage("documents.file.password.show")}
+        inputRef={field}
+        onInput={() => setTyped((field.current?.value ?? "") !== "")}
+        autoFocus
+        announce
+        error={wrong ? laterMessage("documents.file.password.wrong") : undefined}
+      />
+      <Button type="submit" size={30} isDisabled={!typed}>
+        {laterMessage("documents.file.password.open")}
+      </Button>
+    </form>
+  );
+}
+
 /** The chosen file: its name, pages and size, "Choose another…", and its password or why it can't be read. */
-export function FileCard({ source, password, onPassword, onTry, onChoose }: FileCardProps): ReactNode {
+export function FileCard({ source, onTry, onChoose }: FileCardProps): ReactNode {
   if (source === undefined) {
     return (
       <div className="paper-documents-file">
@@ -332,30 +366,7 @@ export function FileCard({ source, password, onPassword, onTry, onChoose }: File
           {laterMessage("documents.file.another")}
         </Button>
       </div>
-      {source.status === "password" ? (
-        <form
-          className="paper-documents-password"
-          // The field shows a wrong password as its error, which the browser would take for a
-          // reason to stop the next submit: the form leaves checking to the dialog.
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            onTry();
-          }}
-        >
-          <TextInput
-            label={laterMessage("documents.file.password")}
-            type="password"
-            value={password}
-            onChange={onPassword}
-            autoFocus
-            {...(source.wrong ? { errorMessage: laterMessage("documents.file.password.wrong") } : {})}
-          />
-          <Button type="submit" size={30} isDisabled={password === ""}>
-            {laterMessage("documents.file.password.open")}
-          </Button>
-        </form>
-      ) : null}
+      {source.status === "password" ? <FilePassword wrong={source.wrong} onTry={onTry} /> : null}
       {source.status === "unreadable" ? (
         <Notice tone="danger" title={laterMessage("documents.file.unreadable")}>
           {source.error}

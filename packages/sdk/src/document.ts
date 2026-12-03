@@ -2650,6 +2650,27 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * Drops a {@link Document.setEncryption} or {@link Document.removeEncryption} waiting for the
+   * next save (the person cancelled, or undid it, before saving): neither is undone by
+   * {@link Document.undo}, since both are barriers. The other unsaved edits stay as they were. The
+   * engine overwrites the passwords it held; the strings given to `setEncryption` stay in memory
+   * until collected.
+   *
+   * ```ts
+   * doc.setEncryption({ user: openPassword });
+   * doc.cancelEncryption();
+   * console.log(doc.hasPendingEncryption()); // false
+   * ```
+   *
+   * @throws {@link LaminaPdfError} `nested-transaction` inside {@link Document.transact}.
+   *
+   * @since 0.9.0
+   */
+  cancelEncryption(): void {
+    this.call(() => this.#doc.cancelEncryption());
+  }
+
+  /**
    * Replaces the document's page labels, the names viewers show for pages ("iv", "A-3"), in one
    * transaction (`setPageLabels`). Each range names its first page by ID and labels the pages up
    * to the next range; the first must be on the first page, the rest follow in page order. No

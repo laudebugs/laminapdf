@@ -512,6 +512,8 @@ export class Viewer {
       this.#client.on("restarted", ({ reopened, edits: replay }) => {
         if (reopened) this.#reopened();
         if (replay === "lost") edits.reset(this.#client.document);
+        // The reopened file's limits bind again: a permissions password given before died with the worker.
+        else if (reopened) edits.permit(this.#client.document?.forbidden ?? []);
       }),
       this.#client.on("edit", ({ history, order }) => {
         // Every edit call that changed the page list, whoever made it, moves the view's pages

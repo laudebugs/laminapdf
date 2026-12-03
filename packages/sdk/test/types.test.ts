@@ -206,10 +206,12 @@ function kindOf(code: ErrorCode): ErrorKind {
     case "disposed":
     case "instance-reset":
     case "edit-diverged":
+    case "protection-pending":
     case "overwrite-refused":
     case "sign-document-changed":
       return "state";
     case "signature-malformed":
+    case "edit-forbidden":
       return "security";
     case "signature-algorithm-unsupported":
       return "unsupported";

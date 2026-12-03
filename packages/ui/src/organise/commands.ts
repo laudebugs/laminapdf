@@ -81,9 +81,29 @@ const ICONS: Partial<Record<OrganiseCommand, IconName>> = {
   "document.merge-add-files": "file",
 };
 
+/** The commands that write new files or only select: the file's own permissions don't gate them. */
+const UNGATED: ReadonlySet<OrganiseCommand> = new Set([
+  "pages.select-all",
+  "pages.extract",
+  "document.split",
+  "document.merge",
+  "document.merge-add-files",
+]);
+
+/** Page setup's commands change the pages' content and boxes, which the modify bit (4) covers. */
+const SETUP: ReadonlySet<OrganiseCommand> = new Set(PAGE_SETUP_COMMANDS);
+
+/** What the file's permissions must allow for `id` (ISO 32000-2 Table 22), if anything. */
+function needsOf(id: OrganiseCommand): "organise" | "edit" | undefined {
+  if (UNGATED.has(id)) return undefined;
+  return SETUP.has(id) ? "edit" : "organise";
+}
+
 function organiseCommand(id: OrganiseCommand): Command {
   const icon = ICONS[id];
+  const needs = needsOf(id);
   return delegatedCommand(id, {
+    ...(needs === undefined ? {} : { needs }),
     keywords: id.startsWith("document.") ? ["document", "file", "pages", "organise"] : ["page", "pages", "organise"],
     noSession: "organise.unavailable",
     notInMode: "organise.inOrganise",

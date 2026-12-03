@@ -833,7 +833,6 @@ const EN = {
   "edit.saveState.saving": "Saving…",
   "command.reason.nothingToSave": "There are no unsaved changes.",
   "command.reason.saving": "A save is under way.",
-  "edit.blocked.encrypted": "This file is encrypted, so it can't be edited yet.",
   "edit.blocked.diverged": "A change couldn't be shown or undone. Open the file again to go on editing.",
   "edit.toast.undid": "Undid “{step}”",
   "edit.toast.redid": "Redid “{step}”",

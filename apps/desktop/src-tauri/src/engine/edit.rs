@@ -2,7 +2,7 @@
 //! op log, an undo or a redo, and gets what changed back. The engine draws the pages from the
 //! edited file from then on; the history (labels, the saved point) stays in the webview.
 
-use laminapdf_desktop_protocol::{DocId, EditCall, EditReport, FromEngine, Reversal, ToEngine};
+use laminapdf_desktop_protocol::{DocId, EditCall, EditReport, FromEngine, Password, Reversal, ToEngine};
 use serde::{Deserialize, Serialize};
 
 use super::{Engines, PageMeta, ask, needs_password, unexpected};
@@ -10,7 +10,7 @@ use crate::DesktopError;
 
 /// What the webview asks of a document's edits: the protocol's `EditCall` as JSON tags it. The
 /// pipe's format can't read an internally tagged enum, so the two stay apart.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum EditRequest {
     /// Apply an op log (`{ "v": 1, "ops": [ … ] }`) as one transaction.
@@ -23,6 +23,31 @@ pub(crate) enum EditRequest {
     PreviewSanitise { categories: String },
     /// Drop the rewrite a sanitise that removed only earlier versions asked for.
     CancelRewrite,
+    /// Undo the protect or removal of protection waiting for the save.
+    CancelEncryption,
+    /// Redo the one the last undo took back.
+    RedoProtection,
+    /// Give the document's permissions password (wiped when dropped, never shown by `Debug`).
+    AuthenticateOwner { password: Password },
+    /// How the document is protected now.
+    Security,
+}
+
+/// Never shows an op log (a protect's holds its passwords) nor a password.
+impl std::fmt::Debug for EditRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Apply { log } => write!(f, "Apply {{ log: <{} bytes> }}", log.len()),
+            Self::PreviewSanitise { categories } => write!(f, "PreviewSanitise {{ categories: {categories} }}"),
+            Self::AuthenticateOwner { password } => write!(f, "AuthenticateOwner {{ password: {password:?} }}"),
+            Self::Undo => f.write_str("Undo"),
+            Self::Redo => f.write_str("Redo"),
+            Self::CancelRewrite => f.write_str("CancelRewrite"),
+            Self::CancelEncryption => f.write_str("CancelEncryption"),
+            Self::RedoProtection => f.write_str("RedoProtection"),
+            Self::Security => f.write_str("Security"),
+        }
+    }
 }
 
 /// What an edit did, as the webview reads it.
@@ -48,6 +73,9 @@ pub(crate) struct EditOutcome {
     /// What a sanitise removed or would remove: the SDK's `SanitiseReport`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sanitised: Option<serde_json::Value>,
+    /// How the document is protected, for a security call or a permissions password.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub security: Option<serde_json::Value>,
 }
 
 impl From<EditReport> for EditOutcome {
@@ -67,6 +95,7 @@ impl From<EditReport> for EditOutcome {
             outline_repaired: report.outline_repaired,
             // The engine wrote it; a report it can't read is left out rather than failing the edit.
             sanitised: report.sanitised.and_then(|json| serde_json::from_str(&json).ok()),
+            security: report.security.and_then(|json| serde_json::from_str(&json).ok()),
         }
     }
 }
@@ -84,6 +113,10 @@ impl Engines {
             EditRequest::Redo => EditCall::Redo,
             EditRequest::PreviewSanitise { categories } => EditCall::PreviewSanitise { categories },
             EditRequest::CancelRewrite => EditCall::CancelRewrite,
+            EditRequest::CancelEncryption => EditCall::CancelEncryption,
+            EditRequest::RedoProtection => EditCall::RedoProtection,
+            EditRequest::AuthenticateOwner { password } => EditCall::AuthenticateOwner { password },
+            EditRequest::Security => EditCall::Security,
         };
         match ask(&self.engine(window)?, |req| ToEngine::Edit { req, doc, call })? {
             FromEngine::Edited { report, .. } => Ok(EditOutcome::from(*report)),

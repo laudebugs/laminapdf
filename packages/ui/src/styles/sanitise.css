@@ -39,6 +39,12 @@
     gap: var(--paper-space-12);
   }
 
+  /* The Show toggle keeps its whole target: a long row's count wraps rather than squeeze it
+     below 24 px (WCAG 2.5.8), which a wider fallback font did. */
+  .paper-sanitise-row-main > .paper-icon-button {
+    flex-shrink: 0;
+  }
+
   .paper-sanitise-check {
     display: flex;
     flex: 1 1 auto;

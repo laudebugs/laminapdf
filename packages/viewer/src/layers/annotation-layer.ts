@@ -88,6 +88,13 @@ export interface AnnotationLayerOptions {
   readonly onSelectionChange?: (selection: readonly PageAnnotation[]) => void;
   /** Resizing through the handles and Alt+arrows; without it the handles only show the selection. */
   readonly resize?: AnnotationResize;
+  /**
+   * Whether no annotation may change now (editing is blocked, or the file's limits forbid comments):
+   * a press, a drag, a grip or an arrow key then only selects.
+   *
+   * @since 0.9.0
+   */
+  readonly frozen?: () => boolean;
 }
 
 /** Each subtype's name in English, for annotations without words of the app's. */
@@ -547,7 +554,7 @@ export class AnnotationLayer implements PageLayer {
   /** A primary press on a handle: a drag from it resizes the selected annotation. */
   #pressGrip(e: PointerEvent, page: number, handle: number, box: Box): void {
     const annotation = this.#resizable(page);
-    if (e.button !== 0 || this.#press !== undefined || annotation === undefined) return;
+    if (e.button !== 0 || this.#press !== undefined || annotation === undefined || this.#frozen()) return;
     e.preventDefault();
     e.stopPropagation();
     // The resized annotation's button takes the focus once its page's buttons are made anew, so Alt+arrows go on from there.
@@ -654,7 +661,7 @@ export class AnnotationLayer implements PageLayer {
     e.preventDefault();
     (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     const moving = this.selection().filter((a) => !isLocked(a));
-    if (toggle || moving.length === 0) return;
+    if (toggle || moving.length === 0 || this.#frozen()) return;
     this.#press = {
       page,
       pointer: e.pointerId,
@@ -765,6 +772,11 @@ export class AnnotationLayer implements PageLayer {
     return annotations.every((a) => now[a.index]?.id === a.id);
   }
 
+  /** Whether no annotation may change now (`AnnotationLayerOptions.frozen`). */
+  #frozen(): boolean {
+    return this.#options.frozen?.() === true;
+  }
+
   #words(): AnnotationWords {
     return this.#options.words ?? ENGLISH;
   }
@@ -790,7 +802,7 @@ export class AnnotationLayer implements PageLayer {
       ArrowDown: [0, 1],
     };
     const arrow = arrows[e.key];
-    if (arrow === undefined || e.metaKey || e.ctrlKey) return;
+    if (arrow === undefined || e.metaKey || e.ctrlKey || this.#frozen()) return;
     if (e.altKey) {
       this.#keyResize(e, page, annotation, arrow);
       return;

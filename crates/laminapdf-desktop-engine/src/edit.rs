@@ -13,15 +13,11 @@
 use std::sync::Arc;
 
 use laminapdf::{IncrementalOutput, PageId, SaveMode, SaveOptions, UndoOutcome};
-use laminapdf_desktop_protocol::{EditCall, EditReport, EditedPage, EngineLimits, FailureKind, Reversal};
+use laminapdf_desktop_protocol::{EditCall, EditReport, EditedPage, EngineLimits, FailureKind, Password, Reversal};
 use laminapdf_render::{ByteSource, RenderBackend, RenderOpenOptions, SourceError};
 
 use crate::limits;
 use crate::worker::Opened;
-
-/// Why an encrypted document takes no edit: the copy its pages would be drawn from can't be
-/// written yet (the save's `encrypted-base`).
-const ENCRYPTED: &str = "encrypted-base";
 
 /// A failed call: the protocol's kind and the error's code.
 pub(crate) type Refused = (FailureKind, String);
@@ -38,6 +34,17 @@ fn diverged() -> Refused {
 /// The op's, undo's or redo's code (the document is unchanged); a save or reopen error, after the
 /// call is taken back ([`FailureKind::RenderFailed`]); [`FailureKind::EditDiverged`] when taking
 /// it back failed too, and for every call after.
+/// Checks `password` as the permissions password, which lifts the file's limits; how the
+/// document is protected after.
+fn authenticate(opened: &mut Opened, password: &Password) -> Result<EditReport, Refused> {
+    let secret = laminapdf::Secret::new(password.expose());
+    opened
+        .lamina
+        .authenticate_owner(&secret)
+        .map_err(|e| refused(e.code()))?;
+    report(opened, Done::security(opened))
+}
+
 pub(crate) fn run(
     opened: &mut Opened,
     backend: Option<&dyn RenderBackend>,
@@ -46,9 +53,6 @@ pub(crate) fn run(
 ) -> Result<EditReport, Refused> {
     if opened.diverged {
         return Err(diverged());
-    }
-    if opened.encrypted {
-        return Err(refused(ENCRYPTED));
     }
     let before = page_ids(opened)?;
     let (way, done) = match call {
@@ -71,8 +75,22 @@ pub(crate) fn run(
             opened.lamina.cancel_rewrite().map_err(|e| refused(e.code()))?;
             return report(opened, Done::nothing());
         }
+        moved @ (EditCall::CancelEncryption | EditCall::RedoProtection) => {
+            let undo = matches!(moved, EditCall::CancelEncryption);
+            opened.protections.moved(&mut opened.lamina, undo).map_err(refused)?;
+            return report(opened, Done::nothing());
+        }
+        EditCall::AuthenticateOwner { password } => return authenticate(opened, &password),
+        EditCall::Security => return report(opened, Done::security(opened)),
         EditCall::Apply { log } => {
+            // Read once, and refused when the engine can't read it: every guard below reads the same ops.
+            let heads = crate::security::read_log(&log).map_err(refused)?;
+            crate::security::permitted(&opened.lamina, &heads).map_err(refused)?;
+            crate::security::alone(&heads).map_err(refused)?;
+            opened.protections.admits(&heads).map_err(refused)?;
             let edited = opened.lamina.apply_log(&log).map_err(|e| refused(e.code()))?;
+            crate::security::keep_keys(opened, &heads);
+            opened.protections.applied(&log, &heads);
             let sanitised = edited.sanitised.as_ref().map(json).transpose()?;
             if !edited.changed {
                 return report(
@@ -94,6 +112,7 @@ pub(crate) fn run(
                     created_annotations: edited.created_annotations.iter().map(ToString::to_string).collect(),
                     outline_repaired: edited.outline_repaired,
                     sanitised,
+                    security: None,
                 },
             )
         }
@@ -145,6 +164,8 @@ struct Done {
     outline_repaired: bool,
     /// What a sanitise removed or would remove, as JSON.
     sanitised: Option<String>,
+    /// How the document is protected, as JSON, for a security call.
+    security: Option<String>,
 }
 
 /// A sanitise's report as the SDK's `SanitiseReport` JSON.
@@ -164,6 +185,15 @@ impl Done {
             created_annotations: Vec::new(),
             outline_repaired: false,
             sanitised: None,
+            security: None,
+        }
+    }
+
+    /// A call that changed nothing and answers how `opened` is protected.
+    fn security(opened: &Opened) -> Self {
+        Self {
+            security: Some(crate::security::security_json(opened)),
+            ..Self::nothing()
         }
     }
 }
@@ -196,6 +226,7 @@ fn report(opened: &Opened, done: Done) -> Result<EditReport, Refused> {
         created_annotations: done.created_annotations,
         outline_repaired: done.outline_repaired,
         sanitised: done.sanitised,
+        security: done.security,
     })
 }
 
@@ -209,10 +240,13 @@ fn page_ids(opened: &Opened) -> Result<Vec<PageId>, Refused> {
 /// from the file with them. The copy overrides signatures a change breaks: the pages must show
 /// the edit, and only a save asks first.
 fn redraw(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &EngineLimits) -> Result<(), Refused> {
-    let options = SaveOptions::new()
-        .with_mode(SaveMode::Auto)
-        .with_output(IncrementalOutput::AppendedOnly)
-        .with_invalidate_signatures(true);
+    // Seeded: a protect waiting for the save draws its copy encrypted under the passwords it set.
+    let options = crate::security::seeded(
+        SaveOptions::new()
+            .with_mode(SaveMode::Auto)
+            .with_output(IncrementalOutput::AppendedOnly)
+            .with_invalidate_signatures(true),
+    );
     // A failure here is the redraw's, after the call changed the model: it is taken back.
     let saved = opened
         .lamina
@@ -229,8 +263,7 @@ fn redraw(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &Eng
         })
     };
     let options = RenderOpenOptions::new().with_limits(limits::render(limits));
-    let render = backend
-        .open(source, &options)
+    let render = crate::security::open_render(backend, &source, &options, &opened.keys)
         .map_err(|e| (FailureKind::RenderFailed, e.code().to_owned()))?;
     opened.render = Some(render);
     Ok(())

@@ -8,7 +8,6 @@ import type { EditBlockReason, EditForbidden, RevertedSlice } from "./edit-contr
 
 /** Why an edit command can't run: the session's block, else `undefined`. */
 export function blockedReason(reason: EditBlockReason | undefined): string | undefined {
-  if (reason === "encrypted") return message("edit.blocked.encrypted");
   if (reason === "diverged") return message("edit.blocked.diverged");
   if (reason === "no-document") return message("command.reason.noDocument");
   return undefined;
@@ -23,7 +22,7 @@ export function forbiddenReason(
   forbidden: readonly EditForbidden[] | undefined,
   tool: EditForbidden,
 ): string | undefined {
-  return forbidden?.includes(tool) === true ? laterMessage("edit.forbidden.comment") : undefined;
+  return forbidden?.includes(tool) === true ? laterMessage(`edit.forbidden.${tool}`) : undefined;
 }
 
 /** What a toast says after an undo or redo. */

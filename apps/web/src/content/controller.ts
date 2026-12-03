@@ -1267,6 +1267,8 @@ export class ContentController {
     const point = { x: at.x, y: at.y };
     // The tool took the press, which keeps focus where it was: Enter and Escape are for the page now, not a toolbar button.
     this.#viewer.element.focus({ preventScroll: true });
+    // Nothing may change: a press only selects, so the inspector can say why.
+    if (this.#locked()) return this.#selectOnly(at.page, point, event.altKey);
     switch (this.#state.tool) {
       case "shape":
         return this.#downShape(at.page, point);
@@ -1276,39 +1278,66 @@ export class ContentController {
       case "edit-text":
         this.#text.press(at.page, point, event.shiftKey);
         return false;
-      default: {
-        // A page not read yet: read it, then select what the press was on.
-        if (this.#stale.has(at.page)) void this.#refresh([at.page]);
-        if (!this.#items.has(at.page)) {
-          void this.#refresh([at.page]).then(async () => {
-            const found = this.#hit(at.page, point);
-            if (found !== undefined) {
-              this.select(at.page, found.id);
-              return;
-            }
-            await this.#originals.read([at.page]);
-            const original = hitOriginal(this.#originals.on(at.page), point);
-            if (original !== undefined) this.#originals.choose(at.page, [original]);
-          });
-          return false;
-        }
-        const item = this.#hit(at.page, point);
-        if (item === undefined) {
-          this.select(0);
-          if (this.#originals.has(at.page)) return this.#originals.down(at.page, point, event.shiftKey, event.altKey);
-          // What the file drew is old: read it, then pick what the press was on.
-          void this.#originals.read([at.page]).then(() => {
-            const original = hitOriginal(this.#originals.on(at.page), point, event.altKey);
-            if (original !== undefined) this.#originals.choose(at.page, [original]);
-          });
-          return false;
-        }
-        this.#originals.clear();
-        this.select(at.page, item.id);
-        this.#drag = { kind: "move", item, from: point };
-        return true;
-      }
+      default:
+        return this.#downSelect(at.page, point, event);
     }
+  }
+
+  /** A press with Select: picks what it is on, an object added or the file's own, and starts moving it. */
+  #downSelect(page: number, point: Point, event: PointerEvent): boolean {
+    // A page not read yet: read it, then select what the press was on.
+    if (this.#stale.has(page)) void this.#refresh([page]);
+    if (!this.#items.has(page)) {
+      void this.#refresh([page]).then(async () => {
+        const found = this.#hit(page, point);
+        if (found !== undefined) {
+          this.select(page, found.id);
+          return;
+        }
+        await this.#originals.read([page]);
+        const original = hitOriginal(this.#originals.on(page), point);
+        if (original !== undefined) this.#originals.choose(page, [original]);
+      });
+      return false;
+    }
+    const item = this.#hit(page, point);
+    if (item === undefined) {
+      this.select(0);
+      if (this.#originals.has(page)) return this.#originals.down(page, point, event.shiftKey, event.altKey);
+      // What the file drew is old: read it, then pick what the press was on.
+      void this.#originals.read([page]).then(() => {
+        const original = hitOriginal(this.#originals.on(page), point, event.altKey);
+        if (original !== undefined) this.#originals.choose(page, [original]);
+      });
+      return false;
+    }
+    this.#originals.clear();
+    this.select(page, item.id);
+    this.#drag = { kind: "move", item, from: point };
+    return true;
+  }
+
+  /**
+   * Whether nothing on the pages may change: editing is blocked, or the file's limits forbid
+   * changing its content (the worker refuses such an edit too, `edit-forbidden`).
+   */
+  #locked(): boolean {
+    const { blocked, forbidden } = this.#viewer.edits.getState();
+    return blocked !== undefined || forbidden.includes("edit");
+  }
+
+  /** A press while nothing may change: selects what it is on, an object added or the file's own, and drags nothing. */
+  #selectOnly(page: number, point: Point, alt: boolean): boolean {
+    const item = this.#items.has(page) ? this.#hit(page, point) : undefined;
+    if (item !== undefined) {
+      this.#originals.clear();
+      this.select(page, item.id);
+      return false;
+    }
+    this.select(0);
+    const original = this.#originals.has(page) ? hitOriginal(this.#originals.on(page), point, alt) : undefined;
+    if (original !== undefined) this.#originals.choose(page, [original]);
+    return false;
   }
 
   #downShape(page: number, point: Point): boolean {
@@ -1698,8 +1727,9 @@ export class ContentController {
     else if (this.#originals.pick !== undefined) this.#originals.clear();
   }
 
-  /** Enter closes a polygon, or starts typing into the selected text. */
+  /** Enter closes a polygon, or starts typing into the selected text; nothing while nothing may change. */
   #enter(event: KeyboardEvent): void {
+    if (this.#locked()) return;
     const page = this.#viewer.getState().currentPage;
     const size = this.sizeOf(page);
     const { tool, shape } = this.#state;
@@ -1722,8 +1752,9 @@ export class ContentController {
     event.preventDefault();
   }
 
-  /** Delete removes the selection; the arrow keys nudge it. */
+  /** Delete removes the selection; the arrow keys nudge it. Neither while nothing may change. */
   #selectionKey(event: KeyboardEvent): void {
+    if (this.#locked()) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       this.deleteSelection();
@@ -1739,7 +1770,7 @@ export class ContentController {
 
   #drop(event: DragEvent): void {
     const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0) return;
+    if (files.length === 0 || this.#locked()) return;
     event.preventDefault();
     const at = pointOn(this.#viewer, this.#engine, event);
     void this.placeFiles(files, at === undefined ? undefined : { page: at.page, point: { x: at.x, y: at.y } });
@@ -1749,7 +1780,7 @@ export class ContentController {
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, [contenteditable=true]") != null) return;
     const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-    if (files.length === 0) return;
+    if (files.length === 0 || this.#locked()) return;
     event.preventDefault();
     void this.placeFiles(files);
   }
@@ -1803,7 +1834,7 @@ export class ContentController {
   #render(): void {
     const { selected, typing } = this.#state;
     const handles: readonly HandleName[] = selected?.kind === "text" ? TEXT_HANDLES : HANDLES;
-    const locked = this.#viewer.edits.getState().blocked !== undefined;
+    const locked = this.#locked();
     this.#layer.show({
       ...this.#pickView(),
       ...(selected === undefined || typing?.id === selected.id
@@ -1849,7 +1880,7 @@ export class ContentController {
     const frame = this.#originals.frame();
     const { names, refusal } = this.#originals.handles();
     const { hover, marquee } = this.#originals.view();
-    const locked = refusal !== undefined || this.#viewer.edits.getState().blocked !== undefined;
+    const locked = refusal !== undefined || this.#locked();
     return {
       ...(pick === undefined || frame === undefined
         ? {}

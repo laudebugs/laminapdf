@@ -115,10 +115,33 @@ describe("the edit session store", () => {
     expect(new EditSession(new FakeWorker()).getState().blocked).toBe("no-document");
   });
 
-  it("is blocked for an encrypted document", () => {
+  it("takes edits to an encrypted document, which the worker draws with its passwords", async () => {
     const session = new EditSession(new FakeWorker());
     session.reset({ ...DOCUMENT, encrypted: true });
-    expect(session.getState().blocked).toBe("encrypted");
+    expect(session.getState().blocked).toBeUndefined();
+    await session.apply([], "Rotate page 1");
+    expect(session.getState().history.steps.map((s) => s.label)).toEqual(["Rotate page 1"]);
+  });
+
+  it("keeps what the file's permissions forbid until the permissions password lifts it", () => {
+    const session = new EditSession(new FakeWorker());
+    session.reset({ ...DOCUMENT, encrypted: true, forbidden: ["comment", "edit", "organise", "fill"] });
+    expect(session.getState().forbidden).toEqual(["comment", "edit", "organise", "fill"]);
+    session.permit([]);
+    expect(session.getState().forbidden).toEqual([]);
+  });
+
+  it("says which tool the file's limits forbid that ops need, by the worker's table", () => {
+    const session = new EditSession(new FakeWorker());
+    session.reset({ ...DOCUMENT, encrypted: true, forbidden: ["organise"] });
+    const page = { op: "rotatePage", args: {} };
+    const outline = { op: "moveOutlineItem", args: {} };
+    const boxes = { op: "setPageBoxes", args: {} };
+    expect([session.forbids([page]), session.forbids([outline]), session.forbids([boxes])]).toEqual([
+      "organise",
+      "organise",
+      undefined,
+    ]);
   });
 
   it("refuses an edit while blocked", async () => {

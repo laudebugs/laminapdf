@@ -52,6 +52,17 @@ pub(crate) struct Opened {
     /// The Properties dialog's facts, which read every object: kept until an edit, an undo, a
     /// redo or a save changes the document they describe.
     pub(crate) facts: Option<crate::properties::Facts>,
+    /// The passwords that open the file and the copies its edits are drawn from (security.rs),
+    /// wiped when the document closes.
+    pub(crate) keys: Vec<Password>,
+    /// The op logs of the protects and removals of protection done since the last full save,
+    /// oldest first, and those undone, newest last: the model holds one change of protection at a
+    /// time and keeps no undo entry for it, so an undo makes the one before it again, and a redo
+    /// the one undone (security.rs). Wiped when dropped.
+    pub(crate) protections: crate::security::Protections,
+    /// Whether the file as opened or last saved asks for a password, once read (security.rs);
+    /// a save forgets it.
+    pub(crate) asks_password: std::cell::Cell<Option<bool>>,
 }
 
 /// Why a document didn't open.
@@ -473,6 +484,13 @@ impl Worker {
             diverged: false,
             pending: None,
             facts: None,
+            keys: password
+                .into_iter()
+                .filter(|p| !p.expose().is_empty())
+                .cloned()
+                .collect(),
+            protections: crate::security::Protections::default(),
+            asks_password: std::cell::Cell::new(None),
         })
     }
 

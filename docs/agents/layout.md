@@ -257,7 +257,10 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   packet read by DOMParser, XmpChange → setXmpProperty/removeXmpProperty/replaceXmpPacket)), src/capabilities.ts (the ./capabilities entry: CapabilityPage,
 │                        #   help/: the O05 page over docs/capabilities/matrix.json, filters kept in platform storage), src/security/ (E11g, Paper G07:
 │                        #   sanitise.ts the presets, counts, item words and the report as text and JSON; sanitise-flow.ts SanitiseFlow over a
-│                        #   SanitiseHost (preview, signatures, apply); sanitise-dialog.tsx, sanitise-report.tsx, sanitise-offer.tsx; both apps), src/platform/ (ADR 0010: the Platform interface and capability
+│                        #   SanitiseHost (preview, signatures, apply); sanitise-dialog.tsx, sanitise-report.tsx, sanitise-offer.tsx; both apps;
+│                        #   E11f, Paper G06: protect.ts the choices, checks, the §2.1 permission mapping and the protection's words;
+│                        #   protect-flow.ts ProtectFlow over a ProtectHost; protect-dialog.tsx, remove-dialog.tsx, protection-panel.tsx (the
+│                        #   status-bar item and the panel), password-field.tsx (uncontrolled, emptied on close), copy-out-dialog.tsx), src/platform/ (ADR 0010: the Platform interface and capability
 │                        #   flags, createWebPlatform (feature-detected pickers, canWriteDirectory's chooseFolder (folder.ts, loaded on use), downloads, IndexedDB and OPFS storage, recent files;
 │                        #   T5b: Platform.positions, positions.ts: the `positions` store of `lamina-pdf` v2, 500 by `readAt`; idb.ts opens
 │                        #   the database once; recent.reopen(id, { ask: false })),
@@ -329,7 +332,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   src/page-setup.tsx (E2g: Organise's Page setup ▾: crop, resize, page boxes, orientation and page labels over `OrganiseController.edit`);
 │                        #   src/editing.tsx (E1d: the edit session in the reader: rotate the current page, the History tab, "•" in the
 │                        #   tab's title, beforeunload) and editing-runtime.tsx (the commands, toasts, the close confirmation, the tools),
-│                        #   src/security/ (E11g, Paper G07: sanitise.tsx, the Sanitise flow over the document worker, its dialog and the report docked in the inspector or a sheet; inspector-id.ts), src/sign/ (E10c, Paper G01: placement.ts writes a signature image as a Stamp, Ink or content op, capture.ts crops strokes, types a name and removes an upload's white, render.ts draws them to PNG, controller.ts opens the dialog, makes the picture and places it through the form controller, dialog.tsx is the Draw/Type/Upload/Saved dialog), src/forms/ (E8e: Fill & Sign: controller.ts (the form read, its tab order across pages, a wouldViolate
+│                        #   src/security/ (E11g, Paper G07: sanitise.tsx, the Sanitise flow over the document worker, its dialog and the report docked in the inspector or a sheet; inspector-id.ts; E11f, Paper G06: protect.tsx, the Protect and Remove protection flow, its status item and panel; copy-out.ts, the permissions password a page copy asks for), src/sign/ (E10c, Paper G01: placement.ts writes a signature image as a Stamp, Ink or content op, capture.ts crops strokes, types a name and removes an upload's white, render.ts draws them to PNG, controller.ts opens the dialog, makes the picture and places it through the form controller, dialog.tsx is the Draw/Type/Upload/Saved dialog), src/forms/ (E8e: Fill & Sign: controller.ts (the form read, its tab order across pages, a wouldViolate
 │                        #   probe for locks and certification, one setFieldValue per field visit, in the text-laying copy; Node tests),
 │                        #   mode.tsx (the mode, toolbar, banner, conflict dialog, Fields tab and status-bar note));
 │                        #   src/content/ (E6e: Edit mode: controller.ts (the tool on, the objects added to the pages in view read through
@@ -387,7 +390,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   screen, version from the `app_info` command); src/history.ts (D9f: Back/Forward reading history, toolbar
 │                        #   labels and mouse Back/Forward buttons, kept per tab in tabs/window-tabs.ts); src/network.tsx (D9g: Tools ▸ Network activity, status-bar
 │                        #   indicator and docked SessionNetworkPanel over `network_activity`/`network://changed`); src/print.tsx (File ▸ Print: print_document, the
-│                        #   status-bar progress item with cancel_print; D4c); src/sanitise.tsx (E11g: File ▸ Sanitise document…, the dialog and the docked report over the engine's preview, EditCall::PreviewSanitise); src/properties.tsx (E1j: File ▸ Document properties…
+│                        #   status-bar progress item with cancel_print; D4c); src/sanitise.tsx (E11g: File ▸ Sanitise document…, the dialog and the docked report over the engine's preview, EditCall::PreviewSanitise); src/protect.tsx (E11f: File ▸ Protect document… and Remove protection…, the status item and panel over EditCall::Security, AuthenticateOwner and CancelEncryption); src/properties.tsx (E1j: File ▸ Document properties…
 │                        #   over `document_properties`, edits through the session; useOutput groups it with Print); showing a document waits for D2d. src-tauri/: the
 │                        #   workspace crate laminapdf-desktop (layer app, publish = false): lib.rs (plugins dialog/log/opener for
 │                        #   Rust only, window `main` built in Rust, Engines managed state, window close/app exit stop engines),

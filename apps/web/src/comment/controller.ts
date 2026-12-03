@@ -270,6 +270,8 @@ export class CommentController {
       words: layerWords(this.changes),
       onSelectionChange: (selection) => this.#selected(selection),
       resize: { can: canResize, ops: (page, annotation, resized) => this.#resizeOps(page, annotation, resized) },
+      // The file's limits forbid comments (the worker refuses such an edit too): a press only selects.
+      frozen: () => this.#frozen(),
     });
     this.#layer = layer;
     const editor = new TextEditor(this.#viewer, this.#textHost(), TEXT_WORDS);
@@ -1046,6 +1048,12 @@ export class CommentController {
     return true;
   }
 
+  /** Whether no comment may change: editing is blocked, or the file's limits forbid comments. */
+  #frozen(): boolean {
+    const { blocked, forbidden } = this.#viewer.edits.getState();
+    return blocked !== undefined || forbidden.includes("comment");
+  }
+
   /** Enter places or marks with the tool on, Escape stops it, Delete removes the selection. */
   #key(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
@@ -1060,7 +1068,7 @@ export class CommentController {
       this.#escape(tool);
     } else if (event.key === "Enter" && tool === "select" && this.#openSelected()) {
       event.preventDefault();
-    } else if (deleting && tool === "select" && this.#state.selection.length > 0) {
+    } else if (deleting && tool === "select" && this.#state.selection.length > 0 && !this.#frozen()) {
       event.preventDefault();
       this.#layer?.select(this.#state.page ?? 0, []);
       this.changes.delete();

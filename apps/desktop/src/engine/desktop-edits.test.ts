@@ -2,8 +2,15 @@
 // with an undo and redo stack as the engine's model keeps them.
 
 import { describe, expect, it } from "vitest";
+import listed from "../../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import written from "../../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { DesktopEdits, type EditOutcome, type EditRequest } from "./desktop-edits.ts";
 import fixture from "./edit-outcome.fixture.json" with { type: "json" };
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OPEN = written.files["r6-user.pdf"].password;
+const OWNER = written.owner_password;
+const USER = listed.files["r4-aes-128-user.pdf"].user;
 
 /** A stand-in engine: three pages, `rotatePage` ops, and undo/redo stacks of rotations. */
 function engine(options: { readonly failRedoAfter?: number } = {}) {
@@ -15,7 +22,14 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   const calls: EditRequest["kind"][] = [];
   let redos = 0;
   /** Whether a sanitise of earlier versions alone asked the next save for a rewrite. */
-  const state = { rewrite: false };
+  const state: {
+    rewrite: boolean;
+    protection: string | undefined;
+    logs: string[];
+    /** The engine's changes of protection, as it keeps them: done (newest last) and undone. */
+    done: string[];
+    undone: string[];
+  } = { rewrite: false, protection: undefined, logs: [], done: [], undone: [] };
   const report = (touched: string[], reversal: EditOutcome["reversal"], changed = true): EditOutcome => ({
     changed,
     reversal,
@@ -28,7 +42,15 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
   });
   /** Applies the log's one `rotatePage` op. */
   const apply = (log: string): EditOutcome => {
+    state.logs.push(log);
     const { ops } = JSON.parse(log) as { ops: { op: string; args: { page: string; rotate: number } }[] };
+    state.undone.length = 0;
+    if (ops[0]?.op === "setEncryption" || ops[0]?.op === "removeEncryption") {
+      // A change of protection: no object changes, and no undo entry; the engine keeps its log.
+      state.protection = log;
+      state.done.push(log);
+      return report([], null, false);
+    }
     if (ops[0]?.op === "sanitise") {
       // Nothing to remove but earlier versions: no change, a rewrite asked for, and a report.
       state.rewrite = true;
@@ -55,15 +77,30 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     to.push(entry);
     return report([`p${entry.page + 1}.0`], "applied");
   };
+  /** The engine's undo or redo of a change of protection: it keeps their op logs. */
+  const moveProtection = (way: "undo" | "redo") => {
+    const [from, to] = way === "undo" ? [state.done, state.undone] : [state.undone, state.done];
+    const log = from.pop();
+    if (log === undefined && way === "redo") throw new Error("nothing-to-redo");
+    if (log !== undefined) to.push(log);
+    state.protection = state.done.at(-1);
+  };
+  /** The barriers' calls, which change no object: the outcome, or undefined for any other call. */
+  const barrier = (request: EditRequest): EditOutcome | undefined => {
+    if (request.kind === "cancelRewrite") state.rewrite = false;
+    else if (request.kind === "cancelEncryption") moveProtection("undo");
+    else if (request.kind === "redoProtection") moveProtection("redo");
+    else return undefined;
+    return report([], null, false);
+  };
   const run = (request: EditRequest): Promise<EditOutcome> => {
     calls.push(request.kind);
     try {
       if (request.kind === "previewSanitise") throw new Error("this engine doesn't preview");
-      if (request.kind === "cancelRewrite") {
-        state.rewrite = false;
-        return Promise.resolve(report([], null, false));
-      }
-      return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind));
+      if (request.kind === "security" || request.kind === "authenticateOwner") throw new Error("not this engine");
+      const done = barrier(request);
+      if (done !== undefined) return Promise.resolve(done);
+      return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind as "undo" | "redo"));
     } catch (e) {
       return Promise.reject(e);
     }
@@ -80,6 +117,9 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     rotations.splice(0, rotations.length, ...file);
     done.length = 0;
     undone.length = 0;
+    state.protection = undefined;
+    state.done.length = 0;
+    state.undone.length = 0;
   };
   /** A save: the file on disk is the document now, and the engine keeps its history. */
   const save = () => {
@@ -128,6 +168,69 @@ describe("the desktop edit session", () => {
       asked: [true, 2, 2, true],
       afterUndo: [false, 90, 1, "cancelRewrite"],
       redone: true,
+    });
+  });
+
+  describe("protection steps (a protect, a removal of protection)", () => {
+    const protect = [{ op: "setEncryption", args: { user: USER, owner: OWNER } }] as never;
+    const removal = [{ op: "removeEncryption", args: {} }] as never;
+
+    it("records a protect as a step whose undo drops it and whose redo makes it again", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      const applied = await edits.apply(protect, "Protect document");
+      const undone = await edits.step(-1);
+      const afterUndo = [undone.history.position, fake.state.protection, fake.calls.at(-1)];
+      const redone = await edits.step(1);
+      expect([applied.history.position, afterUndo, redone.history.position, fake.calls.at(-1)]).toEqual([
+        1,
+        [0, undefined, "cancelEncryption"],
+        1,
+        "redoProtection",
+      ]);
+      expect(fake.state.protection).toContain("setEncryption");
+    });
+
+    it("keeps an earlier protect when a later one is undone, and redoes the later one", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      const first = [{ op: "setEncryption", args: { user: USER } }] as never;
+      const second = [{ op: "setEncryption", args: { user: OPEN, owner: OWNER } }] as never;
+      await edits.apply(first, "Protect document");
+      await edits.apply(second, "Protect document");
+      await edits.step(-1);
+      const afterUndo = fake.state.protection;
+      await edits.step(1);
+      expect([afterUndo, fake.state.protection]).toEqual([
+        JSON.stringify({ v: 1, ops: first }),
+        JSON.stringify({ v: 1, ops: second }),
+      ]);
+    });
+
+    it("redoes a removal of protection, and makes an earlier one again when a later protect is undone", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(removal, "Remove protection");
+      await edits.step(-1);
+      const undone = fake.state.protection;
+      await edits.step(1);
+      const redone = fake.state.protection;
+      await edits.apply(protect, "Protect document");
+      await edits.step(-1);
+      expect([undone, redone, fake.state.protection]).toEqual([
+        undefined,
+        JSON.stringify({ v: 1, ops: removal }),
+        JSON.stringify({ v: 1, ops: removal }),
+      ]);
+    });
+
+    it("can't make a protect again in a restarted engine: the document is marked diverged", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(protect, "Protect document");
+      fake.restart();
+      await expect(edits.replay()).rejects.toThrow();
+      expect(edits.history().diverged).toBe(true);
     });
   });
 
@@ -464,7 +567,7 @@ describe("the desktop edit session", () => {
       createdAnnotations: [],
       outlineRepaired: false,
       // `sanitised` is left out when no sanitise ran, as in the fixture.
-    } satisfies Record<Exclude<keyof EditOutcome, "sanitised">, unknown>;
+    } satisfies Record<Exclude<keyof EditOutcome, "sanitised" | "security">, unknown>;
     expect([Object.keys(fixture).sort(), ["applied", "partial", "skipped"].includes(fixture.reversal)]).toEqual([
       Object.keys(sample).sort(),
       true,

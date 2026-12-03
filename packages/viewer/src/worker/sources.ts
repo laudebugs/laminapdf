@@ -27,6 +27,7 @@ export function previewSource(bytes: Uint8Array, password: string | undefined): 
   const model = Document.open(bytes, options);
   let claims: Pick<SourcePreview, "pdfa" | "pdfua" | "title">;
   let encrypted: boolean;
+  let copyLimited: boolean;
   try {
     const metadata = model.metadata();
     claims = {
@@ -35,6 +36,8 @@ export function previewSource(bytes: Uint8Array, password: string | undefined): 
       ...(metadata.title === undefined ? {} : { title: metadata.title }),
     };
     encrypted = model.isEncrypted;
+    const info = model.encryptionInfo();
+    copyLimited = info !== undefined && info.openedWith === "user" && !info.permissions.copy;
   } finally {
     model.free();
   }
@@ -54,7 +57,7 @@ export function previewSource(bytes: Uint8Array, password: string | undefined): 
   }
   const key = nextPreview++;
   previews.set(key, render);
-  return { key, pages, encrypted, ...claims };
+  return { key, pages, encrypted, copyLimited, ...claims };
 }
 
 /** Page `page` of preview `key`, at `scale`. */

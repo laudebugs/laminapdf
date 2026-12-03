@@ -139,6 +139,21 @@
           "title": "Sanitise document…"
         },
         {
+          "kind": "command",
+          "id": "security.protect",
+          "title": "Protect document…"
+        },
+        {
+          "kind": "command",
+          "id": "security.remove-protection",
+          "title": "Remove protection…"
+        },
+        {
+          "kind": "command",
+          "id": "security.enter-permissions-password",
+          "title": "Enter the permissions password…"
+        },
+        {
           "kind": "separator"
         },
         {

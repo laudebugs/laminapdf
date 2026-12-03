@@ -23,6 +23,7 @@ import {
   type ToastQueue,
   useStoreState,
 } from "@laminapdf/ui";
+import type { ProtectFlow } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./comment/inspector-id.ts";
@@ -31,7 +32,7 @@ import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
 import type { SaveFlow } from "./save-flow.ts";
-import { SANITISE_REPORT } from "./security/inspector-id.ts";
+import { PROTECTION_PANEL, SANITISE_REPORT } from "./security/inspector-id.ts";
 import type { Engine } from "./session.ts";
 
 /** The History tab's id in the rail. */
@@ -80,7 +81,10 @@ export type EditActions = Readonly<
       | "file.save-copy"
       | "nav.next-thread-part"
       | "nav.previous-thread-part"
-      | "security.sanitise",
+      | "security.sanitise"
+      | "security.protect"
+      | "security.remove-protection"
+      | "security.enter-permissions-password",
       () => void
     >
   >
@@ -114,6 +118,8 @@ export interface Editing {
   readonly formStatus: ReactNode;
   /** The status bar's claim badge, while an edit breaks a standard the file claims. */
   readonly claimStatus: ReactNode;
+  /** The status bar's security item, while the file is protected (G06). */
+  readonly protectStatus: ReactNode;
   /** Comment mode's inspector, while its selection holds the shell's inspector. */
   readonly inspector: ReactNode;
   /** The More menu's edit items and what each does, in the commands' context. */
@@ -229,9 +235,13 @@ function useCommentInspector(
     readonly fileName: string | undefined;
     readonly keys: KeyPlatform;
   },
+  protect: ProtectFlow | undefined,
 ): ReactNode {
   const holder = useStoreState(layout, (s) => s.inspector?.id);
   if (later === undefined || viewer === undefined) return undefined;
+  if (holder === PROTECTION_PANEL && protect !== undefined) {
+    return <later.ProtectionDock flow={protect} fileName={report.fileName ?? ""} />;
+  }
   if (holder === SANITISE_REPORT) {
     return <later.SanitiseReportDock {...report} viewer={viewer} layout={layout} fileName={report.fileName ?? ""} />;
   }
@@ -240,6 +250,44 @@ function useCommentInspector(
   if (holder === FORM_DESIGN_INSPECTOR) return <later.FormDesignInspectorView viewer={viewer} layout={layout} />;
   if (holder === COMMENTS_PANEL) return <later.CommentPanel viewer={viewer} layout={layout} />;
   return undefined;
+}
+
+/**
+ * The protect flow of the open document, once later.ts and the save flow have loaded, and the
+ * handlers of Protect document… and, while the file is protected, Remove protection….
+ */
+function useProtect(
+  later: Later | undefined,
+  engine: Engine,
+  viewer: Viewer | undefined,
+  flow: SaveFlow | undefined,
+  shell: { readonly toasts: ToastQueue; readonly modes: ModeRegistry },
+): { readonly protect: ProtectFlow | undefined; readonly actions: EditActions } {
+  const { toasts, modes } = shell;
+  const protect = useMemo(
+    () =>
+      later === undefined || viewer === undefined || flow === undefined
+        ? undefined
+        : later.protectFlow(engine, viewer, flow, toasts),
+    [later, engine, viewer, flow, toasts],
+  );
+  const protectedNow = useSyncExternalStore(
+    protect?.subscribe ?? NOTHING_TO_HEAR,
+    () => protect?.getState().now?.info !== undefined,
+  );
+  // Limits bind whoever opened the file: Enter the permissions password… lifts them.
+  const limited = useSyncExternalStore(
+    protect?.subscribe ?? NOTHING_TO_HEAR,
+    () => (protect?.getState().now?.forbidden?.length ?? 0) > 0,
+  );
+  const actions = useMemo(
+    () =>
+      protect === undefined || later === undefined
+        ? NO_ACTIONS
+        : later.protectActions(protect, modes, { protectedNow, limited }),
+    [protect, later, modes, protectedNow, limited],
+  );
+  return { protect, actions };
 }
 
 /** The History tab (O01), once later.ts has loaded and the document's edit session has started. */
@@ -288,6 +336,59 @@ function useClaimsAtRisk(flow: SaveFlow | undefined): boolean {
   );
 }
 
+/**
+ * The delegated commands' handlers, with the commands they run, which register once later.ts has
+ * loaded. Download a copy is the output's (the file as opened) until there are changes, then the
+ * flow's (with them).
+ */
+function useActions(
+  later: Later | undefined,
+  parts: {
+    readonly engine: Engine;
+    readonly layout: ShellLayout;
+    readonly viewer: Viewer | undefined;
+    readonly flow: SaveFlow | undefined;
+    readonly modes: ModeRegistry;
+    readonly toasts: ToastQueue;
+    readonly organise: ReturnType<typeof useOrganise>["organise"];
+    readonly organising: boolean;
+    readonly protectActions: EditActions;
+    readonly session: Parameters<Later["editActions"]>[4];
+  },
+): EditActions {
+  const { engine, layout, viewer, flow, modes, toasts, organise, organising, protectActions } = parts;
+  const { unsaved, threads, claimsAtRisk } = parts.session;
+  return useMemo(
+    () =>
+      later === undefined || viewer === undefined || flow === undefined
+        ? NO_ACTIONS
+        : {
+            ...later.editActions(engine, layout, viewer, flow, { unsaved, threads, claimsAtRisk }),
+            ...later.commentActions(viewer, modes),
+            ...later.fieldActions(viewer, modes, layout),
+            ...later.contentActions(viewer, modes),
+            ...later.sanitiseActions(engine, viewer, modes, toasts),
+            ...protectActions,
+            ...(organising && organise !== undefined ? later.organiseActions(organise) : {}),
+          },
+    [
+      engine,
+      layout,
+      viewer,
+      later,
+      flow,
+      unsaved,
+      threads,
+      claimsAtRisk,
+      organising,
+      organise,
+      modes,
+      toasts,
+      protectActions,
+    ],
+  );
+}
+
 /** The edit session's part of the reader, for the document `viewer` shows (undefined: none). */
 export function useEditing(options: {
   readonly engine: Engine;
@@ -319,29 +420,18 @@ export function useEditing(options: {
   const flow = useSaveFlow({ engine, viewer, platform, toasts, fileName }, later);
   const { organise, organising } = useOrganise(later, engine, viewer, toasts, modes, platform, flow);
   const claimsAtRisk = useClaimsAtRisk(flow);
-  // With the commands they run, which register once later.ts has loaded. Download a copy is the
-  // output's (the file as opened) until there are changes, then the flow's (with them).
-  const actions = useMemo(
-    () =>
-      later === undefined || viewer === undefined || flow === undefined
-        ? NO_ACTIONS
-        : {
-            ...later.editActions(engine, layout, viewer, flow, { unsaved: unsaved > 0, threads, claimsAtRisk }),
-            ...later.commentActions(viewer, modes),
-            ...later.fieldActions(viewer, modes, layout),
-            ...later.contentActions(viewer, modes),
-            ...later.sanitiseActions(engine, viewer, modes, toasts),
-            ...(organising && organise !== undefined ? later.organiseActions(organise) : {}),
-          },
-    [engine, layout, viewer, later, flow, unsaved, threads, claimsAtRisk, organising, organise, modes, toasts],
-  );
+  const { protect, actions: protectActions } = useProtect(later, engine, viewer, flow, { toasts, modes });
+  const actions = useActions(later, {
+    ...{ engine, layout, viewer, flow, modes, toasts, organise, organising, protectActions },
+    session: { unsaved: unsaved > 0, threads, claimsAtRisk },
+  });
   const attachments = useAttachmentsContext(platform, toasts, modes, organising, flow);
   return {
     edits,
     actions,
     tab: useHistoryTab(later, started ? edits : undefined, pages, openedAt),
     ...useFormParts(later, viewer, modes, pages),
-    inspector: useCommentInspector(later, viewer, layout, { engine, toasts, platform, fileName, keys }),
+    inspector: useCommentInspector(later, viewer, layout, { engine, toasts, platform, fileName, keys }, protect),
     menu: (context) => (later === undefined ? NO_MENU : later.editMenu(registry, context, { version, state: slice })),
     unsaved: unsaved > 0,
     lastMs: slice?.lastMs,
@@ -351,16 +441,23 @@ export function useEditing(options: {
     modeArea: later === undefined ? undefined : <later.ModeArea modes={modes} />,
     notice: flow === undefined || later === undefined ? undefined : <later.SaveNotices flow={flow} />,
     claimStatus: flow === undefined || later === undefined ? null : <later.ClaimStatus flow={flow} />,
+    protectStatus:
+      protect === undefined || later === undefined ? null : (
+        <later.ProtectStatusItem flow={protect} layout={layout} fileName={fileName ?? ""} />
+      ),
     runtime: (registry) =>
       viewer === undefined ||
       fileName === undefined ||
       later === undefined ||
       flow === undefined ||
       organise === undefined ? null : (
-        <later.EditingRuntime
-          {...{ engine, viewer, registry, toasts, fileName, flow, layout, modes, keys, platform }}
-          organise={organise}
-        />
+        <>
+          <later.EditingRuntime
+            {...{ engine, viewer, registry, toasts, fileName, flow, layout, modes, keys, platform }}
+            organise={organise}
+          />
+          {protect === undefined ? null : <later.ProtectEditing flow={protect} />}
+        </>
       ),
   };
 }

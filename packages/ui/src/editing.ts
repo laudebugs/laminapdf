@@ -186,7 +186,7 @@ export {
   NamedDestinationsDialog,
   type NamedDestinationsDialogProps,
 } from "./edit/named-destinations.js";
-export { blockedReason, revertedText } from "./edit/outcome.js";
+export { blockedReason, forbiddenReason, revertedText } from "./edit/outcome.js";
 export {
   ConformanceDialog,
   type CopyKind,
@@ -387,6 +387,38 @@ export {
 } from "./pagemarks/model.js";
 export type { MarkImage } from "./pagemarks/preview-draw.js";
 export { isoToPdfDate } from "./reader/properties-form.js";
+export { type CopyOutAsk, CopyOutDialog, type CopyOutDialogProps } from "./security/copy-out-dialog.js";
+export { PasswordField, type PasswordFieldProps } from "./security/password-field.js";
+export {
+  choicesFrom as protectChoicesFrom,
+  choicesOfPending,
+  DEFAULT_CHOICES as DEFAULT_PROTECT_CHOICES,
+  type ProtectChoices,
+  type ProtectionInfo,
+  type ProtectOptions,
+  type ProtectPasswords,
+  type ProtectSignature,
+  setEncryptionOp,
+} from "./security/protect.js";
+export { ProtectDialog, type ProtectDialogProps } from "./security/protect-dialog.js";
+export {
+  errorCode,
+  type ProtectDialogState,
+  ProtectFlow,
+  type ProtectHost,
+  type ProtectionNow,
+  type ProtectPhase,
+  type ProtectState,
+  type RemovePhase,
+  type RemovePurpose,
+} from "./security/protect-flow.js";
+export {
+  ProtectionPanel,
+  type ProtectionPanelProps,
+  ProtectionStatus,
+  type ProtectionStatusProps,
+} from "./security/protection-panel.js";
+export { RemoveProtectionDialog, type RemoveProtectionDialogProps } from "./security/remove-dialog.js";
 export {
   categoryName as sanitiseCategoryName,
   reportJson as sanitiseReportJson,

@@ -98,6 +98,11 @@ export interface OrganiseViewer {
     apply(ops: readonly object[], label: string): Promise<OrganiseEditResult>;
     /** Takes the newest step back. */
     undo(): Promise<unknown>;
+    /**
+     * The first tool the file's limits forbid that `ops` need (`organise`, `edit`, …), else
+     * undefined: such an edit is refused before it is asked for.
+     */
+    forbids?(ops: readonly { readonly op: string; readonly args?: unknown }[]): string | undefined;
   };
   /** Shows page `index`, for a tile opened in Read. */
   goToPage(index: number): void;
@@ -167,6 +172,8 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
     announced: "",
   };
   readonly #listeners = new Set<() => void>();
+  /** The toast of the last edit the file's limits refused. */
+  #refusal: ReturnType<ToastQueue["add"]> | undefined;
   constructor(engine: OrganiseEngine, viewer: OrganiseViewer, toasts: ToastQueue, copies?: OrganiseCopies) {
     this.#engine = engine;
     this.#viewer = viewer;
@@ -390,6 +397,13 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
     indices: readonly number[],
     go: () => void,
   ): void {
+    const refused = this.#forbidden(ops);
+    if (refused !== undefined) {
+      // One refusal at a time: a key held down or a drag after a Delete says it once.
+      this.#refusal?.dismiss();
+      this.#refusal = this.#toasts.add({ message: refused });
+      return;
+    }
     void this.#engine
       .wouldViolate(ops)
       .then((violations) => {
@@ -398,6 +412,22 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
         else this.#set({ ask });
       })
       .catch(() => go());
+  }
+
+  /**
+   * Why the file's limits forbid `ops`, else undefined, by the edit session's table (the
+   * worker's, `fixtures/security/op-permissions.json`): a page's place, turn or presence needs
+   * assembling (bit 11), its boxes and labels changing the content (bit 4). The worker refuses
+   * them too; saying so here spares a drag or a key that seems to do nothing.
+   */
+  #forbidden(ops: readonly object[]): string | undefined {
+    const tool = this.#viewer.edits.forbids?.(ops as { op: string; args?: unknown }[]) as
+      | "organise"
+      | "edit"
+      | "comment"
+      | "fill"
+      | undefined;
+    return tool === undefined ? undefined : organiseWords(`edit.forbidden.${tool}`);
   }
 
   /** Applies `ops` as one step named `label`; `report` gives the toast's words, offered with Undo. */

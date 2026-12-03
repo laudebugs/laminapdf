@@ -9090,6 +9090,70 @@ The decisions and todos behind this code:
 
 - [E11g](../todos/done/E11g-sanitise-dialog-and-report.md): the Sanitise dialog names this failure in words
 "#,
+        "edit-forbidden" => r#"# `edit-forbidden`
+
+- Type: error
+- Kind: `security` (passwords, permissions and encryption)
+
+## What happened
+
+An edit in the viewer's edit session (`@laminapdf/viewer`, or the desktop app's engine) asked for a change the file's permissions don't allow for the password that opened it. Such a change adds or changes comments, changes the content, inserts, rotates, deletes or moves pages, or fills in the form. Nothing changed.
+
+## Why
+
+A protected PDF can limit what a person with its open password may do. The limits are requests to readers, not a lock, and the Lamina PDF library itself doesn't enforce them. An editor built on the viewer honours them, so it refuses the edit, as it disables the tools the limits forbid.
+
+## How to fix
+
+Give the file's permissions password, which lifts its limits for as long as the document is open, then edit again. In the reader, choose **Enter the permissions password…**; in code, call `authenticateOwner(client, password)` from `@laminapdf/viewer` and pass what it answers to `viewer.edits.permit(security.forbidden)`.
+
+## Example
+
+```ts
+await viewer.edits.apply([{ op: "deletePages", args: { pages: ["p2.0"] } }]); // rejects with LaminaPdfError { code: "edit-forbidden", kind: "security", … } when the file forbids assembling
+```
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11f](../todos/done/E11f-protect-dialog-and-inspector.md): the editors honour a protected file's limits
+"#,
+        "protection-pending" => r"# `protection-pending`
+
+- Type: error
+- Kind: `state` (the call isn't valid in the object's current state)
+
+## What happened
+
+The desktop app was asked to save a copy with a protect or a removal of protection (Save a protected copy…) while another change of protection waits for the document's next save. Nothing was written, and the document is as it was.
+
+## Why
+
+A change of protection changes no object, so the copy's change can't be taken back by an undo the way other changes are. Writing the copy would replace the change that waits for the save.
+
+## How to fix
+
+Save the document, or undo its waiting change of protection, then save the protected copy again.
+
+## Example
+
+The desktop engine answers a `SaveCall::CopyWith` whose log holds `setEncryption` or `removeEncryption` with this code while the document's own change of protection waits.
+
+## Data fields
+
+None.
+
+## For contributors
+
+The decisions and todos behind this code:
+
+- [E11f](../todos/done/E11f-protect-dialog-and-inspector.md): Save a protected copy… on the desktop
+",
         "invalid-command-line" => r#"# `invalid-command-line`
 
 - Type: error

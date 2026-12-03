@@ -122,6 +122,7 @@ import { networkLog } from "./network.js";
 import { mergeFiles, writeParts } from "./parts.js";
 import { fileBytes, printPage, replyBytes } from "./print.js";
 import { render, reply } from "./render.js";
+import { authenticateOwner, security, signatureNames } from "./security.js";
 import { addSource, closeSource, previewSource, renderSource } from "./sources.js";
 import { forgetText, pageText, readingOrder, reflow, replyText, structure } from "./text.js";
 
@@ -245,6 +246,15 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   previewSanitise: {
     run: ([categories, id], { signal }) =>
       previewSanitise(categories as readonly SanitiseCategory[], id as number, signal),
+  },
+  security: {
+    run: ([id], { signal }) => security(id as number, signal),
+  },
+  authenticateOwner: {
+    run: ([password, id], { signal }) => authenticateOwner(password as string, id as number, signal),
+  },
+  signatureNames: {
+    run: ([fields, id], { signal }) => signatureNames(fields as readonly string[], id as number, signal),
   },
   copyEdits: {
     run: ([options, id], { signal }) => copyEdits(options as SaveOptions, id as number, signal),

@@ -11,6 +11,7 @@ const EDIT_MENU = {
   history: "edit.history",
   "initial-view": "organise.initial-view",
   sanitise: "security.sanitise",
+  protect: "security.protect",
   "rotate-right": "pages.rotate-right",
   "rotate-left": "pages.rotate-left",
 } as const satisfies Record<string, CommandId>;

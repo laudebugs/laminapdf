@@ -37,6 +37,7 @@ const NOT_DRAWN: Readonly<Record<string, string>> = {
   Presence: "keeps an overlay mounted for its exit; the overlays that use it are on their routes",
   OrganiseController: "the Organise mode's state controller, which draws nothing",
   SanitiseFlow: "the Sanitise dialog's and report's store, which draws nothing",
+  ProtectFlow: "the protection dialogs' and panel's store, which draws nothing",
   OrganiseMode: "PageGrid, OrganiseToolbar and the Organise dialogs (on their routes) over an app's engine and viewer",
   ModeArea: "ModeSwitcher (on its route) filled from a mode registry",
   AttachmentsTab:

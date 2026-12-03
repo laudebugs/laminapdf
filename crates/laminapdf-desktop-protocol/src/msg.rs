@@ -264,8 +264,9 @@ pub enum Query {
     },
 }
 
-/// What an edit call asks of a document's edit session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What an edit call asks of a document's edit session. `Debug` never shows an op log, which may
+/// hold a protect's passwords, nor a password.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EditCall {
     /// Apply an op log (`{ "v": 1, "ops": [ … ] }`, ADR 0006 §6) as one transaction.
     Apply {
@@ -285,6 +286,43 @@ pub enum EditCall {
     /// Drop the full rewrite a sanitise that removed nothing but earlier versions asked for: the
     /// undo of that sanitise's step, which the model keeps no undo entry for.
     CancelRewrite,
+    /// Undo the newest protect or removal of protection waiting for the next save, which the model
+    /// keeps no undo entry for (both are barriers): the engine drops it and makes again the one
+    /// before it, which it keeps (the webview keeps no password).
+    CancelEncryption,
+    /// Redo the protect or removal the last [`EditCall::CancelEncryption`] undid, which the engine
+    /// kept.
+    RedoProtection,
+    /// Give the document's permissions (owner) password, which lifts its limits and lets its
+    /// protection change; `wrong-password` when it doesn't match, and nothing changes.
+    AuthenticateOwner {
+        /// The password, wiped when dropped.
+        password: Password,
+    },
+    /// How the document is protected now: the answer is in [`EditReport::security`], and nothing
+    /// changes.
+    Security,
+}
+
+impl fmt::Debug for EditCall {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Apply { log } => write!(f, "Apply {{ log: <{} bytes> }}", log.len()),
+            Self::Undo => f.write_str("Undo"),
+            Self::Redo => f.write_str("Redo"),
+            Self::PreviewSanitise { categories } => f
+                .debug_struct("PreviewSanitise")
+                .field("categories", categories)
+                .finish(),
+            Self::CancelRewrite => f.write_str("CancelRewrite"),
+            Self::CancelEncryption => f.write_str("CancelEncryption"),
+            Self::RedoProtection => f.write_str("RedoProtection"),
+            Self::AuthenticateOwner { password } => {
+                f.debug_struct("AuthenticateOwner").field("password", password).finish()
+            }
+            Self::Security => f.write_str("Security"),
+        }
+    }
 }
 
 /// How an undo or redo went (the façade's `UndoOutcome`). Its names are camelCase for the
@@ -332,6 +370,11 @@ pub struct EditReport {
     /// What a sanitising op removed, or what a sanitise preview would, as the SDK's
     /// `SanitiseReport` JSON (internally tagged, which the pipe's format can't carry as a value).
     pub sanitised: Option<String>,
+    /// How the document is protected, for [`EditCall::Security`] and
+    /// [`EditCall::AuthenticateOwner`]: JSON with the file's encryption (`info`, never a key), what
+    /// its limits forbid (`forbidden`), a change waiting for the save (`pending`) and whether it asks
+    /// for a password to open (`needsPassword`).
+    pub security: Option<String>,
 }
 
 /// Why a request failed.

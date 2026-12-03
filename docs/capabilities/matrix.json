@@ -1057,8 +1057,8 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": null,
-            "desktop": null
+            "web": "round-trip",
+            "desktop": "round-trip"
           }
         },
         {
@@ -1069,8 +1069,8 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": null,
-            "desktop": null
+            "web": "round-trip",
+            "desktop": "round-trip"
           }
         },
         {
@@ -1081,8 +1081,8 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": null,
-            "desktop": null
+            "web": "round-trip",
+            "desktop": "round-trip"
           }
         },
         {
@@ -1093,8 +1093,8 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": null,
-            "desktop": null
+            "web": "round-trip",
+            "desktop": "round-trip"
           }
         },
         {
@@ -1105,8 +1105,8 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": null,
-            "desktop": null
+            "web": "round-trip",
+            "desktop": "round-trip"
           }
         },
         {
@@ -1177,8 +1177,8 @@
           "surfaces": {
             "core": "read",
             "pdf": "read",
-            "web": null,
-            "desktop": null
+            "web": "read",
+            "desktop": "read"
           }
         },
         {

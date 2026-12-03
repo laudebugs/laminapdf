@@ -217,9 +217,12 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
       rules: Object.fromEntries(off.map((id) => [id, { enabled: false }])),
     });
-    return result.violations
-      .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+    return (
+      result.violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        // Each node with the start of its markup: a React Aria ID alone names nothing in a CI log.
+        .map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 160)}`).join(", ")}`)
+    );
   }, off);
 }
 

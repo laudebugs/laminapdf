@@ -28,6 +28,11 @@ export function failureText(failure: Omit<EditFailure, "error">): string {
   return message("edit.toast.failed", { action });
 }
 
+/** Whether `error` is the refusal of an edit the file's limits forbid (`edit-forbidden`). */
+export function forbidden(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "edit-forbidden";
+}
+
 /** Where the history stands: its steps (by ID) and how many are done, as one comparable value. */
 function where(history: ReturnType<ToastedSession["getState"]>["history"]): string {
   return `${history.position}:${history.steps.map((step) => step.id).join(",")}`;
@@ -69,7 +74,10 @@ export function showEditToasts(session: ToastedSession, toasts: ToastQueue): () 
       if (notable.length === 1) show(revertedText(first), way(first));
       else show(message("edit.toast.several", { count: notable.length }));
     }),
-    session.onFailed((failure) => show(failureText(failure))),
+    // An edit the file's limits forbid has a toast of its own, with the way to lift them (protect.tsx).
+    session.onFailed((failure) => {
+      if (!forbidden(failure.error)) show(failureText(failure));
+    }),
   ];
   return () => {
     for (const stop of stops) stop();

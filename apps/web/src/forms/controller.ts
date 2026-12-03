@@ -85,6 +85,7 @@ import {
 import { countScripts, reportOf } from "./scripts.ts";
 import { TextCopy } from "./text-copy.ts";
 import { entryProblem } from "./validation.ts";
+import { xfaChoice } from "./xfa-limits.ts";
 
 /** A change waiting for the person's answer: the conflict dialog. */
 interface FormQuestion {
@@ -242,6 +243,8 @@ export class FormController {
   #xfaApplying = false;
   /** The reader asked to remove the XFA part and was refused: later fills leave it in. */
   #xfaRefused = false;
+  /** The file's limits keep the XFA part, which the person was told once. */
+  #xfaNoted = false;
   readonly #listeners = new Set<() => void>();
   #stops: (() => void)[] = [];
   #current = false;
@@ -254,6 +257,8 @@ export class FormController {
   });
   /** What each field may do, from the probe made on entering the mode. */
   #access = new Map<string, FieldAccess>();
+  /** What the file's limits forbid, as the fields were last read under. */
+  #forbidden: readonly string[] = [];
   /** Each page's tab order, read on entering the mode: filling a field doesn't change it. */
   #orders = new Map<number, readonly { readonly widget: string; readonly field: string }[]>();
   /** The newest read, so an older one finishing late is dropped. */
@@ -402,8 +407,7 @@ export class FormController {
       () => element.removeEventListener("pointerdown", press),
       // An edit redraws the pages it touched with new appearances: read the values again.
       this.#viewer.on("invalidate", () => void this.#read()),
-      // The notice's Undo takes the removal back only while it is the newest step.
-      this.#viewer.edits.subscribe(() => this.#followHistory()),
+      this.#viewer.edits.subscribe(() => this.#followSession()),
       setEntryGate(this.#viewer, (purpose) => this.confirmInvalid(purpose)),
     ];
     void this.#probe();
@@ -467,9 +471,7 @@ export class FormController {
       ]);
       if (reading !== this.#reading) return;
       this.#behaviours = behaviours;
-      const access = new Map(this.#access);
-      if (this.#conflicts.agreed)
-        for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
+      const access = this.#accessNow(form.fields);
       const part = form.hasXfa ? await client.xfa() : undefined;
       // A signature holds the XFA part: a signed field, or the save planner's word that removing
       // it (a document change) would break one, as a certification or usage rights do.
@@ -487,6 +489,20 @@ export class FormController {
     } catch (error) {
       reportError(error);
     }
+  }
+
+  /**
+   * How each of `fields` may be changed now: as the read before found, open once the person agreed
+   * to a certification's question, and read only while the file's limits forbid filling it in
+   * (bit 9), until the permissions password lifts them.
+   */
+  #accessNow(fields: readonly FormField[]): Map<string, FieldAccess> {
+    const access = new Map(this.#access);
+    if (this.#conflicts.agreed)
+      for (const [id, a] of access) if (a.kind === "guarded") access.set(id, { kind: "open" });
+    if (this.#viewer.edits.getState().forbidden.includes("fill"))
+      for (const field of fields) access.set(field.id, { kind: "read-only" });
+    return access;
   }
 
   /** One field visit's value, as one undo step. */
@@ -508,7 +524,19 @@ export class FormController {
     const { edits } = this.#viewer;
     // Decided before the first await: a second fill made while this one applies must not carry
     // `removeXfa` too, which would be refused once the part is gone.
-    const removing = this.#state.xfa === "static" && !this.#xfaApplying && !this.#xfaRefused;
+    // Taking the XFA part out changes the form's structure (bit 4): not where the limits forbid
+    // that, which the person is told once.
+    const { remove: removing, note } = xfaChoice({
+      xfa: this.#state.xfa,
+      applying: this.#xfaApplying,
+      refused: this.#xfaRefused,
+      forbidsEdit: edits.forbids([REMOVE_XFA]) !== undefined,
+      noted: this.#xfaNoted,
+    });
+    if (note) {
+      this.#xfaNoted = true;
+      this.#host.toasts.add({ message: laterMessage("form.xfa.kept") });
+    }
     if (!removing) {
       await edits.apply(ops, label);
       return;
@@ -533,6 +561,19 @@ export class FormController {
     } finally {
       this.#xfaApplying = false;
     }
+  }
+
+  /**
+   * After the edit session changed: the notice's Undo takes the removal back only while it is the
+   * newest step, and once the permissions password lifts the file's limits the fields open again
+   * (the read sets their access).
+   */
+  #followSession(): void {
+    this.#followHistory();
+    const { forbidden } = this.#viewer.edits.getState();
+    if (forbidden === this.#forbidden) return;
+    this.#forbidden = forbidden;
+    void this.#read();
   }
 
   /** Whether the notice's Undo still acts on the step that removed the XFA part. */

@@ -4,7 +4,13 @@
 // `cargo xtask capabilities` counts.
 import { Document, type EncryptionOptions, init, isLaminaPdfError } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
+import listed from "../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { read, thrown } from "./helpers.js";
+
+/** The fixtures' passwords, read from their sidecars: no password is written in a test. */
+const OWNER = written.owner_password;
+const USER = listed.files["r4-aes-128-user.pdf"].user;
 
 beforeAll(() => init());
 
@@ -118,6 +124,15 @@ describe("setEncryption", () => {
     using doc = plain();
     doc.transact((tx) => tx.setEncryption({ user: "pw" }));
     expect(doc.hasPendingEncryption()).toBe(true);
+  });
+
+  it("drops a protect waiting for the save when it is cancelled, and the saved file stays open", () => {
+    using doc = plain();
+    doc.setEncryption({ user: USER, owner: OWNER });
+    doc.cancelEncryption();
+    expect([doc.hasPendingEncryption(), doc.hasUnsavedChanges]).toEqual([false, false]);
+    using again = Document.open(doc.save());
+    expect(again.encryptionInfo()).toBeUndefined();
   });
 
   it("keeps a protected file protected when it is edited and saved again", () => {

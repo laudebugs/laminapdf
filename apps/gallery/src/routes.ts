@@ -296,6 +296,18 @@ export const ROUTES: readonly Route[] = [
     components: ["SanitiseDialog", "SanitiseReportPanel"],
   },
   {
+    id: "protect",
+    title: "Protect",
+    components: [
+      "ProtectDialog",
+      "RemoveProtectionDialog",
+      "ProtectionPanel",
+      "ProtectionStatus",
+      "CopyOutDialog",
+      "PasswordField",
+    ],
+  },
+  {
     id: "link-editor",
     title: "Link editor",
     components: ["LinkEditor"],

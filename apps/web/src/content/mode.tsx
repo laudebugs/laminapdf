@@ -21,6 +21,7 @@ import {
   ContentInspector,
   type ContentShape,
   ContentToolbar,
+  forbiddenReason,
   laterMessage,
   ParagraphInspector,
   registerContentCommands,
@@ -228,7 +229,8 @@ function ObjectInspector({
 function InspectorBody({ controller, viewer }: { controller: ContentController; viewer: Viewer }): ReactNode {
   const state = useStoreState(controller, (s) => s);
   const blocked = useStoreState(viewer.edits, (s) => s.blocked);
-  const locked = blockedReason(blocked);
+  const forbidden = useStoreState(viewer.edits, (s) => s.forbidden);
+  const locked = blockedReason(blocked) ?? forbiddenReason(forbidden, "edit");
   const { typing, selected, picked, textPick, textTyping } = state;
   if (textPick !== undefined && typing === undefined && selected === undefined) {
     return <ParagraphInspector {...textInspectorProps(controller, textPick, { typing: textTyping, locked })} />;
@@ -324,7 +326,12 @@ export function contentActions(viewer: Viewer, modes: ModeRegistry) {
 /** The inspector for the objects the file already had. */
 function PickedInspector({ controller, viewer }: { controller: ContentController; viewer: Viewer }): ReactNode {
   const state = useStoreState(controller, (s) => s);
-  const locked = blockedReason(useStoreState(viewer.edits, (s) => s.blocked));
+  const locked =
+    blockedReason(useStoreState(viewer.edits, (s) => s.blocked)) ??
+    forbiddenReason(
+      useStoreState(viewer.edits, (s) => s.forbidden),
+      "edit",
+    );
   const claims = useStoreState(controller.flow, (s) => s.claims);
   const frame = useRef<HTMLDivElement>(null);
   const { picked, fieldFocus } = state;

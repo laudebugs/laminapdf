@@ -34,7 +34,7 @@ Remove encryption (or change passwords/permissions) after authenticating with th
 
 **Out of scope** (and which todo covers it)
 
-- The UI flow (the remove-protection dialog, **Change passwords or limits…**, `security.remove-protection`): [E11f](../ready/E11f-protect-dialog-and-inspector.md), which lifts the reader's block on editing encrypted files that the flow needs (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done)
+- The UI flow (the remove-protection dialog, **Change passwords or limits…**, `security.remove-protection`): [E11f](../done/E11f-protect-dialog-and-inspector.md), which lifts the reader's block on editing encrypted files that the flow needs (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done)
 
 **Editor facts**
 
@@ -44,13 +44,13 @@ Remove encryption (or change passwords/permissions) after authenticating with th
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
 - **Web vs desktop:** identical
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** `G.05` → `round-trip` (core, pdf); web and desktop flip in [E11f](../ready/E11f-protect-dialog-and-inspector.md)
+- **Capability-matrix rows to flip:** `G.05` → `round-trip` (core, pdf); web and desktop flip in [E11f](../done/E11f-protect-dialog-and-inspector.md)
 
 ## Tasks
 
 - [x] Op
 - [x] Authorisation
-- ~~UI~~: moved to [E11f](../ready/E11f-protect-dialog-and-inspector.md)
+- ~~UI~~: moved to [E11f](../done/E11f-protect-dialog-and-inspector.md)
 
 ## Acceptance criteria
 
@@ -74,7 +74,7 @@ None.
 
 ## Risks and open questions
 
-- **The UI flow moved out (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done).** The reader blocks every edit of an encrypted file (`edit.blocked.encrypted`) until [E11f](../ready/E11f-protect-dialog-and-inspector.md) lifts the block, so a remove dialog here would have no document to apply the op to and couldn't be tried in the built app. This PR ships the core and library half: `RemoveEncryption`, the check, `authenticate_owner` and the SDK calls. E11f's scope now lists the remove dialog, the change hand-off and the `security.remove-protection` command, and G.05 flips to `round-trip` for `core` and `pdf` only; web and desktop flip in E11f.
+- **The UI flow moved out (decided by the owner, [#899](https://github.com/laudebugs/laminapdf/issues/899); E11c stays done).** The reader blocks every edit of an encrypted file (`edit.blocked.encrypted`) until [E11f](../done/E11f-protect-dialog-and-inspector.md) lifts the block, so a remove dialog here would have no document to apply the op to and couldn't be tried in the built app. This PR ships the core and library half: `RemoveEncryption`, the check, `authenticate_owner` and the SDK calls. E11f's scope now lists the remove dialog, the change hand-off and the `security.remove-protection` command, and G.05 flips to `round-trip` for `core` and `pdf` only; web and desktop flip in E11f.
 - **The permissions password after opening.** The plan gives `RemoveEncryption` no payload and has the dialog authenticate the owner password against `/O`. That is `Document::authenticate_owner` (`authenticateOwner` in the SDK): it unlocks the handler again and must find the owner password and the same file key, so a crafted `/OE` that unwraps another key is refused. The password is not kept.
 - **`with_remove_encryption` is held to the check.** Every writer chooses its encryption in `Seal::choose`, which now refuses to drop or replace the protection of a file whoever opened it may not change. `SaveOptions::with_remove_encryption` (SDK `removeEncryption: true`) therefore needs the owner password too, as the plan's "a check the core makes… never the UI's" reads. `corpus/enc.pdf` (empty user password with limits, owner password unknown) can no longer be saved decrypted; the round-trip suite now expects `owner-password-required` there and covers the decrypt path with `encrypted/r6-aes-256-empty.pdf` and `signed/signed-encrypted.pdf`, whose empty passwords allow everything. Also recorded on #899.
 - **A latent PDFex gap closed.** `IncrementalWriter` with `with_remove_encryption` on an encrypted base used to append plaintext objects to the encrypted file. It now refuses with `requires-rewrite`, before writing anything.
