@@ -350,7 +350,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G10-apply-confirm.dc.html`, `G10-verification-report.dc.html`.
 
-**Todos.** [E12c](../../todos/ready/E12c-apply-content-removal.md), [E12d](../../todos/ready/E12d-scrub-and-rewrite.md).
+**Todos.** [E12c](../../todos/ready/E12c-apply-content-removal.md), [E12g](../../todos/ready/E12g-paths-images-shadings.md), [E12d](../../todos/ready/E12d-scrub-and-rewrite.md), [E12h](../../todos/ready/E12h-fonts-and-tags.md), [E12i](../../todos/ready/E12i-verify-and-ungate.md), [E12j](../../todos/ready/E12j-apply-dialog-and-report.md).
 
 ## G11 Phone: sign a document
 

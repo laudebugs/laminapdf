@@ -205,7 +205,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `laminapdf-content` removes glyphs, image pixels and vector paths under redaction areas; removes matching text from annotations, form values, metadata, bookmarks and the structure tree.
 - **Save:** `RequiresRewrite`, no prior revisions kept. Tests prove that redacted text cannot be extracted with pdf.js, PDFium, pypdf and pdftotext, and that no previous revision survives.
 - **Web vs desktop:** identical.
-- **Todos:** [E12a](../todos/ongoing/E12a-redaction-feature-plan.md) feature plan · [E12b](../todos/ready/E12b-mark-and-review.md) Mark and review: Redact annotations and preview · [E12c](../todos/ready/E12c-apply-content-removal.md) Apply redactions: remove glyphs, paths and image pixels · [E12d](../todos/ready/E12d-scrub-and-rewrite.md) Scrub non-content layers, full rewrite and verification report · [E12e](../todos/ready/E12e-sensitive-search.md) Search sensitive content to redact · [E12f](../todos/ready/E12f-leak-tests.md) Redaction leak tests across pdf.js, PDFium, pypdf and pdftotext; round close.
+- **Todos:** [E12a](../todos/done/E12a-redaction-feature-plan.md) feature plan · [E12b](../todos/ready/E12b-mark-and-review.md) Mark and review: Redact annotations and preview · [E12c](../todos/ready/E12c-apply-content-removal.md) Apply redactions: remove text under the marks · [E12g](../todos/ready/E12g-paths-images-shadings.md) Cut paths, blank image pixels, remove shadings · [E12d](../todos/ready/E12d-scrub-and-rewrite.md) Scrub annotations, fields, metadata, navigation and attachments · [E12h](../todos/ready/E12h-fonts-and-tags.md) Font residue and the structure tree · [E12i](../todos/ready/E12i-verify-and-ungate.md) Verify, rewrite without history, make the op public · [E12j](../todos/ready/E12j-apply-dialog-and-report.md) Apply dialog and verification report · [E12e](../todos/ready/E12e-sensitive-search.md) Search sensitive content to redact · [E12f](../todos/ready/E12f-leak-tests.md) Redaction leak tests across pdf.js, PDFium, pypdf and pdftotext; round close. The round's plan: [E12 redaction](editor/e12-redaction.md).
 
 #### E13. OCR and conversion
 
@@ -409,9 +409,10 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [ ] Public-key security: read; write behind a flag
 
 ### E12. Redaction
-- [ ] Feature-plan PR for E12
-- [ ] Mark, review and apply Redact annotations
-- [ ] Remove text, image pixels and paths under areas; scrub annotations, fields, metadata, bookmarks, struct tree
+- [x] Feature-plan PR for E12 ([plan](editor/e12-redaction.md))
+- [ ] Mark and review Redact annotations (E12b)
+- [ ] Remove text (E12c), paths and image pixels (E12g) under areas; scrub annotations, fields, metadata, bookmarks (E12d), fonts and the struct tree (E12h)
+- [ ] Verify, rewrite with no earlier revision, make `ApplyRedactions` public (E12i); the apply dialog and report (E12j)
 - [ ] Pattern search for sensitive content
 - [ ] Leak tests with pdf.js, PDFium, pypdf, pdftotext; revision-drop tests
 

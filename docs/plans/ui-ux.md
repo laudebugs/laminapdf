@@ -155,7 +155,7 @@ The pipeline for every page view ([C3b](../todos/done/C3b-viewer-virtualiser-and
 - **Saving** (editor, [E1e](../todos/done/E1e-save-and-constraint-banner.md)): explicit save only, incremental by default; the constraint banner says in plain words what saving will do to signatures before it happens.
 - **Annotations and form values** (E4, E8): written into the file with appearance streams, readable by Acrobat, pdf.js, Zotero and Readwise; export of highlights as Markdown.
 - **Signing** (E10, [E10j](../todos/ready/E10j-signature-ui.md)): two separately named actions, "Add a signature image" and "Sign with a certificate", each with one sentence on what it proves; a validation badge on open.
-- **Redaction** (E12): its own tool and mode, mark → review → apply, then the verification report from [E12d](../todos/ready/E12d-scrub-and-rewrite.md); saving is blocked while the report shows any leak.
+- **Redaction** (E12): its own tool and mode, mark → review → apply, then the verification report from [E12i](../todos/ready/E12i-verify-and-ungate.md) and [E12j](../todos/ready/E12j-apply-dialog-and-report.md); saving is blocked while the report shows any leak.
 - **Organiser** ([E2h](../todos/done/E2h-page-organiser-ui.md)): multi-select grid, insertion bar (no live swapping), keyboard moves, a "Move to page…" dialog as the non-drag alternative (WCAG 2.5.7), one undo step per batch (ADR 0006).
 
 ### 5.8 Reader mode (reflow) and local intelligence (R15, R16)
@@ -232,7 +232,7 @@ The research and the owner's decisions on it change todos in other plans (each n
 | [D4b](../todos/done/D4b-native-menus.md) | Depends on U1b; native menus are generated from the command registry |
 | [E2h](../todos/done/E2h-page-organiser-ui.md) | Insertion bar, "Move to page…" dialog, one undo step per batch |
 | [E10j](../todos/ready/E10j-signature-ui.md) | Two named signing actions with plain-language explanations |
-| [E12d](../todos/ready/E12d-scrub-and-rewrite.md) | Saving is blocked while the verification report shows a leak |
+| [E12i](../todos/ready/E12i-verify-and-ungate.md), [E12j](../todos/ready/E12j-apply-dialog-and-report.md) | Saving is blocked while the verification report shows a leak |
 
 ## 7. Risks
 

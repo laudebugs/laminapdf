@@ -6,8 +6,8 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [C5b](../done/C5b-find-in-document.md), [E12b](./E12b-mark-and-review.md), [E12d](./E12d-scrub-and-rewrite.md) |
-| Dependency notes | [E12b](E12b-mark-and-review.md), [E12d](E12d-scrub-and-rewrite.md) (`ApplyRedactions` complete, for the search → mark → apply → verify e2e), `C5` ([web-app §C5](../../plans/web-app.md#c5-text-selection-and-search): text layer and search) |
+| Depends on | [C5b](../done/C5b-find-in-document.md), [E12b](./E12b-mark-and-review.md), [E12j](./E12j-apply-dialog-and-report.md) |
+| Dependency notes | [E12b](E12b-mark-and-review.md), [E12j](E12j-apply-dialog-and-report.md) (`ApplyRedactions` public and the apply dialog, for the search → mark → apply → verify e2e), `C5` ([web-app §C5](../../plans/web-app.md#c5-text-selection-and-search): text layer and search) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e12e-sensitive-search` |
 | PR title | `feat(redact): pattern search for sensitive content` |
@@ -21,15 +21,17 @@ Find redaction candidates by text, regex and built-in patterns (emails, phone nu
 ## Context
 
 - **Design (Paper):** [G09 Find sensitive content](../../design/paper/sign-protect-redact.md#g09-find-sensitive-content). Build to match these screens; record any deviation in the area document ([Paper design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used)).
+- [E12 feature plan §2](../../plans/editor/e12-redaction.md#2-the-operations): `find_sensitive`, and matches outside page text passed to `ApplyRedactions` as `terms`
 - [06 §3 group G](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms)
 
 ## Scope
 
 **In scope**
 
-- Pattern library
-- Search over all layers
-- Mark-all UI
+- `find_sensitive(doc, &SensitiveQuery) -> Vec<SensitiveMatch>` in `laminapdf` and `@laminapdf/sdk`: literal text, regular expression (size- and time-bounded) or built-in pattern; each match with its layer and, in page text, its quads
+- Pattern library: emails, phone numbers, card numbers with Luhn, IBANs with their check digits, national IDs per locale (UK first: NI numbers, postcodes)
+- Search over page text (invisible OCR text included), comments, form fields, document information and bookmarks
+- Mark-all UI: page-text matches become `MarkRedaction` ops in one undo step; matches in other layers join the next apply's `terms` and are listed so the person knows Apply removes them there
 
 **Out of scope** (and which todo covers it)
 
@@ -53,7 +55,8 @@ Find redaction candidates by text, regex and built-in patterns (emails, phone nu
 
 ## Acceptance criteria
 
-- [ ] Pattern tests with positive/negative samples
+- [ ] Pattern tests with positive/negative samples on `sensitive.pdf` (plan §9)
+- [ ] A pathological regular expression is refused or stopped by its bound, never hangs the worker
 - [ ] e2e: search, mark, apply, verify absent
 
 ## Post-merge checks
