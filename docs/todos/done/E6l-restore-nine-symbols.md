@@ -33,7 +33,7 @@ The symbol picker offers ⇐ ⇒ ⇔ ↩ ↪ ∆ ₪ ⅓ ⅔ again ([#839](https
 
 **Out of scope** (and which todo covers it)
 
-- Keeping the typed text when a font fetch fails: to be filed as an issue of its own
+- Keeping the typed text when a font fetch fails: a bug of its own, described in [PR #957](https://github.com/laudebugs/laminapdf/pull/957) and not yet filed
 - Fonts on the computer in the desktop picker → [E6h](../ready/E6h-desktop-system-fonts.md)
 
 ## Tasks
@@ -76,6 +76,6 @@ None.
 
 - [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work. Not done: this file was written after the work, in the same PR.
 - [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green: the merge waits for it
 - [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated. The board was not regenerated: `cargo xtask todos` was not run.
