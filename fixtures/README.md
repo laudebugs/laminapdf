@@ -233,6 +233,7 @@ Hand-written samples of the op JSON format, version 1, read by `crates/laminapdf
 | `set-field-behaviour.json`, `set-calculation-order.json`, `set-tab-order.json`, `behaviour-log.json` | The behaviour ops (E9g): a `setFieldBehaviour` giving a field a number format, a range and a calculation, a `setCalculationOrder` and a custom `setTabOrder`, each with IDs a test replaces by those of `forms/scripts.pdf` and `forms/tabs.pdf`; read by `crates/laminapdf-ops/tests/behaviour_ops.rs`; `behaviour-log.json` is an envelope that creates a price, a quantity and a total on `forms/blank-page.pdf`, formats, validates and calculates them, orders the calculation, sets a custom and then a column tab order and clears a format, the `ops_json` fuzz seed that runs the behaviour ops to success |
 | `flatten-form.json` | One `flattenForm` op (E8p): `forms/fields.pdf`'s `name` field and `colour` radio group (`f10.0`, `f13.0`) for print; read by `crates/laminapdf-ops/tests/flatten_form.rs`, which applies it |
 | `set-field-value-fonts.json` | One `setFieldValue` op with a fallback font by its blob ID (E8d): text for `forms/text-layout.pdf`'s `latin` field (`f21.0`); the `ops_json` fuzz target starts from it too |
+| `mark-redaction.json`, `update-annot-redact.json` | `markRedaction` (E12b): a text mark over one line of page `p9.0` of `golden/links-and-outlines.pdf`, a black box with the overlay text "Redacted", and an `updateAnnot` with a `redact` spec patch (white fill, overlay text removed, repeat on) on `a9.0`; read by `crates/laminapdf-ops/tests/serde.rs`, which applies the mark |
 | `strip-metadata.json`, `strip-annotations.json`, `strip-attachments.json`, `strip-active-content.json`, `strip-hidden-content.json`, `sanitise.json` | The sanitiser ops (E11d, E11h): each strip op, which takes no arguments, and a `sanitise` of every category; read by `crates/laminapdf-ops/tests/sanitise.rs`, which applies each to its `sanitise/` file |
 
 ### `attachments/`
@@ -549,6 +550,19 @@ python3 tools/fixtures/sanitise.py
 | `xfa-static.pdf` | A text field and an XFA part whose template holds JavaScript and FormCalc scripts |
 | `xfa-dynamic.pdf` | An XFA-only form: no fields, the same scripts, `/NeedsRendering true` |
 | `sanitise-clean.pdf` | Nothing hidden |
+
+### `redaction/`
+
+Text files for redaction (todo E12b, E12 plan §10), written for Lamina PDF by `crates/laminapdf-ops/tests/redaction_selection.rs` (`UPDATE_GOLDEN=1` rewrites them; the test checks the committed bytes match) and licensed `MIT OR Apache-2.0`. Each page uses Helvetica without embedding it. Secret markers (`SECRET-<layer>-<n>`) stand for what a mark removes, and each file's `.expected.json` lists where they are.
+
+| File | What it holds |
+| --- | --- |
+| `text-line.pdf` | A name, `SECRET-text-1`, in a kerned `TJ` line ("Case lead: … Osei"), and `SECRET-text-2` on the line under it |
+| `partial-glyph.pdf` | "A B C D" at 24 points, each letter a word, for marks that take a sliver of a glyph or only touch its edge |
+| `text-type3.pdf` | A Type 3 font with a zero `/FontBBox` whose glyph has a zero `d1` box and draws a bar from 0.8 em under the baseline to 2.6 em above it, three times |
+| `text-ocr-misaligned.pdf` | A scanned page: a grey image and invisible text (`3 Tr`), `SECRET-ocr-1 filed`, over it |
+| `saved-mark.pdf` | `text-line.pdf` with two marks saved incrementally by Lamina PDF: a text mark over `SECRET-text-1` and an area over the second line |
+| `pdfjs.json` | What pdf.js 6.4.299 reads of `saved-mark.pdf`'s annotations, written by [`tools/fixtures/pdfjs_annotations.mjs`](../tools/fixtures/pdfjs_annotations.mjs) (`node tools/fixtures/pdfjs_annotations.mjs <pdfjs-dist> fixtures/redaction/saved-mark.pdf`) |
 
 ### `revisions/`
 

@@ -21,6 +21,7 @@ import {
   type ShellLayout,
   sessionStarted,
   type ToastQueue,
+  usePhone,
   useStoreState,
 } from "@laminapdf/ui";
 import type { ProtectFlow } from "@laminapdf/ui/editing";
@@ -31,6 +32,7 @@ import { CONTENT_INSPECTOR } from "./content/inspector-id.ts";
 import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
+import { REDACT_INSPECTOR } from "./redact/ids.ts";
 import type { SaveFlow } from "./save-flow.ts";
 import { PROTECTION_PANEL, SANITISE_REPORT } from "./security/inspector-id.ts";
 import type { Engine } from "./session.ts";
@@ -112,7 +114,7 @@ export interface Editing {
   readonly notice: ReactNode;
   /** The History tab, once the document has an edit session. */
   readonly tab: RailTab | undefined;
-  /** The Fields tab while Fill & Sign or Form design is the mode (P01, P05). */
+  /** The Fields tab while Fill & Sign or Form design is the mode (P01, P05), the Review tab while Redact is (G08). */
   readonly fields: RailTab | undefined;
   /** The status bar's form note, once later.ts has loaded and the document has a form. */
   readonly formStatus: ReactNode;
@@ -248,6 +250,7 @@ function useCommentInspector(
   if (holder === COMMENT_INSPECTOR) return <later.CommentInspector viewer={viewer} layout={layout} />;
   if (holder === CONTENT_INSPECTOR) return <later.ContentInspectorView viewer={viewer} layout={layout} />;
   if (holder === FORM_DESIGN_INSPECTOR) return <later.FormDesignInspectorView viewer={viewer} layout={layout} />;
+  if (holder === REDACT_INSPECTOR) return <later.RedactInspectorView viewer={viewer} layout={layout} />;
   if (holder === COMMENTS_PANEL) return <later.CommentPanel viewer={viewer} layout={layout} />;
   return undefined;
 }
@@ -305,14 +308,15 @@ function useHistoryTab(
 
 /**
  * Fill & Sign's parts outside its mode, once later.ts has loaded (P01): the Fields tab while it is
- * the mode, and the status bar's form note.
+ * the mode, and the status bar's form note; Redact's Review tab and status note while it is (G08).
  */
 function useFormParts(
   later: Later | undefined,
   viewer: Viewer | undefined,
-  modes: ModeRegistry,
+  shell: { readonly modes: ModeRegistry; readonly layout: ShellLayout },
   pages: readonly PageInfo[],
 ): { fields: RailTab | undefined; formStatus: ReactNode } {
+  const { modes, layout } = shell;
   const mode = useSyncExternalStore(
     (listener) => modes.subscribe(listener),
     () => modes.getState().current,
@@ -321,10 +325,16 @@ function useFormParts(
     if (later === undefined || viewer === undefined) return undefined;
     const name = (index: number) => pageLabel(pages, index);
     if (mode === later.FILL_SIGN) return later.fieldsTab(viewer, name);
+    if (mode === later.REDACT) return later.redactReviewTab(viewer, name);
     return mode === later.FORM_DESIGN ? later.designFieldsTab(viewer, name) : undefined;
   }, [later, viewer, mode, pages]);
   const formStatus =
-    later === undefined || viewer === undefined ? null : <later.FormStatus viewer={viewer} modes={modes} />;
+    later === undefined || viewer === undefined ? null : (
+      <>
+        <later.FormStatus viewer={viewer} modes={modes} />
+        <later.RedactStatus modes={modes} layout={layout} />
+      </>
+    );
   return { fields, formStatus };
 }
 
@@ -358,6 +368,8 @@ function useActions(
 ): EditActions {
   const { engine, layout, viewer, flow, modes, toasts, organise, organising, protectActions } = parts;
   const { unsaved, threads, claimsAtRisk } = parts.session;
+  // A phone isn't offered Redact (G08): its commands say so instead.
+  const phone = usePhone();
   return useMemo(
     () =>
       later === undefined || viewer === undefined || flow === undefined
@@ -368,6 +380,7 @@ function useActions(
             ...later.fieldActions(viewer, modes, layout),
             ...later.contentActions(viewer, modes),
             ...later.sanitiseActions(engine, viewer, modes, toasts),
+            ...later.redactActions(viewer, modes, phone),
             ...protectActions,
             ...(organising && organise !== undefined ? later.organiseActions(organise) : {}),
           },
@@ -385,6 +398,7 @@ function useActions(
       modes,
       toasts,
       protectActions,
+      phone,
     ],
   );
 }
@@ -430,7 +444,7 @@ export function useEditing(options: {
     edits,
     actions,
     tab: useHistoryTab(later, started ? edits : undefined, pages, openedAt),
-    ...useFormParts(later, viewer, modes, pages),
+    ...useFormParts(later, viewer, { modes, layout }, pages),
     inspector: useCommentInspector(later, viewer, layout, { engine, toasts, platform, fileName, keys }, protect),
     menu: (context) => (later === undefined ? NO_MENU : later.editMenu(registry, context, { version, state: slice })),
     unsaved: unsaved > 0,

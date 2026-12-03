@@ -1,6 +1,16 @@
 import type { CommentThread } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { counts, matches, NO_FILTER, pdfTime, shownThreads, type ThreadView, threadViews } from "./threads.ts";
+import {
+  counts,
+  hiddenAmong,
+  matches,
+  NO_FILTER,
+  onScreen,
+  pdfTime,
+  shownThreads,
+  type ThreadView,
+  threadViews,
+} from "./threads.ts";
 
 /** An annotation as `commentThreads` gives it, with only what the panel reads. */
 function annotation(id: string, subtype: string, extra: Record<string, unknown> = {}) {
@@ -57,6 +67,16 @@ const THREADS: ThreadView[] = threadViews([
 ]);
 
 describe("threadViews", () => {
+  it("leaves redaction marks out: the Review tab is where they are, and their text is never listed or searched", () => {
+    const views = threadViews([
+      thread("m1", 0, "Redact", { quoted: "SECRET-text-1" }, { author: "Ada" }),
+      thread("c1", 0, "Text", {}, { contents: "Keep this" }),
+    ]);
+    expect(views.map((t) => t.id)).toEqual(["c1"]);
+    expect(shownThreads(views, NO_FILTER, "SECRET", "page")).toEqual([]);
+    expect(JSON.stringify(views)).not.toContain("SECRET-text-1");
+  });
+
   it("reads each thread's status, who set it, its kind and whether it is broken", () => {
     expect(THREADS.map((t) => [t.id, t.status, t.statusBy, t.kind, t.broken])).toEqual([
       ["a1", "open", undefined, "markup", false],
@@ -103,6 +123,30 @@ describe("counts", () => {
   it("counts the threads of each status, author and kind for the filter menu", () => {
     const c = counts(THREADS);
     expect([c.statuses.get("open"), c.authors.get("Ada"), c.kinds.get("markup")]).toEqual([1, 2, 1]);
+  });
+});
+
+// The panel's counts leave hidden comments out (https://github.com/laudebugs/laminapdf/issues/975).
+describe("hidden comments", () => {
+  const [first, second, third] = THREADS as [ThreadView, ThreadView, ThreadView];
+  const all = [first, { ...second, hidden: true }, third];
+
+  it("are left out of the filter menu's counts", () => {
+    const c = counts(all);
+    expect([c.statuses.get("accepted"), c.kinds.get("drawings")]).toEqual([0, 0]);
+    expect([c.statuses.get("open"), c.authors.get("Ada"), c.kinds.get("notes")]).toEqual([1, 2, 1]);
+  });
+
+  it("keep their authors on offer in the filter menu", () => {
+    expect(counts(all).authors.get("Ben")).toBe(0);
+  });
+
+  it("are counted apart", () => {
+    expect([onScreen(all).map((t) => t.id), hiddenAmong(all)]).toEqual([["a1", "a3"], 1]);
+  });
+
+  it("stay in the list", () => {
+    expect(shownThreads(all, NO_FILTER, "", "page").map((t) => t.id)).toEqual(["a1", "a2", "a3"]);
   });
 });
 

@@ -11,6 +11,7 @@ use super::file_attachment::{FileAttachment, FileAttachmentPatch};
 use super::freetext::FreeText;
 use super::freetext_patch::FreeTextPatch;
 use super::geom;
+use super::redact::{Redact, RedactPatch};
 use super::stamp::Stamp;
 use crate::wire;
 
@@ -60,6 +61,11 @@ pub enum AnnotSpec {
     ///
     /// Added in 0.6.0.
     FileAttachment(FileAttachment),
+    /// A redaction mark (§12.5.6.23), made by [`MarkRedaction`](crate::MarkRedaction):
+    /// [`AddAnnot`](super::AddAnnot) refuses it, so a mark never carries `/Contents`.
+    ///
+    /// Added in 0.9.0.
+    Redact(Redact),
 }
 
 // Sound: an op holding a non-finite coordinate is refused before it writes (`invalid-op`), and
@@ -102,6 +108,7 @@ impl AnnotSpec {
             Self::FreeText(_) => "FreeText",
             Self::Stamp(_) => "Stamp",
             Self::FileAttachment(_) => "FileAttachment",
+            Self::Redact(_) => "Redact",
         }
     }
 
@@ -117,7 +124,8 @@ impl AnnotSpec {
             | Self::Caret(_)
             | Self::FreeText(_)
             | Self::Stamp(_)
-            | Self::FileAttachment(_) => None,
+            | Self::FileAttachment(_)
+            | Self::Redact(_) => None,
         }
     }
 
@@ -131,6 +139,7 @@ impl AnnotSpec {
                 m.quads.iter().map(|q| geom::acrobat_order(*q)).collect(),
             )),
             Self::Ink(ink) => Self::Ink(drawing::normalised_ink(ink)),
+            Self::Redact(mark) => Self::Redact(mark.normalised()),
             other => other.clone(),
         }
     }
@@ -147,6 +156,7 @@ impl AnnotSpec {
             Self::FreeText(t) => t.is_valid(),
             Self::Stamp(s) => s.is_valid(),
             Self::FileAttachment(f) => f.is_valid(),
+            Self::Redact(r) => r.is_valid(),
         }
     }
 }
@@ -407,6 +417,10 @@ pub enum AnnotSpecPatch {
     ///
     /// Added in 0.6.0.
     FileAttachment(FileAttachmentPatch),
+    /// A redaction mark's fill, overlay text or repeat.
+    ///
+    /// Added in 0.9.0.
+    Redact(RedactPatch),
 }
 
 // Sound: as for `AnnotSpec`.
@@ -493,6 +507,7 @@ impl AnnotSpecPatch {
                     ..f.clone()
                 }))
             }
+            (Self::Redact(p), AnnotSpec::Redact(r)) => Some(AnnotSpec::Redact(p.applied_to(r))),
             _ => None,
         }
     }

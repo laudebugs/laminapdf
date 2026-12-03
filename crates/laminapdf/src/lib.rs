@@ -145,6 +145,8 @@ mod pages;
 mod properties;
 #[cfg(feature = "extract")]
 mod redaction;
+#[cfg(feature = "content-edit")]
+mod redaction_review;
 #[cfg(feature = "extract")]
 pub mod reveal;
 mod stamps;
@@ -323,6 +325,9 @@ pub use laminapdf_ops::{
     KeptItem, KeptKind, Removed, RemovedKind, Sanitise, SanitiseCategory, SanitiseReport, SanitiseWarning,
     StripActiveContent, StripAnnotations, StripAttachments, StripMetadata,
 };
+pub use laminapdf_ops::{MarkRedaction, Redact, RedactArea, RedactLook, RedactPatch};
+#[cfg(feature = "content-edit")]
+pub use laminapdf_ops::{MarkReview, RedactTerm, SelectionWarning, TermKind};
 pub use laminapdf_save::{
     ConstraintKind, DocMdpPermission, IncrementalOutput, MetadataUpdate, Renumber, Restriction, RewriteReason,
     SaveMode, SaveOptions, SaveReport, SignatureInfo, SignatureKind, Violation, XrefEol, XrefKind,
@@ -339,6 +344,8 @@ pub use laminapdf_sign::{
     SignatureTrust, SignatureVerifier, Signer, SignerInfo, SigningTime, TrustAnchor, ValidateOptions, VerifyOutcome,
     VerifyRequest, VerifyScheme,
 };
+#[cfg(feature = "content-edit")]
+pub use redaction_review::{PageRedactMark, PageRedactSelection, PageRedactStretch};
 pub use save_plan::PlannedSave;
 
 #[cfg(feature = "build")]

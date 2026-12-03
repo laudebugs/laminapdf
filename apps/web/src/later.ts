@@ -1,6 +1,6 @@
 // What the reader loads once a document is open, not at start (#380), in one chunk: the print,
 // export, properties and initial view dialogs (the work an export does, and the properties form's edits), the Threads and Attachments tabs' panels, the capability page with its matrix, the link previews, reader mode's column and its settings, the object inspector, the History tab, the link editor (links.tsx), the question about several files opened together (several.tsx) and the rest of the
-// edit session (the top bar's save state, Undo and Redo, and editing-runtime.tsx), the Comment mode (comment/mode.tsx), the Edit mode (content/mode.tsx) and Form design (forms/design/mode.tsx). One chunk, because every part shares the chrome's own
+// edit session (the top bar's save state, Undo and Redo, and editing-runtime.tsx), the Comment mode (comment/mode.tsx), the Edit mode (content/mode.tsx), Form design (forms/design/mode.tsx) and Redact mode (redact/mode.tsx). One chunk, because every part shares the chrome's own
 // modules: loaded separately, the bundler would split those shared modules out of the startup
 // script into chunks of their own, which compress worse together than as one.
 
@@ -28,6 +28,8 @@ export { InspectorView } from "./inspector.tsx";
 export { LinkPreviews } from "./link-preview.tsx";
 export { ModeArea, OrganiseController, organiseActions } from "./organise.tsx";
 export { EditablePropertiesDialog } from "./properties-editing.tsx";
+export { REDACT } from "./redact/ids.ts";
+export { RedactInspectorView, RedactStatus, redactActions, redactReviewTab } from "./redact/mode.tsx";
 export { SaveFlow } from "./save-flow.ts";
 export { ProtectEditing, ProtectionDock, ProtectStatusItem, protectActions, protectFlow } from "./security/protect.tsx";
 export { SanitiseReportDock, sanitiseActions } from "./security/sanitise.tsx";

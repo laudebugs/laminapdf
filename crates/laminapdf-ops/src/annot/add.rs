@@ -243,6 +243,21 @@ impl AddAnnot {
         appearances: Option<&dyn Appearances>,
         blobs: &crate::BlobStore,
     ) -> Result<Effect> {
+        // A mark's payload has no text but its overlay's; this op's `/Contents` could carry the
+        // text the mark covers.
+        if matches!(self.spec, AnnotSpec::Redact(_)) {
+            return Err(Error::InvalidOp("a redaction mark is made with markRedaction"));
+        }
+        self.write(doc, appearances, blobs)
+    }
+
+    /// The annotation's writes, for this op and for [`MarkRedaction`](crate::MarkRedaction).
+    pub(crate) fn write(
+        &self,
+        doc: &mut laminapdf_model::Document,
+        appearances: Option<&dyn Appearances>,
+        blobs: &crate::BlobStore,
+    ) -> Result<Effect> {
         let popup_valid = self.common.popup.is_none_or(|p| {
             [p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1]
                 .iter()
@@ -427,6 +442,7 @@ pub(crate) fn write_spec(dict: &mut Dict, spec: &AnnotSpec, color: Option<AnnotC
                 super::drawing::write(dict, &drawing);
             }
         }
+        AnnotSpec::Redact(mark) => mark.write(dict),
     }
 }
 

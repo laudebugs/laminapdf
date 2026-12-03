@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12b](./E12b-mark-and-review.md), [E12o](./E12o-ungate-and-sdk.md) |
+| Depends on | [E12b](../done/E12b-mark-and-review.md), [E12o](./E12o-ungate-and-sdk.md) |
 | ADRs | Follows [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e12j-apply-dialog-and-report` |
 | PR title | `feat(ui): apply redactions and show the verification report` |
@@ -58,6 +58,8 @@ The interface for applying: the confirm dialog (accepted marks, marks left as th
 - [ ] Export and Copy as text
 - [ ] Recovery copy
 - [ ] e2e
+- [ ] Desktop Redact mode, the marking half E12b left for the desktop, with its WebdriverIO e2e ([#970](https://github.com/laudebugs/laminapdf/issues/970))
+- [ ] Redact mode's open gaps from E12b ([#972](https://github.com/laudebugs/laminapdf/issues/972))
 
 ## Acceptance criteria
 

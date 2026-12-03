@@ -3,7 +3,15 @@
 // scrolled back into view asks again, until an edit changes the page (`forgetAnnotations`): the
 // records are those of the page as it is now.
 
-import type { CommentThread, PageAnnotation, TextBox } from "@laminapdf/sdk";
+import type {
+  CommentThread,
+  MarkRedaction,
+  PageAnnotation,
+  RedactArea,
+  RedactMark,
+  RedactSelection,
+  TextBox,
+} from "@laminapdf/sdk";
 import { textModel } from "./document.js";
 import { CACHED_PAGES, RecentPages } from "./recent-pages.js";
 
@@ -36,6 +44,42 @@ export async function soundAsWav(id: string, signal: AbortSignal): Promise<Uint8
 export async function commentThreads(signal: AbortSignal): Promise<readonly CommentThread[]> {
   const model = await textModel(signal);
   return model.ensure(() => model.commentThreads(), { signal });
+}
+
+/** The redaction marks as they are now (never cached: every edit may change them). */
+export async function redactionMarks(signal: AbortSignal): Promise<readonly RedactMark[]> {
+  const model = await textModel(signal);
+  return model.ensure(() => model.redactionMarks(), { signal });
+}
+
+/** What `areas` take on page `page` now: the one selection a preview draws and applying removes. */
+export async function redactionSelection(
+  page: number,
+  areas: readonly RedactArea[],
+  signal: AbortSignal,
+): Promise<RedactSelection> {
+  const model = await textModel(signal);
+  return model.ensure(() => model.redactionSelection(page, areas), { signal });
+}
+
+/** The edit that marks text of page `page` for redaction: `lines` in page space, one box per line. */
+export async function markRedaction(
+  page: number,
+  lines: readonly (readonly [number, number, number, number])[],
+  signal: AbortSignal,
+): Promise<MarkRedaction> {
+  const model = await textModel(signal);
+  return model.ensure(() => model.markRedaction(page, lines), { signal });
+}
+
+/** The edit that marks `area` of page `page` (page space) for redaction. */
+export async function markRedactionArea(
+  page: number,
+  area: readonly [number, number, number, number],
+  signal: AbortSignal,
+): Promise<MarkRedaction> {
+  const model = await textModel(signal);
+  return model.ensure(() => model.markRedactionArea(page, area), { signal });
 }
 
 /** Forgets `pages`' annotations (an edit changed them), or every page's (the document closed). */

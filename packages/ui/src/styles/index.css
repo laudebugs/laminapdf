@@ -25,6 +25,7 @@
 @import "./signature.css";
 @import "./sanitise.css";
 @import "./protect.css";
+@import "./redact.css";
 @import "./content.css";
 @import "./pagemarks.css";
 @import "./comments.css";

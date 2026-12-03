@@ -63,6 +63,8 @@ export type CommandHome =
   | "form-toolbar"
   /** Form design's toolbar: the field tools, Select, the snap toggle and Done. */
   | "form-design-toolbar"
+  /** Redact mode's toolbar: the marking tools, Preview result, the review steps and Done. */
+  | "redact-toolbar"
   /** The Comments panel's More menu: export, import, flatten and the summary. */
   | "comments-panel"
   /** The docked inspector, for the selection it shows. */

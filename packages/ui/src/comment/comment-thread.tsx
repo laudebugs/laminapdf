@@ -50,6 +50,8 @@ export interface CommentThreadItem {
   /** For text markup, the text it marks. */
   readonly quoted: string | undefined;
   readonly note: string;
+  /** Whether the comment doesn't show on screen: the panel lists it and leaves it out of its counts. */
+  readonly hidden?: boolean;
   readonly replies: readonly CommentReplyItem[];
 }
 

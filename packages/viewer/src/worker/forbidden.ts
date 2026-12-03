@@ -39,6 +39,8 @@ const NEEDS: Readonly<Record<string, readonly Forbidden[]>> = {
   deleteAnnot: ["comment"],
   addReply: ["comment"],
   setReviewState: ["comment"],
+  // A redaction mark is an annotation; applying it is an edit.
+  markRedaction: ["comment"],
   addLink: ["comment"],
   updateLink: ["comment"],
   deleteLink: ["comment"],

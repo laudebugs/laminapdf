@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E7c](../done/E7c-content-ir.md), [E7e](../done/E7e-text-runs-and-inline-edit.md), [E11h](../done/E11h-strip-hidden-content.md), [E12b](./E12b-mark-and-review.md) |
+| Depends on | [E7c](../done/E7c-content-ir.md), [E7e](../done/E7e-text-runs-and-inline-edit.md), [E11h](../done/E11h-strip-hidden-content.md), [E12b](../done/E12b-mark-and-review.md) |
 | ADRs | Uses ADR 0022; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0027](../../decisions/0027-coordinates-units-and-page-indexing.md) |
 | Branch | `feat/e12c-apply-content-removal` |
 | PR title | `feat(redact): remove text under redaction marks` |
@@ -67,6 +67,8 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - [ ] `StripHiddenContent`'s covered glyphs (#926)
 - [ ] The `cfg` gate, its lint declaration and its CI step
 - [ ] Fixtures: the plan §10 text set
+- [ ] Per-glyph ink boxes for outline fonts in `Glyph::ink` before any removal ships ([#969](https://github.com/laudebugs/laminapdf/issues/969)), and the word-boundary decision ([#973](https://github.com/laudebugs/laminapdf/issues/973))
+- [ ] Refuse a page whose selection warns `UnreadableText` (`redaction-incomplete`, plan §3.1)
 
 ## Acceptance criteria
 

@@ -31,9 +31,11 @@ import { storeAuthor, storedAuthor } from "../author.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { AnnotationChanges } from "./changes.ts";
+import { commentCount } from "./count.ts";
 import { boxInside, pointsOf, strokesHit } from "./erase.ts";
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./inspector-id.ts";
 import {
+  type Box,
   colourName,
   colourValue,
   coversText,
@@ -99,6 +101,8 @@ export interface CommentState {
   readonly banner: CommentBanner | undefined;
   /** An opaque shape was drawn over text: the notice that the text stays in the file. */
   readonly covered: boolean;
+  /** Where that shape is, in page space, for the notice's Mark for redaction. */
+  readonly coveredAt: { readonly page: number; readonly box: Box } | undefined;
   /** How many covered-text checks have finished, whatever they found. */
   readonly checks: number;
   /** The first creation tool asks for the name comments carry. */
@@ -166,9 +170,6 @@ const TEXT_WORDS = {
   point: laterMessage("textbox.handle.point"),
 };
 
-/** The subtypes the toolbar's count leaves out: pop-ups go with their note, links and widgets aren't comments. */
-const NOT_COMMENTS = new Set(["Popup", "Link", "Widget"]);
-
 /** Comment mode's state and actions over one open document. */
 export class CommentController {
   readonly #engine: Engine;
@@ -222,6 +223,7 @@ export class CommentController {
       count: 0,
       banner: undefined,
       covered: false,
+      coveredAt: undefined,
       checks: 0,
       askingAuthor: false,
       files: { custom: [], chosen: undefined, playing: undefined },
@@ -351,6 +353,7 @@ export class CommentController {
       page: undefined,
       banner: undefined,
       covered: false,
+      coveredAt: undefined,
       picking: false,
       panelOpen: false,
       panelFocus: undefined,
@@ -471,7 +474,7 @@ export class CommentController {
 
   /** Dismisses the covered-text notice. */
   dismissCovered(): void {
-    this.#set({ covered: false });
+    this.#set({ covered: false, coveredAt: undefined });
   }
 
   // --- internals ---
@@ -984,7 +987,9 @@ export class CommentController {
   async #checkCovers(page: number, mark: Mark, style: MarkStyle): Promise<void> {
     if (style.fill === undefined || style.opacity < 1) return;
     const text = await this.#textNow(page);
-    if (text !== undefined && coversText(mark, style, text)) this.#set({ covered: true });
+    if (text === undefined || !coversText(mark, style, text)) return;
+    const box = coverBox(mark);
+    this.#set({ covered: true, coveredAt: box === undefined ? undefined : { page, box } });
   }
 
   /** After a fill is set from the inspector: the notice, if an opaque selected shape now hides text. */
@@ -1132,7 +1137,7 @@ export class CommentController {
     const page = this.#viewer.getState().currentPage;
     try {
       const records = (await this.#client?.pageAnnotations(page)) ?? [];
-      const count = records.filter((a) => !NOT_COMMENTS.has(a.subtype)).length;
+      const count = commentCount(records);
       if (count !== this.#state.count) this.#set({ count });
     } catch {
       // The page can't be read: the count stays as it was.
@@ -1193,4 +1198,13 @@ function shapeMark(a: PageAnnotation): Mark | undefined {
   const vertices: Point[] = [];
   for (let i = 0; i + 1 < g.points.length; i += 2) vertices.push([g.points[i] ?? 0, g.points[i + 1] ?? 0]);
   return { type: "poly", kind: "polygon", vertices };
+}
+
+/** The box an opaque mark covers, in page space: a shape's, or a polygon's bounds. */
+function coverBox(mark: Mark): Box | undefined {
+  if (mark.type === "shape") return mark.box;
+  if (mark.type !== "poly" || mark.vertices.length === 0) return undefined;
+  const xs = mark.vertices.map((v) => v[0]);
+  const ys = mark.vertices.map((v) => v[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }

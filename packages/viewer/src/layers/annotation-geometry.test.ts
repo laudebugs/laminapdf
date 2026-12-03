@@ -50,6 +50,14 @@ describe("shownAnnotations", () => {
     expect(shown[0]?.box).toEqual([10, 10, 20, 20]);
   });
 
+  it("leaves out the review states and replies of a redaction mark: the Review tab lists them", () => {
+    const mark = record(0, "Redact", [10, 10, 200, 30]);
+    const state = { ...record(1, "Text", [10, 10, 200, 30]), inReplyTo: mark.id } as PageAnnotation;
+    const note = record(2, "Text", [10, 50, 30, 70]);
+    const shown = shownAnnotations([mark, state, note]);
+    expect(shown.map(({ annotation }) => annotation.index)).toEqual([0, 2]);
+  });
+
   it("puts them in reading order: top to bottom, then left to right on one line", () => {
     const shown = shownAnnotations([
       record(0, "Square", [200, 100, 220, 120]),

@@ -17,6 +17,7 @@ import { registerDesignCommands } from "../src/forms/design-commands.ts";
 import { registerOrganiseCommands } from "../src/organise/commands.ts";
 import type { Platform } from "../src/platform/types.ts";
 import type { ViewerControls } from "../src/reader/viewer-controls.ts";
+import { registerRedactCommands } from "../src/redact/commands.ts";
 import type { ExternalStore } from "../src/state/hooks.ts";
 import type { ReaderState } from "../src/state/reader-machine.ts";
 import { fakePlatform } from "./fakes.ts";
@@ -41,6 +42,8 @@ export interface CommandsSetup {
   readonly content?: boolean;
   /** Form design's commands join too. */
   readonly design?: boolean;
+  /** Redact mode's commands join too. */
+  readonly redact?: boolean;
 }
 
 /** A registry with the reader's commands, and the context the setup describes. */
@@ -54,6 +57,7 @@ export function readerCommandsFor(setup: CommandsSetup = {}): { registry: Comman
   if (setup.form === true) registerFormCommands(registry);
   if (setup.content === true) registerContentCommands(registry);
   if (setup.design === true) registerDesignCommands(registry);
+  if (setup.redact === true) registerRedactCommands(registry);
   const { reader } = setup;
   const context: CommandContext = {
     platform: setup.platform ?? fakePlatform(),

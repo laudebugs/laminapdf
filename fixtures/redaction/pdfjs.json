@@ -1,0 +1,17 @@
+{
+  "pdfjs_version": "6.4.299",
+  "files": {
+    "saved-mark.pdf": [
+      [
+        {
+          "subtype": "Redact",
+          "id": "6R"
+        },
+        {
+          "subtype": "Redact",
+          "id": "8R"
+        }
+      ]
+    ]
+  }
+}

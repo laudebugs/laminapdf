@@ -9,7 +9,7 @@ use crate::added::{
     AddBackground, AddContentObject, AddText, AddWatermark, ApplyBates, DeleteContentObject, DeletePageMark,
     SetHeaderFooter, UpdateContentObject, UpdatePageMark,
 };
-use crate::annot::{AddAnnot, AddReply, DeleteAnnot, FlattenAnnots, SetReviewState, UpdateAnnot};
+use crate::annot::{AddAnnot, AddReply, DeleteAnnot, FlattenAnnots, MarkRedaction, SetReviewState, UpdateAnnot};
 use crate::attachments::{AttachFile, DeleteAttachment, UpdateAttachment};
 #[cfg(feature = "content-edit")]
 use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
@@ -229,5 +229,11 @@ impl From<crate::sanitise::StripHiddenContent> for Op {
 impl From<Sanitise> for Op {
     fn from(op: Sanitise) -> Self {
         Self::Sanitise(op)
+    }
+}
+
+impl From<MarkRedaction> for Op {
+    fn from(op: MarkRedaction) -> Self {
+        Self::MarkRedaction(op)
     }
 }

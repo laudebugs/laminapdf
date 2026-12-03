@@ -17,6 +17,7 @@ mod freetext;
 pub(crate) mod freetext_keys;
 mod freetext_patch;
 pub(crate) mod geom;
+mod redact;
 mod redraw;
 mod reply;
 mod spec;
@@ -47,6 +48,7 @@ pub use freetext::{
 pub use freetext_patch::FreeTextPatch;
 pub(crate) use geom::quad_points;
 pub use geom::{AnnotColor, Opacity};
+pub use redact::{MarkRedaction, Redact, RedactArea, RedactLook, RedactPatch};
 pub use reply::{AddReply, ReviewState, SetReviewState};
 pub use spec::{
     AnnotSpec, AnnotSpecPatch, Caret, CaretPatch, CaretSymbol, MarkupKind, Note, NoteIcon, NotePatch, TextMarkup,
@@ -258,6 +260,12 @@ impl UpdateAnnot {
         {
             return Err(Error::AnnotationLocked(self.id.clone()));
         }
+        // A redaction mark holds no text: its `/Contents` would be the place a copy of the text
+        // it covers leaks from.
+        let text = matches!(&self.contents, Some(Some(_))) || matches!(&self.subject, Some(Some(_)));
+        if text && found.annot.subtype == AnnotSubtype::Redact {
+            return Err(Error::InvalidOp("a redaction mark holds no contents or subject"));
+        }
         // `/Contents` is the plain copy of the text the box draws, written with it.
         if self.contents.is_some() && found.annot.subtype == AnnotSubtype::FreeText {
             return Err(Error::InvalidOp(
@@ -428,6 +436,11 @@ impl DeleteAnnot {
         let all = every_annotation(doc)?;
         let found = Found::locate(&all, &self.id)?;
         let doomed = doomed(&found.annot, &all);
+        if takes_a_mark(&self.id, &doomed, &all) {
+            return Err(Error::InvalidOp(
+                "deleting this annotation would delete a redaction mark grouped with or answering it: delete the mark first",
+            ));
+        }
         if let Some(locked) = all
             .iter()
             .flat_map(|(_, annots)| annots)
@@ -575,9 +588,38 @@ pub(crate) fn every_annotation(doc: &laminapdf_model::Document) -> Result<Vec<(P
     Ok(all)
 }
 
+/// The annotations [`DeleteAnnot`] refuses to delete because their deletion would take a
+/// redaction mark with it: those another tool grouped a mark with, or that a mark answers,
+/// following the same groups and replies a deletion follows. A caller that replaces
+/// annotations (a comment import) keeps these instead.
+///
+/// # Errors
+/// Reading errors.
+///
+/// Added in 0.9.0.
+pub fn annotations_holding_marks(doc: &laminapdf_model::Document) -> Result<BTreeSet<AnnotId>> {
+    let all = every_annotation(doc)?;
+    let mut out = BTreeSet::new();
+    for link in all.iter().flat_map(|(_, annots)| annots) {
+        if takes_a_mark(&link.id, &doomed(link, &all), &all) {
+            out.insert(link.id.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Whether `cascade`, what deleting or flattening `target` takes with it, holds a redaction mark
+/// other than `target` itself: another tool can group a mark with a comment or make it a reply,
+/// and taking it along would drop a mark the person didn't choose to drop.
+pub(crate) fn takes_a_mark(target: &AnnotId, cascade: &[AnnotId], all: &[(PageId, Vec<AnnotLink>)]) -> bool {
+    all.iter()
+        .flat_map(|(_, annots)| annots)
+        .any(|a| a.subtype == AnnotSubtype::Redact && a.id != *target && cascade.contains(&a.id))
+}
+
 /// The annotation, the group it belongs to, and everything that replies to or pops up for
 /// any of them, followed to a fixed point (so cycles end).
-fn doomed(target: &AnnotLink, all: &[(PageId, Vec<AnnotLink>)]) -> Vec<AnnotId> {
+pub(crate) fn doomed(target: &AnnotLink, all: &[(PageId, Vec<AnnotLink>)]) -> Vec<AnnotId> {
     let annots: Vec<&AnnotLink> = all.iter().flat_map(|(_, a)| a).collect();
     // Only annotations some page lists are deleted: an `/IRT` or `/Popup` that names any other
     // object (a page, a font, in a malformed file) is ignored, never freed.

@@ -122,6 +122,10 @@ icu_segmenter = { version = "=2.4.0", default-features = false, features = ["com
 # Unicode properties with compiled data: Script (itemisation, UAX #24) and Bidi_Class, fed to
 # unicode-bidi through its `unicode_bidi` adapter so bidi uses ICU4X's data. Unicode-3.0
 icu_properties = { version = "=2.4.0", default-features = false, features = ["compiled_data", "unicode_bidi"] }
+# NFKC with compiled data, for folding redaction terms (E12 plan §4): pinned exactly, so a term
+# matches the same text on every platform and the tables change only with a reviewed bump.
+# Unicode-3.0 (ICU4X)
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
 # The UAX #9 algorithm (ICU4X has the data, not the algorithm). Without `hardcoded-data`: the
 # Bidi_Class data comes from icu_properties above. MIT OR Apache-2.0
 unicode-bidi = { version = "0.3.18", default-features = false, features = ["std"] }
