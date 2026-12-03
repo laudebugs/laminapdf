@@ -51,7 +51,7 @@ Wipe every password the Rust side holds for as long as a document or a merge inp
 - [x] No `laminapdf-cos` or `laminapdf-ops` document, and no merge input, holds a password in an unwiped buffer
 - [x] `Debug` of a `MergeInput` doesn't print its password
 - [x] Opening, reopening and merging with passwords behave as before
-- [ ] The WASM size budgets hold
+- [x] The WASM size budgets hold
 
 ## Post-merge checks
 
@@ -72,7 +72,7 @@ Wiping can't be observed from safe Rust, so the types are the guarantee. Whether
 ## Definition of done
 
 - [x] Claimed: the work PR, opened from a fresh clone, added this file in `ongoing/` in its first commit
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
