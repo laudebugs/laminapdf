@@ -291,6 +291,8 @@ The growth is signature validation in the extract and text modules: the readers 
 
 As a data point for #889: putting validation in the extract and text modules costs about 54 KB gzipped on each, and about 0.8 KB on each SDK bundle. The first run measured 2,285,454 and 2,735,121; the review's hardening of revocation data (work budgets, scopes, lists read lazily) added about 14 KB to each.
 
+**Amendment (2026-12-03, [E10l](../todos/done/E10l-metadata-after-signature.md), the routine raise):** CI measured, gzipped: extract 2,430,269 (budget 2,426,600, now 2,430,800) and text 2,880,570 (2,877,700, now 2,881,100). The revision classifier's metadata judge (`revdiff/metadata`, with the shape and sharing rules) and the objects it records as reached another way add about 4 KB to extract and 3 KB to text. Merged with the comment and symbol-font raises, the budgets are 2,434,600 and 2,884,400, set before CI measured the combined modules.
+
 ## Alternatives considered
 
 - **One module with everything** (≈ 937 KB): every user pays for shaping and ICU4X data. Rejected; the split is the point of the per-module budget.

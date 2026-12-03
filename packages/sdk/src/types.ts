@@ -1622,7 +1622,7 @@ export type SignatureAnswer = SignatureAnswerJs;
 export type SignatureStatus = StatusJs;
 /**
  * What changed after a signature ({@link SignatureReport.modifications}): the `status` (`none`,
- * `permittedLtv` for validation data and timestamps only, `formFill`, `annotations`, `other`, or
+ * `permittedLtv` for validation data, timestamps and the document's metadata only, `formFill`, `annotations`, `other`, or
  * `notChecked` for a signature that was not read) and, for `other`, the `findings` that fail it.
  *
  * @since 0.7.0

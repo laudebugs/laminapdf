@@ -356,6 +356,14 @@ impl<'a> Judge<'a> {
                 return;
             }
         }
+        // The catalog's metadata entries are metadata only for what they may hold.
+        if ctx == Ctx::Catalog {
+            match key {
+                b"Version" => return self.note(at, super::metadata::version_reason(self.old, old, new)),
+                b"Metadata" => return self.note(at, super::metadata::metadata_entry_reason(new)),
+                _ => {}
+            }
+        }
         match rule(key) {
             KeyRule::Forbidden(reason) => self.note(at, reason),
             KeyRule::Allowed(reason) => {
@@ -641,8 +649,8 @@ fn catalog_key(key: &[u8]) -> KeyRule {
         b"DSS" => KeyRule::Nested(Ctx::Dss),
         b"Extensions" => KeyRule::Allowed(ChangeReason::Extensions),
         b"AcroForm" => KeyRule::Nested(Ctx::AcroForm),
-        // Metadata, the class of `/Info` (#894): not a shadow of the page.
-        b"Version" | b"Metadata" => KeyRule::Forbidden(ChangeReason::MetadataChanged),
+        // Metadata, the class of `/Info` (#894), for what they may hold (`metadata`).
+        b"Version" | b"Metadata" => KeyRule::Allowed(ChangeReason::MetadataChanged),
         _ => KeyRule::Forbidden(ChangeReason::CatalogChanged),
     }
 }

@@ -172,8 +172,9 @@ pub enum ModificationLevel {
     /// Nothing changed in what the file shows or holds: no bytes follow the signed ones, or the
     /// ones that do change nothing.
     None,
-    /// Only `/DSS` validation data and document timestamps were added: allowed at every
-    /// certification level, `/P 1` included.
+    /// Only `/DSS` validation data and document timestamps were added, or the document's
+    /// metadata (`/Info`, XMP, the catalog's `/Version`) written: allowed at every certification
+    /// level, `/P 1` included.
     PermittedLtv,
     /// Forms were filled in or signed, within what the certification and the locks allow.
     FormFill,

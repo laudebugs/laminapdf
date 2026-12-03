@@ -119,6 +119,10 @@ pub(super) struct Walked {
     pub(super) unreadable: bool,
     /// The walk stopped at a limit: not everything was reached.
     pub(super) limited: bool,
+    /// The objects named through an edge the walk does not follow (the form's `/CO`, a structure
+    /// element's `/Obj`, a reference's `/Data`): reached where they belong, but named here too, so
+    /// none of them is metadata.
+    pub(super) unfollowed: BTreeSet<u32>,
 }
 
 /// How a walk differs from the plain one.
@@ -230,8 +234,15 @@ pub(super) fn walk(cos: &Cos, work: &mut Work, rules: &Rules<'_>) -> Walked {
             out.items.push(item);
         }
         let mut cost = 1u64;
-        let (mut owning_next, mut rest_next) = (Vec::new(), Vec::new());
-        follow(ctx, owner, object, &mut owning_next, &mut rest_next, &mut cost);
+        let (mut owning_next, mut rest_next, mut unfollowed) = (Vec::new(), Vec::new(), Vec::new());
+        follow(
+            (ctx, owner, object),
+            &mut owning_next,
+            &mut rest_next,
+            &mut unfollowed,
+            &mut cost,
+        );
+        out.unfollowed.extend(unfollowed);
         structure.append(&mut owning_next);
         if !rules.structure_only {
             rest.append(&mut rest_next);
@@ -280,18 +291,24 @@ fn as_dict(object: &Object) -> Option<&Dict> {
 struct Out<'a> {
     owning: &'a mut Vec<Pending>,
     rest: &'a mut Vec<Pending>,
+    /// The objects an edge that is not followed names.
+    unfollowed: &'a mut Vec<u32>,
     cost: &'a mut u64,
 }
 
 fn follow(
-    ctx: Ctx,
-    owner: Option<u32>,
-    object: &Object,
+    (ctx, owner, object): (Ctx, Option<u32>, &Object),
     owning: &mut Vec<Pending>,
     rest: &mut Vec<Pending>,
+    unfollowed: &mut Vec<u32>,
     cost: &mut u64,
 ) {
-    let mut out = Out { owning, rest, cost };
+    let mut out = Out {
+        owning,
+        rest,
+        unfollowed,
+        cost,
+    };
     match object {
         Object::Dict(d) => dict(ctx, owner, d, &mut out, 0),
         Object::Stream(s) => dict(ctx, owner, &s.dict, &mut out, 0),
@@ -304,6 +321,7 @@ fn dict(ctx: Ctx, owner: Option<u32>, d: &Dict, out: &mut Out<'_>, depth: usize)
     for (key, value) in d.iter() {
         *out.cost += 1;
         let Some(child) = ctx.descend(Some(key.as_bytes()), d) else {
+            named(value, out, depth + 1);
             continue;
         };
         value_in(child, owner, value, d, out, depth + 1);
@@ -317,6 +335,21 @@ fn array(ctx: Ctx, owner: Option<u32>, items: &[Object], parent: &Dict, out: &mu
     for item in items {
         *out.cost += 1;
         value_in(child, owner, item, parent, out, depth + 1);
+    }
+}
+
+/// The references `value` holds, directly or in its direct arrays and dictionaries, noted as
+/// named by an edge that is not followed.
+fn named(value: &Object, out: &mut Out<'_>, depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    *out.cost += 1;
+    match value {
+        Object::Ref(r) => out.unfollowed.push(r.num),
+        Object::Array(items) => items.iter().for_each(|item| named(item, out, depth + 1)),
+        Object::Dict(d) => d.iter().for_each(|(_, item)| named(item, out, depth + 1)),
+        _ => {}
     }
 }
 
