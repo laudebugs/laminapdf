@@ -25,8 +25,9 @@ describe("redaction marks", () => {
 
   it("accepts, rejects and deletes a mark through the review ops", () => {
     using doc = textLine();
-    const [id] = doc.apply([{ op: "markRedaction", args: doc.markRedaction(0, [[120, 80, 210, 94]]) }])
-      .createdAnnotations;
+    const [id] = doc.apply([
+      { op: "markRedaction", args: doc.markRedaction(0, [[120, 80, 210, 94]]) },
+    ]).createdAnnotations;
     if (id === undefined) throw new Error("no mark");
     const review = (state: "accepted" | "rejected") => {
       doc.apply([{ op: "setReviewState", args: { target: id, state } }]);
@@ -39,17 +40,21 @@ describe("redaction marks", () => {
 
   it("changes a mark's look with a redact spec patch", () => {
     using doc = textLine();
-    const [id] = doc.apply([{ op: "markRedaction", args: doc.markRedactionArea(0, [100, 100, 200, 140]) }])
-      .createdAnnotations;
+    const [id] = doc.apply([
+      { op: "markRedaction", args: doc.markRedactionArea(0, [100, 100, 200, 140]) },
+    ]).createdAnnotations;
     if (id === undefined) throw new Error("no mark");
-    doc.apply([{ op: "updateAnnot", args: { id, spec: { type: "redact", fill: "#ffffff", overlayText: "Redacted" } } }]);
+    doc.apply([
+      { op: "updateAnnot", args: { id, spec: { type: "redact", fill: "#ffffff", overlayText: "Redacted" } } },
+    ]);
     expect(doc.redactionMarks()[0]?.mark.look).toEqual({ fill: "#ffffff", overlayText: "Redacted", repeat: false });
   });
 
   it("refuses contents on a mark, so the marked text can't be copied into it", () => {
     using doc = textLine();
-    const [id] = doc.apply([{ op: "markRedaction", args: doc.markRedactionArea(0, [100, 100, 200, 140]) }])
-      .createdAnnotations;
+    const [id] = doc.apply([
+      { op: "markRedaction", args: doc.markRedactionArea(0, [100, 100, 200, 140]) },
+    ]).createdAnnotations;
     const e = thrown(() => doc.apply([{ op: "updateAnnot", args: { id: id ?? "", contents: "SECRET-text-1" } }]));
     expect(isLaminaPdfError(e, "invalid-op")).toBe(true);
   });

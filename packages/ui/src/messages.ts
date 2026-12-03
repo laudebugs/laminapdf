@@ -741,6 +741,7 @@ const EN = {
   "selection.toolbar": "Text selection",
   "selection.copy": "Copy",
   "selection.search": "Search for",
+  "selection.redact": "Mark for redaction",
   "selection.share": "Share",
   "command.privacy.network-activity": "Network activity",
   "command.palette.open": "Command palette",

@@ -44,6 +44,7 @@ import {
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toolsOf } from "../edit-tools.tsx";
+import { markCovered } from "../redact/mode.tsx";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { listenForCommentFiles } from "./comment-files.ts";
@@ -51,7 +52,7 @@ import { AnnotationMenu, CommentsDock, panelActions, SelectedThread } from "./co
 import { CommentController, type CommentState } from "./controller.ts";
 import { InterchangeController } from "./interchange.ts";
 import { InterchangeDialogs } from "./interchange.tsx";
-import { colourName, colourValue } from "./marks.ts";
+import { type Box, colourName, colourValue } from "./marks.ts";
 import { kindName, kindOf } from "./ops.ts";
 import { iconOf } from "./stamps-and-files.ts";
 import { familyOf, type StyleKey, styleKey, takesWidth } from "./styles.ts";
@@ -230,7 +231,13 @@ export function CommentMode({
       title: laterMessage("command.mode.comment"),
       label: laterMessage("mode.comment"),
       icon: "comment",
-      toolbar: () => <CommentBar controller={controller} saving={saving} />,
+      toolbar: () => (
+        <CommentBar
+          controller={controller}
+          saving={saving}
+          redact={(page, box) => markCovered(viewer, modes, page, box)}
+        />
+      ),
       bottomBar: () => <CommentBottomBar controller={controller} />,
       enter: () => controller.enter(),
       leave: () => controller.leave(),
@@ -340,8 +347,17 @@ function Tools({ controller }: { controller: CommentController }): ReactNode {
   return <DesktopTools controller={controller} state={state} />;
 }
 
-/** The toolbar, then the banner on a file whose certification forbids comments and the covered-text notice. */
-function CommentBar({ controller, saving }: { controller: CommentController; saving: { flow: SaveFlow } }): ReactNode {
+/** The toolbar, then the banner on a file whose certification forbids comments and the covered-text notice, which offers Mark for redaction. */
+function CommentBar({
+  controller,
+  saving,
+  redact,
+}: {
+  controller: CommentController;
+  saving: { flow: SaveFlow };
+  /** Marks the area the covering shape hides for redaction, in Redact mode. */
+  redact: (page: number, box: Box) => void;
+}): ReactNode {
   const state = useStoreState(controller, (s) => s);
   const copy = saving.flow.copyTitle().replace(/…$/, "");
   return (
@@ -362,6 +378,18 @@ function CommentBar({ controller, saving }: { controller: CommentController; sav
       {state.covered ? (
         <div className="web-comment-covered" role="status">
           <Notice tone="warning" title={laterMessage("comment.covered")} />
+          {state.coveredAt === undefined ? null : (
+            <Button
+              size={26}
+              onPress={() => {
+                const at = state.coveredAt;
+                controller.dismissCovered();
+                if (at !== undefined) redact(at.page, at.box);
+              }}
+            >
+              {laterMessage("comment.covered.redact")}
+            </Button>
+          )}
           <IconButton
             icon="close"
             label={laterMessage("comment.covered.dismiss")}

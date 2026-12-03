@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12b](../ongoing/E12b-mark-and-review.md), [E12o](./E12o-ungate-and-sdk.md) |
+| Depends on | [E12b](../done/E12b-mark-and-review.md), [E12o](./E12o-ungate-and-sdk.md) |
 | ADRs | Follows [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e12j-apply-dialog-and-report` |
 | PR title | `feat(ui): apply redactions and show the verification report` |

@@ -297,9 +297,27 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Platform differences.** Web identical. Phone: Redact is not offered (inventory has no phone screen); the More menu shows "Redact on a larger screen".
 
+**Built in E12b, and what waits.** Redact mode, its toolbar, the marks on the page, the Review tab, the inspector, the preview, the status bar's note and the covered-text notice's offer are built, on the web. The deviations from the board, recorded as the [design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used) asks:
+
+- **No Apply redactions… and no Find sensitive….** Nothing can be applied until [E12j](../../todos/ready/E12j-apply-dialog-and-report.md), so the toolbar ends with the count ("2 marks · nothing removed yet") and **Done**, and the empty state's second sentence ("or use Find sensitive") and Apply's disabled states wait with it. Find sensitive… and its tab come with [E12e](../../todos/ready/E12e-sensitive-search.md).
+- **Mark for redaction is a button of its own** on the selection's toolbar, after Make link: that toolbar has no More menu. It marks what is selected, then opens Redact. The lines are read before the mode's toolbar and the Review tab move the page.
+- **The Review tab** is a tab the rail adds while Redact is the mode, after Pages and Outline, as Fill & Sign adds Fields; the rail keeps its width and has no More tabs button yet. Its rows name the kind as **Text** or **Area** (with "over text" when an area covers text) and the state in words; the board's finer kinds ("Text · email", "Area · image") need Find sensitive's patterns and an image test, which wait.
+- **Area marks over text** show, on the page, the fixed-width boxes applying draws for each line of the text under them, as dotted outlines inside the area, and their row says why: "Applying draws each line of that text as a box of one fixed width, so the box doesn't show how long the text was" (the planned deviation above; plan §3.2).
+- **The tint is see-through.** `danger-tint` is opaque, so a mark is a 16 % mix of `danger` over the page, with the 1.5 px outline (solid accepted, dashed to review, `muted` and dashed rejected) and the 2 px `accent` ring on the selected or focused mark. The mark's own appearance, a red outline the file keeps, shows under it.
+- **The inspector** has **Accept** beside **Reject**, so a mark can be accepted from either place, and help under Text shown in the box. **Also found** waits for the terms other layers are searched for ([E12d](../../todos/ready/E12d-scrub-annotations-fields-actions.md)).
+- **The preview** fills each stretch of taken text and each area over no text in the mark's fill, and draws white over every other glyph the selection takes, so a glyph applying removes never stays readable. It doesn't move the text after a stretch, draw the 2 em boxes of a text mark, the overlay text or the page's own background colour: applying's line re-layout is [E12c](../../todos/ready/E12c-apply-content-removal.md)'s. A page whose selection can't be read is covered and says "This page can't be previewed", and its rows say to check its marks; it is never drawn with less. While the preview is on, Accept, Reject, the look and Delete mark are locked with that reason; choosing Mark text or Mark area turns the preview off.
+- **Mark area's keyboard alternative** is the tool itself: with Mark area on and the page focused, **Enter** starts a 144 × 36 pt box in the middle of the page in view, the arrow keys move it (Shift: 10 pt), Alt with the arrow keys sizes it and **Enter** marks it; Escape drops it. With Mark text on, Enter marks the selected text.
+- **The status bar's note** is a button that shows the Review tab.
+- **Who may mark.** A mark is an annotation: where the file's permissions forbid comments, the tools and Redact… are disabled with the permissions' reason, which names comments. A mark carries the name comments carry when one is set; it never asks for one. On a P1 or P2 certified file, or usage rights without `/Annots`, the comment banner's danger notice shows as the mode opens, in Redact's words, with Save a copy….
+- **The marks are read again** after each change to the history while Redact is the mode, and each area's selection with them; other modes make no extra calls.
+- **Phone:** Redact's commands aren't given there, so the Edit toolbar's button and the palette entry are out of view, and More lists **Redact on a larger screen**, disabled with its reason. On a wider screen More lists **Redact…**, beside Protect and Sanitise.
+- **Comment mode's covered-text notice** offers **Mark for redaction**, which marks the covering shape's box (a polygon's bounds) as an area in Redact mode.
+- **Desktop:** its shell has no Edit toolbar or Redact mode yet, as for G06.
+- The gallery's screenshots of the mode weren't taken: its update run times out on this machine and no workflow runs it.
+
 **Artboards.** `G08-redact-mode.dc.html`.
 
-**Todos.** [E12b](../../todos/ongoing/E12b-mark-and-review.md).
+**Todos.** [E12b](../../todos/done/E12b-mark-and-review.md).
 
 ## G09 Find sensitive content
 

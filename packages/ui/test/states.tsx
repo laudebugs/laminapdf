@@ -119,6 +119,7 @@ import { WithCommands } from "./commands.tsx";
 import { FakeEdits, FakeFind, FakeViewer, fakeFile } from "./fakes.ts";
 import { inspectorExamples } from "./states-inspector.tsx";
 import { protectExamples } from "./states-protect.tsx";
+import { redactExamples } from "./states-redact.tsx";
 import { sanitiseExamples } from "./states-sanitise.tsx";
 
 /** One rendering of one component in one state. */
@@ -2804,4 +2805,5 @@ export const EXAMPLES: readonly Example[] = [
   ...inspectorExamples,
   ...sanitiseExamples,
   ...protectExamples,
+  ...redactExamples,
 ];

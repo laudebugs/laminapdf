@@ -1,5 +1,5 @@
 // The selection surfaces (UI/UX plan §5.3, ADR 0024): with a mouse or a pen, a toolbar by the
-// selected text once the pointer is up (Copy, Copy exact, Search for), hidden while a drag or a
+// selected text once the pointer is up (Copy, Copy exact, Search for, Make link, Mark for redaction), hidden while a drag or a
 // scroll goes on, Shift+F10 to reach it and Escape to dismiss it, and a command to turn it off;
 // with touch, the selection's bar in the phone's bottom bar instead, so the OS's own menu by the
 // text stays uncovered. The viewer stays headless: it reports the selection and copies; the
@@ -157,6 +157,15 @@ export function useSelection(
               onPress={() => shown.viewer.element.dispatchEvent(new Event("lamina-make-link"))}
             >
               {message("command.edit.make-link")}
+            </Button>
+            {/* redact/mode.tsx (later.ts) listens for it and marks the selected text in Redact mode. */}
+            <Button
+              size={32}
+              icon="mark-text"
+              preventFocusOnPress
+              onPress={() => shown.viewer.element.dispatchEvent(new Event("lamina-mark-redaction"))}
+            >
+              {message("selection.redact")}
             </Button>
           </SelectionToolbar>
         )}

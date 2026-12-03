@@ -387,6 +387,16 @@ export {
 } from "./pagemarks/model.js";
 export type { MarkImage } from "./pagemarks/preview-draw.js";
 export { isoToPdfDate } from "./reader/properties-form.js";
+export { REDACT_TOOLS, type RedactTool, redactCommands, registerRedactCommands } from "./redact/commands.js";
+export { REDACT_FILLS, type RedactFill, RedactInspector, type RedactInspectorProps } from "./redact/inspector.js";
+export {
+  type RedactReview,
+  RedactReviewPanel,
+  type RedactReviewPanelProps,
+  type RedactRow,
+  rowName as redactRowName,
+} from "./redact/review-panel.js";
+export { RedactToolbar, type RedactToolbarProps } from "./redact/toolbar.js";
 export { type CopyOutAsk, CopyOutDialog, type CopyOutDialogProps } from "./security/copy-out-dialog.js";
 export { PasswordField, type PasswordFieldProps } from "./security/password-field.js";
 export {
