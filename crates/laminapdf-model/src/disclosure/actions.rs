@@ -211,13 +211,14 @@ impl TargetCheck {
 /// Whether a file name (a file specification string) beside an embedded copy may name a file
 /// elsewhere: anything but a plain relative name. A plain name is readable text whose segments,
 /// split at `/` and `\\`, are none of them empty, `.` or `..`, nor start or end with a space; it
-/// has no colon, no percent escape (`%` and two hex digits; a bare `50%` is fine), doesn't start
-/// with `~`, and holds no control character, no invisible format character (a zero-width joiner or
+/// is a Windows device name, has no colon, no percent escape (`%` and two hex digits; a bare
+/// `50%` is fine), doesn't start with `~`, and holds no control character, no invisible format character (a zero-width joiner or
 /// non-joiner only between two letters or marks), and no character that looks like a separator or
-/// a colon ([`LOOKALIKES`]). Letters, marks, numbers, spaces, punctuation and symbols of any
-/// script are fine.
+/// a colon ([`LOOKALIKES`]). Full-width and other look-alike dots, tildes, percent signs and
+/// hexadecimal digits are read as the ones they look like ([`fold`]). Letters, marks, numbers,
+/// spaces, punctuation and symbols of any script are fine.
 fn names_elsewhere(bytes: &[u8]) -> bool {
-    let text = laminapdf_syntax::text::decode_text_string(bytes);
+    let text = fold(&laminapdf_syntax::text::decode_text_string(bytes));
     let chars: Vec<char> = text.chars().collect();
     let wordy = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || is_mark(*c));
     let bad_char = chars.iter().enumerate().any(|(i, &c)| {
@@ -236,8 +237,49 @@ fn names_elsewhere(bytes: &[u8]) -> bool {
             || segment == ".."
             || segment.starts_with(char::is_whitespace)
             || segment.ends_with(char::is_whitespace)
+            || is_device(segment)
     });
     bad_char || escape || bad_segment || text.starts_with('~')
+}
+
+/// `name` with the characters that compatibility normalisation (NFKC) turns into a dot, a tilde,
+/// a percent sign or a hexadecimal digit turned into it, so a name that a file system or viewer
+/// may normalise is judged as what it would become.
+fn fold(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            '\u{2024}' | '\u{fe52}' | '\u{ff0e}' => out.push('.'),
+            '\u{2025}' | '\u{fe30}' => out.push_str(".."),
+            '\u{2026}' | '\u{fe19}' => out.push_str("..."),
+            '\u{fe6a}' | '\u{ff05}' => out.push('%'),
+            '\u{ff5e}' => out.push('~'),
+            // The full-width digits and Latin hexadecimal letters sit one block up from ASCII's.
+            '\u{ff10}'..='\u{ff19}' | '\u{ff21}'..='\u{ff26}' | '\u{ff41}'..='\u{ff46}' => {
+                out.push(char::from_u32(u32::from(c) - 0xfee0).unwrap_or(c));
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Whether Windows reads the path segment `segment` as a device rather than a file: a reserved
+/// name, alone or before a dot, in either case.
+fn is_device(segment: &str) -> bool {
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|device| {
+        stem.strip_prefix(device).is_some_and(|n| {
+            let mut digits = n.chars();
+            matches!(digits.next(), Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}')) && digits.next().is_none()
+        })
+    });
+    numbered || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
 }
 
 /// Characters that look like a path separator or a colon, which a viewer or file system may

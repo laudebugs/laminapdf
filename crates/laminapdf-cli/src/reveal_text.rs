@@ -112,6 +112,14 @@ fn active_content(r: &RevealReport) -> Vec<String> {
     if a.xfa {
         out.push("an XFA form".to_owned());
     }
+    if !a.holders.is_empty() {
+        let numbers: Vec<String> = a.holders.iter().map(ToString::to_string).collect();
+        out.push(format!(
+            "{} holding other active content: {}",
+            count(n(a.holders.len()), "object"),
+            numbers.join(", ")
+        ));
+    }
     out
 }
 

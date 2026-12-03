@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use laminapdf::Diagnostic;
-use laminapdf::reveal::{Action, ActionKind, Category, EmbeddedFileHolder, Owner, Reveal, Trigger};
+use laminapdf::reveal::{Action, ActionKind, Category, Disclosure, EmbeddedFileHolder, Owner, Reveal, Trigger};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -230,6 +230,11 @@ pub struct ActiveContent {
     pub actions: Vec<ActionEntry>,
     /// Whether the form holds an XFA part.
     pub xfa: bool,
+    /// The objects that hold active content outside any action: rich media, 3D scripts, named
+    /// renditions, and references to something elsewhere (a reference XObject's file, a
+    /// stream's external data, a movie stored elsewhere, an output intent's profile or an OPI
+    /// image named by reference).
+    pub holders: Vec<u32>,
 }
 
 /// An action.
@@ -370,7 +375,7 @@ pub fn reveal(args: &RevealArgs, settings: &Settings, io: &mut dyn Io) -> Result
         history: history(&reveal),
         metadata: metadata(&reveal),
         attachments: attachments(&reveal),
-        active_content: active_content(&reveal.disclosure.actions, reveal.disclosure.xfa),
+        active_content: active_content(&reveal.disclosure),
         annotations: annotations(&reveal),
         forms: reveal
             .disclosure
@@ -646,7 +651,8 @@ fn attachments(r: &Reveal) -> Vec<AttachmentEntry> {
         .collect()
 }
 
-fn active_content(actions: &[Action], xfa: bool) -> ActiveContent {
+fn active_content(disclosure: &Disclosure) -> ActiveContent {
+    let actions = &disclosure.actions;
     let scripts: Vec<&Action> = actions.iter().filter(|a| a.kind == ActionKind::JavaScript).collect();
     ActiveContent {
         scripts: count(scripts.len()),
@@ -675,7 +681,8 @@ fn active_content(actions: &[Action], xfa: bool) -> ActiveContent {
                 }
             })
             .collect(),
-        xfa,
+        xfa: disclosure.xfa,
+        holders: disclosure.active_holders.clone(),
     }
 }
 

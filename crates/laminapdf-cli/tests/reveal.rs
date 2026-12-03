@@ -187,3 +187,30 @@ fn every_fixture_should_reveal_without_error() {
         }
     }
 }
+
+#[test]
+fn objects_that_hold_active_content_outside_actions_should_be_listed() {
+    let path = folder("reveal-holders").join("opi.pdf");
+    let image = String::from_utf8(laminapdf_test_fixtures::stream_body(
+        "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 \
+         /OPI << /2.0 << /Type /OPI /Version 2.0 /F (high-res.tif) >> >>",
+        b"x",
+    ))
+    .unwrap();
+    let file = laminapdf_test_fixtures::classic_with_root(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Im 4 0 R >> >> >>",
+            &image,
+        ],
+        "",
+    );
+    std::fs::write(&path, file).unwrap();
+    let report = laminapdf(&["reveal", arg(&path), "--json"]).json();
+    Validator::new().check("reveal.schema.json", &report);
+    assert_eq!(report["found"], json!(["active-content"]));
+    assert_eq!(report["activeContent"]["holders"], json!([4]));
+    let text = laminapdf(&["reveal", arg(&path)]).stdout_text();
+    assert!(text.contains("1 object holding other active content: 4"), "{text}");
+}

@@ -282,6 +282,29 @@ fn strip_dict(
             .push(Removed::new(RemovedKind::ExternalReference, number(&reference)).held_by(Some(holder)));
         changed = true;
     }
+    // An output intent's profile named by reference, with where to fetch it (§14.11.5): the
+    // intent keeps its names and any embedded profile.
+    if let Some(profile) = dict.remove("DestOutputProfileRef") {
+        found.report.active_content.push(
+            Removed::new(RemovedKind::ExternalReference, number(&profile))
+                .held_by(Some(holder))
+                .of_subtype(Some("DestOutputProfileRef".to_owned())),
+        );
+        changed = true;
+    }
+    // An image's or form's OPI dictionary names a file elsewhere that stands in for it in
+    // prepress (§14.11.7): the XObject keeps its own data.
+    if dict.contains_key("OPI")
+        && matches!(name(doc, dict, "Subtype")?.as_deref(), Some(b"Form" | b"Image"))
+        && let Some(opi) = dict.remove("OPI")
+    {
+        found.report.active_content.push(
+            Removed::new(RemovedKind::ExternalReference, number(&opi))
+                .held_by(Some(holder))
+                .of_subtype(Some("OPI".to_owned())),
+        );
+        changed = true;
+    }
     // A movie annotation whose movie is another file or on the web (§13.4): it shows no movie.
     if outward_movie(doc, dict, &mut actions.targets, actions.budget)?
         && let Some(movie) = dict.remove("Movie")
