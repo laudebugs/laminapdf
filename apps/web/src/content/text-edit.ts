@@ -153,6 +153,14 @@ export class TextEditor {
     this.#runs.set(page, runs);
   }
 
+  /** Edit mode is left with the line still open: the typing is kept, and the pages are read again. */
+  shelve(): void {
+    this.#hover = undefined;
+    for (const page of this.#runs.keys()) this.#old.add(page);
+    if (this.#timer !== undefined) clearTimeout(this.#timer);
+    this.#timer = undefined;
+  }
+
   /** Forgets every pick and the typing; used when Edit mode is left. */
   reset(): void {
     this.#pick = undefined;
@@ -400,7 +408,7 @@ export class TextEditor {
     if (this.#typing === undefined || this.#typing.text !== text) return false;
     const shown = this.#typing.shown;
     this.#typing = { ...this.#typing, plan, planned: text, shown };
-    if (plan.kind === "refused" || plan.kind === "missing") {
+    if (plan.kind === "refused" || plan.kind === "missing" || plan.kind === "unloaded") {
       this.#host.changed();
       return false;
     }

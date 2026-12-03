@@ -273,6 +273,8 @@ export type TextPlan =
       readonly substitutions: readonly TextSubstitution[];
       readonly report: TextEditReport;
     }
+  /** A font that could draw what the run's own lacks didn't load. */
+  | { readonly kind: "unloaded" }
   /** No font draws these characters. */
   | { readonly kind: "missing"; readonly characters: readonly string[] }
   /** The text can't be edited in place, for this reason (the engine's word for it). */
@@ -355,7 +357,13 @@ async function withOthers(
   text: string,
   first: string | undefined,
 ): Promise<TextPlan> {
-  const chain = await host.chain(standardFor(run.fontName), text);
+  let chain: Awaited<ReturnType<PlanHost["chain"]>>;
+  try {
+    chain = await host.chain(standardFor(run.fontName), text);
+  } catch (error) {
+    console.error("A font for the edited line didn't load", error);
+    return { kind: "unloaded" };
+  }
   // A character no registry font draws may still be one the run's own font does, so the plan decides; its words come after.
   try {
     const report = await host.plan(page, run.run, text, chain.fonts);
