@@ -210,7 +210,7 @@ function ThreadEntry({ thread, props }: { thread: CommentThreadItem; props: Comm
     <li className="paper-comment-thread" data-open={open || undefined}>
       <div className="paper-comment-thread-head">
         <AriaCheckbox
-          className="paper-comment-thread-tick"
+          className="paper-choice paper-checkbox paper-comment-thread-tick"
           aria-label={laterMessage("comments.select", {
             thread: [thread.kindLabel, thread.author].filter((p) => p !== undefined).join(", "),
           })}
@@ -218,7 +218,7 @@ function ThreadEntry({ thread, props }: { thread: CommentThreadItem; props: Comm
           onChange={(on) => props.onSelect([thread.id], on)}
         >
           <span className="paper-checkbox-box" aria-hidden="true">
-            <Icon name="check" size={16} />
+            <Icon name="check" size={16} strokeWidth={2} className="paper-checkbox-check" />
           </span>
         </AriaCheckbox>
         <AriaButton className="paper-comment-thread-go" onPress={() => props.onGo(thread.id)}>

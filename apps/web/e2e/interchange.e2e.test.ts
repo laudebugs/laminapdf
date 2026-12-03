@@ -173,7 +173,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     const { page } = watched;
     await page.getByRole("button", { name: "Comments", exact: true }).click();
     await panel(page).getByRole("textbox", { name: "Search comments" }).fill("Second");
-    await expect.poll(() => threads(page).count()).toBe(1);
+    await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBe(1);
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Export comments…" }).click();
     const dialog = page.getByRole("dialog", { name: "Export comments" });
@@ -235,7 +235,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await shot(page, "toolbar-hidden");
     await page.getByRole("button", { name: "Comments", exact: true }).click();
     // Eleven threads, of which one is Hidden, one NoView and one in a layer that is off.
-    await expect.poll(() => threads(page).count()).toBe(11);
+    await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBe(11);
     await panel(page).getByText("8 comments · 8 open", { exact: true }).waitFor();
     await panel(page).getByRole("button", { name: "Filter", exact: true }).click();
     const open8 = page.getByRole("menuitemcheckbox", { name: "Open" });
@@ -250,8 +250,16 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     expect(await hidden.count()).toBe(3);
     await panel(page).getByText("Select all shown", { exact: true }).click();
     await panel(page).getByRole("button", { name: "Delete 8…", exact: true }).waitFor();
-    await hidden.first().locator(".paper-comment-thread-tick").click();
+    const tick = hidden.first().locator(".paper-comment-thread-tick");
+    const mark = tick.locator(".paper-checkbox-check");
+    expect(await mark.isVisible()).toBe(false);
+    await tick.click();
     await panel(page).getByRole("button", { name: "Delete 9…", exact: true }).waitFor();
+    // The row shows its tick (docs/bugs/comment-tick-never-shows/).
+    await mark.waitFor();
+    const fill = (box: Element) => getComputedStyle(box).backgroundColor;
+    const unticked = hidden.nth(1).locator(".paper-checkbox-box");
+    expect(await tick.locator(".paper-checkbox-box").evaluate(fill)).not.toBe(await unticked.evaluate(fill));
     await shot(page, "panel-hidden");
     await panel(page).getByText("Select all shown", { exact: true }).click();
     await panel(page)

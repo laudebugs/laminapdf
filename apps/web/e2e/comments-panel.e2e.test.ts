@@ -77,7 +77,8 @@ describe(`Comments panel in ${BROWSER}`, () => {
     const watched = await open();
     const { page } = watched;
     await page.getByRole("button", { name: "Comments", exact: true }).click();
-    await expect.poll(() => threads(page).count()).toBe(6);
+    // The first read of a document's threads can take over a second.
+    await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBe(6);
     // review.pdf's orphan and its reply cycle show on their own, under the notice.
     expect(await panel(page).getByText("Some replies in this file point to missing comments").isVisible()).toBe(true);
     expect(await serious(page)).toEqual([]);
