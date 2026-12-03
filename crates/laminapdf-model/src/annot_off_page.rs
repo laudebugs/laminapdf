@@ -70,18 +70,15 @@ fn place(rect: &UserSpaceRect, subtype: &AnnotSubtype, flags: AnnotFlags, frame:
 /// The smallest rectangle around the points of `geometry` that a viewer draws an annotation
 /// without an appearance from.
 fn bounds(geometry: &AnnotGeometry) -> Option<UserSpaceRect> {
-    let points: Vec<UserSpacePoint> = match geometry {
-        AnnotGeometry::Quads(quads) => quads.iter().flatten().copied().collect(),
-        AnnotGeometry::Ink(strokes) => strokes.iter().flatten().copied().collect(),
-        AnnotGeometry::Vertices(points) | AnnotGeometry::Callout(points) => points.clone(),
-        AnnotGeometry::Line(ends) => ends.to_vec(),
-        _ => Vec::new(),
-    };
-    let first = points.first()?;
-    let start = UserSpaceRect::from_corners(first.x, first.y, first.x, first.y);
-    Some(points.iter().fold(start, |r, p| {
-        UserSpaceRect::from_corners(r.x0.min(p.x), r.y0.min(p.y), r.x1.max(p.x), r.y1.max(p.y))
-    }))
+    match geometry {
+        AnnotGeometry::Quads(quads) => UserSpaceRect::around(quads.iter().flatten().copied()),
+        AnnotGeometry::Ink(strokes) => UserSpaceRect::around(strokes.iter().flatten().copied()),
+        AnnotGeometry::Vertices(points) | AnnotGeometry::Callout(points) => {
+            UserSpaceRect::around(points.iter().copied())
+        }
+        AnnotGeometry::Line(ends) => UserSpaceRect::around(*ends),
+        _ => None,
+    }
 }
 
 impl Document {
@@ -110,7 +107,7 @@ impl Document {
                     .zip(frame.as_ref())
                     .and_then(|(r, frame)| place(&r, &link.subtype, link.flags, frame));
                 if at == Some(OffPage::Outside)
-                    && !dict.contains_key("AP")
+                    && !self.has_normal_appearance(dict)?
                     && let Some(frame) = &frame
                     && let Some(points) = bounds(&self.geometry(&link.subtype, dict)?)
                     && !beyond(&frame.rect_to_page(&points), frame.width(), frame.height())

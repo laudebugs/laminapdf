@@ -376,20 +376,12 @@ pub(crate) fn upright(r: UserSpaceRect, rotation: u16) -> Frame {
 
 /// The box around `points`, grown by `margin` on every side.
 fn bounds(points: impl IntoIterator<Item = UserSpacePoint>, margin: f64) -> Option<UserSpaceRect> {
-    let mut points = points.into_iter();
-    let first = points.next()?;
-    let [mut x0, mut y0, mut x1, mut y1] = [first.x, first.y, first.x, first.y];
-    for p in points {
-        x0 = x0.min(p.x);
-        y0 = y0.min(p.y);
-        x1 = x1.max(p.x);
-        y1 = y1.max(p.y);
-    }
+    let r = UserSpaceRect::around(points)?;
     Some(UserSpaceRect::from_corners(
-        x0 - margin,
-        y0 - margin,
-        x1 + margin,
-        y1 + margin,
+        r.x0 - margin,
+        r.y0 - margin,
+        r.x1 + margin,
+        r.y1 + margin,
     ))
 }
 

@@ -153,7 +153,7 @@ struct Text {
     glyphs: Vec<page::Read>,
     /// Whether every drawing hides each glyph.
     everywhere: Vec<bool>,
-    /// Why drawings hide each glyph: empty for one that every drawing shows.
+    /// Why drawings hide each glyph, of the reasons that count: empty for one that none hides so.
     why: Vec<BTreeSet<&'static str>>,
     /// Some drawing hides some glyph of it.
     hidden: bool,

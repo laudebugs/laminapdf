@@ -142,9 +142,9 @@ pub enum KeptKind {
     CoveredByAnnotation,
     /// Content outside the page by its box whose ink may still reach onto it: a wide stroke, a
     /// tall glyph, or text in a Type 3 font (whose glyphs may draw anywhere), however far off.
-    /// `count` objects on page `index`. Or an annotation that doesn't scale or turn with the
-    /// page (a note, `NoZoom`, `NoRotate`), so a viewer may draw it onto the page: the
-    /// annotation `object`.
+    /// `count` objects on page `index`. Or an annotation a viewer may draw onto the page
+    /// though its `/Rect` is off it ([`laminapdf_model::OffPage::MayReach`]): the annotation
+    /// `object`.
     NearPageEdge,
     /// Text drawn under a blend mode other than `Normal` or a soft mask, whose colour on the
     /// page can't be told, so it isn't judged low contrast: `count` text objects on page

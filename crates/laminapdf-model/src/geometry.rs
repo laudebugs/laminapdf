@@ -289,6 +289,22 @@ impl UserSpaceRect {
         }
     }
 
+    /// The smallest rectangle that holds every one of `points`; `None` when there are none.
+    ///
+    /// Added in 0.9.0.
+    #[must_use]
+    pub fn around(points: impl IntoIterator<Item = UserSpacePoint>) -> Option<Self> {
+        let mut points = points.into_iter();
+        let first = points.next()?;
+        let start = Self::from_corners(first.x, first.y, first.x, first.y);
+        Some(points.fold(start, |r, p| Self {
+            x0: r.x0.min(p.x),
+            y0: r.y0.min(p.y),
+            x1: r.x1.max(p.x),
+            y1: r.y1.max(p.y),
+        }))
+    }
+
     /// `x1 - x0`.
     ///
     /// Added in 0.2.0.

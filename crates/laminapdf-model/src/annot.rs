@@ -560,7 +560,7 @@ impl Document {
         }))
     }
 
-    fn has_normal_appearance(&self, dict: &Dict) -> Result<bool> {
+    pub(crate) fn has_normal_appearance(&self, dict: &Dict) -> Result<bool> {
         let Some(ap) = dict.get("AP") else { return Ok(false) };
         let Some(ap) = self.read(ap)? else { return Ok(false) };
         Ok(ap.as_dict().and_then(|ap| ap.get("N")).is_some())

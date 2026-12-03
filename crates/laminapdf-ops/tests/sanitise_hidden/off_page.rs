@@ -113,9 +113,11 @@ fn an_annotation_two_pages_list_stays_when_one_of_them_shows_it() {
 #[test]
 fn markup_without_an_appearance_whose_points_reach_the_page_stays() {
     let quads = "/QuadPoints [100 120 200 120 100 100 200 100]";
-    let mut doc = annotated(&[annot("Highlight", OUTSIDE, quads)]);
+    // An `/AP` without a normal appearance leaves the viewer to draw one too.
+    let empty = format!("{quads} /AP << >>");
+    let mut doc = annotated(&[annot("Highlight", OUTSIDE, quads), annot("Highlight", OUTSIDE, &empty)]);
     assert_eq!(counted(&doc), []);
     let report = strip(&mut doc);
     assert_eq!(removed(&report), [] as [u32; 0]);
-    assert_eq!(kept(&report, KeptKind::NearPageEdge), 1);
+    assert_eq!(kept(&report, KeptKind::NearPageEdge), 2);
 }
