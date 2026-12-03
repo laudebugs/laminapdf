@@ -248,15 +248,23 @@ fn cid_widths<T: Copy>(
         reader.issues.font = true;
         return Ok(Widths::default());
     };
+    // Each element resolved: a code or a value may be an indirect object.
+    let mut resolved = Vec::with_capacity(items.len());
+    for item in items {
+        resolved.push(match item {
+            Object::Ref(_) => absent_if_malformed(reader.doc.deref(item))?.map_or(Object::Null, |o| (*o).clone()),
+            other => other.clone(),
+        });
+    }
+    let items = resolved;
     let mut i = 0;
     let int = |o: Option<&Object>| o.and_then(Object::as_f64).and_then(whole);
     while let Some(first) = int(items.get(i)) {
-        if let Some(list @ (Object::Array(_) | Object::Ref(_))) = items.get(i + 1) {
-            // `c [v …]`: a run of values from `c`.
-            let list = match absent_if_malformed(reader.doc.deref(list))? {
-                Some(resolved) => reader.numbers(&resolved)?,
-                None => Vec::new(),
-            };
+        if let Some(list @ Object::Array(_)) = items.get(i + 1) {
+            // `c [v …]`: a run of values from `c`. A value that isn't a number keeps its slot
+            // (as 0), so the CIDs after it keep theirs; where the font is drawn is then a guess.
+            let (list, flawed) = reader.numbers_kept(list, 0.0)?;
+            reader.issues.placement |= flawed;
             let values: Vec<T> = list.chunks_exact(width).filter_map(&value).collect();
             if let Some(count) = u32::try_from(values.len()).ok().filter(|n| *n > 0) {
                 ranges.insert(first, (first.saturating_add(count - 1), Run::Each(values)));
@@ -272,13 +280,16 @@ fn cid_widths<T: Copy>(
                 ranges.insert(first, (last, Run::Same(v)));
             } else {
                 reader.issues.font = true;
+                reader.issues.placement = true;
                 break;
             }
             i += 2 + width;
         }
     }
+    // Entries left unread: the widths of the CIDs they give are guesses.
     if i < items.len() {
         reader.issues.font = true;
+        reader.issues.placement = true;
     }
     Ok(Widths { ranges })
 }

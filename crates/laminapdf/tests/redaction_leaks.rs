@@ -95,3 +95,50 @@ fn a_files_reply_to_a_mark_is_left_out() {
         .count();
     assert_eq!((replies, summary.added), (0, 0), "{summary:?}");
 }
+
+/// A page with a note `a`, a mark `m` and a square `c`, tied as `ties` (m's and c's `/IRT`
+/// and `/RT`).
+fn tied(m: &str, c: &str) -> Document {
+    let content = laminapdf_test_fixtures::stream_body("", b"BT /F1 12 Tf 100 700 Td (SECRET) Tj ET");
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [5 0 R 6 0 R 7 0 R] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>";
+    let objects: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        page.as_bytes().to_vec(),
+        content,
+        b"<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /NM (a) /Contents (hi) >>".to_vec(),
+        format!("<< /Type /Annot /Subtype /Redact /Rect [100 690 200 710] /NM (m) {m} >>").into_bytes(),
+        format!("<< /Type /Annot /Subtype /Square /Rect [300 300 320 320] /NM (c) {c} >>").into_bytes(),
+    ];
+    let refs: Vec<&[u8]> = objects.iter().map(Vec::as_slice).collect();
+    let bytes = laminapdf_test_fixtures::classic(&refs, "<< /Size 8 /Root 1 0 R >>");
+    Document::open_bytes(bytes, OpenOptions::new()).unwrap()
+}
+
+/// Comment import with Replace keeps an annotation whose deletion would take a mark (a mark and
+/// a square grouped with one note, or a square grouped with the mark) and imports the rest of
+/// the file.
+#[test]
+fn replace_keeps_what_shares_a_group_with_a_mark_and_imports_the_rest() {
+    let file = r##"<?xml version="1.0" encoding="UTF-8"?><xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve"><annots><square page="0" name="c" rect="400,400,420,420" color="#FF0000"/><square page="0" name="new" rect="450,450,470,470" color="#0000FF"/></annots></xfdf>"##;
+    for (m, c) in [
+        ("/IRT 5 0 R /RT /Group", "/IRT 5 0 R /RT /Group"),
+        ("", "/IRT 6 0 R /RT /Group"),
+    ] {
+        let mut doc = tied(m, c);
+        let (summary, _) = doc
+            .import_annotations(file.as_bytes(), &ImportCommentsOptions::new(ImportMode::Replace))
+            .unwrap_or_else(|e| panic!("{m} / {c}: {e}"));
+        let subtypes: Vec<String> = doc
+            .page_annotations(0)
+            .unwrap()
+            .into_iter()
+            .map(|a| a.subtype)
+            .collect();
+        assert_eq!(
+            (doc.redaction_marks().unwrap().len(), summary.added, subtypes.len()),
+            (1, 1, 4),
+            "{m} / {c}: {subtypes:?}"
+        );
+    }
+}

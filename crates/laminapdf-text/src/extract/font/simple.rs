@@ -284,7 +284,10 @@ impl Simple {
             })
             .collect();
         if let (Some(first), Some(list)) = (first, listed) {
-            let list = reader.numbers(&list)?;
+            // A slot that isn't a number keeps its place (with the missing width), so the
+            // widths after it stay with their codes; where the font is drawn is then a guess.
+            let (list, flawed) = reader.numbers_kept(&list, missing)?;
+            reader.issues.placement |= flawed;
             let first = whole(first).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
             for (i, w) in list.into_iter().enumerate() {
                 let at = first.saturating_add(i);

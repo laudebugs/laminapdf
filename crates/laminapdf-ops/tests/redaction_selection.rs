@@ -575,7 +575,8 @@ mod fail_closed {
     }
 
     /// Another tool's text mark tight round the letters of a font whose stated ascent (2600) is
-    /// far above them still takes them; the selection's own line boxes keep to their line.
+    /// far above them still takes them. (That a selection's line box takes nothing from the
+    /// next line, with ordinary leading, is `select`'s unit test.)
     #[test]
     fn a_tight_mark_over_a_font_with_a_towering_ascent_takes_its_letters() {
         let widths = vec!["600"; 26].join(" ");
@@ -587,5 +588,102 @@ mod fail_closed {
         let quad = [p(72.0, 710.0), p(250.0, 710.0), p(72.0, 697.0), p(250.0, 697.0)];
         let selection = select(&doc, &[RedactArea::text(vec![quad])]);
         assert_eq!(selection.glyphs.len(), 6);
+    }
+
+    /// The indices of the glyphs `areas` take on `doc`'s page.
+    fn taken_indices(doc: &Document, areas: &[RedactArea]) -> Vec<usize> {
+        select(doc, areas).glyphs.iter().map(|g| g.index).collect()
+    }
+
+    fn text_quad(x0: f64, y0: f64, x1: f64, y1: f64) -> RedactArea {
+        let p = UserSpacePoint::new;
+        RedactArea::text(vec![[p(x0, y1), p(x1, y1), p(x0, y0), p(x1, y0)]])
+    }
+
+    /// Vertical writing: two columns at x 300 and 286 (Identity-V, 12 points). A text mark over
+    /// the first column's glyphs takes them, and never the glyph below the last one marked or
+    /// any of the second column.
+    #[test]
+    fn a_text_mark_in_vertical_writing_keeps_to_its_glyphs_and_its_column() {
+        let to_unicode = String::from_utf8(stream_body("", b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def 1 begincodespacerange <0000> <FFFF> endcodespacerange 6 beginbfchar <0001> <0041> <0002> <0020> <0003> <0042> <0004> <0044> <0005> <0020> <0006> <0045> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end")).unwrap();
+        let font = "<< /Type /Font /Subtype /Type0 /BaseFont /V /Encoding /Identity-V /ToUnicode 5 0 R /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /V /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /FontDescriptor << /Type /FontDescriptor /FontName /V /Flags 4 /Ascent 880 /Descent -120 /FontBBox [0 -120 1000 880] /ItalicAngle 0 /StemV 80 >> >>] >>";
+        let stream = String::from_utf8(stream_body(
+            "",
+            b"BT /F1 12 Tf 300 700 Td <000100020003> Tj ET BT /F1 12 Tf 286 700 Td <000400050006> Tj ET",
+        ))
+        .unwrap();
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 {font} >> >> >>"
+        );
+        let doc = open(&classic_with_root(
+            &[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                &page,
+                &stream,
+                &to_unicode,
+            ],
+            "",
+        ));
+        // Glyphs 0 to 2 are the first column (A, space, B), 3 to 5 the second (D, space, E).
+        assert_eq!(taken_indices(&doc, &[text_quad(294.0, 688.5, 306.0, 699.5)]), [0]);
+        assert_eq!(taken_indices(&doc, &[text_quad(294.0, 676.5, 306.0, 699.5)]), [0, 1]);
+        assert_eq!(taken_indices(&doc, &[text_quad(294.0, 664.5, 306.0, 699.5)]), [0, 1, 2]);
+    }
+
+    /// A width that isn't a number keeps its slot, as viewers keep it, so the glyphs after it
+    /// are where a viewer draws them; the page warns that its widths are a guess.
+    #[test]
+    fn a_width_that_isnt_a_number_keeps_its_slot_and_the_page_warns() {
+        let font = format!(
+            "<< /Type /Font /Subtype /TrueType /BaseFont /Foo /FirstChar 65 /LastChar 69 /Widths [500 null 2000 500 500] {DESCRIPTOR} >>"
+        );
+        let doc = font_page(&font, b"BT /F1 10 Tf 100 700 Td (ACD) Tj ET");
+        // A viewer draws D at 100 + 5 + 20 = 125 to 130: an area there takes it, with its word.
+        let selection = select(&doc, &[area(125.5, 695.0, 129.5, 708.0)]);
+        assert_eq!(
+            (taken(&doc, &selection), selection.warnings),
+            ("ACD".to_owned(), vec![SelectionWarning::UnreadableText])
+        );
+    }
+
+    /// The same for a CID font's `/W`: a value that isn't a number in a run keeps its slot and
+    /// warns, and a code given by reference is read.
+    #[test]
+    fn a_cid_width_run_keeps_its_slots_and_reads_a_code_by_reference() {
+        let cid = |w: &str| {
+            format!(
+                "<< /Type /Font /Subtype /Type0 /BaseFont /C /Encoding /Identity-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /C /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /W {w} /FontDescriptor << /Type /FontDescriptor /FontName /C /Flags 4 /Ascent 800 /Descent -200 /FontBBox [0 -200 1000 800] /ItalicAngle 0 /StemV 80 >> >>] >>"
+            )
+        };
+        let gap = font_page(
+            &cid("[1 [500 null 2000 500]]"),
+            b"BT /F1 10 Tf 100 700 Td <000100030004> Tj ET",
+        );
+        assert!(warns(&gap));
+        // CID 4 starts after CID 1 (5 points) and CID 3 (20 points): at 125.
+        let starts = |doc: &Document| -> Vec<f64> {
+            let pages = doc.pages().unwrap();
+            let text = TextExtractor::new().page(doc, &pages.get(0).unwrap()).unwrap();
+            text.glyphs.iter().map(|g| (g.origin.x * 10.0).round() / 10.0).collect()
+        };
+        assert_eq!(starts(&gap), [100.0, 105.0, 125.0]);
+        let stream = String::from_utf8(stream_body("", b"BT /F1 10 Tf 100 700 Td <000100030004> Tj ET")).unwrap();
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 {} >> >> >>",
+            cid("[5 0 R [2000] 3 [500]]")
+        );
+        let by_reference = open(&classic_with_root(
+            &[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                &page,
+                &stream,
+                "1",
+            ],
+            "",
+        ));
+        // CID 1 is 2000 wide through the code given by reference: CID 3 starts at 120.
+        assert_eq!(starts(&by_reference), [100.0, 120.0, 125.0]);
     }
 }

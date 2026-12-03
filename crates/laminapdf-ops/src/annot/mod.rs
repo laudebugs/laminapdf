@@ -588,6 +588,26 @@ pub(crate) fn every_annotation(doc: &laminapdf_model::Document) -> Result<Vec<(P
     Ok(all)
 }
 
+/// The annotations [`DeleteAnnot`] refuses to delete because their deletion would take a
+/// redaction mark with it: those another tool grouped a mark with, or that a mark answers,
+/// following the same groups and replies a deletion follows. A caller that replaces
+/// annotations (a comment import) keeps these instead.
+///
+/// # Errors
+/// Reading errors.
+///
+/// Added in 0.9.0.
+pub fn annotations_holding_marks(doc: &laminapdf_model::Document) -> Result<BTreeSet<AnnotId>> {
+    let all = every_annotation(doc)?;
+    let mut out = BTreeSet::new();
+    for link in all.iter().flat_map(|(_, annots)| annots) {
+        if takes_a_mark(&link.id, &doomed(link, &all), &all) {
+            out.insert(link.id.clone());
+        }
+    }
+    Ok(out)
+}
+
 /// Whether `cascade`, what deleting or flattening `target` takes with it, holds a redaction mark
 /// other than `target` itself: another tool can group a mark with a comment or make it a reply,
 /// and taking it along would drop a mark the person didn't choose to drop.

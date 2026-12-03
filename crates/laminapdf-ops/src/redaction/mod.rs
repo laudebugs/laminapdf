@@ -192,7 +192,11 @@ impl Selector {
             .map(|g| {
                 let q = quad(&g.quad);
                 GlyphIn {
-                    low_line: low_line(&frame, g.origin, &q, 0.2 * g.size * unit),
+                    // A vertical font's pen is at the top centre of the glyph, not on a baseline:
+                    // there the middle line alone judges a text mark.
+                    low_line: (!g.vertical)
+                        .then(|| low_line(&frame, g.origin, &q, 0.2 * g.size * unit))
+                        .flatten(),
                     quad: q,
                     ink: g.ink.as_ref().map(quad),
                     invisible: g.invisible,

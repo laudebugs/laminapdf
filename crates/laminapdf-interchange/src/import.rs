@@ -351,33 +351,18 @@ impl<'e> Plan<'e> {
     }
 }
 
-/// The document's redaction marks, and every annotation a mark answers or is grouped with,
-/// followed up its `/IRT` chain: deleting one of those would take the mark with it.
+/// The document's redaction marks, and every annotation whose deletion would take a mark with
+/// it ([`laminapdf_ops::annotations_holding_marks`], the rule deletion itself follows).
 fn marks_and_holders(doc: &laminapdf_model::Document) -> Result<(BTreeSet<AnnotId>, BTreeSet<AnnotId>)> {
-    let mut parents: BTreeMap<AnnotId, AnnotId> = BTreeMap::new();
     let mut marks = BTreeSet::new();
     for page in doc.pages()?.iter() {
         for a in doc.annotations(&page)? {
             if a.subtype == laminapdf_model::AnnotSubtype::Redact {
-                marks.insert(a.id.clone());
-            }
-            if let Some(parent) = a.in_reply_to {
-                parents.insert(a.id, parent);
+                marks.insert(a.id);
             }
         }
     }
-    let mut holding = BTreeSet::new();
-    for mark in &marks {
-        let mut at = mark;
-        // Each step reaches an annotation not seen yet, so a ring of replies ends.
-        while let Some(parent) = parents.get(at) {
-            if !holding.insert(parent.clone()) {
-                break;
-            }
-            at = parent;
-        }
-    }
-    Ok((marks, holding))
+    Ok((marks, laminapdf_ops::annotations_holding_marks(doc)?))
 }
 
 /// `name`, or when it is taken on the page, the first of `name-2`, `name-3`, … that isn't.

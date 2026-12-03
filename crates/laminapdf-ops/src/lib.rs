@@ -132,7 +132,7 @@ pub use annot::{
     MarkRedaction, MarkupKind, Note, NoteIcon, NotePatch, Offset, Opacity, Poly, PolyKind, PolyPatch, PopupSpec,
     Redact, RedactArea, RedactLook, RedactPatch, ReviewState, RichText, SetReviewState, Shape, ShapeKind, ShapePatch,
     StandardFamily, TextAlign, TextBoxRead, TextMarkup, TextMarkupPatch, TextSpan, UpdateAnnot, annotation_shows,
-    delete_annotations, flatten_candidates, read_text_box,
+    annotations_holding_marks, delete_annotations, flatten_candidates, read_text_box,
 };
 pub use annot::{
     AttachmentIcon, DynamicStamp, FileAttachment, FileAttachmentPatch, FileToAttach, Stamp, StampKind, StampName,
