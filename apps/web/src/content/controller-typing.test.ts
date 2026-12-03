@@ -80,7 +80,7 @@ async function world(objects: AddedObject[] = []) {
   const { ContentController } = await import("./controller.ts");
   const ops: Op[] = [];
   const said: string[] = [];
-  const refusal: { error?: Error } = {};
+  const refusal: { error?: Error; after?: Promise<void> } = {};
   const engine = {
     getState: () => ({ pages: [{ id: "p1", width: 612, height: 792 }] }),
     addBlob: async () => "blob-1",
@@ -125,6 +125,7 @@ async function world(objects: AddedObject[] = []) {
       subscribe: () => () => undefined,
       getState: () => ({ history: { position: 0 }, blocked: undefined, forbidden: [] }),
       apply: async (step: Op[]) => {
+        await refusal.after;
         if (refusal.error !== undefined) throw refusal.error;
         ops.push(...step);
       },
@@ -390,15 +391,26 @@ describe("a line of the page's own text when a font can't be fetched", () => {
 });
 
 describe("added text the document refuses", () => {
-  it("takes the place of an empty box opened while it was being saved", async () => {
-    const { controller, refusal, type } = await world();
+  it("takes the place of an empty box opened while it was being saved, with its text in view", async () => {
+    const { controller, refusal, type, box } = await world();
+    let refuse: () => void = () => undefined;
+    refusal.after = new Promise((resolve) => {
+      refuse = resolve;
+    });
     refusal.error = Object.assign(new Error("no"), { code: "content-glyph-missing" });
     controller.openText(0, BOX);
     await settled();
     type("refused first");
     controller.openText(0, [72, 200, 300, 220]);
     await settled();
+    await settled();
+    // The empty box has the focus when the refusal arrives.
+    expect((document as unknown as { activeElement: unknown }).activeElement).toBe(box());
+    expect(controller.getState().typing?.text).toBe("");
+    refuse();
+    await settled();
     expect(controller.getState().typing?.text).toBe("refused first");
+    expect(box().value).toBe("refused first");
   });
 
   it("comes back to its box", async () => {
