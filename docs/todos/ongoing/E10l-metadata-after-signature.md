@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E10l` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E10](../../plans/full-editor.md#e10-signatures) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E10h](../done/E10h-revision-diff-and-attacks.md) |
@@ -37,7 +37,7 @@ Classify a change to `/Info`, the XMP stream, the catalog `/Version` or the cata
 **Out of scope** (and which todo covers it)
 
 - Writing metadata under a certification: the planner keeps refusing it ([E10f](../done/E10f-certification-and-locking.md))
-- The render comparison for appearance swaps: [E10j](E10j-signature-ui.md) and E14b ([#895](https://github.com/laudebugs/laminapdf/issues/895))
+- The render comparison for appearance swaps: [E10j](../ready/E10j-signature-ui.md) and E14b ([#895](https://github.com/laudebugs/laminapdf/issues/895))
 
 **Editor facts**
 
