@@ -33,7 +33,7 @@ use crate::op::Effect;
 /// Added in 0.7.0.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Secret {
-    bytes: Vec<u8>,
+    text: String,
     missing: bool,
 }
 
@@ -43,10 +43,7 @@ impl Secret {
     /// Added in 0.7.0.
     #[must_use]
     pub fn new(text: impl AsRef<str>) -> Self {
-        Self {
-            bytes: text.as_ref().as_bytes().to_vec(),
-            missing: false,
-        }
+        Self::from(text.as_ref().to_owned())
     }
 
     /// A secret that is not there: what an op log gives back for a password it never stored.
@@ -55,7 +52,7 @@ impl Secret {
     #[must_use]
     pub const fn missing() -> Self {
         Self {
-            bytes: Vec::new(),
+            text: String::new(),
             missing: true,
         }
     }
@@ -73,15 +70,24 @@ impl Secret {
     /// Added in 0.7.0.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.bytes.is_empty()
+        self.text.is_empty()
     }
 
     /// The bytes, for the code that hashes them. Never log what this returns.
     ///
     /// Added in 0.7.0.
     #[must_use]
-    pub fn expose(&self) -> &[u8] {
-        &self.bytes
+    pub const fn expose(&self) -> &[u8] {
+        self.text.as_bytes()
+    }
+
+    /// The text, for the code that opens a file with it; `None` for a missing secret. Never log
+    /// what this returns.
+    ///
+    /// Added in 0.9.0.
+    #[must_use]
+    pub const fn expose_text(&self) -> Option<&str> {
+        if self.missing { None } else { Some(self.text.as_str()) }
     }
 }
 
@@ -90,10 +96,7 @@ impl From<String> for Secret {
     /// one overwritten when the secret is dropped. Copies made before (a JavaScript string,
     /// the bytes `wasm-bindgen` decoded it from) are out of its reach.
     fn from(text: String) -> Self {
-        Self {
-            bytes: text.into_bytes(),
-            missing: false,
-        }
+        Self { text, missing: false }
     }
 }
 
@@ -106,7 +109,7 @@ impl Default for Secret {
 
 impl Drop for Secret {
     fn drop(&mut self) {
-        self.bytes.zeroize();
+        self.text.zeroize();
     }
 }
 
@@ -124,7 +127,8 @@ impl Serialize for Secret {
 
 impl<'de> Deserialize<'de> for Secret {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        Ok(Option::<String>::deserialize(deserializer)?.map_or_else(Self::missing, Self::new))
+        // `from` takes the deserialised string's buffer, so no unwiped copy of it is dropped here.
+        Ok(Option::<String>::deserialize(deserializer)?.map_or_else(Self::missing, Self::from))
     }
 }
 
@@ -483,6 +487,15 @@ mod tests {
     fn a_password_sent_by_the_caller_is_kept() {
         let secret: Secret = serde_json::from_str("\"hunter2\"").unwrap();
         assert_eq!((secret.expose(), secret.is_missing()), (&b"hunter2"[..], false));
+    }
+
+    #[test]
+    fn a_secret_gives_its_text_back_unless_it_is_missing() {
+        let texts = [Secret::new("pässwörd"), Secret::default(), Secret::missing()];
+        assert_eq!(
+            texts.each_ref().map(Secret::expose_text),
+            [Some("pässwörd"), Some(""), None]
+        );
     }
 
     #[test]

@@ -200,7 +200,9 @@ function bytesOf(input: Uint8Array | ArrayBuffer): Uint8Array {
 
 /**
  * One file {@link Document.merge} brings in: its bytes, its password when it is encrypted, and
- * the name of the bookmark that holds its bookmarks (the file's own title when left out).
+ * the name of the bookmark that holds its bookmarks (the file's own title when left out). The
+ * merged document holds the engine's copy of the password until it is freed; JavaScript can't
+ * wipe the `password` string, as for {@link Document.open}.
  *
  * @since 0.3.0
  */
@@ -503,6 +505,10 @@ export class Document extends Handle<BaseGlue> {
    * differs, the NFKC form is tried too: R5/R6 passwords are prepared with SASLprep, whose
    * normalisation the WebAssembly modules leave out, while R2–R4 passwords must reach
    * the core unchanged.
+   *
+   * The engine holds the password until the document is freed, then overwrites its copy.
+   * JavaScript strings can't be wiped, so `options.password` and its NFKC form stay in memory
+   * for as long as the runtime keeps them.
    *
    * @param bytes - the PDF file.
    * @param options - password, strict mode, limits.

@@ -17,7 +17,7 @@ use laminapdf_cos::Object;
 use laminapdf_model::{OutlineItem, PagePosition};
 use laminapdf_ops::{
     ConformanceWarning, Document, FieldOutcome, MergeDocuments, MergeInput, MergeOptions, MergeSource, Origin,
-    OutlineMerge, SourceId, SplitBy, pending_conformance_warnings,
+    OutlineMerge, Secret, SourceId, SplitBy, pending_conformance_warnings,
 };
 
 fn pages(name: &str) -> Document {
@@ -305,6 +305,27 @@ fn merged_tagged_pages_keep_their_tags_in_a_part_named_after_the_file() {
     assert!(
         !warnings.contains(&ConformanceWarning::ImportedPdfuaUnchecked),
         "{warnings:?}"
+    );
+}
+
+#[test]
+fn a_merge_input_never_prints_its_password() {
+    let input = MergeInput::new(Vec::new()).with_password("hunter2");
+    let printed = format!("{input:?}");
+    assert!(
+        printed.contains("<secret>") && !printed.contains("hunter2"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn a_missing_secret_on_a_merge_input_counts_as_no_password() {
+    let mut input = MergeInput::new(fixture("encrypted/r4-aes-128-user.pdf"));
+    input.password = Some(Secret::missing());
+    let err = Document::merge(vec![input], MergeOptions::default()).unwrap_err();
+    assert!(
+        matches!(err, laminapdf_ops::Error::Cos(laminapdf_cos::Error::PasswordRequired)),
+        "{err:?}"
     );
 }
 

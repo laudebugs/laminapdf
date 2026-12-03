@@ -305,7 +305,7 @@ impl Worker {
             match crate::source::read_whole(handle.as_ref()) {
                 Ok(bytes) => files.push(crate::merge::File {
                     bytes,
-                    password: file.password.as_ref().map(|p| p.expose().to_owned()),
+                    password: file.password,
                     title: file.title,
                 }),
                 Err((kind, code)) => return self.error(req, kind, code),

@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E11l` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E11](../../plans/full-editor.md#e11-security-and-sanitisation) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E11c](../done/E11c-remove-security.md) |
+| Depends on | [E11c](./E11c-remove-security.md) |
 | ADRs | Follows [0017](../../decisions/0017-versioning-and-release.md) (a breaking change takes a minor version) |
 | Branch | `fix/e11l-wipe-held-passwords` |
 | PR title | `fix(ops)!: wipe the passwords held with documents and merge inputs` |
 | Size | S (< 200) |
-| PR | — |
+| PR | [#990](https://github.com/laudebugs/laminapdf/pull/990) |
 
 ## Goal
 
@@ -19,7 +19,7 @@ Wipe every password the Rust side holds for as long as a document or a merge inp
 
 ## Context
 
-- [E11c](../done/E11c-remove-security.md) (#898) made `laminapdf_cos::Document`'s own copy of the open password, the file keys and `Secret` wipe themselves on drop.
+- [E11c](./E11c-remove-security.md) (#898) made `laminapdf_cos::Document`'s own copy of the open password, the file keys and `Secret` wipe themselves on drop.
 - `OpenOptions` still held the password as a plain `Vec<u8>`, and `MergeInput::password` was a public `Option<String>`.
 - [Stability policy](../../stability-policy.md): while the version is `0.x`, a breaking change takes a `minor` changeset.
 
@@ -39,17 +39,17 @@ Wipe every password the Rust side holds for as long as a document or a merge inp
 
 ## Tasks
 
-- [ ] `OpenOptions` holds the password in a wiped buffer
-- [ ] `MergeInput::password` is an `Option<Secret>`
-- [ ] The WASM bindings and the desktop engine hand their password buffers on, not copies
-- [ ] The guide, the TSDoc and the rustdoc say what is wiped and what isn't
-- [ ] A `minor` changeset
+- [x] `OpenOptions` holds the password in a wiped buffer
+- [x] `MergeInput::password` is an `Option<Secret>`
+- [x] The WASM bindings and the desktop engine hand their password buffers on, not copies
+- [x] The guide, the TSDoc and the rustdoc say what is wiped and what isn't
+- [x] A `minor` changeset
 
 ## Acceptance criteria
 
-- [ ] No password stays in an unwiped Rust buffer for the lifetime of a document or a merge input
-- [ ] `Debug` of a `MergeInput` doesn't print its password
-- [ ] Opening, reopening and merging with passwords behave as before
+- [x] No password stays in an unwiped Rust buffer for the lifetime of a document or a merge input
+- [x] `Debug` of a `MergeInput` doesn't print its password
+- [x] Opening, reopening and merging with passwords behave as before
 - [ ] The WASM size budgets hold
 
 ## Post-merge checks
@@ -70,7 +70,7 @@ Wiping can't be observed from safe Rust, so the types are the guarantee.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh clone, added this file in `ongoing/` in its first commit
+- [x] Claimed: the work PR, opened from a fresh clone, added this file in `ongoing/` in its first commit
 - [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green

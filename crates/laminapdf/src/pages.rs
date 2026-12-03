@@ -348,7 +348,8 @@ impl MergeJob {
             }
             check(&self.cancel)?;
             units -= 1;
-            let id = doc.add_source(std::sync::Arc::clone(&input.bytes), input.password.as_deref())?;
+            let password = input.password.as_ref().and_then(laminapdf_ops::Secret::expose_text);
+            let id = doc.add_source(std::sync::Arc::clone(&input.bytes), password)?;
             let mut source = MergeSource::new(id);
             if let Some(title) = &input.title {
                 source = source.with_title(title.clone());

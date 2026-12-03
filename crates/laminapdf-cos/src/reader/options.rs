@@ -3,6 +3,7 @@
 use std::fmt;
 
 use laminapdf_syntax::Limits;
+use zeroize::Zeroizing;
 
 /// How [`Document::open`](crate::Document::open) reads its input.
 ///
@@ -23,7 +24,7 @@ use laminapdf_syntax::Limits;
 pub struct OpenOptions {
     limits: Limits,
     strict: bool,
-    password: Option<Vec<u8>>,
+    password: Option<Zeroizing<Vec<u8>>>,
 }
 
 impl OpenOptions {
@@ -63,10 +64,14 @@ impl OpenOptions {
     /// [`Document::open`](crate::Document::open) fail with
     /// [`Error::WrongPassword`](crate::Error::WrongPassword); it is never printed by `Debug`.
     ///
+    /// The options, and each clone of them, overwrite their password when dropped. A `String` or
+    /// `Vec<u8>` passed here hands over its buffer; a `&str` or slice is copied, and the original
+    /// stays the caller's to wipe.
+    ///
     /// Added in 0.2.0.
     #[must_use]
     pub fn with_password(mut self, password: impl Into<Vec<u8>>) -> Self {
-        self.password = Some(password.into());
+        self.password = Some(Zeroizing::new(password.into()));
         self
     }
 
@@ -91,7 +96,7 @@ impl OpenOptions {
     /// Added in 0.2.0.
     #[must_use]
     pub fn password(&self) -> Option<&[u8]> {
-        self.password.as_deref()
+        self.password.as_deref().map(Vec::as_slice)
     }
 }
 
@@ -114,6 +119,14 @@ mod tests {
     fn debug_redacts_the_password() {
         let options = OpenOptions::default().with_password("hunter2");
         assert!(!format!("{options:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn the_password_is_held_in_a_buffer_wiped_on_drop() {
+        let options = OpenOptions::default().with_password("hunter2");
+        // Safe code can't read freed memory, so the field's type is what guarantees the wipe.
+        let held: Option<&Zeroizing<Vec<u8>>> = options.password.as_ref();
+        assert_eq!(held.map(|p| p.as_slice()), Some(b"hunter2".as_slice()));
     }
 
     #[test]
