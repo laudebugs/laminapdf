@@ -74,44 +74,49 @@ pub(super) fn prune_resources(doc: &mut laminapdf_model::Document, index: usize)
     Ok(())
 }
 
-/// Whether a pattern or a soft mask's group that `resources` name has no resources of its own,
-/// and so may read the page's.
+/// Whether a pattern or a soft mask's group that `resources` name (a graphics state's, or a
+/// shading pattern's graphics state's) has no resources of its own, and so may read the page's.
 pub(super) fn lends_to_groups(doc: &laminapdf_model::Document, resources: &Dict) -> Result<bool> {
-    let streams = |category: &str| -> Result<Vec<Dict>> {
-        let Some(value) = resources.get(category) else {
-            return Ok(Vec::new());
+    let resolve = |value: &Object| -> Result<Option<Object>> {
+        Ok(laminapdf_cos::tolerant(doc.cos().deref(value))?.map(|o| (*o).clone()))
+    };
+    // The group of the soft mask the graphics state `state` sets.
+    let group_of = |state: &Dict| -> Result<Option<Dict>> {
+        let Some(mask) = state.get("SMask").map(resolve).transpose()?.flatten() else {
+            return Ok(None);
         };
-        let Some(entries) = laminapdf_cos::tolerant(doc.cos().deref(value))?.and_then(|o| o.as_dict().cloned()) else {
-            return Ok(Vec::new());
+        let Some(group) = mask.as_dict().and_then(|m| m.get("G").cloned()) else {
+            return Ok(None);
         };
-        let mut out = Vec::new();
+        Ok(match resolve(&group)? {
+            Some(Object::Stream(s)) => Some(s.dict),
+            _ => None,
+        })
+    };
+    let mut lacking = false;
+    for category in ["Pattern", "ExtGState"] {
+        let Some(entries) = resources.get(category).map(resolve).transpose()?.flatten() else {
+            continue;
+        };
+        let Some(entries) = entries.as_dict() else { continue };
         for (_, entry) in entries.iter() {
-            let Some(object) = laminapdf_cos::tolerant(doc.cos().deref(entry))? else {
-                continue;
-            };
-            match &*object {
-                Object::Stream(s) => out.push(s.dict.clone()),
-                Object::Dict(d) => {
-                    // A graphics state: its soft mask's group.
-                    let group = d
-                        .get("SMask")
-                        .map(|m| laminapdf_cos::tolerant(doc.cos().deref(m)))
-                        .transpose()?
-                        .flatten()
-                        .and_then(|m| m.as_dict().and_then(|m| m.get("G").cloned()));
-                    if let Some(group) = group
-                        && let Some(Object::Stream(s)) = laminapdf_cos::tolerant(doc.cos().deref(&group))?.as_deref()
-                    {
-                        out.push(s.dict.clone());
+            let streams = match resolve(entry)? {
+                Some(Object::Stream(s)) => vec![s.dict],
+                // A graphics state, or a shading pattern with one of its own.
+                Some(Object::Dict(d)) => {
+                    let state = match d.get("ExtGState") {
+                        Some(state) => resolve(state)?.and_then(|o| o.as_dict().cloned()),
+                        None => Some(d),
+                    };
+                    match state {
+                        Some(state) => group_of(&state)?.into_iter().collect(),
+                        None => Vec::new(),
                     }
                 }
-                _ => {}
-            }
+                _ => Vec::new(),
+            };
+            lacking |= streams.iter().any(|d| d.get("Resources").is_none());
         }
-        Ok(out)
-    };
-    Ok(streams("Pattern")?
-        .into_iter()
-        .chain(streams("ExtGState")?)
-        .any(|d| d.get("Resources").is_none()))
+    }
+    Ok(lacking)
 }

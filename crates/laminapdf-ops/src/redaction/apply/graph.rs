@@ -6,7 +6,8 @@
 //! the trailer, or applying fails (`redaction-incomplete`).
 //!
 //! What is drawn starts from every page's content and from the appearances (and widget icons)
-//! of every annotation someone can see and no applied mark meets, and follows
+//! of every annotation someone can see and no applied mark meets (one that may or may not be
+//! shown refuses the apply when it draws an original), and follows
 //! every `Do`, Type 3 glyph procedure, tiling pattern, shading and soft-mask group they name,
 //! each name read
 //! against the resources it is drawn with (a form or glyph procedure without its own reads its
@@ -300,7 +301,7 @@ impl<'d> Graph<'d> {
     }
 
     /// Every appearance stream and widget icon of the annotations `kept` says still count.
-    fn appearances(&mut self, kept: &dyn Fn(usize, &Dict) -> Result<bool>) -> Result<()> {
+    fn appearances(&mut self, sight: &dyn Fn(usize, &Dict) -> Result<Sight>, want: Sight) -> Result<()> {
         let doc = self.doc;
         for (index, (_, links)) in crate::annot::every_annotation(doc)?.iter().enumerate() {
             for link in links {
@@ -311,7 +312,7 @@ impl<'d> Graph<'d> {
                 let Some(annotation) = crate::annot::object_dict(doc, object)? else {
                     continue;
                 };
-                if !kept(index, &annotation)? {
+                if sight(index, &annotation)? != want {
                     continue;
                 }
                 let mut streams = Vec::new();
@@ -341,6 +342,20 @@ impl<'d> Graph<'d> {
     }
 }
 
+/// Whether an annotation is drawn, as the draw graph judges it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sight {
+    /// Shown or printed where no applied mark is: what its appearance draws stays.
+    Seen,
+    /// Shown nowhere (hidden, an empty rectangle, off its page), or meeting an applied mark:
+    /// what its appearance draws counts for nothing.
+    Unseen,
+    /// Shown or not depending on the reader or the person (a layer they can turn on, a
+    /// rectangle off the page that doesn't zoom or turn with it, not viewed and not printed):
+    /// an original it draws refuses the apply, since keeping or deleting it would both guess.
+    Unsure,
+}
+
 /// Where applying's marks and the pages' crop boxes are, for judging which annotations draw.
 struct Seen<'a> {
     /// Each marked page's applied marks, as boxes in user space.
@@ -349,46 +364,94 @@ struct Seen<'a> {
     crops: Vec<Option<[f64; 4]>>,
 }
 
-/// Whether the annotation `annotation` on page `index` keeps its appearances counted: someone
-/// can see it, and no applied mark meets it. It is not seen when hidden or not viewed (`/F`
-/// bits 2 and 6, ISO 32000-2 §12.5.3), in an optional content group that is off as the file
-/// opens, or with a rectangle that is empty or off the page's crop box.
-fn seen_where_no_mark_is(
-    doc: &laminapdf_model::Document,
-    seen: &Seen<'_>,
-    index: usize,
-    annotation: &Dict,
-) -> Result<bool> {
+/// How the annotation `annotation` on page `index` is drawn ([`Sight`]). Hidden (`/F` bit 2,
+/// ISO 32000-2 §12.5.3), an empty rectangle, or one off the page's crop box that zooms and turns
+/// with the page is unseen; so is one an applied mark meets. Not viewed (bit 6) but printed (bit
+/// 3) is seen. Not viewed and not printed, in an optional content group off as the file opens,
+/// or off the crop box with `NoZoom` or `NoRotate` (bits 4 and 5, drawn where the reader puts
+/// it) is unsure.
+fn sight_of(doc: &laminapdf_model::Document, seen: &Seen<'_>, index: usize, annotation: &Dict) -> Result<Sight> {
     let flags = match annotation.get("F") {
         Some(f) => tolerant(doc.cos().deref(f))?.and_then(|o| o.as_int()).unwrap_or(0),
         None => 0,
     };
-    if flags & (2 | 32) != 0 {
-        return Ok(false);
+    let (hidden, print, no_zoom, no_rotate, no_view) = (2, 4, 8, 16, 32);
+    if flags & hidden != 0 {
+        return Ok(Sight::Unseen);
+    }
+    // An annotation without a readable rectangle can't be placed, so it is taken as seen.
+    let rect = match annotation.get("Rect") {
+        Some(rect) => tolerant(doc.cos().deref(rect))?.map(|o| (*o).clone()),
+        None => None,
+    };
+    let values: Vec<f64> = match &rect {
+        Some(Object::Array(items)) => items.iter().filter_map(Object::as_f64).collect(),
+        _ => Vec::new(),
+    };
+    if let [ax0, ay0, ax1, ay1] = values.as_slice() {
+        let (ax0, ax1) = (ax0.min(*ax1), ax0.max(*ax1));
+        let (ay0, ay1) = (ay0.min(*ay1), ay0.max(*ay1));
+        let meets = |[x0, y0, x1, y1]: &[f64; 4]| ax0 < *x1 && *x0 < ax1 && ay0 < *y1 && *y0 < ay1;
+        if ax1 <= ax0 || ay1 <= ay0 {
+            return Ok(Sight::Unseen);
+        }
+        if seen.crops.get(index).copied().flatten().is_some_and(|c| !meets(&c)) {
+            return Ok(if flags & (no_zoom | no_rotate) == 0 {
+                Sight::Unseen
+            } else {
+                Sight::Unsure
+            });
+        }
+        if seen.marks.get(&index).is_some_and(|boxes| boxes.iter().any(meets)) {
+            return Ok(Sight::Unseen);
+        }
+    }
+    if flags & no_view != 0 && flags & print == 0 {
+        return Ok(Sight::Unsure);
     }
     if let Some(oc) = annotation.get("OC")
         && doc.optional_content_off(oc)?
     {
-        return Ok(false);
+        return Ok(Sight::Unsure);
     }
-    // An annotation without a readable rectangle can't be placed, so it is taken as seen.
-    let Some(rect) = annotation.get("Rect") else {
-        return Ok(true);
-    };
-    let Some(Object::Array(items)) = tolerant(doc.cos().deref(rect))?.map(|o| (*o).clone()) else {
-        return Ok(true);
-    };
-    let values: Vec<f64> = items.iter().filter_map(Object::as_f64).collect();
-    let [ax0, ay0, ax1, ay1] = values.as_slice() else {
-        return Ok(true);
-    };
-    let (ax0, ax1) = (ax0.min(*ax1), ax0.max(*ax1));
-    let (ay0, ay1) = (ay0.min(*ay1), ay0.max(*ay1));
-    let meets = |[x0, y0, x1, y1]: &[f64; 4]| ax0 < *x1 && *x0 < ax1 && ay0 < *y1 && *y0 < ay1;
-    if ax1 <= ax0 || ay1 <= ay0 || seen.crops.get(index).copied().flatten().is_some_and(|c| !meets(&c)) {
-        return Ok(false);
+    Ok(Sight::Seen)
+}
+
+/// The annotations whose appearance dictionary has a normal appearance (`/N`) now, by object.
+fn with_normal_appearance(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<laminapdf_cos::ObjRef>> {
+    let mut out = Vec::new();
+    for (_, links) in crate::annot::every_annotation(doc)? {
+        for link in links {
+            budget.charge()?;
+            let Some(object) = link.id.as_lamina_id().obj_ref() else {
+                continue;
+            };
+            if normal_appearance(doc, object)? {
+                out.push(object);
+            }
+        }
     }
-    Ok(!seen.marks.get(&index).is_some_and(|boxes| boxes.iter().any(meets)))
+    Ok(out)
+}
+
+/// Whether annotation `object` has an appearance dictionary with a normal appearance that is a
+/// stream or a states dictionary with at least one state.
+fn normal_appearance(doc: &laminapdf_model::Document, object: laminapdf_cos::ObjRef) -> Result<bool> {
+    let Some(annotation) = crate::annot::object_dict(doc, object)? else {
+        return Ok(false);
+    };
+    let Some(ap) = annotation.get("AP") else {
+        return Ok(false);
+    };
+    let Some(ap) = tolerant(doc.cos().deref(ap))?.and_then(|o| o.as_dict().cloned()) else {
+        return Ok(false);
+    };
+    let Some(normal) = ap.get("N") else { return Ok(false) };
+    Ok(match tolerant(doc.cos().deref(normal))?.as_deref() {
+        Some(Object::Stream(_)) => true,
+        Some(Object::Dict(states)) => !states.is_empty(),
+        _ => false,
+    })
 }
 
 /// Takes every reference to one of `gone` out of `value`: a dictionary loses the entry, an
@@ -474,10 +537,11 @@ fn settle_within(
         crops.push(page.crop_box()?.map(|c| [c.x0, c.y0, c.x1, c.y1]));
     }
     let seen = Seen { marks, crops };
+    let sight = |index, annotation: &Dict| sight_of(doc, &seen, index, annotation);
     let drawn = {
         let mut graph = Graph::new(doc, budget);
         graph.pages()?;
-        graph.appearances(&|index, annotation| seen_where_no_mark_is(doc, &seen, index, annotation))?;
+        graph.appearances(&sight, Sight::Seen)?;
         graph.drain()?;
         graph.drawn
     };
@@ -485,6 +549,19 @@ fn settle_within(
     if gone.is_empty() {
         return Ok(());
     }
+    let maybe = {
+        let mut graph = Graph::new(doc, budget);
+        graph.appearances(&sight, Sight::Unsure)?;
+        graph.drain()?;
+        graph.drawn
+    };
+    if maybe.iter().any(|n| gone.contains(n)) {
+        return Err(Error::RedactionIncomplete {
+            page,
+            reason: "an annotation that may be shown draws something it replaced",
+        });
+    }
+    let shown = with_normal_appearance(doc, budget)?;
     for (num, object) in walk::every_object(doc, budget)? {
         if gone.contains(&num) {
             continue;
@@ -497,6 +574,15 @@ fn settle_within(
     }
     for &num in &gone {
         walk::delete(doc, num)?;
+    }
+    // An appearance dictionary left without its normal appearance is invalid (§12.5.5): the
+    // annotation loses it whole and is drawn as having none.
+    for object in shown {
+        if !normal_appearance(doc, object)? {
+            crate::pages::edit_dict(doc, object, |d| {
+                d.remove("AP");
+            })?;
+        }
     }
     // The check: nothing applying replaced and nothing draws is reachable any more.
     if walk::reachable(doc, budget, None)?.iter().any(|n| gone.contains(n)) {

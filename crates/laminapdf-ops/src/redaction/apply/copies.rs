@@ -363,7 +363,8 @@ impl Writing<'_> {
             b"gs" => Some(("ExtGState", false)),
             b"sh" => Some(("Shading", false)),
             b"CS" | b"cs" => Some(("ColorSpace", false)),
-            b"SCN" | b"scn" => Some(("Pattern", true)),
+            // `sc` and `SC` take no pattern by the standard, but lenient readers paint one.
+            b"SCN" | b"scn" | b"SC" | b"sc" => Some(("Pattern", true)),
             b"BDC" | b"DP" => Some(("Properties", false)),
             _ => None,
         }
@@ -419,24 +420,20 @@ impl Writing<'_> {
                 entries.insert(category, d);
             }
         }
-        // A colour space an inline image names is inside the image's own bytes, which can't be
-        // renamed: one the form's resources hold would read the page's in the copy.
-        if form.resources.is_some() {
-            let spaces = entries.get("ColorSpace");
-            for object in ir.objects().iter().filter(|o| o.kind() == ContentObjectKind::Image) {
-                let inline = ir
-                    .operators()
-                    .get(object.operators().start)
-                    .is_some_and(|o| o.inline_image().is_some());
-                let names = if inline {
-                    ir.object_resource_names(object.id())
-                } else {
-                    BTreeSet::new()
-                };
-                if names
-                    .iter()
-                    .any(|n| n.category == "ColorSpace" && spaces.is_some_and(|d| entry(d, &n.name).is_some()))
-                {
+        if let Some(spaces) = entries.get("ColorSpace").filter(|_| form.resources.is_some()) {
+            // A `Default` space stands in for a device space everywhere in the form, which the
+            // page's spaces would do in the copy.
+            let defaults = ["DefaultGray", "DefaultRGB", "DefaultCMYK"];
+            if spaces
+                .iter()
+                .any(|(name, _)| defaults.iter().any(|d| name.as_bytes() == d.as_bytes()))
+            {
+                return Err(self.refuse());
+            }
+            // A space an inline image names is inside the image's own bytes, which can't be
+            // renamed. Any mention of one, wherever it stands in them, counts.
+            for image in ir.operators().iter().filter_map(ContentOp::inline_image) {
+                if spaces.iter().any(|(name, _)| mentions(image, name)) {
                     return Err(self.refuse());
                 }
             }
@@ -567,11 +564,32 @@ fn inside_box(frame: &PageFrame, bounds: Option<laminapdf_model::RectPt>, form: 
     x0 >= bx0 && y0 >= by0 && x1 <= bx1 && y1 <= by1
 }
 
+/// Whether `bytes` hold the name `name` as a token: `/` and the name, not followed by a
+/// character that would go on with it.
+fn mentions(bytes: &[u8], name: &Name) -> bool {
+    let mut token = b"/".to_vec();
+    token.extend_from_slice(name.as_bytes());
+    bytes.windows(token.len()).enumerate().any(|(at, window)| {
+        window == token.as_slice()
+            && bytes
+                .get(at + token.len())
+                .is_none_or(|&b| !laminapdf_syntax::is_regular(b))
+    })
+}
+
 /// Whether the recorded bounds of what `ir` draws (its names read in `resources`) may stop
 /// short of what it paints: a shading painted with `sh` fills the clip (and the clip already
-/// stops at the box), a form it draws may do so in turn, and a Type 3 glyph's procedure draws
-/// what it likes past the glyph's box. A name that can't be read counts as one that may.
-fn paints_past_bounds(doc: &laminapdf_model::Document, ir: &ContentOps, resources: Option<&Dict>) -> Result<bool> {
+/// stops at the box), a form it draws may do so in turn, a Type 3 glyph's procedure draws what
+/// it likes past the glyph's box, and stroked or clipping text reaches past its glyphs' boxes.
+/// Text shown in a font the content didn't name (the caller's, or a graphics state's) may be a
+/// Type 3 font's. A name that can't be read counts as one that may. `state` is the state the
+/// form is drawn with.
+fn paints_past_bounds(
+    doc: &laminapdf_model::Document,
+    ir: &ContentOps,
+    resources: Option<&Dict>,
+    state: &laminapdf_content::GraphicsState,
+) -> Result<bool> {
     let fonts = category_of(doc, resources, "Font")?;
     let xobjects = category_of(doc, resources, "XObject")?;
     let subtype = |held: Option<&Dict>, op: &ContentOp| -> Result<Option<Vec<u8>>> {
@@ -589,11 +607,41 @@ fn paints_past_bounds(doc: &laminapdf_model::Document, ir: &ContentOps, resource
             })
             .and_then(|d| d.get_name("Subtype").map(<[u8]>::to_vec)))
     };
+    let states = category_of(doc, resources, "ExtGState")?;
+    let (mut named_font, mut mode, mut saved) = (false, state.text.render_mode, Vec::new());
     for op in ir.operators() {
         let past = match op.operator().keyword() {
             b"sh" => true,
             b"Do" => subtype(xobjects.as_ref(), op)?.is_none_or(|s| s != b"Image"),
-            b"Tf" => subtype(fonts.as_ref(), op)?.is_none_or(|s| s == b"Type3"),
+            b"Tf" => {
+                named_font = true;
+                subtype(fonts.as_ref(), op)?.is_none_or(|s| s == b"Type3")
+            }
+            // A graphics state that sets a font: that font may be a Type 3 one.
+            b"gs" => {
+                let held = match (states.as_ref(), op.operands().first()) {
+                    (Some(states), Some(Object::Name(name))) => entry(states, name).cloned(),
+                    _ => None,
+                };
+                let dict = match held {
+                    Some(h) => tolerant(doc.cos().deref(&h))?.and_then(|o| o.as_dict().cloned()),
+                    None => None,
+                };
+                dict.is_none_or(|d| d.get("Font").is_some())
+            }
+            b"q" => {
+                saved.push(mode);
+                false
+            }
+            b"Q" => {
+                mode = saved.pop().unwrap_or(mode);
+                false
+            }
+            b"Tr" => {
+                mode = op.operands().first().and_then(Object::as_int).unwrap_or(mode);
+                false
+            }
+            b"Tj" | b"TJ" | b"'" | b"\"" => !named_font || !matches!(mode, 0 | 3),
             _ => false,
         };
         if past {
@@ -603,10 +651,11 @@ fn paints_past_bounds(doc: &laminapdf_model::Document, ir: &ContentOps, resource
     Ok(false)
 }
 
-/// Whether `ir` paints with a pattern (`scn` or `SCN` with a name).
+/// Whether `ir` paints with a pattern (`scn`, `SCN`, or the lenient `sc` and `SC`, with a name).
 fn paints_with_a_pattern(ir: &ContentOps) -> bool {
     ir.operators().iter().any(|op| {
-        matches!(op.operator().keyword(), b"scn" | b"SCN") && matches!(op.operands().last(), Some(Object::Name(_)))
+        matches!(op.operator().keyword(), b"scn" | b"SCN" | b"sc" | b"SC")
+            && matches!(op.operands().last(), Some(Object::Name(_)))
     })
 }
 
@@ -661,11 +710,13 @@ pub(super) fn copy(
         let to_user = form.matrix.then(&state.ctm);
         // A pattern's space is the default space of the stream that paints with it (ISO 32000-2
         // §8.7.2): copied into the page, it would be the page's.
-        if to_user != Matrix::IDENTITY && paints_with_a_pattern(&content) {
+        let inherited = state.fill.pattern.is_some() || state.stroke.pattern.is_some();
+        if to_user != Matrix::IDENTITY && (inherited || paints_with_a_pattern(&content)) {
             return Err(refuse());
         }
         let read_in = form.resources.as_ref().or(resources.as_ref());
-        let clip = paints_past_bounds(doc, &content, read_in)? || !inside_box(&frame, object.bounds(), &form, &to_user);
+        let clip =
+            paints_past_bounds(doc, &content, read_in, state)? || !inside_box(&frame, object.bounds(), &form, &to_user);
         if clip {
             let corners = [
                 (form.bbox.x0, form.bbox.y0),

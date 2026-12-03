@@ -1222,24 +1222,13 @@ mod round_one {
         open(&file(&objects)).with_appearances(AnnotationAppearances)
     }
 
-    /// An annotation no one sees (`/F` not viewed, an optional content group that is off, an empty
-    /// rectangle, one off the page) draws nothing, so it keeps no original.
+    /// An annotation no one sees (an empty rectangle, one off the page) draws nothing, so it
+    /// keeps no original.
     #[test]
     fn appearances_no_one_sees_keep_no_original() {
-        let ocg = "/OCProperties << /OCGs [10 0 R] /D << /OFF [10 0 R] >> >>";
-        for (label, rect, extra, catalog) in [
-            ("no view", "72 300 540 340", "/F 32", ""),
-            ("layer off", "72 300 540 340", "/OC 10 0 R", ocg),
-            ("empty", "72 300 72 300", "", ""),
-            ("off the page", "-900 -900 -800 -880", "", ""),
-        ] {
-            let annotation = format!("<< /Type /Annot /Subtype /Stamp /Rect [{rect}] /AP << /N 9 0 R >> {extra} >>");
-            let mut doc = drawn_on_page_two(
-                &annotation,
-                catalog,
-                "/Annots [8 0 R]",
-                &["<< /Type /OCG /Name (Off) >>".to_owned()],
-            );
+        for (label, rect) in [("empty", "72 300 72 300"), ("off the page", "-900 -900 -800 -880")] {
+            let annotation = format!("<< /Type /Annot /Subtype /Stamp /Rect [{rect}] /AP << /N 9 0 R >> >>");
+            let mut doc = drawn_on_page_two(&annotation, "", "/Annots [8 0 R]", &[]);
             redact(&mut doc, 0, &[("SECRET-r1-2", 0)]).unwrap();
             assert!(!reachable(&doc).contains(&7), "{label}");
         }
@@ -1309,5 +1298,245 @@ mod round_one {
         apply(&mut doc, &marks).unwrap();
         let reach = reachable(&doc);
         assert!(reach.contains(&10) && reach.contains(&9), "{reach:?}");
+    }
+}
+
+/// Review round 2: what an annotation may still show, and what a copy's bounds miss.
+mod round_two {
+    use super::*;
+
+    /// Page 1 draws form 7 under a mark; page 2's annotation 8 (`flags`, `rect`, `extra`)
+    /// has form 7 itself as its appearance.
+    fn appearance_is_the_form(flags: u32, rect: &str, extra: &str, catalog: &str) -> Document {
+        let resources = format!("<< {HELVETICA} /XObject << /Fm1 7 0 R >> >>");
+        open(&file(&[
+            format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>"),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_owned(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources {resources} >>"),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources {resources} /Annots [8 0 R] >>"),
+            content_object("q 1 0 0 1 72 690 cm /Fm1 Do Q"),
+            content_object("BT /F1 12 Tf 72 740 Td (Page two heading) Tj ET"),
+            form_object("0 0 468 40", "", "BT /F1 12 Tf 0 20 Td (Patient: SECRET-r2-1 seen today.) Tj ET"),
+            format!("<< /Type /Annot /Subtype /Stamp /Rect [{rect}] /F {flags} /AP << /N 7 0 R >> {extra} >>"),
+            "<< /Type /OCG /Name (Layer) >>".to_owned(),
+        ]))
+        .with_appearances(AnnotationAppearances)
+    }
+
+    fn annotation(doc: &Document) -> laminapdf_cos::Dict {
+        doc.object(8).unwrap().as_dict().unwrap().clone()
+    }
+
+    /// Not viewed but printed (`/F` 36): it is drawn on paper, so it keeps the original.
+    #[test]
+    fn a_printed_annotation_keeps_the_original() {
+        let mut doc = appearance_is_the_form(36, "72 300 540 340", "", "");
+        redact(&mut doc, 0, &[("SECRET-r2-1", 0)]).unwrap();
+        assert!(reachable(&doc).contains(&7));
+        assert!(annotation(&doc).get("AP").is_some());
+    }
+
+    /// A hidden annotation keeps nothing; its appearance goes whole, never left without `/N`.
+    #[test]
+    fn a_hidden_annotation_loses_its_whole_appearance() {
+        for (flags, rect) in [(2, "72 300 540 340"), (4, "72 900 540 940")] {
+            let mut doc = appearance_is_the_form(flags, rect, "", "");
+            redact(&mut doc, 0, &[("SECRET-r2-1", 0)]).unwrap();
+            assert!(!reachable(&doc).contains(&7), "{flags}");
+            assert!(annotation(&doc).get("AP").is_none(), "{flags}: {:?}", annotation(&doc));
+        }
+    }
+
+    /// Whether these show can't be told (a layer the reader can turn on, a rectangle off the
+    /// crop box that doesn't zoom or turn with the page, an annotation not viewed and not
+    /// printed): applying neither keeps nor deletes what they draw, it refuses.
+    #[test]
+    fn an_annotation_that_may_show_refuses_the_apply() {
+        let layer = "/OCProperties << /OCGs [9 0 R] /D << /OFF [9 0 R] /Order [9 0 R] >> >>";
+        for (label, flags, rect, extra, catalog) in [
+            ("layer off", 4, "72 300 540 340", "/OC 9 0 R", layer),
+            ("no zoom off the crop box", 4 | 8, "72 793 472 828", "", ""),
+            ("not viewed", 32, "72 300 540 340", "", ""),
+        ] {
+            let mut doc = appearance_is_the_form(flags, rect, extra, catalog);
+            let quads = quads_of(&doc, 0, "SECRET-r2-1", 0);
+            let marks = mark(&mut doc, 0, vec![RedactArea::text(quads)]);
+            let marked = snapshot(&doc);
+            let err = apply(&mut doc, &marks).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    laminapdf_ops::Error::RedactionIncomplete {
+                        reason: "an annotation that may be shown draws something it replaced",
+                        ..
+                    }
+                ),
+                "{label}: {err}"
+            );
+            assert_eq!(snapshot(&doc), marked, "{label}");
+        }
+    }
+
+    /// A one-page file drawing form 5 through `placement`, with `page` added to the page's
+    /// resources, `before` drawn before the form, and objects from 6 on.
+    fn one(placement: &str, before: &str, page: &str, resources: &str, content: &str, extra: &[String]) -> Document {
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            page_object(4, &format!("<< {HELVETICA} /XObject << /Fm1 5 0 R >> {page} >>")),
+            content_object(&format!("{before} q {placement} cm /Fm1 Do Q")),
+            String::from_utf8(stream_body(
+                &format!("/Type /XObject /Subtype /Form /BBox [-5 -5 400 30] /Resources << {HELVETICA} {resources} >>"),
+                content.as_bytes(),
+            ))
+            .unwrap(),
+        ];
+        objects.extend(extra.iter().cloned());
+        open(&file(&objects)).with_appearances(AnnotationAppearances)
+    }
+
+    const NAME: &str = "BT /F1 12 Tf 0 0 Td (Name SECRET-r2-2 here) Tj ET";
+
+    fn clips(doc: &Document) -> usize {
+        String::from_utf8_lossy(&content(doc, 0)).matches("W\nn").count()
+    }
+
+    /// Text whose ink the recorded bounds don't hold keeps the box: stroked text (`Tr` 1) with
+    /// a wide line, text shown in the font a graphics state sets, and text shown in the font
+    /// the page set before the form.
+    #[test]
+    fn text_the_bounds_may_not_hold_keeps_the_box() {
+        for (label, before, resources, body) in [
+            ("stroked", "", "", format!("20 w 1 Tr {NAME}")),
+            (
+                "font of a graphics state",
+                "",
+                "/ExtGState << /G0 << /Font [6 0 R 12] >> >>",
+                format!("BT /F1 12 Tf ET /G0 gs BT 0 20 Td (a) Tj ET {NAME}"),
+            ),
+            (
+                "font of the page",
+                "BT /F1 12 Tf ET",
+                "",
+                format!("BT 0 20 Td (a) Tj ET {NAME}"),
+            ),
+        ] {
+            let font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned();
+            let mut doc = one("1 0 0 1 72 690", before, "", resources, &body, &[font]);
+            redact(&mut doc, 0, &[("SECRET-r2-2", 0)]).unwrap();
+            assert_eq!(
+                clips(&doc),
+                1,
+                "{label}: {}",
+                String::from_utf8_lossy(&content(&doc, 0))
+            );
+        }
+    }
+
+    /// A pattern chosen with `sc` (which lenient readers paint), or inherited from the page,
+    /// in a form drawn through a transformation: the pattern would shift, so applying is
+    /// refused.
+    #[test]
+    fn a_pattern_by_sc_or_from_the_page_through_a_transformation_is_refused() {
+        let tiling = String::from_utf8(stream_body(
+            "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>",
+            b"0 0 5 5 re f",
+        ))
+        .unwrap();
+        for (label, before, page, resources, content) in [
+            (
+                "sc",
+                "",
+                "",
+                "/Pattern << /P0 6 0 R >>",
+                format!("/Pattern cs /P0 sc 0 0 100 10 re f 0 g {NAME}"),
+            ),
+            (
+                "from the page",
+                "/Pattern cs /P0 scn",
+                "/Pattern << /P0 6 0 R >>",
+                "",
+                format!("0 0 100 10 re f 0 g {NAME}"),
+            ),
+        ] {
+            let mut doc = one(
+                "2 0 0 2 72 600",
+                before,
+                page,
+                resources,
+                &content,
+                std::slice::from_ref(&tiling),
+            );
+            let err = redact(&mut doc, 0, &[("SECRET-r2-2", 0)]).unwrap_err();
+            assert_eq!(err.code(), "redaction-incomplete", "{label}: {err}");
+        }
+    }
+
+    /// An inline image naming the form's colour space where the simple reading misses it (an
+    /// indexed space's base, a key holding "ID" before it), and a form whose colour spaces
+    /// replace a device space (`/DefaultGray`): copying would change what the image draws.
+    #[test]
+    fn colour_spaces_an_inline_image_reads_from_the_form_are_refused() {
+        let named = "/ColorSpace << /CS0 [/CalRGB << /WhitePoint [0.95 1 1.09] >>] >>";
+        for (label, resources, image) in [
+            (
+                "indexed base",
+                named,
+                "BI /W 1 /H 1 /BPC 8 /CS [/I /CS0 0 <ff>] ID x EI",
+            ),
+            (
+                "key holding ID",
+                named,
+                "BI /W 1 /H 1 /BPC 8 /DP << /GIDS 1 >> /CS /CS0 ID xyz EI",
+            ),
+            (
+                "default space",
+                "/ColorSpace << /DefaultGray [/CalGray << /WhitePoint [0.95 1 1.09] >>] >>",
+                "BI /W 1 /H 1 /BPC 8 /CS /G ID x EI",
+            ),
+        ] {
+            let content = format!("q 10 0 0 10 0 15 cm {image} Q {NAME}");
+            let mut doc = one(
+                "1 0 0 1 72 690",
+                "",
+                "/ColorSpace << /CS0 /DeviceGray >>",
+                resources,
+                &content,
+                &[],
+            );
+            let err = redact(&mut doc, 0, &[("SECRET-r2-2", 0)]).unwrap_err();
+            assert_eq!(err.code(), "redaction-incomplete", "{label}: {err}");
+        }
+    }
+
+    /// A shading pattern in the form whose graphics state's soft mask group has no resources of
+    /// its own: in the page it would read the page's.
+    #[test]
+    fn a_shading_pattern_s_soft_mask_without_resources_is_refused() {
+        let pattern = "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 >> >> /ExtGState << /SMask << /S /Luminosity /G 6 0 R >> >> >>";
+        let group = String::from_utf8(stream_body(
+            "/Type /XObject /Subtype /Form /BBox [0 0 612 792]",
+            b"1 g 0 0 612 792 re f",
+        ))
+        .unwrap();
+        let mut doc = one(
+            "1 0 0 1 0 0",
+            "",
+            "",
+            &format!("/Pattern << /P0 {pattern} >>"),
+            &format!("/Pattern cs /P0 scn 0 0 100 10 re f 0 g q 1 0 0 1 72 690 cm {NAME} Q"),
+            &[group],
+        );
+        let err = redact(&mut doc, 0, &[("SECRET-r2-2", 0)]).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                laminapdf_ops::Error::RedactionIncomplete {
+                    reason: "a mark reaches into a form that can't be copied",
+                    ..
+                }
+            ),
+            "{err}"
+        );
     }
 }
