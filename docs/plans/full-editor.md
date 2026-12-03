@@ -197,7 +197,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `laminapdf-save` encrypt on write (over the B2 crypt filters in `laminapdf-syntax`); public-key handler read; sanitiser as a set of ops with a report.
 - **Save:** `RequiresRewrite`. On signed files, warn that signatures will be invalidated.
 - **Web vs desktop:** identical; keys never leave the device.
-- **Todos:** [E11a](../todos/done/E11a-security-and-sanitisation-feature-plan.md) feature plan · [E11b](../todos/done/E11b-encrypt-on-write.md) AES-256 encryption on write, passwords and permissions; inspect encryption · [E11c](../todos/done/E11c-remove-security.md) Remove security with authorisation and change passwords · [E11d](../todos/done/E11d-sanitiser.md) Sanitiser ops with a report · [E11e](../todos/ready/E11e-public-key-security.md) Public-key (certificate) security: read, write behind a flag · [E11f](../todos/done/E11f-protect-dialog-and-inspector.md) Protect dialog and encryption inspector · [E11g](../todos/done/E11g-sanitise-dialog-and-report.md) Sanitise dialog and report · [E11h](../todos/done/E11h-strip-hidden-content.md) Strip hidden layers and off-page content · [E11i](../todos/done/E11i-sanitiser-follow-ups.md) Sanitiser follow-ups · [E11j](../todos/done/E11j-off-page-annotations-and-shared-form-text.md) Annotations off the page and hidden text in shared forms. The round's plan: [E11 security and sanitisation](editor/e11-security-and-sanitisation.md).
+- **Todos:** [E11a](../todos/done/E11a-security-and-sanitisation-feature-plan.md) feature plan · [E11b](../todos/done/E11b-encrypt-on-write.md) AES-256 encryption on write, passwords and permissions; inspect encryption · [E11c](../todos/done/E11c-remove-security.md) Remove security with authorisation and change passwords · [E11d](../todos/done/E11d-sanitiser.md) Sanitiser ops with a report · [E11e](../todos/ready/E11e-public-key-security.md) Public-key (certificate) security: read, write behind a flag · [E11f](../todos/done/E11f-protect-dialog-and-inspector.md) Protect dialog and encryption inspector · [E11g](../todos/done/E11g-sanitise-dialog-and-report.md) Sanitise dialog and report · [E11h](../todos/done/E11h-strip-hidden-content.md) Strip hidden layers and off-page content · [E11i](../todos/done/E11i-sanitiser-follow-ups.md) Sanitiser follow-ups · [E11j](../todos/done/E11j-off-page-annotations-and-shared-form-text.md) Annotations off the page and hidden text in shared forms · [E11k](../todos/ongoing/E11k-encryption-follow-ups.md) Encryption follow-ups: protected pages as forms, and the viewer's summary. The round's plan: [E11 security and sanitisation](editor/e11-security-and-sanitisation.md).
 
 #### E12. Redaction
 
@@ -407,6 +407,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [x] Hidden layers, off-page content and hidden text (E11h, split from E11d)
 - [x] The Sanitise dialog and report panel (E11g)
 - [x] Annotations off the page, and hidden text every drawing of a shared form hides (E11j)
+- [x] A page of a protected PDF placed from its source, and the web reader's comment summary of a file that needs a password (E11k)
 - [ ] Public-key security: read; write behind a flag
 
 ### E12. Redaction

@@ -269,6 +269,10 @@ impl Document {
     /// for [`laminapdf_cos::Document::may_copy_out`]) may. Any other password is checked as a
     /// fresh add would check it and changes nothing.
     ///
+    /// The ID is also the [`BlobId`](crate::BlobId) of the bytes, and a page placed as a form
+    /// ([`ContentObjectSpec::Form`](crate::ContentObjectSpec::Form)) under it is read from this
+    /// source, with the password given here.
+    ///
     /// # Errors
     /// As [`laminapdf_cos::Document::open`]: `wrong-password` and `password-required` for an
     /// encrypted file, `not-pdf` and the others for one that doesn't open, whether or not the

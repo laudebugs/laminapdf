@@ -601,6 +601,15 @@ async function openModel(
   }
 }
 
+/**
+ * `bytes`, a copy of document `opened` as a save writes it, opened. A copy of an encrypted
+ * file keeps its protection, so it takes the first of the worker's passwords that fits.
+ */
+export async function openSavedCopy(opened: Open, bytes: Uint8Array): Promise<Document> {
+  const { model } = await openModel((o) => Document.open(bytes, o), {}, opened.keys);
+  return model;
+}
+
 /** The passwords a document opened with `password` keeps: none for no password or the empty one. */
 function keysOf(password: string | undefined): string[] {
   return password === undefined || password === "" ? [] : [password];

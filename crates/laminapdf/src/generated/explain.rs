@@ -4082,11 +4082,11 @@ An op adds an image or a page of another PDF to a page, and the bytes it names c
 
 ## Why
 
-Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open without a password and have the page.
+Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open and have the page. Bytes kept with `addBlob` open without a password.
 
 ## How to fix
 
-Pass the bytes of a JPEG, a PNG or a PDF to `addBlob`, and use the blob it returns as the object's `blob`. Convert other image formats, such as WebP or HEIC, to PNG first. For a PDF, count its pages from 0.
+Pass the bytes of a JPEG, a PNG or a PDF to `addBlob`, and use the blob it returns as the object's `blob`. Convert other image formats, such as WebP or HEIC, to PNG first. For a PDF, count its pages from 0. For a PDF that needs a password, call `addSource` with the bytes and the password, and use the ID it returns as the `blob` (in Rust, `add_source` before `page_at`).
 
 ## Example
 
@@ -4369,7 +4369,7 @@ The check stops a limit edited by hand. It does not stop someone who holds the o
 
 Ask for the file's permissions password and give it before the change or the copy (`authenticateOwner` in the SDK), or open the file with that password; for a source, add its bytes again with the permissions password (`addSource`).
 
-Placing a page of a restricted PDF as a picture can't be lifted that way: the bytes are kept as a blob, which opens with the empty password, and the permissions password can't be supplied for a blob. Open that PDF, give its permissions password, and extract the page instead; then place the extracted page. If nobody has it, the protection stays.
+Placing a page of a restricted PDF as a picture is lifted the same way. Add that PDF's bytes with the permissions password (`addSource`) and apply the edit again: a page placed from the same bytes is read from that source. If nobody has the password, the protection stays.
 
 ## Example
 
@@ -4385,6 +4385,7 @@ The decisions and todos behind this code:
 
 - [E11a](../plans/editor/e11-security-and-sanitisation.md): the plan, §2.2
 - [E11c](../todos/done/E11c-remove-security.md): removing and changing protection
+- [E11k](../todos/ongoing/E11k-encryption-follow-ups.md): placing a protected page from its source
 ",
         "not-encrypted" => r#"# `not-encrypted`
 

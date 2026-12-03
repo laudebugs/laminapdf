@@ -27,6 +27,7 @@ use super::spec::{ContentId, ContentLayer};
 use super::{draw, page_parts};
 use crate::annot::Appearances;
 use crate::blob::BlobStore;
+use crate::document::Sources;
 use crate::error::{Error, Result};
 use crate::op::Effect;
 use crate::parent_tree::ParentTree;
@@ -372,7 +373,8 @@ pub(super) fn put(
             let form = if let Some(form) = drawn.get(&key) {
                 *form
             } else {
-                let form = draw(doc, appearances, blobs, &child.spec, Some(&mut fonts))?;
+                // A mark places no page of another PDF, so it reads no source.
+                let form = draw(doc, &Sources::new(), appearances, blobs, &child.spec, Some(&mut fonts))?;
                 drawn.insert(key, form);
                 form
             };

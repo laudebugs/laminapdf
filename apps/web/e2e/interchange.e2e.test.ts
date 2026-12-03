@@ -3,8 +3,9 @@
 // which the saved file keeps; the comments a search leaves shown exported on their own; an XFDF
 // file dropped on the window; flatten.pdf's hidden comments listed but left out of the panel's
 // and Flatten's counts; every comment flattened and the saved file read back; the summary opened
-// in a new tab with the document unchanged; and Flatten on a file certified at P3, which offers
-// only a copy. axe finds nothing serious in the dialogs.
+// in a new tab with the document unchanged, and made of a file that needs a password; and
+// Flatten on a file certified at P3, which offers only a copy. axe finds nothing serious in the
+// dialogs.
 
 import { readFileSync } from "node:fs";
 import { env } from "node:process";
@@ -20,9 +21,19 @@ const REVIEW = new URL("../../../fixtures/annotations/review.pdf", import.meta.u
 const HIDDEN = new URL("../../../fixtures/annotations/flatten.pdf", import.meta.url);
 const XFDF = new URL("../../../fixtures/interchange/review.xfdf", import.meta.url);
 const CERTIFIED_P3 = new URL("../../../fixtures/signed/certified-p3.pdf", import.meta.url);
+const PROTECTED = new URL("../../../fixtures/encrypted/written/r6-user.pdf", import.meta.url);
+/** The protected fixtures' open password, read from their sidecar. */
+const PROTECTED_PASSWORD = (
+  JSON.parse(readFileSync(new URL("expected.json", PROTECTED), "utf8")) as {
+    files: { "r6-user.pdf": { password: string } };
+  }
+).files["r6-user.pdf"].password;
 
-/** The reader with `file` open in Comment mode, a name for comments chosen and no pickers, so files download. */
-async function open(file: URL): Promise<Watched> {
+/**
+ * The reader with `file` open in Comment mode, a name for comments chosen and no pickers, so files
+ * download; `password` answers the prompt of a file that needs one.
+ */
+async function open(file: URL, password?: string): Promise<Watched> {
   const watched = await load(
     browser,
     origin,
@@ -40,6 +51,11 @@ async function open(file: URL): Promise<Watched> {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
+  if (password !== undefined) {
+    const prompt = page.getByRole("dialog", { name: "Enter the password" });
+    await prompt.getByLabel("Password", { exact: true }).fill(password);
+    await prompt.getByRole("button", { name: "Open", exact: true }).click();
+  }
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Comment", exact: true }).click({ timeout: 30_000 });
   return watched;
@@ -349,6 +365,22 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     }
     // The reviewed document still has its six comments and nothing unsaved.
     await expect.poll(() => threads(page).count()).toBe(6);
+    await summary.close();
+    await clean(watched);
+  });
+
+  it("makes a summary of a file that needs a password to open", async () => {
+    const watched = await open(PROTECTED, PROTECTED_PASSWORD);
+    const { page } = watched;
+    await more(page, "Comment summary…");
+    const dialog = page.getByRole("dialog", { name: "Comment summary" });
+    const tab = page.context().waitForEvent("page");
+    await dialog.getByRole("button", { name: "Create summary" }).click();
+    const summary = await tab;
+    await summary.locator(".web-viewer canvas").first().waitFor({ timeout: 60_000 });
+    await dialog.getByText("The summary is open in a new tab.").waitFor();
+    await shot(page, "summary-protected");
+    await shot(summary, "summary-protected-tab");
     await summary.close();
     await clean(watched);
   });

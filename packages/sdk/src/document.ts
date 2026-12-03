@@ -3176,7 +3176,9 @@ export class Document extends Handle<BaseGlue> {
    * pages by. An encrypted file opens with `options.password`, which no op ever holds. Adding a
    * source changes nothing to save or undo. Copying from a source whose open password forbids
    * copying fails with `owner-password-required`; adding the same bytes again with the
-   * permissions password lifts that (any other password changes nothing).
+   * permissions password lifts that (any other password changes nothing). The ID also names
+   * the bytes as a blob: a page placed with `content.add` as `{ form: { blob: id, page } }` is
+   * read from this source, with its password.
    *
    * @throws {@link LaminaPdfError} `wrong-password`, `password-required`, and the errors of a file
    *   that doesn't open.

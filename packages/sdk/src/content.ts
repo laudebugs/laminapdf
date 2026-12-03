@@ -158,7 +158,9 @@ export interface DocumentContent {
    * `object.matrix` places the object's space on the page: an image or a page fills the unit
    * square, so `[w, 0, 0, h, x, y]` draws it `w` by `h` points with its top-left corner at
    * `(x, y)`; a shape's path is in page space, so the identity draws it where its points are.
-   * Add the bytes an image or a page names with {@link Document.addBlob} first.
+   * Add the bytes an image or a page names with {@link Document.addBlob} first. For a page of
+   * a PDF that needs a password, or whose limits forbid copying, add that PDF with
+   * {@link Document.addSource} and the password instead, and give the source's ID as `blob`.
    *
    * ```ts
    * const blob = doc.addBlob(logoPng);
@@ -173,7 +175,8 @@ export interface DocumentContent {
    *
    * @throws {@link LaminaPdfError} `content-id-in-use`, `content-object-invalid`,
    *   `content-needs-alt-text` (a picture without `alt` in a PDF/UA-1 file), `unknown-blob`,
-   *   `invalid-op`; as {@link Document.apply}.
+   *   `owner-password-required` (a page of a PDF whose limits forbid copying), `invalid-op`;
+   *   as {@link Document.apply}.
    *
    * @since 0.7.0
    */

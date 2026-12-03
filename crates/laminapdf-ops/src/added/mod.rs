@@ -38,6 +38,7 @@ pub use text::{AddText, TagChoice};
 
 use crate::annot::{AnnotColor, AppearanceRefusal, Appearances, IntentSpace, Opacity};
 use crate::blob::{BlobId, BlobStore};
+use crate::document::Sources;
 use crate::error::{Error, Result};
 use crate::op::Effect;
 use crate::wire;
@@ -172,6 +173,7 @@ impl AddContentObject {
     pub(crate) fn apply_to(
         &self,
         doc: &mut laminapdf_model::Document,
+        sources: &Sources,
         appearances: Option<&dyn Appearances>,
         blobs: &BlobStore,
     ) -> Result<Effect> {
@@ -183,6 +185,7 @@ impl AddContentObject {
         }
         add_object(
             doc,
+            sources,
             appearances,
             blobs,
             &Added {
@@ -232,6 +235,7 @@ impl<'a> Tagging<'a> {
 /// Draws an object and puts it on its page: the one path of `AddContentObject` and `AddText`.
 pub(crate) fn add_object(
     doc: &mut laminapdf_model::Document,
+    sources: &Sources,
     appearances: Option<&dyn Appearances>,
     blobs: &BlobStore,
     add: &Added<'_>,
@@ -252,7 +256,7 @@ pub(crate) fn add_object(
     if picture && add.tagging.alt().is_none() && crate::pages::claims_pdfua(doc)? {
         return Err(Error::ContentNeedsAltText);
     }
-    let form = draw(doc, appearances, blobs, add.object, None)?;
+    let form = draw(doc, sources, appearances, blobs, add.object, None)?;
     let private = Private {
         id: add.id.clone(),
         kind: add.object.kind().to_owned(),
@@ -548,6 +552,7 @@ impl UpdateContentObject {
     pub(crate) fn apply_to(
         &self,
         doc: &mut laminapdf_model::Document,
+        sources: &Sources,
         appearances: Option<&dyn Appearances>,
         blobs: &BlobStore,
     ) -> Result<Effect> {
@@ -591,7 +596,7 @@ impl UpdateContentObject {
             if let (true, ContentObjectSpec::Image { crop, .. }) = (crop_only, &spec) {
                 set_bbox(doc, form, crop.unwrap_or(ContentObjectSpec::UNIT))?;
             } else {
-                form = draw(doc, appearances, blobs, &spec, None)?;
+                form = draw(doc, sources, appearances, blobs, &spec, None)?;
             }
             private.spec = Some(spec);
         }
@@ -806,17 +811,26 @@ fn page_ref(page: &laminapdf_cos::Page, id: &PageId) -> Result<ObjRef> {
 /// Draws `spec`'s form through the document's generator.
 fn draw(
     doc: &mut laminapdf_model::Document,
+    sources: &Sources,
     appearances: Option<&dyn Appearances>,
     blobs: &BlobStore,
     spec: &ContentObjectSpec,
     fonts: Option<&mut crate::annot::FontSet>,
 ) -> Result<ObjRef> {
     let generator = appearances.ok_or(Error::AppearanceUnavailable)?;
+    let opened_here;
     let source = match spec {
         ContentObjectSpec::Form { blob, page } => {
             let bytes = blobs.get(blob).ok_or(Error::UnknownBlob(*blob))?;
-            let source = laminapdf_model::Document::open(bytes.clone(), laminapdf_model::OpenOptions::default())
-                .map_err(|_| Error::ContentObjectInvalid)?;
+            // A source held under the same ID is these bytes, opened with its password and
+            // perhaps authorised since: no op holds a password, so this is how one reaches a form.
+            let source = if let Some(held) = sources.get(blob) {
+                held
+            } else {
+                opened_here = laminapdf_model::Document::open(bytes.clone(), laminapdf_model::OpenOptions::default())
+                    .map_err(|_| Error::ContentObjectInvalid)?;
+                &opened_here
+            };
             // The page is copied into this document without the source's protection.
             crate::security::authorise_copy_out(source.cos())?;
             let count = source.pages().map_err(|_| Error::ContentObjectInvalid)?.len();
@@ -842,7 +856,7 @@ fn draw(
     let request = ContentRequest {
         spec,
         blobs,
-        source: source.as_ref(),
+        source,
         intent: crate::annot::add::intent_space(doc)?,
     };
     generator.check_content(&request).map_err(content_error)?;
