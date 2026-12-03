@@ -40,6 +40,9 @@ pub struct Secret {
 impl Secret {
     /// A secret of `text`'s UTF-8 bytes (an empty one is a password that is not set).
     ///
+    /// The text is copied, so pass a reference and wipe the original yourself: a `String` moved
+    /// in is dropped unwiped. `Secret::from(String)` takes over the buffer instead.
+    ///
     /// Added in 0.7.0.
     #[must_use]
     pub fn new(text: impl AsRef<str>) -> Self {
@@ -318,7 +321,7 @@ pub struct SetEncryption {
 
 impl SetEncryption {
     /// An op with `user` and `owner` passwords (either may be empty, not both), everything
-    /// allowed and the metadata encrypted.
+    /// allowed and the metadata encrypted. Both passwords are copied, as by [`Secret::new`].
     ///
     /// Added in 0.7.0.
     #[must_use]
