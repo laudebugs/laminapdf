@@ -152,7 +152,15 @@ export class TextTool {
 
   /** Sets the picked lines in registry font `id`. */
   async setFont(id: string): Promise<boolean> {
-    return this.editor.style({ font: await this.#host.fonts.name(id) });
+    let font: string;
+    try {
+      font = await this.#host.fonts.name(id);
+    } catch (error) {
+      console.error("The font for the picked lines didn't load", error);
+      this.#host.say(laterMessage("content.font.unloaded.change"));
+      return false;
+    }
+    return this.editor.style({ font });
   }
 
   /** Switches to Select with the block around the picked line picked, to move or delete it. */

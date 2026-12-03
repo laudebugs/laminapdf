@@ -52,7 +52,7 @@ function png(width: number, height: number): Buffer {
 }
 
 /** The reader with `file` open in Edit mode, no file pickers of the browser's own. */
-async function edit(file: URL | string): Promise<Watched> {
+async function edit(file: URL | string, options: { serviceWorkers?: "block" } = {}): Promise<Watched> {
   const watched = await load(
     browser,
     origin,
@@ -63,7 +63,7 @@ async function edit(file: URL | string): Promise<Watched> {
         Reflect.deleteProperty(window, "showSaveFilePicker");
       },
     } as never,
-    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1600 }, bypassCSP: true },
+    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1600 }, bypassCSP: true, ...options },
   );
   const { page } = watched;
   const chooser = page.waitForEvent("filechooser");
@@ -412,6 +412,36 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     await selectByClick(again.page, [110, 130], "Rectangle");
     await clean(again);
     await clean(watched);
+  });
+
+  it("keeps typed text in its box while a font it needs can't be downloaded, and saves it once it can", async () => {
+    // Issue #974. Blocked service workers: the page's own fetch of the font is the one made to fail.
+    const watched = await edit(TEXT, { serviceWorkers: "block" });
+    const { page } = watched;
+    const fonts = /\.(ttf|otf)$/;
+    await page.route(fonts, (route) => route.abort("failed"));
+    await toolbar(page).getByRole("button", { name: "Add text", exact: true }).click();
+    await drag(page, [72, 60], [330, 60]);
+    const box = page.getByRole("textbox", { name: "New text box on page 1, edit text" });
+    await box.waitFor();
+    // Helvetica has no ∑, so saving the box downloads a font that does.
+    await box.pressSequentially("Total ∑");
+    await inspectorOf(page).getByRole("button", { name: "Done", exact: true }).click();
+    const said = page.getByText("Couldn’t load a font this text needs");
+    await said.waitFor();
+    expect(await box.inputValue()).toBe("Total ∑");
+
+    // A press elsewhere with Add text still on doesn't replace the box.
+    await click(page, 200, 300);
+    await said.waitFor();
+    expect(await box.inputValue()).toBe("Total ∑");
+
+    await page.unroute(fonts);
+    await inspectorOf(page).getByRole("button", { name: "Done", exact: true }).click();
+    await changes(page, 1);
+    await box.waitFor({ state: "hidden" });
+    expect((await read(await save(page))).text).toContain("Total ∑");
+    await watched.page.close();
   });
 
   it("places a text box and a shape from the keyboard, with no pointer", async () => {

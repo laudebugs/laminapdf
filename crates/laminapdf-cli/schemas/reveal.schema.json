@@ -243,6 +243,13 @@
           },
           "type": "array"
         },
+        "offPageAnnotations": {
+          "description": "Pages with annotations that lie wholly outside the page (its `CropBox`).",
+          "items": {
+            "$ref": "#/$defs/OffPageEntry"
+          },
+          "type": "array"
+        },
         "redactions": {
           "description": "Pages with unapplied `Redact` annotations.",
           "items": {
@@ -271,7 +278,8 @@
       "required": [
         "text",
         "layersOff",
-        "redactions"
+        "redactions",
+        "offPageAnnotations"
       ],
       "type": "object"
     },
@@ -368,6 +376,26 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "OffPageEntry": {
+      "description": "A page's annotations that lie wholly outside it.",
+      "properties": {
+        "count": {
+          "description": "How many annotations, widgets and unapplied redactions included; a popup that follows\na parent isn't counted apart from it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page": {
+          "$ref": "#/$defs/PageRef",
+          "description": "The page."
+        }
+      },
+      "required": [
+        "page",
+        "count"
+      ],
       "type": "object"
     },
     "PageRef": {
@@ -642,7 +670,7 @@
     },
     "hiddenContent": {
       "$ref": "#/$defs/HiddenContent",
-      "description": "Hidden text, layers off by default, and unapplied redactions."
+      "description": "Hidden text, layers off by default, unapplied redactions and annotations off the page."
     },
     "history": {
       "$ref": "#/$defs/RevealHistory",

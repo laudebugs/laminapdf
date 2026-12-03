@@ -23,7 +23,7 @@ const MAX_DEPTH: usize = 256;
 
 /// What a content stream outside the pages is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Role {
+pub(super) enum Role {
     Form,
     Pattern,
     /// A Type 3 glyph procedure, whose resources are its font's.
@@ -33,15 +33,15 @@ enum Role {
 /// One content stream outside the pages, with the resources its names resolve against: `None`
 /// when they can't be told (a glyph procedure of a font without resources draws with each
 /// page's, and one that two fonts share may draw with either's), so no group in it is decided.
-struct Shared {
-    object: ObjRef,
-    stream: Stream,
-    resources: Option<Rc<Dict>>,
-    role: Role,
+pub(super) struct Shared {
+    pub(super) object: ObjRef,
+    pub(super) stream: Stream,
+    pub(super) resources: Option<Rc<Dict>>,
+    pub(super) role: Role,
 }
 
 /// A Type 3 font that is an object with resources of its own, and its glyph procedures.
-struct Font {
+pub(super) struct Font {
     object: ObjRef,
     resources: Rc<Dict>,
     procs: BTreeSet<u32>,
@@ -51,7 +51,7 @@ struct Font {
 type Glyphs = BTreeMap<u32, Option<Rc<Dict>>>;
 
 /// The dictionary `key` of `dict` names, read through a reference.
-fn sub_dict(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> Result<Option<Dict>> {
+pub(super) fn sub_dict(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> Result<Option<Dict>> {
     Ok(match dict.get(key) {
         Some(value) => tolerant(doc.cos().deref(value))?.and_then(|o| o.as_dict().cloned()),
         None => None,
@@ -143,7 +143,7 @@ fn glyph_procs(
 /// Every content stream outside the pages, by object number, and the Type 3 fonts whose
 /// resources may lose names: those that are objects with resources of their own. A font that is
 /// a direct dictionary has its glyph procedures read too, but its resources stay as they are.
-fn collect(doc: &laminapdf_model::Document, budget: &Budget) -> Result<(Vec<Shared>, Vec<Font>)> {
+pub(super) fn collect(doc: &laminapdf_model::Document, budget: &Budget) -> Result<(Vec<Shared>, Vec<Font>)> {
     let mut out: BTreeMap<u32, Shared> = BTreeMap::new();
     let mut glyphs = Glyphs::new();
     let mut fonts = Vec::new();
@@ -211,7 +211,7 @@ fn limit_cost(doc: &laminapdf_model::Document) -> usize {
 
 /// The IR of a stream outside the pages; `None` when it can't be read, the work it cost charged.
 /// A stream that is read is charged by its caller.
-fn read(
+pub(super) fn read(
     doc: &laminapdf_model::Document,
     object: ObjRef,
     stream: &Stream,
@@ -243,7 +243,7 @@ fn read(
 }
 
 /// The `XObject`s `ir` draws, by object number, its names resolved against `resources`.
-fn drawn(
+pub(super) fn drawn(
     doc: &laminapdf_model::Document,
     ir: &ContentOps,
     resources: Option<&Dict>,
@@ -406,7 +406,7 @@ pub(super) fn draws_clipping(doc: &laminapdf_model::Document, budget: &Budget) -
 }
 
 /// The appearance streams of every annotation, by object number.
-fn appearances(doc: &laminapdf_model::Document, budget: &Budget) -> Result<BTreeSet<u32>> {
+pub(super) fn appearances(doc: &laminapdf_model::Document, budget: &Budget) -> Result<BTreeSet<u32>> {
     let mut out = BTreeSet::new();
     for (_, links) in every_annotation(doc)? {
         for link in links {
@@ -564,7 +564,7 @@ fn without(doc: &laminapdf_model::Document, resources: &Dict, dropped: &BTreeSet
 /// Type 3 font they name borrows them; and, for a form, the replacement text of the structure
 /// elements whose content went cleared. Returns the names a rewritten stream no longer uses
 /// (a glyph procedure's are its font's to drop); `None` when it wasn't rewritten.
-fn write(
+pub(super) fn write(
     doc: &mut laminapdf_model::Document,
     shared: &Shared,
     mut plan: Plan,
@@ -695,7 +695,7 @@ fn draws_blind(ir: &ContentOps) -> bool {
 
 /// Merges the kept items from `first` on into those before them, one for each kind, object and
 /// page, at the larger count.
-fn merge_kept(report: &mut SanitiseReport, first: usize) {
+pub(super) fn merge_kept(report: &mut SanitiseReport, first: usize) {
     let later: Vec<KeptItem> = report.hidden_kept.split_off(first);
     let mut at: BTreeMap<(KeptKind, Option<u32>, Option<u32>), usize> = report
         .hidden_kept
@@ -775,11 +775,6 @@ pub(super) fn strip(
     prune_fonts(doc, &fonts, &glyphs, budget)?;
     let edited = !changed.is_empty();
     layers.lost = with_callers(changed, &draws, budget)?;
-    let callers: BTreeSet<u32> = draws
-        .iter()
-        .filter(|(_, drawn)| drawn.iter().any(|n| layers.lost.contains(n)))
-        .map(|(&form, _)| form)
-        .collect();
     let first = report.hidden_kept.len();
     // What a stream whose names can't be resolved draws may be one of them.
     if !layers.lost.is_empty() {
@@ -789,21 +784,69 @@ pub(super) fn strip(
                 .map(|n| KeptItem::new(KeptKind::AlternateTextKept, Some(n), None, 1)),
         );
     }
-    if !callers.is_empty() {
-        for shared in collect(doc, budget)?.0 {
-            if !callers.contains(&shared.object.num) {
-                continue;
-            }
-            let (mut planned, ir) = plan(doc, &shared, layers, budget)?;
-            // The first pass listed what this stream keeps.
-            planned.kept.retain(|k| k.kind == KeptKind::AlternateTextKept);
-            if let Some(ir) = ir {
-                write(doc, &shared, planned, ir, report, after, budget)?;
-            }
-        }
-    }
+    let lost = layers.lost.clone();
+    reclear(doc, layers, &draws, &lost, report, after, budget)?;
     merge_kept(report, first);
     Ok(edited)
+}
+
+/// Plans and writes once more each stream that, by `draws`, draws one of `lost`, so that what
+/// stands in for it there goes too.
+fn reclear(
+    doc: &mut laminapdf_model::Document,
+    layers: &mut Layers,
+    draws: &BTreeMap<u32, BTreeSet<u32>>,
+    lost: &BTreeSet<u32>,
+    report: &mut SanitiseReport,
+    after: &mut Aftermath,
+    budget: &Budget,
+) -> Result<()> {
+    let callers: BTreeSet<u32> = draws
+        .iter()
+        .filter(|(_, drawn)| drawn.iter().any(|n| lost.contains(n)))
+        .map(|(&form, _)| form)
+        .collect();
+    if callers.is_empty() {
+        return Ok(());
+    }
+    for shared in collect(doc, budget)?.0 {
+        if !callers.contains(&shared.object.num) {
+            continue;
+        }
+        let (mut planned, ir) = plan(doc, &shared, layers, budget)?;
+        // The first pass listed what this stream keeps.
+        planned.kept.retain(|k| k.kind == KeptKind::AlternateTextKept);
+        if let Some(ir) = ir {
+            write(doc, &shared, planned, ir, report, after, budget)?;
+        }
+    }
+    Ok(())
+}
+
+/// Notes that the forms `lost` lost content after [`strip`] ran: they and every form that
+/// draws one join [`Layers::lost`], and what stands in for them in the streams outside the
+/// pages goes.
+pub(super) fn after_loss(
+    doc: &mut laminapdf_model::Document,
+    layers: &mut Layers,
+    lost: BTreeSet<u32>,
+    report: &mut SanitiseReport,
+    after: &mut Aftermath,
+    budget: &Budget,
+) -> Result<()> {
+    let mut draws = BTreeMap::new();
+    for shared in collect(doc, budget)?.0 {
+        if let Some(ir) = read(doc, shared.object, &shared.stream, budget)? {
+            budget.spend(ir.operators().len())?;
+            draws.insert(shared.object.num, drawn(doc, &ir, shared.resources.as_deref(), budget)?);
+        }
+    }
+    let all = with_callers(lost, &draws, budget)?;
+    layers.lost.extend(all.iter().copied());
+    let first = report.hidden_kept.len();
+    reclear(doc, layers, &draws, &all, report, after, budget)?;
+    merge_kept(report, first);
+    Ok(())
 }
 
 /// How many removals the plans of the streams outside the pages would still make.

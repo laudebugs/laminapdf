@@ -26,7 +26,8 @@ pub enum RemovedKind {
     Thumbnail,
     /// A modification date an object keeps for itself (`/LastModified`, §14.6).
     LastModified,
-    /// An annotation: a comment, markup or file attachment, with its popup and replies.
+    /// An annotation: a comment, markup or file attachment, with its popup and replies; in
+    /// hidden content, one in an off layer or wholly outside the page.
     Annotation,
     /// An embedded file: a file specification with an `/EF` entry (§7.11.4).
     EmbeddedFile,
@@ -79,9 +80,10 @@ pub enum RemovedKind {
     OffPageContent,
     /// Text `laminapdf reveal` counts as hidden: one item per text object and reason, whose
     /// `subtype` is `low-contrast` (near white on nothing), `tiny` (under 1 point), `covered`
-    /// (painted over by the page's own content) or `off-page` (a run wholly outside the page
-    /// in a text object that has text on it). The glyphs that go leave a gap as wide as they
-    /// were.
+    /// (painted over by the page's content) or `off-page` (a run wholly outside the page
+    /// in a text object that has text on it). `holder` is the page, with its `index`, or, for
+    /// text every drawing of a Form XObject hides, the form. The glyphs that go leave a gap as
+    /// wide as they were.
     ///
     /// Added in 0.7.0.
     HiddenText,
@@ -115,8 +117,9 @@ pub enum KeptKind {
     /// never happened stays: `object` on page `index`. Apply it,
     /// then sanitise.
     RedactionMark,
-    /// Hidden text drawn inside a Form XObject, which another page may show: `count` glyphs on
-    /// page `index`.
+    /// Hidden text drawn inside a Form XObject that stays: another place that draws the form
+    /// shows it, or may (an annotation's appearance, a pattern, text that would need a
+    /// different gap there), or it can't be taken out. `count` glyphs on page `index`.
     HiddenTextInForm,
     /// Content or an annotation in an optional content group whose state can't be decided (a
     /// membership or expression no standard defines, a group outside the configuration's
@@ -130,7 +133,8 @@ pub enum KeptKind {
     NotRemovable,
     /// Content that can't be read: page `index`, or form `object`.
     UnreadableContent,
-    /// A form field's widget in an off group: `object` on page `index`.
+    /// A form field's widget in an off group or wholly outside the page: `object` on page
+    /// `index`.
     FormField,
     /// Text an annotation's appearance covers (a comment's box, an unapplied redaction): the
     /// annotation can be moved or removed, so the text isn't hidden content. `count` runs on
@@ -138,7 +142,9 @@ pub enum KeptKind {
     CoveredByAnnotation,
     /// Content outside the page by its box whose ink may still reach onto it: a wide stroke, a
     /// tall glyph, or text in a Type 3 font (whose glyphs may draw anywhere), however far off.
-    /// `count` objects on page `index`.
+    /// `count` objects on page `index`. Or an annotation a viewer may draw onto the page
+    /// though its `/Rect` is off it ([`laminapdf_model::OffPage::MayReach`]): the annotation
+    /// `object`.
     NearPageEdge,
     /// Text drawn under a blend mode other than `Normal` or a soft mask, whose colour on the
     /// page can't be told, so it isn't judged low contrast: `count` text objects on page
@@ -369,7 +375,7 @@ pub struct SanitiseReport {
     /// Actions and scripts, and the XFA part with its packets.
     pub active_content: Vec<Removed>,
     /// Content in off layers, content outside the page, hidden text, annotations in off layers
-    /// and the off groups themselves.
+    /// or wholly outside the page, and the off groups themselves.
     ///
     /// Added in 0.7.0.
     pub hidden_content: Vec<Removed>,

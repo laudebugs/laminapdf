@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use laminapdf_cos::{Dict, Object, Result};
 
 use super::{Annotation, FormField, Owner, Scan, Trigger, name_of, text_of};
+use crate::annot_off_page::OffPage;
 use crate::document::Document;
 use crate::page::{HIDDEN_ANNOT_FLAGS, Page};
 
@@ -17,27 +18,21 @@ impl Scan<'_> {
     /// Each page's `/AA` and annotations: their subtype, author and comment, their actions,
     /// and the files `FileAttachment` annotations hold.
     pub(super) fn pages(&mut self) -> Result<()> {
-        let pages = self.doc.pages()?;
+        let doc = self.doc;
+        let off = doc.off_page_annotations()?;
+        let pages = doc.pages()?;
         for (index, page) in pages.iter().enumerate() {
             let dict = &page.cos().dict;
             self.additional(dict, &Owner::Page(index))?;
-            let Some(annots) = dict.get("Annots") else { continue };
-            let Some(annots) = self.read(annots)? else { continue };
-            for entry in annots.as_array().unwrap_or_default() {
-                self.annotation(index, entry)?;
-            }
+            doc.each_annotation(&page, |id, _, annot| {
+                let outside = off.get(&id) == Some(&OffPage::Outside);
+                self.annotation(index, id.as_lamina_id().obj_ref().map(|r| r.num), annot, outside)
+            })?;
         }
         Ok(())
     }
 
-    fn annotation(&mut self, page: usize, entry: &Object) -> Result<()> {
-        let object = entry.as_ref().map(|r| r.num);
-        let Some(annot) = self.read(entry)? else {
-            return Ok(());
-        };
-        let Some(dict) = annot.as_dict() else {
-            return Ok(());
-        };
+    fn annotation(&mut self, page: usize, object: Option<u32>, dict: &Dict, off_page: bool) -> Result<()> {
         let subtype = subtype(self.doc, dict)?;
         let owner = Owner::Annotation { page, object };
         if let Some(a) = dict.get("A") {
@@ -52,6 +47,7 @@ impl Scan<'_> {
             object,
             author,
             contents,
+            off_page,
         });
         Ok(())
     }
