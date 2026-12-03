@@ -8,7 +8,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, soon, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -48,12 +48,6 @@ const threads = (page: Page) => panel(page).locator(".paper-comment-thread");
 /** The thread whose note is `note`. */
 const thread = (page: Page, note: string) =>
   threads(page).filter({ has: page.locator(".paper-comment-thread-note", { hasText: note }) });
-
-/**
- * `expect.poll` with 30 s rather than 1 s: each step waits on the worker reading the document's
- * threads again, which a busy machine takes longer than a second over.
- */
-const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 30_000 });
 
 /** Saves (a download): every page's annotations as pdf.js reads them. */
 async function saved(page: Page) {

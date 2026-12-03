@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, soon, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -57,7 +57,7 @@ const hiddenThreads = (page: Page) => threads(page).filter({ has: page.getByText
 /** Opens the Comments panel on flatten.pdf and waits for its eleven threads; the first read can take over a second. */
 async function openThreads(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Comments", exact: true }).click();
-  await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBe(11);
+  await soon(() => threads(page).count()).toBe(11);
 }
 
 /** Where screenshots of the dialogs go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -183,7 +183,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await page.getByRole("button", { name: "Comments", exact: true }).click();
     await panel(page).getByRole("textbox", { name: "Search comments" }).fill("Second");
     // The search waits for the document's first read of its threads, which can take over a second.
-    await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBe(1);
+    await soon(() => threads(page).count()).toBe(1);
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Export comments…" }).click();
     const dialog = page.getByRole("dialog", { name: "Export comments" });
@@ -329,14 +329,14 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });
     await dialog.waitFor();
     // The panel behind the dialog reads the threads on its own, which can take over a second.
-    await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBeGreaterThan(0);
+    await soon(() => threads(page).count()).toBeGreaterThan(0);
     const total = await threads(page).count();
     await shot(page, "flatten");
     expect(await serious(page)).toEqual([]);
     await dialog.getByText(/^On this page/).click();
     expect(await dialog.getByRole("radio", { name: /^On this page/ }).isChecked()).toBe(true);
     await dialog.getByRole("button", { name: /^Flatten \d+ comments?$/ }).click();
-    await expect.poll(() => threads(page).count(), { timeout: 30_000 }).toBeLessThan(total);
+    await soon(() => threads(page).count()).toBeLessThan(total);
 
     const after = await savedPages(page);
     // The note placed on page 2 is part of its content now, and the page's own note stays (it is not one of
