@@ -57,9 +57,9 @@ Once you know what a file holds, you can take it out. `Sanitise` removes the cat
 | --- | --- |
 | `metadata` | The document information, the XMP metadata, metadata on single objects, application data, modification dates and page thumbnails |
 | `attachments` | Embedded files and the comments that hold them |
-| `active-content` | Scripts, actions that run on their own, actions that launch a program, submit a form, import data or open a link outside the file, XFA forms, rich media, named renditions, and what a viewer would fetch from another file or the web: a reference XObject's `/Ref`, a stream's external data, a movie stored elsewhere |
+| `active-content` | Scripts, actions that run on their own, actions that launch a program, submit a form, import data or open a link outside the file, XFA forms, rich media, named renditions, and references to another file or the web: a reference XObject's `/Ref`, a stream's external data, a movie stored elsewhere, a colour profile an output intent names by reference and an image's print-shop (OPI) reference |
 | `annotations` | Comments and markup; links, form fields and redaction marks never applied stay |
-| `hidden-content` | Layers that are turned off (their text, images and comments, and the layers themselves), content wholly outside the page, and text drawn white on nothing, under 1 point or under something painted over it |
+| `hidden-content` | Layers that are turned off (their text, images and comments, wherever they are drawn, and the layers themselves), content wholly outside the page, and text drawn white on nothing, under 1 point or under something painted over it |
 | `history` | Earlier revisions and objects nothing refers to |
 
 `reveal` lists plain links (`URI` to a web address, `GoToR` to another file) without counting them as active content, since a person follows them only by choosing to; the sanitiser removes them all the same. Other actions whose target is another file or the web, such as an embedded-file jump, a thread or a rendition reading a file from elsewhere, do count.
@@ -70,12 +70,13 @@ Form values stay. Hidden content goes without turning a page into a picture: tex
 - Text hidden by its clip, and redaction marks never applied. Apply the redactions first, then sanitise.
 - Hidden text inside a form, which more than one page may draw, hidden on one and plain on another. Text under an annotation's appearance, such as a comment's box or an unapplied redaction, which a reader can move or remove. Text drawn with a blend mode, whose colour on the page can't be told. Content outside the page whose ink may still reach onto it.
 - Content whose layer Lamina PDF can't decide, and content it can't take out, such as a shape that clips what follows. A layer that something kept still names stays turned off.
+- Replacement text that the file also uses for content that stays. Screen readers and copy and paste take such text in place of what is drawn. Replacement text that only removed content used goes with it.
 
 A font a page embeds keeps every glyph it was made with, so the shapes of removed characters can stay in the font after a sanitise, though no page draws them.
 
 So `reveal` can still list hidden content on a sanitised file: the invisible text, and whatever the report says was kept.
 
-To decide what to take, a sanitise reads every page and form, and the work it does is bounded at 64 million steps. Reading a page costs a step for each content operator it runs, its forms' included, and for each glyph it shows; reading a form costs a step for each operator. 
+To decide what to take, a sanitise reads every page, form, pattern and Type 3 glyph, and the work it does is bounded at 64 million steps. Reading a page costs a step for each content operator it runs, its forms' included, and for each glyph it shows; reading any of the others costs a step for each operator. 
 
 A page with nothing hidden is read once. A page with hidden content is read up to three times as the sanitise takes it out, and once more by the check that follows. So a file of about 20 million operators and glyphs, most of them on pages with hidden content, is about the largest a sanitise takes on; a file with fewer such pages can be larger. Past the limit, a sanitise fails with `sanitise-limit` and changes nothing.
 

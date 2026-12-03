@@ -1,10 +1,11 @@
 {
   "name": "lamina-roundtrip-tools",
   "private": true,
-  "description": "pdf.js for `cargo xtask roundtrip` (todo B3c). Not part of the pnpm workspace: installed on demand into tools/roundtrip/node_modules.",
+  "description": "pdf.js and its Node canvas for `cargo xtask roundtrip` (todo B3c). Not part of the pnpm workspace: installed on demand into tools/roundtrip/node_modules.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "dependencies": {
+    "@napi-rs/canvas": "1.0.13",
     "pdfjs-dist": "6.4.299"
   }
 }

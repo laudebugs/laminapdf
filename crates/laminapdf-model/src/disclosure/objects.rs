@@ -84,8 +84,9 @@ impl Scan<'_> {
     /// Whether `obj`, or a direct dictionary inside it, holds active content outside an action:
     /// a 3D stream's `/OnInstantiate`, a rich-media `/Scripts` list or `/RichMediaContent`, named
     /// renditions (`/Names /Renditions`), a reference XObject's external file (a form with
-    /// `/Ref`), or a movie annotation whose movie is another file or on the web. `/Subtype` is
-    /// read through a reference. Past [`MAX_HOLDER_DEPTH`] it looks no further: what a sanitise
+    /// `/Ref`), an output intent's profile named by reference (`/DestOutputProfileRef`), an
+    /// image's or form's `/OPI`, or a movie annotation whose movie is another file or on the
+    /// web. `/Subtype` is read through a reference. Past [`MAX_HOLDER_DEPTH`] it looks no further: what a sanitise
     /// removes there it finds through its own walk.
     fn holds_active(&mut self, obj: &Object, depth: usize) -> Result<bool> {
         if depth > MAX_HOLDER_DEPTH {
@@ -104,19 +105,26 @@ impl Scan<'_> {
             }
             _ => return Ok(false),
         };
-        if ["OnInstantiate", "Scripts", "RichMediaContent", "Renditions"]
-            .iter()
-            .any(|k| dict.contains_key(k))
+        if [
+            "OnInstantiate",
+            "Scripts",
+            "RichMediaContent",
+            "Renditions",
+            "DestOutputProfileRef",
+        ]
+        .iter()
+        .any(|k| dict.contains_key(k))
         {
             return Ok(true);
         }
-        let subtype = if dict.contains_key("Ref") || dict.contains_key("Movie") {
+        let subtype = if ["Ref", "OPI", "Movie"].iter().any(|k| dict.contains_key(k)) {
             self.doc.name_entry(dict, "Subtype")?
         } else {
             None
         };
         match subtype.as_deref() {
             Some(b"Form") if dict.contains_key("Ref") => return Ok(true),
+            Some(b"Form" | b"Image") if dict.contains_key("OPI") => return Ok(true),
             Some(b"Movie") if self.outward_movie(dict)? => return Ok(true),
             _ => {}
         }

@@ -5,9 +5,10 @@
 //! groups out of `/OCProperties`. Within an off layer, what lies outside every object goes too,
 //! and a marked-content sequence left with nothing that draws goes with its property list.
 //!
-//! Every page's content and every Form XObject is read once into the content IR and edited in
-//! one pass ([`ContentOps::remove_content`]). A form is edited in place, so every page that
-//! draws it loses the same content: a group's state belongs to the document, not to a page.
+//! Every page's content, Form XObject, tiling pattern and Type 3 glyph procedure is read once
+//! into the content IR and edited in one pass ([`ContentOps::remove_content`]). All but a page
+//! are edited where they are ([`streams`]), so everything that draws one loses the same content:
+//! a group's state belongs to the document, not to a page.
 //! Text is judged glyph by glyph with `laminapdf-extract`'s flags, read in the same walk of
 //! the content as the IR's states and boxes, and a glyph that goes leaves a `TJ` gap as wide as
 //! it was, so the text around it stays where it was.
@@ -20,24 +21,27 @@
 //! be read; form fields' widgets in an off group; unapplied redactions; and a group still named
 //! by what stays.
 //!
-//! [`page::plan_page`] and [`plan_form`] decide without writing, so the check after the removals
+//! [`page::plan_page`] and [`streams`]' plans decide without writing, so the check after the removals
 //! ([`residue`]) runs them again on the result: whatever they would still remove is residue.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_content::{
-    ContentObjectId, ContentObjectKind, ContentOps, ContentOwner, NotEditable, PageContentWriter, Removal, ResourceName,
+    ContentObjectId, ContentObjectKind, ContentOps, NotEditable, PageContentWriter, Removal, ResourceName,
 };
-use laminapdf_cos::{Dict, ObjRef, Object, Stream, tolerant};
-use laminapdf_model::{AnnotSubtype, Kind, LaminaPdfId, OptionalContent, PageId, Visibility};
+use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
+use laminapdf_model::{AnnotSubtype, OptionalContent, PageId, Visibility};
 
+mod alternates;
 mod layers;
 mod page;
+mod streams;
 
 use super::report::{KeptItem, KeptKind, Removed, RemovedKind, SanitiseReport};
 use super::walk::{self, Budget};
 use crate::annot::every_annotation;
 use crate::error::Result;
+use alternates::Aftermath;
 
 #[cfg(test)]
 thread_local! {
@@ -59,15 +63,23 @@ pub(super) struct Check {
     config: Option<OptionalContent>,
     off: BTreeSet<u32>,
     kept_groups: BTreeSet<u32>,
-    /// The pages the strip found nothing on and left as they were, when it edited no form: the
-    /// check needn't read them again.
+    /// The pages the strip found nothing on and left as they were, when it edited no form,
+    /// pattern or glyph procedure: the check needn't read them again.
     settled: BTreeSet<usize>,
+    /// What [`Layers::inherits_clip`] found, if the strip asked: the check's plans must
+    /// answer the same way even once the strip has removed what showed it.
+    clip_inherited: Option<bool>,
 }
 
 /// The groups' states, each object decided once.
 struct Layers {
     config: Option<OptionalContent>,
     cache: BTreeMap<u32, Visibility>,
+    /// Looked up at most once, by [`Layers::inherits_clip`].
+    clip_inherited: Option<bool>,
+    /// The forms that lost content, or draw one that did: what stands in for a drawing of one
+    /// loses it too. Empty until the streams outside the pages are written.
+    lost: BTreeSet<u32>,
 }
 
 impl Layers {
@@ -75,7 +87,21 @@ impl Layers {
         Self {
             config,
             cache: BTreeMap::new(),
+            clip_inherited: None,
+            lost: BTreeSet::new(),
         }
+    }
+
+    /// Whether a form or glyph procedure may be drawn with a clipping text rendering mode in
+    /// effect: whether any content draws an `XObject` after setting one. The whole document is
+    /// read for it, once, the first time a text object needs the answer.
+    fn inherits_clip(&mut self, doc: &laminapdf_model::Document, budget: &Budget) -> Result<bool> {
+        if let Some(known) = self.clip_inherited {
+            return Ok(known);
+        }
+        let found = streams::draws_clipping(doc, budget)?;
+        self.clip_inherited = Some(found);
+        Ok(found)
     }
 
     /// The state of the `/OC` value `oc`. Without `/OCProperties`, a viewer ignores `/OC`.
@@ -190,9 +216,27 @@ struct Plan {
     alternate: Vec<Removed>,
     /// The MCIDs that lose content, whose structure elements' replacement text goes.
     touched_mcids: BTreeSet<i64>,
+    /// The named property lists of the sequences that lose content, each with those
+    /// sequences, as ascending indices into [`ContentOps::marked`].
+    lists: BTreeMap<laminapdf_cos::Name, Vec<usize>>,
+    /// The entries of a page's `/Properties` to write again without their replacement text.
+    cleared_lists: Vec<alternates::Cleared>,
+    /// Lists with replacement text that only content that loses something names: one the
+    /// written document still holds is listed as kept.
+    originals: Vec<alternates::Original>,
+    /// Objects that stay and draw a form that lost content.
+    holds: BTreeSet<ContentObjectId>,
 }
 
 impl Plan {
+    /// Notes the object `id`, which draws `xobject`, when that is a form that lost content:
+    /// the marked content around it then lost content too.
+    fn note_drawn(&mut self, id: ContentObjectId, xobject: Option<u32>, layers: &Layers) {
+        if xobject.is_some_and(|n| layers.lost.contains(&n)) {
+            self.holds.insert(id);
+        }
+    }
+
     /// How many things it would remove.
     fn size(&self) -> usize {
         self.removal.objects.len() + self.removal.glyphs.len() + self.removal.operators.len()
@@ -213,6 +257,14 @@ struct Place {
 }
 
 impl Place {
+    /// A stream outside the pages.
+    const fn of(object: u32) -> Self {
+        Self {
+            holder: Some(object),
+            index: None,
+        }
+    }
+
     fn item(self, kind: RemovedKind, object: Option<u32>, subtype: &str) -> Removed {
         Removed::new(kind, object)
             .held_by(self.holder)
@@ -280,138 +332,45 @@ fn delete(
     plan.items.insert(id, items);
 }
 
-/// Plans a Form XObject's removals: what its own groups hide (its text whole, since a form has
-/// no page to measure it on). With the IR for the writer; `None` when it can't be read.
-fn plan_form(
-    doc: &laminapdf_model::Document,
-    form: ObjRef,
-    stream: &Stream,
-    layers: &mut Layers,
-    budget: &Budget,
-) -> Result<(Plan, Option<ContentOps>)> {
-    let mut plan = Plan::default();
-    let place = Place {
-        holder: Some(form.num),
-        index: None,
-    };
-    let Some(bytes) = tolerant(doc.cos().decode_stream(stream))? else {
-        plan.keep(KeptKind::UnreadableContent, place.holder, None, 1);
-        return Ok((plan, None));
-    };
-    let owner = ContentOwner::Form(LaminaPdfId::object(Kind::Page, form));
-    // Malformed content is absent; content past a hard limit (the operator limit) costs the
-    // limit's work, as a page's does.
-    let ir = match laminapdf_cos::absent_if_malformed(ContentOps::from_parts(
-        owner,
-        vec![(Some(form), bytes)],
-        doc.cos().limits(),
-    )) {
-        Ok(Some(ir)) => ir,
-        Err(e) if e.must_propagate() => return Err(e.into()),
-        unread => {
-            if unread.is_err() {
-                budget.spend(usize::try_from(doc.cos().limits().max_content_operators()).unwrap_or(usize::MAX))?;
-            } else {
-                budget.charge()?;
-            }
-            plan.keep(KeptKind::UnreadableContent, place.holder, None, 1);
-            return Ok((plan, None));
-        }
-    };
-    let resources = match stream.dict.get("Resources") {
-        Some(value) => tolerant(doc.cos().deref(value))?.and_then(|r| r.as_dict().cloned()),
-        None => None,
-    };
-    let (op_states, seq_states) = marked_states(doc, &ir, resources.as_ref(), layers, budget, true)?;
-    let mut undecided = 0;
-    let mut staying = Vec::new();
-    for object in ir.objects() {
-        budget.charge()?;
-        let (id, kind, range) = (object.id(), object.kind(), object.operators());
-        let states = op_states.get(range.clone()).unwrap_or_default();
-        let mut state = if states.iter().all(|s| *s == Visibility::Hidden) && !states.is_empty() {
-            Visibility::Hidden
-        } else if states.iter().any(|s| *s != Visibility::Visible) {
-            Visibility::Unknown
-        } else {
-            Visibility::Visible
-        };
-        let mut xobject = None;
-        if matches!(
-            kind,
-            ContentObjectKind::Form | ContentObjectKind::Image | ContentObjectKind::XObject
-        ) {
-            let (own, number) = xobject_state(doc, &ir, &range, resources.as_ref(), layers, budget)?;
-            state = within(state, own);
-            xobject = number;
-        }
-        match state {
-            Visibility::Hidden => delete(
-                &mut plan,
-                &ir,
-                id,
-                vec![place.item(RemovedKind::LayerContent, xobject, kind_name(kind))],
-                place,
-                &mut staying,
-            ),
-            Visibility::Unknown => {
-                undecided += 1;
-                staying.push(id);
-            }
-            _ => staying.push(id),
-        }
-    }
-    plan.keep(KeptKind::UndecidedLayer, place.holder, None, undecided);
-    let owner = page::owners(&ir);
-    page::strays(&mut plan, &ir, &op_states, &owner);
-    page::sweep(&mut plan, &ir, &seq_states, &staying, &owner, &BTreeMap::new(), place);
-    // A form's MCIDs belong to the form's structure parent, whose replacement text this doesn't
-    // clear: listed.
-    if !plan.touched_mcids.is_empty() && stream.dict.contains_key("StructParents") {
-        plan.keep(
-            KeptKind::AlternateTextKept,
-            Some(form.num),
-            None,
-            plan.touched_mcids.len(),
-        );
-    }
-    plan.touched_mcids.clear();
-    Ok((plan, Some(ir)))
-}
-
-/// Every Form XObject in the document, by object number.
-fn forms(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<(ObjRef, Stream)>> {
-    let mut out = Vec::new();
-    for (num, object) in walk::every_object(doc, budget)? {
-        if let Object::Stream(stream) = &*object
-            && walk::name(doc, &stream.dict, "Subtype")?.as_deref() == Some(b"Form")
-        {
-            out.push((walk::object_ref(doc, num), stream.clone()));
-        }
-    }
-    Ok(out)
-}
-
 /// Applies a page's plan: its content written again, the resources only the removed content
-/// named taken out (unless a form or Type 3 font borrows the page's), the structure tree told
-/// which MCIDs went, and the replacement text of the elements whose content went cleared.
-/// Returns the page when it changed.
+/// named taken out (unless a form or Type 3 font borrows the page's), the replacement text of
+/// the named property lists that only stood for what went cleared in the page's copy of its
+/// resources, the structure tree told which MCIDs went, and the replacement text of the
+/// elements whose content went cleared. Returns the page when it changed.
 fn write_page(
     doc: &mut laminapdf_model::Document,
     index: usize,
     mut plan: Plan,
     planned: page::Planned,
     report: &mut SanitiseReport,
+    after: &mut Aftermath,
     budget: &Budget,
 ) -> Result<Option<PageId>> {
-    if plan.removal.is_empty() {
+    let page::Planned { mut ir, page, id } = planned;
+    let place = u32::try_from(index).ok();
+    after.originals.append(&mut plan.originals);
+    if plan.removal.is_empty() && plan.cleared_lists.is_empty() {
+        // Nothing to write, but a form drawn here may have lost content its elements stand for.
+        if !plan.touched_mcids.is_empty()
+            && let Some(tags) = crate::content::PageTags::read(doc, &id)?
+        {
+            let elements: BTreeSet<ObjRef> = plan.touched_mcids.iter().filter_map(|&m| tags.owner(m)).collect();
+            alternates::clear_elements(doc, elements, place, report, budget)?;
+        }
         return Ok(None);
     }
-    let page::Planned { mut ir, page, id } = planned;
     let tagged_before = ir.drawn_mcids();
     let refused = ir.remove_content(&plan.removal);
-    let place = u32::try_from(index).ok();
-    finish_items(&mut plan, &refused, report, None, place);
+    finish_items(
+        &mut plan,
+        &refused,
+        report,
+        after,
+        Place {
+            holder: None,
+            index: place,
+        },
+    );
     let prune = !crate::content::borrows_page_resources(doc, &page);
     let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
     writer.write_parts(&ir, &ir.encode())?;
@@ -420,62 +379,16 @@ fn write_page(
         plan.dropped.retain(|n| !named.contains(n));
         writer.remove_resources(&plan.dropped)?;
     }
+    alternates::write_lists(std::mem::take(&mut plan.cleared_lists), &mut writer, &ir, place, report)?;
     drop(writer);
     let gone = crate::content::gone(&tagged_before, &ir.drawn_mcids());
     if let Some(tags) = crate::content::PageTags::read(doc, &id)? {
         // An element whose content went may stand in for it with replacement text: it goes.
         let elements: BTreeSet<ObjRef> = plan.touched_mcids.iter().filter_map(|&m| tags.owner(m)).collect();
         tags.untag(doc, &gone)?;
-        clear_alternates(doc, elements, place, report, budget)?;
+        alternates::clear_elements(doc, elements, place, report, budget)?;
     }
     Ok(Some(id))
-}
-
-/// How many levels up the structure tree [`clear_alternates`] climbs from one element.
-const MAX_ANCESTORS: usize = 64;
-
-/// Clears the replacement text (`/ActualText`, `/Alt`, `/E`) of `elements` and of every element
-/// above them, up to the structure tree root: any of them could stand in for content that went.
-/// Each element is read once, and a parent chain longer than [`MAX_ANCESTORS`] stops there.
-fn clear_alternates(
-    doc: &mut laminapdf_model::Document,
-    elements: BTreeSet<ObjRef>,
-    place: Option<u32>,
-    report: &mut SanitiseReport,
-    budget: &Budget,
-) -> Result<()> {
-    let mut seen: BTreeSet<u32> = BTreeSet::new();
-    for element in elements {
-        let mut at = Some(element);
-        let mut depth = 0;
-        while let Some(current) = at.take() {
-            if depth > MAX_ANCESTORS || !seen.insert(current.num) {
-                break;
-            }
-            depth += 1;
-            budget.charge()?;
-            let Some(dict) = tolerant(doc.object(current.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
-                break;
-            };
-            if walk::name(doc, &dict, "Type")?.as_deref() == Some(b"StructTreeRoot") {
-                break;
-            }
-            if page::replacement_text(&dict) {
-                crate::pages::edit_dict(doc, current, |d| {
-                    for key in ["ActualText", "Alt", "E"] {
-                        d.remove(key);
-                    }
-                })?;
-                report.hidden_content.push(
-                    Removed::new(RemovedKind::AlternateText, Some(current.num))
-                        .at(place)
-                        .of_subtype(Some("structure".to_owned())),
-                );
-            }
-            at = dict.get("P").and_then(Object::as_ref);
-        }
-    }
-    Ok(())
 }
 
 /// Moves the plan's items into the report, but for the objects the removal refused, which are
@@ -484,75 +397,23 @@ fn finish_items(
     plan: &mut Plan,
     refused: &[(ContentObjectId, NotEditable)],
     report: &mut SanitiseReport,
-    holder: Option<u32>,
-    index: Option<u32>,
+    after: &mut Aftermath,
+    place: Place,
 ) {
     for (id, _) in refused {
         plan.items.remove(id);
         report
             .hidden_kept
-            .push(KeptItem::new(KeptKind::NotRemovable, holder, index, 1));
+            .push(KeptItem::new(KeptKind::NotRemovable, place.holder, place.index, 1));
     }
+    // An item that names an object is the drawing of an `XObject`.
+    after
+        .removed
+        .extend(plan.items.values().flatten().filter_map(|item| item.object));
     report
         .hidden_content
         .extend(std::mem::take(&mut plan.items).into_values().flatten());
     report.hidden_content.append(&mut plan.alternate);
-}
-
-/// Applies a form's plan: the form's stream written again in place (so every page that draws
-/// it loses the same content), with its own resources' names the removed content alone used
-/// taken out of a copy of them, unless a form or Type 3 font it draws has no resources of its
-/// own and borrows them.
-fn write_form(
-    doc: &mut laminapdf_model::Document,
-    form: ObjRef,
-    stream: &Stream,
-    mut plan: Plan,
-    mut ir: ContentOps,
-    report: &mut SanitiseReport,
-) -> Result<bool> {
-    report.hidden_kept.append(&mut plan.kept);
-    if plan.removal.is_empty() {
-        return Ok(false);
-    }
-    let refused = ir.remove_content(&plan.removal);
-    finish_items(&mut plan, &refused, report, Some(form.num), None);
-    let bytes: Vec<u8> = ir
-        .encode_every_part()
-        .parts
-        .iter()
-        .filter_map(|p| p.bytes())
-        .flat_map(<[u8]>::to_vec)
-        .collect();
-    let mut dict = stream.dict.clone();
-    for key in ["Filter", "DecodeParms", "Length", "DL"] {
-        dict.remove(key);
-    }
-    let named = ir.resource_names();
-    plan.dropped.retain(|n| !named.contains(n));
-    if !plan.dropped.is_empty()
-        && let Some(value) = stream.dict.get("Resources")
-        && let Some(Object::Dict(mut resources)) = tolerant(doc.cos().deref(value))?.as_deref().cloned()
-        && !crate::content::borrows_resources(doc, &resources)
-    {
-        for category in plan.dropped.iter().map(|n| n.category).collect::<BTreeSet<_>>() {
-            let Some(sub) = resources.get(category) else { continue };
-            let Some(Object::Dict(old)) = tolerant(doc.cos().deref(sub))?.as_deref().cloned() else {
-                continue;
-            };
-            let entries: Dict = old
-                .iter()
-                .filter(|(k, _)| !plan.dropped.iter().any(|n| n.category == category && n.name == **k))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
-            resources.insert(category, Object::Dict(entries));
-        }
-        dict.insert("Resources", Object::Dict(resources));
-    }
-    doc.cos_mut()
-        .edit()
-        .set(form, Object::Stream(Stream::flate(dict, &bytes)))?;
-    Ok(true)
 }
 
 /// How many times one page is planned and written at most: removing an off layer's box can
@@ -573,6 +434,7 @@ fn strip_pages(
     layers: &mut Layers,
     report: &mut SanitiseReport,
     touched: &mut BTreeSet<PageId>,
+    after: &mut Aftermath,
     budget: &Budget,
 ) -> Result<BTreeSet<usize>> {
     type Key = (Option<u32>, Option<u32>);
@@ -612,7 +474,7 @@ fn strip_pages(
                     settled.insert(index);
                 }
                 if let Some(planned) = planned {
-                    touched.extend(write_page(doc, index, plan, planned, report, budget)?);
+                    touched.extend(write_page(doc, index, plan, planned, report, after, budget)?);
                 }
                 if removing && pass < PASSES {
                     next.push(index);
@@ -644,17 +506,11 @@ pub(super) fn strip(
     let config = doc.optional_content()?;
     let off = config.as_ref().map(OptionalContent::off_groups).unwrap_or_default();
     let mut layers = Layers::new(config.clone());
-    let mut forms_edited = false;
-    for (form, stream) in forms(doc, budget)? {
-        let (plan, ir) = plan_form(doc, form, &stream, &mut layers, budget)?;
-        match ir {
-            Some(ir) => forms_edited |= write_form(doc, form, &stream, plan, ir, report)?,
-            None => report.hidden_kept.extend(plan.kept),
-        }
-    }
-    let mut settled = strip_pages(doc, &mut layers, report, pages, budget)?;
+    let mut after = Aftermath::default();
+    let streams_edited = streams::strip(doc, &mut layers, report, &mut after, budget)?;
+    let mut settled = strip_pages(doc, &mut layers, report, pages, &mut after, budget)?;
     layers::annotations(doc, &mut layers, report, pages, budget)?;
-    if forms_edited {
+    if streams_edited {
         pages.extend(doc.pages()?.iter().map(|p| p.id().clone()));
     }
     // An off group that something kept still names stays off, so what it hides stays hidden.
@@ -671,7 +527,9 @@ pub(super) fn strip(
             .iter()
             .map(|n| KeptItem::new(KeptKind::LayerInUse, Some(*n), None, 1)),
     );
-    if forms_edited {
+    alternates::clear_removed(doc, report, &mut after, budget)?;
+    alternates::list_survivors(doc, &after.originals, report, budget)?;
+    if streams_edited {
         settled.clear();
     }
     Ok(Check {
@@ -679,6 +537,7 @@ pub(super) fn strip(
         off,
         kept_groups,
         settled,
+        clip_inherited: layers.clip_inherited,
     })
 }
 
@@ -700,9 +559,8 @@ pub(super) fn residue(doc: &laminapdf_model::Document, check: &Check, budget: &B
             .count();
     }
     let mut layers = Layers::new(check.config.clone());
-    for (form, stream) in forms(doc, budget)? {
-        left += plan_form(doc, form, &stream, &mut layers, budget)?.0.size();
-    }
+    layers.clip_inherited = check.clip_inherited;
+    left += streams::residue(doc, &mut layers, budget)?;
     let mut unparsable = BTreeSet::new();
     let pages = page_list(doc)?;
     for index in (0..pages.len()).filter(|i| !check.settled.contains(i)) {
@@ -740,5 +598,6 @@ pub(super) fn unremoved(doc: &laminapdf_model::Document) -> Result<Check> {
         off,
         kept_groups: BTreeSet::new(),
         settled: BTreeSet::new(),
+        clip_inherited: None,
     })
 }

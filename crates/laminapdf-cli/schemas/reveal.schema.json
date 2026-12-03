@@ -53,6 +53,15 @@
           },
           "type": "array"
         },
+        "holders": {
+          "description": "The objects that hold active content outside any action: rich media, 3D scripts, named\nrenditions, and references to something elsewhere (a reference XObject's file, a\nstream's external data, a movie stored elsewhere, an output intent's profile or an OPI\nimage named by reference).",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "scriptBytes": {
           "description": "Their scripts' total size in bytes.",
           "format": "uint64",
@@ -74,7 +83,8 @@
         "scripts",
         "scriptBytes",
         "actions",
-        "xfa"
+        "xfa",
+        "holders"
       ],
       "type": "object"
     },

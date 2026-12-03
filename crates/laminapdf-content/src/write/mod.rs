@@ -12,7 +12,7 @@ mod scan;
 
 pub use scan::{Balance, StreamOffset, scan_balance};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{CosMut, Error, Limit, ObjRef, Page, Result};
 use laminapdf_syntax::{Dict, Limits, Name, Object, Stream};
@@ -486,6 +486,46 @@ impl<'d> PageContentWriter<'d> {
         }
         if !changed {
             return Ok(());
+        }
+        self.dict.insert("Resources", Object::Dict(self.resources.clone()));
+        self.write_page()
+    }
+
+    /// Puts each value under its name in the page's own copy of its resources, in place of what
+    /// the name held there, and writes the page once; other pages that share the resources keep
+    /// theirs.
+    ///
+    /// # Errors
+    /// Errors resolving the resources or writing.
+    ///
+    /// Added in 0.9.0.
+    pub fn set_resources(&mut self, values: impl IntoIterator<Item = (ResourceName, Object)>) -> Result<()> {
+        let mut categories: BTreeMap<&'static str, BTreeMap<Name, Object>> = BTreeMap::new();
+        for (name, value) in values {
+            categories.entry(name.category).or_default().insert(name.name, value);
+        }
+        if categories.is_empty() {
+            return Ok(());
+        }
+        for (category, mut values) in categories {
+            let doc = self.cos.document();
+            let mut entries = match self.resources.get(category) {
+                Some(sub) => match &*doc.deref(sub)? {
+                    Object::Dict(d) => d.clone(),
+                    _ => Dict::new(),
+                },
+                None => Dict::new(),
+            };
+            // One pass over what is there: the names may be as many as the dictionary's.
+            for (name, held) in entries.iter_mut() {
+                if let Some(value) = values.remove(name) {
+                    *held = value;
+                }
+            }
+            for (name, value) in values {
+                entries.insert(name, value);
+            }
+            self.resources.insert(category, Object::Dict(entries));
         }
         self.dict.insert("Resources", Object::Dict(self.resources.clone()));
         self.write_page()

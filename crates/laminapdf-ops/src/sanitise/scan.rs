@@ -147,8 +147,10 @@ fn found(
             "XFA",
             "NeedsRendering",
             "JavaScript",
+            "DestOutputProfileRef",
         ]);
         left += usize::from(subtype.as_deref() == Some(b"Form") && d.contains_key("Ref"));
+        left += usize::from(matches!(subtype.as_deref(), Some(b"Form" | b"Image")) && d.contains_key("OPI"));
         if let Some(open) = d.get("OpenAction")
             && tolerant(doc.cos().deref(open))?.is_some_and(|o| o.as_dict().is_some())
         {

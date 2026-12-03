@@ -1,7 +1,8 @@
 //! `cargo xtask roundtrip [--tools pdfjs,pdfium,qpdf]` (ADR 0018 tier 7; todo B3c): lamina
 //! saves every fixture × proving op × mode (laminapdf-save's `roundtrip` example, which also
 //! reopens each output in lamina and checks the planner's decisions), then each output is
-//! checked by `qpdf --check`, pdf.js (`tools/roundtrip/pdfjs.mjs`) and `PDFium`
+//! checked by `qpdf --check`, pdf.js (`tools/roundtrip/pdfjs.mjs`, which also draws the files
+//! stripped of hidden content beside their sources) and `PDFium`
 //! (`tools/roundtrip/pdfium.py`, pypdfium2) against the manifest the example wrote.
 //!
 //! Needs qpdf on `PATH`, Node with pdf.js (`$LAMINA_PDF_PDFJS`, the path to a `pdfjs-dist` folder,

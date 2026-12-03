@@ -128,6 +128,15 @@ As built in E11h:
 - **What stays is listed** in the report's `hiddenKept`: invisible text (OCR layers), clipped text, unapplied redactions, undecidable layers, content that clips or can't be measured, widgets in off groups, hidden text in forms, and off groups something kept still names.
 - **The check** re-plans every page and form against the configuration as it was before the removals, and looks for any off group still reached or still off.
 
+As built in [E11i](../../todos/done/E11i-sanitiser-follow-ups.md), the follow-ups:
+
+- **Patterns and glyph procedures** are edited in place as forms are. A Type 3 font without `/Resources` of its own draws with each page's, so a group its procedures name can't be decided and is listed.
+- **Clipping text.** A form or glyph procedure keeps a text object that clips because of a rendering mode set before it. A mode a caller sets is seen only as a whole: once any content draws an XObject after a clipping `Tr`, text that sets no mode of its own stays in every form.
+- **Replacement text** goes from the structure elements of a form that loses content, or whose drawing goes when nothing else draws it, from the marked content and elements around a drawing of a form that loses content, and from a named property list only the content that went names, in the page's copy of its resources. A list the file still holds, in resources a page tree node shares say, is listed (`alternate-text-kept`).
+- **Outside references.** `StripActiveContent` also takes an output intent's `/DestOutputProfileRef` (§14.11.5) and an image's or form's `/OPI` (§14.11.7). A screen viewer fetches neither, but both name something elsewhere. `laminapdf reveal` lists the holders.
+- **Metadata disguises.** A stream passes as another kind only with that kind's required keys. A font file (`/Subtype /OpenType`, a positive `/Length1`) and an embedded file need one key by definition, so one that holds a packet past what the sniff reads still passes.
+- **Tests of §9.** The `sanitise` fuzz target; the sanitiser fixtures in the round-trip suite, where pdf.js also compares each output that loses nothing a viewer shows with its source; and `golden/forms/pdfa-form-sanitised.pdf`, which veraPDF validates.
+
 ### 2.4 Certificate-based security (G.12)
 
 `SetEncryption` takes optional `recipients` (certificates and each one's permissions) and writes `/Adobe.PubSec` with `adbe.pkcs7.s5`, one CMS `EnvelopedData` per recipient group. It is gated by `experimental_pubsec` in `SaveOptions`, off in the UI unless the person turns on Experimental features. Reading needs a private key through E10i's key stores, so E11e depends on E10g and E10i and ships last. The algorithm limits per platform are in the E11e todo and stay there.

@@ -53,6 +53,8 @@ The letter was edited, and its first version still holds a word the final one re
 | `forms` | Form fields and their values |
 | `hidden-content` | Hidden text by reason (covered, invisible, off the page, tiny, clipped or too faint to read), layers that are off, and unapplied redaction marks |
 
+In the JSON, `activeContent.holders` lists the numbers of the objects that hold active content outside any action, such as rich media or a reference to another file.
+
 `reveal` counts hidden text without printing it. With `--json` and `--include-hidden-text`, its report lists each hidden run with its page, its box and its text.
 
 ### Stop a file before it ships

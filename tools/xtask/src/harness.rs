@@ -796,7 +796,8 @@ const SAVE_SEED_CONTROL: [u8; 8] = [0, 0x14, 0x41, 0x02, 0x03, 0x24, 0x34, 0x04]
 /// saved crash inputs in `fixtures/regressions/<target>/` and everything under
 /// `fuzz/seeds/<target>/`. Fixture PDFs are split into their streams for `flate_decode`,
 /// follow [`SAVE_SEED_CONTROL`] for `save_roundtrip` (which also gets `fixtures/signed/`), and
-/// `ops_json` starts from the op samples in `fixtures/ops/v1/` instead, `markdown` from
+/// `ops_json` starts from the op samples in `fixtures/ops/v1/` instead, `sanitise` from the
+/// files in `fixtures/sanitise/`, `markdown` from
 /// `fixtures/markdown/`, `xmp_parse` from `fixtures/golden/xmp/`, `xfdf` and `fdf` from `fixtures/interchange/`, `form_json` from `fixtures/forms/data/`, `form_tree` and `xfa_packets` from `fixtures/forms/`, `fixtures/signed/` and `fixtures/corpus/`, and `document`, `engine_protocol_decode`, `sign_cert`, `signature_parse` and `revision_diff` from their seeds alone;
 /// crash inputs and hand-written seeds are copied verbatim (they already are what the target
 /// reads). Seed names carry their source path, so files from different folders never
@@ -815,6 +816,7 @@ fn seeds(ws: &Workspace, target: &str) -> Result<PathBuf> {
         "markdown" => Some(("fixtures/markdown", "md")),
         "xfdf" | "fdf" => Some(("fixtures/interchange", target)),
         "form_json" => Some(("fixtures/forms/data", "json")),
+        "sanitise" => Some(("fixtures/sanitise", "pdf")),
         _ => None,
     } {
         fixtures.extend(

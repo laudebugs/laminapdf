@@ -37,29 +37,20 @@ fn a_removed_paint_still_ends_what_was_pending() {
 }
 
 /// H2: replacement text the strip can't clear stays listed, whichever pass removed the content
-/// it could carry: a named property list, an inline one inside a text object that stays, and
-/// an emptied sequence whose end lies in a text object that stays.
+/// it could carry: an inline list inside a text object that stays, and an emptied sequence
+/// whose end lies in a text object that stays.
 #[test]
 fn replacement_text_that_stays_is_listed_across_passes() {
-    for (source, resources) in [
-        (
-            "/Span /P1 BDC BT /F1 12 Tf 72 700 Td 0 g (Kept) Tj ET BT /F1 12 Tf 72 600 Td 1 1 1 rg (whiteSECRET) Tj ET EMC",
-            "/Properties << /P1 << /ActualText (NAMEDSECRET) >> >>",
-        ),
-        (
-            "/Span <</ActualText (BLOCKSECRET)>> BDC BT /F1 12 Tf 72 600 Td 1 1 1 rg (white) Tj ET BT /F1 12 Tf 72 700 Td 0 g (Kept) Tj EMC ET",
-            "",
-        ),
-    ] {
-        let mut doc = page(source, resources, "", "", &[]);
-        let report = strip(&mut doc);
-        assert!(!content(&doc).contains("white)"), "{source}: the white text goes");
-        assert!(
-            kept(&report, KeptKind::AlternateTextKept) > 0,
-            "{source}: {:?}",
-            report.hidden_kept
-        );
-    }
+    let source = "/Span <</ActualText (BLOCKSECRET)>> BDC BT /F1 12 Tf 72 600 Td 1 1 1 rg (white) Tj ET \
+                  BT /F1 12 Tf 72 700 Td 0 g (Kept) Tj EMC ET";
+    let mut doc = page(source, "", "", "", &[]);
+    let report = strip(&mut doc);
+    assert!(!content(&doc).contains("white)"), "{source}: the white text goes");
+    assert!(
+        kept(&report, KeptKind::AlternateTextKept) > 0,
+        "{source}: {:?}",
+        report.hidden_kept
+    );
 }
 
 /// H3: pages whose content can't be read cost the budget: a shared content stream past the

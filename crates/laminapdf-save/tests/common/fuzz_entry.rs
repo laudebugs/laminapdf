@@ -1,5 +1,5 @@
 //! The save fuzz targets' entry points (ADR 0018 tier 9; todo B3c), one function per target.
-//! `fuzz/fuzz_targets/{ops_json,save_roundtrip}.rs` call these through `fuzz/src/lib.rs`,
+//! `fuzz/fuzz_targets/{ops_json,save_roundtrip,copy_pages,sanitise}.rs` call these through `fuzz/src/lib.rs`,
 //! which includes this file, and `tests/regressions.rs` replays every saved crash input
 //! (`fixtures/regressions/<target>/`) through the same function.
 #![allow(
@@ -9,17 +9,18 @@
 
 use laminapdf_cos::OpenOptions;
 use laminapdf_model::Rotation;
-use laminapdf_ops::{Document, InfoPatch, Op, OpLog, Origin, RotatePage, SetInfo};
+use laminapdf_ops::{Document, InfoPatch, Op, OpLog, Origin, RotatePage, Sanitise, SetInfo};
 use laminapdf_save::{Renumber, Save, SaveMode, SaveOptions, XrefKind};
 
 /// A fuzz target's entry point.
 pub type Entry = fn(&[u8]);
 
 /// The targets, by name.
-pub const TARGETS: [(&str, Entry); 3] = [
+pub const TARGETS: [(&str, Entry); 4] = [
     ("ops_json", ops_json),
     ("save_roundtrip", save_roundtrip),
     ("copy_pages", copy_pages),
+    ("sanitise", sanitise),
 ];
 
 /// The file `copy_pages` copies into besides an empty one: pages, an outline and destinations.
@@ -89,8 +90,8 @@ pub fn ops_json(data: &[u8]) {
         doc.cancel_encryption()
             .unwrap_or_else(|e| panic!("cancelling a pending encryption: {e}"));
         // The sanitising ops are the ones that need a rewrite besides the protection changes;
-        // read so, the fuzz build (without `content-edit`, so without `StripHiddenContent`)
-        // and the tests' agree.
+        // read so, a build without `content-edit`, and so without `StripHiddenContent`, reads
+        // them the same.
         let sanitising = log
             .ops()
             .iter()
@@ -172,6 +173,66 @@ pub fn save_roundtrip(data: &[u8]) {
         doc.rebase(out)
             .unwrap_or_else(|e| panic!("rebasing onto the saved file: {e}"));
     }
+}
+
+/// Reads `data` as a PDF, sanitises every category and saves it. What comes out must reopen
+/// as one revision, and the disclosure scan (what `laminapdf reveal` reads) must find nothing
+/// removed left in it: no orphaned object, metadata, attachment, active content or comment. A
+/// file the sanitiser or the save refuses is left alone.
+///
+/// # Panics
+/// When a sanitised file doesn't reopen, or still holds something the sanitise removes.
+pub fn sanitise(data: &[u8]) {
+    sanitised(data);
+}
+
+/// [`sanitise`], saying whether the file was sanitised, saved and checked, so a test over
+/// files that must be can tell that they were.
+///
+/// # Panics
+/// As [`sanitise`].
+pub fn sanitised(data: &[u8]) -> bool {
+    let Ok(mut doc) = Document::open(data.to_vec(), OpenOptions::default()) else {
+        return false;
+    };
+    if doc.apply_all(Origin::Local, [Op::from(Sanitise::all())]).is_err() {
+        return false;
+    }
+    let options = SaveOptions::new().with_invalidate_signatures(true);
+    let mut out = Vec::new();
+    if doc.save(&mut out, &options).is_err() {
+        return false;
+    }
+    let saved = laminapdf_model::Document::open(out, OpenOptions::default())
+        .unwrap_or_else(|e| panic!("a sanitised file does not reopen: {e}"));
+    assert_eq!(saved.cos().revisions(), 1, "a sanitised file has one revision");
+    // The sanitise scanned the document it saved, so the scan reads what it wrote.
+    let found = saved
+        .disclosure()
+        .unwrap_or_else(|e| panic!("a sanitised file can't be scanned: {e}"));
+    assert_eq!(found.unreferenced, Vec::<u32>::new(), "objects nothing references");
+    assert!(!saved.trailer().contains_key("Info") && found.xmp.is_none(), "metadata");
+    assert_eq!(
+        (&found.metadata_streams, &found.piece_info, &found.thumbnails),
+        (&Vec::new(), &Vec::new(), &Vec::new()),
+        "metadata"
+    );
+    assert!(found.attachments.is_empty(), "attachments: {:?}", found.attachments);
+    assert!(
+        !found.xfa
+            && found.active_holders.is_empty()
+            && !found.actions.iter().any(laminapdf_model::Action::is_active_content),
+        "active content: {:?} {:?}",
+        found.active_holders,
+        found.actions
+    );
+    let comments: Vec<_> = found
+        .annotations
+        .iter()
+        .filter(|a| !a.is_plain() && a.subtype != "Redact")
+        .collect();
+    assert!(comments.is_empty(), "comments: {comments:?}");
+    true
 }
 
 /// `data` as an op log, or as one op wrapped in a log.
