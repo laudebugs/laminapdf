@@ -58,6 +58,8 @@ The interface for applying: the confirm dialog (accepted marks, marks left as th
 - [ ] Export and Copy as text
 - [ ] Recovery copy
 - [ ] e2e
+- [ ] Desktop Redact mode, the marking half E12b left for the desktop, with its WebdriverIO e2e ([#970](https://github.com/laudebugs/laminapdf/issues/970))
+- [ ] Redact mode's open gaps from E12b ([#972](https://github.com/laudebugs/laminapdf/issues/972))
 
 ## Acceptance criteria
 

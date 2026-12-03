@@ -1,13 +1,14 @@
 //! Which glyphs a set of marks takes (E12 plan §3.1), over glyph boxes in page space: any
-//! glyph whose box (its quad joined with its own drawing box) meets a mark in an area greater
-//! than zero, invisible text within 1 point, and then every glyph of a word the mark takes
-//! part of, in scripts written with spaces. Pure geometry and text, so it is tested on its own.
+//! glyph whose box (its quad joined with its own drawing box) meets an area mark in an area
+//! greater than zero, any glyph whose middle line a text mark crosses, invisible text within 1
+//! point, and then every glyph of a word a mark takes part of, in scripts written with spaces.
+//! Pure geometry and text, so it is tested on its own.
 
 use std::ops::Range;
 
 use laminapdf_text::word_spans;
 
-use super::geometry::{Quad, bounds, grown, overlaps};
+use super::geometry::{Quad, bounds, grown, overlaps, segment_crosses};
 
 /// How near an invisible glyph may come to a mark and still go: OCR text is often a little off
 /// the scan's ink (§3.1).
@@ -28,8 +29,33 @@ pub(crate) struct GlyphIn {
     pub(crate) size: f64,
 }
 
+/// A mark's box in page space, and whether it marks text (a selection's line box) or an area.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MarkBox {
+    pub(crate) quad: Quad,
+    pub(crate) text: bool,
+}
+
 impl GlyphIn {
-    fn meets(&self, area: &Quad) -> bool {
+    /// Whether `mark` takes the glyph. An area takes any glyph its box meets. A text mark is a
+    /// selection's line box, which reaches into the lines above and below where the font's
+    /// ascent and descent are tall: it takes a glyph when it crosses the glyph's middle line,
+    /// the line halfway between its baseline and its top, for any length (E12 plan §3.1).
+    fn meets(&self, mark: &MarkBox) -> bool {
+        if !mark.text {
+            return self.meets_area(&mark.quad);
+        }
+        let area = if self.invisible {
+            grown(&mark.quad, OCR_TOLERANCE)
+        } else {
+            mark.quad
+        };
+        let [base_start, base_end, top_end, top_start] = self.quad;
+        let mid = |a: (f64, f64), b: (f64, f64)| (f64::midpoint(a.0, b.0), f64::midpoint(a.1, b.1));
+        segment_crosses(mid(base_start, top_start), mid(base_end, top_end), &area)
+    }
+
+    fn meets_area(&self, area: &Quad) -> bool {
         let boxes = std::iter::once(&self.quad).chain(self.ink.as_ref());
         if self.invisible {
             boxes.into_iter().any(|b| overlaps(&grown(b, OCR_TOLERANCE), area))
@@ -72,9 +98,13 @@ fn line_text(glyphs: &[GlyphIn], line: Range<usize>) -> LineText {
 /// Which of `glyphs` the marks `areas` take: those they meet, then the rest of each word they
 /// take part of. `lines` are the glyph ranges of the page's lines; a glyph in no line is taken
 /// only when a mark meets it.
-pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], areas: &[Quad]) -> Vec<bool> {
-    let mut taken: Vec<bool> = glyphs.iter().map(|g| areas.iter().any(|a| g.meets(a))).collect();
+pub(crate) fn select(glyphs: &[GlyphIn], lines: &[Range<usize>], marks: &[MarkBox]) -> Vec<bool> {
+    let mut taken: Vec<bool> = glyphs.iter().map(|g| marks.iter().any(|m| g.meets(m))).collect();
     for line in lines {
+        // Only a line a mark took something on has words to widen.
+        if !line.clone().any(|i| taken.get(i).copied().unwrap_or(false)) {
+            continue;
+        }
         let LineText { text, spans } = line_text(glyphs, line.clone());
         for word in word_spans(&text) {
             // In a script written without spaces a word boundary can't be found here, so only
@@ -115,6 +145,9 @@ pub(crate) struct Stretch {
 pub(crate) fn stretches(glyphs: &[GlyphIn], lines: &[Range<usize>], taken: &[bool]) -> Vec<Stretch> {
     let mut out = Vec::new();
     for line in lines {
+        if !line.clone().any(|i| taken.get(i).copied().unwrap_or(false)) {
+            continue;
+        }
         let LineText { text, spans } = line_text(glyphs, line.clone());
         let mut current: Option<(usize, bool)> = None;
         let close = |from: usize, to: usize, invisible: bool, out: &mut Vec<Stretch>| {
@@ -258,6 +291,13 @@ mod tests {
             .collect()
     }
 
+    fn area(r: [f64; 4]) -> MarkBox {
+        MarkBox {
+            quad: rect_quad(r),
+            text: false,
+        }
+    }
+
     fn texts(glyphs: &[GlyphIn], taken: &[bool]) -> String {
         glyphs
             .iter()
@@ -270,7 +310,7 @@ mod tests {
     fn a_mark_over_part_of_a_word_takes_the_whole_word() {
         let glyphs = line("Mr John Smith", 0.0);
         // Over "hn" of John only.
-        let taken = select(&glyphs, &[0..13], &[rect_quad([32.0, 90.0, 40.0, 95.0])]);
+        let taken = select(&glyphs, &[0..13], &[area([32.0, 90.0, 40.0, 95.0])]);
         assert_eq!(texts(&glyphs, &taken), "___John______");
     }
 
@@ -278,7 +318,7 @@ mod tests {
     fn a_mark_touching_a_glyph_only_at_its_edge_takes_nothing() {
         let glyphs = line("ab cd", 0.0);
         // Exactly the space: it shares an edge with "b" and with "c".
-        let taken = select(&glyphs, &[0..5], &[rect_quad([12.0, 80.0, 18.0, 100.0])]);
+        let taken = select(&glyphs, &[0..5], &[area([12.0, 80.0, 18.0, 100.0])]);
         assert_eq!(texts(&glyphs, &taken), "__ __");
     }
 
@@ -286,7 +326,7 @@ mod tests {
     fn a_glyph_partly_inside_goes() {
         let glyphs = line("ab cd", 0.0);
         // Its last 0.1 point of "a".
-        let taken = select(&glyphs, &[0..5], &[rect_quad([5.9, 90.0, 5.95, 92.0])]);
+        let taken = select(&glyphs, &[0..5], &[area([5.9, 90.0, 5.95, 92.0])]);
         assert_eq!(texts(&glyphs, &taken), "ab___");
     }
 
@@ -295,18 +335,18 @@ mod tests {
         let mut glyphs = line("ab cd", 0.0);
         // "d" draws a tail well under its quad.
         glyphs[4].ink = Some(rect_quad([24.0, 88.0, 30.0, 110.0]));
-        let taken = select(&glyphs, &[0..5], &[rect_quad([0.0, 105.0, 40.0, 120.0])]);
+        let taken = select(&glyphs, &[0..5], &[area([0.0, 105.0, 40.0, 120.0])]);
         assert_eq!(texts(&glyphs, &taken), "___cd");
     }
 
     #[test]
     fn invisible_text_within_a_point_goes_and_visible_text_does_not() {
         let mut glyphs = line("ocr", 0.0);
-        let visible = select(&glyphs, &[0..3], &[rect_quad([0.0, 100.5, 18.0, 110.0])]);
+        let visible = select(&glyphs, &[0..3], &[area([0.0, 100.5, 18.0, 110.0])]);
         for g in &mut glyphs {
             g.invisible = true;
         }
-        let invisible = select(&glyphs, &[0..3], &[rect_quad([0.0, 100.5, 18.0, 110.0])]);
+        let invisible = select(&glyphs, &[0..3], &[area([0.0, 100.5, 18.0, 110.0])]);
         assert_eq!(
             (texts(&glyphs, &visible), texts(&glyphs, &invisible)),
             ("___".to_owned(), "ocr".to_owned())
@@ -316,7 +356,7 @@ mod tests {
     #[test]
     fn a_spaceless_script_takes_only_the_glyphs_met() {
         let glyphs = line("王小明", 0.0);
-        let taken = select(&glyphs, &[0..3], &[rect_quad([7.0, 90.0, 11.0, 95.0])]);
+        let taken = select(&glyphs, &[0..3], &[area([7.0, 90.0, 11.0, 95.0])]);
         assert_eq!(texts(&glyphs, &taken), "_小_");
     }
 
@@ -329,7 +369,7 @@ mod tests {
                 p.0 += 10.0;
             }
         }
-        let taken = select(&glyphs, &[0..6], &[rect_quad([1.0, 90.0, 2.0, 95.0])]);
+        let taken = select(&glyphs, &[0..6], &[area([1.0, 90.0, 2.0, 95.0])]);
         assert_eq!(texts(&glyphs, &taken), "Joh___");
     }
 
@@ -343,7 +383,7 @@ mod tests {
             g
         }));
         let lines = [0..13, 13..19];
-        let taken = select(&glyphs, &lines, &[rect_quad([20.0, 90.0, 60.0, 115.0])]);
+        let taken = select(&glyphs, &lines, &[area([20.0, 90.0, 60.0, 115.0])]);
         let found: Vec<(Range<usize>, String)> = stretches(&glyphs, &lines, &taken)
             .into_iter()
             .map(|s| (s.glyphs, s.text))
@@ -370,5 +410,34 @@ mod tests {
         let mut glyphs = line("ab", 10.0);
         glyphs[1].ink = Some(rect_quad([16.0, 80.0, 25.0, 104.0]));
         assert_eq!(covers(&glyphs).map(|q| box_of(&q)), Some([10.0, 80.0, 25.0, 104.0]));
+    }
+
+    /// Glyphs of `text` 6 points wide in a font whose ascent and descent are 1000 and −300 at 12
+    /// points, on the baseline `y` (page space, y down).
+    fn tall_line(text: &str, y: f64) -> Vec<GlyphIn> {
+        let mut glyphs = line(text, 0.0);
+        for g in &mut glyphs {
+            let (x0, x1) = (g.quad[0].0, g.quad[1].0);
+            g.quad = [(x0, y + 3.6), (x1, y + 3.6), (x1, y - 12.0), (x0, y - 12.0)];
+        }
+        glyphs
+    }
+
+    #[test]
+    fn a_text_mark_over_one_line_takes_nothing_from_the_next_where_their_boxes_overlap() {
+        let mut glyphs = tall_line("Alpha", 100.0);
+        glyphs.extend(tall_line("Bravo Charlie", 114.0));
+        let lines = [0..5, 5..18];
+        // The selection's box of "Alpha": its quads' extent, 88 to 103.6, which reaches 1.6
+        // points into the next line's boxes (102 to 117.6).
+        let mark = MarkBox {
+            quad: rect_quad([0.0, 88.0, 30.0, 103.6]),
+            text: true,
+        };
+        let taken = select(&glyphs, &lines, &[mark]);
+        assert_eq!(texts(&glyphs, &taken), "Alpha_____________");
+        // As an area, the same box meets the next line's boxes and takes its first word.
+        let taken = select(&glyphs, &lines, &[area([0.0, 88.0, 30.0, 103.6])]);
+        assert_eq!(texts(&glyphs, &taken), "AlphaBravo________");
     }
 }

@@ -83,14 +83,53 @@ fn ocr_misaligned() -> Vec<u8> {
 }
 
 /// A fixture: its name, its builder and its secret markers.
+/// `text-line.pdf` saved with two marks, as Lamina PDF writes them: a text mark over
+/// `SECRET-text-1` and an area over the second line, saved incrementally. What other readers
+/// make of a saved mark is checked on it (`pdfjs.json`).
+fn saved_mark() -> Vec<u8> {
+    use laminapdf_save::{Save, SaveMode, SaveOptions};
+    let mut doc = open(&text_line()).with_appearances(AnnotationAppearances);
+    let page = first_page(&doc);
+    let quads = quads_of(&doc, "SECRET-text-1");
+    doc.apply_all(
+        Origin::Local,
+        [
+            MarkRedaction::new(page.clone(), RedactArea::text(quads)).into(),
+            MarkRedaction::new(page, area(60.0, 670.0, 300.0, 690.0)).into(),
+        ],
+    )
+    .unwrap();
+    let mut bytes = Vec::new();
+    doc.save(&mut bytes, &SaveOptions::new().with_mode(SaveMode::Incremental))
+        .unwrap();
+    bytes
+}
+
 type Fixture = (&'static str, fn() -> Vec<u8>, &'static str);
 
-const FIXTURES: [Fixture; 4] = [
+const FIXTURES: [Fixture; 5] = [
     ("text-line", text_line, "SECRET-text-1 SECRET-text-2"),
     ("partial-glyph", partial_glyph, ""),
     ("text-type3", type3, ""),
     ("text-ocr-misaligned", ocr_misaligned, "SECRET-ocr-1"),
+    ("saved-mark", saved_mark, "SECRET-text-1 SECRET-text-2"),
 ];
+
+/// pdf.js reads a saved mark as a `Redact` annotation, beside Lamina PDF (facts in
+/// `fixtures/redaction/pdfjs.json`, from `tools/fixtures/pdfjs_annotations.mjs`).
+#[test]
+fn pdfjs_reads_a_saved_mark_as_a_redact_annotation() {
+    let facts: serde_json::Value = serde_json::from_slice(&fixture("redaction/pdfjs.json")).unwrap();
+    let theirs: Vec<&str> = facts["files"]["saved-mark.pdf"][0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["subtype"].as_str().unwrap())
+        .collect();
+    let doc = open(&fixture("redaction/saved-mark.pdf"));
+    let ours = redaction_marks(&doc).unwrap().len();
+    assert_eq!((theirs, ours), (vec!["Redact", "Redact"], 2));
+}
 
 fn updating() -> bool {
     std::env::var_os("UPDATE_GOLDEN").is_some()
@@ -380,5 +419,45 @@ mod marks {
             [(MarkReview::ToReview, true, Some("Withheld"))]
         );
         assert!(marks[0].text.contains("SECRET-text-1"), "{}", marks[0].text);
+    }
+}
+
+mod fail_closed {
+    use super::*;
+
+    /// Text shown in a font the page's resources don't have: the extractor places no glyph for
+    /// it, so a selection can't judge it and says so.
+    #[test]
+    fn text_in_a_missing_font_makes_the_selection_warn_that_it_is_incomplete() {
+        let bytes = page(
+            b"BT /F1 12 Tf 72 700 Td (Readable) Tj /F9 12 Tf 0 -20 Td (SECRET-text-9) Tj ET",
+            "",
+            &[],
+        );
+        let doc = open(&bytes);
+        let selection = select(&doc, &[area(0.0, 0.0, 612.0, 792.0)]);
+        assert_eq!(
+            (taken(&doc, &selection), selection.warnings),
+            ("Readable".to_owned(), vec![SelectionWarning::UnreadableText])
+        );
+    }
+
+    #[test]
+    fn a_readable_page_has_no_such_warning() {
+        let doc = doc("text-line");
+        let selection = select(&doc, &[area(0.0, 0.0, 612.0, 792.0)]);
+        assert_eq!(selection.warnings, Vec::new());
+    }
+
+    /// An area as large as a float allows still takes everything: its corners are held near the
+    /// page, not left to overflow.
+    #[test]
+    fn an_area_of_the_largest_finite_size_takes_every_glyph() {
+        let doc = doc("text-line");
+        let huge = area(-1e308, -1e308, 1e308, 1e308);
+        let all = select(&doc, &[area(0.0, 0.0, 612.0, 792.0)]);
+        let selection = select(&doc, &[huge]);
+        assert_eq!(selection.glyphs.len(), all.glyphs.len());
+        assert_ne!(all.glyphs.len(), 0);
     }
 }

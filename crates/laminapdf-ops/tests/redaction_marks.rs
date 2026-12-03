@@ -15,8 +15,9 @@ use laminapdf_build::AnnotationAppearances;
 use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, PageId, StateModel, UserSpacePoint, UserSpaceRect};
 use laminapdf_ops::{
-    AddAnnot, AnnotSpec, AnnotSpecPatch, Applied, DeleteAnnot, Document, MarkRedaction, ModificationClass, Op, Origin,
-    Redact, RedactArea, RedactLook, RedactPatch, ReviewState, Rgb, SetReviewState, UpdateAnnot,
+    AddAnnot, AddReply, AnnotSpec, AnnotSpecPatch, Applied, DeleteAnnot, Document, FlattenAnnots, FlattenIntent,
+    MarkRedaction, ModificationClass, Op, Origin, Redact, RedactArea, RedactLook, RedactPatch, ReviewState, Rgb,
+    SetReviewState, UpdateAnnot, flatten_candidates,
 };
 
 fn doc() -> Document {
@@ -259,4 +260,30 @@ fn the_op_reads_and_writes_its_wire_form() {
     assert_eq!(serde_json::to_string(&op).unwrap(), json);
     let unknown = json.replace("\"repeat\":false", "\"repeat\":false,\"contents\":\"x\"");
     assert!(serde_json::from_str::<Op>(&unknown).is_err());
+}
+
+#[test]
+fn flattening_leaves_marks_out_and_refuses_one_named() {
+    let mut doc = doc();
+    let id = mark(&mut doc, RedactArea::text(vec![line()]), RedactLook::default());
+    assert_eq!(flatten_candidates(&doc, None).unwrap(), Vec::<AnnotId>::new());
+    assert_eq!(
+        refused(&mut doc, FlattenAnnots::new(vec![id], FlattenIntent::Print)),
+        "invalid-op"
+    );
+}
+
+#[test]
+fn a_mark_refuses_a_subject_and_replies() {
+    let mut doc = doc();
+    let id = mark(&mut doc, RedactArea::text(vec![line()]), RedactLook::default());
+    let mut update = UpdateAnnot::new(id.clone());
+    update.subject = Some(Some("John Smith".to_owned()));
+    assert_eq!(
+        [
+            refused(&mut doc, update),
+            refused(&mut doc, AddReply::new(id, "John Smith is the tenant")),
+        ],
+        ["invalid-op"; 2]
+    );
 }

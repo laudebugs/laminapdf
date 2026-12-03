@@ -76,6 +76,13 @@ describe("redaction marks", () => {
     expect(doc.apply([op]).createdAnnotations).toHaveLength(1);
   });
 
+  it("gives each mark its own stretches, and warns when a page shows text it can't place", () => {
+    using doc = textLine();
+    doc.apply([{ op: "markRedaction", args: doc.markRedactionArea(0, [120, 80, 210, 96]) }]);
+    const [mark] = doc.redactionMarks();
+    expect([mark?.stretches.map((s) => s.text), mark?.warnings]).toEqual([["SECRET-text-1 Osei"], []]);
+  });
+
   it("runs the example, whose report matches the Rust example's", () => {
     const file = read("fixtures/redaction/text-line.pdf");
     const { report, marked } = markForRedaction(file, [120, 80, 210, 96]);

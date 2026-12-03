@@ -99,17 +99,24 @@ fn usage_rights_allow_each_mark_op_only_with_its_own_annots_right() {
     assert_eq!(none_granted, vec![vec![Restriction::UsageRights]; 4]);
 }
 
-fn qpdf_accepts(bytes: &[u8]) -> bool {
+/// What `qpdf --check` says of `bytes`: `None` when qpdf isn't installed (the fast lane has
+/// none; the full lane's round trip runs it), so a missing tool is never read as a pass.
+fn qpdf_check(bytes: &[u8]) -> Option<bool> {
     let dir = std::env::temp_dir().join(format!("lamina-redaction-marks-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("out.pdf");
     std::fs::write(&path, bytes).unwrap();
-    // No qpdf on the machine: the nightly round trip runs it.
-    Command::new("qpdf")
+    let verdict = Command::new("qpdf")
         .arg("--check")
         .arg(&path)
         .output()
-        .map_or(true, |o| o.status.success())
+        .ok()
+        .map(|o| o.status.success());
+    std::fs::remove_dir_all(&dir).unwrap();
+    if verdict.is_none() {
+        eprintln!("qpdf isn't installed: the qpdf --check of the saved mark was skipped");
+    }
+    verdict
 }
 
 #[test]
@@ -135,8 +142,8 @@ fn a_mark_saves_incrementally_and_reopens_as_a_redact_annotation() {
             annots[0].subtype.clone(),
             annots[0].contents.clone(),
             annots[0].has_appearance,
-            qpdf_accepts(&bytes)
         ),
-        (true, 1, AnnotSubtype::Redact, None, true, true)
+        (true, 1, AnnotSubtype::Redact, None, true)
     );
+    assert_ne!(qpdf_check(&bytes), Some(false), "qpdf --check refused the saved mark");
 }

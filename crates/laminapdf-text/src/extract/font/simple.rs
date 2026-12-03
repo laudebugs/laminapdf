@@ -160,7 +160,8 @@ impl Simple {
         })
     }
 
-    /// Each code's glyph box, from the procedure its glyph name names in `/CharProcs`.
+    /// Each code's glyph box, from the procedure its glyph name names in `/CharProcs`, with
+    /// what a `Do` draws read from the font's `/Resources`.
     fn type3_boxes(reader: &mut Reader<'_>, dict: &Dict, names: &[Option<Box<str>>]) -> Result<Vec<Option<[f64; 4]>>> {
         let matrix = match reader.get(dict, "FontMatrix")? {
             Some(m) => reader.numbers(&m)?,
@@ -171,6 +172,8 @@ impl Simple {
         let Some(procs) = reader.dict(dict, "CharProcs")? else {
             return Ok(Vec::new());
         };
+        let xobjects = Self::type3_xobjects(reader, dict)?;
+        let lookup = |name: &[u8]| xobjects.iter().find(|(n, _)| n.as_slice() == name).map(|(_, b)| *b);
         let mut boxes = Vec::with_capacity(names.len());
         for name in names {
             let found = match name.as_deref().and_then(|n| procs.get(n)) {
@@ -183,11 +186,50 @@ impl Simple {
             boxes.push(
                 found
                     .as_deref()
-                    .and_then(super::type3::glyph_box)
+                    .and_then(|p| super::type3::glyph_box(p, &lookup))
                     .map(|b| super::type3::in_text_space(b, &matrix)),
             );
         }
         Ok(boxes)
+    }
+
+    /// The XObjects a Type 3 font's `/Resources` names, each an image or a form with its box.
+    fn type3_xobjects(reader: &mut Reader<'_>, dict: &Dict) -> Result<Vec<(Vec<u8>, super::type3::XObjectBox)>> {
+        use super::type3::XObjectBox;
+        let Some(resources) = reader.dict(dict, "Resources")? else {
+            return Ok(Vec::new());
+        };
+        let Some(xobjects) = reader.dict(&resources, "XObject")? else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for (name, value) in xobjects.iter() {
+            let Some(object) = reader.resolve(value)? else { continue };
+            let Object::Stream(stream) = &*object else { continue };
+            let found = match name_of(stream.dict.get("Subtype")) {
+                Some(b"Image") => Some(XObjectBox::Image),
+                Some(b"Form") => {
+                    let bbox = match reader.get(&stream.dict, "BBox")? {
+                        Some(b) => reader.numbers(&b)?,
+                        None => Vec::new(),
+                    };
+                    let m = match reader.get(&stream.dict, "Matrix")? {
+                        Some(m) => reader.numbers(&m)?,
+                        None => Vec::new(),
+                    };
+                    let m = laminapdf_model::Matrix::from_slice(&m).unwrap_or(laminapdf_model::Matrix::IDENTITY);
+                    match bbox[..] {
+                        [x0, y0, x1, y1] => Some(XObjectBox::Form([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)], m)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(found) = found {
+                out.push((name.as_bytes().to_vec(), found));
+            }
+        }
+        Ok(out)
     }
 
     pub(super) fn widths(

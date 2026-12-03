@@ -262,8 +262,9 @@ impl UpdateAnnot {
         }
         // A redaction mark holds no text: its `/Contents` would be the place a copy of the text
         // it covers leaks from.
-        if matches!(&self.contents, Some(Some(_))) && found.annot.subtype == AnnotSubtype::Redact {
-            return Err(Error::InvalidOp("a redaction mark holds no contents"));
+        let text = matches!(&self.contents, Some(Some(_))) || matches!(&self.subject, Some(Some(_)));
+        if text && found.annot.subtype == AnnotSubtype::Redact {
+            return Err(Error::InvalidOp("a redaction mark holds no contents or subject"));
         }
         // `/Contents` is the plain copy of the text the box draws, written with it.
         if self.contents.is_some() && found.annot.subtype == AnnotSubtype::FreeText {

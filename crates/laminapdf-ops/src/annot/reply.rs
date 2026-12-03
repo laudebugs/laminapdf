@@ -224,6 +224,11 @@ impl Entries<'_> {
                 "a reply or a review state answers a markup annotation",
             ));
         }
+        // A reply's text is where the words under a redaction mark would leak from; a mark takes
+        // review states only.
+        if self.state.is_none() && found.annot.subtype == laminapdf_model::AnnotSubtype::Redact {
+            return Err(Error::InvalidOp("a redaction mark takes review states, not replies"));
+        }
         let parent = found.dict(doc)?;
         let rect = rect_array(doc, parent.get("Rect"))?;
         let page = found

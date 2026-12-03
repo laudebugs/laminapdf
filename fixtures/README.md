@@ -561,6 +561,8 @@ Text files for redaction (todo E12b, E12 plan §10), written for Lamina PDF by `
 | `partial-glyph.pdf` | "A B C D" at 24 points, each letter a word, for marks that take a sliver of a glyph or only touch its edge |
 | `text-type3.pdf` | A Type 3 font with a zero `/FontBBox` whose glyph has a zero `d1` box and draws a bar from 0.8 em under the baseline to 2.6 em above it, three times |
 | `text-ocr-misaligned.pdf` | A scanned page: a grey image and invisible text (`3 Tr`), `SECRET-ocr-1 filed`, over it |
+| `saved-mark.pdf` | `text-line.pdf` with two marks saved incrementally by Lamina PDF: a text mark over `SECRET-text-1` and an area over the second line |
+| `pdfjs.json` | What pdf.js 6.4.299 reads of `saved-mark.pdf`'s annotations, written by [`tools/fixtures/pdfjs_annotations.mjs`](../tools/fixtures/pdfjs_annotations.mjs) (`node tools/fixtures/pdfjs_annotations.mjs <pdfjs-dist> fixtures/redaction/saved-mark.pdf`) |
 
 ### `revisions/`
 

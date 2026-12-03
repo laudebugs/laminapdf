@@ -78,6 +78,44 @@ fn strictly_inside(q: &Quad, p: P) -> bool {
     })
 }
 
+/// Whether the segment from `a` to `b` runs through the inside of the convex quad `q` for a
+/// length greater than zero (Cyrus–Beck clipping); a segment that only touches an edge or a
+/// corner doesn't. A segment of no length crosses when its point is strictly inside.
+pub(crate) fn segment_crosses(a: P, b: P, q: &Quad) -> bool {
+    let d = (b.0 - a.0, b.1 - a.1);
+    let length = d.0.hypot(d.1);
+    if length <= 1e-9 {
+        return strictly_inside(q, a);
+    }
+    if !has_area(q) {
+        return false;
+    }
+    let sign = area(q).signum();
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for (p0, p1) in edges(q) {
+        // The edge's inward normal, for a quad wound either way.
+        let normal = (-(p1.1 - p0.1) * sign, (p1.0 - p0.0) * sign);
+        let denominator = normal.0 * d.0 + normal.1 * d.1;
+        let distance = normal.0 * (a.0 - p0.0) + normal.1 * (a.1 - p0.1);
+        if denominator.abs() < 1e-12 {
+            if distance <= 1e-9 {
+                return false;
+            }
+            continue;
+        }
+        let t = -distance / denominator;
+        if denominator > 0.0 {
+            lo = lo.max(t);
+        } else {
+            hi = hi.min(t);
+        }
+        if lo >= hi {
+            return false;
+        }
+    }
+    (hi - lo) * length > 1e-9
+}
+
 /// The axis-aligned box around `points`.
 pub(crate) fn bounds(points: impl IntoIterator<Item = P>) -> Option<[f64; 4]> {
     points.into_iter().fold(None, |acc, (x, y)| {
@@ -163,6 +201,19 @@ mod tests {
         let line = [(5.0, 0.0), (5.0, 0.0), (5.0, 10.0), (5.0, 10.0)];
         assert!(overlaps(&line, &rect(0.0, 0.0, 10.0, 10.0)));
         assert!(!overlaps(&line, &rect(5.0, 0.0, 10.0, 10.0)));
+    }
+
+    #[test]
+    fn a_segment_crosses_a_box_only_through_its_inside() {
+        let q = rect(0.0, 0.0, 10.0, 10.0);
+        assert!(segment_crosses((-5.0, 5.0), (5.0, 5.0), &q));
+        // Along an edge, or touching a corner, isn't through.
+        assert!(!segment_crosses((-5.0, 0.0), (20.0, 0.0), &q));
+        assert!(!segment_crosses((10.0, 0.0), (20.0, -10.0), &q));
+        assert!(!segment_crosses((-5.0, 12.0), (20.0, 12.0), &q));
+        // Wound the other way.
+        let reversed = [(0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0)];
+        assert!(segment_crosses((5.0, -5.0), (5.0, 5.0), &reversed));
     }
 
     #[test]

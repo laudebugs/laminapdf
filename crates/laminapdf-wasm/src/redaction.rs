@@ -61,11 +61,18 @@ pub(crate) struct RedactMarkJs {
     touches_signature: bool,
     /// Whether another tool gave it an overlay form, which applying ignores.
     has_overlay_form: bool,
+    /// What it takes on its own, line by line, with the fixed boxes applying draws.
+    stretches: Vec<RedactStretchJs>,
+    /// Its selection's warnings, as `RedactSelectionJs.warnings` gives them.
+    warnings: Vec<&'static str>,
 }
 
 impl From<PageRedactMark> for RedactMarkJs {
     fn from(m: PageRedactMark) -> Self {
+        let selection = RedactSelectionJs::from(m.selection);
         Self {
+            stretches: selection.stretches,
+            warnings: selection.warnings,
             id: m.id.to_string(),
             page: m.page,
             quads: m.quads.iter().map(quad).collect(),
@@ -135,7 +142,9 @@ pub(crate) struct RedactSelectionJs {
     areas: Vec<[f64; 8]>,
     /// The terms suggested for the other layers.
     terms: Vec<RedactTermJs>,
-    /// `"ocr-may-not-line-up"`: an area took no text on a page with recognised text.
+    /// `"ocr-may-not-line-up"`: an area took no text on a page with recognised text;
+    /// `"unreadable-text"`: the page shows text the selection couldn't place, so a preview of
+    /// it fails.
     warnings: Vec<&'static str>,
 }
 
@@ -160,7 +169,9 @@ impl From<PageRedactSelection> for RedactSelectionJs {
                 .iter()
                 .map(|w| match w {
                     SelectionWarning::OcrMayNotLineUp => "ocr-may-not-line-up",
-                    _ => "unknown",
+                    SelectionWarning::UnreadableText => "unreadable-text",
+                    // A warning this version doesn't name: the page can't be trusted either.
+                    _ => "unreadable-text",
                 })
                 .collect(),
         }

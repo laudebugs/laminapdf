@@ -41,6 +41,9 @@ pub struct PageRedactMark {
     pub touches_signature: bool,
     /// Whether another tool gave it an `/RO` overlay, which applying ignores.
     pub has_overlay_form: bool,
+    /// What it takes on its own: its stretches, with the fixed boxes applying draws, and its
+    /// warnings (`UnreadableText` when its page shows text that can't be judged).
+    pub selection: PageRedactSelection,
 }
 
 /// One stretch of taken text on a line, in page space.
@@ -155,6 +158,7 @@ impl Document {
             .filter_map(|m| {
                 let frame = frames.get(m.page_index)?;
                 Some(PageRedactMark {
+                    selection: in_page_space(frame, m.selection),
                     page: u32::try_from(m.page_index).unwrap_or(u32::MAX),
                     quads: m.mark.area.quads().iter().map(|q| page_quad(frame, q)).collect(),
                     id: m.id,
@@ -181,22 +185,27 @@ impl Document {
     pub fn redaction_selection(&self, page: u32, areas: &[RedactArea]) -> Result<PageRedactSelection> {
         let (id, frame) = self.page_frame(page)?;
         let selection = redaction_selection(self.ops(), &id, areas).map_err(Error::from)?;
-        Ok(PageRedactSelection {
-            glyphs: selection.glyphs.iter().map(|g| page_quad(&frame, &g.quad)).collect(),
-            stretches: selection
-                .stretches
-                .iter()
-                .map(|s| PageRedactStretch {
-                    text: s.text.clone(),
-                    covers: page_quad(&frame, &s.covers),
-                    snapped: s.snapped.as_ref().map(|q| page_quad(&frame, q)),
-                    invisible: s.invisible,
-                })
-                .collect(),
-            areas: selection.areas.iter().map(|q| page_quad(&frame, q)).collect(),
-            terms: selection.terms,
-            warnings: selection.warnings,
-        })
+        Ok(in_page_space(&frame, selection))
+    }
+}
+
+/// A selection in its page's space.
+fn in_page_space(frame: &PageFrame, selection: laminapdf_ops::RedactSelection) -> PageRedactSelection {
+    PageRedactSelection {
+        glyphs: selection.glyphs.iter().map(|g| page_quad(frame, &g.quad)).collect(),
+        stretches: selection
+            .stretches
+            .iter()
+            .map(|s| PageRedactStretch {
+                text: s.text.clone(),
+                covers: page_quad(frame, &s.covers),
+                snapped: s.snapped.as_ref().map(|q| page_quad(frame, q)),
+                invisible: s.invisible,
+            })
+            .collect(),
+        areas: selection.areas.iter().map(|q| page_quad(frame, q)).collect(),
+        terms: selection.terms,
+        warnings: selection.warnings,
     }
 }
 

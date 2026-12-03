@@ -117,6 +117,11 @@ impl FlattenAnnots {
             if target.link.subtype == AnnotSubtype::Widget {
                 return Err(Error::FlattenWidget(id.clone()));
             }
+            // Flattening a mark would draw its outline into the page and drop the mark, with the
+            // text under it still there: a mark is applied, never flattened.
+            if target.link.subtype == AnnotSubtype::Redact {
+                return Err(Error::InvalidOp("a redaction mark is applied, not flattened"));
+            }
             let object = id
                 .as_lamina_id()
                 .obj_ref()
@@ -188,7 +193,7 @@ impl FlattenAnnots {
 }
 
 /// The annotations to flatten on `pages` (every page when `None`), in page order: each comment
-/// and mark but form fields' widgets, links, Popups and replies (a reply goes with the comment it
+/// and mark but form fields' widgets, links, Popups, redaction marks and replies (a reply goes with the comment it
 /// answers), and but those whose removal would take a `Locked` annotation (itself, a reply, a
 /// member of its group), which [`FlattenAnnots`] refuses. The façade's scopes are built on it.
 ///
@@ -207,7 +212,7 @@ pub fn flatten_candidates(doc: &laminapdf_model::Document, pages: Option<&[PageI
             if link.in_reply_to.is_some()
                 || matches!(
                     link.subtype,
-                    AnnotSubtype::Widget | AnnotSubtype::Link | AnnotSubtype::Popup
+                    AnnotSubtype::Widget | AnnotSubtype::Link | AnnotSubtype::Popup | AnnotSubtype::Redact
                 )
             {
                 continue;

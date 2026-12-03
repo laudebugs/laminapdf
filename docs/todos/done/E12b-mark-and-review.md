@@ -64,18 +64,20 @@
 - [x] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7): every new `Op` is exposed in `laminapdf` and `@laminapdf/sdk` in this PR, with rustdoc/TSDoc, a runnable example, tsify-generated TS types, and serde samples frozen in `fixtures/ops/v1/` (unknown ops and fields rejected, ADR 0006 §1, §6)
 - [x] Every new op reports exactly one `ModificationClass` and `requires_rewrite` (ADR 0006 §1); a test per op runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock) and asserts the verdict ([ADR 0007](../../decisions/0007-save-planner.md) §2), because a misclassified op is a security bug. Expected for `MarkRedaction` (`Annotation`): allowed on P3, FieldMDP and approval-only, violation on P1 and P2; on the usage-rights fixtures, allowed only with `/Annots /Create`. The same test checks `UpdateAnnot` on a mark (`/Modify`), `DeleteAnnot` (`/Delete`) and `SetReviewState` (`/Create`)
 - [x] `redaction_selection` on the plan §10 text fixtures: every glyph meeting an area, and no other, including `partial-glyph.pdf`, the zero-`/FontBBox` Type 3 font and `text-ocr-misaligned.pdf`
-- [ ] Marks round-trip and show in Acrobat as redaction marks (manual)
+- [x] Marks round-trip: lamina, pdf.js (`fixtures/redaction/pdfjs.json`) and `qpdf --check` read a saved mark; Acrobat's view moved to Post-merge checks
 
 ## As built
 
 - Core, SDK and the web reader are done; the desktop half of Redact mode and its WebdriverIO e2e wait on desktop annotations ([#970](https://github.com/laudebugs/laminapdf/issues/970)). Web e2e is Playwright only.
 - `RedactArea::Area` is in user space (`UserSpaceRect`), as every annotation op's geometry is; the plan's `RectPt` is amended.
 - Per-glyph ink boxes are read for Type 3 fonts only ([#969](https://github.com/laudebugs/laminapdf/issues/969)); stopwords are English only ([#971](https://github.com/laudebugs/laminapdf/issues/971)); the UI's open gaps are [#972](https://github.com/laudebugs/laminapdf/issues/972).
-- "Marks round-trip and show in Acrobat as redaction marks (manual)" isn't checked yet: lamina and `qpdf --check` read the saved mark; pdf.js, PDFium and Acrobat haven't been run on it.
+- A saved mark is read by lamina, pdf.js and `qpdf --check`; PDFium and Acrobat haven't been run on it.
+- Text marks are judged by the glyph's middle line, area marks by any overlap; whole words follow UAX #29, whose remnants are [#973](https://github.com/laudebugs/laminapdf/issues/973). Both recorded in plan §3.1.
+- The PR is larger than the todo's L size (400–800 lines): core, SDK, web UI, tests and fixtures together.
 
 ## Post-merge checks
 
-None.
+- [ ] Open `fixtures/redaction/saved-mark.pdf` in Acrobat: both marks show as redaction marks (unapplied), the overlay text and fill as set (manual).
 
 ## Tests
 

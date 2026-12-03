@@ -27,7 +27,8 @@ pub enum ImportMode {
     /// join their threads.
     #[default]
     Merge,
-    /// Replaces each with the file's version.
+    /// Replaces each with the file's version; a redaction mark stays, and the file's comment of
+    /// the same name is left out (since 0.9.0).
     Replace,
     /// Keeps them, and adds the file's as copies; a copy whose `/NM` is taken gets a new one.
     Add,
@@ -230,6 +231,9 @@ struct Step<'e> {
 struct Existing {
     id: AnnotId,
     contents: Option<String>,
+    /// A redaction mark, which an import never replaces: deleting it would drop a mark the
+    /// person made to remove what is under it.
+    mark: bool,
 }
 
 /// What an import does, worked out before anything changes.
@@ -260,6 +264,7 @@ impl<'e> Plan<'e> {
                         (
                             name,
                             Existing {
+                                mark: a.subtype == laminapdf_model::AnnotSubtype::Redact,
                                 id: a.id,
                                 contents: a.contents,
                             },
@@ -290,6 +295,10 @@ impl<'e> Plan<'e> {
                     if theirs.is_some() && theirs != existing.contents {
                         summary.changed += 1;
                     }
+                    (Action::Keep(existing.id.clone()), name)
+                }
+                (ImportMode::Replace, Some(existing)) if existing.mark => {
+                    summary.matched += 1;
                     (Action::Keep(existing.id.clone()), name)
                 }
                 (ImportMode::Replace, Some(existing)) => {

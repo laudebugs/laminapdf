@@ -11,14 +11,15 @@ mod geometry;
 mod select;
 mod terms;
 
+use laminapdf_content::{TextAdvance, TextItem, TextShow, Visitor};
 use laminapdf_cos::{ObjRef, Object};
 use laminapdf_model::{AnnotId, AnnotSubtype, PageFrame, PageId, StateModel, UserSpacePoint};
-use laminapdf_text::{PageText, TextExtractor, is_right_to_left};
+use laminapdf_text::{TextExtractor, is_right_to_left};
 
 use crate::annot::{Redact, RedactArea};
 use crate::error::{Error, Result};
 use geometry::{P, Quad, rect_quad, subtract};
-use select::{GlyphIn, box_of, covers, select, snapped, stretches};
+use select::{GlyphIn, MarkBox, box_of, covers, select, snapped, stretches};
 pub use terms::{RedactTerm, TermKind};
 
 /// A glyph a selection takes.
@@ -67,6 +68,11 @@ pub enum SelectionWarning {
     /// An area mark took no text on a page with invisible (OCR) text: the recognised text may
     /// not line up with the scan.
     OcrMayNotLineUp,
+    /// The page shows text the selection couldn't place: a text-showing operator whose font
+    /// is missing or can't be read drew no glyph, or only glyphs of no width. What it shows
+    /// can't be judged against the marks, so the selection is incomplete: a preview must
+    /// treat the page as failed, and applying refuses it (E12 plan §3.1).
+    UnreadableText,
 }
 
 /// What a set of marks on one page takes (E12 plan §3.1): the glyphs, the stretches they make
@@ -129,24 +135,56 @@ pub fn redaction_selection(
 ) -> Result<RedactSelection> {
     let pages = doc.pages()?;
     let model_page = pages.by_id(page).ok_or_else(|| Error::UnknownPage(page.clone()))?;
-    let frame = model_page.frame()?;
-    let text = TextExtractor::new().page(doc, &model_page)?;
+    let read = Selector::read(doc, &model_page)?;
     drop(pages);
-    Ok(Selector::new(&text, &frame).select(areas, language(doc)?.as_deref()))
+    Ok(read.select(areas, language(doc)?.as_deref()))
 }
 
-/// A page's glyphs and lines ready for selection.
-struct Selector<'a> {
-    text: &'a PageText,
-    frame: &'a PageFrame,
+// How many times a page's text was read for selection, for the test that a review list reads
+// each page once.
+#[cfg(test)]
+thread_local! {
+    static PAGES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The text-showing operators of a page in the order they ran, each with whether it showed any
+/// bytes: what [`Selector::read`] compares the glyphs with.
+#[derive(Default)]
+struct Shows(Vec<bool>);
+
+impl Visitor for Shows {
+    fn shown_text(&mut self, show: &TextShow<'_>, _: TextAdvance) {
+        self.0.push(
+            show.items()
+                .any(|item| matches!(item, TextItem::Text(bytes) if !bytes.is_empty())),
+        );
+    }
+}
+
+/// How far a mark's corner is taken from the page, in points, before it is held there: far past
+/// any page, small enough that areas and crossings stay finite.
+const MARK_REACH: f64 = 1.0e7;
+
+/// A page's glyphs and lines ready for selection, read once.
+struct Selector {
+    frame: PageFrame,
     glyphs: Vec<GlyphIn>,
+    /// Each glyph's text-showing operator ([`laminapdf_text::Glyph::show`]).
+    shows: Vec<u32>,
     lines: Vec<std::ops::Range<usize>>,
+    /// A text-showing operator drew text no glyph stands for.
+    unreadable: bool,
 }
 
-impl<'a> Selector<'a> {
-    fn new(text: &'a PageText, frame: &'a PageFrame) -> Self {
+impl Selector {
+    fn read(doc: &laminapdf_model::Document, page: &laminapdf_model::Page<'_>) -> Result<Self> {
+        #[cfg(test)]
+        PAGES_READ.with(|n| n.set(n.get() + 1));
+        let frame = page.frame()?;
+        let mut shows = Shows::default();
+        let text = TextExtractor::new().page_with(doc, page, &mut shows)?;
         let quad = |q: &laminapdf_text::Quad| q.map(|p| (p.x.get(), p.y.get()));
-        let glyphs = text
+        let glyphs: Vec<GlyphIn> = text
             .glyphs
             .iter()
             .map(|g| GlyphIn {
@@ -157,13 +195,23 @@ impl<'a> Selector<'a> {
                 size: g.size,
             })
             .collect();
-        let lines = text.text_lines().into_iter().map(|l| l.glyphs).collect();
-        Self {
-            text,
+        // A show with bytes and no glyph, or only glyphs of no width that aren't spaces, drew
+        // something the extractor couldn't place.
+        let unreadable = shows.0.iter().enumerate().any(|(index, has_bytes)| {
+            let Ok(index) = u32::try_from(index) else { return false };
+            let mut of_show = text.glyphs.iter().filter(|g| g.show == index).peekable();
+            if of_show.peek().is_none() {
+                return *has_bytes;
+            }
+            of_show.all(|g| g.advance.0.hypot(g.advance.1) < 1e-9 && !g.text.trim().is_empty())
+        });
+        Ok(Self {
             frame,
+            shows: text.glyphs.iter().map(|g| g.show).collect(),
+            lines: text.text_lines().into_iter().map(|l| l.glyphs).collect(),
             glyphs,
-            lines,
-        }
+            unreadable,
+        })
     }
 
     /// A page-space quad in user space, in `/QuadPoints` order (its corners are the baseline's
@@ -181,10 +229,24 @@ impl<'a> Selector<'a> {
     fn page_quad(&self, q: &[UserSpacePoint; 4]) -> Quad {
         // `/QuadPoints` order is upper left, upper right, lower left, lower right: walk it
         // round as lower left, lower right, upper right, upper left.
-        let [ul, ur, ll, lr] = q.map(|p| {
+        // A corner past the reach (a mark from another tool, or an area as large as a float
+        // allows) is held at it, so the box stays finite and still covers the page; one that
+        // isn't a number takes the whole reach.
+        let held = |v: f64| {
+            if v.is_nan() {
+                f64::NAN
+            } else {
+                v.clamp(-MARK_REACH, MARK_REACH)
+            }
+        };
+        let corners = q.map(|p| {
             let p = self.frame.to_page(p);
-            (p.x.get(), p.y.get())
+            (held(p.x.get()), held(p.y.get()))
         });
+        if corners.iter().any(|(x, y)| x.is_nan() || y.is_nan()) {
+            return rect_quad([-MARK_REACH, -MARK_REACH, MARK_REACH, MARK_REACH]);
+        }
+        let [ul, ur, ll, lr] = corners;
         [ll, lr, ur, ul]
     }
 
@@ -197,22 +259,27 @@ impl<'a> Selector<'a> {
             })
             .map(|(q, is_area)| (self.page_quad(&crate::annot::geom::acrobat_order(q)), is_area))
             .collect();
-        let quads: Vec<Quad> = marks.iter().map(|(q, _)| *q).collect();
-        let taken = select(&self.glyphs, &self.lines, &quads);
+        let boxes: Vec<MarkBox> = marks
+            .iter()
+            .map(|(quad, is_area)| MarkBox {
+                quad: *quad,
+                text: !is_area,
+            })
+            .collect();
+        let taken = select(&self.glyphs, &self.lines, &boxes);
         let found = stretches(&self.glyphs, &self.lines, &taken);
 
         let mut selection = RedactSelection::default();
         let mut position = vec![0_usize; self.glyphs.len()];
-        for (index, glyph) in self.text.glyphs.iter().enumerate() {
+        for (index, (glyph, show)) in self.glyphs.iter().zip(&self.shows).enumerate() {
             if taken.get(index).copied().unwrap_or(false) {
                 if let Some(slot) = position.get_mut(index) {
                     *slot = selection.glyphs.len();
                 }
-                let page_quad = self.glyphs.get(index).map_or([(0.0, 0.0); 4], |g| g.quad);
                 selection.glyphs.push(SelectedGlyph {
                     index,
-                    show: glyph.show,
-                    quad: self.user(page_quad),
+                    show: *show,
+                    quad: self.user(glyph.quad),
                     invisible: glyph.invisible,
                 });
             }
@@ -258,6 +325,9 @@ impl<'a> Selector<'a> {
             .any(|(q, is_area)| *is_area && !self.glyphs.iter().zip(&taken).any(|(g, t)| *t && g.meets_loosely(q)));
         if has_ocr && area_took_nothing {
             selection.warnings.push(SelectionWarning::OcrMayNotLineUp);
+        }
+        if self.unreadable {
+            selection.warnings.push(SelectionWarning::UnreadableText);
         }
         selection.terms = terms::terms(
             found.iter().filter(|s| !s.text.is_empty()).map(|s| s.text.as_str()),
@@ -316,6 +386,9 @@ pub struct RedactMark {
     /// Whether it carries an `/RO` overlay from another tool, which applying ignores (it draws
     /// the overlay from `/IC` and `/OverlayText`).
     pub has_overlay_form: bool,
+    /// What it takes on its own, as [`redaction_selection`] gives it: the stretches with their
+    /// fixed boxes, and the warnings (`UnreadableText` among them).
+    pub selection: RedactSelection,
 }
 
 /// The document's redaction marks in page order, each with its review state and the text under
@@ -330,7 +403,8 @@ pub fn redaction_marks(doc: &laminapdf_model::Document) -> Result<Vec<RedactMark
     let language = language(doc)?;
     let pages = doc.pages()?;
     let mut out = Vec::new();
-    let mut cache: Option<(usize, PageText, PageFrame)> = None;
+    // The marks come page by page, so one page's text is read once for all its marks.
+    let mut cache: Option<(usize, Selector)> = None;
     for thread in doc.comment_threads()? {
         if thread.comment.subtype != AnnotSubtype::Redact {
             continue;
@@ -354,14 +428,13 @@ pub fn redaction_marks(doc: &laminapdf_model::Document) -> Result<Vec<RedactMark
         let Some(page) = pages.get(thread.page_index) else {
             continue;
         };
-        if cache.as_ref().is_none_or(|(i, _, _)| *i != thread.page_index) {
-            let text = TextExtractor::new().page(doc, &page)?;
-            cache = Some((thread.page_index, text, page.frame()?));
+        if cache.as_ref().is_none_or(|(i, _)| *i != thread.page_index) {
+            cache = Some((thread.page_index, Selector::read(doc, &page)?));
         }
-        let Some((_, text, frame)) = cache.as_ref() else {
+        let Some((_, selector)) = cache.as_ref() else {
             continue;
         };
-        let selection = Selector::new(text, frame).select(std::slice::from_ref(&mark.area), language.as_deref());
+        let selection = selector.select(std::slice::from_ref(&mark.area), language.as_deref());
         let words: Vec<&str> = selection.stretches.iter().map(|s| s.text.as_str()).collect();
         out.push(RedactMark {
             id: thread.comment.id.clone(),
@@ -373,6 +446,7 @@ pub fn redaction_marks(doc: &laminapdf_model::Document) -> Result<Vec<RedactMark
             author: thread.comment.author.clone(),
             mark,
             review,
+            selection,
         });
     }
     Ok(out)
@@ -435,4 +509,49 @@ fn language(doc: &laminapdf_model::Document) -> Result<Option<String>> {
         Some(Object::String(s)) => Some(laminapdf_syntax::text::decode_text_string(&s.bytes)),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use laminapdf_test_fixtures::{classic_with_root, stream_body};
+
+    use super::*;
+
+    /// A page of one line of text with `marks` area marks over it, none reviewed.
+    fn many_marks(marks: usize) -> laminapdf_model::Document {
+        let content = String::from_utf8(stream_body(
+            "",
+            b"BT /F1 12 Tf 72 700 Td (Case lead: SECRET-text-1 Osei) Tj ET",
+        ))
+        .unwrap_or_default();
+        let annots: Vec<String> = (0..marks).map(|i| format!("{} 0 R", i + 5)).collect();
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [{}] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+            annots.join(" ")
+        );
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            page,
+            content,
+        ];
+        for i in 0..marks {
+            let x = 72.0 + (i % 40) as f64;
+            objects.push(format!(
+                "<< /Type /Annot /Subtype /Redact /Rect [{x} 695 {} 712] >>",
+                x + 5.0
+            ));
+        }
+        let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+        let bytes = classic_with_root(&refs, "");
+        laminapdf_model::Document::open(bytes, laminapdf_cos::OpenOptions::default()).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn the_review_list_reads_a_page_once_however_many_marks_it_holds() {
+        let doc = many_marks(300);
+        PAGES_READ.with(|n| n.set(0));
+        let marks = redaction_marks(&doc).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((marks.len(), PAGES_READ.with(std::cell::Cell::get)), (300, 1));
+    }
 }

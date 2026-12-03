@@ -335,8 +335,9 @@ export type MarkRedaction = MarkRedactionJs;
  * A redaction mark as a review list shows it: its `id`, `page`, the `mark` (area and look, in
  * user space), its `quads` in page space (eight numbers each: upper left, upper right, lower
  * left, lower right), its `review` state (`"toReview"`, `"accepted"`, `"rejected"`), the `text`
- * under it now, and whether it `touchesSignature` or `hasOverlayForm` (another tool's `/RO`,
- * which applying ignores).
+ * under it now, whether it `touchesSignature` or `hasOverlayForm` (another tool's `/RO`,
+ * which applying ignores), and what it takes on its own: its `stretches` (with the fixed boxes
+ * applying draws) and `warnings`, as {@link RedactSelection} gives them.
  *
  * @since 0.9.0
  */
@@ -361,8 +362,10 @@ export type RedactTerm = RedactTermJs;
 
 /**
  * Exactly what a set of marks takes on one page, in page space: the box of every glyph, the
- * stretches, the parts of area marks over no text, the suggested terms and any warnings
- * (`"ocr-may-not-line-up"`).
+ * stretches, the parts of area marks over no text, the suggested terms and any warnings:
+ * `"ocr-may-not-line-up"`, and `"unreadable-text"` when the page shows text the selection
+ * couldn't place (a font missing or unreadable), so the selection is incomplete and a preview of
+ * the page must fail.
  *
  * @since 0.9.0
  */
