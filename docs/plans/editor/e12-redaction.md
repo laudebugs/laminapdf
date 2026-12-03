@@ -293,7 +293,7 @@ Each todo is one reviewable pull request under about 1,500 changed lines. The re
 | [E12p](../../todos/ready/E12p-glyph-ink-boxes.md) (split from E12c) | Per-glyph ink boxes for outline fonts (#969), before E12o | E12c | M |
 | [E12q](../../todos/ready/E12q-strip-covered-placeholder.md) (split from E12c) | The strip's covered text through the placeholder layout (#926) | E12c | M |
 | [E12r](../../todos/ready/E12r-redact-fuzz-and-differential.md) (split from E12c) | The `redact` fuzz target and the pdf.js and PDFium extraction differential, before E12o | E12c | M |
-| [E12g](../../todos/ready/E12g-draw-graph-and-copy-on-write.md) (new) | Recursive copy on write, shared `/Resources` and `/Contents`, the draw graph, pruning, the reachability check (§3.3) | E12c | L |
+| [E12g](../../todos/ongoing/E12g-draw-graph-and-copy-on-write.md) (new) | Recursive copy on write, shared `/Resources` and `/Contents`, the draw graph, pruning, the reachability check (§3.3) | E12c | L |
 | [E12h](../../todos/ready/E12h-paths-shadings-patterns.md) (new) | Path cutting, shadings, patterns, soft-mask groups, unknown operators and PostScript XObjects (§3.1, §3.4) | E12g | L |
 | [E12k](../../todos/ready/E12k-image-pixels.md) (new) | Image pixel blanking with the decoders and encoders (§3.5) | E12g | L |
 | [E12d](../../todos/ready/E12d-scrub-annotations-fields-actions.md) (narrowed) | Terms, the fixed replacement, annotations, fields, actions and navigation, all scripts (§4) | E8c, E11d, E12c | L |

@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12g](./E12g-draw-graph-and-copy-on-write.md) |
+| Depends on | [E12g](../ongoing/E12g-draw-graph-and-copy-on-write.md) |
 | ADRs | Uses ADR 0022; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0019](../../decisions/0019-supply-chain-and-licence-hygiene.md) |
 | Branch | `feat/e12k-image-pixels` |
 | PR title | `feat(redact): blank image pixels under redaction marks` |

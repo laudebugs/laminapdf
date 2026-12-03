@@ -42,7 +42,7 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 
 **Out of scope** (and which todo covers it)
 
-- Forms, patterns, Type 3 procedures and appearances on the draw path (copy on write, pruning): [E12g](../ready/E12g-draw-graph-and-copy-on-write.md); until then a mark whose area reaches into a Form XObject fails with `redaction-incomplete` (fail closed)
+- Forms, patterns, Type 3 procedures and appearances on the draw path (copy on write, pruning): [E12g](../ongoing/E12g-draw-graph-and-copy-on-write.md); until then a mark whose area reaches into a Form XObject fails with `redaction-incomplete` (fail closed)
 - Paths and shadings: [E12h](../ready/E12h-paths-shadings-patterns.md); images: [E12k](../ready/E12k-image-pixels.md)
 - Annotations, fields, actions, scripts: [E12d](../ready/E12d-scrub-annotations-fields-actions.md); metadata and attachments: [E12l](../ready/E12l-scrub-metadata-attachments.md)
 - Fonts and the structure tree: [E12m](../ready/E12m-fonts-and-tags.md)

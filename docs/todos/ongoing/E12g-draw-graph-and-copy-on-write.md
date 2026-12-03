@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12g` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E12c](../done/E12c-apply-content-removal.md) |
@@ -36,7 +36,7 @@ Make removal reach every owner a mark draws through, and make sure no original s
 
 **Out of scope** (and which todo covers it)
 
-- Paths, shadings, patterns' own removal rules: [E12h](E12h-paths-shadings-patterns.md); images: [E12k](E12k-image-pixels.md)
+- Paths, shadings, patterns' own removal rules: [E12h](../ready/E12h-paths-shadings-patterns.md); images: [E12k](../ready/E12k-image-pixels.md)
 - The sanitiser's rule for hidden text inside forms (#927): a follow-up
 
 **Editor facts**
