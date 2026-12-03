@@ -507,8 +507,8 @@ export class Document extends Handle<BaseGlue> {
    * the core unchanged.
    *
    * The engine holds the password until the document is freed, then overwrites its copy.
-   * JavaScript strings can't be wiped, so `options.password` and its NFKC form stay in memory
-   * for as long as the runtime keeps them.
+   * JavaScript can't overwrite a string, so the engine leaves `options.password` and its NFKC
+   * form readable in memory until the runtime reuses it.
    *
    * @param bytes - the PDF file.
    * @param options - password, strict mode, limits.

@@ -78,8 +78,8 @@ impl OpenOptionsInit {
     /// The façade's options.
     pub(crate) fn into_options(self) -> JsResult<OpenOptions> {
         let mut options = OpenOptions::default().with_strict(self.strict.unwrap_or(false));
-        // First, and by value: the options take the string's buffer and overwrite it when dropped,
-        // a refused limit included.
+        // Moved in before the limits, which can fail: the options then own the string's buffer and
+        // overwrite it even when a limit is refused.
         if let Some(password) = self.password {
             options = options.with_password(password);
         }

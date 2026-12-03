@@ -34,20 +34,21 @@ Wipe every password the Rust side holds for as long as a document or a merge inp
 
 **Out of scope** (and which todo covers it)
 
-- Passwords held for one call or one command: `RenderOpenOptions`, the CLI's `Settings` (no todo)
+- `RenderOpenOptions` and the CLI's `Settings` (no todo)
+- `hayro-syntax` 0.8.0, which keeps a render document's password until the document closes: third-party code (no todo; a question for the owner)
 - Buffers that carry a password across a boundary, such as the JSON of a `setEncryption` op or the desktop's IPC strings (no todo)
 
 ## Tasks
 
 - [x] `OpenOptions` holds the password in a wiped buffer
 - [x] `MergeInput::password` is an `Option<Secret>`
-- [x] The WASM bindings and the desktop engine hand their password buffers on, not copies
+- [x] The WASM bindings hand their password buffers on without copying, and the desktop engine's merge files hold a wiped `Password`
 - [x] The guide, the TSDoc and the rustdoc say what is wiped and what isn't
 - [x] A `minor` changeset
 
 ## Acceptance criteria
 
-- [x] No password stays in an unwiped Rust buffer for the lifetime of a document or a merge input
+- [x] No `laminapdf-cos` or `laminapdf-ops` document, and no merge input, holds a password in an unwiped buffer
 - [x] `Debug` of a `MergeInput` doesn't print its password
 - [x] Opening, reopening and merging with passwords behave as before
 - [ ] The WASM size budgets hold
@@ -66,7 +67,7 @@ The password guide, the E11 plan, the full-editor plan, `docs/agents/api-reading
 
 ## Risks and open questions
 
-Wiping can't be observed from safe Rust, so the types are the guarantee.
+Wiping can't be observed from safe Rust, so the types are the guarantee. Whether to patch `hayro-syntax`, ask upstream or accept its copy is the owner's call.
 
 ## Definition of done
 
