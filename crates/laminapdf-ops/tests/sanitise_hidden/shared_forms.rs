@@ -111,19 +111,21 @@ fn two_drawings_on_one_page_that_differ_keep_the_text() {
 
 #[test]
 fn only_the_run_every_drawing_hides_goes() {
-    let content_ = "BT /F1 12 Tf 72 700 Td 1 1 1 rg (secret) Tj 0 g /F1 0.5 Tf 0 -20 Td (small) Tj ET";
-    let mut doc = drawing(&[(DRAW, ""), (DARK, "")], &form("", content_), &[]);
+    let drawn = "BT /F1 12 Tf 72 700 Td 1 1 1 rg (secret) Tj 0 g /F1 0.5 Tf 0 -20 Td (small) Tj ET";
+    let mut doc = drawing(&[(DRAW, ""), (DARK, "")], &form("", drawn), &[]);
     let report = strip(&mut doc);
     let now = content(&doc);
     assert!(now.contains("secret") && !now.contains("small"), "{now}");
     assert!(has(&report, RemovedKind::HiddenText, "tiny"), "{report:?}");
+    // The white run stays, so nothing says low-contrast text went.
+    assert!(!has(&report, RemovedKind::HiddenText, "low-contrast"), "{report:?}");
     assert_eq!(kept(&report, KeptKind::HiddenTextInForm), 6, "{:?}", report.hidden_kept);
 }
 
 #[test]
 fn a_hidden_word_leaves_a_gap_as_wide_in_every_drawing() {
-    let content_ = "BT /F1 12 Tf 72 700 Td (Left ) Tj 1 1 1 rg (secret) Tj 0 g ( Right) Tj ET";
-    let mut doc = drawing(&[(DRAW, ""), (DRAW, "")], &form("", content_), &[]);
+    let drawn = "BT /F1 12 Tf 72 700 Td (Left ) Tj 1 1 1 rg (secret) Tj 0 g ( Right) Tj ET";
+    let mut doc = drawing(&[(DRAW, ""), (DRAW, "")], &form("", drawn), &[]);
     let before = [glyphs_on(&doc, 0), glyphs_on(&doc, 1)];
     strip(&mut doc);
     for (page, before) in before.iter().enumerate() {
@@ -136,16 +138,16 @@ fn a_hidden_word_leaves_a_gap_as_wide_in_every_drawing() {
 /// The form sets no character spacing, so the gap a word leaves depends on the page's.
 #[test]
 fn drawings_whose_text_state_needs_different_gaps_keep_the_text() {
-    let content_ = "BT /F1 12 Tf 72 700 Td (Left ) Tj 1 1 1 rg (secret) Tj 0 g ( Right) Tj ET";
-    let mut doc = drawing(&[(DRAW, ""), ("q 3 Tc /Fm Do Q", "")], &form("", content_), &[]);
+    let drawn = "BT /F1 12 Tf 72 700 Td (Left ) Tj 1 1 1 rg (secret) Tj 0 g ( Right) Tj ET";
+    let mut doc = drawing(&[(DRAW, ""), ("q 3 Tc /Fm Do Q", "")], &form("", drawn), &[]);
     kept_as_it_was(&mut doc);
 }
 
 /// A word that goes with its whole text object leaves no gap, whatever the spacing.
 #[test]
 fn a_whole_text_object_goes_whatever_spacing_it_is_drawn_with() {
-    let content_ = "BT /F1 12 Tf 72 700 Td (shown) Tj ET BT /F1 12 Tf 72 600 Td 1 1 1 rg (secret) Tj ET";
-    let mut doc = drawing(&[(DRAW, ""), ("q 3 Tc /Fm Do Q", "")], &form("", content_), &[]);
+    let drawn = "BT /F1 12 Tf 72 700 Td (shown) Tj ET BT /F1 12 Tf 72 600 Td 1 1 1 rg (secret) Tj ET";
+    let mut doc = drawing(&[(DRAW, ""), ("q 3 Tc /Fm Do Q", "")], &form("", drawn), &[]);
     strip(&mut doc);
     assert_eq!(lines(&doc), [["shown"], ["shown"]]);
 }
@@ -236,4 +238,66 @@ fn replacement_text_around_a_drawing_of_an_edited_form_goes() {
     let content = doc.page_content(doc.pages().unwrap().get(0).unwrap().cos()).unwrap();
     assert!(!String::from_utf8_lossy(&content).contains("secret"), "{report:?}");
     assert!(has(&report, RemovedKind::AlternateText, "marked-content"), "{report:?}");
+}
+
+/// A viewer draws an appearance and a soft mask's group whatever their dictionaries call them.
+#[test]
+fn a_form_drawn_by_a_stream_that_isnt_called_a_form_keeps_its_text() {
+    let drawer = stream(
+        "/BBox [0 0 612 792] /Resources << /XObject << /Fm 4 0 R >> >>",
+        "/Fm Do",
+    );
+    let annot = "<< /Type /Annot /Subtype /Stamp /Rect [0 0 612 792] /AP << /N 5 0 R >> >>";
+    kept_as_it_was(&mut drawing(
+        &[(DRAW, ""), ("", "6 0 R")],
+        &form("", WHITE),
+        &[&drawer, annot],
+    ));
+    let mask = "<< /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 5 0 R >> >>";
+    let all = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [7 0 R] /Count 1 >>",
+        FONT,
+        &form("", WHITE),
+        &drawer,
+        mask,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R \
+         /Resources << /XObject << /Fm 4 0 R >> /ExtGState << /G 6 0 R >> >> >>",
+        &stream("", DRAW),
+    ];
+    let mut doc = Document::open(classic_with_root(&all, ""), OpenOptions::default()).unwrap();
+    kept_as_it_was(&mut doc);
+}
+
+/// A form that sets its own blend mode back to `Normal` is still composited under the page's.
+#[test]
+fn white_text_in_a_form_composited_under_a_blend_stays() {
+    let blended = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency >> \
+         /Resources << /Font << /F1 3 0 R >> /ExtGState << /N << /BM /Normal >> >> >>",
+        "/N gs BT /F1 12 Tf 72 700 Td 1 1 1 rg (secret) Tj ET",
+    );
+    let all = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+        FONT,
+        &blended,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R \
+         /Resources << /XObject << /Fm 4 0 R >> /ExtGState << /D << /BM /Difference >> >> >> >>",
+        &stream("", "/D gs /Fm Do"),
+    ];
+    let mut doc = Document::open(classic_with_root(&all, ""), OpenOptions::default()).unwrap();
+    let before = content(&doc);
+    strip(&mut doc);
+    assert_eq!(content(&doc), before);
+}
+
+/// Planning the pages again after a form is edited merges nothing they list apart.
+#[test]
+fn what_a_page_keeps_twice_is_still_counted_twice_once_a_form_is_edited() {
+    let page = "q -200 0 10 10 re W n Q q -300 0 10 10 re W n Q /Fm Do";
+    let mut doc = drawing(&[(page, "")], &form("", WHITE), &[]);
+    let report = strip(&mut doc);
+    assert!(!content(&doc).contains("secret"), "{report:?}");
+    assert_eq!(kept(&report, KeptKind::NotRemovable), 2, "{:?}", report.hidden_kept);
 }

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_cos::{Result, tolerant};
 
-use crate::annot::{AnnotFlags, AnnotLink, AnnotSubtype};
+use crate::annot::{AnnotFlags, AnnotGeometry, AnnotLink, AnnotSubtype};
 use crate::document::Document;
 use crate::geometry::{PageFrame, Pt, RectPt, UserSpacePoint, UserSpaceRect};
 use crate::id::AnnotId;
@@ -23,9 +23,11 @@ const ICON: f64 = 24.0;
 pub enum OffPage {
     /// Nothing of it reaches the page.
     Outside,
-    /// It doesn't scale or turn with the page (`NoZoom`, `NoRotate`, or a `Text` note, §12.5.3
-    /// and §12.5.6.4), so as a viewer draws it, upright from its upper-left corner, it may
-    /// reach onto the page.
+    /// A viewer may draw it onto the page. Either it doesn't scale or turn with the page
+    /// (`NoZoom`, `NoRotate`, or a `Text` note, §12.5.3 and §12.5.6.4), and drawn at 100 %
+    /// upright from its upper-left corner it reaches the page; or it has no appearance, and
+    /// the points a viewer draws one from (`/QuadPoints`, `/InkList`, `/Vertices`, `/L`,
+    /// `/CL`) reach the page.
     MayReach,
 }
 
@@ -65,11 +67,28 @@ fn place(rect: &UserSpaceRect, subtype: &AnnotSubtype, flags: AnnotFlags, frame:
     })
 }
 
+/// The smallest rectangle around the points of `geometry` that a viewer draws an annotation
+/// without an appearance from.
+fn bounds(geometry: &AnnotGeometry) -> Option<UserSpaceRect> {
+    let points: Vec<UserSpacePoint> = match geometry {
+        AnnotGeometry::Quads(quads) => quads.iter().flatten().copied().collect(),
+        AnnotGeometry::Ink(strokes) => strokes.iter().flatten().copied().collect(),
+        AnnotGeometry::Vertices(points) | AnnotGeometry::Callout(points) => points.clone(),
+        AnnotGeometry::Line(ends) => ends.to_vec(),
+        _ => Vec::new(),
+    };
+    let first = points.first()?;
+    let start = UserSpaceRect::from_corners(first.x, first.y, first.x, first.y);
+    Some(points.iter().fold(start, |r, p| {
+        UserSpaceRect::from_corners(r.x0.min(p.x), r.y0.min(p.y), r.x1.max(p.x), r.y1.max(p.y))
+    }))
+}
+
 impl Document {
     /// The annotations that lie wholly outside the page (its `CropBox`) on every page that
-    /// lists them, by their `/Rect`. A popup with a parent that a page lists isn't judged: it
-    /// follows its parent, wherever its own window sits. An annotation without a readable
-    /// `/Rect` isn't listed.
+    /// lists them, by their `/Rect`. A popup with a parent that a page lists, by its `/Parent`
+    /// or the parent's `/Popup`, isn't judged: it follows its parent, wherever its own window
+    /// sits. An annotation without a readable `/Rect` isn't listed.
     ///
     /// # Errors
     /// The reading errors that must propagate.
@@ -87,9 +106,17 @@ impl Document {
                     Some(rect) => read_rect(self, rect)?,
                     None => None,
                 };
-                let at = rect
+                let mut at = rect
                     .zip(frame.as_ref())
                     .and_then(|(r, frame)| place(&r, &link.subtype, link.flags, frame));
+                if at == Some(OffPage::Outside)
+                    && !dict.contains_key("AP")
+                    && let Some(frame) = &frame
+                    && let Some(points) = bounds(&self.geometry(&link.subtype, dict)?)
+                    && !beyond(&frame.rect_to_page(&points), frame.width(), frame.height())
+                {
+                    at = Some(OffPage::MayReach);
+                }
                 places.push((id, at));
                 links.push(link);
                 Ok(())

@@ -108,3 +108,14 @@ fn an_annotation_two_pages_list_stays_when_one_of_them_shows_it() {
     assert_eq!(counted(&doc), []);
     assert_eq!(removed(&strip(&mut doc)), [] as [u32; 0]);
 }
+
+/// A viewer draws markup that has no appearance from its quadrilaterals, wherever `/Rect` is.
+#[test]
+fn markup_without_an_appearance_whose_points_reach_the_page_stays() {
+    let quads = "/QuadPoints [100 120 200 120 100 100 200 100]";
+    let mut doc = annotated(&[annot("Highlight", OUTSIDE, quads)]);
+    assert_eq!(counted(&doc), []);
+    let report = strip(&mut doc);
+    assert_eq!(removed(&report), [] as [u32; 0]);
+    assert_eq!(kept(&report, KeptKind::NearPageEdge), 1);
+}

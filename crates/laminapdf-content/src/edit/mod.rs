@@ -696,7 +696,7 @@ impl ContentOps {
     /// The operator whose keyword (or, for an inline image, `BI`) starts at byte `offset` of
     /// [`ContentOps::source`], as the interpreter reports it ([`Op::offset`](crate::Op)): for a
     /// visitor of its own, over content that no [`Recorder`] can follow, such as a form seen
-    /// among a page's events. An operator an edit wrote has no offset.
+    /// among a page's events. `None` once an edit has changed the operators.
     ///
     /// Added in 0.9.0.
     #[must_use]

@@ -65,6 +65,8 @@ struct Drawing {
     shows: Vec<(u32, usize)>,
     /// The offset of the operator it is running.
     at: usize,
+    /// It, or a form that draws it, is composited under a blend mode or a soft mask.
+    blended: bool,
 }
 
 /// Follows a page's walk into every form.
@@ -77,7 +79,7 @@ struct Spy {
     shows: u32,
     /// The operators run, for the budget.
     operators: usize,
-    /// The states seen, up to one past [`STATES`] for each text object.
+    /// The states seen, at most [`STATES`] for each text object.
     states: States,
 }
 
@@ -107,7 +109,7 @@ impl Visitor for Spy {
         drawing.starts.push((op.offset, key));
         let form = drawing.form;
         let known = self.states.entry((form, op.offset)).or_default();
-        if known.len() <= STATES {
+        if known.len() < STATES {
             known.entry(key).or_insert_with(|| state.clone());
         }
     }
@@ -123,6 +125,10 @@ impl Visitor for Spy {
     }
 
     fn enter_xobject(&mut self, form: &laminapdf_content::FormXObject<'_>) {
+        // A group may set its own blend mode back to `Normal`; what composites it stays.
+        let blended = form.state.blend_mode != laminapdf_model::BlendMode::Normal
+            || form.state.soft_mask
+            || self.current().is_some_and(|outer| outer.blended);
         self.open.push(self.drawings.len());
         self.drawings.push(Drawing {
             // No form is object 0, so a drawing without an object matches none.
@@ -130,6 +136,7 @@ impl Visitor for Spy {
             starts: Vec::new(),
             shows: Vec::new(),
             at: 0,
+            blended,
         });
     }
 
@@ -146,10 +153,10 @@ struct Text {
     glyphs: Vec<page::Read>,
     /// Whether every drawing hides each glyph.
     everywhere: Vec<bool>,
-    /// Whether some drawing hides it.
-    somewhere: Vec<bool>,
-    /// Why some drawing hides one.
-    reasons: BTreeSet<&'static str>,
+    /// Why drawings hide each glyph: empty for one that every drawing shows.
+    why: Vec<BTreeSet<&'static str>>,
+    /// Some drawing hides some glyph of it.
+    hidden: bool,
     /// The text states it begins in.
     states: BTreeSet<State>,
     /// Drawings differ in more than what they hide, so its glyphs can't be told apart.
@@ -213,28 +220,30 @@ fn digest(form: &mut Form, drawing: &Drawing, hidden: &HiddenGlyphs, shows: &BTr
             .map(page::as_read)
             .collect();
         // A glyph goes by low contrast, size or a cover; invisible, clipped and off-page text
-        // is not what this removes, so a drawing that hides it so differs.
+        // is not what this removes, so a drawing that hides it so differs. Under a blend, its
+        // colour on the page can't be told, so it isn't low contrast either.
+        let counts = |r: &&str| *r != "off-page" && !(drawing.blended && *r == "low-contrast");
         let reasons: Vec<Option<&'static str>> = drawn
             .iter()
-            .map(|&(g, _)| page::text_reason(hidden.reasons.get(g).copied().flatten()).filter(|r| *r != "off-page"))
+            .map(|&(g, _)| page::text_reason(hidden.reasons.get(g).copied().flatten()).filter(counts))
             .collect();
         let text = slot.get_or_insert_with(|| Text {
             operators: drawn.iter().map(|&(_, op)| op).collect(),
             glyphs: glyphs.clone(),
             everywhere: vec![true; glyphs.len()],
-            somewhere: vec![false; glyphs.len()],
-            reasons: BTreeSet::new(),
+            why: vec![BTreeSet::new(); glyphs.len()],
+            hidden: false,
             states: BTreeSet::new(),
             stuck: false,
         });
         text.stuck |= text.glyphs != glyphs;
-        for ((everywhere, somewhere), reason) in text.everywhere.iter_mut().zip(&mut text.somewhere).zip(&reasons) {
+        for ((everywhere, why), reason) in text.everywhere.iter_mut().zip(&mut text.why).zip(&reasons) {
             *everywhere &= reason.is_some();
-            *somewhere |= reason.is_some();
+            why.extend(*reason);
         }
-        text.reasons.extend(reasons.into_iter().flatten());
+        text.hidden |= reasons.iter().any(Option::is_some);
         match states.get(id) {
-            Some(&state) if text.states.len() <= STATES => {
+            Some(&state) if text.states.contains(&state) || text.states.len() < STATES => {
                 text.states.insert(state);
             }
             _ => text.stuck = true,
@@ -321,6 +330,11 @@ fn drawings(
     Ok(Some((forms, spy.states)))
 }
 
+/// Whether `value` is or can hold a reference; only such values are walked and charged.
+const fn holds(value: &Object) -> bool {
+    matches!(value, Object::Ref(_) | Object::Array(_) | Object::Dict(_))
+}
+
 /// Notes in `found` each of `forms` that `value` names anywhere but in an `/XObject` resource
 /// dictionary: there something other than a `Do` in content may draw it. `slots` is set while
 /// `value` is such a dictionary. The structure tree's references to a form's content
@@ -339,7 +353,7 @@ fn named_outside(
     match value {
         Object::Ref(r) if !slots && forms.contains_key(&r.num) => found.push(r.num),
         Object::Array(items) => {
-            for item in items {
+            for item in items.iter().filter(|i| holds(i)) {
                 budget.charge()?;
                 named_outside(item, false, forms, budget, depth + 1, found)?;
             }
@@ -349,7 +363,7 @@ fn named_outside(
                 return Ok(());
             };
             let kind = dict.get_name("Type");
-            for (key, v) in dict.iter() {
+            for (key, v) in dict.iter().filter(|(_, v)| holds(v)) {
                 budget.charge()?;
                 let content_item = matches!((kind, key.as_bytes()), (Some(b"MCR"), b"Stm") | (Some(b"OBJR"), b"Obj"));
                 if content_item || key.as_bytes() == b"PieceInfo" {
@@ -396,6 +410,15 @@ fn draws_any(ir: &ContentOps) -> bool {
     ir.operators().iter().any(|op| op.operator().keyword() == b"Do")
 }
 
+/// Whether a stream that is neither a form nor a pattern by its dictionary may still be drawn
+/// as content: it has `/Resources` or a `/BBox`, and is no image or shading.
+fn draws_as_content(dict: &Dict) -> bool {
+    (dict.contains_key("Resources") || dict.contains_key("BBox"))
+        && dict.get_name("Subtype") != Some(b"Image")
+        && !dict.contains_key("ShadingType")
+        && !dict.contains_key("PatternType")
+}
+
 /// The forms something other than a page's content may draw: those an annotation appearance, a
 /// soft mask or any other entry outside the resources names, those a tiling pattern, a glyph
 /// procedure or a page outside the page tree (a template) draws, and all those they draw in
@@ -413,12 +436,27 @@ fn elsewhere(
         .filter_map(|p| p.cos().obj_ref.map(|r| r.num))
         .collect();
     // Appearances by their own list too: an appearance state may be named anything.
-    let mut roots: Vec<u32> = streams::appearances(doc, budget)?.into_iter().collect();
+    let appearances = streams::appearances(doc, budget)?;
+    let mut roots: Vec<u32> = appearances.iter().copied().collect();
     for &num in &reached {
         let Some(object) = tolerant(doc.object(num))? else {
             continue;
         };
         named_outside(&object, slots.contains(&num), streams, budget, 0, &mut roots)?;
+        // A viewer draws an appearance or a soft mask's group whether or not its stream says
+        // it is a form.
+        if let Object::Stream(stream) = &*object
+            && !streams.contains_key(&num)
+            && (appearances.contains(&num) || draws_as_content(&stream.dict))
+        {
+            let Some(ir) = streams::read(doc, walk::object_ref(doc, num), stream, budget)? else {
+                return Ok(None);
+            };
+            let resources = streams::sub_dict(doc, &stream.dict, "Resources")?;
+            if !add_drawn(doc, &ir, resources.as_ref(), budget, &mut roots)? {
+                return Ok(None);
+            }
+        }
         let Some(dict) = object.as_dict() else { continue };
         if !matches!(dict.get_name("Type"), Some(b"Page" | b"Template")) || pages.contains(&num) {
             continue;
@@ -489,7 +527,14 @@ fn with_states(form: &Form, states: &States, number: u32, k: usize) -> Option<Co
     // Each state by the offset it was seen at, which is the object's first operator.
     for (&(_, offset), known) in states.range((number, 0)..=(number, usize::MAX)) {
         let operator = form.ir.operator_at(offset)?;
-        let Some(object) = form.ir.objects().iter().find(|o| o.operators().start == operator) else {
+        let object = form
+            .owners
+            .get(operator)
+            .copied()
+            .flatten()
+            .and_then(|o| form.ir.objects().get(o))
+            .filter(|o| o.operators().start == operator);
+        let Some(object) = object else {
             continue;
         };
         let Some(text) = form.texts.get(&object.id()).and_then(Option::as_ref) else {
@@ -525,12 +570,12 @@ fn keeps(form: &Form, plan: &Plan) -> bool {
             let Some(text) = text else { return false };
             let removed = plan.removal.objects.contains(id) || plan.removal.glyphs.contains_key(id);
             if text.stuck || !removed {
-                return !text.reasons.is_empty();
+                return text.hidden;
             }
-            text.somewhere
+            text.why
                 .iter()
                 .zip(&text.everywhere)
-                .any(|(somewhere, everywhere)| *somewhere && !everywhere)
+                .any(|(why, everywhere)| !why.is_empty() && !everywhere)
         })
 }
 
@@ -564,6 +609,15 @@ fn plan_form(
     let mut staying = Vec::new();
     let mut blanked: BTreeMap<ContentObjectId, Vec<(usize, usize)>> = BTreeMap::new();
     let mut variants = 1;
+    // One set of encoders for the form, each font read with every code the form shows in it.
+    let mut encoders = page::Encoders::default();
+    let used: Vec<page::Read> = form
+        .texts
+        .values()
+        .flatten()
+        .flat_map(|t| t.glyphs.iter().copied())
+        .collect();
+    budget.spend(used.len())?;
     let Some(first) = with_states(form, states, number, 0) else {
         return Ok((None, true));
     };
@@ -581,18 +635,26 @@ fn plan_form(
             staying.push(id);
             continue;
         };
-        let items = text
-            .reasons
+        // The reasons of the glyphs that go.
+        let reasons: BTreeSet<&str> = text
+            .why
+            .iter()
+            .zip(&text.everywhere)
+            .filter(|(_, goes)| **goes)
+            .flat_map(|(why, _)| why.iter().copied())
+            .collect();
+        let items = reasons
             .iter()
             .map(|r| place.item(RemovedKind::HiddenText, None, r))
             .collect();
         if text.everywhere.iter().all(|g| *g) {
             delete(&mut plan, &first, id, items, place, &mut staying);
         } else {
-            match page::Encoders::default().encoded(doc, &text.glyphs, &text.glyphs)? {
+            match encoders.encoded(doc, &text.glyphs, &used)? {
                 Some(shown) if first.glyph_refusal(id, &shown, &text.everywhere).is_none() => {
                     plan.removal.glyphs.insert(id, (shown, text.everywhere.clone()));
                     plan.items.insert(id, items);
+                    // The sweep reads only each glyph's operator, not its number on a page.
                     blanked.insert(id, text.operators.iter().map(|&op| (0, op)).collect());
                 }
                 _ => {

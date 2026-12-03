@@ -363,7 +363,8 @@ pub struct RedactionEntry {
 pub struct OffPageEntry {
     /// The page.
     pub page: PageRef,
-    /// How many annotations, widgets and unapplied redactions included.
+    /// How many annotations, widgets and unapplied redactions included; a popup that follows
+    /// a parent isn't counted apart from it.
     pub count: u32,
 }
 

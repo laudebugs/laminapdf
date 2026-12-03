@@ -469,7 +469,7 @@ impl Document {
         })
     }
 
-    fn geometry(&self, subtype: &AnnotSubtype, dict: &Dict) -> Result<AnnotGeometry> {
+    pub(crate) fn geometry(&self, subtype: &AnnotSubtype, dict: &Dict) -> Result<AnnotGeometry> {
         Ok(match subtype {
             AnnotSubtype::Highlight
             | AnnotSubtype::Underline

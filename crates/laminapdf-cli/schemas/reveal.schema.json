@@ -382,7 +382,7 @@
       "description": "A page's annotations that lie wholly outside it.",
       "properties": {
         "count": {
-          "description": "How many annotations, widgets and unapplied redactions included.",
+          "description": "How many annotations, widgets and unapplied redactions included; a popup that follows\na parent isn't counted apart from it.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"

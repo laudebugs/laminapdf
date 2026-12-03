@@ -543,7 +543,17 @@ pub(super) fn strip(
         streams::after_loss(doc, &mut layers, forms.edited, report, &mut after, budget)?;
         let again = report.hidden_kept.len();
         strip_pages(doc, &mut layers, report, pages, &mut after, budget)?;
-        streams::merge_kept(report, again);
+        // Only the replacement text listed again is merged into what was carried: the pages'
+        // other items are each their own.
+        let (alternate, others): (Vec<KeptItem>, Vec<KeptItem>) = report
+            .hidden_kept
+            .split_off(again)
+            .into_iter()
+            .partition(|k| k.kind == KeptKind::AlternateTextKept);
+        report.hidden_kept.extend(others);
+        let listed = report.hidden_kept.len();
+        report.hidden_kept.extend(alternate);
+        streams::merge_kept(report, listed);
     }
     if streams_edited || forms_edited {
         pages.extend(doc.pages()?.iter().map(|p| p.id().clone()));
