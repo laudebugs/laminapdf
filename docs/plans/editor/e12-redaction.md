@@ -113,12 +113,13 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
   - a mark that meets a Form XObject's drawing, or takes a glyph a form draws
   - a text mark whose corners cross, or whose quads cover the middle of a visible glyph it didn't take (its box would hide text that stays); the corners are read in Acrobat's or the standard's order by which of them goes round a convex shape, in the shipped preview too
   - text a form draws, a drawing (path, image, shading, form) or an annotation's rectangle within half an em of the line's band, or a glyph off the baseline (a superscript, a subscript in its own text object) whose middle is within a quarter em of it, after a removed stretch and within 2 em of the segment's end
-  - text more than 2 em after a removed stretch (a column) in the same text object with no line move or text matrix between them: the pen placed it, so its place holds the width
-  - two glyphs of the line that overlap along it at baselines more than a tenth of an em apart
+  - a glyph kept in a rewritten text object that the layout didn't place again and that follows a removed glyph in content order with no line move, text matrix or `BT` between them, on whatever line or column it lands: the pen placed it (a `TJ` number, a rise, a tab), so its place holds the width
+  - two glyphs of a line that overlap along it by more than half the narrower one's natural advance, whatever their baselines (text drawn twice: a fake bold, an invisible copy over the text)
   - text outside a text object on a line under a mark, clipping text, a line that can't be measured
   - a removed glyph inside marked content whose named property list holds replacement text (cleared by E12m)
   - a removed Type 3 glyph on a page whose Type 3 fonts have a procedure that shows text or draws an `XObject` (cut by E12g and E12m)
   - content that can't be parsed
+- **Refused where it needn't be** (6.1% of the review's fixture runs), each a blocker for E12o: a link or other annotation on the text after a removed stretch (its rectangle should move with the text, or the annotation go first); right-to-left marks positioned one by one; and the off-line glyph check's fixed quarter em, which should follow the glyph's size.
 - **Over-removal.** A text object whose glyphs can't be split (vertical writing) loses all of them.
 - **Residual leaks**, all still open until E12o ungates the op:
   - where the paragraph breaks its lines, to within a word
@@ -126,9 +127,11 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
   - a `Tc` or `Tw` set outside a text object for one line stays where it is in the stream
   - a kept line whose producer relied on spacing a rewritten line set keeps that value
   - a narrow gutter: two columns less than 2 em apart are one segment, so the second moves with the first and is placed after it again (the output is wrong, not leaking: its new place depends only on what is kept)
-  - text more than 2 em after a removed stretch keeps its place as a column: placed by a line move or a text matrix that place doesn't hold the width, and placed from the pen it is refused (above)
+  - text more than 2 em after a removed stretch keeps its place as a column. Placed from the pen it is refused (above), but placed by a line move or a text matrix its place can still hold the width: words placed one by one with `Td` from the name's start, or a text object placed where the name ended plus a gap, are positioned by numbers the producer computed from the name. A blocker for E12o
+  - an edge misjudged: a lone centred or right-aligned line keeps its start, and a line (an indented one, say) whose end falls within half a point of a neighbour's end by chance keeps its end; either holds the width. A blocker for E12o
   - an underline or other drawing that starts before a removed stretch and ends after it keeps its length, and one more than half an em from the line is taken as not on it
-  - a text mark that took only invisible text draws no box; its gap keeps its place under the scan
+  - a text mark that took only invisible text draws no box; its gap keeps its place under the scan, and the invisible text after it, placed from the pen, keeps its place too
+  - a flat quad in a text mark (no area) takes nothing and is skipped
   - the layers outside the page content, paths, images, shadings, patterns, appearances, fonts, tags and earlier revisions (E12d, E12g, E12h, E12k, E12l, E12m, E12n)
 - **Moved to other todos:** #926, the strip's covered text, to [E12q](../../todos/ready/E12q-strip-covered-placeholder.md), since the sanitiser ships and this layout is gated; per-glyph ink boxes (#969) to [E12p](../../todos/ready/E12p-glyph-ink-boxes.md), and the fuzz target and the differential to [E12r](../../todos/ready/E12r-redact-fuzz-and-differential.md), both of which E12o waits for.
 

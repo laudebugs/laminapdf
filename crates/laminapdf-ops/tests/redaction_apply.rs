@@ -1264,3 +1264,90 @@ mod leaks2 {
         });
     }
 }
+
+/// What review round 3 found.
+mod leaks3 {
+    use super::*;
+
+    const ABOVE: &str = "(A line above the name, in its paragraph.)";
+    const BELOW: &str = "(A line below it, in the same paragraph.)";
+
+    fn applied(bytes: &[u8], areas: &dyn Fn(&Document) -> Vec<RedactArea>) -> Result<Vec<u8>, &'static str> {
+        let mut doc = open(bytes).with_appearances(AnnotationAppearances);
+        let marks = areas(&doc);
+        match mark_and_apply(&mut doc, marks) {
+            Ok(_) => Ok(content(&doc)),
+            Err(e) => Err(e.code()),
+        }
+    }
+
+    fn refused(build: impl Fn(&str) -> String) {
+        for name in [SHORT, LONG] {
+            let bytes = page(build(name).as_bytes(), "", &[]);
+            let over = |doc: &Document| vec![RedactArea::text(quads_of(doc, name))];
+            assert_eq!(
+                applied(&bytes, &over).map(|_| ()),
+                Err("redaction-incomplete"),
+                "{name}"
+            );
+        }
+    }
+
+    /// Text the pen placed after a removed name, however far on and whatever comes between:
+    /// a bullet in a text object of its own, a column placed by `Tm`, a `TJ` number that moves
+    /// the pen back, a rise that puts it on another line.
+    #[test]
+    fn text_the_pen_placed_after_a_removed_name_is_refused() {
+        refused(|n| {
+            let col = 72.0 + width(&format!("Name: {n}")) + 180.0 - width("*") - 1.0;
+            format!(
+                "BT /F1 12 Tf 14 TL 72 700 Td {ABOVE} Tj T* [(Name: {n}) -15000 (third col)] TJ T* {BELOW} Tj ET BT /F1 12 Tf 1 0 0 1 {col:.4} 686 Tm (*) Tj ET"
+            )
+        });
+        refused(|n| {
+            format!(
+                "BT /F1 12 Tf 14 TL 72 700 Td {ABOVE} Tj T* [(Name: {n}) -15000 (third col)] TJ T* {BELOW} Tj ET BT /F1 12 Tf 1 0 0 1 220 686 Tm (col2) Tj ET"
+            )
+        });
+        refused(|n| {
+            format!(
+                "BT /F1 12 Tf 14 TL 300 700 Td (A line above the name in its paragraph) Tj T* [(Name: {n}) 16667 (X)] TJ T* (A line below it in the same paragraph) Tj ET"
+            )
+        });
+        refused(|n| {
+            format!("BT /F1 12 Tf 14 TL 72 700 Td {ABOVE} Tj T* (Name: {n}) Tj 12 Ts (note) Tj 0 Ts T* {BELOW} Tj ET")
+        });
+    }
+
+    /// Text drawn twice on one line (a fake bold 0.3 points over, an invisible copy over the
+    /// born-digital text): laid end to end it would be garbled, so applying refuses.
+    #[test]
+    fn text_drawn_twice_on_one_line_is_refused() {
+        refused(|n| {
+            let (x, x2) = (72.0 + width("Name: "), 72.3 + width("Name: "));
+            format!(
+                "BT /F1 12 Tf 14 TL 72 700 Td {ABOVE} Tj T* (Name: ) Tj ET BT /F1 12 Tf {x:.4} 686 Td ({n}) Tj ( born in Leeds.) Tj ET BT /F1 12 Tf {x2:.4} 686 Td ({n}) Tj ( born in Leeds.) Tj ET BT /F1 12 Tf 72 672 Td {BELOW} Tj ET"
+            )
+        });
+        refused(|n| {
+            format!(
+                "BT /F1 12 Tf 14 TL 72 700 Td {ABOVE} Tj T* (Name: ) Tj ({n}) Tj ( born in Leeds, seen twice.) Tj T* {BELOW} Tj ET BT 3 Tr /F1 12 Tf 72 686 Td (Name: {n} born in Leeds, seen twice.) Tj ET"
+            )
+        });
+    }
+
+    /// A text mark with a flat quad (no area) beside real ones: the flat one takes nothing and
+    /// the rest apply.
+    #[test]
+    fn a_flat_quad_in_a_text_mark_takes_nothing_and_refuses_nothing() {
+        let bytes = width_pair(LONG);
+        let with_flat = |doc: &Document| {
+            let mut quads = quads_of(doc, LONG);
+            let [_, _, ll, lr] = quads[0];
+            quads.push([ll, lr, ll, lr]);
+            vec![RedactArea::text(quads)]
+        };
+        let out = applied(&bytes, &with_flat).unwrap();
+        assert!(!String::from_utf8_lossy(&out).contains(LONG));
+    }
+}

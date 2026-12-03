@@ -45,6 +45,10 @@ With removal, scrubbing, the check and the save complete, remove the `laminapdf_
 
 ## Tasks
 
+- [ ] Before removing the gate, close E12c's open leaks and false refusals (E12 plan §3.2, "As built"):
+  - a column placed by a line move or a text matrix whose numbers came from the removed text (words placed one by one with `Td` from a name's start, a text object at the name's end plus a gap)
+  - a lone centred or right-aligned line, and a line whose end falls within half a point of a neighbour's by chance, keeping an edge the width set
+  - false refusals: annotations on the text after a removed stretch (move their rectangles with the text or delete them first), right-to-left marks positioned one by one, and a size-aware pad for the off-line glyph check
 - [ ] Remove the gate
 - [ ] SDK surface, example, `fixtures/ops/v1/` sample
 - [ ] Docs, including the security notes on redaction (what it removes, what it refuses, the residual leaks of E12 plan §3.2)

@@ -27,7 +27,7 @@ use laminapdf_model::{AnnotId, AnnotLink, AnnotSubtype, PageId};
 use laminapdf_text::TextExtractor;
 use serde::{Deserialize, Serialize};
 
-use super::geometry::{Quad, convex, overlaps, rect_quad, strictly_inside};
+use super::geometry::{Quad, convex, flat, overlaps, rect_quad, strictly_inside};
 use super::{SelectionWarning, Selector, Shows};
 use crate::annot::{Redact, RedactArea, every_annotation, object_dict, remove_annotations};
 use crate::error::{Error, Result};
@@ -278,6 +278,55 @@ impl Places {
     }
 }
 
+/// Refuses a page where a glyph kept in a rewritten text object, which the layout didn't place
+/// again, follows a removed one in content order with nothing placing it but the pen: no line
+/// move (`Td`, `TD`, `T*`, `'`, `"`), text matrix (`Tm`) or `BT` between them. Its place is where
+/// the removed text ended plus a jump (a `TJ` number, a rise, a tab), so it holds the width,
+/// whatever line or column it ends up on. Invisible text over a scan keeps its place (§3.2).
+fn nothing_kept_from_the_pen(
+    ir: &ContentOps,
+    places: &Places,
+    after: &Relayout<'_>,
+    gone: &BTreeSet<usize>,
+    work: &Work,
+    index: usize,
+) -> Result<()> {
+    for &object in after.splits.keys() {
+        let mut after_gone = false;
+        let mut previous: Option<usize> = None;
+        for &g in places.members(object) {
+            let operator = places.of(g).operator;
+            if let (Some(from), Some(to)) = (previous, operator)
+                && from != to
+            {
+                work.spend(to.saturating_sub(from))?;
+                if placed_between(ir, from, to) {
+                    after_gone = false;
+                }
+            }
+            previous = operator.or(previous);
+            if gone.contains(&g) {
+                after_gone = true;
+            } else if after_gone && !after.moved.contains_key(&g) && !after.under_scan.contains(&g) {
+                return Err(Error::RedactionIncomplete {
+                    page: index,
+                    reason: "text placed from the pen after a removed stretch stays where it was",
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the operators after `from` up to `to` (a show) place the text anew: a line move, a
+/// text matrix or a new text object, or `to` itself moves to the next line.
+fn placed_between(ir: &ContentOps, from: usize, to: usize) -> bool {
+    let places =
+        |op: &laminapdf_content::ContentOp| matches!(op.operator().keyword(), b"Td" | b"TD" | b"T*" | b"Tm" | b"BT");
+    let moves = |op: &laminapdf_content::ContentOp| matches!(op.operator().keyword(), b"'" | b"\"");
+    ir.operators().get(from + 1..to).unwrap_or_default().iter().any(places) || ir.operators().get(to).is_some_and(moves)
+}
+
 /// Refuses a text mark whose quads cross (no way of reading their corners goes round them) or
 /// cover the middle of a visible glyph the mark didn't take: the box drawn over it would hide
 /// text that stays in the file.
@@ -289,9 +338,10 @@ fn text_marks_take_what_they_cover(
     index: usize,
 ) -> Result<()> {
     let incomplete = |reason| Error::RedactionIncomplete { page: index, reason };
-    for mark in quads.iter().filter(|m| !m.area) {
+    // A flat quad (no area) takes nothing and hides nothing.
+    for mark in quads.iter().filter(|m| !m.area && !flat(&m.quad)) {
         if !convex(&mark.quad) {
-            return Err(incomplete("a text mark's corners cross"));
+            return Err(incomplete("a text mark's corners cross or turn inward"));
         }
         work.spend(text.glyphs.len())?;
         let left_under = text.glyphs.iter().enumerate().any(|(g, t)| {
@@ -448,17 +498,17 @@ fn plan(
     };
     let mut relayout = Relayout::new(read, annotations, work, index)?;
     relayout.run(marks, &quads)?;
+    // White space between two removed stretches goes with them.
+    let gone: BTreeSet<usize> = taken.union(&relayout.spaces).copied().collect();
+    nothing_kept_from_the_pen(&ir, &places, &relayout, &gone, work, index)?;
     let Relayout {
         moved,
         splits,
         mut boxes,
         bands,
-        spaces,
         ..
     } = relayout;
     boxes.extend(area_boxes(&selector, &quads, &bands, marks, &text, &taken));
-    // White space between two removed stretches goes with them.
-    let gone: BTreeSet<usize> = taken.union(&spaces).copied().collect();
     let removal = removal(&ir, &text, &places, &gone, &moved, &splits, index)?;
     Ok(Planned { ir, removal, boxes })
 }

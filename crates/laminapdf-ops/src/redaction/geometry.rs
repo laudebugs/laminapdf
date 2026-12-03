@@ -128,6 +128,17 @@ pub(crate) fn convex(q: &Quad) -> bool {
     turns.iter().all(|t| *t > 0.0) || turns.iter().all(|t| *t < 0.0)
 }
 
+/// Whether the quad's corners all lie on one line (or one point): a quad with no area that
+/// isn't a crossed one, whose two lobes' areas cancel.
+#[cfg(laminapdf_unstable_redaction)]
+pub(crate) fn flat(q: &Quad) -> bool {
+    let twice_area = |p: P, r: P, t: P| ((r.0 - p.0) * (t.1 - p.1) - (r.1 - p.1) * (t.0 - p.0)).abs();
+    let corner = |i: usize| q.get(i).copied().unwrap_or_default();
+    [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]
+        .iter()
+        .all(|[i, j, k]| twice_area(corner(*i), corner(*j), corner(*k)) <= 1e-9)
+}
+
 /// The least and the greatest of `values`, `None` when there are none or one isn't finite.
 #[cfg(laminapdf_unstable_redaction)]
 pub(crate) fn span(values: impl IntoIterator<Item = f64>) -> Option<(f64, f64)> {

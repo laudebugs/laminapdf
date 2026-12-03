@@ -43,9 +43,9 @@ const BAND_PAD: f64 = 0.5;
 /// superscript, a subscript) still counts as on its line.
 const GLYPH_PAD: f64 = 0.25;
 
-/// How far two glyphs that overlap along a line may sit apart across it, in ems, and still be
-/// written as one line.
-const STACK_SLACK: f64 = 0.1;
+/// How much two glyphs of a line may overlap along it, as a share of the narrower one's natural
+/// advance, before the line counts as drawn twice.
+const OVERLAP: f64 = 0.5;
 
 /// What laying out a page's lines again found.
 pub(super) struct Relayout<'a> {
@@ -67,6 +67,8 @@ pub(super) struct Relayout<'a> {
     pub(super) bands: Vec<[f64; 4]>,
     /// White space that goes with the removed stretches round it ([`layout::Laid::spaces`]).
     pub(super) spaces: BTreeSet<usize>,
+    /// Invisible text over a scan on a line that lost glyphs, which keeps its place (§3.2).
+    pub(super) under_scan: BTreeSet<usize>,
     /// Every line's segments, for judging each other's alignment.
     neighbours: Vec<SegmentSpan>,
     /// The page's images, in page space.
@@ -143,6 +145,7 @@ impl<'a> Relayout<'a> {
             boxes: Vec::new(),
             bands: Vec::new(),
             spaces: BTreeSet::new(),
+            under_scan: BTreeSet::new(),
             neighbours: Vec::new(),
             images,
             lines: lines::visual_lines(&baselines),
@@ -247,11 +250,9 @@ impl<'a> Relayout<'a> {
                 glyphs.extend(self.line_glyph(g)?);
             }
             let axes = Axes::of(&glyphs).ok_or_else(|| self.incomplete("a line under a mark can't be measured"))?;
-            let segments = segments(&axes, glyphs);
-            for (k, segment) in segments.iter().enumerate() {
+            for segment in segments(&axes, glyphs) {
                 if segment.lost() {
-                    self.nothing_placed_from_the_pen_beyond(segment, segments.get(k + 1))?;
-                    self.segment(&axes, segment, marks, quads)?;
+                    self.segment(&axes, &segment, marks, quads)?;
                 }
             }
         }
@@ -269,6 +270,7 @@ impl<'a> Relayout<'a> {
                 let fate = if self.taken.contains(&g) {
                     Fate::Removed
                 } else if glyph.invisible && self.over_image(g) {
+                    self.under_scan.insert(g);
                     Fate::Fixed
                 } else {
                     Fate::Kept
@@ -304,47 +306,6 @@ impl<'a> Relayout<'a> {
             .any(|[x0, y0, x1, y1]| (*x0..=*x1).contains(&sx) && (*y0..=*y1).contains(&sy))
     }
 
-    /// Refuses a segment that lost glyphs when the segment after it on its line (a column more
-    /// than 2 em on) starts in the same text object with nothing placing it but the pen: no line
-    /// move (`Td`, `TD`, `T*`, `'`, `"`) or text matrix (`Tm`) between the last removed glyph and
-    /// it. Its place is where the removed text ended plus a jump, so it holds the width.
-    fn nothing_placed_from_the_pen_beyond(&self, lost: &Segment, next: Option<&Segment>) -> Result<()> {
-        let Some(first) = next.and_then(|n| n.glyphs.first()) else {
-            return Ok(());
-        };
-        let next_place = self.places.of(first.index);
-        let Some(to) = next_place.operator else {
-            return Ok(());
-        };
-        for removed in lost.glyphs.iter().filter(|g| g.fate == Fate::Removed) {
-            let place = self.places.of(removed.index);
-            let (Some(object), Some(from)) = (place.object, place.operator) else {
-                continue;
-            };
-            if Some(object) != next_place.object || from > to {
-                continue;
-            }
-            self.work.spend(to - from + 1)?;
-            // The operators after the removed glyph's show and before the column's.
-            let placed = self
-                .ir
-                .operators()
-                .get(from + 1..to)
-                .unwrap_or_default()
-                .iter()
-                .any(|op| {
-                    matches!(
-                        op.operator().keyword(),
-                        b"Td" | b"TD" | b"T*" | b"Tm" | b"'" | b"\"" | b"BT"
-                    )
-                });
-            if !placed {
-                return Err(self.incomplete("text placed from the pen after a removed stretch starts a column"));
-            }
-        }
-        Ok(())
-    }
-
     /// Lays out one segment that lost glyphs, and boxes its gaps.
     fn segment(&mut self, axes: &Axes, segment: &Segment, marks: &[Redact], quads: &[MarkQuad]) -> Result<()> {
         // Invisible text over a scan keeps its place: its gap is under the image (§3.1).
@@ -356,7 +317,7 @@ impl<'a> Relayout<'a> {
             return Ok(());
         }
         self.nothing_fixed_after_the_gap(axes, segment)?;
-        self.no_glyphs_stacked(axes, segment)?;
+        self.nothing_drawn_twice(axes, segment)?;
         let right_to_left = segment.glyphs.iter().any(|g| {
             self.text
                 .glyphs
@@ -510,20 +471,20 @@ impl<'a> Relayout<'a> {
         Ok(())
     }
 
-    /// Refuses a segment holding two glyphs that overlap along the line at baselines more than a
-    /// tenth of an em apart: stacked text the layout can't write as one line.
-    fn no_glyphs_stacked(&self, axes: &Axes, segment: &Segment) -> Result<()> {
-        let stacked = segment.glyphs.windows(2).any(|pair| {
+    /// Refuses a segment holding two glyphs that overlap along the line by more than half the
+    /// narrower one's natural advance, whatever their baselines: text drawn twice (a fake bold, an
+    /// invisible copy over the text) or stacked, which laid out end to end would be garbled, and
+    /// whose order on the line would follow content order, which can tell lengths. Marks with no
+    /// advance (accents) are left out.
+    fn nothing_drawn_twice(&self, axes: &Axes, segment: &Segment) -> Result<()> {
+        let twice = segment.glyphs.windows(2).any(|pair| {
             let [a, b] = pair else { return false };
-            let (a_end, b_start) = (
-                axes.along_of(a.origin) + axes.length_of(a.advance),
-                axes.along_of(b.origin),
-            );
-            let em = a.size.max(b.size);
-            a_end - b_start > STACK_SLACK * em && (axes.up_of(a.origin) - axes.up_of(b.origin)).abs() > STACK_SLACK * em
+            let narrower = a.natural.min(b.natural);
+            let overlap = axes.along_of(a.origin) + a.natural - axes.along_of(b.origin);
+            narrower > 1e-9 && overlap > OVERLAP * narrower
         });
-        if stacked {
-            return Err(self.incomplete("a line under a mark holds text stacked off its baseline"));
+        if twice {
+            return Err(self.incomplete("a line under a mark holds text drawn twice or stacked"));
         }
         Ok(())
     }
