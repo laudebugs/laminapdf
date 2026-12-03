@@ -31,7 +31,7 @@ import { storeAuthor, storedAuthor } from "../author.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { AnnotationChanges } from "./changes.ts";
-import { commentCount } from "./count.ts";
+import { pageCommentCount } from "./count.ts";
 import { boxInside, pointsOf, strokesHit } from "./erase.ts";
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./inspector-id.ts";
 import {
@@ -73,7 +73,7 @@ import {
 import { TextBoxes, type TextState } from "./text-boxes.ts";
 import { TextEditor } from "./text-editor.ts";
 import { checkedOp, deleteOps, replyOp, statusOps } from "./thread-ops.ts";
-import { hiddenAnnotations, type ThreadView, threadOf, threadViews, uncovered } from "./threads.ts";
+import { type ThreadView, threadOf, threadViews, uncovered } from "./threads.ts";
 import { type MarkTool, markTools, placedMark } from "./tools.ts";
 import { type TouchHost, touchTools } from "./touch-tools.ts";
 
@@ -1142,17 +1142,9 @@ export class CommentController {
     this.#counting = reading;
     const client = this.#client;
     if (client === undefined) return;
-    const page = this.#viewer.getState().currentPage;
-    const { signal } = reading;
     try {
-      const records = await client.pageAnnotations(page, { signal });
-      let count = commentCount(records);
-      // Only a comment's thread says whether it is hidden; a page without comments needs no read.
-      if (count > 0) {
-        const threads = threadViews(await client.commentThreads({ pages: [page], signal }));
-        count = commentCount(records, hiddenAnnotations(threads));
-      }
-      if (!signal.aborted && count !== this.#state.count) this.#set({ count });
+      const count = await pageCommentCount(client, this.#viewer.getState().currentPage, reading.signal);
+      if (!reading.signal.aborted && count !== this.#state.count) this.#set({ count });
     } catch {
       // The page can't be read, or a newer count took over: the count stays as it was.
     }

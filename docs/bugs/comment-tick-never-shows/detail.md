@@ -12,4 +12,4 @@ Open [`flatten.pdf`](../../../fixtures/annotations/flatten.pdf), choose Comment,
 
 ## Cause
 
-[`comments-panel.tsx`](../../../packages/ui/src/comment/comments-panel.tsx) draws each row's checkbox itself, since the row's box has no visible label. It gave the drawing the `paper-checkbox-box` class but left `paper-checkbox` off the checkbox, which [`choice.css`](../../../packages/ui/src/styles/choice.css) needs to fill a ticked box. The check mark, drawn in the colour for marks on the accent fill, therefore sat on a white box in both states. The browser tests counted the ticks through the footer and never looked at a row.
+[`comments-panel.tsx`](../../../packages/ui/src/comment/comments-panel.tsx) draws each row's checkbox itself, since the row's box has no visible label. It gave the drawing the `paper-checkbox-box` class but left `paper-checkbox` off the checkbox. [`choice.css`](../../../packages/ui/src/styles/choice.css) needs that class to fill a ticked box. The check mark, drawn in the colour for marks on the accent fill, therefore sat on a white box in both states. The browser tests counted the ticks through the footer and never looked at a row.

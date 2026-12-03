@@ -16,4 +16,11 @@ The first fix left three questions open, which the owner decided on 2026-12-03 (
 
 - Each hidden row now carries a **Hidden** badge.
 - **Select all shown** ticks only the comments the counts include. On `flatten.pdf` filtered to Open, the header reads "8 of 8 shown" and the footer offers "Delete 8…", not "Delete 11…".
-- The Comment toolbar's "n comments on this page" leaves hidden comments out: page 1 of `flatten.pdf` reads 8, not 11. The count reads the page's threads (`commentThreads` with `pages`), since only a thread says whether its comment is hidden.
+- The Comment toolbar's "n comments on this page" leaves hidden comments out: page 1 of `flatten.pdf` reads 8, not 11. [`count.ts`](../../../apps/web/src/comment/count.ts) reads the page's threads (`commentThreads` with `pages`), since only a thread says whether its comment is hidden. Their tests are in [`count.test.ts`](../../../apps/web/src/comment/count.test.ts), `threads.test.ts`, `comments-panel.test.ts` and `interchange.e2e.test.ts`.
+
+## Left for later
+
+- A filter that matches only hidden comments reads "0 of n shown" above their rows.
+- The toolbar still counts the replies and review statuses of comments that show on screen.
+- The toolbar's read of a page's threads walks every page's annotations, since the library groups threads over the whole document. In Node it took about 25 ms per page change on a generated file of 1,000 pages and 5,000 notes. A hidden flag on `pageAnnotations`' records would spare the walk.
+- Beside that read, the panel's first read of a document's threads is slower when Comments is clicked as Comment mode opens: over 12 opens of `review.pdf` in WebKit it took 0.4 to 1.5 s, against 0.4 to 0.9 s before.

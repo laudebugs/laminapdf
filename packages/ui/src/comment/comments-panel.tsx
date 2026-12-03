@@ -8,7 +8,6 @@ import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   Button as AriaButton,
-  Checkbox as AriaCheckbox,
   Menu as AriaMenu,
   Popover as AriaPopover,
   Header,
@@ -209,18 +208,14 @@ function ThreadEntry({ thread, props }: { thread: CommentThreadItem; props: Comm
   return (
     <li className="paper-comment-thread" data-open={open || undefined}>
       <div className="paper-comment-thread-head">
-        <AriaCheckbox
-          className="paper-choice paper-checkbox paper-comment-thread-tick"
+        <Checkbox
+          className="paper-comment-thread-tick"
           aria-label={laterMessage("comments.select", {
             thread: [thread.kindLabel, thread.author].filter((p) => p !== undefined).join(", "),
           })}
           isSelected={props.selected.has(thread.id)}
           onChange={(on) => props.onSelect([thread.id], on)}
-        >
-          <span className="paper-checkbox-box" aria-hidden="true">
-            <Icon name="check" size={16} strokeWidth={2} className="paper-checkbox-check" />
-          </span>
-        </AriaCheckbox>
+        />
         <AriaButton className="paper-comment-thread-go" onPress={() => props.onGo(thread.id)}>
           <CommentThreadHeading thread={thread} />
         </AriaButton>
@@ -314,7 +309,7 @@ function usePanelFocus({ focus, onFocused }: CommentsPanelProps) {
 export function CommentsPanel(props: CommentsPanelProps): ReactNode {
   const { total, groups } = props;
   const shown = groups.flatMap((g) => g.threads);
-  // The comments shown that the counts include: all "Select all shown" ticks. A hidden one is ticked by hand.
+  // Shown comments that the counts include. "Select all shown" ticks only these; a hidden one is ticked by hand.
   const counted = shown.filter((t) => t.hidden !== true);
   // A file whose comments are all hidden counts none, yet has threads to list.
   const empty = total + (props.hiddenCount ?? 0) === 0;
