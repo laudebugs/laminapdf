@@ -21,8 +21,8 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 
 - **Design (Paper):** [G10 Apply redactions and verification report](../../design/paper/sign-protect-redact.md#g10-apply-redactions-and-verification-report). Build to match these screens; record any deviation in the area document ([Paper design plan §5](../../plans/paper-design.md#5-how-the-designs-are-used)).
 - [E12 feature plan §2](../../plans/editor/e12-redaction.md#2-the-operations) (the payload `{ marks, terms }`, class `Document`, barrier, `requires_rewrite`), [§3.1](../../plans/editor/e12-redaction.md#31-which-glyphs-go), [§3.2](../../plans/editor/e12-redaction.md#32-where-the-text-after-a-removed-stretch-goes), [§3.7](../../plans/editor/e12-redaction.md#37-the-overlay) and [§7](../../plans/editor/e12-redaction.md#7-crate-and-package-changes) (the `cfg` gate)
-- [#966](https://github.com/laudebugs/laminapdf/issues/966): fixed placeholder advance or absolute repositioning; proposed, pending owner decision. Build the fixed advance (the plan's safe option) unless the owner has decided otherwise by the time this starts
-- [#926](https://github.com/laudebugs/laminapdf/issues/926): the hidden-content strip's covered text follows the placeholder
+- [#966](https://github.com/laudebugs/laminapdf/issues/966): the owner decided on 2026-12-03 for the fixed placeholder advance, with no opt-out
+- [#926](https://github.com/laudebugs/laminapdf/issues/926): the hidden-content strip's covered text follows the placeholder; this todo closes it
 - [04 §10.1](../../research/pdf/04-interactive-security.md#101-drawing-a-black-box-is-not-redaction) (Bland et al. glyph-position leaks), [04 §10.2](../../research/pdf/04-interactive-security.md#102-what-true-redaction-must-do)
 - E11h's `ContentOps::remove_content`; E7e's line grouping
 
@@ -36,7 +36,7 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - The placeholder (plan §3.2): each removed stretch a 2 em gap and box; area marks over text snapped per line (not `Tr` 3 text over an image); every glyph after the stretch in writing order on the same visual line, across text objects up to a column or tab gap wider than 2 em, moved through new absolute `Tm`s; centred and right-aligned (in right-to-left text, left-aligned) lines re-anchored at their far edge; `Tw` and `Tc` reset on each line that lost glyphs; no `TJ` number, `Tc`, `Tw` or kerning spans a gap
 - `/ActualText`, `/Alt` and `/E` of marked content holding removed glyphs cleared (`Removal::cleared`)
 - The overlay as its own content stream appended to `/Contents`, tagged as an `Artifact`: fill box and `/OverlayText` (Helvetica, `/Repeat`); another tool's `/RO` ignored and reported; applied marks removed, rejected and unreviewed ones kept
-- `StripHiddenContent` uses the placeholder for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)) when #966 keeps the fixed advance
+- `StripHiddenContent` uses the placeholder for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)); off-layer, low-contrast and tiny text keeps the exact advance
 - **Gate:** `ApplyRedactions` is partial after this PR and safe only because it is gated: it fails closed for marks reaching into forms, but leaves patterns, annotation appearances, soft masks, paths and images under a mark in place until E12g, E12h and E12k, and the other layers until E12d, E12l and E12m. The variant and its engine sit behind `#[cfg(laminapdf_unstable_redaction)]` in `laminapdf-ops` and `laminapdf-content`, a compiler flag set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` (as tokio's `tokio_unstable`), never a Cargo feature: `--all-features` in CI and `cargo xtask since`, docs.rs and dependent crates can't reach it. The workspace's `[lints.rust] unexpected_cfgs` declares the name. Without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). [E12o](E12o-ungate-and-sdk.md) removes the `cfg`
 - **CI:** a dedicated step in the fast lane builds, runs clippy on (native and `wasm32`) and tests `laminapdf-content` and `laminapdf-ops` with that `RUSTFLAGS`, in its own target directory so the flag doesn't invalidate the shared cache
 
@@ -97,7 +97,6 @@ None.
 
 ## Risks and open questions
 
-- [#966](https://github.com/laudebugs/laminapdf/issues/966) may change §3.2 to absolute repositioning; the line re-layout then shrinks to writing each remaining run with its own `Tm`, and the identical-bytes test becomes "no `TJ` number spans a gap"
 - A line E7e's grouping can't find falls back to the whole run on that line (fail closed)
 - E12c is one of the two todos most likely to pass the budget (plan §9); if it does, the alignment and column rules split out as a todo of their own before E12g
 
