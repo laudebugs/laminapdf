@@ -183,24 +183,33 @@ pub fn save_roundtrip(data: &[u8]) {
 /// # Panics
 /// When a sanitised file doesn't reopen, or still holds something the sanitise removes.
 pub fn sanitise(data: &[u8]) {
+    sanitised(data);
+}
+
+/// [`sanitise`], saying whether the file was sanitised, saved and checked, so a test over
+/// files that must be can tell that they were.
+///
+/// # Panics
+/// As [`sanitise`].
+pub fn sanitised(data: &[u8]) -> bool {
     let Ok(mut doc) = Document::open(data.to_vec(), OpenOptions::default()) else {
-        return;
+        return false;
     };
     if doc.apply_all(Origin::Local, [Op::from(Sanitise::all())]).is_err() {
-        return;
+        return false;
     }
     let options = SaveOptions::new().with_invalidate_signatures(true);
     let mut out = Vec::new();
     if doc.save(&mut out, &options).is_err() {
-        return;
+        return false;
     }
     let saved = laminapdf_model::Document::open(out, OpenOptions::default())
         .unwrap_or_else(|e| panic!("a sanitised file does not reopen: {e}"));
     assert_eq!(saved.cos().revisions(), 1, "a sanitised file has one revision");
-    // A file mutated past what the scan reads is no leak.
-    let Ok(found) = saved.disclosure() else {
-        return;
-    };
+    // The sanitise scanned the document it saved, so the scan reads what it wrote.
+    let found = saved
+        .disclosure()
+        .unwrap_or_else(|e| panic!("a sanitised file can't be scanned: {e}"));
     assert_eq!(found.unreferenced, Vec::<u32>::new(), "objects nothing references");
     assert!(!saved.trailer().contains_key("Info") && found.xmp.is_none(), "metadata");
     assert_eq!(
@@ -223,6 +232,7 @@ pub fn sanitise(data: &[u8]) {
         .filter(|a| !a.is_plain() && a.subtype != "Redact")
         .collect();
     assert!(comments.is_empty(), "comments: {comments:?}");
+    true
 }
 
 /// `data` as an op log, or as one op wrapped in a log.

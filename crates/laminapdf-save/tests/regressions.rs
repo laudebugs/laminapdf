@@ -13,7 +13,9 @@
 mod common;
 
 use common::fixture;
-use common::fuzz_entry::{SAVE_SEED_CONTROL, TARGETS, copy_pages, op_log, ops_json, sanitise, save_roundtrip};
+use common::fuzz_entry::{
+    SAVE_SEED_CONTROL, TARGETS, copy_pages, op_log, ops_json, sanitise, sanitised, save_roundtrip,
+};
 use laminapdf_test_fixtures::Rng;
 
 fn files(dir: &str) -> Vec<std::path::PathBuf> {
@@ -76,7 +78,7 @@ fn every_sanitiser_fixture_runs_through_sanitise() {
         .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == "pdf"))
     {
-        sanitise(&std::fs::read(&path).unwrap());
+        assert!(sanitised(&std::fs::read(&path).unwrap()), "{}", path.display());
     }
 }
 

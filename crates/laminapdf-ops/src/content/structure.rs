@@ -32,23 +32,6 @@ pub(crate) fn gone(before: &BTreeSet<i64>, after: &BTreeSet<i64>) -> BTreeSet<i6
     out
 }
 
-/// The parent tree's value under `key`, and the node that holds it.
-fn locate_entry(doc: &laminapdf_model::Document, key: i64) -> Result<Option<(Object, Object)>> {
-    let Some(root) = doc.catalog()?.get("StructTreeRoot").and_then(Object::as_ref) else {
-        return Ok(None);
-    };
-    let Some(tree) = object_dict(doc, root)?.and_then(|d| d.get("ParentTree").cloned()) else {
-        return Ok(None);
-    };
-    Ok(doc.number_tree(tree).locate(key)?)
-}
-
-/// The parent tree's value under `key`: the element that owns a content item, or the array of
-/// the owners of a stream's marked content (ISO 32000-2 §14.7.5.4).
-pub(crate) fn parent_tree_value(doc: &laminapdf_model::Document, key: i64) -> Result<Option<Object>> {
-    Ok(locate_entry(doc, key)?.map(|(value, _)| value))
-}
-
 /// Where a page's slot array lives, so an edit writes it back there.
 enum Place {
     /// An indirect array: the parent tree's entry is a reference to it.
@@ -76,7 +59,13 @@ impl PageTags {
         let Some(key) = object_dict(doc, page_ref)?.and_then(|d| d.get_int("StructParents")) else {
             return Ok(None);
         };
-        let Some((value, node)) = locate_entry(doc, key)? else {
+        let Some(root) = doc.catalog()?.get("StructTreeRoot").and_then(Object::as_ref) else {
+            return Ok(None);
+        };
+        let Some(tree) = object_dict(doc, root)?.and_then(|d| d.get("ParentTree").cloned()) else {
+            return Ok(None);
+        };
+        let Some((value, node)) = doc.number_tree(tree).locate(key)? else {
             return Ok(None);
         };
         let (slots, place) = match &value {

@@ -210,13 +210,14 @@ impl TargetCheck {
 
 /// Whether a file name (a file specification string) beside an embedded copy may name a file
 /// elsewhere: anything but a plain relative name. A plain name is readable text whose segments,
-/// split at `/` and `\\`, are none of them empty, `.` or `..`, nor start or end with a space; it
-/// is a Windows device name, has no colon, no percent escape (`%` and two hex digits; a bare
-/// `50%` is fine), doesn't start with `~`, and holds no control character, no invisible format character (a zero-width joiner or
-/// non-joiner only between two letters or marks), and no character that looks like a separator or
-/// a colon ([`LOOKALIKES`]). Full-width and other look-alike dots, tildes, percent signs and
-/// hexadecimal digits are read as the ones they look like ([`fold`]). Letters, marks, numbers,
-/// spaces, punctuation and symbols of any script are fine.
+/// split at `/` and `\\`, are none of them empty, `.`, `..` or a Windows device name, nor start
+/// or end with a space. It has no colon, no percent escape (`%` and two hex digits; a bare `50%`
+/// is fine), doesn't start with `~`, and holds no control character, no invisible format
+/// character (a zero-width joiner or non-joiner only between two letters or marks), and no
+/// character that looks like a separator or a colon ([`LOOKALIKES`]). Full-width and other
+/// look-alike dots, tildes, percent signs, digits and Latin letters are read as the ones they
+/// look like ([`fold`]). Letters, marks, numbers, spaces, punctuation and symbols of any script
+/// are fine.
 fn names_elsewhere(bytes: &[u8]) -> bool {
     let text = fold(&laminapdf_syntax::text::decode_text_string(bytes));
     let chars: Vec<char> = text.chars().collect();
@@ -243,7 +244,7 @@ fn names_elsewhere(bytes: &[u8]) -> bool {
 }
 
 /// `name` with the characters that compatibility normalisation (NFKC) turns into a dot, a tilde,
-/// a percent sign or a hexadecimal digit turned into it, so a name that a file system or viewer
+/// a percent sign, a digit or a Latin letter turned into it, so a name that a file system or viewer
 /// may normalise is judged as what it would become.
 fn fold(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
@@ -254,8 +255,8 @@ fn fold(name: &str) -> String {
             '\u{2026}' | '\u{fe19}' => out.push_str("..."),
             '\u{fe6a}' | '\u{ff05}' => out.push('%'),
             '\u{ff5e}' => out.push('~'),
-            // The full-width digits and Latin hexadecimal letters sit one block up from ASCII's.
-            '\u{ff10}'..='\u{ff19}' | '\u{ff21}'..='\u{ff26}' | '\u{ff41}'..='\u{ff46}' => {
+            // The full-width digits and Latin letters sit one block up from ASCII's.
+            '\u{ff10}'..='\u{ff19}' | '\u{ff21}'..='\u{ff3a}' | '\u{ff41}'..='\u{ff5a}' => {
                 out.push(char::from_u32(u32::from(c) - 0xfee0).unwrap_or(c));
             }
             _ => out.push(c),

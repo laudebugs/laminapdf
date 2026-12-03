@@ -31,9 +31,13 @@ const FIXTURES: [&str; 9] = [
 /// The ones that hide content: what a viewer shows of them doesn't change when it goes.
 const HIDING: [&str; 2] = ["hidden-everything", "only-hidden"];
 
+/// The ones with comments to see, which a whole sanitise takes: those outputs look different.
+const COMMENTED: [&str; 2] = ["hidden-everything", "only-annotations"];
+
 /// Every case, into `suite`. Lamina reopens each output with the pages and rotations it had,
-/// unrepaired; the tools check it like any other, and pdf.js draws the ones stripped of hidden
-/// content beside their sources (`looks_like`).
+/// unrepaired; the tools check it like any other, and pdf.js draws beside its source
+/// (`looks_like`) each one that loses nothing a viewer shows: the files stripped of hidden
+/// content, and the whole sanitises of the files without comments.
 pub fn sanitised(root: &Path, suite: &mut Suite) {
     let all = FIXTURES.map(|name| (name, "all", Op::from(Sanitise::all())));
     let hidden = HIDING.map(|name| (name, "hidden", Op::from(StripHiddenContent::new())));
@@ -81,7 +85,7 @@ pub fn sanitised(root: &Path, suite: &mut Suite) {
             "encrypted": false,
             "direct_info": matches!(reopened.trailer().get("Info"), Some(laminapdf_cos::Object::Dict(_))),
             "invalidated": 0,
-            "looks_like": (case == "hidden").then_some(&path),
+            "looks_like": (case == "hidden" || !COMMENTED.contains(&name)).then_some(&path),
         }));
         suite.outputs.push((file, output));
     }

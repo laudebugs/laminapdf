@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::images::ImageXObjects;
 pub use alt::{SetAlt, figure_alts};
-pub(crate) use structure::{PageTags, gone, parent_tree_value, tags_broken};
+pub(crate) use structure::{PageTags, gone, tags_broken};
 pub use style::{Baseline, SetTextStyle};
 pub(crate) use text::shown_glyph;
 pub use text::{ContentTextRun, EditText, TextRunRef, plan_edit_text, text_runs};

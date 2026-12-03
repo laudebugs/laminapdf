@@ -146,6 +146,9 @@ fn a_forms_text_that_clips_by_a_mode_set_before_it_stays() {
     for (page_content, source) in [
         ("/Fm Do", format!("7 Tr {CLIP_TEXT}")),
         ("q 7 Tr /Fm Do Q", CLIP_TEXT.to_owned()),
+        // A mode written as a real number clips as well.
+        ("/Fm Do", format!("7.0 Tr {CLIP_TEXT}")),
+        ("q 7.0 Tr /Fm Do Q", CLIP_TEXT.to_owned()),
     ] {
         let mut doc = form(page_content, &source);
         let report = strip(&mut doc);
@@ -165,6 +168,86 @@ fn a_forms_text_goes_once_the_clipping_mode_is_restored_or_set_back() {
         strip(&mut doc);
         assert!(!decoded(&doc, 7).contains("(CLIPSHAPE)"), "{source}");
     }
+}
+
+/// A text object that sets its own mode isn't taken to clip, whatever its caller set.
+#[test]
+fn a_forms_text_under_its_own_mode_goes_whatever_the_caller_set() {
+    let source = "/OC /oc BDC BT 0 Tr /F1 12 Tf 72 700 Td (OWNMODE) Tj ET EMC";
+    let mut doc = form("q 7 Tr /Fm Do Q", source);
+    strip(&mut doc);
+    assert!(!decoded(&doc, 7).contains("(OWNMODE)"), "{}", decoded(&doc, 7));
+}
+
+#[test]
+fn a_form_whose_drawing_goes_takes_its_elements_replacement_text() {
+    let form = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 0 \
+         /Resources << /Font << /F1 5 0 R >> >>",
+        "/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (WHOLE) Tj ET EMC",
+    );
+    let mut doc = page(
+        "/OC /oc BDC /Fm Do EMC",
+        "/XObject << /Fm 7 0 R >> /Properties << /oc 6 0 R >>",
+        &format!("{OFF} /StructTreeRoot 8 0 R"),
+        "",
+        &[
+            GROUP,
+            &form,
+            "<< /Type /StructTreeRoot /K [10 0 R] /ParentTree 9 0 R /ParentTreeNextKey 1 >>",
+            "<< /Nums [0 [10 0 R]] >>",
+            "<< /Type /StructElem /S /P /P 8 0 R /ActualText (GONEFORMSECRET) /K << /Type /MCR /Stm 7 0 R /MCID 0 >> >>",
+        ],
+    );
+    let report = strip(&mut doc);
+    assert!(!leaks(&doc, "GONEFORMSECRET"), "{report:?}");
+}
+
+/// Replacement text on the marked content around a form's drawing could stand in for what the
+/// form lost, from the page or from a form between them.
+#[test]
+fn replacement_text_around_a_drawing_of_a_form_that_loses_content_goes() {
+    let inner = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 612 792] \
+         /Resources << /Font << /F1 5 0 R >> /Properties << /oc 6 0 R >> >>",
+        "/OC /oc BDC BT /F1 12 Tf 72 700 Td (LAYER) Tj ET EMC",
+    );
+    let outer = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /XObject << /In 7 0 R >> >>",
+        "/Span <</ActualText (BETWEENSECRET)>> BDC /In Do EMC",
+    );
+    let mut doc = page(
+        "/Span <</ActualText (AROUNDSECRET)>> BDC /Fm Do EMC",
+        "/XObject << /Fm 8 0 R >>",
+        OFF,
+        "",
+        &[GROUP, &inner, &outer],
+    );
+    let report = strip(&mut doc);
+    assert!(content(&doc).contains("/Fm Do"), "{}", content(&doc));
+    assert!(
+        !leaks(&doc, "AROUNDSECRET") && !leaks(&doc, "BETWEENSECRET"),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn an_off_layer_in_a_direct_type3_fonts_glyph_goes() {
+    let glyph = stream(
+        "",
+        "500 0 0 0 500 500 d1 /OC /oc BDC 0 0 400 400 re f EMC 0 0 100 100 re f",
+    );
+    let mut doc = page(
+        "BT /T3 24 Tf 100 400 Td (a) Tj ET",
+        "/Font << /T3 << /Type /Font /Subtype /Type3 /FontBBox [0 0 500 500] /FontMatrix [0.001 0 0 0.001 0 0] \
+         /CharProcs << /a 7 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [500] \
+         /Resources << /Properties << /oc 6 0 R >> >> >> >>",
+        OFF,
+        "",
+        &[GROUP, &glyph],
+    );
+    strip(&mut doc);
+    assert!(!decoded(&doc, 7).contains("400 400 re"), "{}", decoded(&doc, 7));
 }
 
 #[test]

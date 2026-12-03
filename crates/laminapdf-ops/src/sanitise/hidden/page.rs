@@ -13,6 +13,7 @@ use laminapdf_text::TextExtractor;
 
 use super::super::report::{KeptKind, Removed, RemovedKind};
 use super::super::walk::Budget;
+use super::alternates::replacement_text;
 use super::{Layers, Place, Plan, delete, kind_name, marked_states, within, xobject_state};
 use crate::error::Result;
 
@@ -509,6 +510,7 @@ pub(super) fn plan_page(
             state = within(state, own);
             xobject = number;
         }
+        plan.note_drawn(id, xobject, layers);
         if unfinished(&ir, object) {
             staying.push(id);
             continue;
@@ -637,6 +639,8 @@ pub(super) fn sweep(
         let (s, g) = match object {
             Some(o) if plan.removal.objects.contains(&o.id()) => (false, last),
             Some(o) if plan.removal.glyphs.contains_key(&o.id()) => (shows_kept.contains(&i), shows_gone.contains(&i)),
+            // It stays, but the form it draws lost content.
+            Some(o) if plan.holds.contains(&o.id()) => (last, last),
             Some(_) => (last, false),
             None if plan.removal.operators.contains(&i) => (false, true),
             None => (draws(op.operator().keyword()), false),
@@ -752,12 +756,6 @@ fn list_name<'a>(ir: &'a ContentOps, seq: &laminapdf_content::MarkedSequence) ->
         Some([Object::Name(tag), Object::Name(name), ..]) if tag.as_bytes() != b"OC" => Some(name),
         _ => None,
     }
-}
-
-/// Whether a property list or structure element holds replacement text that could carry the
-/// content it stands for.
-pub(super) fn replacement_text(dict: &Dict) -> bool {
-    ["ActualText", "Alt", "E"].iter().any(|k| dict.contains_key(k))
 }
 
 /// What a page's plan keeps beyond single objects, counted as it goes.

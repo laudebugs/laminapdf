@@ -65,7 +65,7 @@ None.
 
 ## As built
 
-The [E11 plan](../../plans/editor/e11-security-and-sanitisation.md) records it under "As built in E11i". Two limits remain. A mode a caller sets before drawing a form is not followed to the form it draws: after any such draw, every form's text that sets no mode of its own stays. A marked-content sequence on a page that draws a form keeps its own replacement text when only the form loses content.
+The [E11 plan](../../plans/editor/e11-security-and-sanitisation.md) records it under "As built in E11i". Two limits remain. A mode a caller sets before drawing a form is not followed to the form it draws: after any such draw, every form's text shown under no mode of its own stays. A font file or an embedded file passes the metadata rule on one key.
 
 ## Definition of done
 
