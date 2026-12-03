@@ -49,12 +49,12 @@ export function scopeCounts(scopes: CommentScopes): ScopeCounts {
   return { notes: notesOf(scopes.all).length, all: scopes.all.length, shown: scopes.shown.length };
 }
 
-/** The options an export is made with: "Shown in the panel" is the pages those comments are on. */
+/** The options an export is made with: "Shown in the panel" names those comments by ID. */
 export function exportOptions(scopes: CommentScopes, choice: CommentExportChoice, file: string): ExportCommentsOptions {
   return {
     format: choice.format,
     comments: choice.scope === "highlightsAndNotes" ? "highlightsAndNotes" : "all",
-    ...(choice.scope === "shown" ? { pages: pagesOf(scopes.shown) } : {}),
+    ...(choice.scope === "shown" ? { ids: scopes.shown.map((t) => t.id) } : {}),
     file,
     markdown: choice.include,
   };
@@ -68,19 +68,30 @@ export function previewOf(text: string, scopes: CommentScopes, choice: CommentEx
   return { text, items: items.length, pages: pagesOf(items).length };
 }
 
-/** How many comments each Flatten scope names. */
+/** The comments among `threads` that show on screen: the ones Flatten counts and draws. */
+export function onScreen(threads: readonly ThreadView[]): ThreadView[] {
+  return threads.filter((t) => !t.hidden);
+}
+
+/** How many comments among `threads` are hidden, which Flatten leaves as they are. */
+export function hiddenAmong(threads: readonly ThreadView[]): number {
+  return threads.length - onScreen(threads).length;
+}
+
+/** How many comments each Flatten scope names, the hidden ones left out. */
 export function flattenCounts(scopes: CommentScopes): FlattenCounts {
+  const count = (threads: readonly ThreadView[]) => onScreen(threads).length;
   return {
-    all: scopes.all.length,
-    page: scopes.page.length,
-    shown: scopes.shown.length,
-    selected: scopes.selected.length,
+    all: count(scopes.all),
+    page: count(scopes.page),
+    shown: count(scopes.shown),
+    selected: count(scopes.selected),
   };
 }
 
 /** The kinds, among `threads`, that flattening leaves alone: a sound has no picture to draw. */
 export function staysAmong(threads: readonly ThreadView[]): string[] {
-  return [...new Set(threads.filter((t) => t.subtype === "Sound").map((t) => t.subtype))];
+  return [...new Set(onScreen(threads).flatMap((t) => (t.subtype === "Sound" ? [t.subtype] : [])))];
 }
 
 /** The op that draws `threads`' comments into their pages and removes them, as the view shows them. */

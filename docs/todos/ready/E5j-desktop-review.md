@@ -28,6 +28,7 @@ The desktop part of round E5 ([full-editor §7](../../plans/full-editor.md#7-pha
 
 - The engine runs the round's ops, `comment_threads`, interchange, flattening and the summary
 - Native dialogs for attachments, imports and exports; custom stamps in the app-data folder; the summary in a new window
+- An `.xfdf` or `.fdf` file dropped on the window opens Import, as on the web: the desktop's main process takes drops, so the web's listener ([E5l](../done/E5l-comment-interchange-follow-ups.md)) sees none
 - The signed-document suite: `would_violate` and the banner for every E5 op on each `fixtures/signed/` file
 - WebdriverIO suites on macOS, Windows and Linux
 

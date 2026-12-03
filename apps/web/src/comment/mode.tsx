@@ -19,6 +19,7 @@ import {
   type ShellLayout,
   TextInput,
   type ToastQueue,
+  useCommand,
   usePhone,
   useStoreState,
 } from "@laminapdf/ui";
@@ -41,10 +42,11 @@ import {
   type TextKind,
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toolsOf } from "../edit-tools.tsx";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
+import { listenForCommentFiles } from "./comment-files.ts";
 import { AnnotationMenu, CommentsDock, panelActions, SelectedThread } from "./comments.tsx";
 import { CommentController, type CommentState } from "./controller.ts";
 import { InterchangeController } from "./interchange.ts";
@@ -250,9 +252,41 @@ export function CommentMode({
     <>
       <AuthorDialog controller={controller} />
       <ProgramQuestion controller={controller} />
-      {interchange === undefined ? null : <InterchangeDialogs controller={interchange} fileName={fileName} />}
+      {interchange === undefined ? null : (
+        <>
+          <InterchangeDialogs controller={interchange} fileName={fileName} />
+          <CommentFileDrop controller={interchange} platform={platform} toasts={toasts} />
+        </>
+      )}
     </>
   );
+}
+
+/**
+ * Opens Import on an .xfdf or .fdf file dropped on the window (C06); where the command is
+ * disabled, says why. A drop while another dialog asks something, or while one of these dialogs
+ * is working, does nothing. A shell that takes drops itself (the desktop's main process) sends
+ * none here.
+ */
+function CommentFileDrop(props: {
+  readonly controller: InterchangeController;
+  readonly platform: Platform;
+  readonly toasts: ToastQueue;
+}): ReactNode {
+  const { controller, platform, toasts } = props;
+  const { availability } = useCommand("comments.import");
+  const take = useEffectEvent((data: DataTransfer): boolean => {
+    if (availability.state === "hidden") return false;
+    // Another dialog's question isn't covered up. One of these four gives way to Import.
+    if (controller.getState().dialog === undefined && document.querySelector('[aria-modal="true"]') !== null)
+      return true;
+    if (availability.state === "disabled") toasts.add({ message: availability.reason });
+    else void controller.importDropped(platform.filesFromDataTransfer(data));
+    return true;
+  });
+  const drops = !platform.capabilities.shellTakesDrops;
+  useEffect(() => (drops ? listenForCommentFiles(window, (data) => take(data)) : undefined), [drops]);
+  return null;
 }
 
 /** O14's warning before an attached program is saved out. */

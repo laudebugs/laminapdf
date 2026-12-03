@@ -7,6 +7,7 @@
 //! and deleting a selection is [`Document::delete_annotations`].
 
 use laminapdf_model::{AnnotGeometry, AnnotId, BrokenThread, CommentThread, PageFrame, StateModel, ThreadMember};
+use laminapdf_ops::{FlattenIntent, annotation_shows};
 
 use crate::annotations::{PageAnnotation, record};
 use crate::document::Document;
@@ -50,6 +51,12 @@ pub struct PageComment {
     /// Set when the thread doesn't start at a comment that answers nothing: a reply to a missing
     /// annotation, or a ring of replies.
     pub broken: Option<BrokenThread>,
+    /// Whether the comment doesn't show on screen: its flags are `Hidden` or `NoView`, or its
+    /// optional content is off in the default configuration. Flattening for
+    /// [`FlattenIntent::View`](crate::FlattenIntent) leaves it, and its replies, as they are.
+    ///
+    /// Added in 0.9.0.
+    pub hidden: bool,
 }
 
 /// An annotation of a thread, with its page.
@@ -135,6 +142,7 @@ impl Document {
         };
         let (review, marked) = (state(&StateModel::Review), state(&StateModel::Marked));
         let quoted = self.quoted(texts, page, &thread.comment.geometry, frame)?;
+        let hidden = !annotation_shows(self.ops(), &thread.comment, FlattenIntent::View)?;
         let parts = |members: Vec<ThreadMember>| -> Vec<CommentPart> {
             members
                 .into_iter()
@@ -153,6 +161,7 @@ impl Document {
             marked,
             quoted,
             broken: thread.broken,
+            hidden,
             replies: parts(thread.replies),
             group: parts(thread.group),
             states: parts(thread.states),

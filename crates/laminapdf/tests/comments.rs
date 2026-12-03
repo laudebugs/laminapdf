@@ -163,3 +163,18 @@ fn pdfjs_draws_nothing_for_a_reply_or_a_state() {
     };
     assert_eq!(operators("review_comments.pdf"), operators("mark_up.pdf"));
 }
+
+#[test]
+fn a_comment_that_doesnt_show_on_screen_is_marked_hidden() {
+    // Flagged `Hidden` (12), flagged `NoView`, which only prints (13), and in a layer that is
+    // off (15); every other comment of the page shows.
+    let doc = Document::open_bytes(fixture("annotations/flatten.pdf"), OpenOptions::new()).unwrap();
+    let hidden: Vec<String> = doc
+        .comment_threads(Some(&[0]))
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.hidden)
+        .map(|t| t.comment.id)
+        .collect();
+    assert_eq!(hidden, ["a12.0", "a13.0", "a15.0"]);
+}

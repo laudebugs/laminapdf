@@ -39,7 +39,7 @@ mod submit;
 mod xfdf;
 
 pub use exchange::{Comment, CommentFormat, Exchange, ExchangedFile, Popup, SkipCause, SkippedComment};
-pub use export::{exchange_of, file_ids};
+pub use export::{exchange_of, exchange_of_annotations, file_ids};
 pub use fields::{DataValue, FieldData, FormDataFormat};
 pub use form_data::{FormPlan, form_data_of, plan_form_data, reset_values};
 pub use import::{ImportCommentsOptions, ImportMode, ImportSummary, ImportWarning, import, preview};

@@ -9,7 +9,8 @@
 
 use laminapdf_cos::{Object, OpenOptions};
 use laminapdf_interchange::{
-    Exchange, ImportCommentsOptions, ImportWarning, InterchangeError, SkipCause, preview, read, write_fdf, write_xfdf,
+    CommentMarkdownOptions, Exchange, ImportCommentsOptions, ImportWarning, InterchangeError, MarkdownComment,
+    SkipCause, preview, read, write_fdf, write_markdown, write_xfdf,
 };
 use laminapdf_syntax::Limits;
 
@@ -188,4 +189,13 @@ fn an_empty_permanent_id_names_no_document() {
             }]
         )
     );
+}
+
+#[test]
+fn a_pages_heading_keeps_its_sections_title_on_one_line_with_its_marks_escaped() {
+    let mut c = MarkdownComment::new(2);
+    c.section = Some(" 2. Repairs\r\n#1\tbacklog ".to_owned());
+    c.note = Some("Check".to_owned());
+    let md = write_markdown(&[c], &CommentMarkdownOptions::default());
+    assert_eq!(md, "## Page 3 · 2. Repairs \\#1 backlog\n\nCheck\n");
 }

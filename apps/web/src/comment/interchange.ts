@@ -32,11 +32,14 @@ import { memoryFile } from "../open/memory-file.ts";
 import { readSummaryFonts } from "../pdf-font.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
+import { commentsFormat } from "./comment-files.ts";
 import {
   type CommentScopes,
   exportOptions,
   flattenCounts,
   flattenOp,
+  hiddenAmong,
+  onScreen,
   previewOf,
   scopeCounts,
   staysAmong,
@@ -93,12 +96,6 @@ function codeOf(error: unknown): string | undefined {
   return typeof error === "object" && error !== null && "code" in error
     ? String((error as { code: unknown }).code)
     : undefined;
-}
-
-/** A file's format from its name: `XFDF` or `FDF`; none when the name says neither, and the library reads the content. */
-function formatOf(name: string): string | undefined {
-  const extension = name.slice(name.lastIndexOf(".") + 1).toLocaleUpperCase();
-  return name.includes(".") && (extension === "XFDF" || extension === "FDF") ? extension : undefined;
 }
 
 /** The dialogs of Export, Import, Flatten and the Comment summary, over one open document. */
@@ -228,12 +225,27 @@ export class InterchangeController {
     await this.#readImport(file);
   }
 
+  /**
+   * Opens Import on the first of `files`, dropped on the window. Ignored while a dialog's work is
+   * running, which another dialog would hide.
+   */
+  async importDropped(files: Promise<readonly PlatformFile[]>): Promise<void> {
+    try {
+      const [file] = await files;
+      if (file === undefined || this.#state.busy || this.#making !== undefined) return;
+      await this.#readImport(file);
+    } catch (error) {
+      this.#failed(error, "import.failed.toast");
+    }
+  }
+
   async #readImport(file: PlatformFile): Promise<void> {
     this.#imported = await file.read(0, file.size);
     const shown: ImportFile = {
       key: `${file.name}:${file.size}:${Date.now()}`,
       name: file.name,
-      format: formatOf(file.name),
+      // None when the name says neither: the library reads the content.
+      format: commentsFormat(file.name),
     };
     if (this.#state.dialog !== "import") this.#set({ scopes: await this.#scopes() });
     this.#set({ dialog: "import", file: shown, busy: false });
@@ -269,12 +281,13 @@ export class InterchangeController {
 
   // Flatten (C07).
 
-  /** How many comments each Flatten scope names, and which of them can't be flattened. */
+  /** How many comments each Flatten scope names, which of them can't be flattened, and how many are hidden. */
   get flatten() {
     const { scopes } = this.#state;
     return {
       counts: flattenCounts(scopes),
       stays: (scope: FlattenChoice) => staysAmong(scopes[scope]),
+      hidden: (scope: FlattenChoice) => hiddenAmong(scopes[scope]),
     };
   }
 
@@ -282,10 +295,10 @@ export class InterchangeController {
   async #signatures(scopes: CommentScopes): Promise<FlattenSignatures> {
     const { engine, viewer } = this.#host;
     try {
-      const op = flattenOp(scopes.all.slice(0, 1));
+      const first = onScreen(scopes.all).slice(0, 1);
       const [plan, violations] = await Promise.all([
         viewer.edits.plan({}),
-        scopes.all.length === 0 ? [] : engine.wouldViolate([op]),
+        first.length === 0 ? [] : engine.wouldViolate([flattenOp(first)]),
       ]);
       const docMdp = violations.some((v) => v.restriction === "docMdp");
       const certified = docMdp || violations.some((v) => v.restriction === "usageRights");
@@ -298,7 +311,7 @@ export class InterchangeController {
 
   /** Flattens as `action` says: here, here with the file rewritten at the next save, or into a copy. */
   async doFlatten(answer: FlattenAnswer, action: "flatten" | "rewrite" | "copy"): Promise<void> {
-    const threads = this.#state.scopes[answer.scope];
+    const threads = onScreen(this.#state.scopes[answer.scope]);
     const ops: Op[] = [flattenOp(threads)];
     const label = laterCountMessage(threads.length, { one: "flatten.step.one", many: "flatten.step" });
     this.#set({ busy: true });

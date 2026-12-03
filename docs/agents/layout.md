@@ -363,6 +363,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   in the inspector's dock, the phone sheet's thread, Shift+F10's menu); src/author.ts, the name
 │                        #   comments carry, which Settings › Your name changes; import, export, flatten and the summary
 │                        #   (C06, C07, E5i): interchange.ts (the dialogs' state and the work over the worker),
+│                        #   comment-files.ts (E5l: an .xfdf or .fdf file dropped on the window; Node tests),
 │                        #   interchange-data.ts (counts and requests), interchange.tsx (the dialogs), summary-print.ts, and
 │                        #   open/handoff.ts (a document handed to a new tab);
 │                        #   src/organise.tsx (E2h: OrganiseController, the Organise mode registered while a document is open and its
