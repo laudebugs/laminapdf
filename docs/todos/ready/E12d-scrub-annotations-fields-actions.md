@@ -28,7 +28,7 @@ The first layers part of `ApplyRedactions`, behind the `cfg`: the shared term ma
 
 **In scope**
 
-- The term matcher shared with E12l and E12i: NFKC (tables pinned in E12b), case folding, whitespace collapse, whole words, decoded strings (PDFDocEncoding, UTF-16, UTF-8, hex); the fixed replacement `[redacted]`
+- The term matcher shared with E12l, E12i and E12n (plan §4): NFKC (tables pinned in E12b), case folding, whitespace collapse; whole-word sequences (UAX #29) in spaced scripts and substrings in Han, Hiragana, Katakana, Thai, Lao, Khmer and Myanmar; terms under three characters matched only as an exact whole value (a field value, an Info entry, a title, a label); every term or layer left unsearched recorded for the "Terms not searched" warning; decoded strings and names (PDFDocEncoding, UTF-16, UTF-8, hex, `#xx`); the fixed replacement `[redacted]`
 - Annotations: those meeting an area go with popups and replies; matches in `/Contents`, `/T`, `/Subj`, replies and `/RC` (matched across XHTML spans, rewritten as plain text) replaced and appearances regenerated, or the annotation removed when it can't be
 - Form fields: widgets meeting an area lose appearance, `/V` and `/DV`; matches in values, `/Opt`, `/RV`, `/TU` and `/MK` captions replaced and appearances regenerated; XFA removed (`RemoveXfa`)
 - Actions: `URI`, `GoToR` and `Launch` file specifications, `SubmitForm` URLs, remote `/D` names searched in links, outline items and every `/A` and `/AA`; a match replaces the string or removes the action
@@ -39,7 +39,7 @@ The first layers part of `ApplyRedactions`, behind the `cfg`: the shared term ma
 
 - Metadata, attachments, catalog layers, thumbnails, `/DSS`: [E12l](E12l-scrub-metadata-attachments.md)
 - The structure tree and fonts: [E12m](E12m-fonts-and-tags.md)
-- The verification report, the save-time scan, ungating: [E12i](E12i-verify-and-ungate.md)
+- The verification report: [E12i](E12i-verify-and-report.md); the save-time scan: [E12n](E12n-save-scan-and-rewrite.md); ungating: [E12o](E12o-ungate-and-sdk.md)
 
 **Editor facts**
 
@@ -64,6 +64,8 @@ The first layers part of `ApplyRedactions`, behind the `cfg`: the shared term ma
 
 - [ ] On `layers.pdf`, no secret marker is left in any annotation, field, action, outline, label or destination string, `/RC` split across spans included
 - [ ] Every replacement is the fixed text, whatever the match's length
+- [ ] On `text-short-terms.pdf`, initials and a two-digit value are replaced where a field value or Info entry equals them and nowhere else, and are listed under "Terms not searched" for longer text; the CJK name matches as a substring
+- [ ] A default term that is a whole stretch (an email address) doesn't replace a URI that holds only its domain
 - [ ] A renamed destination is still reached by every link and outline item that used it
 - [ ] No JavaScript remains after an apply
 - [ ] Undo restores the snapshot and the next save is byte-identical (ADR 0006 §3)

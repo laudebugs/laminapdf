@@ -22,19 +22,20 @@ The last removal part of `ApplyRedactions`, behind the `cfg`: fonts whose shown 
 - [E12 feature plan §3.6](../../plans/editor/e12-redaction.md#36-fonts-and-tags-e12m)
 - ADR 0022 §4 (tagging survives an edit; emptied elements leave their parent); E7i's structure maintenance
 - `subsetter` (workspace dependency, used by `laminapdf-build`); E12d's term matcher
+- E12m doesn't depend on E12g: it edits fonts and the structure tree, not content streams, and E12g's pruning later drops whatever font it replaces
 
 ## Scope
 
 **In scope**
 
 - `ToUnicode` and `/Differences` entries pruned for codes nothing shows; TrueType, CFF and OpenType programs cut through `subsetter`; Type 1 programs cut by editing `CharStrings` (decrypt, drop, re-encrypt); Type 3 `/CharProcs` dropped; `/CharSet` and `/CIDSet` rewritten
-- A program that can't be cut becomes a report warning that needs acknowledgement before saving (E12i)
+- A program that can't be cut becomes a report warning that needs acknowledgement before saving (E12n)
 - Structure tree: `/ActualText`, `/Alt` and `/E` cleared on glyph-losing elements and their ancestors; any element's `/ActualText`, `/Alt`, `/E` or `/T` holding a term cleared; emptied elements pruned with the `/ParentTree`; named property lists in `/Properties` (#929) and forms' structure elements (#928) cleared; a blanked figure loses `/Alt`
 
 **Out of scope** (and which todo covers it)
 
 - The sanitiser's own handling of #928 and #929: they stay open for `StripHiddenContent`, which can reuse this PR's code in a follow-up
-- Ungating: [E12i](E12i-verify-and-ungate.md)
+- Ungating: [E12o](E12o-ungate-and-sdk.md)
 
 **Editor facts**
 

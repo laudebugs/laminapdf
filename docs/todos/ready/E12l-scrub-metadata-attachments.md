@@ -28,16 +28,16 @@ The second layers part of `ApplyRedactions`, behind the `cfg`: every copy of a t
 
 - Metadata: Info and every XMP packet (document, page, image, font) searched; matches replaced; XMP written again without its original padding; `xmpGImg` thumbnails removed
 - `/PieceInfo` removed whole on every object
-- Attachments wherever they sit: `/EmbeddedFiles`, `/AF` on the catalog, pages, annotations and structure elements, File Attachment annotations, `/Collection`, RichMedia and 3D assets; names and descriptions replaced; a body that isn't plain text or a ZIP-based office file parsed within the budget can't be searched and counts as a leak, as a match does (fix: **Remove attachment**)
+- Attachments wherever they sit: `/EmbeddedFiles`, `/AF` on the catalog, pages, annotations and structure elements, File Attachment annotations, `/Collection`, RichMedia and 3D assets; names and descriptions replaced; a body that isn't plain text or a ZIP-based office file parsed within the budget can't be searched and counts as a leak, as a match does (fix: **Remove attachment**); the ZIP reader is a small one in `laminapdf-ops` over `miniz_oxide` (MIT, Apache-2.0 or Zlib), its members' XML read by `quick-xml` (MIT), both already core dependencies, so no new crate; record the WebAssembly module's size
 - `/OCProperties` group names, `/Threads` and bead `/I` info, `/SpiderInfo` and web-capture names searched and replaced
-- Page `/Templates`: redacted like pages where an area's term appears; otherwise listed under "Unmarked copies"
+- Page `/Templates`: a template holding a term is removed from the names tree with its page and listed (it can't be marked)
 - Every `/Thumb` removed
 - With `invalidate_signatures`: `/DSS` and each signature widget's appearance removed
-- Hidden unmarked copies (off layers, invisible or white text, templates) recorded as leaks for E12i's "Unmarked copies" row
+- Hidden unmarked copies (off layers, invisible or white text) recorded as leaks for E12i's "Unmarked copies" row
 
 **Out of scope** (and which todo covers it)
 
-- The report and the save-time scan: [E12i](E12i-verify-and-ungate.md)
+- The report: [E12i](E12i-verify-and-report.md); the save-time scan: [E12n](E12n-save-scan-and-rewrite.md)
 
 **Editor facts**
 
@@ -80,6 +80,7 @@ None.
 
 ## Risks and open questions
 
+- E12l is one of the two todos most likely to pass the budget (plan §9); if it does, attachments split out
 - ZIP parsing in core is new; it reads within the budget and treats anything it can't read as unsearchable (fail closed)
 
 ## Definition of done

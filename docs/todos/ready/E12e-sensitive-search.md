@@ -31,7 +31,7 @@ Find redaction candidates by text, regex and built-in patterns (emails, phone nu
 - `find_sensitive(doc, &SensitiveQuery) -> Vec<SensitiveMatch>` in `laminapdf` and `@laminapdf/sdk`: literal text, regular expression (size- and time-bounded) or built-in pattern; each match with its layer and, in page text, its quads
 - Pattern library: emails, phone numbers, card numbers with Luhn, IBANs with their check digits, national IDs per locale (UK first: NI numbers, postcodes)
 - Search over page text (invisible OCR text included), comments, form fields, document information and bookmarks
-- Mark-all UI: page-text matches become `MarkRedaction` ops in one undo step; matches in other layers join the next apply's `terms` and are listed so the person knows Apply removes them there
+- Mark-all UI: page-text matches become `MarkRedaction` ops in one undo step; matches in other layers (comments, fields, metadata, bookmarks) can't be marked, so they join the next apply's `terms` as exact strings, matched by plan §4's rule, and the apply dialog lists them with the other terms
 
 **Out of scope** (and which todo covers it)
 
@@ -75,7 +75,7 @@ None.
 
 ## Risks and open questions
 
-- OCR text matches depend on E13; until then the search covers existing text only
+- Text recognition itself is E13; until then the search covers the text a file already has, including an invisible OCR layer another tool wrote
 
 ## Definition of done
 

@@ -33,12 +33,12 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - `Op::ApplyRedactions { marks: Vec<AnnotId>, terms: Vec<String> }` (class `Document`, barrier, `requires_rewrite = true`), failing with `redaction-mark-missing` for a mark that is gone or isn't a `Redact` annotation; `terms` are carried for E12d and E12l
 - Areas from marks in page space (rotation, `/UserUnit`, ADR 0027)
 - Removing `redaction_selection`'s glyphs from the page's own content streams; a run the IR can't split loses every glyph on the mark's line in that text object; a page that can't be parsed fails with `redaction-incomplete`; `BX … EX` unknown operators on an edited page dropped
-- The placeholder (plan §3.2): each removed stretch a 2 em gap and box; area marks over text snapped per line; every glyph to the right on the same visual line, across text objects, moved through new absolute `Tm`s; `Tw` and `Tc` reset on each line that lost glyphs; no `TJ` number, `Tc`, `Tw` or kerning spans a gap
+- The placeholder (plan §3.2): each removed stretch a 2 em gap and box; area marks over text snapped per line (not `Tr` 3 text over an image); every glyph after the stretch in writing order on the same visual line, across text objects up to a column or tab gap wider than 2 em, moved through new absolute `Tm`s; centred and right-aligned (in right-to-left text, left-aligned) lines re-anchored at their far edge; `Tw` and `Tc` reset on each line that lost glyphs; no `TJ` number, `Tc`, `Tw` or kerning spans a gap
 - `/ActualText`, `/Alt` and `/E` of marked content holding removed glyphs cleared (`Removal::cleared`)
 - The overlay as its own content stream appended to `/Contents`, tagged as an `Artifact`: fill box and `/OverlayText` (Helvetica, `/Repeat`); another tool's `/RO` ignored and reported; applied marks removed, rejected and unreviewed ones kept
 - `StripHiddenContent` uses the placeholder for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)) when #966 keeps the fixed advance
-- **Gate:** `ApplyRedactions` is partial after this PR, so it must not be usable as "redaction" yet. The variant and its engine sit behind `#[cfg(laminapdf_unstable_redaction)]` in `laminapdf-ops` and `laminapdf-content`, a compiler flag set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` (as tokio's `tokio_unstable`), never a Cargo feature: `--all-features` in CI and `cargo xtask since`, docs.rs and dependent crates can't reach it. The workspace's `[lints.rust] unexpected_cfgs` declares the name. Without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). [E12i](E12i-verify-and-ungate.md) removes the `cfg`
-- **CI:** a dedicated step in the fast lane builds and tests `laminapdf-content` and `laminapdf-ops` with that `RUSTFLAGS`, in its own target directory so the flag doesn't invalidate the shared cache
+- **Gate:** `ApplyRedactions` is partial after this PR and safe only because it is gated: it fails closed for marks reaching into forms, but leaves patterns, annotation appearances, soft masks, paths and images under a mark in place until E12g, E12h and E12k, and the other layers until E12d, E12l and E12m. The variant and its engine sit behind `#[cfg(laminapdf_unstable_redaction)]` in `laminapdf-ops` and `laminapdf-content`, a compiler flag set only through `RUSTFLAGS="--cfg laminapdf_unstable_redaction"` (as tokio's `tokio_unstable`), never a Cargo feature: `--all-features` in CI and `cargo xtask since`, docs.rs and dependent crates can't reach it. The workspace's `[lints.rust] unexpected_cfgs` declares the name. Without it the variant does not exist, so `{"op":"applyRedactions"}` fails to deserialise as an unknown op (ADR 0006 §1). [E12o](E12o-ungate-and-sdk.md) removes the `cfg`
+- **CI:** a dedicated step in the fast lane builds, runs clippy on (native and `wasm32`) and tests `laminapdf-content` and `laminapdf-ops` with that `RUSTFLAGS`, in its own target directory so the flag doesn't invalidate the shared cache
 
 **Out of scope** (and which todo covers it)
 
@@ -46,7 +46,7 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - Paths and shadings: [E12h](E12h-paths-shadings-patterns.md); images: [E12k](E12k-image-pixels.md)
 - Annotations, fields, actions, scripts: [E12d](E12d-scrub-annotations-fields-actions.md); metadata and attachments: [E12l](E12l-scrub-metadata-attachments.md)
 - Fonts and the structure tree: [E12m](E12m-fonts-and-tags.md)
-- The verification check, the rewrite, ungating: [E12i](E12i-verify-and-ungate.md)
+- The verification check: [E12i](E12i-verify-and-report.md); the save and the rewrite: [E12n](E12n-save-scan-and-rewrite.md); ungating: [E12o](E12o-ungate-and-sdk.md)
 
 **Editor facts**
 
@@ -56,7 +56,7 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - **`SaveConstraint`:** `RequiresRewrite`: a full rewrite, every earlier revision dropped. On signed files the constraint is `Conflict`: the UI names the signatures that will be invalidated and removed (ADR 0007 §3 override); order redact → rewrite → sign
 - **Web vs desktop:** identical; very large files may be routed to desktop (web `Limits`)
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** none; `G.06` stays `unsupported` until E12i (core, `pdf`) and E12j (web, desktop)
+- **Capability-matrix rows to flip:** none; `G.06` stays `unsupported` until E12o (core, `pdf`) and E12j (web, desktop)
 
 ## Tasks
 
@@ -72,10 +72,10 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 
 - [ ] Property tests: for every new op, before save, undo restores the snapshot and the next save is byte-identical to the previous one (ADR 0006 §3); redo re-applies the same bytes
 - [ ] Text under areas is absent from the page content streams (a token scan of every decoded content stream for the removed codes), invisible, white and Type 3 text included
-- [ ] `width-a.pdf` and `width-b.pdf` (standard 14 fonts, not embedded), which differ only in the redacted name's width, give identical content streams for both a text mark and an area mark; E12i extends the test to the whole file with a fixed entropy seed
-- [ ] On `text-justified.pdf` and `text-split-bt.pdf` the affected line carries no `Tw` or `Tc`, and every glyph right of the gap sits at the same position in both width variants
+- [ ] `width-a.pdf` and `width-b.pdf` (standard 14 fonts, not embedded), which differ only in the redacted name's width, give identical content streams for both a text mark and an area mark; E12n extends the test to the whole file with a fixed entropy seed
+- [ ] On `text-justified.pdf` and `text-split-bt.pdf` the affected line carries no `Tw` or `Tc`, and every glyph after the gap sits at the same position in both width variants; on `text-centred.pdf`, `text-right.pdf` and `text-rtl.pdf` neither end of the line differs between width variants; on `text-columns.pdf` the next column doesn't move
 - [ ] Gate holds: without the `cfg`, `applyRedactions` JSON is rejected as an unknown op; `cargo build --all-features` of the workspace has no `ApplyRedactions`; the generated `@laminapdf/sdk` `.d.ts` has none (a test greps it); the web and desktop builds expose no apply action
-- [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12i](E12i-verify-and-ungate.md) when the gate is removed; no v1 sample is frozen for a gated op
+- [ ] Library parity ([full-editor §5](../../plans/full-editor.md#5-requirements-that-hold-for-every-round) req. 7) is deliberately deferred: the op is exposed in `laminapdf` and `@laminapdf/sdk`, with docs, example and frozen `fixtures/ops/v1/` sample, in [E12o](E12o-ungate-and-sdk.md) when the gate is removed; no v1 sample is frozen for a gated op
 - [ ] Behind the `cfg`, `ApplyRedactions` reports class `Document` and `requires_rewrite = true`; a test runs `planner.would_violate(&op)` on the signed fixtures (no certification, DocMDP P1, P2, P3, FieldMDP lock, usage rights) and asserts `Conflict` on each ([ADR 0007](../../decisions/0007-save-planner.md) §2)
 
 ## Post-merge checks
@@ -99,6 +99,7 @@ None.
 
 - [#966](https://github.com/laudebugs/laminapdf/issues/966) may change §3.2 to absolute repositioning; the line re-layout then shrinks to writing each remaining run with its own `Tm`, and the identical-bytes test becomes "no `TJ` number spans a gap"
 - A line E7e's grouping can't find falls back to the whole run on that line (fail closed)
+- E12c is one of the two todos most likely to pass the budget (plan §9); if it does, the alignment and column rules split out as a todo of their own before E12g
 
 ## Definition of done
 

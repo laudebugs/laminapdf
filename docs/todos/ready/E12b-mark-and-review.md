@@ -30,7 +30,7 @@
 - `MarkRedaction { page, area, look, author, nm }` writing one `Redact` annotation (`/QuadPoints` or `/Rect`, `/IC`, `/OverlayText`, `/Repeat`, `/DA`) whose appearance draws the outline only; no `/RO` is written, and the marked text is never copied into `/Contents` (plan §2)
 - `AnnotSpecPatch::Redact` so `UpdateAnnot` edits a mark's look; review through E5b's `SetReviewState` (`Accepted`, `Rejected`, `None` = to review); **Delete mark** is `DeleteAnnot`; a mark another tool made shows as "to review"
 - `redaction_marks(doc)` (page, area, look, review state, the text under the mark now) in `laminapdf` and `@laminapdf/sdk`
-- `redaction_selection(doc, page, areas)`: the glyphs plan §3.1 removes (any positive-area intersection with the glyph's quad joined with its ink box; Type 3 `d1` or drawn box; OCR words with 1 pt tolerance), the §3.2 snapped boxes, and the derived terms of §4 (words and line runs, NFKC with pinned tables, case-folded, whole words, three characters or more)
+- `redaction_selection(doc, page, areas)`: the glyphs plan §3.1 removes (any positive-area intersection with the glyph's quad joined with its ink box; Type 3 `d1` or drawn box; a partly covered word widened to the whole word; OCR words with 1 pt tolerance), the §3.2 snapped boxes (not for `Tr` 3 text over an image), and the derived terms of §4 (the whole removed stretch per line by default; single words of four characters or more that aren't stopwords offered unticked; NFKC with pinned tables, case-folded)
 - Mode and review panel; the review panel shows area marks over text as the snapped 2 em boxes and says why (a G08 deviation recorded in the area document)
 - Preview render: accepted marks as solid boxes, exactly `redaction_selection`'s glyphs hidden; the page read-only while previewing
 - Comment mode's covered-text notice offers this tool once it exists: [E4f](../done/E4f-annotation-tools-ui.md) shows the notice when an opaque shape hides text, and leaves the offer here
@@ -47,7 +47,7 @@
 - **`SaveConstraint`:** marks alone are annotations (incremental); the status bar says "Saving now keeps the marks only; nothing is removed until you apply" (G08)
 - **Web vs desktop:** identical
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** none. Marking alone is not permanent redaction, so `G.06` stays `unsupported` until it flips to `round-trip`: core and `pdf` in [E12i](E12i-verify-and-ungate.md), when `ApplyRedactions` is complete and ungated, web and desktop in [E12j](E12j-apply-dialog-and-report.md). This PR's UI says "marked for redaction" and offers no apply action
+- **Capability-matrix rows to flip:** none. Marking alone is not permanent redaction, so `G.06` stays `unsupported` until it flips to `round-trip`: core and `pdf` in [E12o](E12o-ungate-and-sdk.md), when `ApplyRedactions` is complete and ungated, web and desktop in [E12j](E12j-apply-dialog-and-report.md). This PR's UI says "marked for redaction" and offers no apply action
 
 ## Tasks
 

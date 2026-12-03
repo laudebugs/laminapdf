@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12b](./E12b-mark-and-review.md), [E12i](./E12i-verify-and-ungate.md) |
+| Depends on | [E12b](./E12b-mark-and-review.md), [E12o](./E12o-ungate-and-sdk.md) |
 | ADRs | Follows [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e12j-apply-dialog-and-report` |
 | PR title | `feat(ui): apply redactions and show the verification report` |
@@ -27,7 +27,7 @@ The interface for applying: the confirm dialog (accepted marks, marks left as th
 
 **In scope**
 
-- The confirm `alertdialog` with the terms list (each editable or removable; "too short to search" shown), unmarked copies and **Mark them too**
+- The confirm `alertdialog` with the terms list (whole stretches ticked, single words offered unticked; each editable or removable; short terms marked "matched as exact values only"), unmarked copies and **Mark them too**
 - The report panel, the danger strip, the blocked Save (`aria-disabled`, `aria-describedby`), acknowledgements of warning rows
 - The render check: the worker's (web) or the engine's (desktop) renderer draws each changed page with the overlay stream left out, and each area must show only the page background or a blanked image's fill; a failure is a leak
 - Fix actions (**Remove attachment** through `DeleteAttachment`, **Mark them too**) and automatic re-checks
@@ -45,7 +45,7 @@ The interface for applying: the confirm dialog (accepted marks, marks left as th
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `G.06` permanent redaction
 - **Crates and packages:** `@laminapdf/ui`, `apps/web`, `apps/desktop`
 - **`Op` variants:** none new (applies `ApplyRedactions`, fixes with existing ops)
-- **`SaveConstraint`:** as E12i; the dialog names the signatures from `would_invalidate()`
+- **`SaveConstraint`:** as E12n; the dialog names the signatures from `would_invalidate()`
 - **Web vs desktop:** identical apart from the large-file suggestion (plan §8)
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
 - **Capability-matrix rows to flip:** `G.06` → `round-trip` for web and desktop

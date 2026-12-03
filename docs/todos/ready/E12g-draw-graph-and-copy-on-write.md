@@ -15,7 +15,7 @@
 
 ## Goal
 
-Make removal reach every owner a mark draws through, and make sure no original survives. Every owner on a mark's draw path (page → form → form, a pattern cell, a Type 3 glyph procedure, a soft mask's group, an annotation appearance) is copied for that use; a page that shares its `/Resources` or `/Contents` with another gets its own copy first; then a document-wide graph of what is actually drawn decides which originals and resources leave every dictionary that names them. Without this, the full rewrite keeps a replaced form reachable through a shared resource dictionary.
+Make removal reach every owner a mark draws through, and make sure no original survives. Every owner on a mark's draw path (page → form → form, a pattern cell, a Type 3 glyph procedure, a soft mask's group) is copied for that use (annotations meeting an area go whole in E12d, so their appearances are never edited, only checked for other users); a page that shares its `/Resources` or `/Contents` with another gets its own copy first; then a document-wide graph of what is actually drawn decides which originals and resources leave every dictionary that names them. Without this, the full rewrite keeps a replaced form reachable through a shared resource dictionary.
 
 ## Context
 
@@ -29,7 +29,7 @@ Make removal reach every owner a mark draws through, and make sure no original s
 
 - Recursive copy on write along the draw path, with fresh resource names in each parent copy; a form drawn twice on one page copied per `Do`
 - Shared `/Resources` and `/Contents` split for the page with a mark only
-- `redaction_selection` and text removal (E12c) extended into the copies, so marks reaching into forms, patterns, Type 3 procedures and soft-mask groups no longer fail with `redaction-incomplete`
+- `redaction_selection` and text removal (E12c) extended into the copies, so marks reaching into forms, patterns, Type 3 procedures and soft-mask groups no longer fail with `redaction-incomplete`; the graph also decides whether a removed annotation's appearance streams are still drawn elsewhere
 - The draw graph: every `Do`, pattern, shading, Type 3 procedure, soft mask and annotation appearance from every page; replaced originals and undrawn resources removed from every dictionary unless still drawn where no area reaches
 - The reachability check: no pre-apply version of an edited object reachable from the trailer
 - PostScript XObjects on an edited owner dropped
