@@ -3,7 +3,7 @@
 // passwords it holds.
 
 import { Builder, Document, init, type Op } from "@laminapdf/sdk";
-import { authenticateOwner, type ViewerClient } from "@laminapdf/viewer";
+import { authenticateOwner, documentSecurity, type ViewerClient } from "@laminapdf/viewer";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import listed from "../../../../fixtures/encrypted/passwords.json" with { type: "json" };
 import written from "../../../../fixtures/encrypted/written/expected.json" with { type: "json" };
@@ -101,6 +101,16 @@ describe("a password-protected file", () => {
     const insert = { op: "insertPagesFrom", args: { source: source.id, pages: source.pages, at: "end" } } as Op;
     const inserted = await client.applyEdit([insert], { label: "Insert" });
     expect([summary.reasons, inserted.pages.length > 0]).toEqual([[], true]);
+  });
+
+  it("keeps an empty permissions password past a save that rewrites the file", async () => {
+    rpc = await testViewer("pdfium");
+    await rpc.open(await read("fixtures/encrypted/r4-aes-128-empty-owner.pdf"));
+    await authenticateOwner(rpc, "");
+    const copy = await rpc.copyEdits({ mode: "fullRewrite" });
+    await rpc.adoptEdits(copy.token);
+    await rpc.editInTextCopy({ text: true });
+    expect((await documentSecurity(rpc)).info?.openedWith).toBe("owner");
   });
 
   it("exports its comments, the session's included", async () => {

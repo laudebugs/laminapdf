@@ -78,8 +78,8 @@ export interface Open {
   readonly retired: Promise<Document>[];
   /**
    * The passwords that may open the file and the copies drawn from its edits: the one it opened
-   * with, those a protect in this session set (`keepKeys`) and a permissions password given since
-   * (`keepKey`). Tried in turn wherever a copy is opened, never sent to the page, and emptied when the document closes. JavaScript strings
+   * with, those a protect in this session set (`keepKeys`) and a permissions password given
+   * since (`keepKey`). Tried in turn wherever a copy is opened, never sent to the page, and emptied when the document closes. JavaScript strings
    * can't be wiped, so letting go of them is all the worker can do.
    */
   readonly keys: string[];
@@ -791,7 +791,7 @@ export function forbiddenBy(model: Document): Forbidden[] {
 
 /** Keeps `password` among those tried where a copy of document `opened` is opened or authorised. */
 export function keepKey(opened: Open, password: string): void {
-  if (password !== "" && !opened.keys.includes(password)) opened.keys.push(password);
+  if (!opened.keys.includes(password)) opened.keys.push(password);
 }
 
 /**
@@ -804,7 +804,7 @@ export function keepKeys(opened: Open, ops: readonly Op[]): void {
     if (op.op !== "setEncryption") continue;
     const { user, owner } = op.args as { readonly user?: string | null; readonly owner?: string | null };
     for (const key of [owner, user]) {
-      if (typeof key === "string") keepKey(opened, key);
+      if (typeof key === "string" && key !== "") keepKey(opened, key);
     }
   }
 }

@@ -23,6 +23,7 @@ const urls = import.meta.glob<string>(
     "../../../../fixtures/signed/certified-p1.pdf",
     "../../../../fixtures/signed/approval.pdf",
     "../../../../fixtures/encrypted/written/*.pdf",
+    "../../../../fixtures/encrypted/r4-aes-128-empty-owner.pdf",
     "../../../../fixtures/golden/examples/hello.pdf",
     "../../../../fixtures/fonts/NotoSans-Regular.ttf",
     "../../../../fixtures/fonts/NotoSansArabic-Regular.ttf",
