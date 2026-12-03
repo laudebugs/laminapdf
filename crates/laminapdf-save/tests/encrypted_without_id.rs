@@ -23,12 +23,11 @@ const PASSWORDS: [&str; 2] = ["user-pw", "owner-pw"];
 /// `/ID` entries that leave a reader with an empty `/ID[0]`, written into a trailer that has none.
 const UNUSABLE: [&str; 4] = ["/ID [<> <>]", "/ID []", "/ID 5", "/ID [5 <00>]"];
 
-fn options() -> [SaveOptions; 4] {
+fn options() -> [SaveOptions; 3] {
     let seeded = SaveOptions::new().with_entropy_seed([7; 32]);
     let full = seeded.with_mode(SaveMode::FullRewrite);
     [
         seeded.with_mode(SaveMode::Incremental),
-        full,
         full.with_xref(XrefKind::Classic),
         full.with_xref(XrefKind::Stream),
     ]
@@ -111,33 +110,65 @@ fn the_save_after_a_rebase_still_writes_a_file_its_passwords_open() {
     }
 }
 
+/// `file` opened as its owner, who may remove or replace the protection.
+fn owned(file: &str) -> Document {
+    let mut doc = open(source(file), "owner-pw");
+    doc.authenticate_owner(&laminapdf_ops::Secret::new("owner-pw")).unwrap();
+    doc
+}
+
+/// Saves `doc` and asserts that the output, opened with `password`, has a derived `/ID`: two
+/// equal 16-byte strings.
+fn assert_derives_an_id(mut doc: Document, options: &SaveOptions, password: &str, file: &str) {
+    let mut out = Vec::new();
+    doc.save(&mut out, options).unwrap();
+    let reopened = laminapdf_model::Document::open(out, OpenOptions::default().with_password(password)).unwrap();
+    let (first, second) = ids(&reopened);
+    assert_eq!((first.len(), first == second), (16, true), "{file}");
+}
+
 #[test]
 fn removing_the_protection_derives_an_id() {
     for file in FILES {
-        let mut doc = open(source(file), "owner-pw");
-        doc.authenticate_owner(&laminapdf_ops::Secret::new("owner-pw")).unwrap();
+        let mut doc = owned(file);
         set_title(&mut doc, "Changed");
-        let mut out = Vec::new();
-        doc.save(&mut out, &SaveOptions::new().with_remove_encryption(true))
-            .unwrap();
-        let reopened = laminapdf_model::Document::open(out, OpenOptions::default()).unwrap();
-        let (first, second) = ids(&reopened);
-        assert_eq!((first.len(), first == second), (16, true), "{file}");
+        assert_derives_an_id(doc, &SaveOptions::new().with_remove_encryption(true), "", file);
     }
 }
 
 #[test]
 fn a_new_handler_derives_an_id() {
     for file in FILES {
-        let mut doc = open(source(file), "owner-pw");
-        doc.authenticate_owner(&laminapdf_ops::Secret::new("owner-pw")).unwrap();
+        let mut doc = owned(file);
         let protect = Op::from(SetEncryption::new("new-pw", "new-owner-pw"));
         doc.apply_all(Origin::Local, [protect]).unwrap();
-        let mut out = Vec::new();
-        doc.save(&mut out, &SaveOptions::new().with_entropy_seed([7; 32]))
-            .unwrap();
-        let reopened = laminapdf_model::Document::open(out, OpenOptions::default().with_password("new-pw")).unwrap();
-        let (first, second) = ids(&reopened);
-        assert_eq!((first.len(), first == second), (16, true), "{file}");
+        let seeded = SaveOptions::new().with_entropy_seed([7; 32]);
+        assert_derives_an_id(doc, &seeded, "new-pw", file);
+    }
+}
+
+/// A one-page file under a new R6 handler, with its `/ID` blanked.
+fn r6_without_id() -> Vec<u8> {
+    let mut doc = common::save::editable(&common::save::two_pages());
+    let protect = Op::from(SetEncryption::new("new-pw", "new-owner-pw"));
+    doc.apply_all(Origin::Local, [protect]).unwrap();
+    let mut out = Vec::new();
+    let classic = SaveOptions::new()
+        .with_entropy_seed([7; 32])
+        .with_xref(XrefKind::Classic);
+    doc.save(&mut out, &classic).unwrap();
+    let start = out.windows(4).rposition(|w| w == b"/ID ").unwrap();
+    let end = start + out[start..].iter().position(|b| *b == b']').unwrap();
+    out[start..=end].fill(b' ');
+    out
+}
+
+/// R5 and R6 keys don't depend on `/ID`, so a save that keeps one still derives it.
+#[test]
+fn a_kept_r6_handler_derives_an_id() {
+    for options in options() {
+        let mut doc = open(r6_without_id(), "new-pw");
+        set_title(&mut doc, "Changed");
+        assert_derives_an_id(doc, &options, "new-pw", &format!("{options:?}"));
     }
 }

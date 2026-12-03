@@ -386,14 +386,16 @@ fn first_warnings(
 }
 
 /// Whether the file names another PDF: by the permanent `/ID` when both have one, else by the
-/// file's name.
+/// file's name. An empty one, which an R2–R4 encrypted file may keep, names no document.
 fn mismatched(doc: &laminapdf_model::Document, exchange: &Exchange, options: &ImportCommentsOptions) -> bool {
     let ours = match doc.cos().trailer().get("ID").and_then(Object::as_array) {
-        Some([Object::String(a), ..]) => Some(a.bytes.clone()),
+        Some([Object::String(a), ..]) => Some(a.bytes.as_slice()),
         _ => None,
     };
-    match (&exchange.ids, ours) {
-        (Some([theirs, _]), Some(ours)) => *theirs != ours,
+    let theirs = exchange.ids.as_ref().map(|[permanent, _]| permanent.as_slice());
+    let named = |id: Option<&[u8]>| id.filter(|id| !id.is_empty()).map(<[u8]>::to_vec);
+    match (named(theirs), named(ours)) {
+        (Some(theirs), Some(ours)) => theirs != ours,
         _ => match (&exchange.file, &options.file) {
             (Some(theirs), Some(ours)) => !base_name(theirs).eq_ignore_ascii_case(base_name(ours)),
             _ => false,

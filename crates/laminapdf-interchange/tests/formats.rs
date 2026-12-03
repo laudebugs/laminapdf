@@ -7,8 +7,10 @@
     reason = "test code: a panic is a test failure"
 )]
 
-use laminapdf_cos::Object;
-use laminapdf_interchange::{Exchange, InterchangeError, SkipCause, read, write_fdf, write_xfdf};
+use laminapdf_cos::{Object, OpenOptions};
+use laminapdf_interchange::{
+    Exchange, ImportCommentsOptions, ImportWarning, InterchangeError, SkipCause, preview, read, write_fdf, write_xfdf,
+};
 use laminapdf_syntax::Limits;
 
 const REVIEW: &str = r##"<?xml version="1.0" encoding="UTF-8"?>
@@ -161,5 +163,29 @@ fn neither_xfdf_nor_fdf_is_an_unknown_format() {
     assert_eq!(
         read(b"%PDF-1.7", &Limits::default()).unwrap_err().code(),
         "interchange-unknown-format"
+    );
+}
+
+/// An encrypted file saved without a usable `/ID[0]` keeps it empty (#901), so two such files
+/// share it: an empty one names no document, and the file names decide.
+#[test]
+fn an_empty_permanent_id_names_no_document() {
+    let pdf = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+        2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R /ID [<> <AA>] >>\n";
+    let doc = laminapdf_model::Document::open(pdf.to_vec(), OpenOptions::default()).unwrap();
+    let xfdf =
+        br#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><f href="other.pdf"/><ids original="" modified="BB"/></xfdf>"#;
+    let exchange = read(xfdf, &Limits::default()).unwrap();
+    let mut options = ImportCommentsOptions::default();
+    options.file = Some("ours.pdf".to_owned());
+    let warnings = preview(&doc, &exchange, &options).unwrap().warnings;
+    assert_eq!(
+        (exchange.ids.map(|[original, _]| original), warnings),
+        (
+            Some(Vec::new()),
+            vec![ImportWarning::DocumentMismatch {
+                file: Some("other.pdf".to_owned())
+            }]
+        )
     );
 }

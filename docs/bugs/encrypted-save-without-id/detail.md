@@ -16,4 +16,4 @@ Revisions 2 to 4 hash the first element of `/ID` into the file key (ISO 32000-1 
 
 A save that keeps the protection reuses the key, so the strings and streams it writes are encrypted under the key of the empty `/ID[0]`. The writer chose `/ID` without looking at the handler: finding no `/ID[0]` to keep, it derived one from a hash of the content (`id_array` in `laminapdf-save`). A reader of the output hashed those 16 bytes, got another key and rejected both passwords.
 
-An `/ID` that is an empty array, isn't an array or starts with something other than a string broke the same way, since the reader hashes an empty string for each. An `/ID` of two empty strings did too: the writer treated an empty `/ID[0]` as missing and replaced it.
+An `/ID` that is an empty array, isn't an array or starts with something other than a string broke the same way, since the reader hashes an empty string for each. The writer also replaced an `/ID` of two empty strings, because it treated an empty `/ID[0]` as missing.
