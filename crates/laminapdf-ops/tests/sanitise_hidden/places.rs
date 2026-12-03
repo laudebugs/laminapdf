@@ -203,6 +203,32 @@ fn a_form_whose_drawing_goes_takes_its_elements_replacement_text() {
     assert!(!leaks(&doc, "GONEFORMSECRET"), "{report:?}");
 }
 
+/// A form something still draws keeps its elements' text, which stands for what shows there.
+#[test]
+fn a_form_still_drawn_elsewhere_keeps_its_elements_replacement_text_and_is_listed() {
+    let form = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 0 \
+         /Resources << /Font << /F1 5 0 R >> >>",
+        "/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (TWICE) Tj ET EMC",
+    );
+    let mut doc = page(
+        "/OC /oc BDC /Fm Do EMC /Fm Do",
+        "/XObject << /Fm 7 0 R >> /Properties << /oc 6 0 R >>",
+        &format!("{OFF} /StructTreeRoot 8 0 R"),
+        "",
+        &[
+            GROUP,
+            &form,
+            "<< /Type /StructTreeRoot /K [10 0 R] /ParentTree 9 0 R /ParentTreeNextKey 1 >>",
+            "<< /Nums [0 [10 0 R]] >>",
+            "<< /Type /StructElem /S /P /P 8 0 R /ActualText (SHOWNTEXT) /K << /Type /MCR /Stm 7 0 R /MCID 0 >> >>",
+        ],
+    );
+    let report = strip(&mut doc);
+    assert!(leaks(&doc, "SHOWNTEXT"), "{report:?}");
+    assert!(kept(&report, KeptKind::AlternateTextKept) > 0, "{report:?}");
+}
+
 /// Replacement text on the marked content around a form's drawing could stand in for what the
 /// form lost, from the page or from a form between them.
 #[test]

@@ -11,10 +11,11 @@ use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, ResourceNam
 use laminapdf_cos::{Dict, Name, ObjRef, Object, Stream, tolerant};
 use laminapdf_model::{Kind, LaminaPdfId, Visibility};
 
-use super::super::report::{KeptKind, RemovedKind, SanitiseReport};
+use super::super::report::{KeptItem, KeptKind, RemovedKind, SanitiseReport};
 use super::super::walk::{self, Budget};
 use super::alternates::{self, Aftermath};
 use super::{Layers, Place, Plan, delete, finish_items, kind_name, marked_states, page, within, xobject_state};
+use crate::annot::every_annotation;
 use crate::error::{Error, Result};
 
 /// How deep [`type3_fonts`] looks into an object's own dictionaries and arrays.
@@ -109,7 +110,9 @@ fn glyph_procs(
     let Some(procs) = sub_dict(doc, dict, "CharProcs")? else {
         return Ok((None, numbers));
     };
-    let resources = sub_dict(doc, dict, "Resources")?.map(Rc::new);
+    let resources = sub_dict(doc, dict, "Resources")?;
+    budget.spend(resources.as_ref().map_or(0, Dict::len))?;
+    let resources = resources.map(Rc::new);
     for (_, value) in procs.iter() {
         budget.charge()?;
         let Some(n) = walk::number(value) else { continue };
@@ -168,12 +171,14 @@ fn collect(doc: &laminapdf_model::Document, budget: &Budget) -> Result<(Vec<Shar
         } else {
             continue;
         };
+        let resources = sub_dict(doc, &stream.dict, "Resources")?;
+        budget.spend(resources.as_ref().map_or(0, Dict::len))?;
         out.insert(
             num,
             Shared {
                 object: walk::object_ref(doc, num),
                 stream: stream.clone(),
-                resources: sub_dict(doc, &stream.dict, "Resources")?.map(Rc::new),
+                resources: resources.map(Rc::new),
                 role,
             },
         );
@@ -356,10 +361,13 @@ fn draws_clipping_in(ir: &ContentOps, budget: &Budget) -> Result<bool> {
         .any(|(op, mode)| op.operator().keyword() == b"Do" && mode.is_some_and(clips)))
 }
 
-/// Whether any page, form, pattern or glyph procedure draws an `XObject` after setting a
-/// clipping text rendering mode, so a form or glyph procedure may inherit one. Content that
-/// can't be read isn't looked at.
-pub(super) fn draws_clipping(doc: &laminapdf_model::Document, budget: &Budget) -> Result<bool> {
+/// Hands each page that can be read, with its content, to `each` until it answers yes; whether
+/// one did. What a page costs to read, or to fail at, is charged.
+fn any_page(
+    doc: &laminapdf_model::Document,
+    budget: &Budget,
+    each: &mut dyn FnMut(&laminapdf_model::Page<'_>, &ContentOps) -> Result<bool>,
+) -> Result<bool> {
     for page in super::page_list(doc)?.iter() {
         let ir = match ContentOps::read_page(doc, page.cos(), ContentOwner::Page(page.id().clone())) {
             Ok(ir) => ir,
@@ -373,9 +381,19 @@ pub(super) fn draws_clipping(doc: &laminapdf_model::Document, budget: &Budget) -
                 continue;
             }
         };
-        if draws_clipping_in(&ir, budget)? {
+        if each(&page, &ir)? {
             return Ok(true);
         }
+    }
+    Ok(false)
+}
+
+/// Whether any page, form, pattern or glyph procedure draws an `XObject` after setting a
+/// clipping text rendering mode, so a form or glyph procedure may inherit one. Content that
+/// can't be read isn't looked at.
+pub(super) fn draws_clipping(doc: &laminapdf_model::Document, budget: &Budget) -> Result<bool> {
+    if any_page(doc, budget, &mut |_, ir| draws_clipping_in(ir, budget))? {
+        return Ok(true);
     }
     for shared in collect(doc, budget)?.0 {
         if let Some(ir) = read(doc, shared.object, &shared.stream, budget)?
@@ -385,6 +403,64 @@ pub(super) fn draws_clipping(doc: &laminapdf_model::Document, budget: &Budget) -
         }
     }
     Ok(false)
+}
+
+/// The appearance streams of every annotation, by object number.
+fn appearances(doc: &laminapdf_model::Document, budget: &Budget) -> Result<BTreeSet<u32>> {
+    let mut out = BTreeSet::new();
+    for (_, links) in every_annotation(doc)? {
+        for link in links {
+            budget.charge()?;
+            let Some(r) = link.id.as_lamina_id().obj_ref() else {
+                continue;
+            };
+            let Some(dict) = tolerant(doc.object(r.num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
+                continue;
+            };
+            let Some(entries) = sub_dict(doc, &dict, "AP")? else {
+                continue;
+            };
+            for (_, value) in entries.iter() {
+                budget.charge()?;
+                out.extend(walk::number(value));
+                // One stream, or one for each state.
+                if let Some(Object::Dict(states)) = tolerant(doc.cos().deref(value))?.as_deref() {
+                    budget.spend(states.len())?;
+                    out.extend(states.iter().filter_map(|(_, state)| walk::number(state)));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Every `XObject` something still draws: a page, an annotation's appearance, a pattern or a
+/// glyph procedure, directly or through forms.
+pub(super) fn still_drawn(doc: &laminapdf_model::Document, budget: &Budget) -> Result<BTreeSet<u32>> {
+    let mut roots = appearances(doc, budget)?;
+    any_page(doc, budget, &mut |page, ir| {
+        budget.spend(ir.operators().len())?;
+        roots.extend(drawn(doc, ir, page.resources(), budget)?);
+        Ok(false)
+    })?;
+    for shared in collect(doc, budget)?.0 {
+        if shared.role != Role::Form
+            && let Some(ir) = read(doc, shared.object, &shared.stream, budget)?
+        {
+            budget.spend(ir.operators().len())?;
+            roots.extend(drawn(doc, &ir, shared.resources.as_deref(), budget)?);
+        }
+    }
+    let mut pending: Vec<u32> = roots.iter().copied().collect();
+    while let Some(num) = pending.pop() {
+        budget.charge()?;
+        for inner in drawn_by(doc, num, budget)? {
+            if roots.insert(inner) {
+                pending.push(inner);
+            }
+        }
+    }
+    Ok(roots)
 }
 
 /// Plans the removals of one stream outside the pages: what its own groups hide (its text
@@ -599,6 +675,45 @@ fn prune_fonts(
     Ok(())
 }
 
+/// Whether `ir`, whose names can't be resolved, draws something and has marked content that may
+/// stand in for it.
+fn draws_blind(ir: &ContentOps) -> bool {
+    ir.operators().iter().any(|op| op.operator().keyword() == b"Do")
+        && ir.marked().iter().any(|seq| {
+            seq.mcid.is_some()
+                || match ir
+                    .operators()
+                    .get(seq.begin)
+                    .map(laminapdf_content::ContentOp::operands)
+                {
+                    Some([_, Object::Dict(list), ..]) => alternates::replacement_text(list),
+                    Some([Object::Name(tag), Object::Name(_), ..]) => tag.as_bytes() != b"OC",
+                    _ => false,
+                }
+        })
+}
+
+/// Merges the kept items from `first` on into those before them, one for each kind, object and
+/// page, at the larger count.
+fn merge_kept(report: &mut SanitiseReport, first: usize) {
+    let later: Vec<KeptItem> = report.hidden_kept.split_off(first);
+    let mut at: BTreeMap<(KeptKind, Option<u32>, Option<u32>), usize> = report
+        .hidden_kept
+        .iter()
+        .enumerate()
+        .map(|(i, k)| ((k.kind, k.object, k.index), i))
+        .collect();
+    for item in later {
+        let key = (item.kind, item.object, item.index);
+        if let Some(known) = at.get(&key).and_then(|&i| report.hidden_kept.get_mut(i)) {
+            known.count = known.count.max(item.count);
+        } else {
+            at.insert(key, report.hidden_kept.len());
+            report.hidden_kept.push(item);
+        }
+    }
+}
+
 /// `changed` and every form that draws one of them, however deeply.
 fn with_callers(
     changed: BTreeSet<u32>,
@@ -625,7 +740,7 @@ fn with_callers(
     Ok(all)
 }
 
-/// Plans and writes every stream outside the pages, then once more each form that draws one
+/// Plans and writes every stream outside the pages, then once more each one that draws a form
 /// that lost content, so that what stands in for it there goes too; [`Layers::lost`] is left
 /// naming every form that lost content, for the pages. Whether any stream changed.
 pub(super) fn strip(
@@ -639,15 +754,17 @@ pub(super) fn strip(
     let mut changed = BTreeSet::new();
     let mut draws: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
     let mut glyphs: BTreeMap<u32, BTreeSet<ResourceName>> = BTreeMap::new();
+    let mut blind = Vec::new();
     for shared in streams {
         let (planned, ir) = plan(doc, &shared, layers, budget)?;
         let Some(ir) = ir else {
             report.hidden_kept.extend(planned.kept);
             continue;
         };
-        if shared.role == Role::Form {
-            draws.insert(shared.object.num, drawn(doc, &ir, shared.resources.as_deref(), budget)?);
+        if shared.resources.is_none() && draws_blind(&ir) {
+            blind.push(shared.object.num);
         }
+        draws.insert(shared.object.num, drawn(doc, &ir, shared.resources.as_deref(), budget)?);
         if let Some(dropped) = write(doc, &shared, planned, ir, report, after, budget)? {
             changed.insert(shared.object.num);
             if shared.role == Role::Glyph {
@@ -663,6 +780,15 @@ pub(super) fn strip(
         .filter(|(_, drawn)| drawn.iter().any(|n| layers.lost.contains(n)))
         .map(|(&form, _)| form)
         .collect();
+    let first = report.hidden_kept.len();
+    // What a stream whose names can't be resolved draws may be one of them.
+    if !layers.lost.is_empty() {
+        report.hidden_kept.extend(
+            blind
+                .into_iter()
+                .map(|n| KeptItem::new(KeptKind::AlternateTextKept, Some(n), None, 1)),
+        );
+    }
     if !callers.is_empty() {
         for shared in collect(doc, budget)?.0 {
             if !callers.contains(&shared.object.num) {
@@ -676,6 +802,7 @@ pub(super) fn strip(
             }
         }
     }
+    merge_kept(report, first);
     Ok(edited)
 }
 

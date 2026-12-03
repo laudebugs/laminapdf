@@ -302,7 +302,8 @@ pub(super) fn clear_xobject(
 }
 
 /// Clears the replacement text of the structure elements of every `XObject` whose drawing went,
-/// and of those the forms among them draw: all they own went from where they were drawn.
+/// and of those the forms among them draw. One that something still draws keeps it, since it
+/// stands for what shows there, and is listed as kept.
 pub(super) fn clear_removed(
     doc: &mut laminapdf_model::Document,
     report: &mut SanitiseReport,
@@ -311,6 +312,7 @@ pub(super) fn clear_removed(
 ) -> Result<()> {
     let mut seen = BTreeSet::new();
     let mut pending: Vec<u32> = std::mem::take(&mut after.removed).into_iter().collect();
+    let mut tagged = Vec::new();
     while let Some(num) = pending.pop() {
         budget.charge()?;
         if !seen.insert(num) {
@@ -319,8 +321,24 @@ pub(super) fn clear_removed(
         let Some(dict) = tolerant(doc.object(num))?.and_then(|o| walk::dict_of(&o).cloned()) else {
             continue;
         };
-        clear_xobject(doc, num, &dict, None, report, after, budget)?;
+        if dict.contains_key("StructParents") || dict.contains_key("StructParent") {
+            tagged.push((num, dict));
+        }
         pending.extend(streams::drawn_by(doc, num, budget)?);
+    }
+    // The whole document is read for what is still drawn, so only when it matters.
+    if tagged.is_empty() {
+        return Ok(());
+    }
+    let drawn = streams::still_drawn(doc, budget)?;
+    for (num, dict) in tagged {
+        if drawn.contains(&num) {
+            report
+                .hidden_kept
+                .push(KeptItem::new(KeptKind::AlternateTextKept, Some(num), None, 1));
+        } else {
+            clear_xobject(doc, num, &dict, None, report, after, budget)?;
+        }
     }
     Ok(())
 }
