@@ -243,7 +243,7 @@ Each todo is one reviewable pull request under about 1,500 changed lines. The re
 
 | Todo | Scope | Depends on | Size |
 | --- | --- | --- | --- |
-| [E12b](../../todos/ready/E12b-mark-and-review.md) | `MarkRedaction`, `AnnotSpecPatch::Redact`, `redaction_marks()`, `redaction_selection()` (§3.1, the derived terms), the mark's appearance; Redact mode, the review panel, the preview; E4f's covered-text notice offers the tool | E4b, E5b, E12a | L |
+| [E12b](../../todos/ongoing/E12b-mark-and-review.md) | `MarkRedaction`, `AnnotSpecPatch::Redact`, `redaction_marks()`, `redaction_selection()` (§3.1, the derived terms), the mark's appearance; Redact mode, the review panel, the preview; E4f's covered-text notice offers the tool | E4b, E5b, E12a | L |
 | [E12c](../../todos/ready/E12c-apply-content-removal.md) | `ApplyRedactions` behind the `cfg`; areas from marks; text removal; the placeholder and line re-layout (§3.2) and #926; the overlay stream; removal of applied marks | E7c, E7e, E11h, E12b | L |
 | [E12g](../../todos/ready/E12g-draw-graph-and-copy-on-write.md) (new) | Recursive copy on write, shared `/Resources` and `/Contents`, the draw graph, pruning, the reachability check (§3.3) | E12c | L |
 | [E12h](../../todos/ready/E12h-paths-shadings-patterns.md) (new) | Path cutting, shadings, patterns, soft-mask groups, unknown operators and PostScript XObjects (§3.1, §3.4) | E12g | L |

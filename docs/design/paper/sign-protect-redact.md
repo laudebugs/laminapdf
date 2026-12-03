@@ -299,7 +299,7 @@ Every desktop and web board uses the editor top bar of [design language §7.1](d
 
 **Artboards.** `G08-redact-mode.dc.html`.
 
-**Todos.** [E12b](../../todos/ready/E12b-mark-and-review.md).
+**Todos.** [E12b](../../todos/ongoing/E12b-mark-and-review.md).
 
 ## G09 Find sensitive content
 

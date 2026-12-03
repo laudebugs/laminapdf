@@ -126,7 +126,7 @@ Mode names follow the [UI/UX plan](../../plans/ui-ux.md#51-desktop-and-web-layou
 | G05 | Revision diff and attack warnings (compare view on the signed revision) | D | [E10h](../../todos/done/E10h-revision-diff-and-attacks.md) |
 | G06 | Protect: encrypt with password, permissions, AES-256; remove security; certificate (public-key) security | D | [E11b](../../todos/done/E11b-encrypt-on-write.md), [E11c](../../todos/done/E11c-remove-security.md), [E11e](../../todos/ready/E11e-public-key-security.md), [E11f](../../todos/done/E11f-protect-dialog-and-inspector.md) |
 | G07 | Sanitise: what will be removed (metadata, JavaScript, attachments, hidden layers) and the report | D | [E11d](../../todos/done/E11d-sanitiser.md) |
-| G08 | Redact mode: mark and review (mark text and areas, review list) | D | [E12b](../../todos/ready/E12b-mark-and-review.md) |
+| G08 | Redact mode: mark and review (mark text and areas, review list) | D | [E12b](../../todos/ongoing/E12b-mark-and-review.md) |
 | G09 | Find sensitive content (patterns: emails, card numbers, regex) to mark | D | [E12e](../../todos/ready/E12e-sensitive-search.md) |
 | G10 | Apply redactions and verification report: confirmation; save blocked while leaks remain | D | [E12c](../../todos/ready/E12c-apply-content-removal.md), [E12i](../../todos/ready/E12i-verify-and-report.md), [E12n](../../todos/ready/E12n-save-scan-and-rewrite.md), [E12j](../../todos/ready/E12j-apply-dialog-and-report.md) |
 | G11 | Phone: sign a document (signature sheet, place, save) | M | [E10j](../../todos/ready/E10j-signature-ui.md) |

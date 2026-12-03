@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12b` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E4b](../done/E4b-annotation-model-and-overlay.md), [E5b](../done/E5b-comment-threads-and-review.md), [E12a](../done/E12a-redaction-feature-plan.md) |
@@ -47,7 +47,7 @@
 - **`SaveConstraint`:** marks alone are annotations (incremental); the status bar says "Saving now keeps the marks only; nothing is removed until you apply" (G08)
 - **Web vs desktop:** identical
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** none. Marking alone is not permanent redaction, so `G.06` stays `unsupported` until it flips to `round-trip`: core and `pdf` in [E12o](E12o-ungate-and-sdk.md), when `ApplyRedactions` is complete and ungated, web and desktop in [E12j](E12j-apply-dialog-and-report.md). This PR's UI says "marked for redaction" and offers no apply action
+- **Capability-matrix rows to flip:** none. Marking alone is not permanent redaction, so `G.06` stays `unsupported` until it flips to `round-trip`: core and `pdf` in [E12o](../ready/E12o-ungate-and-sdk.md), when `ApplyRedactions` is complete and ungated, web and desktop in [E12j](../ready/E12j-apply-dialog-and-report.md). This PR's UI says "marked for redaction" and offers no apply action
 
 ## Tasks
 
