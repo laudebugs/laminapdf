@@ -4,7 +4,7 @@
 
 use std::num::NonZeroUsize;
 
-use laminapdf::{MergeInput, MergeOptions, PageId, SplitBy};
+use laminapdf::{MergeInput, MergeOptions, PageId, Secret, SplitBy};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -21,14 +21,12 @@ impl WasmDocument {
     /// # Errors
     /// `wrong-password`, `password-required`, and the errors of a file that doesn't open.
     #[wasm_bindgen(js_name = addSource, unchecked_return_type = "{ id: string; pages: string[] }")]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "wasm-bindgen takes an optional string only by value"
-    )]
     pub fn add_source(&mut self, bytes: Vec<u8>, password: Option<String>) -> JsResult<JsValue> {
+        // Takes the string's buffer, which the secret overwrites when it is dropped.
+        let password = password.map(Secret::from);
         let mut doc = self.shared().borrow_mut();
         let id = doc
-            .add_source(bytes, password.as_deref())
+            .add_source(bytes, password.as_ref().and_then(Secret::expose_text))
             .map_err(|e| lamina_error(&e))?;
         let pages = doc.source_pages(&id).map_err(|e| lamina_error(&e))?;
         Ok(to_js(&AddedSource {

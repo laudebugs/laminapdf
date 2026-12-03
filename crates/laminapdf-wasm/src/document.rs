@@ -74,7 +74,7 @@ impl WasmDocument {
     ) -> JsResult<Self> {
         let options: OpenOptionsInit = from_js_or_default(options, "options")?;
         let shared: Arc<dyn laminapdf::ByteSource> = Arc::clone(&source.inner) as Arc<dyn laminapdf::ByteSource>;
-        let doc = laminapdf::Document::open_source(shared, options.to_options()?).map_err(|e| lamina_error(&e))?;
+        let doc = laminapdf::Document::open_source(shared, options.into_options()?).map_err(|e| lamina_error(&e))?;
         Ok(Self::new(doc))
     }
 
@@ -89,7 +89,7 @@ impl WasmDocument {
         #[wasm_bindgen(unchecked_param_type = "OpenOptionsInit | undefined")] options: &JsValue,
     ) -> JsResult<Self> {
         let options: OpenOptionsInit = from_js_or_default(options, "options")?;
-        let doc = laminapdf::Document::open_bytes(bytes, options.to_options()?).map_err(|e| lamina_error(&e))?;
+        let doc = laminapdf::Document::open_bytes(bytes, options.into_options()?).map_err(|e| lamina_error(&e))?;
         Ok(Self::new(doc))
     }
 

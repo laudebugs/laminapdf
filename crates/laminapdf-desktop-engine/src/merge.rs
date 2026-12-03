@@ -3,7 +3,7 @@
 //! read in parts by the main process, which writes it where the person chose.
 
 use laminapdf::{Document, FieldClash, MergeInput, MergeOptions, OutlineMerge, SaveMode, SaveOptions};
-use laminapdf_desktop_protocol::{FailureKind, MergeFields, MergeOutline};
+use laminapdf_desktop_protocol::{FailureKind, MergeFields, MergeOutline, Password};
 
 use crate::edit::Refused;
 use crate::worker::kind_of;
@@ -11,7 +11,7 @@ use crate::worker::kind_of;
 /// A file to merge in: its bytes, its password and the name of its bookmark.
 pub(crate) struct File {
     pub(crate) bytes: Vec<u8>,
-    pub(crate) password: Option<String>,
+    pub(crate) password: Option<Password>,
     pub(crate) title: String,
 }
 
@@ -41,7 +41,7 @@ pub(crate) fn build(
     inputs.extend(files.into_iter().map(|file| {
         let input = MergeInput::new(file.bytes).with_title(file.title);
         match file.password {
-            Some(password) => input.with_password(password),
+            Some(password) => input.with_password(password.expose()),
             None => input,
         }
     }));

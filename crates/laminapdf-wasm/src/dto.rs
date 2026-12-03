@@ -76,13 +76,15 @@ limits_init! {
 
 impl OpenOptionsInit {
     /// The façade's options.
-    pub(crate) fn to_options(&self) -> JsResult<OpenOptions> {
+    pub(crate) fn into_options(self) -> JsResult<OpenOptions> {
         let mut options = OpenOptions::default().with_strict(self.strict.unwrap_or(false));
+        // Moved in before the limits, which can fail: the options then own the string's buffer and
+        // overwrite it even when a limit is refused.
+        if let Some(password) = self.password {
+            options = options.with_password(password);
+        }
         if let Some(limits) = &self.limits {
             options = options.with_limits(limits.to_limits()?);
-        }
-        if let Some(password) = &self.password {
-            options = options.with_password(password.as_bytes());
         }
         Ok(options)
     }
