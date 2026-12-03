@@ -392,9 +392,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "time",
  "version_check",
@@ -1764,6 +1764,7 @@ version = "0.8.0"
 dependencies = [
  "laminapdf-syntax",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -1772,6 +1773,7 @@ version = "0.8.0"
 dependencies = [
  "laminapdf-cos",
  "laminapdf-syntax",
+ "md-5",
  "quick-xml",
  "sha2 0.11.1",
  "thiserror 2.0.21",
@@ -1807,6 +1809,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -4549,6 +4552,12 @@ dependencies = [
  "syn 3.0.10",
  "synstructure",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zerotrie"
