@@ -31,6 +31,9 @@ class FakeElement {
   append(): void {}
   remove(): void {}
   replaceChildren(): void {}
+  /** A line of the page's own text is selected when it opens. */
+  select(): void {}
+
   focus(): void {
     const page = document as unknown as { activeElement: unknown };
     if (page.activeElement === this || this.hidden) return;
