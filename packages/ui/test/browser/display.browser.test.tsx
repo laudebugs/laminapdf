@@ -25,13 +25,16 @@ declare module "vitest/browser" {
 describe("status bar items", () => {
   it("are Tab stops that press on Enter and Space", async () => {
     const onPress = vi.fn();
-    renderIn(
+    const host = renderIn(
       <>
+        {/* Where the Tabs start from: with nothing focused, Firefox can spend a Tab on the page itself (#405). */}
+        <button type="button">Start</button>
         <NetworkIndicator count="0 network requests" explanation="· Offline-safe" onPress={() => onPress("network")} />
         <RepairedNotice label="Repaired on open" details="Details" onPress={() => onPress("repaired")} />
         <StatusBarItem onPress={() => onPress("sync")}>Synced</StatusBarItem>
       </>,
     );
+    get(host, "button").focus();
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     await userEvent.tab();

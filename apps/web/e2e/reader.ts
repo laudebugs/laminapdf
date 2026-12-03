@@ -184,7 +184,9 @@ export async function chooseFile({ page }: Watched, name: string): Promise<void>
 export async function opened(watched: Watched, fileName: string): Promise<void> {
   const { page } = watched;
   await stuck(watched, `opening ${fileName}`, () => page.locator(".web-viewer canvas").first().waitFor());
-  await expect.poll(() => page.title()).toBe(`${fileName} · Lamina PDF`);
+  // The title follows the first canvas by a render, which a loaded runner can stretch past the
+  // poll's default second (#404).
+  await expect.poll(() => page.title(), { timeout: 15_000 }).toBe(`${fileName} · Lamina PDF`);
 }
 
 /** The page made no CSP violation and asked no other origin for anything; then it closes. */
