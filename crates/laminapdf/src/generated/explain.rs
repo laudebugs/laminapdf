@@ -4082,7 +4082,7 @@ An op adds an image or a page of another PDF to a page, and the bytes it names c
 
 ## Why
 
-Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open and have the page. Bytes kept with `addBlob` open without a password.
+Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open and have the page. A PDF added only with `addBlob` is opened without a password.
 
 ## How to fix
 
@@ -4369,7 +4369,7 @@ The check stops a limit edited by hand. It does not stop someone who holds the o
 
 Ask for the file's permissions password and give it before the change or the copy (`authenticateOwner` in the SDK), or open the file with that password; for a source, add its bytes again with the permissions password (`addSource`).
 
-Placing a page of a restricted PDF as a picture is lifted the same way. Add that PDF's bytes with the permissions password (`addSource`) and apply the edit again: a page placed from the same bytes is read from that source. If nobody has the password, the protection stays.
+The same step lets you place one of its pages as a picture. Add that PDF's bytes with the permissions password (`addSource`) and apply the edit again: a page placed from the same bytes is read from that source. If nobody has the password, the protection stays.
 
 ## Example
 

@@ -9,7 +9,7 @@
 | Depends on | [E5i](./E5i-interchange-flatten-summary-ui.md), [E11c](./E11c-remove-security.md), [E11f](./E11f-protect-dialog-and-inspector.md) |
 | ADRs | Follows [0006](../../decisions/0006-op-log-and-undo.md) |
 | Branch | `fix/encryption-follow-ups` |
-| PR title | `fix(ops): place protected pages from their source, and summarise encrypted files` |
+| PR title | `fix(ops): place protected pages and summarise encrypted files` |
 | Size | S (< 200) |
 | PR | [#987](https://github.com/laudebugs/laminapdf/pull/987) |
 
@@ -44,7 +44,7 @@ Close two gaps encryption left: a page of a protected PDF can't be placed as a f
 
 ## Acceptance criteria
 
-- [x] A file with an open password and one that forbids copying are placed once their source has the permissions password, and refused before it
+- [x] A page of a file that needs a password, or forbids copying, is refused until its source has the permissions password, then placed
 - [x] In Chromium, Firefox and WebKit the worker summarises, exports comments from and imports form data into a file that needs a password
 
 ## Post-merge checks
@@ -55,7 +55,7 @@ None.
 
 - `crates/laminapdf-save/tests/copy_out_of_protection.rs`, `packages/sdk/test/content-objects.test.ts`
 - `apps/web/e2e/interchange.e2e.test.ts`: the summary of a file that needs a password
-- `packages/viewer/test/browser/encrypted-interchange.browser.test.ts`
+- `packages/viewer/test/browser/encrypted-interchange.browser.test.ts`, with a save that rewrites the file before the summary
 
 ## Docs to update
 
@@ -69,6 +69,6 @@ None.
 
 - [x] Claimed: the work PR, opened from a fresh clone, added this file to `ongoing/` in its first commit
 - [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
 - [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

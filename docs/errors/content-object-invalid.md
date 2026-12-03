@@ -9,7 +9,7 @@ An op adds an image or a page of another PDF to a page, and the bytes it names c
 
 ## Why
 
-Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open and have the page. Bytes kept with `addBlob` open without a password.
+Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open and have the page. A PDF added only with `addBlob` is opened without a password.
 
 ## How to fix
 
