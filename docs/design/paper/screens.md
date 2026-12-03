@@ -128,7 +128,7 @@ Mode names follow the [UI/UX plan](../../plans/ui-ux.md#51-desktop-and-web-layou
 | G07 | Sanitise: what will be removed (metadata, JavaScript, attachments, hidden layers) and the report | D | [E11d](../../todos/done/E11d-sanitiser.md) |
 | G08 | Redact mode: mark and review (mark text and areas, review list) | D | [E12b](../../todos/done/E12b-mark-and-review.md) |
 | G09 | Find sensitive content (patterns: emails, card numbers, regex) to mark | D | [E12e](../../todos/ready/E12e-sensitive-search.md) |
-| G10 | Apply redactions and verification report: confirmation; save blocked while leaks remain | D | [E12c](../../todos/ready/E12c-apply-content-removal.md), [E12i](../../todos/ready/E12i-verify-and-report.md), [E12n](../../todos/ready/E12n-save-scan-and-rewrite.md), [E12j](../../todos/ready/E12j-apply-dialog-and-report.md) |
+| G10 | Apply redactions and verification report: confirmation; save blocked while leaks remain | D | [E12c](../../todos/done/E12c-apply-content-removal.md), [E12i](../../todos/ready/E12i-verify-and-report.md), [E12n](../../todos/ready/E12n-save-scan-and-rewrite.md), [E12j](../../todos/ready/E12j-apply-dialog-and-report.md) |
 | G11 | Phone: sign a document (signature sheet, place, save) | M | [E10j](../../todos/ready/E10j-signature-ui.md) |
 
 ## X. Convert, compare, batch, accessibility, print production, advanced (E13–E17)

@@ -40,10 +40,13 @@ export async function soundAsWav(id: string, signal: AbortSignal): Promise<Uint8
   return model.ensure(() => model.soundAsWav(id), { signal });
 }
 
-/** The document's comments as threads, as they are now (never cached: every edit may change them). */
-export async function commentThreads(signal: AbortSignal): Promise<readonly CommentThread[]> {
+/** The comments on `pages`, or on every page, as threads, as they are now (never cached: every edit may change them). */
+export async function commentThreads(
+  pages: readonly number[] | undefined,
+  signal: AbortSignal,
+): Promise<readonly CommentThread[]> {
   const model = await textModel(signal);
-  return model.ensure(() => model.commentThreads(), { signal });
+  return model.ensure(() => model.commentThreads(pages), { signal });
 }
 
 /** The redaction marks as they are now (never cached: every edit may change them). */

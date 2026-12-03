@@ -55,8 +55,10 @@ impl RenderOpenOptions {
         Self::default()
     }
 
-    /// The password for an encrypted document. The backend uses it in `open` and keeps no
-    /// copy (ADR 0004 §1): a shell that must reopen the document keeps it itself.
+    /// The password for an encrypted document. The backend uses it to open the document and
+    /// hands none back: a shell that must reopen the document keeps it itself (ADR 0004 §1).
+    /// These options don't overwrite their copy, and hayro's parser holds one of its own for as
+    /// long as the document is open.
     ///
     /// Added in 0.2.0.
     #[must_use]

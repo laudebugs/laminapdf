@@ -360,8 +360,9 @@ impl MergeDocuments {
 pub struct MergeInput {
     /// The file's bytes.
     pub bytes: std::sync::Arc<[u8]>,
-    /// Its password, when it has one.
-    pub password: Option<String>,
+    /// Its password, when it has one: overwritten when the input is dropped. A
+    /// [missing](crate::Secret::missing) secret counts as none.
+    pub password: Option<crate::Secret>,
     /// The name of its bookmark under [`OutlineMerge::PerFile`] (its file name, say).
     pub title: Option<String>,
 }
@@ -379,12 +380,13 @@ impl MergeInput {
         }
     }
 
-    /// With the file's `password`.
+    /// With the file's `password`. A `String` passed here hands its buffer to the
+    /// [`Secret`](crate::Secret); a `&str` is copied, and the original stays the caller's to wipe.
     ///
     /// Added in 0.3.0.
     #[must_use]
     pub fn with_password(mut self, password: impl Into<String>) -> Self {
-        self.password = Some(password.into());
+        self.password = Some(crate::Secret::from(password.into()));
         self
     }
 
@@ -453,7 +455,8 @@ impl Document {
         let mut doc = Self::empty()?;
         let mut sources = Vec::with_capacity(inputs.len());
         for input in inputs {
-            let id = doc.add_source(input.bytes, input.password.as_deref())?;
+            let password = input.password.as_ref().and_then(crate::Secret::expose_text);
+            let id = doc.add_source(input.bytes, password)?;
             sources.push(MergeSource {
                 source: id,
                 pages: None,

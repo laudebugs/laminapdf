@@ -564,6 +564,22 @@ Text files for redaction (todo E12b, E12 plan §10), written for Lamina PDF by `
 | `saved-mark.pdf` | `text-line.pdf` with two marks saved incrementally by Lamina PDF: a text mark over `SECRET-text-1` and an area over the second line |
 | `pdfjs.json` | What pdf.js 6.4.299 reads of `saved-mark.pdf`'s annotations, written by [`tools/fixtures/pdfjs_annotations.mjs`](../tools/fixtures/pdfjs_annotations.mjs) (`node tools/fixtures/pdfjs_annotations.mjs <pdfjs-dist> fixtures/redaction/saved-mark.pdf`) |
 
+The files below are written by `crates/laminapdf-ops/tests/redaction_apply.rs` the same way (todo E12c), which builds only with `--cfg laminapdf_unstable_redaction` (`cargo xtask check redaction`). Each `-a` and `-b` pair is one page that differs only in the redacted name ("Jo" or "Bartholomew"; two or eight Hebrew letters in `text-rtl`), so applying a mark over the name must give both the same content.
+
+| File | What it holds |
+| --- | --- |
+| `width-a.pdf`, `width-b.pdf` | A left-aligned paragraph of three lines; the middle one names the person, in `Tj`s placed by the pen |
+| `text-justified-a.pdf`, `text-justified-b.pdf` | The paragraph justified to 468 points by each line's `Tw`, the middle line kerned in a `TJ` |
+| `text-split-bt-a.pdf`, `text-split-bt-b.pdf` | The name's line in three text objects, the one after the name placed where the name ended |
+| `text-td-words-a.pdf`, `text-td-words-b.pdf` | Words placed with `Td` from the start of each, the move after the name holding its width |
+| `text-centred-a.pdf`, `text-centred-b.pdf` | Three lines centred on x = 306 |
+| `text-right-a.pdf`, `text-right-b.pdf` | Three lines right-aligned to x = 540 |
+| `text-rtl-a.pdf`, `text-rtl-b.pdf` | Right-to-left text (Helvetica's lower case read as Hebrew through `/ToUnicode`) right-aligned to x = 540 |
+| `text-rtl-justified.pdf` | The right-to-left paragraph justified from x = 72 to x = 540, so its lines share both edges and a right-to-left line keeps its right one |
+| `text-columns.pdf` | Two columns on one baseline; the name in the left one |
+| `text-white.pdf` | `SECRET-white-1` drawn in white between black words |
+| `bx-ex.pdf` | `SECRET-bx-1` beside unknown operators inside `BX … EX`, in and outside the text object |
+
 ### `revisions/`
 
 Files with more than one cross-reference section but one revision, for `Document::revision_ends` and `laminapdf check`'s `text-in-earlier-revision` (T2b).

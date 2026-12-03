@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E7i](../done/E7i-structure-and-conformance-maintenance.md), [E12c](./E12c-apply-content-removal.md), [E12d](./E12d-scrub-annotations-fields-actions.md) |
+| Depends on | [E7i](../done/E7i-structure-and-conformance-maintenance.md), [E12c](../done/E12c-apply-content-removal.md), [E12d](./E12d-scrub-annotations-fields-actions.md) |
 | ADRs | Uses ADR 0022 §4; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e12m-fonts-and-tags` |
 | PR title | `feat(redact): drop font residue and replacement text of redacted content` |

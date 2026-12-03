@@ -110,6 +110,8 @@ export type ErrorCode =
   | "not-encrypted"
   | "sanitise-incomplete"
   | "sanitise-limit"
+  | "redaction-mark-missing"
+  | "redaction-incomplete"
   | "sink"
   | "not-rebased"
   | "sink-not-empty"
@@ -431,6 +433,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "not-encrypted",
   "sanitise-incomplete",
   "sanitise-limit",
+  "redaction-mark-missing",
+  "redaction-incomplete",
   "sink",
   "not-rebased",
   "sink-not-empty",
@@ -782,6 +786,8 @@ export const KINDS: { readonly [C in ErrorCode | WarningCode]: ErrorKind } = {
   "not-encrypted": "state",
   "sanitise-incomplete": "internal",
   "sanitise-limit": "limit",
+  "redaction-mark-missing": "usage",
+  "redaction-incomplete": "unsupported",
   "pdfa-one-author": "usage",
   "pdfua-title-missing": "usage",
   "pdfa-info-mismatch": "input",
@@ -1078,6 +1084,8 @@ export const HINTS: { readonly [C in ErrorCode | WarningCode]: string } = {
   "not-encrypted": "check whether the file is encrypted before offering to remove its protection",
   "sanitise-incomplete": "report the file: nothing was removed or saved; the other sanitising options may still work on it",
   "sanitise-limit": "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
+  "redaction-mark-missing": "read the marks again (redactionMarks) and apply the ones that are there",
+  "redaction-incomplete": "nothing was changed or saved; report the file, or remove the marks on that page and redact it another way",
   "pdfa-one-author": "keep one author (join the names into one), or save knowing the file no longer meets PDF/A-1",
   "pdfua-title-missing": "give the document a title before saving, or save knowing the file no longer meets PDF/UA-1",
   "pdfa-info-mismatch": "edit the metadata with setMetadata, which writes both, or remove the Info entries that differ",

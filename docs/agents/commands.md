@@ -39,6 +39,11 @@ cargo xtask check maintainability  # docs/guidelines/maintainability.md's Rust r
                              #   laminapdf-test-fixtures (baseline `test-helpers`); no PDF lexer or PNG row filter outside
                              #   laminapdf-syntax (`one-lexer`); no todo ID with a letter suffix (read from docs/todos/'s file
                              #   names) in crates/*/src or packages/*/src, TypeScript included (`todo-id`)
+cargo xtask check redaction  # clippy (native and wasm32) and the tests of laminapdf-content and laminapdf-ops with
+                             #   RUSTFLAGS="--cfg laminapdf_unstable_redaction", in target/redaction/: the gated ApplyRedactions
+                             #   (E12 plan §7; a compiler cfg, never a Cargo feature, so --all-features can't reach it). CI's
+                             #   Rust job runs it on the Linux x64 leg. `check since` fails if a published crate's rustdoc names
+                             #   ApplyRedactions or PlacedText
 cargo xtask check since      # every public item of a published crate ends its docs with `Added in X.Y.Z.` (rustdoc's JSON
                              #   with RUSTC_BOOTSTRAP=1, into target/since/; tools/xtask/src/since.rs); part of `check rust` (in CI on the Linux x64 leg only). @laminapdf/sdk's
                              #   exports carry `@since X.Y.Z`, which `check ts`'s apps/docs/scripts/check-api-docs.mjs checks

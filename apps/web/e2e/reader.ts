@@ -9,6 +9,14 @@ import type { Browser, Page } from "playwright";
 import { expect } from "vitest";
 import { BROWSER } from "./browser.ts";
 
+/**
+ * `expect.poll` with 30 s rather than 1 s, for what waits on the worker reading a document's
+ * comment threads, which a busy machine takes longer than a second over.
+ */
+export function soon<T>(read: () => T): ReturnType<typeof expect.poll<T>> {
+  return expect.poll(read, { timeout: 30_000 });
+}
+
 /** The test corpus, whose hello.pdf both suites open. */
 const CORPUS = new URL("../../../fixtures/corpus/", import.meta.url);
 

@@ -17,6 +17,9 @@ tasks:
                           apps/site), npm licences
   check since       every public item of a published crate has an `Added in X.Y.Z.` line in its
                     docs (rustdoc's JSON, RUSTC_BOOTSTRAP=1)
+  check redaction   clippy (native + wasm32) and tests of laminapdf-content and laminapdf-ops with
+                    RUSTFLAGS=--cfg laminapdf_unstable_redaction (the gated ApplyRedactions, E12 plan
+                    §7), in target/redaction; CI's fast lane runs it on Linux x64
   check maintainability
                     docs/guidelines/maintainability.md's Rust rules, without a build: modules of at most 800
                     lines of non-test code and no more size-lint #[expect]s than

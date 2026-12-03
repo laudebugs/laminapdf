@@ -126,7 +126,7 @@ pub struct Document {
     /// What this session changed (ADR 0005 §3); resolution reads it before the base.
     overlay: Overlay,
     /// The password the document was opened with, to open the same bytes again; overwritten
-    /// when the document is dropped. The copies [`Document::reopen_options`] hands out are not.
+    /// when the document is dropped.
     open_password: Option<zeroize::Zeroizing<Vec<u8>>>,
 }
 
@@ -423,7 +423,7 @@ impl Document {
     }
 
     /// The options that open this document's base bytes again as they were opened: the same
-    /// limits, strictness and password.
+    /// limits, strictness and password (a copy that is overwritten when the options are dropped).
     ///
     /// Added in 0.7.0.
     #[must_use]

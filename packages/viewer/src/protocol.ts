@@ -735,8 +735,8 @@ export interface Methods {
   textBox: { params: [id: string]; result: TextBox | undefined };
   /** Sound comment `id`'s recording as a WAV file, which every browser plays. */
   soundAsWav: { params: [id: string]; result: Uint8Array };
-  /** The document's comments as threads, in document order, as they are now. */
-  commentThreads: { params: []; result: readonly CommentThread[] };
+  /** The comments on `pages`, every page when left out, as threads in document order, as they are now. */
+  commentThreads: { params: [pages?: readonly number[]]; result: readonly CommentThread[] };
   /** The redaction marks in page order, with their review states and the text under each now. */
   redactionMarks: { params: []; result: readonly RedactMark[] };
   /** What `areas` take on page `page`: the glyphs, the stretches, the areas kept and the terms. */

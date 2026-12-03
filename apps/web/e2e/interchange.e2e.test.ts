@@ -1,9 +1,10 @@
 // Import, export, flatten and the comment summary (Paper C06, C07) in this run's browser, on
 // fixtures/annotations/review.pdf: three comments deleted and brought back from an exported XFDF,
 // which the saved file keeps; the comments a search leaves shown exported on their own; an XFDF
-// file dropped on the window; flatten.pdf's hidden comments listed but left out of the panel's
-// and Flatten's counts; every comment flattened and the saved file read back; the summary opened
-// in a new tab with the document unchanged, and made of a file that needs a password; and
+// file dropped on the window; flatten.pdf's hidden comments listed and marked, and left out of
+// Select all shown and of the toolbar's, the panel's and Flatten's counts; every comment flattened
+// and the saved file read back; the summary opened in a new tab with the document unchanged, and
+// made of a file that needs a password; and
 // Flatten on a file certified at P3, which offers only a copy. axe finds nothing serious in the
 // dialogs.
 
@@ -14,7 +15,7 @@ import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, soon, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -62,6 +63,15 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Comments"
 const threads = (page: Page) => panel(page).locator(".paper-comment-thread");
 const thread = (page: Page, note: string) =>
   threads(page).filter({ has: page.locator(".paper-comment-thread-note", { hasText: note }) });
+
+/** The rows marked Hidden. */
+const hiddenThreads = (page: Page) => threads(page).filter({ has: page.getByText("Hidden", { exact: true }) });
+
+/** Opens the Comments panel on flatten.pdf and waits for its eleven threads; the first read can take over a second. */
+async function openThreads(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  await soon(() => threads(page).count()).toBe(11);
+}
 
 /** Where screenshots of the dialogs go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
 const SHOTS = env.LAMINA_PDF_E2E_SHOTS;
@@ -185,7 +195,8 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     const { page } = watched;
     await page.getByRole("button", { name: "Comments", exact: true }).click();
     await panel(page).getByRole("textbox", { name: "Search comments" }).fill("Second");
-    await expect.poll(() => threads(page).count()).toBe(1);
+    // The search waits for the document's first read of its threads, which can take over a second.
+    await soon(() => threads(page).count()).toBe(1);
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Export comments…" }).click();
     const dialog = page.getByRole("dialog", { name: "Export comments" });
@@ -237,13 +248,20 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  // Page 1 of flatten.pdf holds ten comments, three of them hidden, and one reply
+  // (https://github.com/laudebugs/laminapdf/issues/983).
+  it("leaves hidden comments out of the toolbar's count of the page", async () => {
+    const watched = await open(HIDDEN);
+    await watched.page.getByText("8 comments on this page", { exact: true }).waitFor({ timeout: 30_000 });
+    await shot(watched.page, "toolbar-hidden");
+    await clean(watched);
+  });
+
   // The panel's counts leave hidden comments out (https://github.com/laudebugs/laminapdf/issues/975).
   it("lists hidden comments in the panel and counts them apart, as Flatten does", async () => {
     const watched = await open(HIDDEN);
     const { page } = watched;
-    await page.getByRole("button", { name: "Comments", exact: true }).click();
-    // Eleven threads, of which one is Hidden, one NoView and one in a layer that is off.
-    await expect.poll(() => threads(page).count()).toBe(11);
+    await openThreads(page);
     await panel(page).getByText("8 comments · 8 open", { exact: true }).waitFor();
     await panel(page).getByRole("button", { name: "Filter", exact: true }).click();
     const open8 = page.getByRole("menuitemcheckbox", { name: "Open" });
@@ -252,7 +270,6 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await page.keyboard.press("Escape");
     await panel(page).getByText("8 of 8 shown", { exact: true }).waitFor();
     expect(await threads(page).count()).toBe(11);
-    await shot(page, "panel-hidden");
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Flatten comments…", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });
@@ -260,6 +277,43 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await dialog.getByRole("button", { name: "Flatten 8 comments", exact: true }).waitFor();
     await shot(page, "flatten-hidden");
     expect(await serious(page)).toEqual([]);
+    await clean(watched);
+  });
+
+  // https://github.com/laudebugs/laminapdf/issues/983
+  it("marks hidden rows, which Select all shown skips and a tick by hand adds", async () => {
+    const watched = await open(HIDDEN);
+    const { page } = watched;
+    await openThreads(page);
+    const hidden = hiddenThreads(page);
+    expect(await hidden.count()).toBe(3);
+    await panel(page).getByText("Select all shown", { exact: true }).click();
+    await panel(page).getByRole("button", { name: "Delete 8…", exact: true }).waitFor();
+    await hidden.first().locator(".paper-comment-thread-tick").click();
+    await panel(page).getByRole("button", { name: "Delete 9…", exact: true }).waitFor();
+    await shot(page, "panel-hidden");
+    expect(await serious(page)).toEqual([]);
+    await panel(page).getByText("Select all shown", { exact: true }).click();
+    await panel(page)
+      .getByRole("button", { name: /^Delete \d/ })
+      .waitFor({ state: "detached" });
+    await clean(watched);
+  });
+
+  // docs/bugs/comment-tick-never-shows/
+  it("shows the tick on a ticked row", async () => {
+    const watched = await open(HIDDEN);
+    const { page } = watched;
+    await openThreads(page);
+    const [ticked, unticked] = [hiddenThreads(page).first(), hiddenThreads(page).nth(1)];
+    const mark = ticked.locator(".paper-checkbox-check");
+    expect(await mark.isVisible()).toBe(false);
+    await ticked.locator(".paper-comment-thread-tick").click();
+    await mark.waitFor();
+    const fill = (box: Element) => getComputedStyle(box).backgroundColor;
+    expect(await ticked.locator(".paper-checkbox-box").evaluate(fill)).not.toBe(
+      await unticked.locator(".paper-checkbox-box").evaluate(fill),
+    );
     await clean(watched);
   });
 
@@ -281,19 +335,22 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     if (box === null) throw new Error("page 2 isn't drawn");
     // Page 2 may start above the window: click inside the part in view.
     await page.mouse.click(box.x + 100, Math.max(box.y, 0) + 100);
+    // The note is added after the click returns, which can take a while beside the toolbar's count.
+    await soon(async () => notes(await savedPages(page))).toBe(own + 1);
     const before = await savedPages(page);
-    expect(notes(before)).toBe(own + 1);
 
     await more(page, "Flatten comments…");
     const dialog = page.getByRole("alertdialog", { name: "Flatten comments into the pages?" });
     await dialog.waitFor();
+    // The panel behind the dialog reads the threads on its own, which can take over a second.
+    await soon(() => threads(page).count()).toBeGreaterThan(0);
     const total = await threads(page).count();
     await shot(page, "flatten");
     expect(await serious(page)).toEqual([]);
     await dialog.getByText(/^On this page/).click();
     expect(await dialog.getByRole("radio", { name: /^On this page/ }).isChecked()).toBe(true);
     await dialog.getByRole("button", { name: /^Flatten \d+ comments?$/ }).click();
-    await expect.poll(() => threads(page).count()).toBeLessThan(total);
+    await soon(() => threads(page).count()).toBeLessThan(total);
 
     const after = await savedPages(page);
     // The note placed on page 2 is part of its content now, and the page's own note stays (it is not one of

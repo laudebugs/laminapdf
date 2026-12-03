@@ -202,6 +202,13 @@ jobs:
       - name: Install WebKitGTK (Linux only)
         uses: $/.github/actions/linux-webkit
       - run: cargo xtask check rust
+      # The redaction engine builds only with --cfg laminapdf_unstable_redaction until E12o (E12
+      # plan §7): clippy (native and wasm32) and the tests of the two crates it lives in, in a
+      # target directory of its own so the flag doesn't invalidate the cache. One leg is enough:
+      # the engine is pure core code.
+      - name: Redaction behind its cfg (cargo xtask check redaction)
+        if: matrix.platform == 'linux-x64'
+        run: cargo xtask check redaction
       # The render goldens were written on macOS arm64, and PDFium's rasteriser (fonts,
       # anti-aliasing) differs by platform, so they run on this leg only, and only when the change
       # reaches what they draw (`render`, todo X9b; every render input is a Rust one too). A step

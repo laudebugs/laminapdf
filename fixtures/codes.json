@@ -960,6 +960,20 @@
       "summary": "a sanitising edit ran out of the work it may do on one file, or met an object nested deeper than it reads, so it removed nothing",
       "hint": "the file is unusually large or deep: sanitise its categories one at a time, or simplify the file first",
       "since": "0.7.0"
+    },
+    {
+      "code": "redaction-mark-missing",
+      "kind": "usage",
+      "summary": "a redaction to apply names a mark that is gone or isn't a redaction mark",
+      "hint": "read the marks again (redactionMarks) and apply the ones that are there",
+      "since": "0.9.0"
+    },
+    {
+      "code": "redaction-incomplete",
+      "kind": "unsupported",
+      "summary": "applying redactions met content it can't remove safely on a page a mark is on (text it can't read or place, content inside a form, or a page that can't be parsed), so nothing was removed",
+      "hint": "nothing was changed or saved; report the file, or remove the marks on that page and redact it another way",
+      "since": "0.9.0"
     }
   ],
   "opWarnings": [

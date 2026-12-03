@@ -258,7 +258,7 @@ fn read(doc: &laminapdf_model::Document, shared: &Shared, budget: &Budget) -> Re
         return Ok(None);
     };
     budget.spend(ir.operators().len())?;
-    let owners = page::owners(&ir);
+    let owners = crate::content::object_owners(&ir);
     let mut texts = BTreeMap::new();
     let mut shows = false;
     for (i, op) in ir.operators().iter().enumerate() {

@@ -175,6 +175,13 @@ pub enum Op {
     ///
     /// Added in 0.9.0.
     MarkRedaction(MarkRedaction),
+    /// Apply redaction marks: remove the text under them, lay out the rest of each line again
+    /// with a fixed gap, draw the overlay and remove the marks. Partial, so gated until redaction is complete:
+    /// it exists only in builds with `--cfg laminapdf_unstable_redaction`.
+    ///
+    /// Added in 0.9.0.
+    #[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+    ApplyRedactions(crate::redaction::ApplyRedactions),
     /// Add a link on an area or on text.
     AddLink(AddLink),
     /// Change a link's area, quads, target or description.
@@ -314,6 +321,8 @@ impl Op {
             | Self::DeleteAttachment(_) => ModificationClass::Document,
             #[cfg(feature = "content-edit")]
             Self::StripHiddenContent(_) => ModificationClass::Document,
+            #[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+            Self::ApplyRedactions(_) => ModificationClass::Document,
             Self::UpdateAnnot(_)
             | Self::DeleteAnnot(_)
             | Self::AddReply(_)
@@ -385,6 +394,8 @@ impl Op {
             | Self::Sanitise(_) => true,
             #[cfg(feature = "content-edit")]
             Self::StripHiddenContent(_) => true,
+            #[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+            Self::ApplyRedactions(_) => true,
             Self::SetInfo(_)
             | Self::RotatePage(_)
             | Self::SetMetadata(_)
@@ -594,6 +605,8 @@ impl Op {
             | Self::Sanitise(_) => Vec::new(),
             #[cfg(feature = "content-edit")]
             Self::StripHiddenContent(_) => Vec::new(),
+            #[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+            Self::ApplyRedactions(_) => Vec::new(),
             #[cfg(feature = "content-edit")]
             Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) | Self::SetAlt(_) => Vec::new(),
             Self::ReplacePages(op) => each(&op.targets, WidgetChange::Deleted),
@@ -819,6 +832,8 @@ impl Op {
             Self::AddReply(op) => op.apply_to(doc),
             Self::SetReviewState(op) => op.apply_to(doc),
             Self::MarkRedaction(op) => op.apply_to(doc, appearances, content.0),
+            #[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
+            Self::ApplyRedactions(op) => op.apply_to(doc),
             Self::FlattenAnnots(op) => op.apply_to(doc, appearances, content.0),
             Self::FlattenForm(op) => op.apply_to(doc, appearances, content.0),
             Self::AddLink(op) => op.apply_to(doc),
