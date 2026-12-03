@@ -9,6 +9,7 @@ use serde::Deserialize;
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
+use crate::annotations::annot_ids;
 use crate::contents_page::fonts_of;
 use crate::convert::from_js_or_default;
 use crate::document::WasmDocument;
@@ -173,14 +174,7 @@ impl WasmDocument {
             });
         }
         if let Some(ids) = init.comments {
-            let ids = ids
-                .iter()
-                .map(|id| {
-                    id.parse()
-                        .map_err(|_| invalid_argument("options", format!("not an annotation ID: {id}"), Vec::new()))
-                })
-                .collect::<JsResult<Vec<_>>>()?;
-            options = options.with_comments(ids);
+            options = options.with_comments(annot_ids(&ids, "options")?);
         }
         if let Some(replies) = init.replies {
             options = options.with_replies(replies);

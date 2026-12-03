@@ -10,9 +10,10 @@
 )]
 
 use laminapdf::{
-    AddReply, CommentFormat, ConstraintKind, Document, ExportComments, ExportCommentsOptions, ImportCommentsOptions,
-    ImportMode, ImportWarning, LineEnding, MarkupKind, NoteIcon, Op, OpenOptions, PointPt, Pt, RectPt, ReviewState,
-    SaveOptions, SetReviewState, ShapeKind, SkipCause, StampKind, StampName,
+    AddReply, BuildOptions, Builder, CommentFormat, ConstraintKind, Document, ExportComments, ExportCommentsOptions,
+    Fit, ImportCommentsOptions, ImportMode, ImportWarning, LineEnding, LinkTarget, MarkupKind, NoteIcon, Op,
+    OpenOptions, OutlineEntry, PageSize, PointPt, Pt, RectPt, ReviewState, SaveOptions, SetReviewState, ShapeKind,
+    SkipCause, StampKind, StampName,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -204,6 +205,143 @@ fn markdown_quotes_each_highlight_under_its_pages_heading() {
     assert!(
         md.starts_with("## Page 1\n\n") && md.contains("\n> Quoted words\n"),
         "{md}"
+    );
+}
+
+/// The `/NM`s and subtypes an XFDF export of `ids` from review.pdf writes, as an import into a
+/// copy without comments lists them.
+fn exported(ids: &[&str]) -> (usize, String) {
+    let mut options = ExportCommentsOptions::new(CommentFormat::Xfdf);
+    options.ids = Some(ids.iter().map(|id| id.parse().unwrap()).collect());
+    let xfdf = open("annotations/review.pdf").export_annotations(&options).unwrap();
+    let preview = open("annotations/review.pdf")
+        .preview_import(&xfdf, &ImportCommentsOptions::default())
+        .unwrap();
+    (preview.matched + preview.added, String::from_utf8(xfdf).unwrap())
+}
+
+#[test]
+fn an_export_by_id_writes_that_comments_whole_thread_and_the_reply_to_its_popup_and_nothing_else() {
+    let doc = open("annotations/review.pdf");
+    let threads = doc.comment_threads(None).unwrap();
+    let thread = threads.iter().find(|t| t.comment.id == "a10.0").unwrap();
+    let members = 1 + thread.replies.len() + thread.states.len() + thread.group.len();
+    let (count, xfdf) = exported(&["a10.0"]);
+    let others: Vec<&str> = threads
+        .iter()
+        .filter(|t| t.comment.id != "a10.0")
+        .filter_map(|t| t.comment.contents.as_deref())
+        .filter(|note| xfdf.contains(&format!("<contents>{note}</contents>")))
+        .collect();
+    // "To the Popup" answers the highlight's Popup, so the threads list it on its own.
+    assert_eq!((count, others), (members + 1, vec!["To the Popup"]), "{xfdf}");
+}
+
+#[test]
+fn an_export_by_the_id_of_a_reply_to_a_popup_makes_it_a_comment() {
+    let popup_reply = open("annotations/review.pdf")
+        .comment_threads(None)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.comment.contents.as_deref() == Some("To the Popup"))
+        .unwrap()
+        .comment
+        .id;
+    let (count, xfdf) = exported(&[&popup_reply]);
+    assert_eq!((count, xfdf.contains("inreplyto")), (1, false), "{xfdf}");
+}
+
+#[test]
+fn an_export_by_a_replys_id_or_by_no_ids_writes_no_comment() {
+    let reply = open("annotations/review.pdf")
+        .comment_threads(None)
+        .unwrap()
+        .into_iter()
+        .find_map(|t| t.replies.first().map(|r| r.annotation.id.clone()))
+        .unwrap();
+    assert_eq!((exported(&[&reply]).0, exported(&[]).0), (0, 0));
+}
+
+#[test]
+fn markdown_by_id_lists_only_those_comments() {
+    let mut options = ExportCommentsOptions::new(CommentFormat::Markdown);
+    options.ids = Some(vec!["a10.0".parse().unwrap()]);
+    options.markdown.authors = false;
+    options.markdown.replies = false;
+    let md = String::from_utf8(open("annotations/review.pdf").export_annotations(&options).unwrap()).unwrap();
+    assert_eq!(
+        (md.matches("## Page").count(), md.matches("\n> ").count()),
+        (1, 1),
+        "{md}"
+    );
+}
+
+/// A bookmark's destination `top` points down page `page`.
+fn place(page: u32, top: f64) -> LinkTarget {
+    LinkTarget::Page {
+        index: page,
+        fit: Fit::Xyz {
+            left: None,
+            top: Some(Pt::new(top)),
+            zoom: None,
+        },
+    }
+}
+
+/// "Costs" holding "Repairs", both at one place near the top of page 4.
+fn costs() -> OutlineEntry {
+    OutlineEntry::new("Costs", place(3, 100.0)).with_child(OutlineEntry::new("Repairs *now*", place(3, 100.0)))
+}
+
+/// The headings of the Markdown export of five A4 pages with a note on each and `outline`.
+fn headings(outline: Vec<OutlineEntry>) -> Vec<String> {
+    let mut b = Builder::new(BuildOptions::new().with_id(*b"markdown-section"));
+    for _ in 0..5 {
+        b.page(PageSize::A4).finish().unwrap();
+    }
+    b.outline(outline).unwrap();
+    let mut doc = b.finish().unwrap();
+    let notes: Vec<Op> = (0..5)
+        .map(|page| {
+            doc.note_at(page, pt(56.0, 56.0), "Note", NoteIcon::Comment)
+                .unwrap()
+                .into()
+        })
+        .collect();
+    doc.apply(notes).unwrap();
+    let mut options = ExportCommentsOptions::new(CommentFormat::Markdown);
+    options.markdown.authors = false;
+    let md = String::from_utf8(doc.export_annotations(&options).unwrap()).unwrap();
+    md.lines().filter(|l| l.starts_with("## ")).map(str::to_owned).collect()
+}
+
+#[test]
+fn markdowns_page_headings_carry_the_section_the_page_is_in() {
+    // "Rent" is listed first though it starts lower on page 4 than "Costs".
+    let outline = vec![
+        OutlineEntry::new("Rent", place(3, 500.0)),
+        OutlineEntry::new("Summary", place(1, 400.0)),
+        // A title with nothing to show names no section, though it is highest on page 4.
+        OutlineEntry::new(" \u{1} ", place(3, 10.0)),
+        costs(),
+    ];
+    assert_eq!(
+        headings(outline),
+        [
+            "## Page 1",
+            "## Page 2 · Summary",
+            "## Page 3 · Summary",
+            "## Page 4 · Costs",
+            "## Page 5 · Rent",
+        ]
+    );
+}
+
+#[test]
+fn the_section_running_on_from_a_page_is_the_innermost_at_its_place() {
+    assert_eq!(
+        headings(vec![costs()])[3..],
+        ["## Page 4 · Costs", "## Page 5 · Repairs \\*now\\*"]
     );
 }
 

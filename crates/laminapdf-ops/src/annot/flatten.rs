@@ -224,6 +224,27 @@ pub fn flatten_candidates(doc: &laminapdf_model::Document, pages: Option<&[PageI
     Ok(out)
 }
 
+/// Whether `annot` shows for `intent` (ISO 32000-2 Table 167): `false` when its flags hide it
+/// (`Hidden`; `NoView` on screen; no `Print` flag when printing) or its optional content is off
+/// in the default configuration. [`FlattenAnnots`] leaves such an annotation where it is. One
+/// stored as a direct dictionary, which no op can change, is judged by its flags alone.
+///
+/// # Errors
+/// Reading errors.
+///
+/// Added in 0.9.0.
+pub fn annotation_shows(
+    doc: &laminapdf_model::Document,
+    annot: &laminapdf_model::Annot,
+    intent: FlattenIntent,
+) -> Result<bool> {
+    let dict = match annot.id.as_lamina_id().obj_ref() {
+        Some(r) => object_dict(doc, r)?,
+        None => None,
+    };
+    shown(doc, &dict.unwrap_or_default(), annot.flags, intent)
+}
+
 /// Where viewers paint an annotation: its page's place in the document, then its place in the
 /// page's `/Annots`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

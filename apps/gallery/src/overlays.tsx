@@ -311,6 +311,7 @@ function CommentsFlatten({ state }: { state: string }): ReactNode {
       onClose={noop}
       counts={{ all: 14, page: 3, shown: 14, selected: 0 }}
       stays={() => []}
+      hidden={() => 2}
       signatures={{ approval, certified }}
       busy={false}
       onFlatten={noop}

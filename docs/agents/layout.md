@@ -234,7 +234,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   coverage, design-language hexes; browser/: high contrast in Chromium, Firefox, WebKit)
 ├── packages/fonts/      # @laminapdf/fonts (private, outside Changesets): the UI typefaces, self-hosted (U6b): files/*.woff2 (Lamina
 │                        #   Sans: Source Sans 3 renamed, its licence reserving 'Source'; Newsreader; Caveat; Latin and Latin Extended),
-│                        #   pdf/*.ttf for PDFs (Lamina Sans Regular for built pages; Noto Sans Arabic, text boxes' fallback, E4j),
+│                        #   pdf/*.ttf for PDFs (Lamina Sans Regular for built pages; Noto Sans Arabic, text boxes' fallback, E4j; Noto Sans and Noto Sans Math
+│                        #   subsets for nine picker symbols, fallback only, #839),
 │                        #   fonts.css (generated, with a metric-adjusted Arial fallback face), fonts.lock.json (npm sources + SHA-256,
 │                        #   outputs, coverage), LICENSES/, FONT_PRELOADS and PDF_FONTS (src/index.ts, E6c: each pdf/ file with its id, family and coverage); test/ (lock, CSS, budgets, coverage, font-CDN
 │                        #   guard; browser/: what a page fetches, same-origin only); written by tools/fonts/subset.py
@@ -362,6 +363,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   in the inspector's dock, the phone sheet's thread, Shift+F10's menu); src/author.ts, the name
 │                        #   comments carry, which Settings › Your name changes; import, export, flatten and the summary
 │                        #   (C06, C07, E5i): interchange.ts (the dialogs' state and the work over the worker),
+│                        #   comment-files.ts (E5l: an .xfdf or .fdf file dropped on the window; Node tests),
 │                        #   interchange-data.ts (counts and requests), interchange.tsx (the dialogs), summary-print.ts, and
 │                        #   open/handoff.ts (a document handed to a new tab);
 │                        #   src/organise.tsx (E2h: OrganiseController, the Organise mode registered while a document is open and its

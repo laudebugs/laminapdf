@@ -48,6 +48,8 @@ export interface ThreadView {
   readonly parts: readonly string[];
   /** Whether the thread is broken: its parent is missing, or its replies loop. */
   readonly broken: boolean;
+  /** Whether the comment doesn't show on screen, so Flatten leaves it (C07). */
+  readonly hidden: boolean;
 }
 
 /** What the filters keep; an empty set keeps every value. */
@@ -143,6 +145,7 @@ export function threadViews(threads: readonly CommentThread[]): ThreadView[] {
       })),
       parts: [...t.replies, ...t.states, ...t.group].map((p) => p.annotation.id),
       broken: t.broken !== undefined,
+      hidden: t.hidden,
     };
   });
 }

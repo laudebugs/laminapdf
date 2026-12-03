@@ -55,13 +55,14 @@ function ImportDialog({ controller }: InterchangeDialogsProps): ReactNode {
 /** Flatten comments. */
 function FlattenDialog({ controller }: InterchangeDialogsProps): ReactNode {
   const state = useStoreState(controller, (s) => s);
-  const { counts, stays } = controller.flatten;
+  const { counts, stays, hidden } = controller.flatten;
   return (
     <FlattenCommentsDialog
       isOpen={state.dialog === "flatten"}
       onClose={() => controller.close()}
       counts={counts}
       stays={stays}
+      hidden={hidden}
       signatures={state.signatures}
       busy={state.busy}
       onFlatten={(answer, action) => void controller.doFlatten(answer, action)}

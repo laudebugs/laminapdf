@@ -145,7 +145,7 @@ export class PageMarksController {
   /** The fonts the selects offer, naming what a bundled font's download costs. */
   fonts(): readonly MarkFont[] {
     const registry = this.#content.registry;
-    return this.#content.fonts().map((font) => {
+    return registry.selectable().map((font) => {
       const pending = registry.toFetch([font.id]).length > 0;
       const costly = pending && font.bytes !== undefined && font.bytes > 100_000;
       const note = costly ? ` · ${laterMessage("content.font.download", { size: formatBytes(font.bytes ?? 0) })}` : "";

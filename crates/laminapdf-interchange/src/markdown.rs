@@ -1,4 +1,4 @@
-//! Comments as Markdown for a notes app: a heading per page, each highlight's text as a
+//! Comments as Markdown for a notes app: a heading per page with its section's title, each highlight's text as a
 //! block quote, each note as a paragraph, then who wrote it and when, its status and its
 //! replies.
 
@@ -12,6 +12,11 @@ use std::fmt::Write as _;
 pub struct MarkdownComment {
     /// Its page, counted from 0.
     pub page: u32,
+    /// The title of the section its page is in, such as a bookmark's, which the page's heading
+    /// carries after the page number. The heading takes the title of the page's first comment.
+    ///
+    /// Added in 0.9.0.
+    pub section: Option<String>,
     /// The text under it, for a highlight or another text markup.
     pub quote: Option<String>,
     /// Its note (`/Contents`).
@@ -111,7 +116,11 @@ pub fn write_markdown(comments: &[MarkdownComment], options: &CommentMarkdownOpt
             if !out.is_empty() {
                 out.push('\n');
             }
-            let _ = writeln!(out, "## Page {}", u64::from(c.page) + 1);
+            let _ = write!(out, "## Page {}", u64::from(c.page) + 1);
+            if let Some(title) = c.section.as_deref().map(one_line).filter(|t| !t.is_empty()) {
+                let _ = write!(out, " · {}", escaped(&title));
+            }
+            out.push('\n');
         }
         let mut parts: Vec<String> = Vec::new();
         if let Some(q) = c.quote.as_deref().filter(|q| !q.trim().is_empty()) {
@@ -150,6 +159,15 @@ pub fn write_markdown(comments: &[MarkdownComment], options: &CommentMarkdownOpt
         out.push('\n');
     }
     out
+}
+
+/// `text` on one line, its runs of white space and controls each a single space: a heading ends
+/// at a line break.
+fn one_line(text: &str) -> String {
+    text.split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// "*Ada · 2026-11-01 · Accepted*", with whatever of the three is known and asked for.

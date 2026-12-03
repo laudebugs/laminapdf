@@ -127,7 +127,8 @@ The comments already in your copy stay as they are. The reviewer's new comments,
 - **See what an import will do first:** `previewImport` gives the same summary without changing anything: how many comments it adds and on which pages, and what it leaves out.
 - **Replace the comments the file names:** pass `{ mode: "replace" }`, and each one already in your copy is deleted, with its replies, and the file's version added.
 - **Keep both:** pass `{ mode: "add" }`, and the file's comments are added as copies.
-- **Notes for a notes app:** export `{ format: "markdown", comments: "highlightsAndNotes" }`. Each page gets a heading, and each highlight's text is quoted under it.
+- **Notes for a notes app:** export `{ format: "markdown", comments: "highlightsAndNotes" }`. Each page gets a heading, with its section's title when the file has bookmarks, and each highlight's text is quoted under it.
+- **Chosen comments only:** pass `ids` with IDs from `commentThreads`, such as those a comments panel shows. Each comment goes with its replies.
 - **FDF instead of XFDF:** export `{ format: "fdf" }`, for apps that only read FDF.
 
 Next: [answer a review](../../pages/recipes/review-comments.md) to reply to the comments you brought back.

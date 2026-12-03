@@ -1,5 +1,6 @@
 import { WATERMARK_DEFAULT } from "@laminapdf/ui/editing";
 import { describe, expect, it, vi } from "vitest";
+import { FontRegistry } from "../fonts/registry.ts";
 import { PageMarksController } from "./controller.ts";
 
 /** A promise settled from outside. */
@@ -12,6 +13,18 @@ function gate<T = void>() {
 }
 
 describe("Page marks controller", () => {
+  it("offers neither symbol subset in its font selects", () => {
+    const registry = new FontRegistry();
+    const viewer = { edits: { getState: () => ({ history: { position: 0 } }), subscribe: () => () => undefined } };
+    const content = { registry, fonts: () => registry.list() };
+    const marks = new PageMarksController({} as never, viewer as never, content as never, {} as never);
+    const ids = marks.fonts().map((font) => font.id);
+    expect(ids).toContain("noto-sans-symbols-2");
+    expect(ids).not.toContain("noto-sans-math-symbols");
+    expect(ids).not.toContain("noto-sans-symbols");
+    marks.dispose();
+  });
+
   it("closes the dialog when Apply was pressed before the file's answer arrived", async () => {
     const probe = gate<unknown>();
     const edit = gate();

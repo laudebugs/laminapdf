@@ -223,6 +223,9 @@ pub(crate) struct CommentJs {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[tsify(type = "\"missing-parent\" | \"cycle\"")]
     pub broken: Option<&'static str>,
+    /// Whether the comment doesn't show on screen (flagged `Hidden` or `NoView`, or in optional
+    /// content that is off), so flattening for the screen leaves it.
+    pub hidden: bool,
 }
 
 /// An annotation of a thread, with its page.
@@ -256,8 +259,20 @@ impl From<&PageComment> for CommentJs {
             marked: c.marked.clone(),
             quoted: c.quoted.clone(),
             broken: c.broken.map(BrokenThread::name),
+            hidden: c.hidden,
         }
     }
+}
+
+/// The annotation IDs `ids` of the options `argument`.
+pub(crate) fn annot_ids(ids: &[String], argument: &'static str) -> JsResult<Vec<AnnotId>> {
+    ids.iter()
+        .map(|id| {
+            id.parse().map_err(|_| {
+                crate::error::invalid_argument(argument, format!("not an annotation ID: {id}"), Vec::new())
+            })
+        })
+        .collect()
 }
 
 /// An annotation's own geometry, by `kind`; points are flat `[x, y, …]` lists in page space.

@@ -156,14 +156,17 @@ export type FlattenChoice = (typeof FLATTEN_SCOPES)[number];
 /** How many comments each Flatten scope names; `selected` is 0 with nothing selected. */
 export type FlattenCounts = Readonly<Record<FlattenChoice, number>>;
 
-/** The scopes Flatten offers: Selected only with a selection. */
-export function flattenScopes(counts: FlattenCounts): FlattenChoice[] {
-  return FLATTEN_SCOPES.filter((scope) => scope !== "selected" || counts.selected > 0);
+/**
+ * The scopes Flatten offers: Selected only with a selection, which `hiddenSelected` keeps on
+ * offer when every selected comment is hidden, so it never gives way to a wider scope.
+ */
+export function flattenScopes(counts: FlattenCounts, hiddenSelected = 0): FlattenChoice[] {
+  return FLATTEN_SCOPES.filter((scope) => scope !== "selected" || counts.selected + hiddenSelected > 0);
 }
 
 /** The scope Flatten starts on: the selection when there is one, else all. */
-export function startFlatten(counts: FlattenCounts): FlattenChoice {
-  return counts.selected > 0 ? "selected" : "all";
+export function startFlatten(counts: FlattenCounts, hiddenSelected = 0): FlattenChoice {
+  return counts.selected + hiddenSelected > 0 ? "selected" : "all";
 }
 
 /** How the file's signatures meet Flatten. */

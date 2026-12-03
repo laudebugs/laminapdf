@@ -4,6 +4,7 @@ import {
   exportOptions,
   flattenCounts,
   flattenOp,
+  hiddenAmong,
   pagesOf,
   previewOf,
   scopeCounts,
@@ -51,6 +52,19 @@ describe("the interchange dialogs' counts", () => {
     expect(pagesOf(threads)).toEqual([0, 2, 3]);
   });
 
+  it("count hidden comments apart for Flatten, a hidden sound among them", () => {
+    const hidden = (t: ThreadView): ThreadView => ({ ...t, hidden: true });
+    const [highlight, note, ink, sound] = threads as [ThreadView, ThreadView, ThreadView, ThreadView];
+    const all = [highlight, hidden(note), ink, hidden(sound)];
+    expect(flattenCounts({ all, shown: all, page: [hidden(note)], selected: [] })).toEqual({
+      all: 2,
+      page: 0,
+      shown: 2,
+      selected: 0,
+    });
+    expect([hiddenAmong(all), staysAmong(all)]).toEqual([2, []]);
+  });
+
   it("say how many items on how many pages Markdown holds", () => {
     expect(previewOf("# x", scopes, choice("highlightsAndNotes"))).toEqual({ text: "# x", items: 2, pages: 1 });
     expect(previewOf("# x", scopes, choice("shown"))).toMatchObject({ items: 1, pages: 1 });
@@ -58,11 +72,11 @@ describe("the interchange dialogs' counts", () => {
 });
 
 describe("what the worker is asked", () => {
-  it("exports the panel's comments as the pages they are on, and the notes as Markdown's own choice", () => {
+  it("exports the panel's comments by ID, and the notes as Markdown's own choice", () => {
     expect(exportOptions(scopes, choice("shown"), "r.pdf")).toEqual({
       format: "markdown",
       comments: "all",
-      pages: [0, 2],
+      ids: ["a1", "a3"],
       file: "r.pdf",
       markdown: { headings: true, authors: false, replies: true },
     });

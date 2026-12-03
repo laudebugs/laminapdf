@@ -32,6 +32,8 @@ export interface FlattenCommentsDialogProps {
   readonly counts: FlattenCounts;
   /** The names of the kinds among `scope`'s comments that can't be flattened (a sound, an attached file). */
   readonly stays: (scope: FlattenChoice) => readonly string[];
+  /** How many comments `scope` leaves out because they are hidden; the counts don't include them. */
+  readonly hidden: (scope: FlattenChoice) => number;
   /** How the file's signatures meet flattening. */
   readonly signatures: FlattenSignatures;
   /** Whether the flattening is being done. */
@@ -45,6 +47,7 @@ export interface FlattenCommentsDialogProps {
 /** The scopes the dialog offers, each with its count. */
 function Scopes(props: {
   counts: FlattenCounts;
+  hiddenSelected: number;
   value: FlattenChoice;
   onChange: (scope: FlattenChoice) => void;
 }): ReactNode {
@@ -54,7 +57,7 @@ function Scopes(props: {
       value={props.value}
       onChange={(value) => props.onChange(value as FlattenChoice)}
     >
-      {flattenScopes(props.counts).map((scope) => (
+      {flattenScopes(props.counts, props.hiddenSelected).map((scope) => (
         <Radio key={scope} value={scope}>
           {laterMessage(`flatten.which.${scope}`, { count: props.counts[scope] })}
         </Radio>
@@ -94,14 +97,22 @@ function SignatureNote(props: { signatures: FlattenSignatures; history: boolean 
   );
 }
 
-/** What can't be flattened in the chosen scope. */
-function Leftovers({ stays }: { stays: readonly string[] }): ReactNode {
-  if (stays.length === 0) return null;
+/** What the chosen scope's count leaves out, and what in it can't be flattened. */
+function Leftovers({ stays, hidden }: { stays: readonly string[]; hidden: number }): ReactNode {
   const kinds = laterList(stays);
   return (
-    <p className="paper-field-help">
-      {laterCountMessage(stays.length, { one: "flatten.cannot.one", many: "flatten.cannot" }, { kinds })}
-    </p>
+    <>
+      {hidden === 0 ? null : (
+        <p className="paper-field-help">
+          {laterCountMessage(hidden, { one: "flatten.hidden.one", many: "flatten.hidden" })}
+        </p>
+      )}
+      {stays.length === 0 ? null : (
+        <p className="paper-field-help">
+          {laterCountMessage(stays.length, { one: "flatten.cannot.one", many: "flatten.cannot" }, { kinds })}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -144,7 +155,12 @@ export function FlattenCommentsDialog(props: FlattenCommentsDialogProps): ReactN
   const { counts, signatures } = props;
   const [answer, setAnswer] = useState<FlattenAnswer>({ scope: "all", history: false, understood: false });
   useOnOpen(props.isOpen, () =>
-    setAnswer({ scope: startFlatten(counts), history: false, understood: false, ...props.start }),
+    setAnswer({
+      scope: startFlatten(counts, props.hidden("selected")),
+      history: false,
+      understood: false,
+      ...props.start,
+    }),
   );
   const count = counts[answer.scope];
   const { action, enabled } = flattenAction(signatures, answer, count);
@@ -178,8 +194,13 @@ export function FlattenCommentsDialog(props: FlattenCommentsDialogProps): ReactN
         </>
       }
     >
-      <Scopes counts={counts} value={answer.scope} onChange={(scope) => setAnswer((a) => ({ ...a, scope }))} />
-      <Leftovers stays={props.stays(answer.scope)} />
+      <Scopes
+        counts={counts}
+        hiddenSelected={props.hidden("selected")}
+        value={answer.scope}
+        onChange={(scope) => setAnswer((a) => ({ ...a, scope }))}
+      />
+      <Leftovers stays={props.stays(answer.scope)} hidden={props.hidden(answer.scope)} />
       <SignatureNote signatures={signatures} history={answer.history} />
       <HistoryOption answer={answer} signatures={signatures} onChange={setAnswer} />
     </Dialog>

@@ -126,6 +126,8 @@ As a data point for #885: putting signing in every module costs about 25 KB on t
 
 **Amendment (2026-12-02, [E11g](../todos/done/E11g-sanitise-dialog-and-report.md), the routine raise):** the sanitise preview API (`previewSanitise`, a rolled-back transaction), the rewrite-only path (`cancelRewrite`) and the bindings' new error code `edit-diverged` add about 0.6 to 1 KB to each module. CI measured, gzipped, before main's synthetic italic (#934): base 1,430,179 (budget 1,429,600), extract 2,422,761 (2,422,200) and text 2,874,444 (2,874,100). With #934's raise added, the budgets are now base 1,430,700, extract 2,426,600 and text 2,877,700, about 500 bytes over the expected measures.
 
+**Amendment (2026-12-02, [E5l](../todos/done/E5l-comment-interchange-follow-ups.md), the routine raise):** the extract module's budget rises from 2,426,600 to 2,430,800 bytes, gzipped, and the text module's from 2,877,700 to 2,881,000. CI measured extract 2,430,230 and text 2,880,473, against 2,425,877 and 2,876,966 on `main` before. The comment export now reads the outline for its section titles and writes chosen threads, and each thread says whether it is hidden. The base module is within its budget.
+
 **Amendment (2026-11-29, [E9b](../todos/done/E9b-field-creation-ops.md), the routine raise the owner's standing rule allows):** the base module's budget rises from 1,206,500 to 1,256,500 bytes, gzipped, the extract module's from 2,073,500 to 2,123,700 and the text module's from 2,523,300 to 2,573,500. CI measured base 1,255,957, extract 2,123,149 and text 2,573,020.
 
 `CreateField` and `DeleteField` ship in every module, since every module applies ops. The growth is the two ops with their JSON readers (the field kinds, widgets, text style and button actions), the appearance requests for each field kind, the structure-tree and pruning code of a deletion, and the planner's reopening of the base. The new budgets leave about 500 bytes of headroom.
@@ -289,7 +291,7 @@ The growth is signature validation in the extract and text modules: the readers 
 
 As a data point for #889: putting validation in the extract and text modules costs about 54 KB gzipped on each, and about 0.8 KB on each SDK bundle. The first run measured 2,285,454 and 2,735,121; the review's hardening of revocation data (work budgets, scopes, lists read lazily) added about 14 KB to each.
 
-**Amendment (2026-12-03, [E10l](../todos/done/E10l-metadata-after-signature.md), the routine raise):** CI measured, gzipped: extract 2,430,269 (budget 2,426,600, now 2,430,800) and text 2,880,570 (2,877,700, now 2,881,100). The revision classifier's metadata judge (`revdiff/metadata`, with the shape and sharing rules) and the objects it records as reached another way add about 4 KB to extract and 3 KB to text.
+**Amendment (2026-12-03, [E10l](../todos/done/E10l-metadata-after-signature.md), the routine raise):** CI measured, gzipped: extract 2,430,269 (budget 2,426,600, now 2,430,800) and text 2,880,570 (2,877,700, now 2,881,100). The revision classifier's metadata judge (`revdiff/metadata`, with the shape and sharing rules) and the objects it records as reached another way add about 4 KB to extract and 3 KB to text. Merged with the comment and symbol-font raises, the budgets are 2,434,600 and 2,884,400, set before CI measured the combined modules.
 
 ## Alternatives considered
 

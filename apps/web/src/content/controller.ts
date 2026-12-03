@@ -9,6 +9,7 @@ import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
 import type { Platform, ShellLayout, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
+import { carriesComments } from "../comment/comment-files.ts";
 import { DocumentFonts } from "../fonts/document-fonts.ts";
 import { type FontChoice, FontFileError, FontRegistry } from "../fonts/registry.ts";
 import { pointOn, turn, unturn } from "../page-points.ts";
@@ -286,7 +287,10 @@ export class ContentController {
     return () => this.#listeners.delete(listener);
   };
 
-  /** The fonts the picker offers. */
+  /**
+   * Every font in the registry, the two symbol subsets included, for the fallback chain. A font
+   * select offers `registry.selectable()`, which leaves them out.
+   */
   fonts(): readonly FontChoice[] {
     return registry.list();
   }
@@ -1770,7 +1774,8 @@ export class ContentController {
 
   #drop(event: DragEvent): void {
     const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0 || this.#locked()) return;
+    // A comment file goes on to the window, where it opens Import (comment/comment-files.ts).
+    if (files.length === 0 || carriesComments(event.dataTransfer) || this.#locked()) return;
     event.preventDefault();
     const at = pointOn(this.#viewer, this.#engine, event);
     void this.placeFiles(files, at === undefined ? undefined : { page: at.page, point: { x: at.x, y: at.y } });
