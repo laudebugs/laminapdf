@@ -8,14 +8,15 @@
 //!   that is reached any other way too (a page, a font, a content stream, a field);
 //! * a metadata root that is moved or rewritten must name what it is for (the document
 //!   information a dictionary, the XMP a stream whose bytes are written as they are or deflated
-//!   once) and nothing reached otherwise: anything else is a catalog change;
+//!   once, an identity crypt filter allowed first) and nothing reached otherwise: anything else
+//!   is a catalog change;
 //! * a `/Version` may be raised to a version that exists, never lowered, removed or garbled.
 //!
 //! Nothing here decodes a stream or runs anything an XMP packet holds: its bytes are compared.
 
 use std::collections::BTreeSet;
 
-use laminapdf_cos::{Document as Cos, ObjRef, Object};
+use laminapdf_cos::{Dict, Document as Cos, ObjRef, Object};
 
 use super::analyse::identical;
 use super::context::Ctx;
@@ -25,9 +26,8 @@ use super::{ChangeReason, RevisionChange};
 /// The PDF versions there are (ISO 32000-2 §7.2.3 and Table 29), oldest first.
 const VERSIONS: [&[u8]; 9] = [b"1.0", b"1.1", b"1.2", b"1.3", b"1.4", b"1.5", b"1.6", b"1.7", b"2.0"];
 
-/// The stream dictionary keys that put an XMP stream's bytes somewhere else or decode them in
-/// more than one step.
-const NOT_PLAIN: [&str; 4] = ["DecodeParms", "F", "FFilter", "FDecodeParms"];
+/// The stream dictionary keys that put an XMP stream's bytes in another file.
+const ELSEWHERE: [&str; 3] = ["F", "FFilter", "FDecodeParms"];
 
 /// Where `version` stands among [`VERSIONS`]; `None` when it is none of them.
 fn rank(version: &[u8]) -> Option<usize> {
@@ -92,7 +92,8 @@ pub(super) fn roots(old: &Cos, new: &Cos) -> Vec<u32> {
 }
 
 /// Of the objects `walks` reach through the metadata, and of `roots`, the ones they also reach
-/// in another context: those are not metadata. Reading the pairs again is charged, one unit for
+/// in another context, or name through an edge they do not follow (the form's `/CO`): those are
+/// not metadata. Reading the pairs again is charged, one unit for
 /// each 64.
 pub(super) fn shared(walks: &[&Walked], roots: &[u32], work: &mut Work) -> BTreeSet<u32> {
     let reached = || walks.iter().flat_map(|w| w.reached.iter());
@@ -104,34 +105,65 @@ pub(super) fn shared(walks: &[&Walked], roots: &[u32], work: &mut Work) -> BTree
     if meta.is_empty() {
         return meta;
     }
-    let pairs: usize = walks.iter().map(|w| w.reached.len()).sum();
+    let pairs: usize = walks.iter().map(|w| w.reached.len() + w.unfollowed.len()).sum();
     work.charge(u64::try_from(pairs / 64).unwrap_or(u64::MAX).saturating_add(1));
+    let unfollowed = walks.iter().flat_map(|w| w.unfollowed.iter().copied());
     reached()
-        .filter(|i| i.ctx != Ctx::Meta && meta.contains(&i.num))
+        .filter(|i| i.ctx != Ctx::Meta)
         .map(|i| i.num)
+        .chain(unfollowed)
+        .filter(|num| meta.contains(num))
         .collect()
 }
 
 /// Whether `object` is what a `kind` root names: the document information a dictionary; the
-/// XMP a stream held in the file whose bytes are as written or deflated once.
+/// XMP a stream held in the file whose bytes are as written or deflated once ([`plain`]).
 fn fits(kind: Root, object: &Object) -> bool {
     match (kind, object) {
         (Root::Info, Object::Dict(_)) => true,
-        (Root::Xmp, Object::Stream(s)) => {
-            let deflate = |o: &Object| matches!(o, Object::Name(n) if n.as_bytes() == b"FlateDecode");
-            let plain = match s.dict.get("Filter") {
-                None => true,
-                Some(Object::Array(filters)) => match filters.as_slice() {
-                    [] => true,
-                    [one] => deflate(one),
-                    _ => false,
-                },
-                Some(filter) => deflate(filter),
-            };
-            plain && !NOT_PLAIN.iter().any(|k| s.dict.contains_key(k))
-        }
+        (Root::Xmp, Object::Stream(s)) => plain(&s.dict) && !ELSEWHERE.iter().any(|k| s.dict.contains_key(k)),
         _ => false,
     }
+}
+
+/// Whether a stream's filters leave its bytes as written or deflate them once: no filter, or
+/// `/FlateDecode` with no parameters, each after an optional identity crypt filter (`/Crypt`
+/// whose parameters name `/Identity` or no filter; pyHanko writes it on the XMP of an encrypted
+/// file whose metadata is in the clear).
+fn plain(dict: &Dict) -> bool {
+    let list = |value: Option<&Object>| -> Vec<Object> {
+        match value {
+            None => Vec::new(),
+            Some(Object::Array(items)) => items.clone(),
+            Some(one) => vec![one.clone()],
+        }
+    };
+    let (filters, parms) = (list(dict.get("Filter")), list(dict.get("DecodeParms")));
+    let is = |o: &Object, filter: &[u8]| matches!(o, Object::Name(n) if n.as_bytes() == filter);
+    let none = |i: usize| parms.get(i).is_none_or(|p| matches!(p, Object::Null));
+    let identity = |i: usize| none(i) || parms.get(i).is_some_and(identity_crypt);
+    if parms.len() > filters.len() {
+        return false;
+    }
+    match filters.as_slice() {
+        [] => true,
+        [one] if is(one, b"FlateDecode") => none(0),
+        [one] if is(one, b"Crypt") => identity(0),
+        [crypt, flate] if is(crypt, b"Crypt") && is(flate, b"FlateDecode") => identity(0) && none(1),
+        _ => false,
+    }
+}
+
+/// Whether `parms`, a crypt filter's decode parameters, name the identity filter: no keys but
+/// `/Type /CryptFilterDecodeParms` and `/Name /Identity`, each optional (`/Identity` is the
+/// default).
+fn identity_crypt(parms: &Object) -> bool {
+    let Object::Dict(d) = parms else { return false };
+    d.iter().all(|(key, value)| match (key.as_bytes(), value) {
+        (b"Type", Object::Name(n)) => n.as_bytes() == b"CryptFilterDecodeParms",
+        (b"Name", Object::Name(n)) => n.as_bytes() == b"Identity",
+        _ => false,
+    })
 }
 
 /// What the metadata roots say, for each one the file moved or whose object changed: a catalog

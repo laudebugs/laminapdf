@@ -2003,6 +2003,137 @@ fn metadata_misshapen(b: &Base) -> Vec<Case> {
     ]
 }
 
+/// `data` as a zlib stream of one stored (uncompressed) block, which `/FlateDecode` decodes.
+fn zlib_stored(data: &[u8]) -> Vec<u8> {
+    let len = u16::try_from(data.len()).unwrap();
+    let mut out = vec![0x78, 0x01, 0x01];
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(data);
+    let (mut a, mut b) = (1u32, 0u32);
+    for byte in data {
+        a = (a + u32::from(*byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    out.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    out
+}
+
+/// XMP and `/Version` written after a level-3 certification and after an approval signature.
+fn metadata_at_every_level(b: &Base) -> Vec<Case> {
+    let note =
+        "XMP or a raised `/Version` written after the signature, and nothing else: permitted at every level (#894).";
+    let case = |name, bytes| meta_case(name, "legitimate", bytes, "permittedLtv", METADATA, "LTA_UPDATES", note);
+    let xmp_added = |file: &[u8]| {
+        append(
+            file,
+            &[(500, xmp("added")), (1, with(dict_of(file, 1), "Metadata", r(500)))],
+        )
+    };
+    let raised = |file: &[u8]| append(file, &[(1, with(dict_of(file, 1), "Version", name("2.0")))]);
+    vec![
+        case("xmp-added-at-p3", xmp_added(&b.p3)),
+        case("xmp-added-after-an-approval", xmp_added(&b.approval)),
+        case("catalog-version-raised-at-p3", raised(&b.p3)),
+        case("catalog-version-raised-after-an-approval", raised(&b.approval)),
+    ]
+}
+
+/// The signed file's XMP stream rewritten with an identity crypt filter, as pyHanko writes it in
+/// an encrypted file that leaves its metadata in the clear (`/EncryptMetadata false`).
+fn metadata_crypt_filter(b: &Base) -> Vec<Case> {
+    let meta = b.meta.clone();
+    let crypt = |filter: Object, parms: Object| {
+        let Object::Stream(mut xmp) = xmp("crypt") else {
+            unreachable!()
+        };
+        if matches!(&filter, Object::Array(f) if f.len() == 2) {
+            xmp.data = zlib_stored(&xmp.data);
+        }
+        xmp.dict.insert("Filter", filter);
+        xmp.dict.insert("DecodeParms", parms);
+        append_info(&meta, &[(401, Object::Stream(xmp))], Some(400))
+    };
+    let parms = |filter: &str| {
+        Object::Dict(d(vec![
+            ("Type", name("CryptFilterDecodeParms")),
+            ("Name", name(filter)),
+        ]))
+    };
+    let permitted = |name, bytes| {
+        meta_case(
+            name,
+            "legitimate",
+            bytes,
+            "permittedLtv",
+            METADATA,
+            "LTA_UPDATES",
+            "The identity crypt filter leaves the bytes as written: pyHanko writes it on the XMP of an encrypted file whose metadata is not encrypted.",
+        )
+    };
+    vec![
+        permitted(
+            "xmp-with-the-identity-crypt-filter-at-p1",
+            crypt(name("Crypt"), parms("Identity")),
+        ),
+        permitted(
+            "xmp-with-the-identity-crypt-filter-then-deflate-at-p1",
+            crypt(
+                Object::Array(vec![name("Crypt"), name("FlateDecode")]),
+                Object::Array(vec![parms("Identity"), Object::Null]),
+            ),
+        ),
+        meta_case(
+            "xmp-with-another-crypt-filter-at-p1",
+            "metadataShape",
+            crypt(name("Crypt"), parms("StdCF")),
+            "other",
+            &[ChangeReason::CatalogChanged],
+            "OTHER",
+            "A crypt filter other than the identity one decodes the bytes: the XMP is not judged as metadata.",
+        ),
+    ]
+}
+
+/// The form's calculation order (`/CO`) names the document information: what it names is a
+/// field a viewer runs, never metadata.
+fn metadata_named_by_the_form(b: &Base) -> Vec<Case> {
+    let plain = fixture(FORM);
+    let acroform = dict_of(&plain, 5);
+    let mut order = acroform
+        .get("CO")
+        .and_then(Object::as_array)
+        .map(<[Object]>::to_vec)
+        .unwrap_or_default();
+    order.push(r(400));
+    let prepared = append_info(
+        &plain,
+        &[(400, info("prepared")), (5, with(acroform, "CO", Object::Array(order)))],
+        Some(400),
+    );
+    let signed = sign_prepared(&b.id, prepared, Some(DocMdpLevel::NoChanges), None);
+    let field = Object::Dict(d(vec![
+        ("FT", name("Tx")),
+        ("T", text("total")),
+        (
+            "AA",
+            Object::Dict(d(vec![(
+                "C",
+                Object::Dict(d(vec![("S", name("JavaScript")), ("JS", text("event.value = 9999"))])),
+            )])),
+        ),
+    ]));
+    vec![meta_case(
+        "info-named-by-the-calculation-order-at-p1",
+        "metadataReuse",
+        append_info(&signed, &[(400, field)], Some(400)),
+        "other",
+        &[ChangeReason::ContentChanged],
+        "OTHER",
+        "The form's calculation order names the document information: rewritten as a field with a calculation script, it is no metadata.",
+    )]
+}
+
 /// The catalog's `/Version`: a valid version no lower than the file's is metadata; a lower one,
 /// one removed, or anything that is not a version name, is a catalog change.
 fn catalog_version(b: &Base) -> Vec<Case> {
@@ -2810,6 +2941,9 @@ fn corpus() -> Vec<Case> {
         metadata_plus_change(&base),
         metadata_reused(&base),
         metadata_misshapen(&base),
+        metadata_at_every_level(&base),
+        metadata_crypt_filter(&base),
+        metadata_named_by_the_form(&base),
         catalog_version(&base),
         round_three(&base),
         defaults_names(&base),
@@ -3731,7 +3865,11 @@ fn a_real_pyhanko_archival_update_is_classified() {
         eprintln!("skipped: LAMINA_ATTACKS_OUT is not set (no pyHanko update to classify)");
         return;
     };
-    for name in ["pyhanko-lta-at-p1", "pyhanko-lta2-at-p1"] {
+    for name in [
+        "pyhanko-lta-at-p1",
+        "pyhanko-lta2-at-p1",
+        "pyhanko-lta-with-metadata-at-p1",
+    ] {
         let Ok(bytes) = std::fs::read(dir.join(format!("{name}.pdf"))) else {
             assert!(
                 !required,
