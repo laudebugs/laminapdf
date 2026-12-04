@@ -345,7 +345,7 @@ impl ContentOps {
 
     /// The object's operators and the transformation in effect before them, when it can be
     /// wrapped: it doesn't clip what follows, and its state was recorded.
-    fn editable(&self, id: ContentObjectId) -> Result<(Vec<ContentOp>, Matrix), NotEditable> {
+    pub(super) fn editable(&self, id: ContentObjectId) -> Result<(Vec<ContentOp>, Matrix), NotEditable> {
         let ops = self.own_ops(id)?;
         Ok((ops, self.state_of(id)?.ctm))
     }
