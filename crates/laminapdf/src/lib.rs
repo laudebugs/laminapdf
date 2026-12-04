@@ -187,7 +187,7 @@ use laminapdf_test_fixtures::codes as test_codes;
 pub use annotations::{AnnotationGeometry, PageAnnotation};
 pub use comments::{CommentPart, PageComment};
 #[cfg(feature = "content-edit")]
-pub use content::PageObject;
+pub use content::{PageObject, PathDetails};
 #[cfg(feature = "text")]
 pub use contents_page::ContentsFonts;
 pub use contents_page::{ContentsListing, ContentsOptions, ContentsPage, ListedEntry, PlacedEntry};
@@ -315,8 +315,8 @@ pub use laminapdf_ops::{
 };
 #[cfg(feature = "content-edit")]
 pub use laminapdf_ops::{
-    Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, ReplaceText, SetAlt, SetTextStyle,
-    StackPosition, StripHiddenContent, TextReplacement, TextRunRef,
+    Baseline, ContentEdit, ContentTextRun, EditContent, EditText, LineSetting, ObjectRef, Outline, OutlineStep,
+    PaintSetting, ReplaceText, SetAlt, SetTextStyle, StackPosition, StripHiddenContent, TextReplacement, TextRunRef,
 };
 pub use laminapdf_ops::{DigestAlgorithm, DocMdpLevel, PadesLevel, Sign, SignParams, SignTarget, SubFilter};
 pub use laminapdf_ops::{EncryptionPermissions, PrintPermission, RemoveEncryption, Secret, SetEncryption};

@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_content::{
-    ContentObjectId, ContentObjectKind, ContentOps, PageContentWriter, PaintChange, PaintColour, ResourceName,
-    VectorPath, VectorSegment,
+    ContentObjectId, ContentObjectKind, ContentOps, ContentOwner, PageContentWriter, PaintChange, PaintColour,
+    ResourceName, VectorPath, VectorSegment,
 };
 use laminapdf_model::{Matrix, PageFrame, PointPt};
 use laminapdf_syntax::{Dict, Object, Stream};
@@ -383,4 +383,34 @@ impl MaskRemoval<'_, '_> {
             Err(Error::InvalidOp("removeMask names an object with no mask"))
         }
     }
+}
+
+/// Whether the image `id` draws has a `/SMask` or a `/Mask` of its own.
+///
+/// Added in 0.8.0.
+pub fn image_has_mask(doc: &laminapdf_model::Document, ir: &ContentOps, id: ContentObjectId) -> bool {
+    let ContentOwner::Page(page) = ir.owner() else {
+        return false;
+    };
+    let Ok(pages) = doc.pages() else {
+        return false;
+    };
+    let Some(page) = pages.by_id(page) else {
+        return false;
+    };
+    let Some(xobjects) = page.cos().resources_dict().and_then(|r| r.get("XObject")) else {
+        return false;
+    };
+    let Ok(xobjects) = doc.deref(xobjects) else {
+        return false;
+    };
+    let Some(xobjects) = xobjects.as_dict() else {
+        return false;
+    };
+    ir.object_resource_names(id)
+        .iter()
+        .filter(|n| n.category == "XObject")
+        .filter_map(|n| xobjects.get(&String::from_utf8_lossy(n.name.as_bytes())))
+        .filter_map(|r| doc.deref(r).ok())
+        .any(|o| matches!(&*o, Object::Stream(s) if s.dict.contains_key("SMask") || s.dict.contains_key("Mask")))
 }

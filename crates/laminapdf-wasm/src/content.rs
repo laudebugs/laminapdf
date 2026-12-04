@@ -22,6 +22,8 @@ struct PageObjectJs {
     read_only: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     alt: Option<String>,
+    clipped: bool,
+    masked: bool,
 }
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -38,6 +40,40 @@ export type PageObjectJs = {
   readOnly?: string;
   /** The alternative text of the `Figure` the object belongs to; absent when no single figure owns it or the figure has none. */
   alt?: string;
+  /** Whether a clipping path clips the object (`setClip` with no clip releases it). */
+  clipped: boolean;
+  /** Whether the object draws under a mask: a soft mask its graphics state sets, or an image's own `/SMask` or `/Mask` (`removeMask` takes it off). */
+  masked: boolean;
+};
+"#;
+
+/// A path's points and paint, as `pathDetails` gives them.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PathDetailsJs {
+    path: laminapdf::Outline,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fill: Option<laminapdf::PaintSetting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stroke: Option<laminapdf::PaintSetting>,
+    line_width: f64,
+    dash: Vec<f64>,
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const PATH_DETAILS_TS: &str = r#"
+/** A path's outline in page space and how it paints, for an editor's edit points and inspector. */
+export type PathDetailsJs = {
+  /** The outline: steps in page space, points in points from the top left. */
+  path: Outline;
+  /** The fill; absent when it is not a device colour (a pattern or an ICC-based colour). */
+  fill?: PaintSetting;
+  /** The stroke; absent as the fill is. */
+  stroke?: PaintSetting;
+  /** The line's width in page points. */
+  lineWidth: number;
+  /** The dash lengths in page points; empty for a solid line. */
+  dash: number[];
 };
 "#;
 
@@ -138,6 +174,8 @@ impl From<&PageObject> for PageObjectJs {
             bounds: object.bounds.as_ref().map(rect),
             read_only: object.read_only.map(laminapdf::NotEditable::as_str),
             alt: object.alt.clone(),
+            clipped: object.clipped,
+            masked: object.masked,
         }
     }
 }
@@ -156,6 +194,32 @@ impl WasmDocument {
             .content_objects(index)
             .map_err(|e| lamina_error(&e))?;
         Ok(to_js(&objects.iter().map(PageObjectJs::from).collect::<Vec<_>>()))
+    }
+
+    /// The points and the paint of the path `object` on page `index` (the extract and text modules).
+    ///
+    /// # Errors
+    /// `invalid-argument` for a value that isn't an object name; as `contentObjects`;
+    /// `content-object-stale` and `content-not-editable` (the object isn't a path).
+    #[wasm_bindgen(js_name = pathDetails, unchecked_return_type = "PathDetailsJs")]
+    pub fn path_details(
+        &self,
+        index: u32,
+        #[wasm_bindgen(unchecked_param_type = "ObjectRef")] object: &JsValue,
+    ) -> JsResult<JsValue> {
+        let object: ObjectRef = from_js(object, "object")?;
+        let details = self
+            .shared()
+            .borrow()
+            .path_details(index, object)
+            .map_err(|e| lamina_error(&e))?;
+        Ok(to_js(&PathDetailsJs {
+            path: details.path,
+            fill: details.fill,
+            stroke: details.stroke,
+            line_width: details.line_width,
+            dash: details.dash,
+        }))
     }
 
     /// The runs of text page `index` shows, in the order the page draws them (the extract and text modules).

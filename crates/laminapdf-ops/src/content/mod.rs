@@ -28,7 +28,7 @@ pub(crate) use structure::{PageTags, gone, tags_broken};
 pub use style::{Baseline, SetTextStyle};
 pub(crate) use text::shown_glyph;
 pub use text::{ContentTextRun, EditText, TextRunRef, plan_edit_text, text_runs};
-pub use vector::{LineSetting, Outline, OutlineStep, PaintSetting};
+pub use vector::{LineSetting, Outline, OutlineStep, PaintSetting, image_has_mask};
 
 use crate::blob::{BlobId, BlobStore};
 use crate::error::{Error, Result};

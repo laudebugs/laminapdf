@@ -147,7 +147,7 @@ pub use class::{AnnotRight, FormRight, ModificationClass};
 pub use content::{
     Baseline, ContentEdit, ContentTextRun, EditContent, EditText, LineSetting, ObjectRef, Outline, OutlineStep,
     PaintSetting, ReplaceText, ReplacementPlan, SetAlt, SetTextStyle, StackPosition, TextReplacement, TextRunRef,
-    figure_alts, plan_edit_text, plan_replace_text, text_runs,
+    figure_alts, image_has_mask, plan_edit_text, plan_replace_text, text_runs,
 };
 pub use document::{Document, PendingRebase, SaveState};
 pub use error::{Error, Result};
