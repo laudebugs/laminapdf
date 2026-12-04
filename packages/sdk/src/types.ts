@@ -140,6 +140,7 @@ import type {
   RemovedKind as RemovedKindJs,
   RenameLinks as RenameLinksJs,
   RenderModeInit,
+  ReplacementPlanJs,
   RevertedJs,
   RevisionChangeJs,
   RevisionJs,
@@ -1056,6 +1057,29 @@ export type ContentTextRun = ContentTextRunJs;
  * @since 0.7.0
  */
 export type TextEditReport = TextEditReportJs;
+
+/**
+ * What one match of {@link DocumentContent.replaceText} would do, as
+ * {@link DocumentContent.planReplaceText} lists it: its `index` among the edits, and either its
+ * `report` (as {@link TextEditReport}) or, for a match to skip, the `error` that stops it
+ * (`content-not-editable` with the reason, `missing-glyph`, `content-object-stale`).
+ *
+ * @since 0.8.0
+ */
+export type ReplacementPlan = ReplacementPlanJs;
+
+/**
+ * One match of a search for {@link DocumentContent.replaceText}: its `page` (0-based), the glyphs
+ * it covers (`run`, a {@link TextRunRef} that names the text object and the match's glyphs
+ * `start..end` among its) and the `text` that takes their place (empty deletes them).
+ *
+ * @since 0.8.0
+ */
+export interface TextReplacement {
+  readonly page: number;
+  readonly run: TextRunRef;
+  readonly text: string;
+}
 
 /**
  * What a sanitising edit removes, by `laminapdf reveal`'s category names: `"history"` (earlier

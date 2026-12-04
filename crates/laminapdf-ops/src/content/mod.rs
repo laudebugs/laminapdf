@@ -5,6 +5,7 @@
 
 mod alt;
 mod fonts;
+mod replace;
 mod structure;
 mod style;
 mod text;
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::images::ImageXObjects;
 pub use alt::{SetAlt, figure_alts};
+pub use replace::{ReplaceText, ReplacementPlan, TextReplacement, plan_replace_text};
 pub(crate) use structure::{PageTags, gone, tags_broken};
 pub use style::{Baseline, SetTextStyle};
 pub(crate) use text::shown_glyph;

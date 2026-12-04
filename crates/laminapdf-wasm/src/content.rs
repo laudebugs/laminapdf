@@ -90,6 +90,30 @@ impl From<&ContentTextRun> for ContentTextRunJs {
     }
 }
 
+/// What one match of a `replaceText` op would do, as `planReplaceText` lists them.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReplacementPlanJs {
+    index: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    report: Option<laminapdf::TextEditReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<laminapdf::Diagnostic>,
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const REPLACEMENT_PLAN_TS: &str = r#"
+/** What one match of a `replaceText` op would do: its `report`, or the `error` that makes it one to skip. */
+export type ReplacementPlanJs = {
+  /** Its place among the op's `edits`. */
+  index: number;
+  /** What replacing it would do; absent when it can't be replaced. */
+  report?: TextEditReport;
+  /** Why it can't be replaced (`content-not-editable`, `missing-glyph`, …); absent when it can. */
+  error?: Diagnostic;
+};
+"#;
+
 /// The kind's name on the wire.
 const fn kind_name(kind: ContentObjectKind) -> &'static str {
     match kind {
@@ -160,6 +184,42 @@ impl WasmDocument {
             .plan_edit_text(&op)
             .map_err(|e| lamina_error(&e))?;
         Ok(to_js(&report))
+    }
+
+    /// What each match of a `replaceText` op would do, without doing it: its report, or the
+    /// error that makes it a match to skip, in the order of the op's `edits` (the extract and
+    /// text modules).
+    ///
+    /// # Errors
+    /// `invalid-argument` for a value that isn't a `replaceText` op's arguments; `unknown-blob`.
+    #[wasm_bindgen(js_name = planReplaceText, unchecked_return_type = "ReplacementPlanJs[]")]
+    pub fn plan_replace_text(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReplaceText")] op: &JsValue,
+    ) -> JsResult<JsValue> {
+        let op: laminapdf::ReplaceText = from_js(op, "op")?;
+        let plans = self
+            .shared()
+            .borrow()
+            .plan_replace_text(&op)
+            .map_err(|e| lamina_error(&e))?;
+        let listed: Vec<ReplacementPlanJs> = plans
+            .into_iter()
+            .enumerate()
+            .map(|(index, plan)| match plan {
+                Ok(report) => ReplacementPlanJs {
+                    index,
+                    report: Some(report),
+                    error: None,
+                },
+                Err(e) => ReplacementPlanJs {
+                    index,
+                    report: None,
+                    error: Some(e.diagnostic()),
+                },
+            })
+            .collect();
+        Ok(to_js(&listed))
     }
 
     /// The objects of page `index` whose box holds the point `(x, y)` in page space, or comes

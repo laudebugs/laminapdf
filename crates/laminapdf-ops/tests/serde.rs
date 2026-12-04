@@ -156,6 +156,7 @@ mod samples {
             "edit-content",
             "edit-text",
             "edit-text-fonts",
+            "replace-text",
             "set-text-style",
             "set-alt",
             "update-annot-ink",

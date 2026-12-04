@@ -1,0 +1,17 @@
+{
+  "op": "replaceText",
+  "args": {
+    "edits": [
+      {
+        "page": "p3.0",
+        "run": { "object": { "ordinal": 0, "hash": "bac40ec7d5ce7319" }, "start": 6, "end": 11 },
+        "text": "there"
+      },
+      {
+        "page": "p3.1",
+        "run": { "object": { "ordinal": 2, "hash": "0f1e2d3c4b5a6978" }, "start": 0, "end": 3 },
+        "text": ""
+      }
+    ]
+  }
+}

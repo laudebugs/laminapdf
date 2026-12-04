@@ -17,7 +17,7 @@ use crate::annot::{
 use crate::attachments::{AttachFile, DeleteAttachment, EmbeddedFileRight, UpdateAttachment};
 use crate::class::{AnnotRight, FormRight, ModificationClass};
 #[cfg(feature = "content-edit")]
-use crate::content::{EditContent, EditText, SetAlt, SetTextStyle};
+use crate::content::{EditContent, EditText, ReplaceText, SetAlt, SetTextStyle};
 use crate::error::{Error, Result};
 use crate::forms::{
     AddWidget, CreateField, DeleteField, FlattenForm, MoveWidget, RemoveWidget, RemoveXfa, RenameField,
@@ -258,6 +258,9 @@ pub enum Op {
     /// the run.
     #[cfg(feature = "content-edit")]
     EditText(EditText),
+    /// Replace the text of the matches of a search, across pages, in one step.
+    #[cfg(feature = "content-edit")]
+    ReplaceText(ReplaceText),
     /// Change how runs of text look: their font, size, colour, bold, italic, underline,
     /// baseline, alignment and line spacing.
     #[cfg(feature = "content-edit")]
@@ -366,7 +369,9 @@ impl Op {
             | Self::UpdatePageMark(_)
             | Self::DeletePageMark(_) => ModificationClass::Content,
             #[cfg(feature = "content-edit")]
-            Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) => ModificationClass::Content,
+            Self::EditContent(_) | Self::EditText(_) | Self::ReplaceText(_) | Self::SetTextStyle(_) => {
+                ModificationClass::Content
+            }
             #[cfg(feature = "content-edit")]
             Self::SetAlt(_) => ModificationClass::Document,
             #[cfg(feature = "test-support")]
@@ -466,7 +471,11 @@ impl Op {
             | Self::UpdatePageMark(_)
             | Self::DeletePageMark(_) => false,
             #[cfg(feature = "content-edit")]
-            Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) | Self::SetAlt(_) => false,
+            Self::EditContent(_)
+            | Self::EditText(_)
+            | Self::ReplaceText(_)
+            | Self::SetTextStyle(_)
+            | Self::SetAlt(_) => false,
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.op.requires_rewrite(),
         }
@@ -608,7 +617,11 @@ impl Op {
             #[cfg(all(feature = "content-edit", laminapdf_unstable_redaction))]
             Self::ApplyRedactions(_) => Vec::new(),
             #[cfg(feature = "content-edit")]
-            Self::EditContent(_) | Self::EditText(_) | Self::SetTextStyle(_) | Self::SetAlt(_) => Vec::new(),
+            Self::EditContent(_)
+            | Self::EditText(_)
+            | Self::ReplaceText(_)
+            | Self::SetTextStyle(_)
+            | Self::SetAlt(_) => Vec::new(),
             Self::ReplacePages(op) => each(&op.targets, WidgetChange::Deleted),
             Self::RotatePage(op) => vec![PageChange::new(op.page.clone(), WidgetChange::Reshown)],
             Self::RotatePages(op) => each(&op.pages, WidgetChange::Reshown),
@@ -877,6 +890,8 @@ impl Op {
             Self::EditContent(op) => op.apply_to(doc, content.0, content.1),
             #[cfg(feature = "content-edit")]
             Self::EditText(op) => op.apply_to(doc, content.0),
+            #[cfg(feature = "content-edit")]
+            Self::ReplaceText(op) => op.apply_to(doc, content.0),
             #[cfg(feature = "content-edit")]
             Self::SetTextStyle(op) => op.apply_to(doc, content.0),
             #[cfg(feature = "content-edit")]

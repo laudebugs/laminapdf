@@ -26,6 +26,7 @@ In the result, the greeting reads "Hello, Lamina PDF!" in the same font and size
 
 - **Delete a run:** give it empty text.
 - **Change part of a run:** name a smaller range of its glyphs, `start` to `end`. For most Western text, one character is one glyph.
+- **Replace every match of a search:** `doc.content.replaceText(edits)` changes many matches, on any pages, in one step and one undo. Each edit is a `page`, the glyphs the match covers (a run name with `start` and `end` set to the match) and its new `text`. It is all or nothing, so call `doc.content.planReplaceText(edits)` first: it lists each match's report, or the `error` that makes it one to skip, and you send the others.
 - **Read-only runs:** a run can't be edited when its font is a Type 3 font, writes vertically or has no map from its codes to text. Text that stands in for other text (`ActualText`), runs right to left, or has glyphs turned or written out of order can't be edited either. Each such run's `readOnly` says why, and editing it fails with `content-not-editable`.
 - **Private content:** the old text stays in the file's earlier revisions until a full save. The edit's `stillInEarlierRevisions` says so; save with `mode: "fullRewrite"` to drop it.
 

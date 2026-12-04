@@ -1,6 +1,6 @@
 // Text a page already shows, changed in place: doc.content.editText with its font chain and
 // planEditText, and doc.content.setTextStyle, saved and reopened, in the extract module. A test's
-// title starts with the capability it proves (its tag: capabilities A.02, A.04, A.05 and A.06,
+// title starts with the capability it proves (its tag: capabilities A.02, A.04, A.05, A.06 and A.08,
 // column pdf), which `cargo xtask capabilities` counts.
 import { Document, init, isLaminaPdfError } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -25,6 +25,34 @@ function world(doc: Document) {
   const at = found.text.indexOf("world");
   return { found, word: { ...found.run, start: found.run.start + at, end: found.run.start + at + 5 } };
 }
+
+describe("text replaced across the document", () => {
+  it("[cap A.08 pdf round-trip] replaces every match of a word, and the rest of the text reopens unchanged", () => {
+    using doc = Document.open(read("fixtures/golden/examples/hello.pdf"));
+    const { found } = world(doc);
+    const at = found.text.indexOf("world");
+    const edits = [
+      { page: 0, run: { ...found.run, start: found.run.start + at, end: found.run.start + at + 5 }, text: "there" },
+    ];
+    const plan = doc.content.planReplaceText(edits);
+    expect(plan.map((p) => [p.index, p.report ? "ok" : p.error?.code])).toEqual([[0, "ok"]]);
+    doc.content.replaceText(edits);
+    using again = savedAndReopened(doc);
+    expect(again.page(0).text().text()).toContain("Hello, there!");
+  });
+
+  it("[cap A.08 pdf round-trip] plans a match the font cannot draw as one to skip, and fails the op that sends it", () => {
+    using doc = Document.open(read("fixtures/golden/examples/hello.pdf"));
+    const { found } = world(doc);
+    const at = found.text.indexOf("world");
+    const edits = [
+      { page: 0, run: { ...found.run, start: found.run.start + at, end: found.run.start + at + 5 }, text: "日本" },
+    ];
+    expect(doc.content.planReplaceText(edits).map((p) => p.error?.code)).toEqual(["missing-glyph"]);
+    expect(() => doc.content.replaceText(edits)).toThrow();
+    expect(doc.page(0).text().text()).toContain("Hello, world!");
+  });
+});
 
 describe("text restyled in place", () => {
   it("[cap A.04 pdf round-trip] [cap A.05 pdf round-trip] makes a word bold, red and underlined, and the words reopen unchanged", () => {

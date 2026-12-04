@@ -4,7 +4,7 @@
 
 use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, NotEditable};
 use laminapdf_model::{PointPt, RectPt};
-use laminapdf_ops::{ContentTextRun, EditText, ObjectRef, TextEditReport};
+use laminapdf_ops::{ContentTextRun, EditText, ObjectRef, ReplaceText, TextEditReport};
 
 use crate::{Document, Error, Result};
 
@@ -145,6 +145,25 @@ impl Document {
     pub fn plan_edit_text(&self, op: &EditText) -> Result<TextEditReport> {
         let doc = self.ops();
         Ok(laminapdf_ops::plan_edit_text(doc, op, doc.blobs())?)
+    }
+
+    /// What each match of a [`ReplaceText`] would do, without doing it: for every edit, in the
+    /// op's order, its [`TextEditReport`] or the error that makes it a match to skip
+    /// (`content-not-editable`, `missing-glyph`, `content-object-stale`, …). Each match is judged
+    /// alone in the document as it is. A search-and-replace shows this before it commits, then
+    /// sends the op with the matches that can be replaced.
+    ///
+    /// # Errors
+    /// `unknown-blob` for a font the op names by its bytes that was not added with
+    /// [`Document::add_blob`].
+    ///
+    /// Added in 0.8.0.
+    pub fn plan_replace_text(&self, op: &ReplaceText) -> Result<Vec<Result<TextEditReport>>> {
+        let doc = self.ops();
+        Ok(laminapdf_ops::plan_replace_text(doc, op, doc.blobs())
+            .into_iter()
+            .map(|plan| plan.outcome.map_err(Error::from))
+            .collect())
     }
 
     /// Page `index`'s content IR, each object's state and box recorded.

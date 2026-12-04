@@ -164,6 +164,8 @@ import type {
   Target,
   TargetView,
   TextBox,
+  TextReplacement,
+  TextRunRef,
   ValidateOptions,
   Violation,
   Xfa,
@@ -1692,6 +1694,11 @@ export class Document extends Handle<BaseGlue> {
     return this.call(() => this.#extracting("doc.pageLinks()").pageLinks(index));
   }
 
+  /** A search's matches as the `replaceText` op names them: each page by its ID. */
+  #replacements(edits: readonly TextReplacement[]): { page: string; run: TextRunRef; text: string }[] {
+    return edits.map(({ page, run, text }) => ({ page: this.pageInfo(page).id, run, text }));
+  }
+
   /**
    * What the pages draw, to select and change: `content.objects(index)`, `content.textRuns(index)`,
    * `content.hitTest(index, at)`, `content.edit(index, edits)` and `content.editText(index, run, text)`. Reads need a document opened while the extract or
@@ -1721,6 +1728,15 @@ export class Document extends Handle<BaseGlue> {
             page: this.pageInfo(index).id,
             run,
             text,
+            ...fontsArg(fonts),
+          }),
+        ),
+      replaceText: (edits, fonts) =>
+        this.apply([{ op: "replaceText", args: { edits: this.#replacements(edits), ...fontsArg(fonts) } }]),
+      planReplaceText: (edits, fonts) =>
+        this.call(() =>
+          this.#extracting("doc.content.planReplaceText()").planReplaceText({
+            edits: this.#replacements(edits),
             ...fontsArg(fonts),
           }),
         ),
