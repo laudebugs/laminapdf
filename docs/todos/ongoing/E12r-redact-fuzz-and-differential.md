@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12r` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
 | Depends on | [E12c](../done/E12c-apply-content-removal.md) |
