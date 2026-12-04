@@ -145,9 +145,9 @@ pub use blob::{BlobId, BlobStore, ParseBlobIdError, SourceId};
 pub use class::{AnnotRight, FormRight, ModificationClass};
 #[cfg(feature = "content-edit")]
 pub use content::{
-    Baseline, ContentEdit, ContentTextRun, EditContent, EditText, ObjectRef, ReplaceText, ReplacementPlan, SetAlt,
-    SetTextStyle, StackPosition, TextReplacement, TextRunRef, figure_alts, plan_edit_text, plan_replace_text,
-    text_runs,
+    Baseline, ContentEdit, ContentTextRun, EditContent, EditText, LineSetting, ObjectRef, Outline, OutlineStep,
+    PaintSetting, ReplaceText, ReplacementPlan, SetAlt, SetTextStyle, StackPosition, TextReplacement, TextRunRef,
+    figure_alts, plan_edit_text, plan_replace_text, text_runs,
 };
 pub use document::{Document, PendingRebase, SaveState};
 pub use error::{Error, Result};

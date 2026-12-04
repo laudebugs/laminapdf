@@ -1,0 +1,10 @@
+{
+  "op": "editContent",
+  "args": {
+    "page": "p3.0",
+    "edits": [
+      { "removeMask": { "object": { "ordinal": 1, "hash": "91f7b887ade380b0" } } },
+      { "removeMask": { "object": { "ordinal": 4, "hash": "d126fbcd68a875e8" } } }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ mod replace;
 mod structure;
 mod style;
 mod text;
+mod vector;
 mod wire;
 
 use std::collections::BTreeSet;
@@ -27,6 +28,7 @@ pub(crate) use structure::{PageTags, gone, tags_broken};
 pub use style::{Baseline, SetTextStyle};
 pub(crate) use text::shown_glyph;
 pub use text::{ContentTextRun, EditText, TextRunRef, plan_edit_text, text_runs};
+pub use vector::{LineSetting, Outline, OutlineStep, PaintSetting};
 
 use crate::blob::{BlobId, BlobStore};
 use crate::error::{Error, Result};
@@ -166,6 +168,50 @@ pub enum ContentEdit {
         /// Where it goes.
         to: StackPosition,
     },
+    /// Redraws a path through the points of `path`, in page space. Its fill, stroke and clip
+    /// stay as they were.
+    EditPath {
+        /// The path.
+        object: ObjectRef,
+        /// Its new outline.
+        path: Outline,
+    },
+    /// Changes how a path paints: its fill, its stroke, and its line. A setting left out keeps
+    /// what the path has.
+    SetPaint {
+        /// The path.
+        object: ObjectRef,
+        /// The fill: `"none"` or `{ "colour": [...] }`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        fill: Option<PaintSetting>,
+        /// The stroke, set as the fill is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        stroke: Option<PaintSetting>,
+        /// The line's width and dash.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        line: Option<LineSetting>,
+    },
+    /// Clips the object to `clip`, a path in page space, or, with no `clip`, releases the clip
+    /// the file drew around it: the clipping path goes from every object that path clipped, so
+    /// they draw whole.
+    SetClip {
+        /// The object.
+        object: ObjectRef,
+        /// The new clip; none releases the object's clip.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "tsify", tsify(optional))]
+        clip: Option<Outline>,
+    },
+    /// Draws the object without the mask it has: the soft mask of its graphics state, or, for
+    /// an image, the `/SMask` and `/Mask` of the image itself. The image is copied without
+    /// them, so another page that draws the same image keeps its mask.
+    RemoveMask {
+        /// The object.
+        object: ObjectRef,
+    },
 }
 
 // Ops compare by value (`Op: Eq`); NaN never reaches an edit from JSON, and is refused as
@@ -183,7 +229,11 @@ impl ContentEdit {
             | Self::Delete { object }
             | Self::ReplaceImage { object, .. }
             | Self::Crop { object, .. }
-            | Self::Reorder { object, .. } => *object,
+            | Self::Reorder { object, .. }
+            | Self::EditPath { object, .. }
+            | Self::SetPaint { object, .. }
+            | Self::SetClip { object, .. }
+            | Self::RemoveMask { object } => *object,
         }
     }
 }
@@ -247,6 +297,7 @@ impl EditContent {
         // a name the page's operators no longer use may still be needed: then nothing is pruned.
         let prune = !borrows_page_resources(doc, &page);
         let mut dropped: BTreeSet<ResourceName> = BTreeSet::new();
+        let unmasked = self.unmasked_copies(doc, &page, &ir, &targets)?;
         let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
         let mut removed = false;
         for (edit, &(id, placement)) in self.edits.iter().zip(&targets) {
@@ -276,6 +327,19 @@ impl EditContent {
                 ContentEdit::Reorder { .. } => {
                     ir.reorder(id, placement.unwrap_or(Placement::Front)).map_err(refused)?;
                 }
+                ContentEdit::EditPath { .. } | ContentEdit::SetPaint { .. } | ContentEdit::SetClip { .. } => {
+                    vector::apply_outline_edit(&mut ir, edit, id, &frame)?;
+                }
+                ContentEdit::RemoveMask { .. } => {
+                    let mut mask_off = vector::MaskRemoval {
+                        ir: &mut ir,
+                        writer: &mut writer,
+                        unmasked: &unmasked,
+                        dropped: &mut dropped,
+                    };
+                    mask_off.remove(id, kind)?;
+                    removed = true;
+                }
             }
         }
         writer.write_parts(&ir, &ir.encode())?;
@@ -285,8 +349,27 @@ impl EditContent {
             writer.remove_resources(&dropped)?;
         }
         drop(writer);
-        let tagged_after = ir.drawn_mcids();
-        let gone = gone(&tagged_before, &tagged_after);
+        let alt_cleared = self.untag(doc, &tagged_before, &ir.drawn_mcids(), &figures)?;
+        Ok(Effect {
+            pages: vec![self.page.clone()],
+            removed,
+            dropped_xobjects: tagged_xobjects.into_iter().map(|r| (self.page.clone(), r)).collect(),
+            alt_cleared,
+            ..Effect::default()
+        })
+    }
+
+    /// Clears the structure of the page's content the edits took away: its marked-content slots go
+    /// from the tags, and a figure whose image was replaced loses its alternative text. Returns the
+    /// structure elements whose alternative text was cleared.
+    fn untag(
+        &self,
+        doc: &mut laminapdf_model::Document,
+        before: &BTreeSet<i64>,
+        after: &BTreeSet<i64>,
+        figures: &BTreeSet<i64>,
+    ) -> Result<Vec<laminapdf_cos::ObjRef>> {
+        let gone = gone(before, after);
         let mut alt_cleared = Vec::new();
         if let Some(tags) = PageTags::read(doc, &self.page)? {
             let owners: Vec<_> = figures
@@ -305,13 +388,26 @@ impl EditContent {
                 }
             }
         }
-        Ok(Effect {
-            pages: vec![self.page.clone()],
-            removed,
-            dropped_xobjects: tagged_xobjects.into_iter().map(|r| (self.page.clone(), r)).collect(),
-            alt_cleared,
-            ..Effect::default()
-        })
+        Ok(alt_cleared)
+    }
+
+    /// The images a `RemoveMask` edit draws without their masks, copied before the page writer
+    /// borrows the document.
+    fn unmasked_copies(
+        &self,
+        doc: &laminapdf_model::Document,
+        page: &laminapdf_cos::Page,
+        ir: &ContentOps,
+        targets: &[(ContentObjectId, Option<Placement>)],
+    ) -> Result<std::collections::BTreeMap<ResourceName, laminapdf_syntax::Stream>> {
+        let removals: BTreeSet<ResourceName> = self
+            .edits
+            .iter()
+            .zip(targets)
+            .filter(|(edit, _)| matches!(edit, ContentEdit::RemoveMask { .. }))
+            .flat_map(|(_, &(id, _))| ir.object_resource_names(id))
+            .collect();
+        vector::unmasked_copies(doc, page, &removals)
     }
 
     /// Refuses an op with no edits, or with a number that isn't finite.
@@ -324,11 +420,25 @@ impl EditContent {
             ContentEdit::Crop { rect: r, .. } => [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.get().is_finite()),
             _ => true,
         });
-        if finite {
-            Ok(())
-        } else {
-            Err(Error::InvalidOp("editContent's numbers must be finite"))
+        if !finite {
+            return Err(Error::InvalidOp("editContent's numbers must be finite"));
         }
+        for edit in &self.edits {
+            match edit {
+                ContentEdit::EditPath { path, .. } | ContentEdit::SetClip { clip: Some(path), .. }
+                    if path.to_path().is_none() =>
+                {
+                    return Err(Error::InvalidOp(INVALID_OUTLINE));
+                }
+                ContentEdit::SetPaint { fill, stroke, line, .. } if !vector::paint_is_valid(*fill, *stroke, *line) => {
+                    return Err(Error::InvalidOp(
+                        "setPaint needs a fill, stroke or line to set, colours from 0 to 1 and a width from 0 to 144",
+                    ));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// Every edit's object, and a reorder's placement, found in the page as it is before the op.
@@ -363,9 +473,15 @@ fn check_kind(edit: &ContentEdit, kind: Option<ContentObjectKind>) -> Result<()>
         (ContentEdit::Crop { .. }, Some(K::Path | K::Text)) => Err(Error::InvalidOp(
             "crop names an image, a form or a shading, not a path or text",
         )),
+        (ContentEdit::EditPath { .. } | ContentEdit::SetPaint { .. }, Some(k)) if k != K::Path => {
+            Err(Error::InvalidOp("editPath and setPaint name a path"))
+        }
         _ => Ok(()),
     }
 }
+
+/// Why an outline is refused.
+pub(super) const INVALID_OUTLINE: &str = "an outline starts with a move, has at least two steps and finite numbers";
 
 /// The object `object` names on `page`, or `content-object-stale`.
 fn find(ir: &ContentOps, page: &PageId, object: ObjectRef) -> Result<ContentObjectId> {

@@ -175,6 +175,8 @@ pub struct PaintChange {
     pub line_width: Option<f64>,
     /// The dash lengths, in page points; empty makes the line solid.
     pub dash: Option<Vec<f64>>,
+    /// Whether the line ends in round caps (`true`) or butt caps (`false`).
+    pub round_caps: Option<bool>,
 }
 
 impl PaintChange {
@@ -183,7 +185,11 @@ impl PaintChange {
     /// Added in 0.8.0.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.fill.is_none() && self.stroke.is_none() && self.line_width.is_none() && self.dash.is_none()
+        self.fill.is_none()
+            && self.stroke.is_none()
+            && self.line_width.is_none()
+            && self.dash.is_none()
+            && self.round_caps.is_none()
     }
 
     /// Whether every number in the change is finite and every width and dash length isn't
@@ -225,6 +231,15 @@ impl PaintChange {
     #[must_use]
     pub const fn with_line_width(mut self, width: f64) -> Self {
         self.line_width = Some(width);
+        self
+    }
+
+    /// The change with round or butt line caps set.
+    ///
+    /// Added in 0.8.0.
+    #[must_use]
+    pub const fn with_round_caps(mut self, round: bool) -> Self {
+        self.round_caps = Some(round);
         self
     }
 
@@ -470,6 +485,9 @@ impl ContentOps {
         state.extend(change.stroke.flatten().map(|c| c.set(true)));
         if let Some(width) = change.line_width {
             state.push(op(b"w", vec![Object::number(width / scale)]));
+        }
+        if let Some(round) = change.round_caps {
+            state.push(op(b"J", vec![Object::Integer(i64::from(round))]));
         }
         if let Some(dash) = &change.dash {
             let lengths = dash.iter().map(|d| Object::number(d / scale)).collect();
