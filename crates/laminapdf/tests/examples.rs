@@ -78,11 +78,11 @@ mod edit_objects;
 #[path = "../examples/edit_tagged_pdf.rs"]
 mod edit_tagged_pdf;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
-#[path = "../examples/edit_vector.rs"]
-mod edit_vector;
-#[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/edit_text.rs"]
 mod edit_text;
+#[expect(dead_code, reason = "the example's own `main` is not used here")]
+#[path = "../examples/edit_vector.rs"]
+mod edit_vector;
 #[expect(dead_code, reason = "the example's own `main` is not used here")]
 #[path = "../examples/edit_xmp.rs"]
 mod edit_xmp;

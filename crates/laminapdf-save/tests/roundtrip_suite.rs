@@ -942,6 +942,95 @@ fn content_edits_round_trip_with_the_rest_of_the_page_unchanged() {
     }
 }
 
+/// capability: B.07 core round-trip
+/// capability: B.11 core round-trip
+#[test]
+fn vector_edits_round_trip_with_the_rest_of_the_page_unchanged() {
+    use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, interpret_page};
+    use laminapdf_cos::OpenOptions;
+    use laminapdf_model::RectPt;
+    use laminapdf_ops::{
+        AnnotColor, ContentEdit, Document, EditContent, LineSetting, ObjectRef, Op, Origin, PaintSetting, PathOutline,
+        PathStep, StrokeDash,
+    };
+    use laminapdf_save::{Save as _, SaveMode, SaveOptions};
+
+    /// The first page's objects: kind, name and box (rounded to a hundredth of a point).
+    fn objects(doc: &laminapdf_model::Document) -> Vec<(ContentObjectKind, ObjectRef, Option<[i64; 4]>)> {
+        let pages = doc.pages().unwrap();
+        let page = pages.get(0).unwrap();
+        let mut ir = ContentOps::read_page(doc, page.cos(), ContentOwner::Page(page.id().clone())).unwrap();
+        interpret_page(doc, &page, &mut ir.recorder(page.frame().unwrap())).unwrap();
+        #[expect(clippy::cast_possible_truncation, reason = "rounded points, well inside i64")]
+        let round = |r: RectPt| [r.x0, r.y0, r.x1, r.y1].map(|v| (v.get() * 100.0).round() as i64);
+        ir.objects()
+            .iter()
+            .map(|o| {
+                let name = ObjectRef::from(&ir.reference(o.id()).unwrap());
+                (o.kind(), name, o.bounds().map(round))
+            })
+            .collect()
+    }
+
+    let root = common::fixtures_dir();
+    for mode in [SaveMode::Incremental, SaveMode::FullRewrite] {
+        let bytes = std::fs::read(root.join("golden/examples/images_and_vectors.pdf")).unwrap();
+        let mut doc = Document::open(bytes, OpenOptions::default()).unwrap();
+        let before = objects(&doc);
+        let paths: Vec<usize> = (0..before.len())
+            .filter(|&i| before[i].0 == ContentObjectKind::Path)
+            .collect();
+        let image = before.iter().position(|o| o.0 == ContentObjectKind::Image).unwrap();
+        let triangle = PathOutline::new(vec![
+            PathStep::Move([100.0, 300.0]),
+            PathStep::Line([180.0, 300.0]),
+            PathStep::Line([140.0, 360.0]),
+            PathStep::Close,
+        ]);
+        let edits = vec![
+            ContentEdit::EditPath {
+                object: before[paths[0]].1,
+                path: triangle.clone(),
+            },
+            ContentEdit::SetPaint {
+                object: before[paths[1]].1,
+                fill: Some(PaintSetting::Colour(AnnotColor::Rgb(1.0, 0.5, 0.0))),
+                stroke: Some(PaintSetting::Colour(AnnotColor::Gray(0.0))),
+                line: Some(LineSetting::new().with_width(3.0).with_dash(StrokeDash::Dashed)),
+            },
+            ContentEdit::SetClip {
+                object: before[image].1,
+                clip: Some(triangle),
+            },
+        ];
+        let page = doc.pages().unwrap().get(0).unwrap().id().clone();
+        doc.apply_all(Origin::Local, [Op::from(EditContent::new(page, edits))])
+            .unwrap();
+        let edited = objects(&doc);
+        let mut out = Vec::new();
+        doc.save(&mut out, &SaveOptions::new().with_mode(mode)).unwrap();
+        let reopened = laminapdf_model::Document::open(out, OpenOptions::default()).unwrap();
+        let again = objects(&reopened);
+        assert_eq!(again, edited, "{mode:?}");
+        assert_eq!(reopened.warnings(), [], "{mode:?}");
+        // The clip is an object of its own now; the images and text keep their boxes, and the
+        // reshaped path now fills the triangle's box.
+        let kept = |list: &[(ContentObjectKind, ObjectRef, Option<[i64; 4]>)]| -> Vec<Option<[i64; 4]>> {
+            list.iter()
+                .filter(|o| o.0 != ContentObjectKind::Path)
+                .map(|o| o.2)
+                .collect()
+        };
+        assert_eq!(kept(&edited), kept(&before), "{mode:?}");
+        let triangle_box = edited
+            .iter()
+            .filter(|o| o.0 == ContentObjectKind::Path)
+            .filter_map(|o| o.2)
+            .find(|b| (b[0], b[2]) == (10_000, 18_000));
+        assert!(triangle_box.is_some(), "{mode:?}: {edited:?}");
+    }
+}
+
 /// A file attached to a page, one renamed and one deleted reopen as the tree lists them, byte for
 /// byte.
 /// capability: J.05 core round-trip

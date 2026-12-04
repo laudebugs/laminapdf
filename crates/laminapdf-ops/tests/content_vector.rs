@@ -13,8 +13,8 @@ use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, interpret_p
 use laminapdf_cos::Object;
 use laminapdf_model::{PageId, RectPt};
 use laminapdf_ops::{
-    AnnotColor, ContentEdit, Document, EditContent, Error, LineSetting, ObjectRef, Op, Origin, Outline, OutlineStep,
-    PaintSetting, StrokeDash,
+    AnnotColor, ContentEdit, Document, EditContent, Error, LineSetting, ObjectRef, Op, Origin, PaintSetting,
+    PathOutline, PathStep, StrokeDash,
 };
 use laminapdf_save::{Save, SaveOptions};
 
@@ -116,12 +116,12 @@ fn has_soft_mask(doc: &Document, index: usize, name: &str) -> bool {
     }
 }
 
-fn triangle() -> Outline {
-    Outline::new(vec![
-        OutlineStep::Move([100.0, 20.0]),
-        OutlineStep::Line([140.0, 20.0]),
-        OutlineStep::Line([120.0, 60.0]),
-        OutlineStep::Close,
+fn triangle() -> PathOutline {
+    PathOutline::new(vec![
+        PathStep::Move([100.0, 20.0]),
+        PathStep::Line([140.0, 20.0]),
+        PathStep::Line([120.0, 60.0]),
+        PathStep::Close,
     ])
 }
 
@@ -176,7 +176,7 @@ fn an_outline_that_starts_with_a_line_should_be_refused() {
     let result = edit(&mut doc, 0, |doc| {
         vec![ContentEdit::EditPath {
             object: object(doc, 0, 0),
-            path: Outline::new(vec![OutlineStep::Line([1.0, 1.0]), OutlineStep::Line([2.0, 2.0])]),
+            path: PathOutline::new(vec![PathStep::Line([1.0, 1.0]), PathStep::Line([2.0, 2.0])]),
         }]
     });
     assert!(matches!(result, Err(Error::InvalidOp(_))), "{result:?}");
@@ -256,11 +256,11 @@ fn clipping_an_image_to_a_path_should_write_the_clip_in_the_images_own_space() {
     edit(&mut doc, 0, |doc| {
         vec![ContentEdit::SetClip {
             object: object(doc, 0, 1),
-            clip: Some(Outline::new(vec![
-                OutlineStep::Move([100.0, 40.0]),
-                OutlineStep::Line([120.0, 40.0]),
-                OutlineStep::Line([120.0, 60.0]),
-                OutlineStep::Close,
+            clip: Some(PathOutline::new(vec![
+                PathStep::Move([100.0, 40.0]),
+                PathStep::Line([120.0, 40.0]),
+                PathStep::Line([120.0, 60.0]),
+                PathStep::Close,
             ])),
         }]
     })

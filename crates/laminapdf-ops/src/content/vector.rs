@@ -38,17 +38,17 @@ const MIN_DASH_UNIT: f64 = 0.25;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
 #[non_exhaustive]
-pub struct Outline {
+pub struct PathOutline {
     /// The steps.
-    pub steps: Vec<OutlineStep>,
+    pub steps: Vec<PathStep>,
 }
 
-impl Outline {
+impl PathOutline {
     /// The outline of `steps`.
     ///
     /// Added in 0.8.0.
     #[must_use]
-    pub const fn new(steps: Vec<OutlineStep>) -> Self {
+    pub const fn new(steps: Vec<PathStep>) -> Self {
         Self { steps }
     }
 
@@ -63,51 +63,51 @@ impl Outline {
             .steps
             .iter()
             .map(|step| match *step {
-                OutlineStep::Move(p) => VectorSegment::MoveTo(at(p)),
-                OutlineStep::Line(p) => VectorSegment::LineTo(at(p)),
-                OutlineStep::Curve([x1, y1, x2, y2, x, y]) => VectorSegment::CurveTo {
+                PathStep::Move(p) => VectorSegment::MoveTo(at(p)),
+                PathStep::Line(p) => VectorSegment::LineTo(at(p)),
+                PathStep::Curve([x1, y1, x2, y2, x, y]) => VectorSegment::CurveTo {
                     c1: at([x1, y1]),
                     c2: at([x2, y2]),
                     to: at([x, y]),
                 },
-                OutlineStep::Close => VectorSegment::Close,
+                PathStep::Close => VectorSegment::Close,
             })
             .collect();
         VectorPath::new(segments)
     }
 }
 
-impl From<&VectorPath> for Outline {
+impl From<&VectorPath> for PathOutline {
     fn from(path: &VectorPath) -> Self {
         let pair = |p: PointPt| [p.x.get(), p.y.get()];
         let steps = path
             .segments()
             .iter()
             .map(|segment| match *segment {
-                VectorSegment::MoveTo(p) => OutlineStep::Move(pair(p)),
-                VectorSegment::LineTo(p) => OutlineStep::Line(pair(p)),
+                VectorSegment::MoveTo(p) => PathStep::Move(pair(p)),
+                VectorSegment::LineTo(p) => PathStep::Line(pair(p)),
                 VectorSegment::CurveTo { c1, c2, to } => {
                     let [x1, y1] = pair(c1);
                     let [x2, y2] = pair(c2);
                     let [x, y] = pair(to);
-                    OutlineStep::Curve([x1, y1, x2, y2, x, y])
+                    PathStep::Curve([x1, y1, x2, y2, x, y])
                 }
                 // A segment this version can't name reads as closing the subpath.
-                _ => OutlineStep::Close,
+                _ => PathStep::Close,
             })
             .collect();
         Self { steps }
     }
 }
 
-/// One step of an [`Outline`].
+/// One step of an [`PathOutline`].
 ///
 /// Added in 0.8.0.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
 #[non_exhaustive]
-pub enum OutlineStep {
+pub enum PathStep {
     /// Starts a subpath at `[x, y]`.
     Move([f64; 2]),
     /// A straight line to `[x, y]`.

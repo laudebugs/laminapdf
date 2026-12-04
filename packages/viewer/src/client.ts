@@ -32,11 +32,13 @@ import {
   type ImportCommentsOptions,
   type ImportSummary,
   isLaminaPdfError,
+  type ObjectRef,
   type Op,
   type PageBoxesRead,
   type PageLabelRange,
   type PageMarkInfo,
   type PageObject,
+  type PathDetails,
   type PlannedSave,
   type SanitiseCategory,
   type SanitiseReport,
@@ -673,6 +675,12 @@ export class ViewerClient {
   async contentObjects(index: number, call?: ViewerCallOptions): Promise<PageObject[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
     return this.call("contentObjects", [index, this.#document?.id ?? 0], call);
+  }
+
+  /** The points and the paint of the path `object` on page `index`, as the open document's edits leave them. */
+  async pathDetails(index: number, object: ObjectRef, call?: ViewerCallOptions): Promise<PathDetails> {
+    if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
+    return this.call("pathDetails", [index, object, this.#document?.id ?? 0], call);
   }
 
   /** The runs of text page `index` shows, as the open document's edits leave them, with their boxes in page space. */

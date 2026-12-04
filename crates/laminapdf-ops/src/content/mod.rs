@@ -28,7 +28,7 @@ pub(crate) use structure::{PageTags, gone, tags_broken};
 pub use style::{Baseline, SetTextStyle};
 pub(crate) use text::shown_glyph;
 pub use text::{ContentTextRun, EditText, TextRunRef, plan_edit_text, text_runs};
-pub use vector::{LineSetting, Outline, OutlineStep, PaintSetting, image_has_mask};
+pub use vector::{LineSetting, PaintSetting, PathOutline, PathStep, image_has_mask};
 
 use crate::blob::{BlobId, BlobStore};
 use crate::error::{Error, Result};
@@ -174,7 +174,7 @@ pub enum ContentEdit {
         /// The path.
         object: ObjectRef,
         /// Its new outline.
-        path: Outline,
+        path: PathOutline,
     },
     /// Changes how a path paints: its fill, its stroke, and its line. A setting left out keeps
     /// what the path has.
@@ -203,7 +203,7 @@ pub enum ContentEdit {
         /// The new clip; none releases the object's clip.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "tsify", tsify(optional))]
-        clip: Option<Outline>,
+        clip: Option<PathOutline>,
     },
     /// Draws the object without the mask it has: the soft mask of its graphics state, or, for
     /// an image, the `/SMask` and `/Mask` of the image itself. The image is copied without

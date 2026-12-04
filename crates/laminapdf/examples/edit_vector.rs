@@ -14,8 +14,8 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use laminapdf::{
-    AnnotColor, ContentEdit, ContentObjectKind, Document, EditContent, LineSetting, OpenOptions, Outline, OutlineStep,
-    PaintSetting, SaveOptions, StrokeDash,
+    AnnotColor, ContentEdit, ContentObjectKind, Document, EditContent, LineSetting, OpenOptions, PaintSetting,
+    PathOutline, PathStep, SaveOptions, StrokeDash,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -59,23 +59,21 @@ pub(crate) fn edit(bytes: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
 
 /// `path` with the points on its top edge (the least y, which is the highest on the page) 20
 /// points higher. Page space: points from the top-left, y down.
-fn raise_top_edge(path: &Outline) -> Outline {
+fn raise_top_edge(path: &PathOutline) -> PathOutline {
     let ys = path.steps.iter().flat_map(|step| match *step {
-        OutlineStep::Move([_, y]) | OutlineStep::Line([_, y]) => vec![y],
-        OutlineStep::Curve([_, y1, _, y2, _, y]) => vec![y1, y2, y],
+        PathStep::Move([_, y]) | PathStep::Line([_, y]) => vec![y],
+        PathStep::Curve([_, y1, _, y2, _, y]) => vec![y1, y2, y],
         _ => Vec::new(),
     });
     let top = ys.fold(f64::INFINITY, f64::min);
     let raise = |y: f64| if (y - top).abs() < 1e-6 { y - 20.0 } else { y };
-    Outline::new(
+    PathOutline::new(
         path.steps
             .iter()
             .map(|step| match *step {
-                OutlineStep::Move([x, y]) => OutlineStep::Move([x, raise(y)]),
-                OutlineStep::Line([x, y]) => OutlineStep::Line([x, raise(y)]),
-                OutlineStep::Curve([x1, y1, x2, y2, x, y]) => {
-                    OutlineStep::Curve([x1, raise(y1), x2, raise(y2), x, raise(y)])
-                }
+                PathStep::Move([x, y]) => PathStep::Move([x, raise(y)]),
+                PathStep::Line([x, y]) => PathStep::Line([x, raise(y)]),
+                PathStep::Curve([x1, y1, x2, y2, x, y]) => PathStep::Curve([x1, raise(y1), x2, raise(y2), x, raise(y)]),
                 other => other,
             })
             .collect(),

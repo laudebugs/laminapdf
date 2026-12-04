@@ -138,6 +138,7 @@ export function sidebar(typeDoc) {
         { label: "Organise pages", slug: "recipes/organise-pages" },
         { label: "Duplicate pages", slug: "recipes/duplicate-pages" },
         { label: "Edit what a page draws", slug: "recipes/edit-objects" },
+        { label: "Reshape and recolour shapes", slug: "recipes/edit-vector" },
         { label: "Edit the text a page shows", slug: "recipes/edit-text" },
         { label: "Change how text looks", slug: "recipes/style-text" },
         { label: "Edit a tagged PDF", slug: "recipes/edit-tagged-pdf" },

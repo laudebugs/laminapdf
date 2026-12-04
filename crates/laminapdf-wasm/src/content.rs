@@ -51,7 +51,7 @@ export type PageObjectJs = {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PathDetailsJs {
-    path: laminapdf::Outline,
+    path: laminapdf::PathOutline,
     #[serde(skip_serializing_if = "Option::is_none")]
     fill: Option<laminapdf::PaintSetting>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,7 +65,7 @@ const PATH_DETAILS_TS: &str = r#"
 /** A path's outline in page space and how it paints, for an editor's edit points and inspector. */
 export type PathDetailsJs = {
   /** The outline: steps in page space, points in points from the top left. */
-  path: Outline;
+  path: PathOutline;
   /** The fill; absent when it is not a device colour (a pattern or an ICC-based colour). */
   fill?: PaintSetting;
   /** The stroke; absent as the fill is. */

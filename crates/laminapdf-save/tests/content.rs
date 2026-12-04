@@ -11,7 +11,10 @@ mod common;
 use common::fixture;
 use common::save::editable;
 use laminapdf_content::{ContentOps, ContentOwner, interpret_page};
-use laminapdf_ops::{ContentEdit, EditContent, EditText, ObjectRef, Op, SetAlt, SetTextStyle, TextRunRef};
+use laminapdf_ops::{
+    ContentEdit, EditContent, EditText, ObjectRef, Op, PaintSetting, PathOutline, PathStep, SetAlt, SetTextStyle,
+    TextRunRef,
+};
 use laminapdf_save::{ConstraintKind, DocMdpPermission, Restriction, SavePlanner};
 
 /// The content ops the verdicts are for.
@@ -20,12 +23,24 @@ enum Kind {
     Delete,
     Text,
     Style,
+    EditPath,
+    SetPaint,
+    SetClip,
+    RemoveMask,
 }
 
-const KINDS: [Kind; 3] = [Kind::Delete, Kind::Text, Kind::Style];
+const KINDS: [Kind; 7] = [
+    Kind::Delete,
+    Kind::Text,
+    Kind::Style,
+    Kind::EditPath,
+    Kind::SetPaint,
+    Kind::SetClip,
+    Kind::RemoveMask,
+];
 
-/// Each signed fixture's verdict on deleting an object of its first page, rewriting a run of its
-/// text or restyling it (the planner judges an op before it applies, so the object need not exist).
+/// Each signed fixture's verdict on deleting an object of its first page, reshaping, repainting,
+/// clipping or unmasking one, rewriting a run of its text or restyling it (the planner judges an op before it applies, so the object need not exist).
 fn verdict(name: &str, kind: Kind) -> (ConstraintKind, Vec<Restriction>) {
     let doc = editable(&fixture(&format!("signed/{name}")));
     let page = doc.pages().unwrap().get(0).unwrap().id().clone();
@@ -34,6 +49,22 @@ fn verdict(name: &str, kind: Kind) -> (ConstraintKind, Vec<Restriction>) {
     let op: Op = match kind {
         Kind::Text => EditText::new(page, run, "x".to_owned()).into(),
         Kind::Delete => EditContent::new(page, vec![ContentEdit::Delete { object }]).into(),
+        Kind::EditPath => {
+            let path = PathOutline::new(vec![PathStep::Move([0.0, 0.0]), PathStep::Line([10.0, 10.0])]);
+            EditContent::new(page, vec![ContentEdit::EditPath { object, path }]).into()
+        }
+        Kind::SetPaint => EditContent::new(
+            page,
+            vec![ContentEdit::SetPaint {
+                object,
+                fill: Some(PaintSetting::None),
+                stroke: None,
+                line: None,
+            }],
+        )
+        .into(),
+        Kind::SetClip => EditContent::new(page, vec![ContentEdit::SetClip { object, clip: None }]).into(),
+        Kind::RemoveMask => EditContent::new(page, vec![ContentEdit::RemoveMask { object }]).into(),
         Kind::Style => {
             let mut style = SetTextStyle::new(page, vec![run]);
             style.bold = Some(true);

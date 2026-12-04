@@ -20,6 +20,7 @@ import type {
   PageMark,
   PageMarkInfo,
   PageObject,
+  PathDetails,
   ReplacementPlan,
   TextEditReport,
   TextReplacement,
@@ -47,6 +48,18 @@ export interface DocumentContent {
    * @since 0.5.0
    */
   objects(index: number): PageObject[];
+
+  /**
+   * The points and the paint of the path `object` on page `index`, for an editor to show its edit
+   * points and inspector: its outline in page space, its fill and stroke, its line width and
+   * dash. Change them with `edit`: `{ editPath }` and `{ setPaint }`.
+   *
+   * @throws {@link LaminaPdfError} `content-object-stale` when the page no longer draws `object`
+   *   as named, `content-not-editable` when it isn't a path; as {@link DocumentContent.objects}.
+   *
+   * @since 0.8.0
+   */
+  pathDetails(index: number, object: ObjectRef): PathDetails;
 
   /**
    * The runs of text page `index` shows, in the order the page draws them: each with its name for

@@ -9,6 +9,7 @@ import type {
   ExportCommentsOptions,
   FormDataFormat,
   ImportCommentsOptions,
+  ObjectRef,
   Op,
   OutlineTarget,
   RedactArea,
@@ -85,6 +86,7 @@ import {
   readMetadata,
   readPageBoxes,
   readPageMarks,
+  readPathDetails,
   readTextRuns,
   readXmpPacket,
   restoreEdits,
@@ -201,6 +203,10 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   addedObjects: { run: ([index, id], { signal }) => readAddedObjects(index as number, id as number, signal) },
   pageMarks: { run: ([id], { signal }) => readPageMarks(id as number, signal) },
   contentObjects: { run: ([index, id], { signal }) => readContentObjects(index as number, id as number, signal) },
+  pathDetails: {
+    run: ([index, object, id], { signal }) =>
+      readPathDetails(index as number, object as ObjectRef, id as number, signal),
+  },
   textRuns: { run: ([index, id], { signal }) => readTextRuns(index as number, id as number, signal) },
   planEditText: {
     run: ([index, run, text, fonts, id], { signal }) =>

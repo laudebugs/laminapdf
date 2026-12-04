@@ -5,7 +5,7 @@
 use laminapdf_content::{Brush, ContentObjectKind, ContentOps, ContentOwner, NotEditable, PaintColour};
 use laminapdf_model::{PointPt, RectPt};
 use laminapdf_ops::{
-    AnnotColor, ContentTextRun, EditText, ObjectRef, Outline, PaintSetting, ReplaceText, TextEditReport,
+    AnnotColor, ContentTextRun, EditText, ObjectRef, PaintSetting, PathOutline, ReplaceText, TextEditReport,
 };
 
 use crate::{Document, Error, Result};
@@ -54,7 +54,7 @@ pub struct PageObject {
 #[non_exhaustive]
 pub struct PathDetails {
     /// The path's outline in page space.
-    pub path: Outline,
+    pub path: PathOutline,
     /// The fill; `None` when it is not a device colour (a pattern or an ICC-based colour).
     pub fill: Option<PaintSetting>,
     /// The stroke, as the fill.
@@ -163,7 +163,7 @@ impl Document {
         let path = ir.path(id, &frame).map_err(not_editable)?;
         let paint = ir.paint(id, &frame).map_err(not_editable)?;
         Ok(PathDetails {
-            path: Outline::from(&path),
+            path: PathOutline::from(&path),
             fill: setting(paint.fill),
             stroke: setting(paint.stroke),
             line_width: paint.line_width,

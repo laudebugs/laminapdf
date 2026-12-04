@@ -91,6 +91,7 @@ import type {
   LimitsInit,
   LineBoxJs,
   LineEnding as LineEndingJs,
+  LineSetting as LineSettingJs,
   LinkTargetInit,
   MarkContent as MarkContentJs,
   MarkMargins as MarkMarginsJs,
@@ -107,7 +108,9 @@ import type {
   OpenAt as OpenAtJs,
   Op as OpJs,
   OutlineEntryInit,
+  PathOutline as OutlineJs,
   OutlineNodeJs,
+  PathStep as OutlineStepJs,
   OutlineStyle as OutlineStyleJs,
   OutlineTarget as OutlineTargetJs,
   OutputIntentJs,
@@ -121,6 +124,8 @@ import type {
   PageMarkInfo as PageMarkInfoJs,
   PageMark as PageMarkJs,
   PageObjectJs,
+  PaintSetting as PaintSettingJs,
+  PathDetailsJs,
   PathSpec as PathSpecJs,
   PlannedSaveJs,
   PolyKind as PolyKindJs,
@@ -1011,10 +1016,54 @@ export type PageLink = PageLinkJs;
  * file, an object that one `Figure` owns also has that figure's current alternative text (`alt`),
  * which {@link DocumentContent.setAlt} replaces; `alt` is absent for any other object, and for a
  * figure without text. Every object of a figure reports the same `alt`, which 0.7.0 added.
+ * `clipped` says a clipping path clips the object, and `masked` that it draws under a mask (a
+ * soft mask its graphics state sets, or an image's own `/SMask` or `/Mask`); 0.8.0 added both.
  *
  * @since 0.5.0
  */
 export type PageObject = PageObjectJs;
+
+/**
+ * A path as an editor shows it for editing, from {@link DocumentContent.pathDetails}: its
+ * `path` (an {@link PathOutline} in page space), its `fill` and `stroke` (absent for a colour that
+ * isn't a device colour), its `lineWidth` in page points and its `dash` lengths (empty for a
+ * solid line).
+ *
+ * @since 0.8.0
+ */
+export type PathDetails = PathDetailsJs;
+
+/**
+ * A path's outline in page space: `{ steps }`, each step `{ move: [x, y] }`, `{ line: [x, y] }`,
+ * `{ curve: [x1, y1, x2, y2, x, y] }` (two control points, then the end) or `"close"`. The first
+ * step is a `move`; points are in points from the top left of the page as shown.
+ *
+ * @since 0.8.0
+ */
+export type PathOutline = OutlineJs;
+
+/**
+ * One step of an {@link PathOutline}.
+ *
+ * @since 0.8.0
+ */
+export type PathStep = OutlineStepJs;
+
+/**
+ * What a path's fill or stroke is set to: `"none"` takes it away, `{ colour: [...] }` paints it
+ * in a gray, RGB or CMYK colour with components from 0 to 1.
+ *
+ * @since 0.8.0
+ */
+export type PaintSetting = PaintSettingJs;
+
+/**
+ * How a path's line is drawn: a `width` in points (0 to 144) and a `dash` (`"solid"`,
+ * `"dashed"` or `"dotted"`); a field left out keeps what the path has.
+ *
+ * @since 0.8.0
+ */
+export type LineSetting = LineSettingJs;
 
 /**
  * An object a page draws, named so the name lasts: its 0-based `ordinal` among the page's
@@ -1030,7 +1079,10 @@ export type ObjectRef = ObjectRefJs;
  * `[a, b, c, d, e, f]` in page space), `{ delete: { object } }`, `{ replaceImage: { object, blob } }`
  * (a blob ID from {@link Document.addBlob}), `{ crop: { object, rect } }` (`[x0, y0, x1, y1]` in page
  * space) or `{ reorder: { object, to } }` (`"front"`, `"back"`, `{ before: ObjectRef }` or
- * `{ after: ObjectRef }`).
+ * `{ after: ObjectRef }`). 0.8.0 added `{ editPath: { object, path } }` (an {@link PathOutline}),
+ * `{ setPaint: { object, fill?, stroke?, line? } }` ({@link PaintSetting}s and a
+ * {@link LineSetting}), `{ setClip: { object, clip? } }` (clip an object to an outline, or, with
+ * no `clip`, release the clip the file drew around it) and `{ removeMask: { object } }`.
  *
  * @since 0.5.0
  */
