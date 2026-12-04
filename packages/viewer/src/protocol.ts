@@ -69,6 +69,7 @@ import type {
   ReferenceEdit,
   Referrer,
   Reflow,
+  ReplacementPlan,
   Revision,
   SanitiseCategory,
   SanitiseReport,
@@ -81,6 +82,7 @@ import type {
   TargetView,
   TextBox,
   TextEditReport,
+  TextReplacement,
   TextRunRef,
   Violation,
   XfaFacts,
@@ -610,6 +612,14 @@ export interface Methods {
   planEditText: {
     params: [index: number, run: TextRunRef, text: string, fonts: AnnotFont[] | undefined, document: number];
     result: TextEditReport;
+  };
+  /**
+   * What each match of a `replaceText` op would do in document `document`, without doing it: its report, or the
+   * error that makes it one to skip, in the order of `edits`.
+   */
+  planReplaceText: {
+    params: [edits: TextReplacement[], fonts: AnnotFont[] | undefined, document: number];
+    result: ReplacementPlan[];
   };
   /** Document `document`'s page label ranges, as its edits leave them. */
   labelRanges: { params: [document: number]; result: PageLabelRange[] };

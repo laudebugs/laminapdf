@@ -23,9 +23,11 @@ import type {
   PageMarkInfo,
   PageObject,
   PathDetails,
+  ReplacementPlan,
   SaveOptions,
   SaveReport,
   TextEditReport,
+  TextReplacement,
   TextRunRef,
   Violation,
   XmpText,
@@ -563,6 +565,12 @@ export class Engine implements ExternalStore<EngineState> {
   ): Promise<TextEditReport> {
     const session = await this.#session;
     return session.client.planEditText(index, run, text, fonts);
+  }
+
+  /** What each match of a `replaceText` op would do, without doing it (the find bar's Replace). */
+  async planReplaceText(edits: readonly TextReplacement[]): Promise<ReplacementPlan[]> {
+    const session = await this.#session;
+    return session.client.planReplaceText(edits);
   }
 
   /** The open document's page label ranges as its edits leave them, for Page labels…. */

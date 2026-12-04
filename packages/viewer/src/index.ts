@@ -26,6 +26,7 @@ export { closeSource, mergeFiles, previewSource, renderSource, writeParts } from
 export type { FindController, FindResult, FindState } from "./find/controller.js";
 export type { FindOptions } from "./find/fold.js";
 export type { FindSnippet } from "./find/page.js";
+export { glyphMatches, type ReplaceHost, type ReplaceReport, replaceAll, replacementsFor } from "./find/replace.js";
 export type {
   HistoryEntry,
   HistoryPlace,
