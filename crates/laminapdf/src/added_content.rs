@@ -69,9 +69,11 @@ impl Document {
     ///
     /// # Errors
     /// `page-index-out-of-range`; reading errors (the page tree). A PDF that can't be opened
-    /// with the empty password or has no such page fails when the edit is applied
-    /// (`content-object-invalid`), and one whose limits forbid copying with
-    /// `owner-password-required` (Decided by the owner, #900).
+    /// or has no such page fails when the edit is applied (`content-object-invalid`), and one
+    /// whose limits forbid copying with `owner-password-required` (Decided by the owner, #900).
+    /// The PDF is opened with the empty password. If it needs another, or its limits forbid
+    /// copying, give the same bytes to [`Document::add_source`] before applying the edit, with
+    /// the password that opens it (to lift limits, its permissions password).
     ///
     /// Added in 0.7.0.
     pub fn page_at(

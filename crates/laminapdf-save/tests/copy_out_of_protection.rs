@@ -22,7 +22,7 @@ use laminapdf_model::Matrix;
 use laminapdf_model::{PageId, PagePosition};
 use laminapdf_ops::{
     AddContentObject, BlobId, ContentId, ContentObjectSpec, Document, InsertPagesFrom, MergeDocuments, MergeInput,
-    MergeOptions, MergeSource, MetadataPatch, Op, Origin, ReplacePages, Secret, SetMetadata,
+    MergeOptions, MergeSource, MetadataPatch, Op, Origin, ReplacePages, Secret, SetMetadata, UpdateContentObject,
 };
 use laminapdf_save::{Save, SaveOptions};
 use laminapdf_syntax::crypt::PasswordKind;
@@ -258,64 +258,111 @@ fn a_refused_copy_applies_none_of_its_transaction() {
     }
 }
 
-/// A page of a PDF placed as a form (`AddContentObject`) is a copy too. The bytes open with
-/// the empty password, from a blob or from a source's bytes; copying must be allowed.
+/// The op that places page 0 of the PDF kept as `blob` on `doc`'s first page, as a form.
+fn place(doc: &Document, blob: BlobId) -> Op {
+    let page = doc.pages().unwrap().get(0).unwrap().id().clone();
+    let spec = ContentObjectSpec::Form { blob, page: 0 };
+    let at = Matrix::new([100.0, 0.0, 0.0, 100.0, 72.0, 72.0]);
+    let date = "D:20261130120000Z".parse().unwrap();
+    Op::from(AddContentObject::new(
+        ContentId::new("seal").unwrap(),
+        page,
+        spec,
+        at,
+        date,
+    ))
+}
+
+/// A plaintext document that can draw a placed page.
+fn target_document() -> Document {
+    open("encrypted/source.pdf", "").with_appearances(laminapdf_build::AnnotationAppearances)
+}
+
+/// Applies `op` to `target`; on success, saves it and asserts the output isn't encrypted.
+/// The result is the error's code, if any.
+fn apply_and_save(target: &mut Document, op: Op) -> Result<(), &'static str> {
+    target.apply_all(Origin::Local, [op]).map_err(|e| e.code())?;
+    let mut out = Vec::new();
+    target.save(&mut out, &SaveOptions::new()).unwrap();
+    assert!(!out.windows(8).any(|w| w == b"/Encrypt"));
+    Ok(())
+}
+
+/// A page of a PDF placed as a form (`AddContentObject`) is a copy too. A blob on its own opens
+/// with the empty password, and copying must be allowed.
 #[test]
-fn a_page_placed_as_a_form_needs_the_extract_permission() {
-    let place = |doc: &Document, blob: BlobId| {
-        let page = doc.pages().unwrap().get(0).unwrap().id().clone();
-        let spec = ContentObjectSpec::Form { blob, page: 0 };
-        let at = Matrix::new([100.0, 0.0, 0.0, 100.0, 72.0, 72.0]);
-        let date = "D:20261130120000Z".parse().unwrap();
-        Op::from(AddContentObject::new(
-            ContentId::new("seal").unwrap(),
-            page,
-            spec,
-            at,
-            date,
-        ))
-    };
-    let target = || open("encrypted/source.pdf", "").with_appearances(laminapdf_build::AnnotationAppearances);
+fn a_page_placed_as_a_form_from_a_blob_needs_the_extract_permission() {
     for path in ["corpus/enc.pdf", "encrypted/written/r6-owner-permissions.pdf"] {
-        let mut doc = target();
+        let mut doc = target_document();
         let blob = doc.add_blob(fixture(path));
-        let err = doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap_err();
-        assert_eq!(err.code(), "owner-password-required", "{path}: blob");
+        let op = place(&doc, blob);
+        assert_eq!(apply_and_save(&mut doc, op), REFUSED, "{path}");
     }
-    // The permissions password can't reach a blob: a source re-authorised as the owner still
-    // can't be placed, since the form opens its bytes again with the empty password.
+    let mut doc = target_document();
+    let blob = doc.add_blob(fixture("encrypted/r6-aes-256-empty.pdf"));
+    let op = place(&doc, blob);
+    assert_eq!(apply_and_save(&mut doc, op), Ok(()));
+}
+
+/// A file that needs a password to open can't be placed from its blob; added as a source with
+/// its open password it opens, restricted, and with its permissions password it is placed.
+#[test]
+fn a_page_of_a_file_with_an_open_password_is_placed_from_its_authorised_source() {
     let file = "r6-aes-256-user.pdf";
     let bytes = fixture(&format!("encrypted/{file}"));
-    let mut doc = target();
-    doc.add_source(bytes.clone(), Some(&password(file, "owner"))).unwrap();
-    assert!(
-        doc.source_document(&BlobId::of(&bytes))
-            .unwrap()
-            .cos()
-            .may_change_security()
-    );
-    let err = doc
-        .apply_all(Origin::Local, [place(&doc, BlobId::of(&bytes))])
-        .unwrap_err();
-    assert_eq!(
-        err.code(),
-        "content-object-invalid",
-        "needs a password the blob can't take"
-    );
-    let written = "encrypted/written/r6-owner-permissions.pdf";
-    let mut doc = target();
-    doc.add_source(fixture(written), Some(&owner_of_written())).unwrap();
-    let err = doc
-        .apply_all(Origin::Local, [place(&doc, BlobId::of(&fixture(written)))])
-        .unwrap_err();
-    assert_eq!(
-        err.code(),
-        "owner-password-required",
-        "the owner given for the source doesn't count"
-    );
-    let mut doc = target();
-    let blob = doc.add_blob(fixture("encrypted/r6-aes-256-empty.pdf"));
-    doc.apply_all(Origin::Local, [place(&doc, blob)]).unwrap();
+    let mut doc = target_document();
+    let blob = doc.add_blob(bytes.clone());
+    let op = place(&doc, blob);
+    assert_eq!(apply_and_save(&mut doc, op.clone()), Err("content-object-invalid"));
+    doc.add_source(bytes.clone(), Some(&password(file, "user"))).unwrap();
+    assert_eq!(apply_and_save(&mut doc, op.clone()), REFUSED);
+    doc.add_source(bytes, Some(&password(file, "owner"))).unwrap();
+    assert_eq!(apply_and_save(&mut doc, op), Ok(()));
+}
+
+/// A file that opens with the empty password but forbids copying is placed once its source is
+/// given the permissions password.
+#[test]
+fn a_page_of_a_restricted_file_is_placed_from_its_authorised_source() {
+    let path = "encrypted/written/r6-owner-permissions.pdf";
+    let mut doc = target_document();
+    let blob = doc.add_source(fixture(path), None).unwrap();
+    let op = place(&doc, blob);
+    assert_eq!(apply_and_save(&mut doc, op.clone()), REFUSED);
+    doc.add_source(fixture(path), Some(&owner_of_written())).unwrap();
+    assert_eq!(apply_and_save(&mut doc, op), Ok(()));
+}
+
+/// The empty owner password of an R4 file is not tried on its own: a placement is refused until
+/// it is given for the source, as extracting is until it is given for the document.
+#[test]
+fn an_empty_owner_password_places_a_page_once_given_for_the_source() {
+    let file = "r4-aes-128-empty-owner.pdf";
+    let bytes = fixture(&format!("encrypted/{file}"));
+    let mut doc = target_document();
+    let blob = doc.add_source(bytes.clone(), None).unwrap();
+    let op = place(&doc, blob);
+    assert_eq!(apply_and_save(&mut doc, op.clone()), REFUSED);
+    doc.add_source(bytes, Some(&password(file, "owner"))).unwrap();
+    assert_eq!(apply_and_save(&mut doc, op), Ok(()));
+}
+
+/// Replacing a placed page's bytes draws it again, from the new bytes' authorised source.
+#[test]
+fn a_placed_page_is_replaced_from_an_authorised_source() {
+    let file = "r6-aes-256-user.pdf";
+    let bytes = fixture(&format!("encrypted/{file}"));
+    let mut doc = target_document();
+    let plain = doc.add_blob(fixture("encrypted/source.pdf"));
+    let op = place(&doc, plain);
+    doc.apply_all(Origin::Local, [op]).unwrap();
+    let replacement = doc.add_source(bytes.clone(), Some(&password(file, "user"))).unwrap();
+    let page = doc.pages().unwrap().get(0).unwrap().id().clone();
+    let date = "D:20261130130000Z".parse().unwrap();
+    let swap = Op::from(UpdateContentObject::new(ContentId::new("seal").unwrap(), page, date).with_blob(replacement));
+    assert_eq!(apply_and_save(&mut doc, swap.clone()), REFUSED);
+    doc.add_source(bytes, Some(&password(file, "owner"))).unwrap();
+    assert_eq!(apply_and_save(&mut doc, swap), Ok(()));
 }
 
 /// A password that is both the user's and the owner's opens an R4 file as the user's; given

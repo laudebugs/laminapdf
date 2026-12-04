@@ -10,6 +10,7 @@ use super::spec::{ContentId, ContentLayer, ContentObjectSpec, TextBlock, is_twel
 use super::{Added, Tagging, add_object};
 use crate::annot::{AnnotColor, AnnotFont, Appearances, Opacity, TextAlign, TextSpan};
 use crate::blob::BlobStore;
+use crate::document::Sources;
 use crate::error::Result;
 use crate::op::Effect;
 use crate::wire;
@@ -181,6 +182,8 @@ impl AddText {
         let matrix = Matrix::new([1.0, 0.0, 0.0, -1.0, self.rect.x0.get(), self.rect.y1.get()]);
         add_object(
             doc,
+            // Text places no page of another PDF, so it reads no source.
+            &Sources::new(),
             appearances,
             blobs,
             &Added {

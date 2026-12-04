@@ -78,8 +78,8 @@ export interface Open {
   readonly retired: Promise<Document>[];
   /**
    * The passwords that may open the file and the copies drawn from its edits: the one it opened
-   * with, and those a protect in this session set (`keepKeys`). Tried in turn wherever a copy is
-   * opened, never sent to the page, and emptied when the document closes. JavaScript strings
+   * with, those a protect in this session set (`keepKeys`) and a permissions password given
+   * since (`keepKey`). Tried in turn wherever a copy is opened, never sent to the page, and emptied when the document closes. JavaScript strings
    * can't be wiped, so letting go of them is all the worker can do.
    */
   readonly keys: string[];
@@ -368,11 +368,15 @@ function openCopy(
       model.free();
       throw new RenderError("render-failed", "the module didn't load");
     }
-    // The password and bytes are kept only while a copy may yet need opening.
-    if (!wantsReopen(model)) opened.reopen = undefined;
+    // A save may have dropped the permissions password from the log: the copy gets the model's
+    // rights before the edits that needed them, and again after a protect among those edits.
+    await model.ensure(() => sameRights(opened, model));
     // It opened from the file as it was: the edits made since then come next.
     await catchUp(opened, copy, model);
     await model.ensure(() => sameRights(opened, model));
+    // The password and bytes are kept only while a copy may yet need opening: after the edits,
+    // so a copy that fails to make them can be opened again.
+    if (!wantsReopen(model)) opened.reopen = undefined;
     return model;
   })();
   opened.text = copy;
@@ -409,15 +413,26 @@ export function followEdit(opened: Open, action: EditAction): void {
 /**
  * After the model adopted a saved copy that rewrote the file (`historyCleared`): a copy opened
  * from then on can open from those bytes, with only the actions after the save to make, since
- * the model's history starts there too. With no copy open the log empties now; an open copy's
- * catch-up does it once it has made the save (`catchUp`). Between such saves the log keeps every
+ * the model's history starts there too. With no copy open the log is cut now (`cutLog`); an open
+ * copy's catch-up does it once it has made the save (`catchUp`). Between such saves the log keeps every
  * action, an incremental save's bytes with it, until the document no longer wants a copy: the
  * price of undoing past a save in a copy opened later.
  */
 export function rebaseReopen(opened: Open, adopted: Uint8Array, historyCleared: boolean): void {
   if (!historyCleared || opened.text !== undefined || opened.reopen === undefined) return;
   opened.reopen = { bytes: adopted, options: opened.reopen.options };
-  opened.edit.log.length = 0;
+  cutLog(opened.edit.log, opened.edit.log.length);
+}
+
+/**
+ * Drops the first `saved` actions of `log`, which a saved file now holds, but keeps the source
+ * documents and bytes they added: no file holds those, and later ops may name them. Returns how
+ * many it kept, at the front of `log`.
+ */
+function cutLog(log: EditAction[], saved: number): number {
+  const kept = log.slice(0, saved).filter((a) => typeof a === "object" && ("source" in a || "blob" in a));
+  log.splice(0, saved, ...kept);
+  return kept.length;
 }
 
 /** With no copy open and none that can open (`reopen` is gone), nothing will make the logged edits. */
@@ -438,8 +453,8 @@ async function catchUp(opened: Open, copy: TextCopy, doc: Document): Promise<voi
     // A save that rewrote the file: a copy opened later starts from it (`rebaseReopen`).
     if (typeof next === "object" && "adopted" in next && next.historyCleared && opened.reopen !== undefined) {
       opened.reopen = { bytes: next.adopted, options: opened.reopen.options };
-      log.splice(0, copy.made);
-      copy.made = 0;
+      // This copy has made what is kept.
+      copy.made = cutLog(log, copy.made);
     }
   }
   // Edits, saves and the switch run in edit.ts's `serial`, and each copy's catch-ups chain on
@@ -599,6 +614,16 @@ async function openModel(
     const tries = [...new Set([...keysOf(password), ...keys])];
     return { model: await openWithOne(open, withLimits, tries, e), needsPassword: true };
   }
+}
+
+/**
+ * Opens `bytes`, a saved copy of document `opened`, trying `opened.keys` when it needs a
+ * password, as a copy of an encrypted file does. It may count as opened with fewer rights than
+ * the model, so use it only to read and fill it, which no permission gates.
+ */
+export async function openSavedCopy(opened: Open, bytes: Uint8Array): Promise<Document> {
+  const { model } = await openModel((o) => Document.open(bytes, o), {}, opened.keys);
+  return model;
 }
 
 /** The passwords a document opened with `password` keeps: none for no password or the empty one. */
@@ -764,6 +789,11 @@ export function forbiddenBy(model: Document): Forbidden[] {
   return info === undefined ? [] : forbiddenOf(info.permissions, info.openedWith);
 }
 
+/** Keeps `password` among those tried where a copy of document `opened` is opened or authorised. */
+export function keepKey(opened: Open, password: string): void {
+  if (!opened.keys.includes(password)) opened.keys.push(password);
+}
+
 /**
  * Keeps the passwords a protect among `ops` sets, so the copies drawn from the edits and a copy
  * opened from the file it saves open: the permissions password first, which opens them as the
@@ -774,7 +804,7 @@ export function keepKeys(opened: Open, ops: readonly Op[]): void {
     if (op.op !== "setEncryption") continue;
     const { user, owner } = op.args as { readonly user?: string | null; readonly owner?: string | null };
     for (const key of [owner, user]) {
-      if (typeof key === "string" && key !== "" && !opened.keys.includes(key)) opened.keys.push(key);
+      if (typeof key === "string" && key !== "") keepKey(opened, key);
     }
   }
 }

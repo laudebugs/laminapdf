@@ -5,9 +5,8 @@
 // now; the answers that differ become the ops, and the copy is let go.
 
 import type { FormDataFormat, FormDataReport, FormField, Op } from "@laminapdf/sdk";
-import { Document } from "@laminapdf/sdk";
 import type { FormImportPlan } from "../protocol.js";
-import { current, extractModule, textModel } from "./document.js";
+import { current, extractModule, openSavedCopy, textModel } from "./document.js";
 import { serial } from "./edit.js";
 
 /** Document `id`'s answers as a file in `format`, as its edits leave them; the PDF doesn't change. */
@@ -47,14 +46,15 @@ function valueOps(before: readonly FormField[], after: readonly FormField[]): Op
  * can't read (`interchange-malformed`, `interchange-unknown-format`).
  */
 export function planFormImport(bytes: Uint8Array, id: number, signal: AbortSignal): Promise<FormImportPlan> {
-  return serial(current(id), async () => {
+  const opened = current(id);
+  return serial(opened, async () => {
     const model = await textModel(signal);
     const { bytes: saved } = await model.ensure(() => model.saveCopy({ mode: "auto", invalidateSignatures: true }), {
       signal,
     });
     const before = await model.ensure(() => model.formFields(), { signal });
     await extractModule();
-    const scratch = await Document.open(saved);
+    const scratch = await openSavedCopy(opened, saved);
     try {
       const report: FormDataReport = scratch.importFormData(bytes);
       const after = scratch.formFields();

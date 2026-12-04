@@ -165,9 +165,11 @@ pub enum ContentObjectSpec {
     },
     /// A page of a PDF from the blob store, drawn as a form: a logo or a stamp kept as vectors and
     /// text. It is drawn as the page shows (its `/Rotate` applied), without its annotations and
-    /// its marked content. The PDF is opened with the empty password; an encrypted one whose
-    /// limits forbid copying is refused with `owner-password-required` (decided by the owner,
-    /// #900).
+    /// its marked content. A source document held with the same bytes
+    /// ([`Document::add_source`](crate::Document::add_source)) is read as it was opened and
+    /// authorised; else the PDF is opened with the empty password. An encrypted one whose limits
+    /// forbid copying is refused with `owner-password-required` (decided by the owner, #900), and
+    /// one that needs a password nobody gave with `content-object-invalid`.
     Form {
         /// The PDF's bytes.
         #[cfg_attr(feature = "tsify", tsify(type = "string"))]

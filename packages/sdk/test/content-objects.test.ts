@@ -12,7 +12,8 @@ import {
   type Stroke,
 } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
-import { read } from "./helpers.js";
+import listed from "../../../fixtures/encrypted/passwords.json" with { type: "json" };
+import { read, thrown } from "./helpers.js";
 
 beforeAll(async () => {
   await init();
@@ -49,6 +50,21 @@ describe("content placed on pages", () => {
       ["logo", "image", "front", 1, [72, 72, 200, 136]],
       ["wordmark", "form", "front", 1, [300, 72, 420, 132]],
     ]);
+  });
+
+  it("places a page of a protected PDF from its source, once added with the permissions password", () => {
+    const file = "r6-aes-256-user.pdf";
+    const { user, owner } = listed.files[file];
+    const bytes = read(`fixtures/encrypted/${file}`);
+    using doc = Document.open(read("fixtures/corpus/hello.pdf"));
+    const { id } = doc.addSource(bytes, { password: user });
+    const place = () =>
+      doc.content.add(0, { id: "seal", object: { form: { blob: id, page: 0 } }, matrix: IDENTITY, modified: AT });
+    expect(thrown(place)).toMatchObject({ code: "owner-password-required" });
+    doc.addSource(bytes, { password: owner });
+    place();
+    using again = savedAndReopened(doc);
+    expect(again.content.added(0).map((o) => o.id)).toEqual(["seal"]);
   });
 
   it("[cap B.05 pdf round-trip] draws a line, a rectangle, an ellipse and a polygon that reopen with their paths", () => {

@@ -30,6 +30,7 @@ The result is the original bytes, unchanged, followed by one revision. The band 
 ## Limits
 
 - **Image formats:** JPEG and PNG work, and a PNG keeps its transparency. Convert other formats first; anything else fails with [`content-object-invalid`](/reference/codes/content-object-invalid/).
+- **Protected PDFs:** some PDFs need a password or forbid copying. To place a page of one, call `addSource` with its bytes and the password; only the permissions password lifts a limit. Then use the ID it returns as the object's `blob`. The password stays out of the edit and out of the saved file. See [`owner-password-required`](/reference/codes/owner-password-required/).
 - **In the browser:** placing objects works in every module, the base module included.
 
 Next: [edit what a page draws](/recipes/edit-objects/), to move and change the objects a page already had.

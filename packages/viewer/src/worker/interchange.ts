@@ -1,14 +1,16 @@
 // Comments to and from other apps, and the comment summary, in the document worker.
 // Export and the import preview read the extract module's document, which follows the edit
 // session, so they give the document as it is now, edits included. Import is an edit (edit.ts's
-// `importComments`). The summary is a new document: the worker writes the open document as a save
-// would, opens that copy in the text module (which has the fonts), lays the summary out, saves it
-// and lets both go, so the edit session is untouched and the page only ever holds the saved bytes.
+// `importComments`). The summary is a new document, laid out by the open model in the text module
+// (which has the fonts), so an encrypted file is read with the password it opened with and any
+// permissions password given since. The worker may first move the model to its text-module copy,
+// which has the same history and rights. The summary adds no edit, and the page only ever holds
+// its saved bytes.
 
 import type { ExportCommentsOptions, ImportCommentsOptions, ImportSummary } from "@laminapdf/sdk";
-import { Document, Font, loadText } from "@laminapdf/sdk";
+import { Font } from "@laminapdf/sdk";
 import type { CommentSummaryRequest, MadeSummary } from "../protocol.js";
-import { current, textModel } from "./document.js";
+import { current, switchToTextCopy, textModel } from "./document.js";
 import { serial } from "./edit.js";
 
 /** Document `id`'s comments as a file in the format `options` name, as its edits leave them; the PDF doesn't change. */
@@ -38,35 +40,32 @@ export function previewImport(
 }
 
 /**
- * A summary of document `id`'s comments as its edits leave them. The worker runs it as one call
- * (one call, not a stepped job), so a cancel only drops the answer: the call stops waiting and the bytes are let go.
+ * A summary of document `id`'s comments as its edits leave them. The model becomes its
+ * text-module copy if it isn't one yet, as for a text box in any font. The worker runs the
+ * summary as one call, not a stepped job, so a cancel only drops the answer: the call stops
+ * waiting and the bytes are let go. A cancel during the move to the text copy takes effect
+ * once the copy is open.
  *
  * @throws `missing-glyph` for text no given font draws, `font-not-embedded`, `invalid-font`,
- *   `limit-exceeded`; a save's refusal (an encrypted document's `encrypted-base`).
+ *   `limit-exceeded`; the text module's load error; an Error when the file's bytes were let go,
+ *   so no text copy can open.
  */
 export function commentSummary(request: CommentSummaryRequest, id: number, signal: AbortSignal): Promise<MadeSummary> {
-  return serial(current(id), async () => {
-    const { model } = current(id);
-    const { bytes } = await model.ensure(() => model.saveCopy({ mode: "auto", invalidateSignatures: true }), {
-      signal,
-    });
-    await loadText();
+  const opened = current(id);
+  return serial(opened, async () => {
+    await switchToTextCopy(opened, true);
     signal.throwIfAborted();
-    const scratch = Document.open(bytes);
+    const { model } = opened;
+    const [font, ...fallbacks] = request.fonts.map((face) => Font.fromBytes(face));
+    if (font === undefined) throw new Error("a comment summary needs a font");
+    const { fonts: _, ...asked } = request;
+    const summary = await model.ensure(() => model.commentSummary({ ...asked, font, fallbacks }), { signal });
     try {
-      const [font, ...fallbacks] = request.fonts.map((face) => Font.fromBytes(face));
-      if (font === undefined) throw new Error("a comment summary needs a font");
-      const { fonts: _, ...asked } = request;
-      const summary = scratch.commentSummary({ ...asked, font, fallbacks });
-      try {
-        const warnings = summary.warnings.map(({ code, data }) => ({ code, ...(data === undefined ? {} : { data }) }));
-        signal.throwIfAborted();
-        return { bytes: summary.save(), warnings };
-      } finally {
-        summary.free();
-      }
+      const warnings = summary.warnings.map(({ code, data }) => ({ code, ...(data === undefined ? {} : { data }) }));
+      signal.throwIfAborted();
+      return { bytes: summary.save(), warnings };
     } finally {
-      scratch.free();
+      summary.free();
     }
   });
 }
