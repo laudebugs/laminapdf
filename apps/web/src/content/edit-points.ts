@@ -318,13 +318,3 @@ export function removePoint(outline: PathOutline, index: number): { outline: Pat
   }
   return { outline: withSteps([...steps.slice(0, index), ...steps.slice(index + 1)]), index: Math.max(index - 1, 0) };
 }
-
-/** Whether `outline` has a point at step `index`. */
-export function hasPoint(outline: PathOutline, index: number): boolean {
-  return anchorAt(outline.steps, index) !== undefined;
-}
-
-/** The anchors of `outline` a person can reach: the same as `anchorsOf`, with the handles of the one at `selected` only (the others stay quiet). */
-export function visibleHandles(anchors: readonly Anchor[], selected: number): readonly Anchor[] {
-  return anchors.filter((a) => a.step === selected);
-}

@@ -47,7 +47,7 @@ export interface LayerHost {
 }
 
 /** What a pointer can take hold of while a path's points are edited. */
-export type PointKind = "anchor" | "in" | "out";
+type PointKind = "anchor" | "in" | "out";
 
 /** The points of the path being edited (Paper A05, Edit points): its outline, every anchor, and the selected anchor's handles. */
 export interface PointsView {

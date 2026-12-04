@@ -201,8 +201,8 @@ fn clipping_a_shape_changes_only_its_box() {
         let quarter = RectPt::new(
             was.x0,
             was.y0,
-            Pt::new((was.x0.get() + was.x1.get()) / 2.0),
-            Pt::new((was.y0.get() + was.y1.get()) / 2.0),
+            Pt::new(was.x0.get().midpoint(was.x1.get())),
+            Pt::new(was.y0.get().midpoint(was.y1.get())),
         );
         let edit = ContentEdit::SetClip {
             object: circle.object,
