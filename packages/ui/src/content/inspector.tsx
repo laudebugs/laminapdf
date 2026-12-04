@@ -75,6 +75,38 @@ export interface ContentShapeFields {
   readonly width: ContentChoice<number>;
 }
 
+/** What the file did around a path it already had, and what Edit points opens (Paper A05). */
+export interface ContentVectorFields {
+  /** Opens the path's points to edit; absent for an object that isn't one path. */
+  readonly onEditPoints?: () => void;
+  /** Present when the file clips the object to a shape. */
+  readonly clipped?: { readonly note: string; readonly onRelease: () => void };
+  /** Present when the object draws through a mask. */
+  readonly masked?: { readonly note: string; readonly onRelease: () => void };
+}
+
+/** The point being edited: where it is, its type and the way to the next ones (Paper A05, "Edit points"). */
+export interface ContentPointFields {
+  /** "West bar · point 2 of 4 · part of the original page". */
+  readonly title: string;
+  readonly x: number;
+  readonly y: number;
+  /** Moves the point; the other coordinate keeps its value. */
+  readonly onChange: (change: Partial<Record<"x" | "y", number>>) => void;
+  /** Corner or smooth. */
+  readonly kind: ContentChoice<"corner" | "smooth">;
+  readonly onPrevious: () => void;
+  readonly onNext: () => void;
+  /** Adds a point halfway along the segment after this one, and selects it. */
+  readonly onAdd: () => void;
+  /** Deletes the point; absent when the path is down to its fewest. */
+  readonly onDelete: (() => void) | undefined;
+  /** Why Delete is off, shown under it. */
+  readonly leastNote: string;
+  /** Closes the points and leaves the path picked. */
+  readonly onDone: () => void;
+}
+
 /** An image's file line and alternative text. */
 export interface ContentImageFields {
   /** "northwind-logo.png · 640 × 196 px · PNG"; left out for a picture the file already had. */
@@ -106,6 +138,9 @@ export interface ContentInspectorProps {
   readonly opacity?: ContentChoice<number>;
   readonly text?: ContentTextFields;
   readonly shape?: ContentShapeFields;
+  readonly vector?: ContentVectorFields;
+  /** Set while the points of a path the file had are edited: the inspector shows these in place of the rest. */
+  readonly points?: ContentPointFields;
   readonly image?: ContentImageFields;
   /** Alternative text, for a picture or a shape, and whether it is decoration. */
   readonly alt?: {
@@ -460,6 +495,91 @@ function ArrangeFields({
   );
 }
 
+/** Edit points, and what clips or masks the path with the way to release each. */
+function VectorBlock({ vector, disabled }: { vector: ContentVectorFields; disabled: boolean }): ReactNode {
+  return (
+    <fieldset className="paper-content-vector">
+      <legend className="paper-field-label">{laterMessage("content.shape.clipping")}</legend>
+      {vector.onEditPoints === undefined ? null : (
+        <Button size={26} icon="polygon" isDisabled={disabled} onPress={vector.onEditPoints}>
+          {laterMessage("content.points.edit")}
+        </Button>
+      )}
+      {vector.clipped === undefined ? null : (
+        <>
+          <p className="paper-comment-text-note">{vector.clipped.note}</p>
+          <Button size={26} isDisabled={disabled} onPress={vector.clipped.onRelease}>
+            {laterMessage("content.releaseClip")}
+          </Button>
+        </>
+      )}
+      {vector.masked === undefined ? null : (
+        <>
+          <p className="paper-comment-text-note">{vector.masked.note}</p>
+          <Button size={26} isDisabled={disabled} onPress={vector.masked.onRelease}>
+            {laterMessage("content.releaseMask")}
+          </Button>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+/** The inspector while a path's points are edited: the point's X and Y and type, the way to its neighbours, Add, Done and Delete. */
+function PointsBlock({ points, disabled }: { points: ContentPointFields; disabled: boolean }): ReactNode {
+  return (
+    <>
+      <fieldset className="paper-content-geometry">
+        <legend className="paper-field-label">{laterMessage("content.geometry")}</legend>
+        <div className="paper-content-geometry-grid">
+          <NumberField
+            label={laterMessage("content.points.x")}
+            value={points.x}
+            disabled={disabled}
+            onCommit={(x) => points.onChange({ x })}
+          />
+          <NumberField
+            label={laterMessage("content.points.y")}
+            value={points.y}
+            disabled={disabled}
+            onCommit={(y) => points.onChange({ y })}
+          />
+        </div>
+      </fieldset>
+      <div className="paper-field">
+        <span className="paper-field-label" aria-hidden="true">
+          {laterMessage("content.points.type")}
+        </span>
+        <PressedGroup label={laterMessage("content.points.type")} className="paper-comment-text-toggles">
+          {(["corner", "smooth"] as const).map((kind) => (
+            <ToggleButton
+              key={kind}
+              isSelected={points.kind.value === kind}
+              isDisabled={disabled}
+              onChange={chooseOnPress(kind, points.kind.onChange)}
+            >
+              {laterMessage(`content.points.${kind}`)}
+            </ToggleButton>
+          ))}
+        </PressedGroup>
+      </div>
+      <fieldset className="paper-content-arrange">
+        <legend className="paper-field-label">{laterMessage("content.points.title.short")}</legend>
+        <Button size={26} isDisabled={disabled} onPress={points.onPrevious}>
+          {laterMessage("content.points.previous")}
+        </Button>
+        <Button size={26} isDisabled={disabled} onPress={points.onNext}>
+          {laterMessage("content.points.next")}
+        </Button>
+        <Button size={26} isDisabled={disabled} onPress={points.onAdd}>
+          {laterMessage("content.points.add")}
+        </Button>
+      </fieldset>
+      {points.onDelete === undefined ? <p className="paper-comment-text-note">{points.leastNote}</p> : null}
+    </>
+  );
+}
+
 /** A picture's file line, Replace… and note, then its crop. */
 function ImageBlock({ image, disabled }: { image: ContentImageFields; disabled: boolean }): ReactNode {
   return (
@@ -559,6 +679,28 @@ export function AlignmentField(props: {
 /** The inspector's content for one added object. */
 export function ContentInspector(props: ContentInspectorProps): ReactNode {
   const disabled = props.locked !== undefined;
+  if (props.points !== undefined) {
+    return (
+      <div className="paper-comment-inspector paper-content-inspector">
+        <header className="paper-comment-inspector-head">
+          <h2 className="paper-comment-inspector-title">{props.title}</h2>
+          <p className="paper-comment-inspector-context">{props.points.title}</p>
+        </header>
+        {props.locked === undefined ? null : <p className="paper-comment-inspector-locked">{props.locked}</p>}
+        <PointsBlock points={props.points} disabled={disabled} />
+        <div className="paper-comment-inspector-actions">
+          <Button size={30} variant="primary" onPress={props.points.onDone}>
+            {laterMessage("content.done")}
+          </Button>
+          {props.points.onDelete === undefined ? null : (
+            <Button size={30} variant="danger" icon="delete" isDisabled={disabled} onPress={props.points.onDelete}>
+              {laterMessage("content.points.delete")}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="paper-comment-inspector paper-content-inspector">
       <header className="paper-comment-inspector-head">
@@ -570,6 +712,7 @@ export function ContentInspector(props: ContentInspectorProps): ReactNode {
       {props.text === undefined ? null : <TextFields text={props.text} disabled={disabled} />}
       {props.geometry === undefined ? null : <GeometryFields geometry={props.geometry} disabled={disabled} />}
       {props.shape === undefined ? null : <ShapeFields shape={props.shape} disabled={disabled} />}
+      {props.vector === undefined ? null : <VectorBlock vector={props.vector} disabled={disabled} />}
       {props.opacity === undefined ? null : <OpacityField opacity={props.opacity} disabled={disabled} />}
       {props.arrange === undefined ? null : <ArrangeFields arrange={props.arrange} disabled={disabled} />}
       {props.alt === undefined ? null : <AltBlock alt={props.alt} disabled={disabled} />}

@@ -164,3 +164,50 @@
 [data-tool="contentPlace"] {
   cursor: crosshair;
 }
+
+/* The points of a path being edited (Paper A05): the path dashed, its anchors 8 px squares (the
+   selected one filled), the selected anchor's handles 6 px circles on stems; a 24 px hit area. */
+.lamina-content-path {
+  fill: none;
+  stroke: var(--paper-accent);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.lamina-content-point {
+  position: absolute;
+  inline-size: 24px;
+  block-size: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+}
+
+.lamina-content-point[hidden] {
+  display: none;
+}
+
+.lamina-content-point::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 8px;
+  block-size: 8px;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  background: #fff;
+  border: 1.5px solid var(--paper-accent);
+}
+
+.lamina-content-point.is-selected::after {
+  background: var(--paper-accent);
+}
+
+.lamina-content-point-in::after,
+.lamina-content-point-out::after {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+}

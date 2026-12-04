@@ -2,9 +2,18 @@
 // or "Text block", their position and size, Arrange, Delete, and for one picture Replace, Crop and
 // alternative text. Apart from the DOM. Each field is one `EditContent` op through the controller.
 
-import type { ContentInspectorProps } from "@laminapdf/ui/editing";
-import { laterMessage } from "@laminapdf/ui/editing";
+import type { PaintSetting, PathDetails } from "@laminapdf/sdk";
+import type {
+  ContentChoice,
+  ContentInspectorProps,
+  ContentPointFields,
+  ContentShapeFields,
+  ContentVectorFields,
+} from "@laminapdf/ui/editing";
+import { type CONTENT_DASHES, type ContentColour, laterMessage } from "@laminapdf/ui/editing";
 import type { ContentController } from "./controller.ts";
+import { colourIdOf, rgbOfColour } from "./inspector-props.ts";
+import { colour, rgbOf } from "./ops.ts";
 import { type Original, type Picked, pickKind } from "./original.ts";
 
 /** What the inspector needs besides the pick. */
@@ -64,6 +73,81 @@ function pictureProps(
   };
 }
 
+/** A fill or outline as the inspector's swatches hold it: a colour of the palette, `none`, or nothing for a colour they don't have. */
+function swatchOf(setting: PaintSetting | undefined): ContentColour | "none" | undefined {
+  if (setting === undefined) return undefined;
+  if (setting === "none") return "none";
+  return colourIdOf(rgbOf(setting.colour));
+}
+
+/** The paint a swatch sets. */
+function settingOf(choice: ContentColour | "none" | undefined): PaintSetting | undefined {
+  if (choice === undefined) return undefined;
+  return choice === "none" ? "none" : { colour: colour(rgbOfColour(choice)) };
+}
+
+/** The line pattern a path's dash lengths draw: none is solid, a zero-length dash is dots. */
+function patternOf(dash: readonly number[]): (typeof CONTENT_DASHES)[number] {
+  if (dash.length === 0) return "solid";
+  return dash[0] === 0 ? "dotted" : "dashed";
+}
+
+/** Fill, outline, line and width of the one picked shape. */
+function shapeProps(controller: ContentController, paint: PathDetails): ContentShapeFields {
+  const originals = controller.originals;
+  const choose = (which: "fill" | "stroke"): ContentChoice<ContentColour | "none" | undefined> => ({
+    value: swatchOf(paint[which]),
+    onChange: (value) => {
+      const setting = settingOf(value);
+      if (setting !== undefined) void originals.setPaint({ [which]: setting });
+    },
+  });
+  return {
+    fill: choose("fill"),
+    stroke: choose("stroke"),
+    dash: { value: patternOf(paint.dash), onChange: (dash) => void originals.setPaint({ line: { dash } }) },
+    width: { value: paint.lineWidth, onChange: (width) => void originals.setPaint({ line: { width } }) },
+  };
+}
+
+/** Edit points, and what clips or masks the pick, with the way to release each. */
+function vectorProps(controller: ContentController, pick: Picked): ContentVectorFields | undefined {
+  const originals = controller.originals;
+  const { clipped, masked } = originals.coverOf(pick);
+  const one = pick.objects.length === 1 ? pick.objects[0] : undefined;
+  const editable = one?.kind === "path";
+  if (!editable && !clipped && !masked) return undefined;
+  return {
+    ...(editable ? { onEditPoints: () => void originals.editPoints() } : {}),
+    ...(clipped
+      ? { clipped: { note: laterMessage("content.shape.clipped"), onRelease: () => void originals.releaseClip() } }
+      : {}),
+    ...(masked
+      ? { masked: { note: laterMessage("content.shape.masked"), onRelease: () => void originals.releaseMask() } }
+      : {}),
+  };
+}
+
+/** The point being edited, as the inspector's fields hold it. */
+function pointProps(controller: ContentController, name: string): ContentPointFields | undefined {
+  const originals = controller.originals;
+  const info = originals.pointInfo();
+  if (info === undefined) return undefined;
+  return {
+    title: laterMessage("content.points.title", { name, point: info.position, total: info.total }),
+    x: info.anchor.at.x,
+    y: info.anchor.at.y,
+    onChange: (change) => void originals.setPointTo(change),
+    kind: { value: info.anchor.kind, onChange: (kind) => void originals.setPointKind(kind) },
+    onPrevious: () => originals.stepPoint("previous"),
+    onNext: () => originals.stepPoint("next"),
+    onAdd: () => void originals.addPointAfter(),
+    onDelete: originals.canDeletePoint ? () => void originals.deletePoint() : undefined,
+    leastNote: laterMessage("content.points.least"),
+    onDone: () => originals.donePoints(),
+  };
+}
+
 /** The name of the action that deletes the pick: "Delete image", "Delete shapes". */
 export function deleteLabelOf(pick: Picked): string {
   const kind = pickKind(pick);
@@ -89,6 +173,9 @@ export function originalInspectorProps(
     laterMessage("content.original.history"),
   ];
   const locked = refusal === undefined ? options.locked : refusalText(refusal);
+  const paint = originals.paintOf();
+  const vector = vectorProps(controller, pick);
+  const points = pointProps(controller, originals.title(pick));
   return {
     title: originals.title(pick),
     context: laterMessage("content.original.context", { page: pick.page + 1 }),
@@ -112,5 +199,10 @@ export function originalInspectorProps(
     ...(kind === "text" && refusal === undefined ? { onEditText: () => controller.editText() } : {}),
     ...(locked === undefined ? {} : { locked }),
     ...(one !== undefined && one.kind === "image" ? pictureProps(controller, one, options) : {}),
+    ...(one !== undefined && one.kind === "path" && paint !== undefined
+      ? { shape: shapeProps(controller, paint) }
+      : {}),
+    ...(vector === undefined ? {} : { vector }),
+    ...(points === undefined ? {} : { points }),
   };
 }

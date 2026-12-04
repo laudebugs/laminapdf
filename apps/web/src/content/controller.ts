@@ -117,6 +117,8 @@ export interface ContentState {
   readonly selected: Item | undefined;
   /** The objects the page already drew that are picked (Select over what the file had). */
   readonly picked: Picked | undefined;
+  /** Changes with the points and the paint of the picked shape, which the inspector shows. */
+  readonly revision: number;
   /** The lines of the page's own text that Edit text has picked. */
   readonly textPick: TextPick | undefined;
   /** The line of the page's own text being typed into. */
@@ -225,6 +227,7 @@ export class ContentController {
       shape: "rect",
       selected: undefined,
       picked: undefined,
+      revision: 0,
       textPick: undefined,
       textTyping: undefined,
       menuAt: undefined,
@@ -241,6 +244,7 @@ export class ContentController {
     this.#layer = new ContentLayer(viewer, this.#layerHost());
     this.#originals = new Originals({
       contentObjects: (page) => engine.contentObjects(page),
+      pathDetails: (page, ref) => engine.pathDetails(page, ref),
       itemsOn: (page) => this.itemsOn(page),
       pageId: (page) => this.#pageId(page),
       pageSize: (page) => this.sizeOf(page),
@@ -638,7 +642,8 @@ export class ContentController {
   /** The pick changed: the state, the inspector and the layer follow it. */
   #pickChanged(): void {
     const picked = this.#originals.pick;
-    if (picked !== this.#state.picked) this.#set({ picked });
+    const revision = this.#originals.revision;
+    if (picked !== this.#state.picked || revision !== this.#state.revision) this.#set({ picked, revision });
     if (picked !== undefined) {
       this.#layout.openInspector({ id: CONTENT_INSPECTOR, selection: true });
       if (this.#state.tool !== "select") this.useTool("select");
@@ -834,7 +839,8 @@ export class ContentController {
   nudgeSelection(dx: number, dy: number): void {
     const item = this.#state.selected;
     if (item === undefined) {
-      this.#originals.nudge(dx, dy);
+      if (this.#originals.editingPoints) void this.#originals.nudgePoint(dx, dy);
+      else this.#originals.nudge(dx, dy);
       return;
     }
     if (this.#nudge !== undefined) clearTimeout(this.#nudge.timer);
@@ -1866,6 +1872,7 @@ export class ContentController {
       this.#draft = undefined;
       this.#render();
     } else if (this.#state.menuAt !== undefined) this.closeMenu();
+    else if (this.#originals.editingPoints) this.#originals.donePoints();
     else if (this.#text.editor.pick !== undefined) this.#text.editor.clear();
     else if (this.#state.tool !== "select") this.useTool("select");
     else if (this.#state.selected !== undefined) this.select(0);
@@ -1893,6 +1900,7 @@ export class ContentController {
       const from = { x: size.width / 2 - DEFAULT_SHAPE / 2, y: size.height / 2 - DEFAULT_SHAPE / 2 };
       void this.#finishShape({ kind: "shape", page, from, shape }, from, false, false);
     } else if (this.#state.selected?.kind === "text") this.editSelectedText();
+    else if (this.#originals.pick !== undefined && !this.#originals.editingPoints) void this.#originals.editPoints();
     else return;
     event.preventDefault();
   }
@@ -1902,7 +1910,9 @@ export class ContentController {
     if (this.#locked()) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      this.deleteSelection();
+      // The point being edited goes, not the path.
+      if (this.#originals.editingPoints) void this.#originals.deletePoint();
+      else this.deleteSelection();
       return;
     }
     // The lines of the page's own text have no place to nudge: the arrow keys keep scrolling the page.
@@ -1937,6 +1947,7 @@ export class ContentController {
     return {
       pageSize: (page) => this.sizeOf(page),
       onHandle: (handle, event) => this.#startHandle(handle, event),
+      onPoint: (kind, step) => this.#startPoint(kind, step),
       onType: (text) => this.#typed(text),
       onTypeResume: () => this.#resumeTyping(),
       onTypeEnd: (why, next) => {
@@ -1959,6 +1970,18 @@ export class ContentController {
     if (from === undefined) return;
     if (item === undefined) this.#originals.startHandle(handle, from);
     else this.#drag = { kind: "handle", item, handle, from };
+    this.#followPointer();
+  }
+
+  /** A press on an anchor or a handle of the path whose points are being edited. */
+  #startPoint(kind: "anchor" | "in" | "out", step: number): void {
+    if (this.#locked() || this.#originals.pick === undefined) return;
+    this.#originals.startPoint(kind, step);
+    this.#followPointer();
+  }
+
+  /** Follows the pointer until it is let go or taken away, as a drag over the page. */
+  #followPointer(): void {
     const move = (e: PointerEvent) => this.#move(e);
     const stop = () => {
       window.removeEventListener("pointermove", move);
@@ -2028,8 +2051,11 @@ export class ContentController {
     const { names, refusal } = this.#originals.handles();
     const { hover, marquee } = this.#originals.view();
     const locked = refusal !== undefined || this.#locked();
+    const points = this.#originals.pointsView();
     return {
-      ...(pick === undefined || frame === undefined
+      // While a path's points are edited, they stand in for the frame and its handles.
+      ...(points === undefined ? {} : { points }),
+      ...(pick === undefined || frame === undefined || points !== undefined
         ? {}
         : { selection: { page: pick.page, frame, handles: names, turn: true, locked } }),
       ...(hover === undefined ? {} : { hover }),
