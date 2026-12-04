@@ -36,7 +36,7 @@ A05 in the web and desktop readers. With E6e's Select tool, people select the im
 
 **Out of scope** (and which todo covers it)
 
-- Edit points, paint, clips and masks → [E7h](../ongoing/E7h-vector-clipping-masks.md)
+- Edit points, paint, clips and masks → [E7h](../done/E7h-vector-clipping-masks.md)
 - Editing the text of a text block → [E7l](../done/E7l-inline-text-editor.md)
 
 **Editor facts**

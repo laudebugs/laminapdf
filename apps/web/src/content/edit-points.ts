@@ -29,7 +29,7 @@ export interface Anchor {
 export type HandleSide = "in" | "out";
 
 type Step = PathStep;
-type Pair = readonly [number, number];
+type Pair = [number, number];
 
 const point = ([x, y]: Pair): Point => ({ x, y });
 const pair = (p: Point): Pair => [p.x, p.y];
@@ -257,7 +257,10 @@ export function addAfter(outline: PathOutline, index: number): { outline: PathOu
   if (from === undefined || following === undefined) return { outline, index };
   if (to === undefined) {
     // A close: the segment back to the start of the part.
-    const start = steps.slice(0, index + 1).findLast((s) => typeof s !== "string" && "move" in s);
+    const start = steps
+      .slice(0, index + 1)
+      .reverse()
+      .find((s) => typeof s !== "string" && "move" in s);
     const home = endOf(start);
     if (home === undefined) return { outline, index };
     const mid = scaled(plus(from, home), 0.5);

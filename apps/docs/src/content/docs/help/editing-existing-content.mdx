@@ -1,6 +1,6 @@
 ---
 title: Move, resize and delete what a page already has
-description: Select the images, shapes and text blocks a PDF already has, then move, resize, turn, crop, restack, replace or delete them, and keep a PDF/UA file honest.
+description: Select the images, shapes and text blocks a PDF already has, then move, resize, crop, restack, replace, reshape, recolour or delete them, and keep PDF/UA honest.
 ---
 
 In Edit mode, **Select** also picks what the file had before you opened it: its pictures, its drawn shapes and its blocks of text. This page covers the web reader at [app.laminapdf.com](https://app.laminapdf.com).
@@ -27,13 +27,23 @@ Text keeps its font. A corner handle scales the text. To change the words in a t
 
 For one picture, the inspector has **Replace…** to swap in another file, and **Crop** insets that cut the picture in from each edge. A cropped picture keeps its full image inside the file. If another page draws the same picture, only this page changes.
 
+## Shapes: points, colour and clipping
+
+For one shape, the inspector shows its **Fill**, **Outline**, line pattern and width. Choose a colour and the shape changes at once; **None** takes the fill or outline away. A colour the inspector doesn't offer, such as a pattern, shows no swatch pressed until you choose one.
+
+**Edit points** (or Enter) opens the shape's points. Each corner is a square on the page and the selected one is filled. Drag a point to move it. A smooth point also shows two round handles that bend the curves on either side of it; drag one and the other keeps its line.
+
+The inspector does the same by typing. **X** and **Y** move the selected point, and **Corner** and **Smooth** change its type. **Previous point** and **Next point** step round the shape. **Add point after** puts a new point halfway along the next edge, and **Delete point** removes it (a shape keeps at least two). The arrow keys nudge the selected point. **Done**, or Escape, goes back to the shape.
+
+A file can clip a shape to another shape, or draw it through a mask. The inspector says so under **Shape and clipping**. **Release clipping** takes the clipping off the shape, so it draws whole, and **Release mask** draws it without its mask. Releasing a clip removes the clipping path from the page, so the objects after it move up one place in the list; Select the shape again to go on. If another page draws the same picture, only this page loses its mask.
+
 ## What can't be changed
 
 An object Lamina PDF can't change safely, such as a path that clips what is drawn after it, or a kind of drawing it doesn't edit yet, is outlined without handles. The inspector says why. Select, arrange and delete are off for it.
 
 ## Context menu
 
-Right-click an object, or press Shift+F10 or the menu key, for the arrange commands, **Replace image…** and **Delete**. Every action is also in the command palette.
+Right-click an object, or press Shift+F10 or the menu key, for the arrange commands, **Replace image…**, **Edit points**, **Release clipping**, **Release mask** and **Delete**. Every action is also in the command palette.
 
 ## Standards the file claims
 

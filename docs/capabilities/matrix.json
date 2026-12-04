@@ -234,8 +234,8 @@
           "target": "round-trip",
           "surfaces": {
             "core": "round-trip",
-            "pdf": null,
-            "web": null,
+            "pdf": "round-trip",
+            "web": "round-trip",
             "desktop": null
           }
         },
@@ -282,8 +282,8 @@
           "target": "round-trip",
           "surfaces": {
             "core": "round-trip",
-            "pdf": null,
-            "web": null,
+            "pdf": "round-trip",
+            "web": "round-trip",
             "desktop": null
           }
         },

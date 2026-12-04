@@ -155,18 +155,18 @@ describe(`vector edits of what a file already drew in ${BROWSER}`, () => {
     // The red rectangle: picked, then opened in Edit points, on its first of four points.
     await clickWhenRead(view, 200, 140, "Shape");
     await inspector.getByRole("button", { name: "Edit points" }).click();
-    await expect(inspector.getByText("point 1 of 4")).toBeVisible();
-    await expect(view.locator(".lamina-content-point-anchor")).toHaveCount(4);
+    await inspector.getByText("point 1 of 4").waitFor();
+    await expect.poll(() => view.locator(".lamina-content-point-anchor").count()).toBe(4);
     expect(await serious(view)).toEqual([]);
 
     // A point moved by typing its X, which is what a drag does; one added after it.
     await setField(view, "X", 60);
     await changes(view, 1);
-    await expect(view.locator(".lamina-content-point-anchor.is-selected")).toHaveCount(1);
+    await expect.poll(() => view.locator(".lamina-content-point-anchor.is-selected").count()).toBe(1);
     await inspector.getByRole("button", { name: "Add point after" }).click();
     await changes(view, 2);
-    await expect(inspector.getByText("point 2 of 5")).toBeVisible();
-    await expect(view.locator(".lamina-content-point-anchor")).toHaveCount(5);
+    await inspector.getByText("point 2 of 5").waitFor();
+    await expect.poll(() => view.locator(".lamina-content-point-anchor").count()).toBe(5);
 
     // The selected point dragged by the mouse.
     const selected = await view.locator(".lamina-content-point-anchor.is-selected").boundingBox();
@@ -186,7 +186,7 @@ describe(`vector edits of what a file already drew in ${BROWSER}`, () => {
 
     // The green shape the file clips: its clipping is released from the inspector.
     await clickWhenRead(view, 420, 140, "Shape");
-    await expect(inspector.getByText("Clipped to a shape by the original file.")).toBeVisible();
+    await inspector.getByText("Clipped to a shape by the original file.").waitFor();
     await inspector.getByRole("button", { name: "Release clipping" }).click();
     await changes(view, 5);
 
@@ -223,7 +223,7 @@ describe(`vector edits of what a file already drew in ${BROWSER}`, () => {
     const again = await edit(bytes);
     await clickWhenRead(again.page, 200, 140, "Shape");
     await inspectorOf(again.page).getByRole("button", { name: "Edit points" }).click();
-    await expect(again.page.locator(".lamina-content-point-anchor")).toHaveCount(5);
+    await expect.poll(() => again.page.locator(".lamina-content-point-anchor").count()).toBe(5);
     await clean(again);
     await clean(watched);
   });

@@ -445,7 +445,7 @@ Everything else in the area is identical on web and desktop.
 - **A signature's appearance** isn't told apart from other forms yet: a form is listed read-only with the generic reason.
 - **The history note in the status bar** is a line in the inspector instead.
 
-**Todos.** [E7d](../../todos/done/E7d-select-transform-existing.md), [E7k](../../todos/done/E7k-select-transform-ui.md), [E7h](../../todos/ongoing/E7h-vector-clipping-masks.md)
+**Todos.** [E7d](../../todos/done/E7d-select-transform-existing.md), [E7k](../../todos/done/E7k-select-transform-ui.md), [E7h](../../todos/done/E7h-vector-clipping-masks.md)
 
 ## A06 Search and replace across the document
 
