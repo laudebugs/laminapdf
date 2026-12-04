@@ -43,11 +43,6 @@ function endOf(step: Step | undefined): Point | undefined {
   return undefined;
 }
 
-/** The steps of `outline`, as the library reads them. */
-function stepsOf(outline: PathOutline): readonly Step[] {
-  return outline.steps;
-}
-
 const isCurve = (step: Step | undefined): step is Extract<Step, { curve: unknown }> =>
   step !== undefined && typeof step !== "string" && "curve" in step;
 
@@ -90,13 +85,14 @@ function straightThrough(at: Point, inHandle: Point, outHandle: Point): boolean 
 
 /** Every anchor of `outline`, in drawing order. */
 export function anchorsOf(outline: PathOutline): Anchor[] {
-  const steps = stepsOf(outline);
+  const steps = outline.steps;
   return steps.flatMap((_, i) => anchorAt(steps, i) ?? []);
 }
 
 /** `outline` with `steps` in place of its own. */
 function withSteps(steps: readonly Step[]): PathOutline {
-  return { steps: [...steps] } as PathOutline;
+  // `PathOutline` is the library's generated record; its `steps` are all it holds.
+  return { steps: [...steps] };
 }
 
 /** `steps` with the step at `index` replaced. */
@@ -124,7 +120,7 @@ function withSecondHandle(step: Step, to: Point): Step {
 
 /** `outline` with the anchor at `index` moved to `to`, its handles moving with it. */
 export function movePoint(outline: PathOutline, index: number, to: Point): PathOutline {
-  const steps = stepsOf(outline);
+  const steps = outline.steps;
   const anchor = anchorAt(steps, index);
   if (anchor === undefined) return outline;
   const by = minus(to, anchor.at);
@@ -145,7 +141,7 @@ export function movePoint(outline: PathOutline, index: number, to: Point): PathO
  * handle on the same line, at the length it had.
  */
 export function moveHandle(outline: PathOutline, index: number, side: HandleSide, to: Point): PathOutline {
-  const steps = stepsOf(outline);
+  const steps = outline.steps;
   const anchor = anchorAt(steps, index);
   if (anchor === undefined) return outline;
   const set = (list: Step[], which: HandleSide, at: Point): Step[] =>
@@ -196,7 +192,7 @@ function asCurve(from: Point, to: Point): [Point, Point] {
 
 /** `outline` with the anchor at `index` smooth (its handles in line, a third of the way to its neighbours) or a corner (its handles on the point). */
 export function setKind(outline: PathOutline, index: number, kind: "corner" | "smooth"): PathOutline {
-  const steps = stepsOf(outline);
+  const steps = outline.steps;
   const anchor = anchorAt(steps, index);
   if (anchor === undefined || anchor.kind === kind) return outline;
   let next = [...steps];
@@ -250,7 +246,7 @@ function splitCurve(a: Point, b: Point, c: Point, d: Point): { mid: Point; first
 
 /** `outline` with a point added halfway along the segment after the anchor at `index`, and the index of the new anchor. */
 export function addAfter(outline: PathOutline, index: number): { outline: PathOutline; index: number } {
-  const steps = stepsOf(outline);
+  const steps = outline.steps;
   const from = endOf(steps[index]);
   const following = steps[index + 1];
   const to = endOf(following);
@@ -293,7 +289,7 @@ export function addAfter(outline: PathOutline, index: number): { outline: PathOu
  * keeps at least two points; a deleted first point hands its move to the next.
  */
 export function removePoint(outline: PathOutline, index: number): { outline: PathOutline; index: number } {
-  const steps = stepsOf(outline);
+  const steps = outline.steps;
   if (anchorsOf(outline).length <= LEAST_POINTS || endOf(steps[index]) === undefined) return { outline, index };
   const following = steps[index + 1];
   const isMove = typeof steps[index] !== "string" && "move" in (steps[index] as object);
@@ -325,7 +321,7 @@ export function removePoint(outline: PathOutline, index: number): { outline: Pat
 
 /** Whether `outline` has a point at step `index`. */
 export function hasPoint(outline: PathOutline, index: number): boolean {
-  return anchorAt(stepsOf(outline), index) !== undefined;
+  return anchorAt(outline.steps, index) !== undefined;
 }
 
 /** The anchors of `outline` a person can reach: the same as `anchorsOf`, with the handles of the one at `selected` only (the others stay quiet). */

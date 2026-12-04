@@ -527,7 +527,8 @@ export class ContentLayer {
     slot.svg.append(shape("path", { d, class: "lamina-content-path" }));
     let n = 0;
     const put = (kind: PointKind, step: number, to: Point, selected: boolean): void => {
-      const mark = this.#mark(slot, n++);
+      const mark = this.#mark(slot, n);
+      n += 1;
       mark.className = `lamina-content-point lamina-content-point-${kind}${selected ? " is-selected" : ""}`;
       mark.dataset.point = kind;
       mark.dataset.step = String(step);

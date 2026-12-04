@@ -32,6 +32,7 @@ import {
   type Point,
   reshaped,
 } from "./geometry.ts";
+import type { PointsView } from "./layer.ts";
 import type { Item } from "./objects.ts";
 import {
   type Arrange,
@@ -94,8 +95,6 @@ interface Points {
   selected: number;
   /** The outline a drag shows before the change is made. */
   preview: PathOutline | undefined;
-  /** The paint the path had when it was opened for editing. */
-  details: PathDetails;
 }
 
 /** How far a pointer travels before a press becomes a drag, in points. */
@@ -485,7 +484,7 @@ export class Originals {
   // Points: Edit points on the one path picked (Paper A05).
 
   /** What the layer draws of the points being edited: the outline (as a drag has it), every anchor and the selected one. */
-  pointsView(): { page: number; outline: PathOutline; anchors: readonly Anchor[]; selected: number } | undefined {
+  pointsView(): PointsView | undefined {
     const points = this.#points;
     if (points === undefined) return undefined;
     const outline = points.preview ?? points.outline;
@@ -493,15 +492,13 @@ export class Originals {
   }
 
   /** The selected anchor, as the inspector's fields hold it, and how many there are. */
-  pointInfo(): { anchor: Anchor; position: number; total: number; paint: PathDetails } | undefined {
+  pointInfo(): { anchor: Anchor; position: number; total: number } | undefined {
     const points = this.#points;
     if (points === undefined) return undefined;
     const anchors = anchorsOf(points.preview ?? points.outline);
     const position = anchors.findIndex((a) => a.step === points.selected);
     const anchor = anchors[position];
-    return anchor === undefined
-      ? undefined
-      : { anchor, position: position + 1, total: anchors.length, paint: points.details };
+    return anchor === undefined ? undefined : { anchor, position: position + 1, total: anchors.length };
   }
 
   /** Opens the one picked path for editing its points; whether it could be. */
@@ -516,7 +513,7 @@ export class Originals {
     });
     if (details === undefined || this.#pick !== pick) return false;
     const first = anchorsOf(details.path)[0];
-    this.#points = { page: pick.page, outline: details.path, selected: first?.step ?? 0, preview: undefined, details };
+    this.#points = { page: pick.page, outline: details.path, selected: first?.step ?? 0, preview: undefined };
     this.#pointsChanged();
     return true;
   }
@@ -544,7 +541,6 @@ export class Originals {
       return;
     }
     points.outline = details.path;
-    points.details = details;
     points.preview = undefined;
     if (!anchorsOf(details.path).some((a) => a.step === points.selected)) {
       points.selected = anchorsOf(details.path)[0]?.step ?? 0;

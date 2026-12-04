@@ -21,6 +21,23 @@ const CONSTRUCTION: [&[u8]; 7] = [b"m", b"l", b"c", b"v", b"y", b"h", b"re"];
 /// The operators that end a path by painting it or not (§8.5.3).
 const PAINTING: [&[u8]; 9] = [b"S", b"s", b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*"];
 
+/// Whether `op` builds a path.
+fn is_construction(op: &ContentOp) -> bool {
+    CONSTRUCTION.contains(&&op.keyword[..])
+}
+
+/// Whether `op` ends a path: it paints it or, as `n` does, only ends it.
+fn is_path_end(op: &ContentOp) -> bool {
+    PAINTING.contains(&&op.keyword[..]) || op.keyword[..] == *b"n"
+}
+
+/// How the path in `ops` is painted: by its first ending operator, or not at all when it has none.
+fn painting_of(ops: &[ContentOp]) -> Painting {
+    ops.iter()
+        .find(|o| is_path_end(o))
+        .map_or_else(|| Painting::of(b"n"), |o| Painting::of(&o.keyword))
+}
+
 /// One step of a path, in page space.
 ///
 /// Added in 0.8.0.
@@ -327,7 +344,7 @@ impl ContentOps {
         let mut segments = Vec::new();
         let mut here = PointPt::default();
         let mut start = PointPt::default();
-        for operation in ops.iter().filter(|o| CONSTRUCTION.contains(&&o.keyword[..])) {
+        for operation in ops.iter().filter(|o| is_construction(o)) {
             let values = numbers(&operation.operands)?;
             let at = |i: usize| -> Result<PointPt, NotEditable> {
                 let (x, y) = to_page.apply(
@@ -366,7 +383,7 @@ impl ContentOps {
                     segments.push(VectorSegment::Close);
                     here = start;
                 }
-                _ => {
+                b"re" => {
                     // `x y w h re`: the rectangle's four corners, closed.
                     let (x, y, w, h) = (values.first(), values.get(1), values.get(2), values.get(3));
                     let (Some(x), Some(y), Some(w), Some(h)) = (x, y, w, h) else {
@@ -386,6 +403,8 @@ impl ContentOps {
                         VectorSegment::Close,
                     ]);
                 }
+                // `ops` was filtered to the construction operators above, which the arms cover.
+                _ => return Err(NotEditable::ContentUnreadable),
             }
         }
         VectorPath::new(segments).ok_or(NotEditable::ContentUnreadable)
@@ -404,23 +423,13 @@ impl ContentOps {
         let to_object = to_page.invert().ok_or(NotEditable::ContentUnreadable)?;
         let first = ops
             .iter()
-            .position(|o| CONSTRUCTION.contains(&&o.keyword[..]))
+            .position(is_construction)
             .ok_or(NotEditable::ContentUnreadable)?;
         let drawn = construction_ops(path, &to_object);
-        let mut new: Vec<ContentOp> = ops
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| !CONSTRUCTION.contains(&&o.keyword[..]))
-            .map(|(_, o)| o.clone())
-            .collect();
-        // The new points go where the first construction operator was: after what comes before
-        // it (an earlier edit's `q … cm`).
-        let at = ops
-            .iter()
-            .take(first)
-            .filter(|o| !CONSTRUCTION.contains(&&o.keyword[..]))
-            .count();
-        new.splice(at..at, drawn);
+        let mut new: Vec<ContentOp> = ops.iter().filter(|o| !is_construction(o)).cloned().collect();
+        // Everything before the first construction operator is kept, so that operator's place
+        // is `first` in the result: the new points go there, after an earlier edit's `q … cm`.
+        new.splice(first..first, drawn);
         self.replace(id, new);
         Ok(())
     }
@@ -436,10 +445,7 @@ impl ContentOps {
         let (ops, to_page) = self.vector_object(id, frame)?;
         let state = self.state_of(id)?;
         let scale = line_scale(&to_page)?;
-        let painting = ops
-            .iter()
-            .find(|o| PAINTING.contains(&&o.keyword[..]))
-            .map_or_else(|| Painting::of(b"n"), |o| Painting::of(&o.keyword));
+        let painting = painting_of(&ops);
         let brush = |painted: bool, color: &CurrentColor| match (painted, PaintColour::of(color)) {
             (false, _) => Brush::Unpainted,
             (true, Some(colour)) => Brush::Colour(colour),
@@ -471,10 +477,7 @@ impl ContentOps {
         let (ops, to_page) = self.vector_object(id, frame)?;
         self.own_ops(id)?;
         let scale = line_scale(&to_page)?;
-        let current = ops
-            .iter()
-            .find(|o| PAINTING.contains(&&o.keyword[..]) || o.keyword[..] == *b"n")
-            .map_or_else(|| Painting::of(b"n"), |o| Painting::of(&o.keyword));
+        let current = painting_of(&ops);
         let wanted = Painting {
             fill: change.fill.as_ref().map_or(current.fill, Option::is_some),
             stroke: change.stroke.as_ref().map_or(current.stroke, Option::is_some),
@@ -495,7 +498,7 @@ impl ContentOps {
         }
         let first = ops
             .iter()
-            .position(|o| CONSTRUCTION.contains(&&o.keyword[..]))
+            .position(is_construction)
             .ok_or(NotEditable::ContentUnreadable)?;
         // The new state goes after any wrapper an earlier edit put around the object, so it
         // wins over what that edit set.
@@ -503,8 +506,7 @@ impl ContentOps {
         new.extend(ops.iter().take(first).cloned());
         new.extend(state);
         for operation in ops.iter().skip(first) {
-            let is_painting = PAINTING.contains(&&operation.keyword[..]) || operation.keyword[..] == *b"n";
-            if is_painting && wanted != current {
+            if is_path_end(operation) && wanted != current {
                 new.push(op(wanted.keyword(), Vec::new()));
             } else {
                 new.push(operation.clone());
@@ -640,7 +642,7 @@ impl ContentOps {
         }
         let ops = self.ops.get(object.operators()).unwrap_or_default().to_vec();
         let mut ctm = self.state_of(id)?.ctm;
-        for operation in ops.iter().take_while(|o| !CONSTRUCTION.contains(&&o.keyword[..])) {
+        for operation in ops.iter().take_while(|o| !is_construction(o)) {
             if operation.keyword[..] == *b"cm" {
                 let m = Matrix::from_slice(&numbers(&operation.operands)?).ok_or(NotEditable::ContentUnreadable)?;
                 ctm = m.then(&ctm);

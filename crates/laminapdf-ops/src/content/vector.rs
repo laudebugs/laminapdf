@@ -92,8 +92,10 @@ impl From<&VectorPath> for PathOutline {
                     let [x, y] = pair(to);
                     PathStep::Curve([x1, y1, x2, y2, x, y])
                 }
-                // A segment this version can't name reads as closing the subpath.
-                _ => PathStep::Close,
+                VectorSegment::Close => PathStep::Close,
+                // `VectorSegment` is `non_exhaustive`; every segment it has today is named above, and
+                // one added later must be named here before it can be read.
+                _ => unreachable!("a path segment this crate does not name"),
             })
             .collect();
         Self { steps }
