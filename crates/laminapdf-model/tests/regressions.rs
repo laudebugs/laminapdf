@@ -41,7 +41,7 @@ fn every_regressions_folder_is_a_fuzz_target() {
         // laminapdf-text's, laminapdf-build's and laminapdf-desktop-protocol's own
         // `tests/regressions.rs`; `content_append_scan` by laminapdf-content's `tests/append.rs`,
         // `content_ir` by its `tests/ir.rs`; `xfdf` and `fdf` by laminapdf-interchange's
-        // `tests/regressions.rs`, `sign_cert`, `signature_parse` and `revision_diff` by laminapdf-sign's.
+        // `tests/regressions.rs`, `sign_cert`, `signature_parse` and `revision_diff` by laminapdf-sign's, `redact` by laminapdf-ops' `tests/redact_regressions.rs`.
         let elsewhere = matches!(
             name.as_str(),
             "content"
@@ -58,6 +58,7 @@ fn every_regressions_folder_is_a_fuzz_target() {
                 | "sign_cert"
                 | "signature_parse"
                 | "revision_diff"
+                | "redact"
         );
         assert!(
             elsewhere || TARGETS.iter().any(|(t, _)| *t == name),

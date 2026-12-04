@@ -30,6 +30,11 @@ laminapdf-desktop-protocol = { path = "../crates/laminapdf-desktop-protocol" }
 serde = "1.0.229"
 serde_json = "1.0.154"
 
+[lints.rust]
+# `--cfg laminapdf_unstable_redaction` (`cargo xtask fuzz` sets it) builds the redaction engine and
+# the `redact` target's entry (E12o lifts it).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(laminapdf_unstable_redaction)"] }
+
 [workspace]
 members = ["."]
 
@@ -263,6 +268,13 @@ bench = false
 [[bin]]
 name = "revision_diff"
 path = "fuzz_targets/revision_diff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "redact"
+path = "fuzz_targets/redact.rs"
 test = false
 doc = false
 bench = false

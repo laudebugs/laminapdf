@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::workspace::Workspace;
 
 /// The fuzz targets in `fuzz/fuzz_targets/` (ADR 0018 tier 9).
-pub(crate) const FUZZ_TARGETS: [&str; 28] = [
+pub(crate) const FUZZ_TARGETS: [&str; 29] = [
     "lex",
     "parse_object",
     "flate_decode",
@@ -45,6 +45,7 @@ pub(crate) const FUZZ_TARGETS: [&str; 28] = [
     "sign_cert",
     "signature_parse",
     "revision_diff",
+    "redact",
 ];
 
 /// Where the logs and summaries go, relative to the workspace root.
@@ -135,7 +136,7 @@ pub(super) fn run_target(
 fn spawn(root: &Path, args: &[String], log: &Path, echo: Echo) -> Result<ExitStatus> {
     let file = fs::File::create(log).with_context(|| format!("creating {}", log.display()))?;
     let mut command = Command::new(crate::program_path("cargo"));
-    command.args(args).current_dir(root);
+    command.args(args).envs(super::FUZZ_ENV).current_dir(root);
     if echo == Echo::Prefixed {
         let stderr = file.try_clone().with_context(|| format!("opening {}", log.display()))?;
         return command

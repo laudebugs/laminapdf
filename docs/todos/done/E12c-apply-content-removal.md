@@ -88,7 +88,7 @@ None.
 ## Tests
 
 - Unit and fixture tests per case of plan §3.1 and §3.2; golden outputs of the text fixtures
-- Fuzz and differential below: split out to [E12r](../ready/E12r-redact-fuzz-and-differential.md); a corpus sweep (`every_corpus_file_is_redacted_or_refused`) stands in until then
+- Fuzz and differential below: split out to [E12r](./E12r-redact-fuzz.md); a corpus sweep (`every_corpus_file_is_redacted_or_refused`) stands in until then
 - Fuzz: a new `redact` target (random marks on every fuzz seed), built with the `cfg`; its oracle is a token scan for removed codes here, and the full `verify_redactions` plus a marker scan once E12i lands; its `fixtures/regressions/redact` folder joins `laminapdf-model`'s guard list
 - Differential: pdf.js and PDFium extract the same text as lamina outside the marks
 

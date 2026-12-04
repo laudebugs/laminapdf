@@ -265,6 +265,7 @@ jobs:
             sign_cert,
             signature_parse,
             revision_diff,
+            redact,
           ]
     env:
       TARGET: ${{ matrix.target }}

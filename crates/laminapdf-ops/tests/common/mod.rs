@@ -20,6 +20,7 @@
 use laminapdf_cos::{Dict, Object, OverlayEntry};
 
 pub mod annot_fuzz_entry;
+pub mod redact_fuzz_entry;
 pub mod rich_text_fuzz_entry;
 use laminapdf_model::{PageId, Rotation};
 use laminapdf_ops::{Document, InfoPatch, Origin, RotatePage, SetInfo};

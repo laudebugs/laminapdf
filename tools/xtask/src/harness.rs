@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use anyhow::{Context, Result, bail};
 
 use crate::workspace::Workspace;
-use crate::{run, step};
+use crate::{run, run_env, step};
 
 mod fuzz_run;
 pub(crate) use fuzz_run::{FUZZ_TARGETS, FuzzRun, SUMMARY_DIR as FUZZ_SUMMARY_DIR};
@@ -55,7 +55,7 @@ fn files_in(dir: &Path) -> Result<Vec<PathBuf>> {
 fn page_text_snapshot(ws: &Workspace, update: bool) -> Result<Vec<String>> {
     let out = scratch(ws, "page-text")?.join("page-text.json");
     let out_arg = out.to_string_lossy().into_owned();
-    crate::run_env(
+    run_env(
         &ws.root,
         "cargo",
         &[
@@ -635,17 +635,17 @@ fn fuzz_parallel(ws: &Workspace, host: &str, seconds: u64, jobs: usize) -> Resul
     }
     // One build for every target, with `cargo fuzz run`'s default options so the runs find it
     // up to date. If it fails, each target is built on its own to name the broken ones.
-    if let Err(e) = run(&ws.root, "cargo", &fuzz_build_args(host, None)) {
+    if let Err(e) = run_env(&ws.root, "cargo", &fuzz_build_args(host, None), &FUZZ_ENV) {
         eprintln!("note: building every fuzz target at once failed ({e:#}); building each on its own");
-        ready.retain(
-            |&(target, _)| match run(&ws.root, "cargo", &fuzz_build_args(host, Some(target))) {
+        ready.retain(|&(target, _)| {
+            match run_env(&ws.root, "cargo", &fuzz_build_args(host, Some(target)), &FUZZ_ENV) {
                 Ok(()) => true,
                 Err(e) => {
                     failures.push((target, format!("{target}: build failed (setup problem): {e:#}")));
                     false
                 }
-            },
-        );
+            }
+        });
     }
     let logs = scratch(ws, "fuzz")?;
     step(&format!(
@@ -680,6 +680,11 @@ fn fuzz_parallel(ws: &Workspace, host: &str, seconds: u64, jobs: usize) -> Resul
     failures.sort_by_key(|(target, _)| FUZZ_TARGETS.iter().position(|t| t == target));
     Ok(failures.into_iter().map(|(_, message)| message).collect())
 }
+
+/// The compiler flag every fuzz build, run, `cmin` and `tmin` has: the `redact` target reaches
+/// `ApplyRedactions`, which builds only with it until redaction is complete (E12o). It changes
+/// nothing for the other targets, whose crates have no code behind it but the redaction engine.
+pub(crate) const FUZZ_ENV: [(&str, &str); 1] = [("RUSTFLAGS", "--cfg laminapdf_unstable_redaction")];
 
 /// `cargo fuzz build` for every target (`None`) or one, with `cargo fuzz run`'s defaults.
 fn fuzz_build_args<'a>(host: &'a str, target: Option<&'a str>) -> Vec<&'a str> {
@@ -755,10 +760,11 @@ fn fuzz_one(ws: &Workspace, host: &str, target: &str, seconds: u64) -> Result<()
 fn cmin(ws: &Workspace, host: &str, target: &str) -> Result<()> {
     let corpus = seeds(ws, target)?;
     let corpus = corpus.to_string_lossy().into_owned();
-    run(
+    run_env(
         &ws.root,
         "cargo",
         &["+nightly", "fuzz", "cmin", "--target", host, target, &corpus],
+        &FUZZ_ENV,
     )
 }
 
@@ -844,6 +850,11 @@ fn seeds(ws: &Workspace, target: &str) -> Result<PathBuf> {
         for dir in ["fixtures/corpus", "fixtures/golden", "fixtures/content"] {
             fixtures.extend(files_in(&ws.root.join(dir))?.into_iter().filter(|p| is_pdf(p)));
         }
+    }
+    if target == "redact" {
+        // The redaction fixtures too: forms, shared resources and the text layouts it rewrites.
+        let redaction = files_in(&ws.root.join("fixtures/redaction"))?;
+        fixtures.extend(redaction.into_iter().filter(|p| is_pdf(p)));
     }
     if target == "save_roundtrip" {
         let signed = files_in(&ws.root.join("fixtures/signed"))?;
