@@ -11,7 +11,16 @@
 | Branch | `feat/e4h-desktop-annotations` |
 | PR title | `feat(desktop): Comment mode in the desktop app` |
 | Size | M (200–400): the engine's calls, the native Comment menu and the WebdriverIO suites |
-| PR | — |
+| PR | [#998](https://github.com/laudebugs/laminapdf/pull/998) |
+
+## Plan: share Comment mode first (2026-12-04)
+
+Found when starting: the desktop has no Comment mode, and none of it can be imported from `apps/web` (about 8,800 lines in `apps/web/src/comment/`, tied to `session.ts`, `save-flow.ts`, the Redact mode, `edit-tools` and `open/handoff`). [Organise](../done/E1h-desktop-edit-session.md) reached the desktop because its controller is in `@laminapdf/ui` over an engine shape. This todo does the same for Comment mode, in steps that each merge on their own:
+
+1. **Move the logic that touches no web code** (marks, ops, tools, erase, rich text, swatches, styles, pointer rules, text session and their tests) into `packages/ui/src/comment/`, exported from `@laminapdf/ui/editing`. A subpath, not a new package ([code organization §Do](../../guidelines/code-organization.md)); `@laminapdf/ui` gains `@laminapdf/sdk` and `@laminapdf/viewer` as dependencies. No behaviour change.
+2. **Move the controller, text boxes, stamps and interchange** behind a `CommentHost` (the engine's `view`, `getState`, `wouldViolate`, `addBlob`, `pageBoxes`, `attachmentBytes`; the author; the save flow; the picked-file and hand-off helpers). The web is the first host.
+3. **Cross the engine protocol** with what Comment mode reads and writes that the desktop's engine client lacks, then mount the mode, the native Comment menu and the signed-document suite.
+4. **The WebdriverIO spec** `annotate.e2e.ts` on three systems.
 
 ## Goal
 
