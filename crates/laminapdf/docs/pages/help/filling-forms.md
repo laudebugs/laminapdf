@@ -1,7 +1,7 @@
 ---
 title: "Fill in a PDF form"
 description: "Type answers, tick boxes and choose options in a PDF form's fields, move between them with Tab, and save the filled form."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/filling-forms/"
 ---
 

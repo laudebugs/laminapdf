@@ -1,7 +1,7 @@
 ---
 title: "Check for an XFA form"
 description: "Find out whether a PDF form is an XFA form, which only Adobe's apps lay out, and make a static one show the same answers in every app."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/recipes/check-xfa-form/"
 ---
 

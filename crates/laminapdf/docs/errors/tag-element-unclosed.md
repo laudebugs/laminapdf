@@ -1,6 +1,6 @@
 ---
 title: "tag-element-unclosed"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/tag-element-unclosed/"
 ---
 

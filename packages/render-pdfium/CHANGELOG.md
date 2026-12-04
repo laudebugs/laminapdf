@@ -1,5 +1,11 @@
 # @laminapdf/render-pdfium
 
+## 0.9.0
+
+### Patch Changes
+
+- @laminapdf/render@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes

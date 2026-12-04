@@ -1,7 +1,7 @@
 ---
 title: "Comment on a PDF"
 description: "Mark up text, add notes, text boxes, stamps and attached files, draw ink and shapes, review comments, and send, flatten or summarise them."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/annotating/"
 ---
 
@@ -137,6 +137,7 @@ Press the Comments button, the list icon at the right end of the Comment toolbar
 - **Reply:** type in the open thread's reply field and press **Reply**, or press Ctrl+Enter (⌘+Return on a Mac). The reply is saved in the PDF, so other PDF apps show it under the comment too.
 - **Set a status:** choose Accepted, Rejected, Cancelled or Done from **Status**, or tick **Mark as checked**. The list says who set each status.
 - **Find comments:** search the notes, replies, marked text and authors, or use **Filter** to show only some statuses, authors or types of comment. The heading says how many are shown.
+- **Hidden comments:** a file can hold comments that don't show on screen. The list marks each one **Hidden**. The counts on the toolbar, in the list's heading and in the **Filter** menu leave hidden comments out. So does **Select all shown**, so tick a hidden comment yourself to include it in a bulk action. Export and the comment summary still include hidden comments.
 - **Delete several at once:** tick the comments, or **Select all shown**, then press **Delete**. Each comment goes with its replies, and **Undo** brings them back until you save.
 
 With a comment selected on the page, press Shift+F10 for its menu: Reply, Accepted, Rejected, Done, Show in Comments and Delete. To change the name your comments carry, open **Settings › Your name**.
@@ -146,13 +147,15 @@ With a comment selected on the page, press Shift+F10 for its menu: Reply, Accept
 The Comments list has a **More** menu (the three dots beside its title) with everything that moves comments in and out of the file. The same commands are in the command palette.
 
 - **Export comments…:** writes your comments to a separate file, and your PDF doesn't change. Choose **XFDF** (for Acrobat and most PDF apps, with replies and status), **FDF** (an older format some apps still ask for) or **Markdown** (highlights and notes as text, for a notes app). Markdown shows a preview and has **Copy** as well as **Save as…**; choose what it includes: page headings, author and date, and replies. **Export highlights as Markdown** (⌥⌘E on a Mac) opens the dialog on Markdown, and **Copy highlights as Markdown** copies it straight away.
-- **Import comments…:** choose an XFDF or FDF file a reviewer sent back. The dialog says how many new comments will be added and on which pages, how many are already in your file, and what it will skip (a sound comment, a reply whose comment isn't there). For comments already in your file, **Merge** keeps them and adds new replies and status, **Replace** uses the imported version, and **Add** keeps both.
+
+A Markdown page heading also names the page's section, taken from the file's bookmarks. To send only some comments, narrow the list with the search or **Filter**, then choose **Shown in the Comments panel** under **Comments**.
+- **Import comments…:** choose an XFDF or FDF file a reviewer sent back, or drop one on the window. The dialog says how many new comments will be added and on which pages, how many are already in your file, and what it will skip (a sound comment, a reply whose comment isn't there). For comments already in your file, **Merge** keeps them and adds new replies and status, **Replace** uses the imported version, and **Add** keeps both.
 
 A file made for a different PDF shows a warning, and a file that isn't valid XFDF or FDF names the line where reading stopped. The whole import is one step, and **Undo** takes it back.
 
 ## Flatten comments
 
-**Flatten comments…** draws comments onto their pages as part of the page. They can't be edited or removed as comments afterwards, and every PDF app shows them the same way. Choose **All comments**, **On this page**, **Shown in the Comments panel** or **Selected**. Form fields and signature fields are never flattened, and a comment the reader can't draw, such as a sound, stays as it is. **Undo** takes it back until you save.
+**Flatten comments…** draws comments onto their pages as part of the page. They can't be edited or removed as comments afterwards, and every PDF app shows them the same way. Choose **All comments**, **On this page**, **Shown in the Comments panel** or **Selected**. Form fields and signature fields are never flattened, and a comment the reader can't draw, such as a sound, stays as it is. Hidden comments stay too: the counts leave them out, and the dialog says how many there are. **Undo** reverses the flattening until you save.
 
 Saving normally adds to the file, so earlier versions inside it still hold the comments. To drop them, tick **Also remove the comments from the file's history**: the next save writes a whole new file.
 

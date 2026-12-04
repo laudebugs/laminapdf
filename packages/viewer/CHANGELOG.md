@@ -1,5 +1,45 @@
 # @laminapdf/viewer
 
+## 0.9.0
+
+### Minor Changes
+
+- bcfe2a4: A document whose edit couldn't be taken back now refuses further edits, undos and redos with a code of its own, `edit-diverged` (kind `state`), instead of `worker-failed`, so an app can tell it apart and ask for the document to be opened again. The viewer's edit history (`@laminapdf/viewer/edit-history`) adds `RewriteSteps`, which keeps the steps that only asked the next save to rewrite the file (a sanitise that found nothing to remove but earlier versions), so undoing one drops the request only when no other step, done or dropped at the depth limit, still asks for it.
+- ca68b2a: `doc.cancelEncryption()` drops a `setEncryption` or `removeEncryption` waiting for the next save, which undo doesn't reach. The viewer now edits password-protected files: its worker keeps the passwords while the document is open, to draw the edits and to open the copies it reads from, and a protect or a removal is a step of its own that undo takes back. `documentSecurity(client)` says how the open document is protected, whether it asks for a password and what its limits forbid; `authenticateOwner(client, password)` gives its permissions password; `signatureNames(client, fields)` names the signatures a rewrite would remove. A file's limits now gate Edit mode, Organise's page changes and Fill & Sign as they gated Comment mode, and the worker refuses an edit they forbid with a new code, `edit-forbidden` (kind `security`), until the permissions password is given; `viewer.edits.permit(forbidden)` takes what they forbid after it, and `viewer.edits.forbids(ops)` says which tool they forbid that ops need. A protect mixed with other ops is refused (`invalid-op`), and a restarted worker replays the edits under the limits of the file as reopened. `documentSecurity` also says what a protect waiting for the save sets (`pendingProtection`, without its passwords), the annotation layer takes a `frozen` option, and a source's preview says when its limits forbid copying its pages (`copyLimited`). The edit session's `EditBlock` loses `"encrypted"`: an encrypted file is no longer blocked, a type-level change for code that matched on it.
+- bcfe2a4: `doc.previewSanitise(categories)` says what a sanitise of those categories would remove, item by item, without removing anything: it returns the same `SanitiseReport` that `doc.sanitise()` would, while the document keeps no change, no step to undo and no rewrite request. Use it to show what a file holds before the person chooses what goes. Hidden content needs the extract or text module, as for `sanitise`. The viewer's worker client has it too, as `client.previewSanitise(categories)`, which moves the document to its extract-module copy when hidden content is asked for.
+
+### Patch Changes
+
+- 72d878b: You can now place a page of a protected PDF, and the viewer can summarise a password-protected file and import form data into it.
+  
+  - **Place a page of a protected PDF:** call `doc.addSource(bytes, { password })` (`add_source` in Rust), then use the ID it returns as the `blob` of a `form` object in `doc.content.add`. The permissions password lifts a limit on copying. The password stays out of the edit and out of the saved file.
+  - **Comment summary in the viewer:** `client.commentSummary()` now summarises a file that needs a password, and draws its pages once `authenticateOwner` has lifted a limit on copying.
+  - **Form data import in the viewer:** `client.planFormImport()` now works on a file that needs a password.
+- 7f5b660: `client.commentThreads()` now takes `pages`, so an app can read one page's comment threads: `client.commentThreads({ pages: [0] })`.
+- Updated dependencies [e7ad1ed]
+- Updated dependencies [bcfe2a4]
+- Updated dependencies [ca68b2a]
+- Updated dependencies [7aff302]
+- Updated dependencies [72d878b]
+- Updated dependencies [14aea53]
+- Updated dependencies [453f79b]
+- Updated dependencies [88ea71d]
+- Updated dependencies [6bc4288]
+- Updated dependencies [ed20ae7]
+- Updated dependencies [9f2e9ad]
+- Updated dependencies [62082c9]
+- Updated dependencies [b837cbe]
+- Updated dependencies [bcfe2a4]
+- Updated dependencies [c87e8c9]
+- Updated dependencies [e561afc]
+- Updated dependencies [e9832d1]
+- Updated dependencies [50032c3]
+  - @laminapdf/sdk@0.9.0
+  - @laminapdf/wasm@0.9.0
+  - @laminapdf/render-hayro@0.9.0
+  - @laminapdf/render@0.9.0
+  - @laminapdf/render-pdfium@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

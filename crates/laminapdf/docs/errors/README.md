@@ -1,6 +1,6 @@
 ---
 title: "Error and warning codes"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/"
 ---
 
@@ -25,6 +25,7 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`cmap-invalid`](cmap-invalid.md)
 - [`collection-index`](collection-index.md)
 - [`color-components`](color-components.md)
+- [`conformance-claim-removed`](conformance-claim-removed.md)
 - [`content-bad-operands`](content-bad-operands.md)
 - [`content-font-invalid`](content-font-invalid.md)
 - [`content-font-not-embeddable`](content-font-not-embeddable.md)
@@ -52,6 +53,8 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`disposed`](disposed.md)
 - [`document-changed`](document-changed.md)
 - [`duplicate-tags-incomplete`](duplicate-tags-incomplete.md)
+- [`edit-diverged`](edit-diverged.md)
+- [`edit-forbidden`](edit-forbidden.md)
 - [`embedded-file-forbidden`](embedded-file-forbidden.md)
 - [`embedded-file-without-mime-type`](embedded-file-without-mime-type.md)
 - [`empty-destination-name`](empty-destination-name.md)
@@ -72,6 +75,7 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`extract-table-limit`](extract-table-limit.md)
 - [`extract-untagged-content`](extract-untagged-content.md)
 - [`fetch-failed`](fetch-failed.md)
+- [`field-formatting-removed`](field-formatting-removed.md)
 - [`field-is-signature`](field-is-signature.md)
 - [`field-label-missing`](field-label-missing.md)
 - [`field-name-invalid`](field-name-invalid.md)
@@ -96,6 +100,7 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`glyph-out-of-range`](glyph-out-of-range.md)
 - [`glyph-without-unicode`](glyph-without-unicode.md)
 - [`heading-level-skipped`](heading-level-skipped.md)
+- [`hidden-content-kept`](hidden-content-kept.md)
 - [`image-data-length`](image-data-length.md)
 - [`image-too-large`](image-too-large.md)
 - [`images-unavailable`](images-unavailable.md)
@@ -196,6 +201,10 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`pdfua-title-missing`](pdfua-title-missing.md)
 - [`perms-mismatch`](perms-mismatch.md)
 - [`profile-version-conflict`](profile-version-conflict.md)
+- [`protection-pending`](protection-pending.md)
+- [`redaction-incomplete`](redaction-incomplete.md)
+- [`redaction-mark-missing`](redaction-mark-missing.md)
+- [`redaction-marks-kept`](redaction-marks-kept.md)
 - [`redaction-not-applied`](redaction-not-applied.md)
 - [`reference-cycle`](reference-cycle.md)
 - [`render-backend-unavailable`](render-backend-unavailable.md)
@@ -205,6 +214,8 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`requires-rewrite`](requires-rewrite.md)
 - [`revision-index-out-of-range`](revision-index-out-of-range.md)
 - [`rich-text-simplified`](rich-text-simplified.md)
+- [`sanitise-incomplete`](sanitise-incomplete.md)
+- [`sanitise-limit`](sanitise-limit.md)
 - [`saved-not-rebased`](saved-not-rebased.md)
 - [`secret-missing`](secret-missing.md)
 - [`sign-certify-not-first`](sign-certify-not-first.md)
@@ -277,6 +288,7 @@ url: "https://docs.laminapdf.com/reference/codes/"
 - [`would-invalidate-signatures`](would-invalidate-signatures.md)
 - [`wrong-document`](wrong-document.md)
 - [`wrong-password`](wrong-password.md)
+- [`xfa-only-content-removed`](xfa-only-content-removed.md)
 - [`xfa-removed`](xfa-removed.md)
 - [`xmp-claim-read-only`](xmp-claim-read-only.md)
 - [`xmp-invalid`](xmp-invalid.md)

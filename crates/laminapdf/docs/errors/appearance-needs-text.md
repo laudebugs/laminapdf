@@ -1,6 +1,6 @@
 ---
 title: "appearance-needs-text"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/appearance-needs-text/"
 ---
 

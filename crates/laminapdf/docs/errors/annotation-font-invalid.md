@@ -1,6 +1,6 @@
 ---
 title: "annotation-font-invalid"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/annotation-font-invalid/"
 ---
 

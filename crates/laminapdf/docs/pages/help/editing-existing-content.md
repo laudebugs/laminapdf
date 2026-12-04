@@ -1,7 +1,7 @@
 ---
 title: "Move, resize and delete what a page already has"
 description: "Select the images, shapes and text blocks a PDF already has, then move, resize, turn, crop, restack, replace or delete them, and keep a PDF/UA file honest."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/editing-existing-content/"
 ---
 

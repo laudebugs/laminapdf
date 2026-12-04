@@ -1,7 +1,7 @@
 ---
 title: "Inspect and check PDFs"
 description: "Describe a PDF with laminapdf info, find what Lamina PDF had to repair with check, and list what a file holds beyond its pages with reveal."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/cli/inspect/"
 ---
 
@@ -82,7 +82,9 @@ The letter was edited, and its first version still holds a word the final one re
 | `active-content` | Scripts and actions, what runs them, and XFA forms (forms described in XML) |
 | `annotations` | Annotations by type, with each comment's author and text |
 | `forms` | Form fields and their values |
-| `hidden-content` | Hidden text by reason (covered, invisible, off the page, tiny, clipped or too faint to read), layers that are off, and unapplied redaction marks |
+| `hidden-content` | Hidden text by reason (covered, invisible, off the page, tiny, clipped or too faint to read), layers that are off, unapplied redaction marks, and annotations that lie wholly off their page |
+
+In the JSON, `activeContent.holders` lists the numbers of the objects that hold active content outside any action, such as rich media or a reference to another file.
 
 `reveal` counts hidden text without printing it. With `--json` and `--include-hidden-text`, its report lists each hidden run with its page, its box and its text.
 

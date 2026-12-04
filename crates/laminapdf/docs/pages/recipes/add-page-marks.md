@@ -1,7 +1,7 @@
 ---
 title: "Add watermarks, headers, footers and Bates numbers"
 description: "Put a watermark, a header and footer with page numbers, and Bates numbers on every page of a PDF, then change or remove them after saving."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/recipes/add-page-marks/"
 ---
 

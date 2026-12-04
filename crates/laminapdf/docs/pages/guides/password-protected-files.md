@@ -1,7 +1,7 @@
 ---
 title: "Open and protect password-protected files"
 description: "Open PDFs that need a password, ask again when it is missing or wrong, save them with their protection, and protect a file with a password and limits."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/guides/password-protected-files/"
 ---
 
@@ -46,7 +46,7 @@ export function openUntrusted(bytes: Uint8Array, password?: string): Opened {
 
 ## Pass the password
 
-Pass the password when you open the file: `Document.open(bytes, { password })`. The password goes only to the WebAssembly module. Lamina PDF never stores or logs it, and never puts it in an error.
+Pass the password when you open the file: `Document.open(bytes, { password })`. The password goes only to the WebAssembly module. Lamina PDF never saves or logs it, and never puts it in an error.
 
 A PDF can have two passwords. The user password opens the file, and the owner password also lifts its restrictions, such as on printing or copying. Lamina PDF checks your password against both:
 
@@ -95,6 +95,24 @@ const plainBytes = doc.save();
 ```
 
 The same check holds when you change the passwords or limits with `doc.setEncryption(…)` on a file that is already encrypted, and when you save with `removeEncryption: true`. The password you pass to `authenticateOwner` is checked against the file and not kept. On a signed file the rewrite breaks the signatures, so the save refuses with `would-invalidate-signatures` until you allow that.
+
+## What stays in memory
+
+Lamina PDF's engine overwrites the passwords it keeps, but JavaScript can't overwrite a string. So treat every password your code touches as readable in memory for an unknown time.
+
+The engine, in WebAssembly, keeps the password a document opened with, those of the sources you added or merged into it, and those of a `setEncryption` waiting for the save. It overwrites these when it drops them, so free a document with `using` or `doc.free()` to choose when. `doc.authenticateOwner()` keeps no password.
+
+Lamina PDF doesn't overwrite these other copies:
+
+- **Your strings.** The password you pass, its NFKC form and `report.generatedOwnerPassword` are JavaScript strings, which stay until the garbage collector takes them and aren't cleared even then.
+- **Messages to a Web Worker.** A password you send through the SDK's client for a Web Worker is copied there, as another string.
+- **Buffers on the way in and out.** Open options and edits such as `setEncryption` cross into WebAssembly as JSON text, and a generated owner password crosses back through buffers too.
+- **The renderers.** The rendering packages don't overwrite their copies, and `@laminapdf/render-hayro` keeps an encrypted file's password until you close its document.
+- **The viewer.** `@laminapdf/viewer` keeps an open file's passwords as strings in its Web Worker until the document closes.
+
+In Rust, `OpenOptions`, `Secret` and `MergeInput::password` (a `Secret`) overwrite their buffers when dropped. `OpenOptions::with_password`, `MergeInput::with_password` and `Secret::from(String)` take over a `String`'s buffer. Any call given a `&str` copies it. So do `Secret::new` and `SetEncryption::new`: pass them a reference and wipe your original, because a `String` moved into one is dropped unwiped.
+
+To keep the copies few, pass a password straight from its input field to the call, and leave it out of application state, browser storage and logs.
 
 > **Permissions ask readers, they don't lock the file:** Anyone who can open an encrypted file can read it, copy it and print it, whatever its permissions say. The limits ask readers to behave: Lamina PDF's editor honours them in its tools, and the owner password lifts them. To keep information from someone, don't give them the file, or [remove it first](../../pages/guides/check-what-a-file-hides.md). A password never reaches an op log, an error message or the file.
 

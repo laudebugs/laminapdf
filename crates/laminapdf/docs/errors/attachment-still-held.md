@@ -1,6 +1,6 @@
 ---
 title: "attachment-still-held"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/attachment-still-held/"
 ---
 

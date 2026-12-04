@@ -1,6 +1,6 @@
 ---
 title: "text-module-not-loaded"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/text-module-not-loaded/"
 ---
 

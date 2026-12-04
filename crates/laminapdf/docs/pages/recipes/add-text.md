@@ -1,7 +1,7 @@
 ---
 title: "Add text to a page"
 description: "Type on an existing PDF page as page content, in any font and script, with symbols from fallback fonts, then change or remove it after saving."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/recipes/add-text/"
 ---
 
