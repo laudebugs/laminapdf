@@ -107,16 +107,19 @@ export class TextEditor implements PageLayer {
     this.cancel();
   }
 
+  /** A page's element mounted: where its box is placed. */
   onMount(page: number, element: HTMLElement): void {
     this.#slots.set(page, { element, size: undefined });
   }
 
+  /** A page left the mounted range. */
   onUnmount(page: number): void {
     // A page scrolled out of the mounted range ends its box, as a press elsewhere does.
     if (this.#open?.edit.page === page) this.end("away");
     this.#slots.delete(page);
   }
 
+  /** A page was drawn at a new size: its box follows. */
   onZoom(page: number, _element: HTMLElement, size: { readonly width: number; readonly height: number }): void {
     const slot = this.#slots.get(page);
     if (slot === undefined) return;
