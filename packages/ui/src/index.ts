@@ -259,6 +259,7 @@ export {
   type ExternalLinkTarget,
 } from "./reader/external-link.js";
 export {
+  describeReplace,
   FindBar,
   type FindBarProps,
   type FindControls,
@@ -266,6 +267,8 @@ export {
   type FindSlice,
   findCount,
   findNote,
+  type ReplaceControls,
+  type ReplaceSummary,
 } from "./reader/find-bar.js";
 export {
   type FindResultItem,

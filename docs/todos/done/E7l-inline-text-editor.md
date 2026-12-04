@@ -34,7 +34,7 @@ A04 in the web and desktop readers: the Edit text tool turns a text block into a
 
 **Out of scope** (and which todo covers it)
 
-- Find and replace → [E7g](../ongoing/E7g-search-and-replace.md)
+- Find and replace → [E7g](../done/E7g-search-and-replace.md)
 - Paragraph reflow → a later round ([E7 plan §10](../../plans/editor/e7-editing-existing-content.md#10-decisions-on-the-open-questions))
 
 **Editor facts**

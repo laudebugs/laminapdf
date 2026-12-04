@@ -97,7 +97,7 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": null,
+            "web": "round-trip",
             "desktop": null
           }
         },

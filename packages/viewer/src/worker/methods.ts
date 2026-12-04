@@ -15,6 +15,7 @@ import type {
   SanitiseCategory,
   SaveOptions,
   TargetView,
+  TextReplacement,
   TextRunRef,
 } from "@laminapdf/sdk";
 import type { ExtensionMethod } from "@laminapdf/sdk/worker/server";
@@ -76,6 +77,7 @@ import {
   goToStep,
   importComments,
   planEditText,
+  planReplaceText,
   planSave,
   previewSanitise,
   readAddedObjects,
@@ -202,6 +204,10 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   pageMarks: { run: ([id], { signal }) => readPageMarks(id as number, signal) },
   contentObjects: { run: ([index, id], { signal }) => readContentObjects(index as number, id as number, signal) },
   textRuns: { run: ([index, id], { signal }) => readTextRuns(index as number, id as number, signal) },
+  planReplaceText: {
+    run: ([edits, fonts, id], { signal }) =>
+      planReplaceText(edits as TextReplacement[], fonts as AnnotFont[] | undefined, id as number, signal),
+  },
   planEditText: {
     run: ([index, run, text, fonts, id], { signal }) =>
       planEditText(

@@ -3,16 +3,16 @@
 | Field | Value |
 | --- | --- |
 | ID | `E7g` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E7](../../plans/full-editor.md#e7-editing-existing-content) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [C5b](../done/C5b-find-in-document.md), [E7f](../done/E7f-font-handling-and-styling.md), [E7l](../done/E7l-inline-text-editor.md) |
+| Depends on | [C5b](./C5b-find-in-document.md), [E7f](./E7f-font-handling-and-styling.md), [E7l](./E7l-inline-text-editor.md) |
 | Dependency notes | [E7f](../done/E7f-font-handling-and-styling.md), [E7l](../done/E7l-inline-text-editor.md) (A06's report reuses A04's substitution notice and the reader's text-edit plumbing), `C5` ([web-app §C5](../../plans/web-app.md#c5-text-selection-and-search): text layer and search) |
 | ADRs | Implements ADR 0022; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e7g-search-and-replace` |
 | PR title | `feat(content): document-wide search and replace` |
 | Size | M (200–600) |
-| PR | — |
+| PR | [#993](https://github.com/laudebugs/laminapdf/pull/993) (op, SDK), the replace-UI PR |
 
 ## Goal
 
@@ -46,9 +46,11 @@ Find (B9/C5 search) and replace across pages using the E7e/E7f editing path, wit
 
 ## Tasks
 
-- [ ] Op
-- [ ] UI
-- [ ] Report
+- [x] Op
+- [x] UI (web: a Replace row in the find bar)
+- [x] Report (a count of what was replaced and what could not be)
+
+What is left of Paper A06 (per-match checkboxes in the Results tab, the full report, the desktop app, a measured 100-page replace) is [#995](https://github.com/laudebugs/laminapdf/issues/995).
 
 ## Acceptance criteria
 

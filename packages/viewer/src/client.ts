@@ -38,10 +38,12 @@ import {
   type PageMarkInfo,
   type PageObject,
   type PlannedSave,
+  type ReplacementPlan,
   type SanitiseCategory,
   type SanitiseReport,
   type SaveOptions,
   type TextEditReport,
+  type TextReplacement,
   type TextRunRef,
   type Violation,
   type XmpText,
@@ -695,6 +697,19 @@ export class ViewerClient {
   ): Promise<TextEditReport> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
     return this.call("planEditText", [index, run, text, fonts ? [...fonts] : undefined, this.#document?.id ?? 0], call);
+  }
+
+  /**
+   * What each match of a `replaceText` op would do, without doing it, in the order of `edits`: its
+   * report, or the error that makes it one to skip.
+   */
+  async planReplaceText(
+    edits: readonly TextReplacement[],
+    fonts?: readonly AnnotFont[],
+    call?: ViewerCallOptions,
+  ): Promise<ReplacementPlan[]> {
+    if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
+    return this.call("planReplaceText", [[...edits], fonts ? [...fonts] : undefined, this.#document?.id ?? 0], call);
   }
 
   /** The open document's page label ranges, in page order, as its edits leave them; empty without labels. */

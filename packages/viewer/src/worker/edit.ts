@@ -28,12 +28,14 @@ import type {
   PageMarkInfo,
   PageObject,
   PlannedSave,
+  ReplacementPlan,
   Reverted,
   SanitiseCategory,
   SanitiseReport,
   SaveOptions,
   SaveReport,
   TextEditReport,
+  TextReplacement,
   TextRunRef,
   Violation,
   XmpText,
@@ -986,6 +988,19 @@ export function planEditText(
   return serial(current(id), async () => {
     const model = await textModel(signal);
     return model.ensure(() => model.content.planEditText(index, run, text, fonts), { signal });
+  });
+}
+
+/** What each match of a `replaceText` of document `id` would do, without doing it; read as `readTextRuns` reads. */
+export function planReplaceText(
+  edits: TextReplacement[],
+  fonts: AnnotFont[] | undefined,
+  id: number,
+  signal: AbortSignal,
+): Promise<ReplacementPlan[]> {
+  return serial(current(id), async () => {
+    const model = await textModel(signal);
+    return model.ensure(() => model.content.planReplaceText(edits, fonts), { signal });
   });
 }
 
