@@ -4,11 +4,11 @@
 // signature as strokes, or an image added to the page's own content, which the signature rules
 // treat as a change to what was signed (ADR 0007 §3).
 
+import type { Box, Point } from "@laminapdf/comment/marks";
+import { boxToUser, type ToUser } from "@laminapdf/comment/ops";
+import { common } from "@laminapdf/comment/stamp-ops";
 import type { Op } from "@laminapdf/sdk";
 import { isoToPdfDate, laterMessage } from "@laminapdf/ui/editing";
-import type { Box, Point } from "../comment/marks.ts";
-import { boxToUser, type ToUser } from "../comment/ops.ts";
-import { common } from "../comment/stamp-ops.ts";
 
 /** How a signature image is written to the file. */
 export type SignaturePlacement = "stamp" | "ink" | "content";

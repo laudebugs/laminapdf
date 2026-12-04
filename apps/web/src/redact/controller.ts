@@ -7,6 +7,7 @@
 // never drawn with less. No marked text goes into an edit, a label, a toast or a log: an op carries
 // geometry, and the text is shown only in the list and the inspector, from the session's own read.
 
+import { type PageText, snapLines, textLines } from "@laminapdf/comment/marks";
 import type { MarkRedaction, Op, RedactMark, Violation } from "@laminapdf/sdk";
 import type { ShellLayout, ToolModule } from "@laminapdf/ui";
 import {
@@ -20,7 +21,6 @@ import {
 } from "@laminapdf/ui/editing";
 import type { TextSelection, Viewer, ViewerClient } from "@laminapdf/viewer";
 import { storedAuthor } from "../author.ts";
-import { type PageText, snapLines, textLines } from "../comment/marks.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { REDACT_INSPECTOR, REVIEW_TAB } from "./ids.ts";

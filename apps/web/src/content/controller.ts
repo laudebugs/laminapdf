@@ -5,11 +5,11 @@
 // here reads a clock but the ops' dates, so a drag moves only the overlay and the page redraws
 // once, when the edit is made.
 
+import { carriesComments } from "@laminapdf/comment/comment-files";
 import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
 import type { Platform, ShellLayout, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { carriesComments } from "../comment/comment-files.ts";
 import { DocumentFonts, type TextFonts } from "../fonts/document-fonts.ts";
 import { type FontChoice, FontFileError, FontRegistry } from "../fonts/registry.ts";
 import { pointOn, turn, unturn } from "../page-points.ts";

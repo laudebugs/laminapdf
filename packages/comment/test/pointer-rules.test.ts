@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PointerRules, type RuledPointer, ruled } from "./pointer-rules.ts";
-import type { MarkTool } from "./tools.ts";
+import { PointerRules, type RuledPointer, ruled } from "../src/pointer-rules.ts";
+import type { MarkTool } from "../src/tools.ts";
 
 const pen: RuledPointer = { pointerId: 1, pointerType: "pen", width: 1, height: 1 };
 const finger: RuledPointer = { pointerId: 2, pointerType: "touch", width: 12, height: 12 };

@@ -23,6 +23,7 @@
     "@embedpdf/pdfium": "2.15.1",
     "@laminapdf/fonts": "workspace:*",
     "@laminapdf/tokens": "workspace:*",
+    "@laminapdf/comment": "workspace:*",
     "@laminapdf/ui": "workspace:*",
     "@laminapdf/viewer": "workspace:*",
     "react": "catalog:",

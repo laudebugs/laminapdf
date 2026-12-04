@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EditorNode, editorHtml, isBlank, needsFallback, plainOf, richTextOf } from "./rich-text.ts";
+import { type EditorNode, editorHtml, isBlank, needsFallback, plainOf, richTextOf } from "../src/rich-text.ts";
 
 /** A text node. */
 const t = (value: string): EditorNode => ({ nodeType: 3, nodeName: "#text", nodeValue: value, childNodes: [] });

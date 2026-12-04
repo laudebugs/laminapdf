@@ -2,6 +2,21 @@
 // threads read through its worker, again after every edit, undo or redo; the search, filters and
 // sort kept here while the panel is open; and the thread open, the comment selected on the page.
 
+import { kindName } from "@laminapdf/comment/ops";
+import {
+  counts,
+  hiddenAmong,
+  KINDS,
+  madeAt,
+  NO_FILTER,
+  onScreen,
+  shownThreads,
+  type ThreadFilter,
+  type ThreadKind,
+  type ThreadView,
+  threadOf,
+  threadViews,
+} from "@laminapdf/comment/threads";
 import { AnchoredMenu, type MenuEntry, type ModeRegistry, usePhone, useStoreState } from "@laminapdf/ui";
 import {
   COMMENT_STATUSES,
@@ -23,21 +38,6 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useEditStep } from "../edit-step.ts";
 import { KEYS } from "../keys.ts";
 import type { CommentController } from "./controller.ts";
-import { kindName } from "./ops.ts";
-import {
-  counts,
-  hiddenAmong,
-  KINDS,
-  madeAt,
-  NO_FILTER,
-  onScreen,
-  shownThreads,
-  type ThreadFilter,
-  type ThreadKind,
-  type ThreadView,
-  threadOf,
-  threadViews,
-} from "./threads.ts";
 
 /** The document's threads, read again after every step. */
 function useThreads(controller: CommentController, viewer: Viewer): readonly ThreadView[] | undefined {

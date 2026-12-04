@@ -1,6 +1,6 @@
 import type { PageAnnotation } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { colourName, colourValue } from "./marks.ts";
+import { colourName, colourValue } from "../src/marks.ts";
 import {
   borderPatch,
   borderStyle,
@@ -12,7 +12,7 @@ import {
   resizeOp,
   subtypeOf,
   type ToUser,
-} from "./ops.ts";
+} from "../src/ops.ts";
 
 /**
  * A US Letter page, unturned, its crop box at the origin: user space is page space flipped. The

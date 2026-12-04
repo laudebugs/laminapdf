@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listenForCommentFiles } from "./comment-files.ts";
+import { listenForCommentFiles } from "../src/comment-files.ts";
 
 /** A drag event carrying files of these names. */
 function drag(type: string, names: readonly string[], taken = false): Event {

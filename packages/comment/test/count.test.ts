@@ -1,6 +1,6 @@
 import type { CommentThread, PageAnnotation } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { commentCount, pageCommentCount } from "./count.ts";
+import { commentCount, pageCommentCount } from "../src/count.ts";
 
 function record(id: string, subtype: string, inReplyTo?: string): PageAnnotation {
   return { id, subtype, ...(inReplyTo === undefined ? {} : { inReplyTo }) } as PageAnnotation;
