@@ -233,9 +233,9 @@
           "round": "E7",
           "target": "round-trip",
           "surfaces": {
-            "core": null,
-            "pdf": null,
-            "web": null,
+            "core": "round-trip",
+            "pdf": "round-trip",
+            "web": "round-trip",
             "desktop": null
           }
         },
@@ -281,9 +281,9 @@
           "round": "E7",
           "target": "round-trip",
           "surfaces": {
-            "core": null,
-            "pdf": null,
-            "web": null,
+            "core": "round-trip",
+            "pdf": "round-trip",
+            "web": "round-trip",
             "desktop": null
           }
         },

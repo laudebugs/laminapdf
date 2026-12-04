@@ -2,9 +2,11 @@
 //! [`Document::content_objects`], [`Document::hit_test`] and [`Document::hit_test_rect`].
 //! [`EditContent`](crate::EditContent) changes them.
 
-use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, NotEditable};
+use laminapdf_content::{Brush, ContentObjectKind, ContentOps, ContentOwner, NotEditable, PaintColour};
 use laminapdf_model::{PointPt, RectPt};
-use laminapdf_ops::{ContentTextRun, EditText, ObjectRef, ReplaceText, TextEditReport};
+use laminapdf_ops::{
+    AnnotColor, ContentTextRun, EditText, ObjectRef, PaintSetting, PathOutline, ReplaceText, TextEditReport,
+};
 
 use crate::{Document, Error, Result};
 
@@ -33,6 +35,34 @@ pub struct PageObject {
     ///
     /// Added in 0.7.0.
     pub alt: Option<String>,
+    /// Whether a clipping path clips the object: `SetClip` with no clip releases it. A clipping
+    /// path itself reports `true`.
+    ///
+    /// Added in 0.8.0.
+    pub clipped: bool,
+    /// Whether the object draws under a mask: the soft mask of its graphics state or, for an
+    /// image, its own `/SMask` or `/Mask`. `RemoveMask` takes it off.
+    ///
+    /// Added in 0.8.0.
+    pub masked: bool,
+}
+
+/// A path as an editor shows it for editing: its points and how it paints ([`Document::path_details`]).
+///
+/// Added in 0.8.0.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct PathDetails {
+    /// The path's outline in page space.
+    pub path: PathOutline,
+    /// The fill; `None` when it is not a device colour (a pattern or an ICC-based colour).
+    pub fill: Option<PaintSetting>,
+    /// The stroke, as the fill.
+    pub stroke: Option<PaintSetting>,
+    /// The line's width in page points.
+    pub line_width: f64,
+    /// The dash lengths in page points; empty for a solid line.
+    pub dash: Vec<f64>,
 }
 
 impl Document {
@@ -77,9 +107,75 @@ impl Document {
                     bounds: object.bounds(),
                     read_only: ir.edit_refusal(object.id()),
                     alt,
+                    clipped: !ir.clipping_objects(object.id()).is_empty(),
+                    masked: self.is_masked(&ir, object),
                 })
             })
             .collect())
+    }
+
+    /// The points and the paint of the path `object` on page `index` (0-based), for an editor to
+    /// show its edit points and inspector. `EditPath` and `SetPaint` change them.
+    ///
+    /// ```
+    /// # use laminapdf::{Document, OpenOptions};
+    /// # let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/golden/examples/hello.pdf"))?;
+    /// let doc = Document::open_bytes(bytes, OpenOptions::default())?;
+    /// for object in doc.content_objects(0)?.iter().filter(|o| o.kind == laminapdf::ContentObjectKind::Path) {
+    ///     let details = doc.path_details(0, object.object)?;
+    ///     println!("{} steps, stroke {:?}", details.path.steps.len(), details.stroke);
+    /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Document::content_objects`]; `content-object-stale` when `object` is not on the
+    /// page as it is; `content-not-editable` when it is not a path.
+    ///
+    /// Added in 0.8.0.
+    pub fn path_details(&self, index: u32, object: ObjectRef) -> Result<PathDetails> {
+        let ir = self.content_ir(index)?;
+        let ContentOwner::Page(page) = ir.owner().clone() else {
+            return Err(Error::from(laminapdf_ops::Error::ContentObjectStale {
+                ordinal: object.ordinal,
+            }));
+        };
+        let reference = laminapdf_content::ContentObjectRef {
+            owner: ContentOwner::Page(page),
+            ordinal: object.ordinal,
+            hash: object.hash,
+        };
+        let id = ir.find(&reference).ok_or(laminapdf_ops::Error::ContentObjectStale {
+            ordinal: object.ordinal,
+        })?;
+        let frame = {
+            let pages = self.ops().pages()?;
+            usize::try_from(index)
+                .ok()
+                .and_then(|i| pages.get(i))
+                .ok_or(Error::PageIndexOutOfRange {
+                    index,
+                    count: u32::try_from(pages.len()).unwrap_or(u32::MAX),
+                })?
+                .frame()?
+        };
+        let not_editable = |reason| Error::from(laminapdf_ops::Error::ContentNotEditable { reason });
+        let path = ir.path(id, &frame).map_err(not_editable)?;
+        let paint = ir.paint(id, &frame).map_err(not_editable)?;
+        Ok(PathDetails {
+            path: PathOutline::from(&path),
+            fill: setting(paint.fill),
+            stroke: setting(paint.stroke),
+            line_width: paint.line_width,
+            dash: paint.dash,
+        })
+    }
+
+    /// Whether the object draws under a mask: its graphics state's soft mask or, for an image,
+    /// its own `/SMask` or `/Mask`.
+    fn is_masked(&self, ir: &ContentOps, object: &laminapdf_content::ContentObject) -> bool {
+        ir.has_soft_mask(object.id())
+            || (object.kind() == ContentObjectKind::Image && laminapdf_ops::image_has_mask(self.ops(), ir, object.id()))
     }
 
     /// The objects of page `index` whose box holds `at`, or comes within 2 points of it,
@@ -183,6 +279,17 @@ impl Document {
         // text objects get their width.
         laminapdf_text::TextExtractor::new().page_with(doc, &page, &mut recorder)?;
         Ok(ir)
+    }
+}
+
+/// What a brush shows, as a paint setting; `None` for a colour that isn't a device colour.
+fn setting(brush: Brush) -> Option<PaintSetting> {
+    match brush {
+        Brush::Unpainted => Some(PaintSetting::None),
+        Brush::Colour(PaintColour::Gray(g)) => Some(PaintSetting::Colour(AnnotColor::Gray(g))),
+        Brush::Colour(PaintColour::Rgb(r, g, b)) => Some(PaintSetting::Colour(AnnotColor::Rgb(r, g, b))),
+        Brush::Colour(PaintColour::Cmyk(c, m, y, k)) => Some(PaintSetting::Colour(AnnotColor::Cmyk(c, m, y, k))),
+        _ => None,
     }
 }
 

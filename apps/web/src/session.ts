@@ -16,11 +16,13 @@ import type {
   DocumentAttachment,
   DocumentMetadata,
   InitialView,
+  ObjectRef,
   Op,
   PageBoxesRead,
   PageLabelRange,
   PageMarkInfo,
   PageObject,
+  PathDetails,
   ReplacementPlan,
   SaveOptions,
   SaveReport,
@@ -531,6 +533,12 @@ export class Engine implements ExternalStore<EngineState> {
   async contentObjects(index: number): Promise<PageObject[]> {
     const session = await this.#session;
     return session.client.contentObjects(index);
+  }
+
+  /** The points and the paint of the path `object` on page `index`, as the open document's edits leave them (the Edit points inspector). */
+  async pathDetails(index: number, object: ObjectRef): Promise<PathDetails> {
+    const session = await this.#session;
+    return session.client.pathDetails(index, object);
   }
 
   /** Every page's page marks as the open document's edits leave them (Manage page marks). */

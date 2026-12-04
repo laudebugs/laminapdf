@@ -1,0 +1,7 @@
+{
+  "op": "editContent",
+  "args": {
+    "page": "p3.0",
+    "edits": [{ "setClip": { "object": { "ordinal": 3, "hash": "d48e0bd28226a338" } } }]
+  }
+}

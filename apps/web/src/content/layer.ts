@@ -6,8 +6,10 @@
 // action also has an inspector field and a key (WCAG 2.5.7). Positions are fractions of the page
 // as shown, so they follow the zoom and the view's turn with no work.
 
+import type { PathOutline } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
+import type { Anchor } from "./edit-points.ts";
 import {
   type Box,
   corners,
@@ -28,6 +30,8 @@ export interface LayerHost {
   pageSize(page: number): { readonly width: number; readonly height: number } | undefined;
   /** A pointer went down on a handle (`turn` for the turning handle) of the selection. */
   onHandle(handle: HandleName | "turn", event: PointerEvent): void;
+  /** A pointer went down on an anchor (`anchor`) or on one of the selected anchor's handles of the path whose points are edited. */
+  onPoint(kind: PointKind, step: number, event: PointerEvent): void;
   /** The text being typed changed. */
   onType(text: string): void;
   /** The box typed into got the focus. */
@@ -40,6 +44,18 @@ export interface LayerHost {
   onRunKey(key: "enter" | "escape" | "tab" | "shift-tab"): void;
   /** The line of the page's own text lost the focus. */
   onRunBlur(next: Element | null): void;
+}
+
+/** What a pointer can take hold of while a path's points are edited. */
+type PointKind = "anchor" | "in" | "out";
+
+/** The points of the path being edited (Paper A05, Edit points): its outline, every anchor, and the selected anchor's handles. */
+export interface PointsView {
+  readonly page: number;
+  readonly outline: PathOutline;
+  readonly anchors: readonly Anchor[];
+  /** The step of the selected anchor. */
+  readonly selected: number;
 }
 
 /** What is outlined while a tool draws. */
@@ -110,6 +126,7 @@ export interface LayerView {
   readonly draft?: Draft;
   readonly editor?: EditorView;
   readonly text?: TextView;
+  readonly points?: PointsView;
 }
 
 /** One page's overlay. */
@@ -117,6 +134,8 @@ interface Slot {
   readonly root: HTMLElement;
   readonly svg: SVGSVGElement;
   readonly handles: Map<HandleName | "turn", HTMLElement>;
+  /** The marks for the anchors and handles of the points being edited, made as they are needed. */
+  readonly points: HTMLElement[];
   readonly editor: HTMLTextAreaElement;
   /** The box a line of the page's own text is typed into. */
   readonly runEditor: HTMLInputElement;
@@ -277,6 +296,7 @@ export class ContentLayer {
       root,
       svg,
       handles,
+      points: [],
       editor,
       runEditor,
       labels,
@@ -366,11 +386,13 @@ export class ContentLayer {
     slot.svg.replaceChildren();
     slot.labels.replaceChildren();
     for (const handle of slot.handles.values()) handle.hidden = true;
+    for (const mark of slot.points) mark.hidden = true;
     delete slot.root.dataset.typing;
     if (size === undefined) return;
     const at = (p: Point) => shownFraction(p, size, rotation);
     const selection = view.selection?.page === page ? view.selection : undefined;
     if (selection !== undefined) this.#drawSelection(slot, selection, size, at);
+    if (view.points?.page === page) this.#drawPoints(slot, view.points, at);
     if (view.hover?.page === page) this.#drawHover(slot, view.hover.box, at);
     if (view.guides?.page === page) this.#drawGuides(slot, view.guides.guides, size, at);
     const draft = view.draft?.page === page ? view.draft : undefined;
@@ -468,6 +490,73 @@ export class ContentLayer {
       }),
     );
     place(turn, to);
+  }
+
+  /** The mark number `n` for an anchor or a handle, made the first time it is needed. */
+  #mark(slot: Slot, n: number): HTMLElement {
+    const known = slot.points[n];
+    if (known !== undefined) return known;
+    const mark = document.createElement("div");
+    mark.setAttribute("aria-hidden", "true");
+    mark.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.#host.onPoint(mark.dataset.point as PointKind, Number(mark.dataset.step), event);
+    });
+    slot.points[n] = mark;
+    slot.root.append(mark);
+    return mark;
+  }
+
+  /** The dashed outline of the path being edited, its anchors as squares and the selected anchor's handles as circles on stems. */
+  #drawPoints(slot: Slot, view: PointsView, at: (p: Point) => Point): void {
+    const through = (x: number, y: number): string => {
+      const p = at({ x, y });
+      return `${p.x} ${p.y}`;
+    };
+    const d = view.outline.steps
+      .map((step) => {
+        if (typeof step === "string") return "Z";
+        if ("move" in step) return `M ${through(...step.move)}`;
+        if ("line" in step) return `L ${through(...step.line)}`;
+        const [x1, y1, x2, y2, x, y] = step.curve;
+        return `C ${through(x1, y1)} ${through(x2, y2)} ${through(x, y)}`;
+      })
+      .join(" ");
+    slot.svg.append(shape("path", { d, class: "lamina-content-path" }));
+    let n = 0;
+    const put = (kind: PointKind, step: number, to: Point, selected: boolean): void => {
+      const mark = this.#mark(slot, n);
+      n += 1;
+      mark.className = `lamina-content-point lamina-content-point-${kind}${selected ? " is-selected" : ""}`;
+      mark.dataset.point = kind;
+      mark.dataset.step = String(step);
+      place(mark, at(to));
+    };
+    for (const anchor of view.anchors) {
+      const selected = anchor.step === view.selected;
+      if (selected) {
+        for (const [kind, handle] of [
+          ["in", anchor.inHandle],
+          ["out", anchor.outHandle],
+        ] as const) {
+          if (handle === undefined) continue;
+          const [from, to] = [at(anchor.at), at(handle)];
+          slot.svg.append(
+            shape("line", {
+              x1: String(from.x),
+              y1: String(from.y),
+              x2: String(to.x),
+              y2: String(to.y),
+              class: "lamina-content-stem",
+            }),
+          );
+          put(kind, anchor.step, handle, false);
+        }
+      }
+      put("anchor", anchor.step, anchor.at, selected);
+    }
   }
 
   /** The outline of the object under the pointer. */

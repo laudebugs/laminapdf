@@ -133,8 +133,10 @@ export {
   type ContentImageFields,
   ContentInspector,
   type ContentInspectorProps,
+  type ContentPointFields,
   type ContentShapeFields,
   type ContentTextFields,
+  type ContentVectorFields,
 } from "./content/inspector.js";
 export {
   ParagraphInspector,

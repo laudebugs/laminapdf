@@ -5,9 +5,22 @@
 // objects by their place in the painting order. What the page can't say (how an image was cut) is
 // kept per step of the history, so Undo and Redo bring it back with the page.
 
-import type { ContentEdit, Op, PageObject } from "@laminapdf/sdk";
+import type { ContentEdit, Op, PageObject, PaintSetting, PathDetails, PathOutline } from "@laminapdf/sdk";
 import { laterCountMessage, laterMessage } from "@laminapdf/ui/editing";
 import { handleFrame, movedFrame } from "./drag.ts";
+import {
+  type Anchor,
+  addAfter,
+  anchorsOf,
+  type HandleSide,
+  LEAST_POINTS,
+  moveHandle,
+  movePoint,
+  nextOf,
+  previousOf,
+  removePoint,
+  setKind,
+} from "./edit-points.ts";
 import {
   type Box,
   boxAround,
@@ -19,6 +32,7 @@ import {
   type Point,
   reshaped,
 } from "./geometry.ts";
+import type { PointsView } from "./layer.ts";
 import type { Item } from "./objects.ts";
 import {
   type Arrange,
@@ -45,6 +59,8 @@ import {
 export interface OriginalsHost {
   /** The objects page `page` draws. */
   readonly contentObjects: (page: number) => Promise<PageObject[]>;
+  /** The points and paint of the path `ref` names on page `page`. */
+  readonly pathDetails: (page: number, ref: Original["ref"]) => Promise<PathDetails>;
   /** The objects Lamina PDF added to `page`. */
   readonly itemsOn: (page: number) => readonly Item[];
   readonly pageId: (page: number) => string;
@@ -67,7 +83,19 @@ export interface OriginalsHost {
 type Drag =
   | { readonly kind: "move"; readonly from: Point; readonly hit: Original; moved: boolean }
   | { readonly kind: "handle"; readonly handle: HandleName | "turn"; readonly from: Point }
-  | { readonly kind: "marquee"; readonly page: number; readonly from: Point; readonly shift: boolean };
+  | { readonly kind: "marquee"; readonly page: number; readonly from: Point; readonly shift: boolean }
+  | { readonly kind: "point"; readonly part: "anchor" | HandleSide; readonly step: number; moved: boolean };
+
+/** The points of the one path being edited (Paper A05, Edit points). */
+interface Points {
+  readonly page: number;
+  /** The path's outline as the page has it, or as the last change left it until the page is read again. */
+  outline: PathOutline;
+  /** The step of the selected anchor. */
+  selected: number;
+  /** The outline a drag shows before the change is made. */
+  preview: PathOutline | undefined;
+}
 
 /** How far a pointer travels before a press becomes a drag, in points. */
 const CLICK = 3;
@@ -141,6 +169,10 @@ export class Originals {
   /** The ordinals a pick takes once the page is read again, when a change moves them. */
   #follow: readonly number[] | undefined;
   #applying = false;
+  #points: Points | undefined;
+  #revision = 0;
+  /** The paint of the one picked shape, once read. */
+  #paint: PathDetails | undefined;
 
   constructor(host: OriginalsHost) {
     this.#host = host;
@@ -157,6 +189,22 @@ export class Originals {
   /** The page the drag in progress is on. */
   dragPage(): number | undefined {
     return this.#drag?.kind === "marquee" ? this.#drag.page : this.#pick?.page;
+  }
+
+  /** Counts the changes the inspector shows of the points and the paint, so it draws again for them and not for a hover. */
+  get revision(): number {
+    return this.#revision;
+  }
+
+  /** The points or the paint changed: the inspector and the layer draw them again. */
+  #pointsChanged(): void {
+    this.#revision++;
+    this.#host.changed();
+  }
+
+  /** Whether a path's points are being edited. */
+  get editingPoints(): boolean {
+    return this.#points !== undefined;
   }
 
   /** The objects of `page` as Select lists them, once read. */
@@ -205,7 +253,9 @@ export class Originals {
     }
     this.#restoreMemory();
     if (this.#drag === undefined && this.#nudge === undefined) this.#frame = undefined;
+    await this.#refreshPoints();
     this.#host.changed();
+    void this.#loadPaint();
   }
 
   async #readPage(page: number): Promise<void> {
@@ -264,6 +314,8 @@ export class Originals {
   clear(): boolean {
     const had = this.#pick !== undefined;
     this.#pick = undefined;
+    this.#points = undefined;
+    this.#paint = undefined;
     this.#frame = undefined;
     if (had) this.#host.changed();
     return had;
@@ -271,10 +323,32 @@ export class Originals {
 
   /** Picks `objects` of `page` (or clears the pick). */
   choose(page: number, objects: readonly Original[]): void {
+    this.#points = undefined;
     this.#pick = pickOf(page, objects);
     this.#frame = undefined;
     if (this.#pick !== undefined) this.#host.clearAdded();
     this.#host.changed();
+    void this.#loadPaint();
+  }
+
+  /** The paint of the one picked shape, once read; nothing for any other pick. */
+  paintOf(): PathDetails | undefined {
+    return this.#paint;
+  }
+
+  /** Reads the paint of the one picked shape, for the inspector's Fill, Outline and Line. */
+  async #loadPaint(): Promise<void> {
+    const pick = this.#pick;
+    const [one] = pick?.objects ?? [];
+    if (pick === undefined || pick.objects.length !== 1 || one === undefined || one.kind !== "path") {
+      this.#paint = undefined;
+      return;
+    }
+    const details = await this.#host.pathDetails(pick.page, one.ref).catch(() => undefined);
+    // A newer pick, or the same one changed since, has its own reading.
+    if (this.#pick?.objects[0]?.ref !== one.ref) return;
+    this.#paint = details;
+    this.#pointsChanged();
   }
 
   // Pointer input.
@@ -327,6 +401,10 @@ export class Originals {
     const drag = this.#drag;
     const pick = this.#pick;
     if (drag === undefined) return;
+    if (drag.kind === "point") {
+      this.#dragPoint(drag, point);
+      return;
+    }
     if (drag.kind === "marquee") {
       this.#marquee = { page: drag.page, box: boxAround([drag.from, point]) };
     } else if (pick !== undefined && drag.kind === "move") {
@@ -350,7 +428,9 @@ export class Originals {
     this.#drag = undefined;
     this.#frame = undefined;
     this.#marquee = undefined;
-    if (drag === undefined || cancel) {
+    if (drag?.kind === "point") {
+      this.#dropPoint(drag, cancel);
+    } else if (drag === undefined || cancel) {
       this.#host.changed();
     } else if (drag.kind === "marquee") {
       this.#finishMarquee(drag, point, marquee !== undefined);
@@ -399,6 +479,247 @@ export class Originals {
       ...(this.#hover === undefined ? {} : { hover: this.#hover }),
       ...(this.#marquee === undefined ? {} : { marquee: this.#marquee }),
     };
+  }
+
+  // Points: Edit points on the one path picked (Paper A05).
+
+  /** What the layer draws of the points being edited: the outline (as a drag has it), every anchor and the selected one. */
+  pointsView(): PointsView | undefined {
+    const points = this.#points;
+    if (points === undefined) return undefined;
+    const outline = points.preview ?? points.outline;
+    return { page: points.page, outline, anchors: anchorsOf(outline), selected: points.selected };
+  }
+
+  /** The selected anchor, as the inspector's fields hold it, and how many there are. */
+  pointInfo(): { anchor: Anchor; position: number; total: number } | undefined {
+    const points = this.#points;
+    if (points === undefined) return undefined;
+    const anchors = anchorsOf(points.preview ?? points.outline);
+    const position = anchors.findIndex((a) => a.step === points.selected);
+    const anchor = anchors[position];
+    return anchor === undefined ? undefined : { anchor, position: position + 1, total: anchors.length };
+  }
+
+  /** Opens the one picked path for editing its points; whether it could be. */
+  async editPoints(): Promise<boolean> {
+    const pick = this.#pick;
+    const [one] = pick?.objects ?? [];
+    if (pick === undefined || pick.objects.length !== 1 || one === undefined || one.kind !== "path") return false;
+    if (pickRefusal(pick) !== undefined) return false;
+    const details = await this.#host.pathDetails(pick.page, one.ref).catch((error: unknown) => {
+      console.error("pathDetails failed", error);
+      return undefined;
+    });
+    if (details === undefined || this.#pick !== pick) return false;
+    const first = anchorsOf(details.path)[0];
+    this.#points = { page: pick.page, outline: details.path, selected: first?.step ?? 0, preview: undefined };
+    this.#pointsChanged();
+    return true;
+  }
+
+  /** Closes the points editor; the path stays picked. */
+  donePoints(): void {
+    if (this.#points === undefined) return;
+    this.#points = undefined;
+    this.#pointsChanged();
+  }
+
+  /** Reads the path being edited again, after a change or an Undo: the points follow the page. */
+  async #refreshPoints(): Promise<void> {
+    const points = this.#points;
+    if (points === undefined || this.#drag?.kind === "point") return;
+    const one = this.#pick?.objects.length === 1 ? this.#pick.objects[0] : undefined;
+    if (one === undefined || one.kind !== "path" || this.#pick?.page !== points.page) {
+      this.#points = undefined;
+      return;
+    }
+    const details = await this.#host.pathDetails(points.page, one.ref).catch(() => undefined);
+    if (this.#points !== points) return;
+    if (details === undefined) {
+      this.#points = undefined;
+      return;
+    }
+    points.outline = details.path;
+    points.preview = undefined;
+    if (!anchorsOf(details.path).some((a) => a.step === points.selected)) {
+      points.selected = anchorsOf(details.path)[0]?.step ?? 0;
+    }
+    this.#revision++;
+  }
+
+  /** Selects the anchor at `step`. */
+  selectPoint(step: number): void {
+    const points = this.#points;
+    if (points === undefined || points.selected === step) return;
+    points.selected = step;
+    this.#pointsChanged();
+  }
+
+  /** Selects the anchor before or after the selected one. */
+  stepPoint(which: "previous" | "next"): void {
+    const points = this.#points;
+    if (points === undefined) return;
+    points.selected = (which === "next" ? nextOf : previousOf)(points.outline, points.selected);
+    this.#pointsChanged();
+  }
+
+  /** A press on an anchor or one of its handles: selects the anchor and starts dragging. */
+  startPoint(part: "anchor" | HandleSide, step: number): void {
+    if (this.#points === undefined) return;
+    this.#points.selected = step;
+    this.#drag = { kind: "point", part, step, moved: false };
+    this.#pointsChanged();
+  }
+
+  #dragPoint(drag: Extract<Drag, { kind: "point" }>, point: Point): void {
+    const points = this.#points;
+    if (points === undefined) return;
+    drag.moved = true;
+    points.preview =
+      drag.part === "anchor"
+        ? movePoint(points.outline, drag.step, point)
+        : moveHandle(points.outline, drag.step, drag.part, point);
+    this.#pointsChanged();
+  }
+
+  #dropPoint(drag: Extract<Drag, { kind: "point" }>, cancel: boolean): void {
+    const points = this.#points;
+    const made = points?.preview;
+    if (points !== undefined) points.preview = undefined;
+    if (points === undefined || made === undefined || cancel || !drag.moved) {
+      this.#pointsChanged();
+      return;
+    }
+    void this.#setOutline(made, drag.part === "anchor" ? "point" : "handle");
+  }
+
+  /** Makes `outline` the path's, as one step. */
+  #setOutline(
+    outline: PathOutline,
+    step: "point" | "handle" | "pointKind" | "pointAdd" | "pointDelete",
+  ): Promise<boolean> {
+    const points = this.#points;
+    if (points === undefined) return Promise.resolve(false);
+    points.outline = outline;
+    this.#pointsChanged();
+    return this.#edit((pick) => {
+      const [path] = pick.objects;
+      if (path === undefined || pick.objects.length !== 1) return NOTHING;
+      return {
+        edits: [{ editPath: { object: path.ref, path: outline } } as ContentEdit],
+        label: laterMessage(`content.original.step.${step}`),
+        follow: [ordinalOf(path.ref)],
+      };
+    });
+  }
+
+  /** Moves the selected anchor to (`x`, `y`), the inspector's fields. */
+  setPointTo(change: { x?: number; y?: number }): Promise<boolean> {
+    const points = this.#points;
+    const anchor = this.pointInfo()?.anchor;
+    if (points === undefined || anchor === undefined) return Promise.resolve(false);
+    return this.#setOutline(
+      movePoint(points.outline, anchor.step, { x: change.x ?? anchor.at.x, y: change.y ?? anchor.at.y }),
+      "point",
+    );
+  }
+
+  /** Moves the selected anchor by (`dx`, `dy`) points: the arrow keys. */
+  nudgePoint(dx: number, dy: number): Promise<boolean> {
+    const anchor = this.pointInfo()?.anchor;
+    return anchor === undefined
+      ? Promise.resolve(false)
+      : this.setPointTo({ x: anchor.at.x + dx, y: anchor.at.y + dy });
+  }
+
+  /** Makes the selected anchor smooth or a corner. */
+  setPointKind(kind: "corner" | "smooth"): Promise<boolean> {
+    const points = this.#points;
+    if (points === undefined) return Promise.resolve(false);
+    const next = setKind(points.outline, points.selected, kind);
+    return next === points.outline ? Promise.resolve(false) : this.#setOutline(next, "pointKind");
+  }
+
+  /** Adds a point after the selected anchor and selects it. */
+  addPointAfter(): Promise<boolean> {
+    const points = this.#points;
+    if (points === undefined) return Promise.resolve(false);
+    const added = addAfter(points.outline, points.selected);
+    if (added.outline === points.outline) return Promise.resolve(false);
+    points.selected = added.index;
+    return this.#setOutline(added.outline, "pointAdd");
+  }
+
+  /** Whether the path has more points than it needs, so one can go. */
+  get canDeletePoint(): boolean {
+    return this.#points !== undefined && anchorsOf(this.#points.outline).length > LEAST_POINTS;
+  }
+
+  /** Deletes the selected point and selects its neighbour. */
+  deletePoint(): Promise<boolean> {
+    const points = this.#points;
+    if (points === undefined || !this.canDeletePoint) return Promise.resolve(false);
+    const removed = removePoint(points.outline, points.selected);
+    if (removed.outline === points.outline) return Promise.resolve(false);
+    points.selected = removed.index;
+    return this.#setOutline(removed.outline, "pointDelete");
+  }
+
+  // Paint, clipping and mask of the picked objects.
+
+  /** Sets the fill, the outline and the line of the one picked path, as one step. */
+  setPaint(change: {
+    fill?: PaintSetting;
+    stroke?: PaintSetting;
+    line?: { width?: number; dash?: "solid" | "dashed" | "dotted" };
+  }): Promise<boolean> {
+    return this.#edit((pick) => {
+      const paths = pick.objects.filter((o) => o.kind === "path");
+      if (paths.length === 0 || paths.length !== pick.objects.length) return NOTHING;
+      return {
+        edits: paths.map((o) => ({ setPaint: { object: o.ref, ...change } }) as ContentEdit),
+        label: laterMessage("content.original.step.paint"),
+        follow: pick.objects.map((o) => ordinalOf(o.ref)),
+      };
+    });
+  }
+
+  /** What the picked objects are under, from what the page said of each: clipped by the file, masked. */
+  coverOf(pick: Picked): { clipped: boolean; masked: boolean } {
+    const listed = this.allOn(pick.page);
+    const mine = pick.objects.map((o) => listed[ordinalOf(o.ref)]);
+    return { clipped: mine.some((o) => o?.clipped === true), masked: mine.some((o) => o?.masked === true) };
+  }
+
+  /** Takes the clipping the file drew around the picked objects off them. The clipping paths leave the page, so the ordinals after them move: the pick ends. */
+  async releaseClip(): Promise<boolean> {
+    const made = await this.#edit((pick) => {
+      const clipped = pick.objects.filter((o) => this.allOn(pick.page)[ordinalOf(o.ref)]?.clipped === true);
+      if (clipped.length === 0) return NOTHING;
+      const first = Math.min(...clipped.map((o) => ordinalOf(o.ref)));
+      return {
+        edits: clipped.map((o) => ({ setClip: { object: o.ref } }) as ContentEdit),
+        label: laterMessage("content.original.step.releaseClip"),
+        follow: [],
+        remap: (n) => (n < first ? n : undefined),
+      };
+    });
+    if (made) this.clear();
+    return made;
+  }
+
+  /** Takes the mask off the picked objects. */
+  releaseMask(): Promise<boolean> {
+    return this.#edit((pick) => {
+      const masked = pick.objects.filter((o) => this.allOn(pick.page)[ordinalOf(o.ref)]?.masked === true);
+      if (masked.length === 0) return NOTHING;
+      return {
+        edits: masked.map((o) => ({ removeMask: { object: o.ref } }) as ContentEdit),
+        label: laterMessage("content.original.step.releaseMask"),
+        follow: pick.objects.map((o) => ordinalOf(o.ref)),
+      };
+    });
   }
 
   // Changes.

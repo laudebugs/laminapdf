@@ -50,6 +50,7 @@ import type {
   MergeOptions,
   NamedDestination,
   ObjectEntry,
+  ObjectRef,
   Op,
   OutlineNode,
   OutlineTarget,
@@ -60,6 +61,7 @@ import type {
   PageLink,
   PageMarkInfo,
   PageObject,
+  PathDetails,
   PlannedSave,
   RedactArea,
   RedactMark,
@@ -599,6 +601,8 @@ export interface Methods {
   pageMarks: { params: [document: number]; result: PageMarkInfo[][] };
   /** The objects page `index` of document `document` draws, in painting order, as its edits leave them, with their boxes in page space. */
   contentObjects: { params: [index: number, document: number]; result: PageObject[] };
+  /** The points and the paint of the path `object` on page `index` of document `document`, as its edits leave them (the edit points inspector). */
+  pathDetails: { params: [index: number, object: ObjectRef, document: number]; result: PathDetails };
   /** The runs of text page `index` of document `document` shows, as its edits leave them, with their boxes in page space. */
   textRuns: { params: [index: number, document: number]; result: ContentTextRun[] };
   /**

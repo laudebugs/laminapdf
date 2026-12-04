@@ -1,0 +1,14 @@
+{
+  "op": "editContent",
+  "args": {
+    "page": "p3.0",
+    "edits": [
+      {
+        "editPath": {
+          "object": { "ordinal": 0, "hash": "c9d9d93fc09038b6" },
+          "path": { "steps": [{ "move": [100, 20] }, { "line": [140, 20] }, { "curve": [150, 40, 130, 60, 120, 60] }, "close"] }
+        }
+      }
+    ]
+  }
+}

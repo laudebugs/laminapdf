@@ -21,12 +21,14 @@ import type {
   DocumentMetadata,
   ImportCommentsOptions,
   ImportSummary,
+  ObjectRef,
   Op,
   PageBoxesRead,
   PageInfo,
   PageLabelRange,
   PageMarkInfo,
   PageObject,
+  PathDetails,
   PlannedSave,
   ReplacementPlan,
   Reverted,
@@ -973,6 +975,19 @@ export function readContentObjects(index: number, id: number, signal: AbortSigna
   return serial(current(id), async () => {
     const model = await textModel(signal);
     return model.ensure(() => model.content.objects(index), { signal });
+  });
+}
+
+/** The points and the paint of the path `object` on page `index` of document `id`, as its edits leave them; read as `readContentObjects` reads. */
+export function readPathDetails(
+  index: number,
+  object: ObjectRef,
+  id: number,
+  signal: AbortSignal,
+): Promise<PathDetails> {
+  return serial(current(id), async () => {
+    const model = await textModel(signal);
+    return model.ensure(() => model.content.pathDetails(index, object), { signal });
   });
 }
 

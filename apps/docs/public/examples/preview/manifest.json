@@ -298,6 +298,16 @@
         }
       ]
     },
+    "edit_vector": {
+      "sha256": "f9925f84d8f06f6d0b6c5471669d6e16c683cf99f8657fa29266d80e7c6b9f7f",
+      "bytes": 6215,
+      "pages": [
+        {
+          "width": 1190,
+          "height": 1683
+        }
+      ]
+    },
     "edit_xmp": {
       "sha256": "e5b7fb93aaf2891c0070fc4f4aefd3b6a2daefbd32b62018d3210095e8b293ec",
       "bytes": 17973,

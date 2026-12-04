@@ -1700,7 +1700,7 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
-   * What the pages draw, to select and change: `content.objects(index)`, `content.textRuns(index)`,
+   * What the pages draw, to select and change: `content.objects(index)`, `content.pathDetails(index, object)`, `content.textRuns(index)`,
    * `content.hitTest(index, at)`, `content.edit(index, edits)` and `content.editText(index, run, text)`. Reads need a document opened while the extract or
    * text module was loaded. And what Lamina PDF adds to them, in every module: `content.add(index, object)`,
    * `content.addText(index, text)`, `content.update(index, id, changes)`, `content.remove(index, id)` and `content.added(index)`; and
@@ -1712,6 +1712,8 @@ export class Document extends Handle<BaseGlue> {
   get content(): DocumentContent {
     return {
       objects: (index) => this.call(() => this.#extracting("doc.content.objects()").contentObjects(index)),
+      pathDetails: (index, object) =>
+        this.call(() => this.#extracting("doc.content.pathDetails()").pathDetails(index, object)),
       textRuns: (index) => this.call(() => this.#extracting("doc.content.textRuns()").textRuns(index)),
       hitTest: (index, at) =>
         this.call(() => {

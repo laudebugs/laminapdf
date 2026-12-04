@@ -89,6 +89,9 @@ async function world(objects: AddedObject[] = []) {
     addBlob: async () => "blob-1",
     addedObjects: async () => objects,
     contentObjects: async () => [],
+    pathDetails: async () => {
+      throw new Error("no path details here");
+    },
     textRuns: async () => [
       {
         run: { object: { ordinal: 0, hash: "v0" }, start: 0, end: 4 },

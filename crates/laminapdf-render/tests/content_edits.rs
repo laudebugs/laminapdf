@@ -1,4 +1,4 @@
-//! Content edits (todo E7d) change a page only where the edited objects were and now are: each
+//! Content edits (E7d) change a page only where the edited objects were and now are: each
 //! edit's page, rendered before and after, differs only inside the old and new boxes of the
 //! objects it named (the render diff mask).
 #![cfg(feature = "hayro")]
@@ -15,8 +15,8 @@
 use std::sync::Arc;
 
 use laminapdf::{
-    ContentEdit, ContentObjectKind, Document, EditContent, Matrix, OpenOptions, PageObject, Pt, RectPt, SaveOptions,
-    StackPosition,
+    AnnotColor, ContentEdit, ContentObjectKind, Document, EditContent, LineSetting, Matrix, OpenOptions, PageObject,
+    PaintSetting, PathOutline, PathStep, Pt, RectPt, SaveOptions, StackPosition, StrokeDash,
 };
 use laminapdf_render::{ByteSource, CancelToken, HayroBackend, RenderBackend, RenderOpenOptions, RenderRequest};
 use laminapdf_test_fixtures::fixture;
@@ -135,5 +135,79 @@ fn a_shape_sent_to_the_back_and_moved_under_another_changes_only_its_boxes() {
             },
         ];
         (edits, vec![was, moved(was, -80.0, 0.0)])
+    });
+}
+
+/// The outline of `bounds` as a rectangle: four corners and a close.
+fn rectangle(bounds: RectPt) -> PathOutline {
+    let [x0, y0, x1, y1] = [bounds.x0, bounds.y0, bounds.x1, bounds.y1].map(Pt::get);
+    PathOutline::new(vec![
+        PathStep::Move([x0, y0]),
+        PathStep::Line([x1, y0]),
+        PathStep::Line([x1, y1]),
+        PathStep::Line([x0, y1]),
+        PathStep::Close,
+    ])
+}
+
+#[test]
+fn reshaping_a_shape_changes_only_its_old_and_new_boxes() {
+    check(|objects| {
+        let square = paths(objects)[0];
+        let was = square.bounds.unwrap();
+        // Its top edge pulled up 20 points and its right edge in 10.
+        let reshaped = RectPt::new(
+            was.x0,
+            Pt::new(was.y0.get() - 20.0),
+            Pt::new(was.x1.get() - 10.0),
+            was.y1,
+        );
+        let edit = ContentEdit::EditPath {
+            object: square.object,
+            path: rectangle(reshaped),
+        };
+        (vec![edit], vec![was, reshaped])
+    });
+}
+
+#[test]
+fn repainting_a_shape_changes_only_its_box_and_its_new_stroke() {
+    check(|objects| {
+        let circle = paths(objects)[1];
+        let was = circle.bounds.unwrap();
+        let edit = ContentEdit::SetPaint {
+            object: circle.object,
+            fill: Some(PaintSetting::Colour(AnnotColor::Rgb(1.0, 0.5, 0.0))),
+            stroke: Some(PaintSetting::Colour(AnnotColor::Gray(0.0))),
+            line: Some(LineSetting::new().with_width(8.0).with_dash(StrokeDash::Dashed)),
+        };
+        // An 8-point stroke is 4 points either side of the edge.
+        let grown = RectPt::new(
+            Pt::new(was.x0.get() - 4.0),
+            Pt::new(was.y0.get() - 4.0),
+            Pt::new(was.x1.get() + 4.0),
+            Pt::new(was.y1.get() + 4.0),
+        );
+        (vec![edit], vec![was, grown])
+    });
+}
+
+#[test]
+fn clipping_a_shape_changes_only_its_box() {
+    check(|objects| {
+        let circle = paths(objects)[1];
+        let was = circle.bounds.unwrap();
+        // A clip to the circle's top-left quarter takes the rest of it away.
+        let quarter = RectPt::new(
+            was.x0,
+            was.y0,
+            Pt::new(was.x0.get().midpoint(was.x1.get())),
+            Pt::new(was.y0.get().midpoint(was.y1.get())),
+        );
+        let edit = ContentEdit::SetClip {
+            object: circle.object,
+            clip: Some(rectangle(quarter)),
+        };
+        (vec![edit], vec![was])
     });
 }

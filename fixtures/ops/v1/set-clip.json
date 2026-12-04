@@ -1,0 +1,14 @@
+{
+  "op": "editContent",
+  "args": {
+    "page": "p3.0",
+    "edits": [
+      {
+        "setClip": {
+          "object": { "ordinal": 1, "hash": "91f7b887ade380b0" },
+          "clip": { "steps": [{ "move": [100, 40] }, { "line": [120, 40] }, { "line": [120, 60] }, "close"] }
+        }
+      }
+    ]
+  }
+}

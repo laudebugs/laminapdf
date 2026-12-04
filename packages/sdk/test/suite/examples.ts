@@ -20,6 +20,7 @@ import { editMetadata } from "../../examples/edit-metadata.js";
 import { editObjects } from "../../examples/edit-objects.js";
 import { editTaggedPdf } from "../../examples/edit-tagged-pdf.js";
 import { editText } from "../../examples/edit-text.js";
+import { editVector } from "../../examples/edit-vector.js";
 import { editXmp } from "../../examples/edit-xmp.js";
 import { elementFlow, type Report } from "../../examples/element-flow.js";
 import { extractPages } from "../../examples/extract-pages.js";
@@ -362,6 +363,12 @@ export const EXAMPLES: readonly Example[] = [
     golden: "edit_objects",
     inputs: [SHAPES_PDF],
     build: (i) => editObjects(input(i, SHAPES_PDF)),
+  },
+  {
+    name: "edit-vector",
+    golden: "edit_vector",
+    inputs: [SHAPES_PDF],
+    build: (i) => editVector(input(i, SHAPES_PDF)),
   },
   {
     name: "edit-text",

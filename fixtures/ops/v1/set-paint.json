@@ -1,0 +1,17 @@
+{
+  "op": "editContent",
+  "args": {
+    "page": "p3.0",
+    "edits": [
+      {
+        "setPaint": {
+          "object": { "ordinal": 0, "hash": "c9d9d93fc09038b6" },
+          "fill": { "colour": [1, 0.5, 0] },
+          "stroke": { "colour": [0] },
+          "line": { "width": 3, "dash": "dashed" }
+        }
+      },
+      { "setPaint": { "object": { "ordinal": 3, "hash": "d48e0bd28226a338" }, "fill": "none" } }
+    ]
+  }
+}

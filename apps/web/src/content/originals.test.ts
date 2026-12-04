@@ -51,6 +51,9 @@ function world(pages = 1) {
   };
   originals = new Originals({
     contentObjects: async (page) => objects(page),
+    pathDetails: async () => {
+      throw new Error("no path details here");
+    },
     itemsOn: () => [],
     pageId: (page) => `p${page}`,
     pageSize: () => ({ width: 612, height: 792 }),

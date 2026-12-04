@@ -64,9 +64,10 @@ mod write;
 #[cfg(laminapdf_unstable_redaction)]
 pub use edit::PlacedText;
 pub use edit::{
-    ContentObject, ContentObjectId, ContentObjectKind, ContentObjectRef, ContentOp, ContentOps, ContentOwner,
-    ContentPart, EncodedContent, EncodedPart, FillColour, LineShift, MarkedSequence, NotEditable, Placement, Recorder,
-    Removal, ResourceName, Rewritten, Segment, SegmentStyle, ShowPlace, ShownGlyph, source_hash,
+    Brush, ContentObject, ContentObjectId, ContentObjectKind, ContentObjectRef, ContentOp, ContentOps, ContentOwner,
+    ContentPart, EncodedContent, EncodedPart, FillColour, LineShift, MarkedSequence, NotEditable, ObjectPaint,
+    PaintChange, PaintColour, Placement, Recorder, Removal, ResourceName, Rewritten, Segment, SegmentStyle, ShowPlace,
+    ShownGlyph, VectorPath, VectorSegment, source_hash,
 };
 pub use interp::{Summary, interpret_content, interpret_page};
 pub use laminapdf_model::{Dash, FillRule, Matrix};

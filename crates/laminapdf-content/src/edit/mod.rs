@@ -13,6 +13,7 @@ mod redact;
 mod remove;
 mod style;
 mod text;
+mod vector;
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -32,6 +33,7 @@ pub use redact::PlacedText;
 pub use remove::Removal;
 pub use style::{FillColour, LineShift, Segment, SegmentStyle};
 pub use text::{Rewritten, ShownGlyph};
+pub use vector::{Brush, ObjectPaint, PaintChange, PaintColour, VectorPath, VectorSegment};
 
 /// How far outside an object's box a point still hits it, in points: thin lines and
 /// hairlines have boxes too narrow to point at.

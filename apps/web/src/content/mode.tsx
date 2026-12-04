@@ -41,6 +41,7 @@ import type { Engine } from "../session.ts";
 import { ContentController, hintFor } from "./controller.ts";
 import { inspectorProps, textLook } from "./inspector-props.ts";
 import { nameOf } from "./objects.ts";
+import type { Picked } from "./original.ts";
 import { deleteLabelOf, originalInspectorProps } from "./original-inspector.ts";
 import { textInspectorProps } from "./text-inspector.ts";
 
@@ -363,9 +364,45 @@ function PickedInspector({ controller, viewer }: { controller: ContentController
 }
 
 /** What the context menu does. */
-type MenuChoice = "front" | "forward" | "backward" | "back" | "replace" | "duplicate" | "delete";
+type MenuChoice =
+  | "front"
+  | "forward"
+  | "backward"
+  | "back"
+  | "replace"
+  | "duplicate"
+  | "delete"
+  | "editPoints"
+  | "releaseClip"
+  | "releaseMask";
 
-/** The context menu (A05): arrange, Replace image…, Duplicate for what was added, and Delete last. */
+/** Edit points, Release clipping and Release mask for what the file had, each off with its reason when it doesn't apply. */
+function existingEntries(
+  controller: ContentController,
+  picked: Picked | undefined,
+  entry: (id: MenuChoice, label: string, extra?: Partial<MenuEntry<MenuChoice>>) => MenuEntry<MenuChoice>,
+): MenuEntry<MenuChoice>[] {
+  if (picked === undefined) return [];
+  const path = picked.objects.length === 1 && picked.objects[0]?.kind === "path";
+  const covered = controller.originals.coverOf(picked);
+  const unless = (applies: boolean, why: Parameters<typeof laterMessage>[0]): Partial<MenuEntry<MenuChoice>> =>
+    applies ? {} : { isDisabled: true, disabledReason: laterMessage(why) };
+  return [
+    entry("editPoints", laterMessage("content.original.menu.editPoints"), {
+      icon: "polygon",
+      shortcut: { mac: "Return", other: "Enter" },
+      ...unless(path, "content.original.menu.notPath"),
+    }),
+    entry("releaseClip", laterMessage("content.original.menu.releaseClip"), {
+      ...unless(covered.clipped, "content.original.menu.notClipped"),
+    }),
+    entry("releaseMask", laterMessage("content.original.menu.releaseMask"), {
+      ...unless(covered.masked, "content.original.menu.notMasked"),
+    }),
+  ];
+}
+
+/** The context menu (A05): arrange, Replace image…, Edit points and the releases for what the file had, Duplicate for what was added, and Delete last. */
 function ObjectMenu({ controller }: { controller: ContentController }): ReactNode {
   const at = useStoreState(controller, (s) => s.menuAt);
   const selected = useStoreState(controller, (s) => s.selected);
@@ -388,6 +425,7 @@ function ObjectMenu({ controller }: { controller: ContentController }): ReactNod
       icon: "replace",
       ...(image ? {} : { isDisabled: true, disabledReason: laterMessage("content.original.menu.notImage") }),
     }),
+    ...existingEntries(controller, picked, entry),
     entry(
       "delete",
       selected !== undefined
@@ -421,5 +459,8 @@ function runChoice(controller: ContentController, choice: MenuChoice): void {
   if (choice === "duplicate") controller.duplicateSelection();
   else if (choice === "delete") controller.deleteSelection();
   else if (choice === "replace") void controller.pickImage(item?.kind === "image" ? item : "picked");
+  else if (choice === "editPoints") void controller.originals.editPoints();
+  else if (choice === "releaseClip") void controller.originals.releaseClip();
+  else if (choice === "releaseMask") void controller.originals.releaseMask();
   else controller.arrangeSelection(choice);
 }

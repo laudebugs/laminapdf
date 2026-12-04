@@ -69,7 +69,7 @@ Edit existing objects: select (hit-test), move/resize/rotate (`cm` changes), del
 - **The façade, WASM and SDK:** `Document::content_objects`, `hit_test`, `hit_test_rect`, `add_blob`; WASM `contentObjects`, `hitTest`, `hitTestRect`, `addBlob` (extract and text modules); `doc.content.objects`, `hitTest`, `edit` and `doc.addBlob`. The `edit_objects` example (Rust and TypeScript, byte goldens) and the [Edit what a page draws](https://docs.laminapdf.com/recipes/edit-objects/) recipe.
 - **Tests:** unit tests of each edit; `laminapdf-ops`' `tests/content.rs` (copy on write, resources, stale names, undo and redo bytes, the frozen sample); the save planner's verdicts on the signed fixtures (`laminapdf-save/tests/content.rs`); the round-trip suite moves an object on every fixture and edits shapes, images and text in a case of its own; `laminapdf-render`'s `tests/content_edits.rs` renders each edit with hayro and checks that only the edited objects' old and new boxes changed.
 
-**Decisions.** Only objects the page's own content draws are editable; an object inside a Form XObject is listed (as the form) but not edited inside, which [E7h](../ready/E7h-vector-clipping-masks.md) may revisit. `Applied` reports no content fidelity measure yet. Hit testing uses each object's box before clipping, with a 2-point margin for a point.
+**Decisions.** Only objects the page's own content draws are editable; an object inside a Form XObject is listed (as the form) but not edited inside, which [E7h](../done/E7h-vector-clipping-masks.md) may revisit. `Applied` reports no content fidelity measure yet. Hit testing uses each object's box before clipping, with a 2-point margin for a point.
 
 ## Post-merge checks
 

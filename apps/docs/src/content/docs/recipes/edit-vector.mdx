@@ -1,0 +1,32 @@
+---
+title: Reshape and recolour a page's shapes
+description: Read the points and paint of the shapes a PDF page already draws, then move their points, recolour them and restyle their lines in one edit.
+---
+
+import Example from "../../../components/Example.astro";
+
+You'll change two shapes a page already draws: pull a rectangle's top edge up, and give a circle an orange fill and a dashed outline. Use it to correct a chart someone sent as a PDF, or recolour a diagram.
+
+First, the program lists the page's shapes and reads the first one's points with `pathDetails`. It builds a new outline with the points on the top edge raised, then sends both changes together, each naming its shape as the list gave it:
+
+<Example ts="packages/sdk/examples/edit-vector.ts" rust="crates/laminapdf/examples/edit_vector.rs" result="edit_vector" />
+
+In the result, the red rectangle is 20 points taller, because its top edge moved up, and the blue circle is orange with a dashed outline. Nothing else on the page changed.
+
+## How it works
+
+- `content.pathDetails(index, object)` (`path_details` in Rust) gives a shape's outline and paint. The outline is a list of steps in page space, points from the top-left of the page as shown, with y down: `{ move: [x, y] }`, `{ line: [x, y] }`, `{ curve: [x1, y1, x2, y2, x, y] }` for a curve with two control points, and `"close"`. A rectangle drawn with `re` reads as four corners and a close.
+- `{ editPath: { object, path } }` draws the shape through the new points. Its fill, stroke and clip stay as they were.
+- `{ setPaint: { object, fill, stroke, line } }` changes how it paints. A setting you leave out keeps what the shape has. `fill` and `stroke` are `"none"` or `{ colour: [...] }`, with one (gray), three (RGB) or four (CMYK) components from 0 to 1; `line` takes a `width` in points and a `dash` of `"solid"`, `"dashed"` or `"dotted"`.
+- Giving a stroke to a shape that was only filled makes it paint both; `"none"` for the fill and the stroke leaves it painting nothing.
+- Only the shapes you name are written again. The rest of the page keeps its bytes, and a page that draws the same content stays as it was.
+- **Undo:** one `undo()` reverts the whole edit.
+
+## What else to change
+
+- **Clip an object:** `{ setClip: { object, clip } }` clips any object to an outline. With no `clip`, it releases the clip the file drew around the object: the clipping path goes from every object it clipped, so they all draw whole. The object list's `clipped` says which objects have one.
+- **Remove a mask:** `{ removeMask: { object } }` draws an object without its mask: the soft mask its graphics state sets or, for an image, its own mask. The image is copied without the mask, so another page that draws the same image keeps it. The list's `masked` says which objects have one.
+- **Shapes you can't change:** a path that clips what follows can't be repainted; edit its points with `editPath`, or release its clip. A pattern or ICC-based colour reads back without a `fill` or `stroke`, since it isn't a device colour; setting one replaces it with a device colour.
+- **Private content:** a removed mask stays in the file's earlier revisions until a full save.
+
+Next: [edit what a page draws](/recipes/edit-objects/), to move, delete and reorder objects.
