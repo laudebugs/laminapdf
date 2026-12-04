@@ -20,9 +20,9 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
-    "test": "tsc -p tsconfig.build.json && vitest run -c vitest.node.config.ts"
+    "build:wasm": "tsc -p tsconfig.build.json",
+    "typecheck:wasm": "tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run -c vitest.node.config.ts"
   },
   "dependencies": {
     "@laminapdf/sdk": "workspace:*",

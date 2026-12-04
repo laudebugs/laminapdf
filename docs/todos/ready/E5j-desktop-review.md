@@ -20,7 +20,7 @@ The desktop part of round E5 ([full-editor §7](../../plans/full-editor.md#7-pha
 ## Context
 
 - [E5 plan §5 and §6](../../plans/editor/e5-review-stamps-interchange.md#6-differences-between-the-shells)
-- [E4h](E4h-desktop-annotations.md): Comment mode on the desktop
+- [E4h](../ongoing/E4h-desktop-annotations.md): Comment mode on the desktop
 
 ## Scope
 

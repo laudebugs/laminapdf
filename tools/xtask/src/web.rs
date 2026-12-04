@@ -82,11 +82,10 @@ pub(crate) fn packages(ws: &Workspace) -> Result<()> {
         "@laminapdf/fonts",
         "--filter",
         "@laminapdf/ui",
-        "--filter",
-        "@laminapdf/comment",
         "run",
         "build",
-    ])
+    ])?;
+    ws.pnpm(&["--filter", "@laminapdf/comment", "run", "build:wasm"])
 }
 
 /// Where the app shell's budget is kept.
