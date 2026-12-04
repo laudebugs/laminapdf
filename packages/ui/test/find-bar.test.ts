@@ -1,6 +1,6 @@
 // The find bar's count and note, in the R05 wording.
 import { describe, expect, it } from "vitest";
-import { type FindSlice, findCount, findNote, describeReplace } from "../src/index.ts";
+import { describeReplace, type FindSlice, findCount, findNote } from "../src/index.ts";
 
 const state = (s: Partial<FindSlice>): FindSlice => ({
   query: "repairs",
