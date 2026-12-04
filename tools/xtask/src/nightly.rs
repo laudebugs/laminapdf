@@ -343,7 +343,7 @@ pub(crate) fn fuzz_tmin(ws: &Workspace, target: &str) -> Result<()> {
     for input in &inputs {
         let input = input.to_string_lossy().into_owned();
         // A minimisation that fails (e.g. a timeout that doesn't reproduce) keeps the original.
-        if let Err(error) = crate::run(&ws.root, "cargo", &tmin_args(&host, target, &input)) {
+        if let Err(error) = crate::run_env(&ws.root, "cargo", &tmin_args(&host, target, &input), &harness::FUZZ_ENV) {
             eprintln!("warning: could not minimise {input}: {error:#}");
         }
     }

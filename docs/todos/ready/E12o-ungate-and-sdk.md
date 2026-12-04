@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12n](./E12n-save-scan-and-rewrite.md), [E12p](./E12p-glyph-ink-boxes.md), [E12r](../ongoing/E12r-redact-fuzz-and-differential.md) |
+| Depends on | [E12n](./E12n-save-scan-and-rewrite.md), [E12p](./E12p-glyph-ink-boxes.md), [E12r](../done/E12r-redact-fuzz.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `feat/e12o-ungate-and-sdk` |
 | PR title | `feat(redact): public ApplyRedactions in the library and the SDK` |

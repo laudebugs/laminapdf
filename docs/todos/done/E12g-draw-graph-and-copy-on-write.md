@@ -72,7 +72,7 @@ None.
 
 ## Tests
 
-- Unit per sharing case; the `redact` fuzz target covers nested forms. Built: `crates/laminapdf-ops/tests/redaction_draw_graph.rs` (each sharing case, width pairs inside a form and a nested form, refusals, the graph's keep and drop cases, undo). The fuzz target is [E12r](../ongoing/E12r-redact-fuzz-and-differential.md)'s
+- Unit per sharing case; the `redact` fuzz target covers nested forms. Built: `crates/laminapdf-ops/tests/redaction_draw_graph.rs` (each sharing case, width pairs inside a form and a nested form, refusals, the graph's keep and drop cases, undo). The fuzz target is [E12r](./E12r-redact-fuzz.md)'s
 
 ## Docs to update
 
