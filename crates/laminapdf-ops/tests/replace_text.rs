@@ -1,4 +1,4 @@
-//! `ReplaceText` and `plan_replace_text` (todo E7g, ADR 0022 §5): the matches of a search
+//! `ReplaceText` and `plan_replace_text` (ADR 0022 §5): the matches of a search
 //! replaced in one op, in the fonts they are set in, and the ones that can't be, said beforehand.
 #![allow(
     clippy::unwrap_used,
