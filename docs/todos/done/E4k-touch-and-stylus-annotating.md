@@ -43,7 +43,7 @@ The phone's annotate bar and options strip (C08) and the tablet's tool shelf (C0
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `D.04` freehand ink on touch and pen
 - **Crates and packages:** `@laminapdf/ui`, `@laminapdf/viewer`, `apps/web`
 - **`SaveConstraint`:** the banner and gating from E1e
-- **Web vs desktop:** the web on phones and tablets; Windows touch screens on the desktop follow the same rules in [E4h](../ready/E4h-desktop-annotations.md)
+- **Web vs desktop:** the web on phones and tablets; Windows touch screens on the desktop follow the same rules in [E4h](../ongoing/E4h-desktop-annotations.md)
 - **Server features:** none
 - **Capability-matrix rows to flip:** none (E4f flips the web column; this todo adds the touch tests to it)
 

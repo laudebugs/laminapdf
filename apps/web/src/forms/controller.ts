@@ -9,6 +9,9 @@
 // guard every field, so the first change asks; a FieldMDP lock or a signature field's `/Lock`
 // locks the fields it names, which draw read-only and ask before any change.
 
+import { pdfNow } from "@laminapdf/comment/ops";
+import { type EndReason, TextEditor } from "@laminapdf/comment/text-editor";
+import type { TextContext, TextEdit, TextNow } from "@laminapdf/comment/text-session";
 import type { FieldBehaviour, FieldValue, FormField, FormScript, Op, SubmitRequest } from "@laminapdf/sdk";
 import type { Platform, ToastQueue } from "@laminapdf/ui";
 import {
@@ -35,9 +38,6 @@ import {
   type Viewer,
   type ViewerClient,
 } from "@laminapdf/viewer";
-import { pdfNow } from "../comment/ops.ts";
-import { type EndReason, TextEditor } from "../comment/text-editor.ts";
-import type { TextContext, TextEdit, TextNow } from "../comment/text-session.ts";
 import { networkMonitor } from "../network/page-feed.ts";
 import { pointOn } from "../page-points.ts";
 import { laminaSansBlob } from "../pdf-font.ts";

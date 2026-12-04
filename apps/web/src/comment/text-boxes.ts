@@ -7,6 +7,19 @@
 // The inspector's text fields change the box being typed into, which its session then writes, or
 // the selected box as an edit of its own.
 
+import { colourValue, type Point } from "@laminapdf/comment/marks";
+import { needsFallback } from "@laminapdf/comment/rich-text";
+import type { EndReason, TextEditor } from "@laminapdf/comment/text-editor";
+import {
+  editOf,
+  finishedEdit,
+  placedBox,
+  placedCallout,
+  type TextContext,
+  type TextEdit,
+  type TextLook,
+  type TextNow,
+} from "@laminapdf/comment/text-session";
 import arabicFontUrl from "@laminapdf/fonts/pdf/noto-sans-arabic-regular.ttf?url";
 import type { PageAnnotation, RichText, TextBox } from "@laminapdf/sdk";
 import type { CommentColour, TextKind } from "@laminapdf/ui/editing";
@@ -18,19 +31,6 @@ import {
   type Viewer,
 } from "@laminapdf/viewer";
 import type { Engine } from "../session.ts";
-import { colourValue, type Point } from "./marks.ts";
-import { needsFallback } from "./rich-text.ts";
-import type { EndReason, TextEditor } from "./text-editor.ts";
-import {
-  editOf,
-  finishedEdit,
-  placedBox,
-  placedCallout,
-  type TextContext,
-  type TextEdit,
-  type TextLook,
-  type TextNow,
-} from "./text-session.ts";
 
 /** What the inspector shows of the box being typed into, or of the selected box. */
 export interface TextState {

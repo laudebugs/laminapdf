@@ -8,6 +8,7 @@
 // editing-runtime.tsx, which loads then, with the History tab's panel, so none of it is in the
 // startup script (#380).
 
+import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "@laminapdf/comment/inspector-id";
 import {
   type CommandContext,
   type CommandRegistry,
@@ -27,7 +28,6 @@ import {
 import type { ProtectFlow } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./comment/inspector-id.ts";
 import { CONTENT_INSPECTOR } from "./content/inspector-id.ts";
 import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";

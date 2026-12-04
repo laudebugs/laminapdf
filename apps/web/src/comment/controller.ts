@@ -6,6 +6,50 @@
 // (AnnotationGesture). The inspector's changes are changes.ts's; text boxes, typed into in place
 // (C03), are text-boxes.ts's.
 
+import { AnnotationChanges } from "@laminapdf/comment/changes";
+import { pageCommentCount } from "@laminapdf/comment/count";
+import { boxInside, pointsOf, strokesHit } from "@laminapdf/comment/erase";
+import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "@laminapdf/comment/inspector-id";
+import {
+  type Box,
+  colourName,
+  colourValue,
+  coversText,
+  type Mark,
+  type MarkStyle,
+  markPreview,
+  type PageText,
+  type Point,
+  snapLines,
+} from "@laminapdf/comment/marks";
+import {
+  ARROW_ENDS,
+  addAnnotOp,
+  canResize,
+  deleteAnnotOp,
+  inkStrokes,
+  kindName,
+  kindOf,
+  resizeOp,
+  subtypeOf,
+  type ToUser,
+  updateAnnotOp,
+} from "@laminapdf/comment/ops";
+import { PointerRules, ruled } from "@laminapdf/comment/pointer-rules";
+import {
+  markStyle,
+  type StyleKey,
+  storedStyles,
+  storeStyles,
+  styleKey,
+  type ToolStyle,
+  type ToolStyles,
+} from "@laminapdf/comment/styles";
+import { TextEditor } from "@laminapdf/comment/text-editor";
+import { checkedOp, deleteOps, replyOp, statusOps } from "@laminapdf/comment/thread-ops";
+import { type ThreadView, threadOf, threadViews, uncovered } from "@laminapdf/comment/threads";
+import { type MarkTool, markTools, placedMark } from "@laminapdf/comment/tools";
+import { type TouchHost, touchTools } from "@laminapdf/comment/touch-tools";
 import type { CommentThread, Op, PageAnnotation, Violation } from "@laminapdf/sdk";
 import type { ShellLayout } from "@laminapdf/ui";
 import {
@@ -30,52 +74,8 @@ import {
 import { storeAuthor, storedAuthor } from "../author.ts";
 import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
-import { AnnotationChanges } from "./changes.ts";
-import { pageCommentCount } from "./count.ts";
-import { boxInside, pointsOf, strokesHit } from "./erase.ts";
-import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "./inspector-id.ts";
-import {
-  type Box,
-  colourName,
-  colourValue,
-  coversText,
-  type Mark,
-  type MarkStyle,
-  markPreview,
-  type PageText,
-  type Point,
-  snapLines,
-} from "./marks.ts";
-import {
-  ARROW_ENDS,
-  addAnnotOp,
-  canResize,
-  deleteAnnotOp,
-  inkStrokes,
-  kindName,
-  kindOf,
-  resizeOp,
-  subtypeOf,
-  type ToUser,
-  updateAnnotOp,
-} from "./ops.ts";
-import { PointerRules, ruled } from "./pointer-rules.ts";
 import { type FileServices, type FilesState, StampsAndFiles } from "./stamps-and-files.ts";
-import {
-  markStyle,
-  type StyleKey,
-  storedStyles,
-  storeStyles,
-  styleKey,
-  type ToolStyle,
-  type ToolStyles,
-} from "./styles.ts";
 import { TextBoxes, type TextState } from "./text-boxes.ts";
-import { TextEditor } from "./text-editor.ts";
-import { checkedOp, deleteOps, replyOp, statusOps } from "./thread-ops.ts";
-import { type ThreadView, threadOf, threadViews, uncovered } from "./threads.ts";
-import { type MarkTool, markTools, placedMark } from "./tools.ts";
-import { type TouchHost, touchTools } from "./touch-tools.ts";
 
 /** The banner on a file whose signature forbids comments (C01). */
 interface CommentBanner {

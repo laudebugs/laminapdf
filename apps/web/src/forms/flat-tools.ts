@@ -4,11 +4,17 @@
 // a ✓ glyph (using the bundled Lamina Sans fallback, subsetted to that glyph); Date places
 // today's date in the reader's locale format.
 
+import type { Box, Point } from "@laminapdf/comment/marks";
+import { isBlank } from "@laminapdf/comment/rich-text";
+import {
+  addTextOp,
+  type TextContext,
+  type TextEdit,
+  type TextLook,
+  type TextNow,
+} from "@laminapdf/comment/text-session";
 import type { Op, RichText } from "@laminapdf/sdk";
 import { type FlatFormTool, laterMessage } from "@laminapdf/ui/editing";
-import type { Box, Point } from "../comment/marks.ts";
-import { isBlank } from "../comment/rich-text.ts";
-import { addTextOp, type TextContext, type TextEdit, type TextLook, type TextNow } from "../comment/text-session.ts";
 
 /** The tick placed by the Check tool. */
 export const CHECK_GLYPH = "\u2713";

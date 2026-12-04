@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E4h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E4 plan §7](../../plans/editor/e4-markup-and-drawing-annotations.md#7-differences-between-the-shells) ([full-editor §E4](../../plans/full-editor.md#e4-markup-and-drawing-annotations)) |
 | Round / milestone | Editor phase 3 (E4–E5) — M6 Annotator |
 | Depends on | [D4b](../done/D4b-native-menus.md), [E1i](../done/E1i-desktop-save-in-place.md), [E2i](../done/E2i-signed-gating-and-close.md), [E4a](../done/E4a-markup-and-drawing-annotations-feature-plan.md), [E4f](../done/E4f-annotation-tools-ui.md), [E4g](../done/E4g-appearance-parity-suite.md), [E4j](../done/E4j-text-box-tools.md), [E4k](../done/E4k-touch-and-stylus-annotating.md) |
@@ -11,7 +11,16 @@
 | Branch | `feat/e4h-desktop-annotations` |
 | PR title | `feat(desktop): Comment mode in the desktop app` |
 | Size | M (200–400): the engine's calls, the native Comment menu and the WebdriverIO suites |
-| PR | — |
+| PR | [#998](https://github.com/laudebugs/laminapdf/pull/998) |
+
+## Plan: share Comment mode first (2026-12-04)
+
+Found when starting: the desktop has no Comment mode, and none of it can be imported from `apps/web` (about 8,800 lines in `apps/web/src/comment/`, tied to `session.ts`, `save-flow.ts`, the Redact mode, `edit-tools` and `open/handoff`). [Organise](../done/E1h-desktop-edit-session.md) reached the desktop because its controller is in `@laminapdf/ui` over an engine shape. This todo does the same for Comment mode, in steps that each merge on their own:
+
+1. **Move the logic that touches no web code** (marks, ops, tools, erase, rich text, swatches, styles, pointer rules, text session and their tests) into `packages/ui/src/comment/`, exported from `@laminapdf/ui/editing`. A subpath, not a new package ([code organization §Do](../../guidelines/code-organization.md)); `@laminapdf/ui` gains `@laminapdf/sdk` and `@laminapdf/viewer` as dependencies. No behaviour change.
+2. **Move the controller, text boxes, stamps and interchange** behind a `CommentHost` (the engine's `view`, `getState`, `wouldViolate`, `addBlob`, `pageBoxes`, `attachmentBytes`; the author; the save flow; the picked-file and hand-off helpers). The web is the first host.
+3. **Cross the engine protocol** with what Comment mode reads and writes that the desktop's engine client lacks, then mount the mode, the native Comment menu and the signed-document suite.
+4. **The WebdriverIO spec** `annotate.e2e.ts` on three systems.
 
 ## Goal
 

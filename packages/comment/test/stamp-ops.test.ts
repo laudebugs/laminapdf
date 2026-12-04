@@ -1,6 +1,6 @@
 import type { Op } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { attachFileOp, dynamicLines, type PlaceContext, placeStampOp, stampBox, stampSize } from "./stamp-ops.ts";
+import { attachFileOp, dynamicLines, type PlaceContext, placeStampOp, stampBox, stampSize } from "../src/stamp-ops.ts";
 
 /** A letter page shown upright: page space to user space flips y. */
 const context: PlaceContext = {

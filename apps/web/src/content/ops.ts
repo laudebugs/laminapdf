@@ -3,8 +3,8 @@
 // and carries the date it was made, so no op reads a clock (E6 plan §2.1); the dates come from
 // `now`, which tests give a fixed one.
 
+import { pdfNow } from "@laminapdf/comment/ops";
 import type { AnnotColor, ContentChanges, Op, PathSpec, Stroke, StrokeDash, TextBlock } from "@laminapdf/sdk";
-import { pdfNow } from "../comment/ops.ts";
 import type { Matrix, Point } from "./geometry.ts";
 
 /** An RGB colour, each channel 0 to 1. */

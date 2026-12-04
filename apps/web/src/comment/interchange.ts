@@ -4,6 +4,19 @@
 // (one undo each); the summary is a new document the worker makes and hands back as saved bytes,
 // which opens in a new tab (or window, where the platform has them) or prints.
 
+import { commentsFormat } from "@laminapdf/comment/comment-files";
+import {
+  type CommentScopes,
+  exportOptions,
+  flattenCounts,
+  flattenOp,
+  previewOf,
+  scopeCounts,
+  staysAmong,
+  summaryCounts,
+  summaryRequest,
+} from "@laminapdf/comment/interchange-data";
+import { hiddenAmong, onScreen, type ThreadView } from "@laminapdf/comment/threads";
 import type { Op } from "@laminapdf/sdk";
 import type { Platform, PlatformFile, ToastQueue } from "@laminapdf/ui";
 import {
@@ -32,19 +45,6 @@ import { memoryFile } from "../open/memory-file.ts";
 import { readSummaryFonts } from "../pdf-font.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
-import { commentsFormat } from "./comment-files.ts";
-import {
-  type CommentScopes,
-  exportOptions,
-  flattenCounts,
-  flattenOp,
-  previewOf,
-  scopeCounts,
-  staysAmong,
-  summaryCounts,
-  summaryRequest,
-} from "./interchange-data.ts";
-import { hiddenAmong, onScreen, type ThreadView } from "./threads.ts";
 
 /** Which dialog is open. */
 type InterchangeDialog = "export" | "import" | "flatten" | "summary";
@@ -393,7 +393,7 @@ export class InterchangeController {
     const none: readonly NotDrawn[] = [];
     if (print) {
       // Loaded when printing, so the dialogs' state loads without the viewer package.
-      const { printSummary } = await import("./summary-print.ts");
+      const { printSummary } = await import("@laminapdf/comment/summary-print");
       await printSummary(await this.#client(), platform, bytes);
       return { kind: "done", opened: "printed", notDrawn: none };
     }

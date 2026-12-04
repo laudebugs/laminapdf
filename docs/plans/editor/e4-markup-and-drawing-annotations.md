@@ -172,7 +172,7 @@ Each todo is one reviewable pull request of at most L (400–800 changed lines) 
 | [E4j](../../todos/done/E4j-text-box-tools.md) | Text boxes and callouts in the interface: in-place editing, fonts, bold and italic | E4e, E4f, E4g, E4l |
 | [E4k](../../todos/done/E4k-touch-and-stylus-annotating.md) | Annotating on phones and tablets: the annotate bar, the tool shelf, pen, highlighter, eraser, lasso, palm rejection | E4f, U3a |
 | [E4g](../../todos/done/E4g-appearance-parity-suite.md) | The cross-viewer appearance parity suite and the corpus edit test | E4c, E4d, E4e, X3a |
-| [E4h](../../todos/ready/E4h-desktop-annotations.md) | Desktop: the round in the engine, the native Comment menu, WebdriverIO suites; the round's close | D4b, E1i, E2i, E4f, E4g, E4j, E4k |
+| [E4h](../../todos/ongoing/E4h-desktop-annotations.md) | Desktop: the round in the engine, the native Comment menu, WebdriverIO suites; the round's close | D4b, E1i, E2i, E4f, E4g, E4j, E4k |
 
 Every todo also depends on this plan (E4a). E4b starts once E2j's tree writers merge, since a tagged annotation needs the `/ParentTree` writer. E4c, E4d and E4e then run side by side, and so does E4i. The parity suite (E4g) needs only the core todos, so it can run before the interface lands.
 

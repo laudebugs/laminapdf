@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boxInside, pointsOf, strokesHit } from "./erase.ts";
-import type { Point } from "./marks.ts";
+import { boxInside, pointsOf, strokesHit } from "../src/erase.ts";
+import type { Point } from "../src/marks.ts";
 
 describe("strokesHit", () => {
   const strokes: Point[][] = [

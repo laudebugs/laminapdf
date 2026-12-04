@@ -11,7 +11,7 @@ import {
   shownThreads,
   type ThreadView,
   threadViews,
-} from "./threads.ts";
+} from "../src/threads.ts";
 
 /** An annotation as `commentThreads` gives it, with only what the panel reads. */
 function annotation(id: string, subtype: string, extra: Record<string, unknown> = {}) {

@@ -4,6 +4,12 @@
 // covered-text notice, the inspector for the selection, and the question for the name comments
 // carry. Loaded with later.ts once a document is open, so none of it is in the startup script.
 
+import { listenForCommentFiles } from "@laminapdf/comment/comment-files";
+import { type Box, colourName, colourValue } from "@laminapdf/comment/marks";
+import { kindName, kindOf } from "@laminapdf/comment/ops";
+import { familyOf, type StyleKey, styleKey, takesWidth } from "@laminapdf/comment/styles";
+import { swatches } from "@laminapdf/comment/swatches";
+import { madeAt } from "@laminapdf/comment/threads";
 import type { PageAnnotation } from "@laminapdf/sdk";
 import {
   BottomSheet,
@@ -47,18 +53,12 @@ import { toolsOf } from "../edit-tools.tsx";
 import { markCovered } from "../redact/mode.tsx";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
-import { listenForCommentFiles } from "./comment-files.ts";
 import { AnnotationMenu, CommentsDock, panelActions, SelectedThread } from "./comments.tsx";
 import { CommentController, type CommentState } from "./controller.ts";
 import { InterchangeController } from "./interchange.ts";
 import { InterchangeDialogs } from "./interchange.tsx";
-import { type Box, colourName, colourValue } from "./marks.ts";
-import { kindName, kindOf } from "./ops.ts";
 import { iconOf } from "./stamps-and-files.ts";
-import { familyOf, type StyleKey, styleKey, takesWidth } from "./styles.ts";
-import { swatches } from "./swatches.ts";
 import type { TextState } from "./text-boxes.ts";
-import { madeAt } from "./threads.ts";
 import { PhoneAnnotate, TabletShelf, touchActions, useCoarsePointer } from "./touch-mode.tsx";
 
 const controllers = new WeakMap<Viewer, CommentController>();

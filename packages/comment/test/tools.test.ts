@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Mark, Point } from "./marks.ts";
+import type { Mark, Point } from "../src/marks.ts";
 import {
   type DrawHost,
   dragTool,
@@ -9,7 +9,7 @@ import {
   polyTool,
   textTool,
   typeTool,
-} from "./tools.ts";
+} from "../src/tools.ts";
 
 /** A host over page 0 at 1 CSS px per point, recording what the tools draw and make. */
 function fakeHost() {

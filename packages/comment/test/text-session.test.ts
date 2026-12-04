@@ -7,7 +7,7 @@ import {
   placedCallout,
   type TextContext,
   type TextEdit,
-} from "./text-session.ts";
+} from "../src/text-session.ts";
 
 /** A letter page shown upright: page space to user space flips y. */
 const context: TextContext = {

@@ -10,8 +10,8 @@ import {
   staysAmong,
   summaryCounts,
   summaryRequest,
-} from "./interchange-data.ts";
-import type { ThreadView } from "./threads.ts";
+} from "../src/interchange-data.ts";
+import type { ThreadView } from "../src/threads.ts";
 
 /** A thread with only what the dialogs read. */
 const thread = (id: string, page: number, subtype: string, kind: ThreadView["kind"]): ThreadView =>

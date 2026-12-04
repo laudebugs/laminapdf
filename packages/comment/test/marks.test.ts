@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caretBox, coversText, dragBox, lineEnd, type PageText, snapLines, textLines } from "./marks.ts";
+import { caretBox, coversText, dragBox, lineEnd, type PageText, snapLines, textLines } from "../src/marks.ts";
 
 /** Two lines of text: three glyphs 10 pt wide at y 100–112, then two at y 130–142. */
 const TEXT: PageText = {
