@@ -504,7 +504,7 @@ Everything else in the area is identical on web and desktop.
 
 **Artboards.** `A06-replace.dc.html`, `A06-report.dc.html`
 
-**Todos.** [E7g](../../todos/ongoing/E7g-search-and-replace.md)
+**Todos.** [E7g](../../todos/done/E7g-search-and-replace.md)
 
 ## A07 Structure and conformance warning
 

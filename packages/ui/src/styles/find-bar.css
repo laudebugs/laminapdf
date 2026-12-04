@@ -56,3 +56,19 @@
     color: var(--paper-text-3);
   }
 }
+
+@layer paper.components {
+  /* The Replace row (§7.30): under the find row, the field at the same width. */
+  .paper-find-replace {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: var(--paper-space-6);
+  }
+
+  .paper-find-replace-input {
+    inline-size: var(--paper-find-field-width);
+    max-inline-size: 100%;
+    padding-inline-end: var(--paper-space-8);
+  }
+}

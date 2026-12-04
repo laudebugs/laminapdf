@@ -10,7 +10,7 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Input } from "react-aria-components";
 import { useCommand } from "../commands/react.js";
-import { IconButton } from "../components/button.js";
+import { Button, IconButton } from "../components/button.js";
 import { ToggleButton } from "../components/toggle.js";
 import { message } from "../messages.js";
 import { type ExternalStore, useStoreState } from "../state/hooks.js";
@@ -31,6 +31,19 @@ export interface FindSlice {
   readonly pageCount: number;
   readonly done: boolean;
   readonly pagesWithoutText: number;
+}
+
+/** What a replace did, as the bar says it. */
+export interface ReplaceSummary {
+  readonly replaced: number;
+  /** Matches that can't be replaced and stayed as they were. */
+  readonly skipped: number;
+}
+
+/** Replacing as the bar drives it; given for a document that can be edited. */
+export interface ReplaceControls {
+  /** Replaces every match of `query` as `options` search with `replacement`, in one step to undo. */
+  replaceAll(query: string, options: FindOptionsSlice, replacement: string): Promise<ReplaceSummary>;
 }
 
 /** Find as the bar drives it: `viewer.find` fits. */
@@ -126,10 +139,12 @@ export interface FindBarProps {
   readonly onClose: () => void;
   /** Change it to put the focus back in the field, its text selected (`find.open` again). */
   readonly focusRequest?: number;
+  /** Replacing, for a document that can be edited: the bar then has a Replace row. */
+  readonly replace?: ReplaceControls | undefined;
 }
 
 /** The find bar. Mount it while find is open; closing unmounts it. */
-export function FindBar({ find, onClose, focusRequest = 0 }: FindBarProps): ReactNode {
+export function FindBar({ find, onClose, focusRequest = 0, replace }: FindBarProps): ReactNode {
   const state = useStoreState(find, (s) => s);
   const [draft, setDraft] = useState(state.query);
   const field = useRef<HTMLInputElement>(null);
@@ -141,6 +156,8 @@ export function FindBar({ find, onClose, focusRequest = 0 }: FindBarProps): Reac
   const count = findCount(state);
   const announced = useAnnounced(count);
   const none = state.done && state.total === 0;
+  const [showReplace, setShowReplace] = useState(false);
+  const replaceRow = useId();
   // A toggle searches again at once, with the text typed so far.
   const toggle = (key: "matchCase" | "wholeWords") => {
     const options = { ...state.options, [key]: state.options[key] !== true };
@@ -190,10 +207,76 @@ export function FindBar({ find, onClose, focusRequest = 0 }: FindBarProps): Reac
       <span className="paper-find-note" data-none={none || undefined}>
         {findNote(state)}
       </span>
+      {replace === undefined ? null : (
+        <ToggleButton isSelected={showReplace} onChange={setShowReplace} aria-controls={replaceRow}>
+          {message("find.replace.toggle")}
+        </ToggleButton>
+      )}
       <IconButton icon="close" label={message("find.close")} onPress={onClose} />
       <span className="paper-visually-hidden" role="status" aria-live="polite">
         {announced}
       </span>
+      {replace !== undefined && showReplace ? (
+        <ReplaceRow id={replaceRow} find={find} draft={draft} replace={replace} />
+      ) : null}
     </search>
   );
+}
+
+/** The Replace row: the text to put in place of each match, Replace all and what it did. */
+function ReplaceRow({
+  id,
+  find,
+  draft,
+  replace,
+}: {
+  readonly id: string;
+  readonly find: FindControls;
+  readonly draft: string;
+  readonly replace: ReplaceControls;
+}): ReactNode {
+  const [text, setText] = useState("");
+  const [said, setSaid] = useState("");
+  const [working, setWorking] = useState(false);
+  const total = useStoreState(find, (s) => s.total);
+  const run = async () => {
+    setWorking(true);
+    setSaid(message("find.replace.working"));
+    const options = find.getState().options;
+    const outcome = await replace.replaceAll(draft, options, text).then(
+      (done) => replaceSaid(done),
+      (error: unknown) =>
+        message("find.replace.failed", { reason: error instanceof Error ? error.message : String(error) }),
+    );
+    setSaid(outcome);
+    setWorking(false);
+    // The old words are gone: search again so the count and the highlights follow.
+    find.find(draft, options);
+  };
+  return (
+    <div id={id} className="paper-find-replace">
+      <Input
+        className="paper-find-input paper-find-replace-input"
+        aria-label={message("find.replace.with")}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        spellCheck={false}
+        autoComplete="off"
+      />
+      <Button isDisabled={working || total === 0 || draft.trim() === ""} onPress={() => void run()}>
+        {message("find.replace.all")}
+      </Button>
+      <span className="paper-find-note" role="status" aria-live="polite">
+        {said}
+      </span>
+    </div>
+  );
+}
+
+/** What a replace says it did. */
+export function replaceSaid({ replaced, skipped }: ReplaceSummary): string {
+  if (replaced === 0) return message("find.replace.nothing");
+  return skipped === 0
+    ? message("find.replace.done", { count: replaced })
+    : message("find.replace.doneSkipped", { count: replaced, skipped });
 }

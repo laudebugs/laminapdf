@@ -5,7 +5,7 @@
 // viewer's `find`, which fits the shape below.
 
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { FindBar, type FindControls } from "./find-bar.js";
+import { FindBar, type FindControls, type ReplaceControls } from "./find-bar.js";
 
 /** Find as the commands and the bar drive it: `viewer.find` fits. */
 export interface FindSession extends FindControls {
@@ -33,8 +33,9 @@ export interface Find {
 /**
  * The find commands' handlers, the bar while find is open, whether it is, and a search from outside
  * the bar. `document` is anything that changes when another document shows (or none): find closes.
+ * `replace`, for a document that can be edited, gives the bar its Replace row.
  */
-export function useFind(find: FindSession | undefined, document: unknown): Find {
+export function useFind(find: FindSession | undefined, document: unknown, replace?: ReplaceControls): Find {
   const [open, setOpen] = useState(false);
   // A new bar for each search started from outside it, so its field starts with that search's text.
   const [searches, setSearches] = useState(0);
@@ -63,7 +64,7 @@ export function useFind(find: FindSession | undefined, document: unknown): Find 
   };
   const bar =
     open && find !== undefined ? (
-      <FindBar key={searches} find={find} onClose={close} focusRequest={focusRequest} />
+      <FindBar key={searches} find={find} onClose={close} focusRequest={focusRequest} replace={replace} />
     ) : undefined;
   const searchFor = (text: string) => {
     const query = text.replace(/\s+/g, " ").trim();

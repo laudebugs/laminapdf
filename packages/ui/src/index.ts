@@ -266,6 +266,9 @@ export {
   type FindSlice,
   findCount,
   findNote,
+  type ReplaceControls,
+  type ReplaceSummary,
+  replaceSaid,
 } from "./reader/find-bar.js";
 export {
   type FindResultItem,

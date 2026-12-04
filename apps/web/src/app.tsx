@@ -52,7 +52,7 @@ import {
   useStoreState,
 } from "@laminapdf/ui";
 import type { HistoryState, Viewer } from "@laminapdf/viewer";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAnnouncements } from "./announce.tsx";
 import { type CapabilityRoute, useCapabilityRoute } from "./capabilities.tsx";
 import { type Copy, copier } from "./copy.ts";
@@ -73,6 +73,7 @@ import { usePageAppearance } from "./page-appearance.tsx";
 import { type OutlineEditor, railTabs } from "./rail.tsx";
 import { type ReaderMode, useReaderMode } from "./reader-mode.tsx";
 import { type Recent, useRecent } from "./recent.tsx";
+import { useReplace } from "./replace.ts";
 import type { SelectionSurfaces } from "./selection.tsx";
 import { useSelection } from "./selection.tsx";
 import type { Engine, EngineState } from "./session.ts";
@@ -712,7 +713,12 @@ function useDocumentChrome(options: {
   const { output, appActions } = options.menu;
   const open = state.phase === "open";
   const pages = useStoreState(engine, (s) => s.pages);
-  const find = useFind(shown?.find, open ? state.file : undefined);
+  const inEditMode = useSyncExternalStore(
+    (listener) => shell.modes.subscribe(listener),
+    () => shell.modes.getState().current === "edit",
+  );
+  const replace = useReplace(engine, shown, inEditMode && editing.later !== undefined);
+  const find = useFind(shown?.find, open ? state.file : undefined, replace);
   const tabs = useRailTabs(
     engine,
     shell.layout,
