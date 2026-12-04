@@ -1,5 +1,5 @@
 //! `ReplaceText`: change the text of many runs, on many pages, in one op (ADR 0022 §5; E7 plan
-//! §2.1; E7g). A search-and-replace names each match as the glyphs it covers and the text that
+//! §2.1). A search-and-replace names each match as the glyphs it covers and the text that
 //! takes their place; every one is an [`EditText`] of those glyphs, applied from the last match
 //! of a page to the first so the names of the earlier ones stay what the op says.
 
