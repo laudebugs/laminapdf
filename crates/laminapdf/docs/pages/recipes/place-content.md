@@ -1,7 +1,7 @@
 ---
 title: "Place images and shapes on a page"
 description: "Add a logo, a picture, a shape or a page of another PDF to an existing PDF page as page content, then move, fade, crop or remove it after saving."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/recipes/place-content/"
 ---
 
@@ -194,6 +194,7 @@ The result is the original bytes, unchanged, followed by one revision. The band 
 ## Limits
 
 - **Image formats:** JPEG and PNG work, and a PNG keeps its transparency. Convert other formats first; anything else fails with [`content-object-invalid`](../../errors/content-object-invalid.md).
+- **Protected PDFs:** some PDFs need a password or forbid copying. To place a page of one, call `addSource` with its bytes and the password; only the permissions password lifts a limit. Then use the ID it returns as the object's `blob`. The password stays out of the edit and out of the saved file. See [`owner-password-required`](../../errors/owner-password-required.md).
 - **In the browser:** placing objects works in every module, the base module included.
 
 Next: [edit what a page draws](../../pages/recipes/edit-objects.md), to move and change the objects a page already had.

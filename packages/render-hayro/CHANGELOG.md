@@ -1,5 +1,28 @@
 # @laminapdf/render-hayro
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [e7ad1ed]
+- Updated dependencies [ca68b2a]
+- Updated dependencies [7aff302]
+- Updated dependencies [72d878b]
+- Updated dependencies [14aea53]
+- Updated dependencies [453f79b]
+- Updated dependencies [6bc4288]
+- Updated dependencies [ed20ae7]
+- Updated dependencies [9f2e9ad]
+- Updated dependencies [62082c9]
+- Updated dependencies [b837cbe]
+- Updated dependencies [bcfe2a4]
+- Updated dependencies [c87e8c9]
+- Updated dependencies [e561afc]
+- Updated dependencies [e9832d1]
+- Updated dependencies [50032c3]
+  - @laminapdf/wasm@0.9.0
+  - @laminapdf/render@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes

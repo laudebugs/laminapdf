@@ -2,7 +2,7 @@
 
 > Lamina PDF creates, reads, edits and saves PDF files from TypeScript and Rust: one Rust core, run as WebAssembly in browsers, Node, Deno, Bun and Cloudflare Workers (`@laminapdf/sdk`), or natively from the `laminapdf` crate. Positions are top-left points of the displayed page and page indexes start at 0; every error has a stable code with its own page.
 
-These docs describe version 0.8.0, the version of this package. The same docs are online at https://docs.laminapdf.com/llms.txt.
+These docs describe version 0.9.0, the version of this package. The same docs are online at https://docs.laminapdf.com/llms.txt.
 
 - [Using Lamina PDF with coding agents](AGENTS.md)
 - [What old names became](renames.json)
@@ -139,6 +139,9 @@ These docs describe version 0.8.0, the version of this package. The same docs ar
 - [Fill in a PDF form](pages/help/filling-forms.md): Type answers, tick boxes and choose options in a PDF form's fields, move between them with Tab, and save the filled form.
 - [Design a PDF form](pages/help/designing-forms.md): Add text fields, check boxes, radio groups, drop-downs, list boxes, buttons and signature fields to a PDF, then name, place and set up each one.
 - [Add a signature image to a PDF](pages/help/signature-images.md): Draw, type or upload a picture of your signature, place it on a page, keep it on your device, and see how it differs from a signature that proves who signed.
+- [Sanitise a PDF before you share it](pages/help/sanitising.md): See what a PDF holds beyond its pages, remove the kinds you choose, and keep a report of every item that went.
+- [Mark text and areas for redaction](pages/help/redacting.md): Mark what must go from a PDF, review each mark, and preview how the page will look. Marking removes nothing yet.
+- [Protect a PDF with a password](pages/help/protecting.md): Ask for a password to open a PDF, limit printing, copying and editing, see how a file is protected, and remove its protection.
 
 ## Troubleshooting
 

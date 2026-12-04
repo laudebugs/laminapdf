@@ -1,6 +1,6 @@
 ---
 title: "content-object-invalid"
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/reference/codes/content-object-invalid/"
 ---
 
@@ -15,11 +15,11 @@ An op adds an image or a page of another PDF to a page, and the bytes it names c
 
 ## Why
 
-Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open without a password and have the page.
+Lamina PDF writes a JPEG image as it is and a PNG image with its transparency, and it reads no other image format. A page of another PDF is copied in with its content and resources, so that PDF must open and have the page. A PDF added only with `addBlob` is opened without a password.
 
 ## How to fix
 
-Pass the bytes of a JPEG, a PNG or a PDF to `addBlob`, and use the blob it returns as the object's `blob`. Convert other image formats, such as WebP or HEIC, to PNG first. For a PDF, count its pages from 0.
+Pass the bytes of a JPEG, a PNG or a PDF to `addBlob`, and use the blob it returns as the object's `blob`. Convert other image formats, such as WebP or HEIC, to PNG first. For a PDF, count its pages from 0. For a PDF that needs a password, call `addSource` with the bytes and the password, and use the ID it returns as the `blob` (in Rust, `add_source` before `page_at`).
 
 ## Example
 

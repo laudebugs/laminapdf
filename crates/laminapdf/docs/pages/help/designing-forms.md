@@ -1,7 +1,7 @@
 ---
 title: "Design a PDF form"
 description: "Add text fields, check boxes, radio groups, drop-downs, list boxes, buttons and signature fields to a PDF, then name, place and set up each one."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/designing-forms/"
 ---
 

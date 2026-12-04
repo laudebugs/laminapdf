@@ -1,7 +1,7 @@
 ---
 title: "Edit the text a page already has"
 description: "Click a line of text in a PDF to retype it, delete it, or make it bold, italic or underlined, and see what happens when the file's font lacks a letter."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/editing-text/"
 ---
 

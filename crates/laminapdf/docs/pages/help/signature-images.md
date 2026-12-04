@@ -1,7 +1,7 @@
 ---
 title: "Add a signature image to a PDF"
 description: "Draw, type or upload a picture of your signature, place it on a page, keep it on your device, and see how it differs from a signature that proves who signed."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/signature-images/"
 ---
 

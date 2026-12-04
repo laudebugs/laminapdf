@@ -1,7 +1,7 @@
 ---
 title: "Add text, pictures and shapes"
 description: "Put text, a logo or a shape on a PDF page as part of the page, then move, resize, turn, fade and delete it."
-version: "0.8.0"
+version: "0.9.0"
 url: "https://docs.laminapdf.com/help/adding-content/"
 ---
 
@@ -32,7 +32,9 @@ Choose **Add text**, then click where the text goes, or drag to set the box's wi
 
 The inspector sets the font, size, style, alignment and colour. Bundled fonts are saved into the file as a subset, so the text looks the same everywhere and can be searched and copied. A font file of your own works too: choose **Add a font file…**. A font whose licence doesn't allow saving it into a PDF is refused with that reason.
 
-**Insert symbol…** opens a picker of special characters: arrows, maths, currency, marks and more. If the font you chose doesn't have a symbol, Lamina PDF draws it in a bundled symbol font. The picker names that font's size before it downloads, about 660 KB the first time. A character that no font has is named in a message, and the text stays open so you can fix it.
+**Insert symbol…** opens a picker of special characters: arrows, maths, currency, marks and more. If the font you chose doesn't have a symbol, Lamina PDF draws it in a bundled symbol font. The picker names that font's size before it downloads, about 660 KB the first time.
+
+Nine symbols (five double and hooked arrows, the increment and shekel signs, and the fractions one third and two thirds) use two tiny fonts instead, under 5 KB together, which install with the reader. A character that no font has is named in a message, and the text stays open so you can fix it.
 
 To change text you added, select it and press Enter, or choose it and click into the box.
 
