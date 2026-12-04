@@ -32,12 +32,13 @@ export interface ReplaceReport {
 /** Where `query` is in `run`'s text, as `[start, end)` of its glyphs (a character is a glyph). */
 export function glyphMatches(run: ContentTextRun, query: string, options: FindOptions): [number, number][] {
   const folded = fold(run.text, options);
-  const glyphAt = (unit: number) => [...run.text.slice(0, unit)].length;
+  // `folded.from[i]` is the UTF-16 index in `run.text` that folded unit `i` came from.
+  const glyphsBefore = (unit: number) => [...run.text.slice(0, unit)].length;
   return matches(folded.text, foldQuery(query, options), options.wholeWords === true).map(([start, end]) => {
     const first = folded.from[start] ?? 0;
     const last = folded.from[end - 1] ?? first;
     const lastChar = String.fromCodePoint(run.text.codePointAt(last) ?? 0);
-    return [glyphAt(first), glyphAt(last + lastChar.length)];
+    return [glyphsBefore(first), glyphsBefore(last + lastChar.length)];
   });
 }
 
@@ -63,7 +64,7 @@ export async function replacementsFor(
   return edits;
 }
 
-/** The code of a plan's error, for a report. */
+/** Why a plan's match can't be replaced: the reason the error gives, else its code. */
 function reasonOf(plan: ReplacementPlan): string {
   const data = plan.error?.data;
   const reason = typeof data?.reason === "string" ? data.reason : undefined;
@@ -83,16 +84,18 @@ export async function replaceAll(
 ): Promise<ReplaceReport> {
   const edits = await replacementsFor(host, query, options, replacement);
   const plans = edits.length === 0 ? [] : await host.planReplaceText(edits);
-  const ok = edits.filter((_, i) => plans[i]?.error === undefined);
-  const skipped = edits.flatMap((edit, i) => {
+  const replaceable: TextReplacement[] = [];
+  const skipped: ReplaceReport["skipped"][number][] = [];
+  edits.forEach((edit, i) => {
     const plan = plans[i];
-    return plan?.error === undefined || plan === undefined ? [] : [{ page: edit.page, reason: reasonOf(plan) }];
+    if (plan?.error === undefined) replaceable.push(edit);
+    else skipped.push({ page: edit.page, reason: reasonOf(plan) });
   });
-  if (ok.length === 0) return { replaced: 0, pages: [], skipped };
+  if (replaceable.length === 0) return { replaced: 0, pages: [], skipped };
   const op: Op = {
     op: "replaceText",
-    args: { edits: ok.map(({ page, run, text }) => ({ page: host.pageId(page), run, text })) },
+    args: { edits: replaceable.map(({ page, run, text }) => ({ page: host.pageId(page), run, text })) },
   };
   await host.apply([op], label);
-  return { replaced: ok.length, pages: [...new Set(ok.map((e) => e.page))], skipped };
+  return { replaced: replaceable.length, pages: [...new Set(replaceable.map((e) => e.page))], skipped };
 }

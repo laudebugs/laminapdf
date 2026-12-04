@@ -1,6 +1,6 @@
 // The find bar's count and note, in the R05 wording.
 import { describe, expect, it } from "vitest";
-import { type FindSlice, findCount, findNote, replaceSaid } from "../src/index.ts";
+import { type FindSlice, findCount, findNote, describeReplace } from "../src/index.ts";
 
 const state = (s: Partial<FindSlice>): FindSlice => ({
   query: "repairs",
@@ -46,12 +46,12 @@ describe("findNote", () => {
   });
 });
 
-describe("replaceSaid", () => {
+describe("describeReplace", () => {
   it("says how many were replaced and how many stayed", () => {
     expect([
-      replaceSaid({ replaced: 0, skipped: 0 }),
-      replaceSaid({ replaced: 4, skipped: 0 }),
-      replaceSaid({ replaced: 4, skipped: 1 }),
+      describeReplace({ replaced: 0, skipped: 0 }),
+      describeReplace({ replaced: 4, skipped: 0 }),
+      describeReplace({ replaced: 4, skipped: 1 }),
     ]).toEqual(["Nothing was replaced", "4 replaced", "4 replaced · 1 couldn’t be replaced"]);
   });
 });

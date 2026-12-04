@@ -217,7 +217,7 @@ export function FindBar({ find, onClose, focusRequest = 0, replace }: FindBarPro
         {announced}
       </span>
       {replace !== undefined && showReplace ? (
-        <ReplaceRow id={replaceRow} find={find} draft={draft} replace={replace} />
+        <ReplaceRow id={replaceRow} find={find} query={draft} replace={replace} />
       ) : null}
     </search>
   );
@@ -227,54 +227,56 @@ export function FindBar({ find, onClose, focusRequest = 0, replace }: FindBarPro
 function ReplaceRow({
   id,
   find,
-  draft,
+  query,
   replace,
 }: {
   readonly id: string;
   readonly find: FindControls;
-  readonly draft: string;
+  readonly query: string;
   readonly replace: ReplaceControls;
 }): ReactNode {
-  const [text, setText] = useState("");
-  const [said, setSaid] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [outcome, setOutcome] = useState("");
   const [working, setWorking] = useState(false);
   const total = useStoreState(find, (s) => s.total);
+  // Both: the count lags a query just typed, and an empty query has nothing to replace.
+  const canReplace = !working && total > 0 && query.trim() !== "";
   const run = async () => {
     setWorking(true);
-    setSaid(message("find.replace.working"));
+    setOutcome(message("find.replace.working"));
     const options = find.getState().options;
-    const outcome = await replace.replaceAll(draft, options, text).then(
-      (done) => replaceSaid(done),
+    const result = await replace.replaceAll(query, options, replacement).then(
+      (done) => describeReplace(done),
       (error: unknown) =>
         message("find.replace.failed", { reason: error instanceof Error ? error.message : String(error) }),
     );
-    setSaid(outcome);
+    setOutcome(result);
     setWorking(false);
     // The old words are gone: search again so the count and the highlights follow.
-    find.find(draft, options);
+    find.find(query, options);
   };
   return (
     <div id={id} className="paper-find-replace">
       <Input
         className="paper-find-input paper-find-replace-input"
         aria-label={message("find.replace.with")}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
+        value={replacement}
+        onChange={(e) => setReplacement(e.target.value)}
         spellCheck={false}
         autoComplete="off"
       />
-      <Button isDisabled={working || total === 0 || draft.trim() === ""} onPress={() => void run()}>
+      <Button isDisabled={!canReplace} onPress={() => void run()}>
         {message("find.replace.all")}
       </Button>
       <span className="paper-find-note" role="status" aria-live="polite">
-        {said}
+        {outcome}
       </span>
     </div>
   );
 }
 
 /** What a replace says it did. */
-export function replaceSaid({ replaced, skipped }: ReplaceSummary): string {
+export function describeReplace({ replaced, skipped }: ReplaceSummary): string {
   if (replaced === 0) return message("find.replace.nothing");
   return skipped === 0
     ? message("find.replace.done", { count: replaced })
