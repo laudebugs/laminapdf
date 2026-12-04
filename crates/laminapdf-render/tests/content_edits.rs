@@ -1,4 +1,4 @@
-//! Content edits (todos E7d and E7h) change a page only where the edited objects were and now are: each
+//! Content edits (E7d) change a page only where the edited objects were and now are: each
 //! edit's page, rendered before and after, differs only inside the old and new boxes of the
 //! objects it named (the render diff mask).
 #![cfg(feature = "hayro")]

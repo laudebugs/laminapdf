@@ -2324,7 +2324,7 @@ const EN = {
     "Earlier versions stay inside the file until you choose Save as optimised. To remove what text or images say for good, use Redact.",
   "content.original.alt.help": "Read aloud by screen readers in place of the picture.",
   "content.original.alt.error": "Needed to keep the PDF/UA claim.",
-  // A path the file already had: its points, paint, clipping and mask (Paper A05, E7h).
+  // A path the file already had: its points, paint, clipping and mask (Paper A05).
   "content.points.edit": "Edit points",
   "content.points.title": "{name} · point {point} of {total} · part of the original page",
   "content.points.title.short": "Move between points",

@@ -1,4 +1,4 @@
-//! `EditContent`'s edits to vector objects (todo E7h, B.07, B.11): the points of a path, its
+//! `EditContent`'s edits to vector objects (B.07, B.11): the points of a path, its
 //! paint, the clip around an object and the mask on one.
 #![allow(
     clippy::unwrap_used,

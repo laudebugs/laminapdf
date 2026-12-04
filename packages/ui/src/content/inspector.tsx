@@ -80,9 +80,17 @@ export interface ContentVectorFields {
   /** Opens the path's points to edit; absent for an object that isn't one path. */
   readonly onEditPoints?: () => void;
   /** Present when the file clips the object to a shape. */
-  readonly clipped?: { readonly note: string; readonly onRelease: () => void };
+  readonly clipped?: {
+    readonly note: string;
+    /** Takes the clipping off the object. */
+    readonly onRelease: () => void;
+  };
   /** Present when the object draws through a mask. */
-  readonly masked?: { readonly note: string; readonly onRelease: () => void };
+  readonly masked?: {
+    readonly note: string;
+    /** Draws the object without its mask. */
+    readonly onRelease: () => void;
+  };
 }
 
 /** The point being edited: where it is, its type and the way to the next ones (Paper A05, "Edit points"). */
@@ -95,7 +103,9 @@ export interface ContentPointFields {
   readonly onChange: (change: Partial<Record<"x" | "y", number>>) => void;
   /** Corner or smooth. */
   readonly kind: ContentChoice<"corner" | "smooth">;
+  /** Selects the point before this one, wrapping round. */
   readonly onPrevious: () => void;
+  /** Selects the point after this one, wrapping round. */
   readonly onNext: () => void;
   /** Adds a point halfway along the segment after this one, and selects it. */
   readonly onAdd: () => void;

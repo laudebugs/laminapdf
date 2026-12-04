@@ -1,4 +1,4 @@
-// The points, paint, clipping and masks of what a file already drew (Paper A05, E7h), in the built
+// The points, paint, clipping and masks of what a file already drew (Paper A05), in the built
 // reader, in this run's browser, with the real mouse and keyboard: a red rectangle is opened in
 // Edit points, one corner is moved and a point added from the inspector, and it is filled teal; a
 // shape the file clips has its clipping released from the inspector, and a shape drawn through a

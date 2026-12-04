@@ -1,4 +1,4 @@
-//! The wire types of E7h's edits to vector objects (E7 plan §2.1): a path's outline, and how
+//! The wire types of the edits to vector objects (E7 plan §2.1): a path's outline, and how
 //! an object's fill, stroke and line are set. `laminapdf-content` does the rewriting; these
 //! carry the edit over the wire and check it first.
 

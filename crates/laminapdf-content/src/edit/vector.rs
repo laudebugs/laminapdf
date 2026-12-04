@@ -1,4 +1,4 @@
-//! Edits to the vector objects a page already draws (E7h): the points of a path, its fill,
+//! Edits to the vector objects a page already draws: the points of a path, its fill,
 //! stroke and line, and the clips around an object.
 //!
 //! Like the other edits ([`super::edits`]), each rewrites only the object it names, through
