@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E7j` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E7](../../plans/full-editor.md#e7-editing-existing-content) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
 | Depends on | [E7g](../done/E7g-search-and-replace.md), [E7h](../done/E7h-vector-clipping-masks.md), [E7i](../done/E7i-structure-and-conformance-maintenance.md) |
