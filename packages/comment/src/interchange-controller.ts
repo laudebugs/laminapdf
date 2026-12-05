@@ -113,7 +113,7 @@ export class InterchangeController {
   /** The bytes of the file Import is reading. */
   #imported: Uint8Array | undefined;
   /** The summary being made: its abort and the tab waiting for it. */
-  #making: { readonly abort: AbortController; readonly offer: SummaryTab | undefined } | undefined;
+  #making: { readonly abort: AbortController; readonly tab: SummaryTab | undefined } | undefined;
 
   constructor(host: InterchangeHost) {
     this.#host = host;
@@ -359,17 +359,17 @@ export class InterchangeController {
   async makeSummary(choice: SummaryChoice, print: boolean): Promise<void> {
     const { platform } = this.#host;
     const native = platform.capabilities.multiWindow && platform.openWindow !== undefined;
-    const tab = print || native ? undefined : this.#host.openTab();
+    const opening = print || native ? undefined : this.#host.openTab();
     const abort = new AbortController();
-    this.#making = { abort, offer: tab?.offer };
+    this.#making = { abort, tab: opening?.tab };
     this.#set({ run: { kind: "making", print } });
     try {
       const made = await this.#made(choice, abort.signal);
       abort.signal.throwIfAborted();
-      const run = await this.#finish(made.bytes, print, native, tab);
+      const run = await this.#finish(made.bytes, print, native, opening);
       this.#set({ run: { ...run, notDrawn: notDrawn(made.warnings) } });
     } catch (error) {
-      tab?.offer.cancel();
+      opening?.tab.cancel();
       if (abort.signal.aborted) this.#set({ run: { kind: "idle" } });
       else this.#set({ run: { kind: "failed", reason: this.#reason(error) } });
     } finally {
@@ -390,7 +390,7 @@ export class InterchangeController {
     bytes: Uint8Array,
     print: boolean,
     native: boolean,
-    tab: { readonly offer: SummaryTab; readonly opened: boolean } | undefined,
+    opening: { readonly tab: SummaryTab; readonly opened: boolean } | undefined,
   ): Promise<Extract<SummaryRun, { kind: "done" }>> {
     const { platform } = this.#host;
     const name = downloadName(laterMessage("summary.name", { name: this.#host.fileName().replace(/\.pdf$/i, "") }));
@@ -405,12 +405,12 @@ export class InterchangeController {
       await platform.openWindow?.(memoryFile(name, bytes));
       return { kind: "done", opened: "window", notDrawn: none };
     }
-    if (tab?.opened === true) {
-      tab.offer.deliver(name, bytes);
+    if (opening?.opened === true) {
+      opening.tab.deliver(name, bytes);
       return { kind: "done", opened: "tab", notDrawn: none };
     }
     // The browser didn't open a tab (a pop-up blocker): the summary is saved as a file instead.
-    tab?.offer.cancel();
+    opening?.tab.cancel();
     await platform.saveAs(bytes, name);
     return { kind: "done", opened: "download", notDrawn: none };
   }
@@ -425,7 +425,7 @@ export class InterchangeController {
   /** Drops the summary being made: the call stops being waited for, and its bytes are let go. */
   cancelSummary(): void {
     this.#making?.abort.abort();
-    this.#making?.offer?.cancel();
+    this.#making?.tab?.cancel();
   }
 
   /** Shows a failure as a toast and frees the dialog. */

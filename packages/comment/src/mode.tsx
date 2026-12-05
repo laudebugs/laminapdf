@@ -190,7 +190,9 @@ export interface CommentModeProps {
   readonly fileName: string;
   /** The tool registry the document's edit session shares with the other modes. */
   readonly tools: ToolRegistry;
+  /** The fonts Comment mode embeds in what it writes. */
   readonly fonts: CommentFonts;
+  /** Opens the new tab the comment summary arrives in, during the press that asked. */
   readonly openTab: OpenSummaryTab;
   /** Marks the box on the page for redaction, which the banner offers for the shape that hides text. */
   readonly redact: (page: number, box: Box) => void;

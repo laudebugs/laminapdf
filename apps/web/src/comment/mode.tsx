@@ -1,6 +1,7 @@
 // Comment mode as the web app mounts it: the shared mode (@laminapdf/comment) over the web's
 // engine, save flow, tool registry, fonts and redact mode.
 
+import type { Box } from "@laminapdf/comment/marks";
 import type { CommentModeProps } from "@laminapdf/comment/mode";
 import { CommentMode as SharedCommentMode } from "@laminapdf/comment/mode";
 import type { ReactNode } from "react";
@@ -21,10 +22,7 @@ export function CommentMode(
   },
 ): ReactNode {
   const { viewer, modes } = props;
-  const redact = useCallback(
-    (page: number, box: Parameters<CommentModeProps["redact"]>[1]) => markCovered(viewer, modes, page, box),
-    [viewer, modes],
-  );
+  const redact = useCallback((page: number, box: Box) => markCovered(viewer, modes, page, box), [viewer, modes]);
   return (
     <SharedCommentMode
       {...props}

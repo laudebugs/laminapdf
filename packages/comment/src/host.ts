@@ -65,4 +65,4 @@ export interface SummaryTab {
 }
 
 /** Opens the tab the summary arrives in, while the press that asked is still a gesture. */
-export type OpenSummaryTab = () => { readonly offer: SummaryTab; readonly opened: boolean };
+export type OpenSummaryTab = () => { readonly tab: SummaryTab; readonly opened: boolean };
