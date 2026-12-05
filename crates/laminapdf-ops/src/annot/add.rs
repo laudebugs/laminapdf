@@ -430,6 +430,11 @@ pub(crate) fn write_spec(dict: &mut Dict, spec: &AnnotSpec, color: Option<AnnotC
                 CaretSymbol::Paragraph => "P",
             };
             dict.insert("Sy", Object::name(symbol));
+            if c.rotation == 0 {
+                dict.remove("Rotate");
+            } else {
+                dict.insert("Rotate", Object::Integer(i64::from(c.rotation)));
+            }
         }
         AnnotSpec::FreeText(text) => super::freetext::write(dict, text, color),
         AnnotSpec::Stamp(stamp) => stamp.write(dict),

@@ -203,6 +203,8 @@ pub(super) fn read_spec(dict: &Dict) -> Option<AnnotSpec> {
             if dict.get_name("Sy") == Some(b"P".as_slice()) {
                 caret.symbol = CaretSymbol::Paragraph;
             }
+            let turn = dict.get("Rotate").and_then(Object::as_int).unwrap_or(0).rem_euclid(360);
+            caret.rotation = u16::try_from(turn - turn % 90).unwrap_or(0);
             Some(AnnotSpec::Caret(caret))
         }
         b"FreeText" => super::freetext::read(dict).map(|r| AnnotSpec::FreeText(r.text)),
@@ -289,6 +291,21 @@ mod tests {
                 vec![[p(0.0, 10.0), p(50.0, 10.0), p(0.0, 0.0), p(50.0, 0.0)]]
             )))
         );
+    }
+
+    #[test]
+    fn a_caret_reads_the_turn_of_its_page_from_rotate() {
+        let caret = |turn: i64| {
+            read_spec(&dict(vec![
+                ("Subtype", Object::name("Caret")),
+                ("Rect", numbers(&[10.0, 20.0, 16.0, 40.0])),
+                ("Rotate", Object::Integer(turn)),
+            ]))
+        };
+        let rect = laminapdf_model::UserSpaceRect::from_corners(10.0, 20.0, 16.0, 40.0);
+        assert_eq!(caret(270), Some(AnnotSpec::Caret(Caret::new(rect).with_rotation(270))));
+        assert_eq!(caret(-90), Some(AnnotSpec::Caret(Caret::new(rect).with_rotation(270))));
+        assert_eq!(caret(45), Some(AnnotSpec::Caret(Caret::new(rect))));
     }
 
     #[test]

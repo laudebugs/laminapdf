@@ -349,6 +349,13 @@ pub struct Caret {
     /// The symbol it carries (`/Sy`).
     #[serde(default)]
     pub symbol: CaretSymbol,
+    /// The page's `/Rotate`, 0, 90, 180 or 270, so the caret points up as the page is shown.
+    /// Kept as the annotation's `/Rotate`, as a stamp's and a text box's are.
+    ///
+    /// Added in 0.10.0.
+    #[serde(default, skip_serializing_if = "super::stamp::is_zero")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub rotation: u16,
 }
 
 impl Caret {
@@ -360,7 +367,17 @@ impl Caret {
         Self {
             rect,
             symbol: CaretSymbol::None,
+            rotation: 0,
         }
+    }
+
+    /// The same caret, pointing up on a page whose `/Rotate` is `rotation`.
+    ///
+    /// Added in 0.10.0.
+    #[must_use]
+    pub const fn with_rotation(mut self, rotation: u16) -> Self {
+        self.rotation = rotation;
+        self
     }
 }
 
@@ -495,6 +512,7 @@ impl AnnotSpecPatch {
             (Self::Caret(p), AnnotSpec::Caret(c)) => Some(AnnotSpec::Caret(Caret {
                 rect: p.rect.unwrap_or(c.rect),
                 symbol: p.symbol.unwrap_or(c.symbol),
+                rotation: c.rotation,
             })),
             (Self::Ink(p), AnnotSpec::Ink(i)) => p.applied_to(i).map(AnnotSpec::Ink),
             (Self::Shape(p), AnnotSpec::Shape(s)) => Some(AnnotSpec::Shape(p.applied_to(s))),

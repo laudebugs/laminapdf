@@ -176,18 +176,29 @@ pub(crate) fn attachment_icon(icon: AttachmentIcon, x: f64, y: f64, paint: &Pain
 
 /// The appearance of a caret filling `rect`: two sides bowed in a little, meeting at the top.
 /// With a paragraph sign, the caret takes the lower half and the sign the upper.
-pub(crate) fn caret(symbol: CaretSymbol, rect: UserSpaceRect, paint: &Paint) -> Drawn {
+///
+/// On a page shown turned by `rotation` the caret is drawn in the turned frame, so it still
+/// points up as the page is shown.
+pub(crate) fn caret(symbol: CaretSymbol, rect: UserSpaceRect, rotation: u16, paint: &Paint) -> Drawn {
     let paragraph = match symbol {
         CaretSymbol::None => false,
         CaretSymbol::Paragraph => true,
     };
     let mut drawn = Drawn::new(rect, paint.opacity, false);
-    let (w, h) = (rect.width(), rect.height());
+    let frame = super::upright(rect, rotation);
+    let (w, h) = (frame.width, frame.height);
     let caret_h = if paragraph { h / 2.0 } else { h };
+    // Upright, the drawing stays where it always was; turned, it is drawn in the turned frame.
+    let turned = rotation != 0;
+    if turned {
+        drawn.content.save_state();
+        drawn.content.transform(frame.matrix.map(n));
+    }
+    let (x, y) = if turned { (0.0, 0.0) } else { (rect.x0, rect.y0) };
     let mut pen = Pen {
         c: &mut drawn.content,
-        x: rect.x0,
-        y: rect.y0,
+        x,
+        y,
     };
     paint.color_or(DeviceColor::Rgb(0.0, 0.0, 1.0)).fill(pen.c);
     let mid = w / 2.0;
@@ -203,6 +214,9 @@ pub(crate) fn caret(symbol: CaretSymbol, rect: UserSpaceRect, paint: &Paint) -> 
         pen.c.set_line_width(n((w / 12.0).max(0.3)));
         let side = (h / 2.0).min(w);
         pilcrow(&mut pen, mid - side / 2.0, h / 2.0, side);
+    }
+    if turned {
+        drawn.content.restore_state();
     }
     drawn
 }
@@ -331,13 +345,22 @@ mod tests {
     #[test]
     fn a_caret_meets_at_the_top_middle_of_its_rect() {
         let rect = UserSpaceRect::from_corners(10.0, 100.0, 20.0, 110.0);
-        assert!(text(caret(CaretSymbol::None, rect, &PAINT)).contains(" 15 110 c"));
+        assert!(text(caret(CaretSymbol::None, rect, 0, &PAINT)).contains(" 15 110 c"));
+    }
+
+    #[test]
+    fn a_caret_on_a_turned_page_is_drawn_in_the_turned_frame() {
+        let rect = UserSpaceRect::from_corners(10.0, 100.0, 20.0, 130.0);
+        let drawn = text(caret(CaretSymbol::None, rect, 90, &PAINT));
+        // The frame is 30 wide and 10 high, put on the box turned a quarter: its top lies on x = 10.
+        assert!(drawn.contains("0 1 -1 0 20 100 cm"), "{drawn}");
+        assert!(drawn.contains(" 15 10 c"), "{drawn}");
     }
 
     #[test]
     fn a_paragraph_caret_adds_the_sign_above() {
         let rect = UserSpaceRect::from_corners(10.0, 100.0, 20.0, 110.0);
-        let drawn = text(caret(CaretSymbol::Paragraph, rect, &PAINT));
+        let drawn = text(caret(CaretSymbol::Paragraph, rect, 0, &PAINT));
         assert!(drawn.contains(" 15 105 c") && drawn.ends_with('S'));
     }
 }
