@@ -15,7 +15,10 @@
 //   signature refused (`copyWithEdit`); the contents page (`createContentsPage`) isn't served yet.
 // - The Properties dialog's facts, metadata and XMP packet come from the engine in one call
 //   (`properties`), with the edits so far, and so do the Organise mode's reads: what an edit would
-//   break before it applies (`wouldViolate`), a page's boxes and the label ranges.
+//   break before it applies (`wouldViolate`), a page's boxes and the label ranges; and so do Edit
+//   mode's: the objects added to a page and those it draws, a path's details, its text runs and
+//   how a text edit would go. The pictures and fonts Edit mode places are kept here too, by
+//   document, since a restarted engine forgets them and the edits that place them are made again.
 // - A page's text (`page_text`: its runs, every glyph's quad and text) comes from the engine, which
 //   reads it as the web reader's document worker does; find searches those pages here with the
 //   viewer's own matcher (`@laminapdf/viewer/find`), so a match lands on the same words in both.
@@ -60,6 +63,13 @@ import {
 import { DesktopSources } from "./desktop-sources.ts";
 import { DesktopText, type PageGlyphsJson } from "./desktop-text.ts";
 import { type TileTransport, tileUrl } from "./tile-url.ts";
+
+/** An object's name for an edit, as `contentObjects` gives it. */
+type ObjectRef = Parameters<ViewerClient["pathDetails"]>[1];
+/** A run of text's name for an `editText` op, as `textRuns` gives it. */
+type TextRunRef = Parameters<ViewerClient["planEditText"]>[1];
+/** A font an op is told to set text in. */
+type AnnotFont = NonNullable<Parameters<ViewerClient["planEditText"]>[3]>[number];
 
 /** A page as the main process reports it: its stable ID, displayed size in points and `/Rotate`. */
 interface DesktopPage {
@@ -209,6 +219,11 @@ export class DesktopEngineClient implements ViewerEngine {
   readonly #text = new Map<number, DesktopText>();
   /** Each edited document's pages as its last edit left them. */
   readonly #pagesNow = new Map<number, readonly DesktopPage[]>();
+  /**
+   * The pictures and fonts given to each document's edit session, by their IDs (the hash of their
+   * bytes): a restarted engine forgets them, so they are given again before its edits are made again.
+   */
+  readonly #blobs = new Map<number, Map<string, Uint8Array>>();
   /** Where the saves the edit session will run go, in its order. */
   readonly #saveTargets: QueuedSave[] = [];
   /** The saves written and not yet marked in their history, by token. */
@@ -357,6 +372,8 @@ export class DesktopEngineClient implements ViewerEngine {
     const edits = this.#edits.get(doc);
     if (edits === undefined) return undefined;
     try {
+      // A blob the engine won't take fails the step that names it, which marks the document diverged.
+      for (const bytes of this.#blobs.get(doc)?.values() ?? []) await this.#addBlob(doc, bytes).catch(() => undefined);
       const result = await edits.replay();
       this.#keepPages(doc);
       return result;
@@ -532,6 +549,7 @@ export class DesktopEngineClient implements ViewerEngine {
     this.#text.delete(doc);
     this.#edits.delete(doc);
     this.#pagesNow.delete(doc);
+    this.#blobs.delete(doc);
     void this.sources.closeAll(doc);
   }
 
@@ -759,6 +777,67 @@ export class DesktopEngineClient implements ViewerEngine {
     return this.#read("xmp_packet", {});
   }
 
+  /** The objects Lamina PDF added to page `index` as page content, in painting order, as the edits leave them. */
+  addedObjects(index: number): ReturnType<ViewerClient["addedObjects"]> {
+    return this.#read("added_objects", { index });
+  }
+
+  /** The objects page `index` draws, in painting order, as the edits leave them, with their boxes in page space. */
+  contentObjects(index: number): ReturnType<ViewerClient["contentObjects"]> {
+    return this.#read("content_objects", { index });
+  }
+
+  /** The points and the paint of the path `object` on page `index`, as the edits leave them. */
+  pathDetails(index: number, object: ObjectRef): ReturnType<ViewerClient["pathDetails"]> {
+    return this.#read("path_details", { index, object: JSON.stringify(object) });
+  }
+
+  /** The runs of text page `index` shows, as the edits leave them, with their boxes in page space. */
+  textRuns(index: number): ReturnType<ViewerClient["textRuns"]> {
+    return this.#read("text_runs", { index });
+  }
+
+  /**
+   * What an `editText` of `run` on page `index` to `text` would do, without doing it: the
+   * characters the run's font can't draw, the font that would draw each, and how much wider the
+   * line would grow.
+   */
+  planEditText(
+    index: number,
+    run: TextRunRef,
+    text: string,
+    fonts?: readonly AnnotFont[],
+  ): ReturnType<ViewerClient["planEditText"]> {
+    const page = this.#current?.pages[index];
+    if (page === undefined) return Promise.reject(new DesktopEngineError("page-index-out-of-range", "no such page"));
+    const op = { page: page.id, run, text, ...(fonts !== undefined && fonts.length > 0 ? { fonts: [...fonts] } : {}) };
+    return this.#read("plan_edit_text", { op: JSON.stringify(op) });
+  }
+
+  /**
+   * Keeps `bytes` (a picture or a font to place) in the shown document's edit session: the ID its
+   * ops name them by. The client keeps the bytes too, to give a restarted engine again.
+   */
+  async addBlob(bytes: Uint8Array): Promise<string> {
+    const doc = this.#shownDoc();
+    const id = await this.#addBlob(doc, bytes);
+    let kept = this.#blobs.get(doc);
+    if (kept === undefined) {
+      kept = new Map();
+      this.#blobs.set(doc, kept);
+    }
+    kept.set(id, bytes);
+    return id;
+  }
+
+  /**
+   * Edit mode moves the web reader's document into a copy that lays out text; the engine lays it
+   * out already, so there is nothing to do.
+   */
+  editInTextCopy(): Promise<void> {
+    return Promise.resolve();
+  }
+
   /** A contents page made from the bookmarks: the engine doesn't make one yet. */
   createContentsPage(): ReturnType<ViewerEngine["createContentsPage"]> {
     return notYet("make a contents page");
@@ -821,6 +900,13 @@ export class DesktopEngineClient implements ViewerEngine {
     queued.name = name;
     const history = (await this.#edits.get(doc)?.undoneCleared()) ?? NO_EDITS;
     return { bytes: new Uint8Array(0), report: {} as EditedCopy["report"], history };
+  }
+
+  /** Gives document `doc`'s edit session `bytes`; the ID they go by. */
+  #addBlob(doc: number, bytes: Uint8Array): Promise<string> {
+    return this.#shell.invoke<string>("add_blob", { doc, bytes: Array.from(bytes) }).catch((e: unknown) => {
+      throw engineError(e);
+    });
   }
 
   /** The engine's JSON answer to `command` about the shown document, parsed. */

@@ -340,6 +340,94 @@ describe("the engine's events", () => {
   });
 });
 
+describe("Edit mode's reads and pictures", () => {
+  const RUN = { object: { ordinal: 2, hash: "00000000000000ff" }, start: 0, end: 5 };
+
+  /** The main process answers each read with the engine's JSON, and a blob with its ID. */
+  function answers(json: Record<string, unknown>) {
+    mockIPC(
+      (command, args) => {
+        commands.push({ command, args });
+        if (command === "add_blob") return "b1";
+        if (command === "edit_document") return TURNED;
+        return command in json ? JSON.stringify(json[command]) : undefined;
+      },
+      { shouldMockEvents: true },
+    );
+  }
+
+  it("reads what a page holds from the engine, naming objects and edits as JSON", async () => {
+    const added = [{ id: "pic", matrix: [1, 0, 0, 1, 0, 0], opacity: 1, layer: "front", bounds: [0, 0, 1, 1] }];
+    const plan = { page: "p2.0", ordinal: 2, start: 0, end: 5, fidelity: "exact", substitutions: [], grewBy: 0 };
+    answers({ added_objects: added, content_objects: [], path_details: {}, text_runs: [], plan_edit_text: plan });
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    const read = [
+      await engine.addedObjects(0),
+      await engine.contentObjects(1),
+      await engine.textRuns(1),
+      await engine.planEditText(1, RUN, "Hello", ["helvetica" as never]),
+    ];
+    await engine.pathDetails(1, RUN.object);
+    expect([read, commands.map((c) => [c.command, c.args])]).toEqual([
+      [added, [], [], plan],
+      [
+        ["added_objects", { doc: 4, index: 0 }],
+        ["content_objects", { doc: 4, index: 1 }],
+        ["text_runs", { doc: 4, index: 1 }],
+        [
+          "plan_edit_text",
+          { doc: 4, op: JSON.stringify({ page: "p2.0", run: RUN, text: "Hello", fonts: ["helvetica"] }) },
+        ],
+        ["path_details", { doc: 4, index: 1, object: JSON.stringify(RUN.object) }],
+      ],
+    ]);
+  });
+
+  it("refuses a text plan for a page the document doesn't have, without asking the engine", async () => {
+    answers({});
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    await expect(engine.planEditText(7, RUN, "Hi")).rejects.toMatchObject({ kind: "page-index-out-of-range" });
+    expect(commands).toEqual([]);
+  });
+
+  it("gives a restarted engine the pictures again before it makes the edits that place them", async () => {
+    answers({});
+    const engine = client();
+    engine.show(PLAIN);
+    const blob = await engine.addBlob(new Uint8Array([1, 2, 3]));
+    await engine.applyEdit([{ op: "addContentObject", args: { page: "p1.0", object: { image: { blob } } } }] as never, {
+      label: "Place picture",
+    });
+    // The listeners register as the client starts.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    commands = [];
+    await emit(RESTARTED_EVENT, { window: "main", docs: [{ doc: 4, state: "open" }] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(commands.map((c) => [c.command, c.command === "add_blob" ? c.args : undefined])).toEqual([
+      ["add_blob", { doc: 4, bytes: [1, 2, 3] }],
+      ["edit_document", undefined],
+    ]);
+  });
+
+  it("forgets a closed document's pictures", async () => {
+    answers({});
+    const engine = client();
+    engine.show(PLAIN);
+    await engine.addBlob(new Uint8Array([1]));
+    engine.dropEdits(PLAIN.doc);
+    await engine.applyEdit([{ op: "rotatePage", args: { page: "p1.0", rotate: 90 } }] as never, { label: "Turn" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    commands = [];
+    await emit(RESTARTED_EVENT, { window: "main", docs: [{ doc: 4, state: "open" }] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(commands.map((c) => c.command)).toEqual(["edit_document"]);
+  });
+});
+
 describe("files to take pages from", () => {
   const insert = [{ op: "insertPagesFrom", args: { source: "abc", pages: ["p1.0"], at: "end" } }];
 

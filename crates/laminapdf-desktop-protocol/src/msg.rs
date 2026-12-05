@@ -262,6 +262,37 @@ pub enum Query {
         /// The attachment's ID (`a3`).
         id: String,
     },
+    /// The objects Lamina PDF added to page `index` as page content, in painting order, for Edit
+    /// mode: `AddedObject[]`.
+    AddedObjects {
+        /// The 0-based page index.
+        index: u32,
+    },
+    /// The objects page `index` draws, in painting order, for Edit mode's Select over what the
+    /// file had: `PageObjectJs[]`.
+    ContentObjects {
+        /// The 0-based page index.
+        index: u32,
+    },
+    /// The points and the paint of the path `object` on page `index`, for its edit points and
+    /// the inspector: `PathDetailsJs`.
+    PathDetails {
+        /// The 0-based page index.
+        index: u32,
+        /// The object's name as `ContentObjects` gave it (`ObjectRef`), as JSON.
+        object: String,
+    },
+    /// The runs of text page `index` shows, for Edit mode's text tool: `ContentTextRunJs[]`.
+    TextRuns {
+        /// The 0-based page index.
+        index: u32,
+    },
+    /// What an `editText` op would do, without doing it, for the text tool to show before it
+    /// commits: `TextEditReport`.
+    PlanEditText {
+        /// The op's arguments (`EditText`) as JSON.
+        op: String,
+    },
 }
 
 /// What an edit call asks of a document's edit session. `Debug` never shows an op log, which may

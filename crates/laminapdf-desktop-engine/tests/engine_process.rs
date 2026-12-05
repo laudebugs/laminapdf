@@ -1326,6 +1326,141 @@ fn a_file_to_attach_should_get_an_id_an_attach_edit_names_it_by() {
     );
 }
 
+#[test]
+fn edit_modes_reads_should_answer_from_the_document_the_edits_change() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/hello.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let page = &ids[0];
+    let reply = engine
+        .supervisor
+        .request_with_payload(
+            |req| ToEngine::AddBlob { req, doc },
+            &fixture("content/add/logo-alpha.png"),
+        )
+        .unwrap()
+        .0;
+    let FromEngine::BlobAdded { blob, .. } = reply else {
+        panic!("expected BlobAdded, got {reply:?}");
+    };
+    let when = "D:20261205120000Z";
+    let log = format!(
+        r#"{{"v":1,"ops":[
+            {{"op":"addContentObject","args":{{"id":"pic","page":"{page}","object":{{"image":{{"blob":"{blob}"}}}},"matrix":[64,0,0,64,72,72],"alt":"decorative","modified":"{when}"}}}},
+            {{"op":"addContentObject","args":{{"id":"box","page":"{page}","object":{{"shape":{{"path":{{"rect":{{"rect":[100,100,200,160]}}}},"fill":[1,0,0]}}}},"matrix":[1,0,0,1,0,0],"alt":"decorative","modified":"{when}"}}}},
+            {{"op":"addText","args":{{"id":"words","page":"{page}","rect":[72,300,300,340],"runs":[{{"text":"Added on the desktop"}}],"fonts":["helvetica"],"size":14,"modified":"{when}"}}}}
+        ]}}"#
+    );
+    // Read before the edit too, so a read that answered from a copy opened once would show.
+    let before = answer(&engine, doc, &Query::AddedObjects { index: 0 });
+    edit(&engine, doc, &EditCall::Apply { log });
+    let added = answer(&engine, doc, &Query::AddedObjects { index: 0 });
+    let names: Vec<_> = added.as_array().unwrap().iter().filter_map(|o| o["id"].as_str()).collect();
+    // The text box is a form of its own, which the page's text (not its editable runs) reads into.
+    let text = answer(&engine, doc, &Query::PageText { index: 0 });
+    let spelled = text["glyphText"].as_str().unwrap_or_default().replace(' ', "");
+    assert_eq!(
+        (before, names, spelled.contains("Addedonthedesktop")),
+        (serde_json::json!([]), vec!["pic", "box", "words"], true)
+    );
+}
+
+#[test]
+fn a_text_box_should_be_set_in_a_font_given_by_its_bytes() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/hello.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let reply = engine
+        .supervisor
+        .request_with_payload(
+            |req| ToEngine::AddBlob { req, doc },
+            &fixture("fonts/NotoSans-Regular.ttf"),
+        )
+        .unwrap()
+        .0;
+    let FromEngine::BlobAdded { blob, .. } = reply else {
+        panic!("expected BlobAdded, got {reply:?}");
+    };
+    // The engine is built with Lamina PDF's `text`, which lays the box out in the font's own glyphs.
+    let log = format!(
+        r#"{{"v":1,"ops":[{{"op":"addText","args":{{"id":"words","page":"{}","rect":[72,300,300,340],"runs":[{{"text":"Façade"}}],"fonts":["{blob}"],"size":14,"modified":"D:20261205120000Z"}}}}]}}"#,
+        ids[0]
+    );
+    let report = edit(&engine, doc, &EditCall::Apply { log });
+    let added = answer(&engine, doc, &Query::AddedObjects { index: 0 });
+    assert_eq!((report.changed, added[0]["id"].as_str()), (true, Some("words")));
+}
+
+#[test]
+fn the_objects_a_page_draws_should_name_each_for_its_path_details_and_text_plan() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/vectors.pdf"));
+    engine.open(doc, len);
+    let objects = answer(&engine, doc, &Query::ContentObjects { index: 0 });
+    let path = objects
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["kind"] == "path")
+        .expect("the page draws a path");
+    let details = answer(
+        &engine,
+        doc,
+        &Query::PathDetails {
+            index: 0,
+            object: path["object"].to_string(),
+        },
+    );
+    assert!(
+        details["path"]["steps"].as_array().is_some_and(|s| !s.is_empty()) && details["lineWidth"].is_number(),
+        "{details}"
+    );
+}
+
+#[test]
+fn a_text_plan_should_say_how_an_edit_would_go_and_change_nothing() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/hello.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let runs = answer(&engine, doc, &Query::TextRuns { index: 0 });
+    let run = &runs[0]["run"];
+    let op = format!(r#"{{"page":"{}","run":{run},"text":"Hello"}}"#, ids[0]);
+    let plan = answer(&engine, doc, &Query::PlanEditText { op });
+    let undo = edit(&engine, doc, &EditCall::Undo);
+    assert_eq!(
+        (plan["fidelity"].is_string(), plan["grewBy"].is_number(), undo.changed),
+        (true, true, false)
+    );
+}
+
+#[test]
+fn a_path_named_by_a_value_that_is_not_an_object_should_be_refused() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/vectors.pdf"));
+    engine.open(doc, len);
+    let reply = engine.ask(|req| ToEngine::Query {
+        req,
+        doc,
+        query: Query::PathDetails {
+            index: 0,
+            object: "[]".into(),
+        },
+    });
+    assert!(
+        matches!(&reply, FromEngine::Error { message, .. } if message == "invalid-argument"),
+        "{reply:?}"
+    );
+}
+
 /// How document `doc` is protected, as the engine's security call answers it.
 fn security(engine: &Engine, doc: DocId) -> serde_json::Value {
     let report = edit(engine, doc, &EditCall::Security);

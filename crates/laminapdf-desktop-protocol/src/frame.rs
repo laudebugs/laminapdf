@@ -193,6 +193,17 @@ mod tests {
             Query::PageText { index: 3 },
             Query::AttachmentLimit,
             Query::AttachmentChecksum { id: "a3".into() },
+            Query::AddedObjects { index: 0 },
+            Query::ContentObjects { index: 1 },
+            Query::PathDetails {
+                index: 1,
+                object: r#"{"ordinal":4,"hash":"00000000000000ff"}"#.into(),
+            },
+            Query::TextRuns { index: 2 },
+            Query::PlanEditText {
+                op: r#"{"page":"p1.0","run":{"object":{"ordinal":2,"hash":"00000000000000ff"},"start":0,"end":3},"text":"Hi"}"#
+                    .into(),
+            },
         ];
         let asked = queries
             .into_iter()

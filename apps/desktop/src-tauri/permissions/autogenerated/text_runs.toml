@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-text-runs"
+description = "Enables the text_runs command without any pre-configured scope."
+commands.allow = ["text_runs"]
+
+[[permission]]
+identifier = "deny-text-runs"
+description = "Denies the text_runs command without any pre-configured scope."
+commands.deny = ["text_runs"]
