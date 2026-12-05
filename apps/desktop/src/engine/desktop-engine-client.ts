@@ -140,6 +140,8 @@ export function engineError(error: unknown): DesktopEngineError {
 /** What the client needs of the Tauri shell; the app passes Tauri's own, tests a fake. */
 export interface DesktopShell {
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+  /** Calls `command` with `bytes` as the raw body and `headers` beside them, not as JSON. */
+  send<T>(command: string, bytes: Uint8Array, headers: Record<string, string>): Promise<T>;
   listen<T>(event: string, handler: (payload: T) => void): Promise<() => void>;
   /** The scheme's base: `convertFileSrc("", "lamina")`. */
   readonly tileBase: string;
@@ -904,7 +906,7 @@ export class DesktopEngineClient implements ViewerEngine {
 
   /** Gives document `doc`'s edit session `bytes`; the ID they go by. */
   #addBlob(doc: number, bytes: Uint8Array): Promise<string> {
-    return this.#shell.invoke<string>("add_blob", { doc, bytes: Array.from(bytes) }).catch((e: unknown) => {
+    return this.#shell.send<string>("add_blob", bytes, { doc: String(doc) }).catch((e: unknown) => {
       throw engineError(e);
     });
   }

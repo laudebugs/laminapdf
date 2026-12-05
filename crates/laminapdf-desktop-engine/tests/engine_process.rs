@@ -1358,7 +1358,12 @@ fn edit_modes_reads_should_answer_from_the_document_the_edits_change() {
     let before = answer(&engine, doc, &Query::AddedObjects { index: 0 });
     edit(&engine, doc, &EditCall::Apply { log });
     let added = answer(&engine, doc, &Query::AddedObjects { index: 0 });
-    let names: Vec<_> = added.as_array().unwrap().iter().filter_map(|o| o["id"].as_str()).collect();
+    let names: Vec<_> = added
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|o| o["id"].as_str())
+        .collect();
     // The text box is a form of its own, which the page's text (not its editable runs) reads into.
     let text = answer(&engine, doc, &Query::PageText { index: 0 });
     let spelled = text["glyphText"].as_str().unwrap_or_default().replace(' ', "");
@@ -1398,7 +1403,7 @@ fn a_text_box_should_be_set_in_a_font_given_by_its_bytes() {
 }
 
 #[test]
-fn the_objects_a_page_draws_should_name_each_for_its_path_details_and_text_plan() {
+fn the_objects_a_page_draws_should_name_each_for_its_path_details() {
     let engine = Engine::start();
     let (doc, len) = engine.add(1, fixture("golden/vectors.pdf"));
     engine.open(doc, len);

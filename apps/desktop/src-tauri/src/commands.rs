@@ -412,15 +412,27 @@ pub(crate) async fn plan_edit_text(
     query(window, &engines, doc, Query::PlanEditText { op }).await
 }
 
-/// Keeps `bytes` (a picture or a font Edit mode places) in `doc`'s edit session, and returns the
-/// ID its ops name them by.
+/// Keeps the request's bytes (a picture or a font Edit mode places) in the edit session of the
+/// document its `doc` header names, and returns the ID its ops name them by. The bytes come as the
+/// raw body, not as JSON: a photo of 10 MB would be a JSON array of ten million numbers.
 #[tauri::command]
 pub(crate) async fn add_blob(
     window: tauri::WebviewWindow,
     engines: tauri::State<'_, Arc<Engines>>,
-    doc: u32,
-    bytes: Vec<u8>,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<String, DesktopError> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(DesktopError::Internal(
+            "add_blob takes the bytes as the raw body".to_owned(),
+        ));
+    };
+    let doc = request
+        .headers()
+        .get("doc")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u32>().ok())
+        .ok_or(DesktopError::UnknownDocument)?;
+    let bytes = bytes.clone();
     let engines = Arc::clone(&engines);
     tauri::async_runtime::spawn_blocking(move || engines.add_blob(window.label(), DocId(doc), &bytes))
         .await

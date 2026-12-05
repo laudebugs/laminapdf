@@ -327,6 +327,43 @@ mod tests {
         assert_eq!(runs[0]["glyphRange"], serde_json::json!([0, glyphs]));
     }
 
+    /// The keys of `value`, an object, sorted.
+    fn keys(value: &Value) -> Vec<&str> {
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .map_or_else(Vec::new, |o| o.keys().map(String::as_str).collect());
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn edit_modes_reads_should_answer_in_the_sdk_shapes() {
+        let doc = open("golden/vectors.pdf");
+        let objects = json(&doc, &Query::ContentObjects { index: 0 });
+        let path = objects
+            .as_array()
+            .and_then(|all| all.iter().find(|o| o["kind"] == "path"))
+            .expect("the page draws a path");
+        let details = json(
+            &doc,
+            &Query::PathDetails {
+                index: 0,
+                object: path["object"].to_string(),
+            },
+        );
+        let runs = json(&open("golden/hello.pdf"), &Query::TextRuns { index: 0 });
+        // The webview reads these names (`PageObjectJs`, `PathDetailsJs`, `ContentTextRunJs`).
+        assert_eq!(
+            (keys(path), keys(&path["object"]), keys(&details), keys(&runs[0])),
+            (
+                vec!["bounds", "clipped", "kind", "masked", "object"],
+                vec!["hash", "ordinal"],
+                vec!["dash", "fill", "lineWidth", "path", "stroke"],
+                vec!["bounds", "fontName", "fontSize", "line", "run", "text"],
+            )
+        );
+    }
+
     #[test]
     fn page_text_past_the_end_should_answer_its_code() {
         assert_eq!(

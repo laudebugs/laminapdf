@@ -9,6 +9,7 @@ import type { DesktopShell } from "./desktop-engine-client.ts";
 export function tauriShell(): DesktopShell {
   return {
     invoke: (command, args) => invoke(command, args),
+    send: (command, bytes, headers) => invoke(command, bytes, { headers }),
     // This window's own: the events sent to it, and those sent to every window. The global
     // `listen` would also hear what is sent to the other windows (a tab arriving there, their
     // engines' restarts and files).
