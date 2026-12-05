@@ -11,7 +11,7 @@
 | Branch | `feat/e6j-desktop-content-tools` |
 | PR title | `feat(desktop): add text, images and shapes in Edit mode` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1004](https://github.com/laudebugs/laminapdf/pull/1004) |
 
 ## Plan: three steps (2026-12-05)
 
