@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E6j` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E6 plan §6](../../plans/editor/e6-adding-content.md#6-differences-between-the-shells) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
 | Depends on | [E6e](../done/E6e-content-tools-ui.md) |
@@ -12,6 +12,14 @@
 | PR title | `feat(desktop): add text, images and shapes in Edit mode` |
 | Size | M (200–400) |
 | PR | — |
+
+## Plan: three steps (2026-12-05)
+
+Found when starting: the desktop's engine client answers none of the reads Edit mode makes (`addedObjects`, `contentObjects`, `pathDetails`, `textRuns`, `planEditText`), and its engine is built without Lamina PDF's `text` feature, which lays out an added text box in a font given by its bytes. Edit mode itself is about 9,900 lines in `apps/web/src/content/`, tied to the web's `session.ts`, `save-flow.ts`, fonts and page marks. [E4h](E4h-desktop-annotations.md) is taking Comment mode to the desktop in steps, and this todo does the same for Edit mode, in three steps that each merge on their own:
+
+1. **The engine's reads.** The engine is built with `text`, and the protocol, the engine and the desktop's engine client gain the five reads, answered from the document the edits change. A protocol round-trip test, and an engine test that adds a picture, a shape and a text box and reads them back.
+2. **Share the mode.** The controller, layer, inspector and text tools move into a shared package behind a host (the engine's calls, the fonts, the save flow, the page marks), with the web as the first host. No behaviour change.
+3. **Mount it on the desktop.** Edit mode in the desktop app, pictures from the OS clipboard and dragged from Finder or Explorer (converted to PNG at the edge when the core can't read them), the capability rows, the WebdriverIO scenarios and the README. This step moves the todo to `done/`.
 
 ## Goal
 

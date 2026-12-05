@@ -40,7 +40,7 @@
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `A.01` add text anywhere on a page; `A.12` insert special characters and symbols; `B.01` insert, delete, replace images; `B.02` resize, rotate, crop, reposition; `B.04` adjust transparency/opacity; `B.05` draw lines, rectangles, circles, polygons; `B.09` add logos, icons, stamps
 - **Crates and packages:** `@laminapdf/ui`, `@laminapdf/viewer`
 - **`SaveConstraint`:** as E6b–E6c
-- **Web vs desktop:** identical in design; this PR builds the web reader. The desktop has its own engine client, so its Edit mode, the OS clipboard paste and the desktop columns of the rows below are [E6j](../ready/E6j-desktop-content-tools.md)
+- **Web vs desktop:** identical in design; this PR builds the web reader. The desktop has its own engine client, so its Edit mode, the OS clipboard paste and the desktop columns of the rows below are [E6j](../ongoing/E6j-desktop-content-tools.md)
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
 - **Capability-matrix rows to flip:** `A.01` → `round-trip` (web); `A.12` → `round-trip` (web); `B.01` → `write` (web); `B.02` → `write` (web); `B.04` → `round-trip` (web); `B.05` → `round-trip` (web); `B.09` → `round-trip` (web); the desktop columns are E6j's
 
@@ -49,11 +49,11 @@
 - [x] Tools
 - [x] Handles and snapping
 - [x] Panel
-- [x] e2e (the web reader; the desktop's are [E6j](../ready/E6j-desktop-content-tools.md))
+- [x] e2e (the web reader; the desktop's are [E6j](../ongoing/E6j-desktop-content-tools.md))
 
 ## Acceptance criteria
 
-- [x] e2e in the web reader for every tool (the desktop shell's is [E6j](../ready/E6j-desktop-content-tools.md))
+- [x] e2e in the web reader for every tool (the desktop shell's is [E6j](../ongoing/E6j-desktop-content-tools.md))
 - [x] axe zero serious violations (the inspector, the symbol picker and the toolbar, in the e2e)
 
 ## Post-merge checks
