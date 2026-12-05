@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { InterchangeController } from "./interchange.ts";
+import { InterchangeController } from "../src/interchange-controller.ts";
 
 /** A controller over a document with no comments, which only needs its dialogs' state. */
 function controller() {
   return new InterchangeController({
     engine: {} as never,
+    fonts: {} as never,
+    openTab: () => ({}) as never,
     viewer: { getState: () => ({ currentPage: 0 }) } as never,
     platform: {} as never,
     toasts: {} as never,

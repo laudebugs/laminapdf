@@ -2,23 +2,6 @@
 // threads read through its worker, again after every edit, undo or redo; the search, filters and
 // sort kept here while the panel is open; and the thread open, the comment selected on the page.
 
-import { useEditStep } from "@laminapdf/comment/edit-step";
-import { KEYS } from "@laminapdf/comment/keys";
-import { kindName } from "@laminapdf/comment/ops";
-import {
-  counts,
-  hiddenAmong,
-  KINDS,
-  madeAt,
-  NO_FILTER,
-  onScreen,
-  shownThreads,
-  type ThreadFilter,
-  type ThreadKind,
-  type ThreadView,
-  threadOf,
-  threadViews,
-} from "@laminapdf/comment/threads";
 import { AnchoredMenu, type MenuEntry, type ModeRegistry, usePhone, useStoreState } from "@laminapdf/ui";
 import {
   COMMENT_STATUSES,
@@ -38,11 +21,30 @@ import {
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { CommentController } from "./controller.ts";
+import { useEditStep } from "./edit-step.ts";
+import type { CommandHandlers } from "./handlers.ts";
+import { KEYS } from "./keys.ts";
+import { kindName } from "./ops.ts";
+import {
+  counts,
+  hiddenAmong,
+  KINDS,
+  madeAt,
+  NO_FILTER,
+  onScreen,
+  shownThreads,
+  type ThreadFilter,
+  type ThreadKind,
+  type ThreadView,
+  threadOf,
+  threadViews,
+} from "./threads.ts";
 
 /** The document's threads, read again after every step. */
 function useThreads(controller: CommentController, viewer: Viewer): readonly ThreadView[] | undefined {
   const step = useEditStep(viewer);
   const [threads, setThreads] = useState<readonly ThreadView[] | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `step` is the dependency that reads the threads again.
   useEffect(() => {
     let current = true;
     controller.threads().then(
@@ -60,7 +62,6 @@ function useThreads(controller: CommentController, viewer: Viewer): readonly Thr
     return () => {
       current = false;
     };
-    // `step` is the dependency that reads them again.
   }, [controller, step]);
   return threads;
 }
@@ -286,7 +287,7 @@ export function panelActions(
   on: (run: (controller: CommentController) => void) => () => void,
   withArgs: (run: (controller: CommentController, args: unknown) => void) => (args: unknown) => void,
   modes: ModeRegistry,
-) {
+): CommandHandlers {
   return {
     // Read mode's More › Comments opens it in Comment mode.
     "comments.toggle-panel": () => {

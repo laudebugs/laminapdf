@@ -2,12 +2,13 @@
 // bar in the bottom bar's place with its options strip and scroll hint, and the tablet's tool
 // shelf once a pen has drawn.
 
-import { familyOf, styleKey, takesWidth } from "@laminapdf/comment/styles";
-import { swatches } from "@laminapdf/comment/swatches";
 import type { ModeRegistry } from "@laminapdf/ui";
 import { AnnotateBar, type CommentTool, laterMessage, ToolShelf, type TouchOptions } from "@laminapdf/ui/editing";
 import { type ReactNode, useEffect, useState } from "react";
 import type { CommentController, CommentState } from "./controller.ts";
+import type { CommandHandlers } from "./handlers.ts";
+import { familyOf, styleKey, takesWidth } from "./styles.ts";
+import { swatches } from "./swatches.ts";
 
 /** Thin, Medium and Thick for a pen, in points (C08). */
 const PEN_WIDTHS = [1.5, 3, 5] as const;
@@ -22,7 +23,7 @@ export function touchActions(
   on: (run: (controller: CommentController) => void) => () => void,
   tool: (name: CommentTool) => (args?: unknown) => void,
   modes: ModeRegistry,
-) {
+): CommandHandlers {
   return {
     "comment.highlighter": tool("highlighter"),
     "comment.eraser": tool("eraser"),

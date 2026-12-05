@@ -4,21 +4,6 @@
 // (one undo each); the summary is a new document the worker makes and hands back as saved bytes,
 // which opens in a new tab (or window, where the platform has them) or prints.
 
-import { commentsFormat } from "@laminapdf/comment/comment-files";
-import { downloadName } from "@laminapdf/comment/download-name";
-import {
-  type CommentScopes,
-  exportOptions,
-  flattenCounts,
-  flattenOp,
-  previewOf,
-  scopeCounts,
-  staysAmong,
-  summaryCounts,
-  summaryRequest,
-} from "@laminapdf/comment/interchange-data";
-import { memoryFile } from "@laminapdf/comment/memory-file";
-import { hiddenAmong, onScreen, type ThreadView } from "@laminapdf/comment/threads";
 import type { Op } from "@laminapdf/sdk";
 import type { Platform, PlatformFile, ToastQueue } from "@laminapdf/ui";
 import {
@@ -41,10 +26,22 @@ import {
   startChoice,
 } from "@laminapdf/ui/editing";
 import type { Viewer, ViewerClient } from "@laminapdf/viewer";
-import { HANDOFF_KEY, type Offer, offer } from "../open/handoff.ts";
-import { readSummaryFonts } from "../pdf-font.ts";
-import type { SaveFlow } from "../save-flow.ts";
-import type { Engine } from "../session.ts";
+import { commentsFormat } from "./comment-files.ts";
+import { downloadName } from "./download-name.ts";
+import type { CommentEngine, CommentFonts, CopyFlow, OpenSummaryTab, SummaryTab } from "./host.ts";
+import {
+  type CommentScopes,
+  exportOptions,
+  flattenCounts,
+  flattenOp,
+  previewOf,
+  scopeCounts,
+  staysAmong,
+  summaryCounts,
+  summaryRequest,
+} from "./interchange-data.ts";
+import { memoryFile } from "./memory-file.ts";
+import { hiddenAmong, onScreen, type ThreadView } from "./threads.ts";
 
 /** Which dialog is open. */
 type InterchangeDialog = "export" | "import" | "flatten" | "summary";
@@ -73,12 +70,15 @@ const NO_SIGNATURES: FlattenSignatures = { approval: 0, certified: false };
 
 /** What the controller needs of the Comment mode and the reader. */
 export interface InterchangeHost {
-  readonly engine: Engine;
+  readonly engine: CommentEngine;
+  readonly fonts: CommentFonts;
+  /** Opens the tab the summary arrives in, now, while the press that asked is still a gesture. */
+  readonly openTab: OpenSummaryTab;
   readonly viewer: Viewer;
   readonly platform: Platform;
   readonly toasts: ToastQueue;
   /** Saving as it is now: a copy of a certified file, and a rewrite at the next save. */
-  readonly flow: () => SaveFlow;
+  readonly flow: () => CopyFlow;
   /** The open file's name, with `.pdf`. */
   readonly fileName: () => string;
   /** Every thread, as the Comments panel reads them. */
@@ -113,16 +113,18 @@ export class InterchangeController {
   /** The bytes of the file Import is reading. */
   #imported: Uint8Array | undefined;
   /** The summary being made: its abort and the tab waiting for it. */
-  #making: { readonly abort: AbortController; readonly offer: Offer | undefined } | undefined;
+  #making: { readonly abort: AbortController; readonly offer: SummaryTab | undefined } | undefined;
 
   constructor(host: InterchangeHost) {
     this.#host = host;
   }
 
+  /** What the dialogs show now. */
   getState(): InterchangeState {
     return this.#state;
   }
 
+  /** Calls `listener` after each change to the state; the returned function stops it. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -284,7 +286,9 @@ export class InterchangeController {
     const { scopes } = this.#state;
     return {
       counts: flattenCounts(scopes),
+      /** How many comments in `scope` can't be flattened. */
       stays: (scope: FlattenChoice) => staysAmong(scopes[scope]),
+      /** How many comments in `scope` are hidden by a filter. */
       hidden: (scope: FlattenChoice) => hiddenAmong(scopes[scope]),
     };
   }
@@ -355,7 +359,7 @@ export class InterchangeController {
   async makeSummary(choice: SummaryChoice, print: boolean): Promise<void> {
     const { platform } = this.#host;
     const native = platform.capabilities.multiWindow && platform.openWindow !== undefined;
-    const tab = print || native ? undefined : this.#openTab();
+    const tab = print || native ? undefined : this.#host.openTab();
     const abort = new AbortController();
     this.#making = { abort, offer: tab?.offer };
     this.#set({ run: { kind: "making", print } });
@@ -376,7 +380,7 @@ export class InterchangeController {
   /** Asks the worker for the summary in the fonts and words the app has. */
   async #made(choice: SummaryChoice, signal: AbortSignal) {
     const client = await this.#client();
-    const fonts = await readSummaryFonts();
+    const fonts = await this.#host.fonts.summary();
     const request = summaryRequest(this.#state.scopes, choice, fonts, undefined, document.documentElement.lang || "en");
     return client.commentSummary(request, { signal });
   }
@@ -386,7 +390,7 @@ export class InterchangeController {
     bytes: Uint8Array,
     print: boolean,
     native: boolean,
-    tab: { readonly offer: Offer; readonly opened: boolean } | undefined,
+    tab: { readonly offer: SummaryTab; readonly opened: boolean } | undefined,
   ): Promise<Extract<SummaryRun, { kind: "done" }>> {
     const { platform } = this.#host;
     const name = downloadName(laterMessage("summary.name", { name: this.#host.fileName().replace(/\.pdf$/i, "") }));
@@ -416,14 +420,6 @@ export class InterchangeController {
     reportError(error);
     const code = codeOf(error);
     return code === "missing-glyph" ? "glyph" : code === "limit-exceeded" ? "limit" : "other";
-  }
-
-  /** Opens the new tab the summary will arrive in, now, while the press that asked is still a gesture. */
-  #openTab(): { readonly offer: Offer; readonly opened: boolean } {
-    const handoff = offer();
-    const address = new URL(location.href);
-    address.hash = `${HANDOFF_KEY}=${handoff.token}`;
-    return { offer: handoff, opened: window.open(address.href, "_blank") !== null };
   }
 
   /** Drops the summary being made: the call stops being waited for, and its bytes are let go. */

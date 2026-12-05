@@ -6,6 +6,7 @@ import type { Viewer } from "@laminapdf/viewer";
 
 /** What page space needs of the engine: the open document's page sizes. */
 export interface PageSizes {
+  /** The open document's pages, with their sizes in points. */
   getState(): { readonly pages: readonly { readonly width: number; readonly height: number }[] };
 }
 

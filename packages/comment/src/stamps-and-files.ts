@@ -8,9 +8,18 @@
 // note and author; its description and its icon are each one edit. A sound comment plays its
 // recording, which the worker turns into WAV.
 
-import type { Point } from "@laminapdf/comment/marks";
-import { kindName, updateAnnotOp } from "@laminapdf/comment/ops";
-import { pickedFile } from "@laminapdf/comment/picked-file";
+import type { Op, PageAnnotation } from "@laminapdf/sdk";
+import { formatBytes, message, type Platform, type ToastQueue } from "@laminapdf/ui";
+import { isProgramFile, mimeOf } from "@laminapdf/ui/dialogs";
+import type { AttachmentIconName, CustomStampItem, StampChoice } from "@laminapdf/ui/editing";
+import { laterMessage } from "@laminapdf/ui/editing";
+import type { PageFrame } from "@laminapdf/viewer";
+import { pageToUser } from "@laminapdf/viewer";
+import type { CommentEngine } from "./host.ts";
+import type { Point } from "./marks.ts";
+import { kindName, updateAnnotOp } from "./ops.ts";
+import { pickedFile } from "./picked-file.ts";
+import { indexedDbStore, StampLibrary } from "./stamp-library.ts";
 import {
   attachFileOp,
   dynamicLines,
@@ -21,23 +30,17 @@ import {
   placeStampOp,
   type ReadyStamp,
   stampSize,
-} from "@laminapdf/comment/stamp-ops";
-import type { Op, PageAnnotation } from "@laminapdf/sdk";
-import { formatBytes, message, type Platform, type ToastQueue } from "@laminapdf/ui";
-import { isProgramFile, mimeOf } from "@laminapdf/ui/dialogs";
-import type { AttachmentIconName, CustomStampItem, StampChoice } from "@laminapdf/ui/editing";
-import { laterMessage } from "@laminapdf/ui/editing";
-import type { PageFrame } from "@laminapdf/viewer";
-import { pageToUser } from "@laminapdf/viewer";
-import type { Engine } from "../session.ts";
-import { indexedDbStore, StampLibrary } from "./stamp-library.ts";
+} from "./stamp-ops.ts";
 
 /** What stamps and files need of Comment mode. */
 export interface FilesHost {
-  readonly engine: Engine;
+  readonly engine: CommentEngine;
   readonly services: FileServices;
+  /** The boxes of `page`, once read. */
   frame(page: number): Promise<PageFrame | undefined>;
+  /** Whether the person answered the name question, asked before the first comment. */
   nameAsked(): Promise<boolean>;
+  /** The name comments carry. */
   author(): string | undefined;
   /** Applies `ops` on `page` as one step through the page's gesture; the IDs it made. */
   commit(page: number, ops: Op[], label: string): Promise<readonly string[]>;
@@ -112,7 +115,7 @@ const stamps = () => {
 };
 
 /** Each engine's custom stamp images, by document and stamp: a document takes an image's bytes once. */
-const images = new WeakMap<Engine, Map<string, Promise<PlacedImage>>>();
+const images = new WeakMap<CommentEngine, Map<string, Promise<PlacedImage>>>();
 
 /** An error's words for a toast. */
 function reason(e: unknown): string {
@@ -134,6 +137,7 @@ export class StampsAndFiles {
     this.#host = host;
   }
 
+  /** The custom stamps, the chosen stamp and the sound playing. */
   get state(): FilesState {
     return this.#state;
   }
@@ -274,10 +278,12 @@ export class StampsAndFiles {
     await this.refresh();
   }
 
+  /** Renames the custom stamp `id`. */
   async rename(id: string, name: string): Promise<void> {
     await this.#keep(() => stamps().rename(id, name));
   }
 
+  /** Deletes the custom stamp `id`, and clears the choice if it was the one chosen. */
   async remove(id: string): Promise<void> {
     if (await this.#keep(() => stamps().remove(id))) {
       if (this.#state.chosen?.kind === "custom" && this.#state.chosen.id === id) this.#set({ chosen: undefined });

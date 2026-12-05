@@ -42,7 +42,7 @@ export async function laminaSansBlob(viewer: Viewer, engine: Engine): Promise<st
 let cachedArabic: Promise<Uint8Array> | undefined;
 
 /** Fetches the bundled Arabic TrueType bytes once (a failed fetch is tried again). */
-function readArabic(): Promise<Uint8Array> {
+export function readArabic(): Promise<Uint8Array> {
   cachedArabic ??= fetch(arabicUrl)
     .then((answer) => {
       if (!answer.ok) throw new Error(`the bundled Arabic font answered ${answer.status}`);

@@ -10,7 +10,7 @@ export default defineConfig({
     alias: [
       {
         find: /^@laminapdf\/comment\/(.*)$/,
-        replacement: `${fileURLToPath(new URL("../../packages/comment/src", import.meta.url))}/$1.ts`,
+        replacement: `${fileURLToPath(new URL("../../packages/comment/src", import.meta.url))}/$1`,
       },
     ],
   },
