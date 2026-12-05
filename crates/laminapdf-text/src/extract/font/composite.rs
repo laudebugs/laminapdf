@@ -7,7 +7,7 @@ use std::sync::Arc;
 use laminapdf_cos::{Result, absent_if_malformed};
 use laminapdf_syntax::{Dict, Object};
 
-use super::{DEFAULT_EXTENT, DW2, MAX_USECMAP_DEPTH, Reader, Run, Widths, extent, glyph_text, name_of, whole};
+use super::{DEFAULT_EXTENT, DW2, MAX_USECMAP_DEPTH, Reader, Run, Widths, extent, glyph_text, whole};
 use crate::extract::cmap::{CMap, Code};
 
 /// Type 0 fonts: codes by CMap, CIDs, `/W`, `/W2`.
@@ -95,7 +95,7 @@ impl Composite {
         // Only a CIDFontType2's program is read: its `/CIDToGIDMap` (default identity) gives
         // the glyph of a CID. A CIDFontType0's CFF maps CIDs through its charset, which is
         // not read, so its glyphs need a ToUnicode CMap.
-        let truetype = name_of(cid_font.get("Subtype")) == Some(b"CIDFontType2");
+        let truetype = reader.name(&cid_font, "Subtype")? == b"CIDFontType2";
         let program = match reader.program(descriptor.as_ref().filter(|_| truetype))? {
             Some(bytes) => {
                 let by_glyph = glyph_text(&bytes);

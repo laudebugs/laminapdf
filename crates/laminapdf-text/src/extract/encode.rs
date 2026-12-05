@@ -96,12 +96,15 @@ fn is_subset(name: &[u8]) -> bool {
     name.len() > 7 && name.get(6) == Some(&b'+') && name.iter().take(6).all(u8::is_ascii_uppercase)
 }
 
-/// The name a dictionary entry holds, as bytes.
-fn name<'d>(dict: &'d Dict, key: &str) -> Option<&'d [u8]> {
-    match dict.get(key) {
-        Some(Object::Name(name)) => Some(name.as_bytes()),
+/// The name a dictionary entry holds, as bytes, read through a reference: any value may be
+/// indirect (ISO 32000-2 §7.3.10), and a `/BaseFont` or `/Subtype` that is would otherwise read
+/// as no name, so a subset would count as a whole font and a Type 3 font escape its refusal.
+fn name(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> Result<Option<Vec<u8>>> {
+    let Some(value) = dict.get(key) else { return Ok(None) };
+    Ok(match &*doc.deref(value)? {
+        Object::Name(name) => Some(name.as_bytes().to_vec()),
         _ => None,
-    }
+    })
 }
 
 impl TextExtractor {
@@ -125,8 +128,9 @@ impl TextExtractor {
         let object = doc.resolve(font)?;
         let dict = object.as_dict().cloned().unwrap_or_default();
         let loaded = self.fonts.get(doc, Some(font), &dict)?;
-        let subtype = name(&dict, "Subtype");
-        let whole = subtype != Some(b"Type0") && !name(&dict, "BaseFont").is_some_and(is_subset);
+        let subtype = name(doc, &dict, "Subtype")?;
+        let subset = name(doc, &dict, "BaseFont")?.is_some_and(|n| is_subset(&n));
+        let whole = subtype.as_deref() != Some(b"Type0") && !subset;
         let mut by_text: BTreeMap<String, Code> = BTreeMap::new();
         let mut add = |code: Code| {
             if let Some(text) = loaded.unicode(code)
@@ -145,7 +149,7 @@ impl TextExtractor {
                 .filter(|&code| loaded.displacement(code).0 > 0.0)
                 .for_each(&mut add);
         }
-        let refusal = if subtype == Some(b"Type3") {
+        let refusal = if subtype.as_deref() == Some(b"Type3") {
             Some(NotEditable::Type3Font)
         } else if loaded.vertical() {
             Some(NotEditable::VerticalText)

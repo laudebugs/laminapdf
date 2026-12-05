@@ -275,6 +275,62 @@ fn indirect_base_encoding() -> Vec<u8> {
     laminapdf_test_fixtures::classic_with_root(&refs, "")
 }
 
+/// A page that shows "Potato" in 24 pt Helvetica without `/Widths`, whose `/BaseFont` is written
+/// as `base_font`: the name itself, or a reference to the name object 6, which holds `named` (ISO
+/// 32000-2 §7.3.10 lets any value be indirect).
+fn base_font_page(base_font: &str, named: &str) -> Vec<u8> {
+    let content = laminapdf_test_fixtures::stream_body("", b"BT /F1 24 Tf 10 10 Td (Potato) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R \
+         /Resources << /Font << /F1 5 0 R >> >> >>"
+            .to_owned(),
+        String::from_utf8(content).expect("ASCII"),
+        format!("<< /Type /Font /Subtype /Type1 /BaseFont {base_font} /Encoding /WinAnsiEncoding >>"),
+        named.to_owned(),
+    ];
+    let refs: Vec<&str> = objects.iter().map(String::as_str).collect();
+    laminapdf_test_fixtures::classic_with_root(&refs, "")
+}
+
+/// A standard 14 font without `/Widths` takes the AFM metrics by its `/BaseFont`; the name read
+/// through a reference is the same name (qpdf's `gen1.pdf` writes it so). Unread, it left every
+/// glyph with no advance, so the whole line drew, and was measured, at one point.
+#[test]
+fn a_standard_14_font_named_through_a_reference_should_get_its_afm_widths() {
+    let advances = |base_font: &str| {
+        let (pages, _) = pages_text(base_font_page(base_font, "/Helvetica"));
+        pages
+            .first()
+            .map(|page| page.glyphs.iter().map(|g| g.advance.0).collect::<Vec<f64>>())
+            .expect("a page")
+    };
+    let direct = advances("/Helvetica");
+    assert!(direct.iter().all(|w| *w > 0.0), "the direct name gives no widths: {direct:?}");
+    assert_eq!(advances("6 0 R"), direct);
+}
+
+/// Which characters the editing encoder offers for a page's font, given the codes the page uses
+/// ("P" only): a subset (`ABCDEF+Name`) offers only those, a whole font any code it has a width
+/// for. The name read through a reference must decide that as the name itself does.
+#[test]
+fn a_subset_named_through_a_reference_should_offer_only_the_codes_the_page_uses() {
+    use laminapdf_cos::ObjRef;
+    use laminapdf_text::Code;
+    let offers = |base_font: &str, named: &str| {
+        let doc = Document::open(base_font_page(base_font, named), OpenOptions::default()).expect("opens");
+        let used = [Code { value: u32::from(b'P'), len: 1 }];
+        let encoder = TextExtractor::new()
+            .font_encoder(&doc, ObjRef::new(5, 0), &used)
+            .expect("an encoder");
+        (encoder.encode("P").is_ok(), encoder.encode("o").is_ok())
+    };
+    assert_eq!(offers("/ABCDEF+Helvetica", "/Unused"), (true, false), "a direct subset name");
+    assert_eq!(offers("6 0 R", "/ABCDEF+Helvetica"), (true, false), "the same name through a reference");
+    assert_eq!(offers("6 0 R", "/Helvetica"), (true, true), "a whole font through a reference");
+}
+
 /// The inspector and the extraction read a font's `/Encoding` and `/ToUnicode` by one rule
 /// (`laminapdf_model::SimpleEncoding`, `to_unicode_cmap`), so they agree on this font.
 #[test]

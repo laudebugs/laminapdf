@@ -21,7 +21,7 @@ mod simple;
 mod type3;
 use composite::{CidEncoding, Composite};
 use extent::{DEFAULT_EXTENT, DW2, extent};
-use reader::{Reader, name_of, whole};
+use reader::{Reader, whole};
 use simple::{Simple, fixed, glyph_text};
 
 use std::collections::BTreeMap;
@@ -118,7 +118,7 @@ impl ExtractFont {
             },
             None => None,
         };
-        let composite = name_of(dict.get("Subtype")) == Some(b"Type0");
+        let composite = reader.name(dict, "Subtype")? == b"Type0";
         let kind = if composite {
             Kind::Composite(Box::new(Composite::load(&mut reader, dict)?))
         } else {
@@ -128,9 +128,7 @@ impl ExtractFont {
             Kind::Simple(s) => s.extent,
             Kind::Composite(c) => c.extent,
         };
-        let name = Arc::from(String::from_utf8_lossy(
-            name_of(dict.get("BaseFont")).unwrap_or_default(),
-        ));
+        let name = Arc::from(String::from_utf8_lossy(&reader.name(dict, "BaseFont")?).into_owned());
         Ok((
             Self {
                 kind,
