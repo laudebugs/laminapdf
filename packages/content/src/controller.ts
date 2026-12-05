@@ -12,12 +12,10 @@ import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
 import type { Platform, ShellLayout, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { DocumentFonts, type TextFonts } from "../fonts/document-fonts.ts";
-import { type FontChoice, FontFileError, FontRegistry } from "../fonts/registry.ts";
-import type { SaveFlow } from "../save-flow.ts";
-import type { Engine } from "../session.ts";
 import { handleFrame, movedFrame } from "./drag.ts";
 import { excerptOf } from "./excerpt.ts";
+import { DocumentFonts, type TextFonts } from "./fonts/document-fonts.ts";
+import { type FontChoice, FontFileError, FontRegistry } from "./fonts/registry.ts";
 import {
   type Box,
   boxAround,
@@ -38,6 +36,7 @@ import {
   sizeOf,
   TEXT_HANDLES,
 } from "./geometry.ts";
+import type { ContentEngine, ContentFlow } from "./host.ts";
 import { fittedSize, type ReadImage, readImage, stemOf } from "./images.ts";
 import { CONTENT_INSPECTOR } from "./inspector-id.ts";
 import { ContentLayer, type Draft, type LayerHost } from "./layer.ts";
@@ -148,7 +147,7 @@ export interface ContentHost {
   readonly platform: Platform;
   readonly toasts: ToastQueue;
   /** Saving: what the file claims and what the edits broke, and where a person is sent to fix it. */
-  readonly flow: SaveFlow;
+  readonly flow: ContentFlow;
 }
 
 /** The hint under the toolbar for `tool` (and `shape`, when it is the Shape tool). Pure, so a render that reads it is redone when they change. */
@@ -174,7 +173,7 @@ export interface PictureFacts {
 
 /** Edit mode's state over one open document. */
 export class ContentController {
-  readonly #engine: Engine;
+  readonly #engine: ContentEngine;
   readonly #viewer: Viewer;
   readonly #tools: ToolRegistry;
   readonly #layout: ShellLayout;
@@ -215,7 +214,7 @@ export class ContentController {
   /** Pages whose last read failed: what they held may have changed, so the next press reads them again. */
   readonly #stale = new Set<number>();
 
-  constructor(engine: Engine, viewer: Viewer, tools: ToolRegistry, layout: ShellLayout, host: ContentHost) {
+  constructor(engine: ContentEngine, viewer: Viewer, tools: ToolRegistry, layout: ShellLayout, host: ContentHost) {
     this.#engine = engine;
     this.#viewer = viewer;
     this.#tools = tools;
@@ -282,7 +281,7 @@ export class ContentController {
   }
 
   /** Saving, which knows the claims the file makes. */
-  get flow(): SaveFlow {
+  get flow(): ContentFlow {
     return this.#host.flow;
   }
 

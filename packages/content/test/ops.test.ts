@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addImageOp, addShapeOp, addTextOp, deleteOp, newId, pathOf, runsOf, updateOp } from "./ops.ts";
+import { addImageOp, addShapeOp, addTextOp, deleteOp, newId, pathOf, runsOf, updateOp } from "../src/ops.ts";
 
 const WHEN = new Date(Date.UTC(2026, 10, 27, 12, 0, 0));
 const look = {

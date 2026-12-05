@@ -9,6 +9,7 @@
 // startup script (#380).
 
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "@laminapdf/comment/inspector-id";
+import { CONTENT_INSPECTOR } from "@laminapdf/content/inspector-id";
 import {
   type CommandContext,
   type CommandRegistry,
@@ -28,7 +29,6 @@ import {
 import type { ProtectFlow } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CONTENT_INSPECTOR } from "./content/inspector-id.ts";
 import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";

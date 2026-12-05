@@ -5,8 +5,8 @@
 import type { Op } from "@laminapdf/sdk";
 import type { BatesValues, HeaderFooterValues, WatermarkValues } from "@laminapdf/ui/editing";
 import { writeTokens } from "@laminapdf/ui/editing";
-import { rgbOfColour } from "../content/inspector-props.ts";
-import { colour, modifiedNow, type Rgb } from "../content/ops.ts";
+import { rgbOfColour } from "../inspector-props.ts";
+import { colour, modifiedNow, type Rgb } from "../ops.ts";
 
 /** The kinds of mark the core keeps. */
 type MarkKind = "watermark" | "background" | "headerFooter" | "bates";

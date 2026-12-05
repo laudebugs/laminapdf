@@ -1,6 +1,14 @@
 import { BATES_DEFAULT, HEADER_FOOTER_DEFAULT, WATERMARK_DEFAULT } from "@laminapdf/ui/editing";
 import { describe, expect, it } from "vitest";
-import { addMarkOp, batesSpec, deleteMarkOp, headerFooterSpec, newMarkId, updateMarkOp, watermarkSpec } from "./ops.ts";
+import {
+  addMarkOp,
+  batesSpec,
+  deleteMarkOp,
+  headerFooterSpec,
+  newMarkId,
+  updateMarkOp,
+  watermarkSpec,
+} from "../../src/page-marks/ops.ts";
 
 const WHEN = new Date(Date.UTC(2026, 10, 27, 12, 0, 0));
 const watermark = { ...WATERMARK_DEFAULT, text: "DRAFT", colour: "red", hideable: true } as const;

@@ -4,7 +4,8 @@
 // DOM overlay above the page, so a drag moves only the overlay and the page redraws once, when
 // the edit is made. Handles are marks for the pointer (`aria-hidden`): every handle's
 // action also has an inspector field and a key (WCAG 2.5.7). Positions are fractions of the page
-// as shown, so they follow the zoom and the view's turn with no work.
+// as shown, so they follow the zoom and the view's turn with no work. Its styles are
+// `@laminapdf/content/layer.css`, which the app that mounts Edit mode imports.
 
 import type { PathOutline } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
@@ -22,7 +23,6 @@ import {
   turnPoint,
 } from "./geometry.ts";
 import { lineWidth } from "./text-measure.ts";
-import "./layer.css";
 
 /** What the layer asks of Edit mode. */
 export interface LayerHost {
@@ -480,15 +480,7 @@ export class ContentLayer {
     const beyond = turnPoint(selection.frame, 24 / (this.#scale(slot, size) || 1));
     const from = at(handlePoint(selection.frame, "n"));
     const to = at(beyond);
-    slot.svg.append(
-      shape("line", {
-        x1: String(from.x),
-        y1: String(from.y),
-        x2: String(to.x),
-        y2: String(to.y),
-        class: "lamina-content-stem",
-      }),
-    );
+    slot.svg.append(stem(from, to));
     place(turn, to);
   }
 
@@ -543,15 +535,7 @@ export class ContentLayer {
         ] as const) {
           if (handle === undefined) continue;
           const [from, to] = [at(anchor.at), at(handle)];
-          slot.svg.append(
-            shape("line", {
-              x1: String(from.x),
-              y1: String(from.y),
-              x2: String(to.x),
-              y2: String(to.y),
-              class: "lamina-content-stem",
-            }),
-          );
+          slot.svg.append(stem(from, to));
           put(kind, anchor.step, handle, false);
         }
       }
@@ -710,4 +694,15 @@ function shape(tag: string, attributes: Readonly<Record<string, string>>): SVGEl
   const element = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   return element;
+}
+
+/** The thin line from `from` to `to` that ties a handle to what it turns or bends. */
+function stem(from: Point, to: Point): SVGElement {
+  return shape("line", {
+    x1: String(from.x),
+    y1: String(from.y),
+    x2: String(to.x),
+    y2: String(to.y),
+    class: "lamina-content-stem",
+  });
 }

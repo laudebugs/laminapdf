@@ -1,7 +1,7 @@
 import type { ObjectRef, PageObject } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { apply, boxAround, corners, frameOf } from "./geometry.ts";
-import type { Item } from "./objects.ts";
+import { apply, boxAround, corners, frameOf } from "../src/geometry.ts";
+import type { Item } from "../src/objects.ts";
 import {
   boxFrame,
   carrying,
@@ -17,7 +17,7 @@ import {
   reorderEdits,
   restacked,
   transformEdits,
-} from "./original.ts";
+} from "../src/original.ts";
 
 const ref = (ordinal: number): ObjectRef => ({ ordinal, hash: `h${ordinal}` }) as unknown as ObjectRef;
 const object = (ordinal: number, kind: PageObject["kind"], bounds?: [number, number, number, number], extra = {}) =>

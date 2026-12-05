@@ -1,6 +1,6 @@
 /* Edit mode's tools for adding content (Paper A01, A02): the toolbar's hint, the inspector's
    geometry grid, opacity slider and arrange buttons, and the symbol picker. The handles over
-   the page are the reader's own (apps/web/src/content). */
+   the page are Edit mode's own (@laminapdf/content's layer.css). */
 @layer paper.components {
   .paper-content-toolbar {
     display: flex;

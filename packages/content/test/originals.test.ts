@@ -1,6 +1,6 @@
 import type { ObjectRef, Op, PageObject } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { Originals } from "./originals.ts";
+import { Originals } from "../src/originals.ts";
 
 /** One page of two images, each at (100 × 100) on a 612 × 792 page, whose names change with every edit that touches the page. */
 function world(pages = 1) {

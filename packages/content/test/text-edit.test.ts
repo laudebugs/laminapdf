@@ -1,6 +1,6 @@
 import type { ContentTextRun, ObjectRef, Op, PageObject, TextEditReport } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { TextEditor } from "./text-edit.ts";
+import { TextEditor } from "../src/text-edit.ts";
 
 /** An error as the engine throws one: its code, and a message that says more. */
 function errorOf(code: string, message = code): Error {

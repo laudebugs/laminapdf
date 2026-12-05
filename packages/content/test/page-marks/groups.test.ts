@@ -1,6 +1,6 @@
 import type { PageMarkInfo } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { editOf, groupMarks, kindOf, managedOf } from "./groups.ts";
+import { editOf, groupMarks, kindOf, managedOf } from "../../src/page-marks/groups.ts";
 
 const LABELS = ["1", "2", "3", "4"];
 const info = (id: string, mark: unknown): PageMarkInfo => ({ id, mark, hideable: false }) as unknown as PageMarkInfo;

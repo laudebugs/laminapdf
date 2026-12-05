@@ -1,7 +1,7 @@
 import type { AddedObject } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { frameOf, type Matrix, multiply, reshaped, sizeOf } from "./geometry.ts";
-import { itemOf, matrixFor, nameOf, pathBox, resizedShape } from "./objects.ts";
+import { frameOf, type Matrix, multiply, reshaped, sizeOf } from "../src/geometry.ts";
+import { itemOf, matrixFor, nameOf, pathBox, resizedShape } from "../src/objects.ts";
 
 const added = (object: unknown, matrix: Matrix, extra: object = {}): AddedObject =>
   ({ id: "o", object, matrix, opacity: 1, layer: "front", bounds: [0, 0, 1, 1], ...extra }) as unknown as AddedObject;

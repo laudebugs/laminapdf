@@ -1,0 +1,49 @@
+{
+  "name": "@laminapdf/content",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lamina PDF's Edit mode without a shell in it: the tools that add and change text, pictures and shapes on a page, the inspectors and page marks, as @laminapdf/sdk ops over a @laminapdf/viewer view. The web reader uses it, and the desktop app will. Workspace-only for now.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "files": [
+    "dist",
+    "src/layer.css"
+  ],
+  "exports": {
+    "./layer.css": "./src/layer.css",
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build:wasm": "tsc -p tsconfig.build.json",
+    "typecheck:wasm": "tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run -c vitest.node.config.ts"
+  },
+  "dependencies": {
+    "@laminapdf/comment": "workspace:*",
+    "@laminapdf/fonts": "workspace:*",
+    "@laminapdf/sdk": "workspace:*",
+    "@laminapdf/ui": "workspace:*",
+    "@laminapdf/viewer": "workspace:*"
+  },
+  "devDependencies": {
+    "@laminapdf/test-utils": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  }
+}
