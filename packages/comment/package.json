@@ -2,7 +2,7 @@
   "name": "@laminapdf/comment",
   "version": "0.0.0",
   "private": true,
-  "description": "Lamina PDF's Comment mode without a shell in it: the tools, marks, text boxes, stamps and threads that turn pointer input into @laminapdf/sdk ops over a @laminapdf/viewer view. The web reader and the desktop app both use it. Workspace-only for now.",
+  "description": "Lamina PDF's Comment mode without a shell in it: the tools, marks, text boxes, stamps and threads that turn pointer input into @laminapdf/sdk ops over a @laminapdf/viewer view. The web reader uses it, and the desktop app will. Workspace-only for now.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -31,7 +31,12 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "react": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
   }
 }

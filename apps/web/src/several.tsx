@@ -3,12 +3,12 @@
 // opened unsaved, or to open the first. Loaded with later.ts only when such a launch comes, and
 // shown in a root of its own, since it can come before the app has rendered.
 
+import { memoryFile } from "@laminapdf/comment/memory-file";
 import { Button, Dialog, Notice, type Platform, type PlatformFile, PlatformProvider } from "@laminapdf/ui";
 import { laterMessage as word, laterCountMessage as words } from "@laminapdf/ui/editing";
 import { mergeFiles } from "@laminapdf/viewer";
 import { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { memoryFile } from "./open/memory-file.ts";
 import type { Engine } from "./session.ts";
 
 /** Merges `files`, in the order the system gave them, into one new document named after the first. */

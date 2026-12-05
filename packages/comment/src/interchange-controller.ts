@@ -4,19 +4,6 @@
 // (one undo each); the summary is a new document the worker makes and hands back as saved bytes,
 // which opens in a new tab (or window, where the platform has them) or prints.
 
-import { commentsFormat } from "@laminapdf/comment/comment-files";
-import {
-  type CommentScopes,
-  exportOptions,
-  flattenCounts,
-  flattenOp,
-  previewOf,
-  scopeCounts,
-  staysAmong,
-  summaryCounts,
-  summaryRequest,
-} from "@laminapdf/comment/interchange-data";
-import { hiddenAmong, onScreen, type ThreadView } from "@laminapdf/comment/threads";
 import type { Op } from "@laminapdf/sdk";
 import type { Platform, PlatformFile, ToastQueue } from "@laminapdf/ui";
 import {
@@ -39,12 +26,22 @@ import {
   startChoice,
 } from "@laminapdf/ui/editing";
 import type { Viewer, ViewerClient } from "@laminapdf/viewer";
-import { downloadName } from "../download-name.ts";
-import { HANDOFF_KEY, type Offer, offer } from "../open/handoff.ts";
-import { memoryFile } from "../open/memory-file.ts";
-import { readSummaryFonts } from "../pdf-font.ts";
-import type { SaveFlow } from "../save-flow.ts";
-import type { Engine } from "../session.ts";
+import { commentsFormat } from "./comment-files.ts";
+import { downloadName } from "./download-name.ts";
+import type { CommentEngine, CommentFonts, CopyFlow, OpenSummaryTab, SummaryTab } from "./host.ts";
+import {
+  type CommentScopes,
+  exportOptions,
+  flattenCounts,
+  flattenOp,
+  previewOf,
+  scopeCounts,
+  staysAmong,
+  summaryCounts,
+  summaryRequest,
+} from "./interchange-data.ts";
+import { memoryFile } from "./memory-file.ts";
+import { hiddenAmong, onScreen, type ThreadView } from "./threads.ts";
 
 /** Which dialog is open. */
 type InterchangeDialog = "export" | "import" | "flatten" | "summary";
@@ -73,12 +70,15 @@ const NO_SIGNATURES: FlattenSignatures = { approval: 0, certified: false };
 
 /** What the controller needs of the Comment mode and the reader. */
 export interface InterchangeHost {
-  readonly engine: Engine;
+  readonly engine: CommentEngine;
+  readonly fonts: CommentFonts;
+  /** Opens the tab the summary arrives in, now, while the press that asked is still a gesture. */
+  readonly openTab: OpenSummaryTab;
   readonly viewer: Viewer;
   readonly platform: Platform;
   readonly toasts: ToastQueue;
   /** Saving as it is now: a copy of a certified file, and a rewrite at the next save. */
-  readonly flow: () => SaveFlow;
+  readonly flow: () => CopyFlow;
   /** The open file's name, with `.pdf`. */
   readonly fileName: () => string;
   /** Every thread, as the Comments panel reads them. */
@@ -113,16 +113,18 @@ export class InterchangeController {
   /** The bytes of the file Import is reading. */
   #imported: Uint8Array | undefined;
   /** The summary being made: its abort and the tab waiting for it. */
-  #making: { readonly abort: AbortController; readonly offer: Offer | undefined } | undefined;
+  #making: { readonly abort: AbortController; readonly tab: SummaryTab | undefined } | undefined;
 
   constructor(host: InterchangeHost) {
     this.#host = host;
   }
 
+  /** What the dialogs show now. */
   getState(): InterchangeState {
     return this.#state;
   }
 
+  /** Calls `listener` after each change to the state; the returned function stops it. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -284,7 +286,9 @@ export class InterchangeController {
     const { scopes } = this.#state;
     return {
       counts: flattenCounts(scopes),
+      /** How many comments in `scope` can't be flattened. */
       stays: (scope: FlattenChoice) => staysAmong(scopes[scope]),
+      /** How many comments in `scope` are hidden by a filter. */
       hidden: (scope: FlattenChoice) => hiddenAmong(scopes[scope]),
     };
   }
@@ -355,17 +359,17 @@ export class InterchangeController {
   async makeSummary(choice: SummaryChoice, print: boolean): Promise<void> {
     const { platform } = this.#host;
     const native = platform.capabilities.multiWindow && platform.openWindow !== undefined;
-    const tab = print || native ? undefined : this.#openTab();
+    const opening = print || native ? undefined : this.#host.openTab();
     const abort = new AbortController();
-    this.#making = { abort, offer: tab?.offer };
+    this.#making = { abort, tab: opening?.tab };
     this.#set({ run: { kind: "making", print } });
     try {
       const made = await this.#made(choice, abort.signal);
       abort.signal.throwIfAborted();
-      const run = await this.#finish(made.bytes, print, native, tab);
+      const run = await this.#finish(made.bytes, print, native, opening);
       this.#set({ run: { ...run, notDrawn: notDrawn(made.warnings) } });
     } catch (error) {
-      tab?.offer.cancel();
+      opening?.tab.cancel();
       if (abort.signal.aborted) this.#set({ run: { kind: "idle" } });
       else this.#set({ run: { kind: "failed", reason: this.#reason(error) } });
     } finally {
@@ -376,7 +380,7 @@ export class InterchangeController {
   /** Asks the worker for the summary in the fonts and words the app has. */
   async #made(choice: SummaryChoice, signal: AbortSignal) {
     const client = await this.#client();
-    const fonts = await readSummaryFonts();
+    const fonts = await this.#host.fonts.summary();
     const request = summaryRequest(this.#state.scopes, choice, fonts, undefined, document.documentElement.lang || "en");
     return client.commentSummary(request, { signal });
   }
@@ -386,7 +390,7 @@ export class InterchangeController {
     bytes: Uint8Array,
     print: boolean,
     native: boolean,
-    tab: { readonly offer: Offer; readonly opened: boolean } | undefined,
+    opening: { readonly tab: SummaryTab; readonly opened: boolean } | undefined,
   ): Promise<Extract<SummaryRun, { kind: "done" }>> {
     const { platform } = this.#host;
     const name = downloadName(laterMessage("summary.name", { name: this.#host.fileName().replace(/\.pdf$/i, "") }));
@@ -401,12 +405,12 @@ export class InterchangeController {
       await platform.openWindow?.(memoryFile(name, bytes));
       return { kind: "done", opened: "window", notDrawn: none };
     }
-    if (tab?.opened === true) {
-      tab.offer.deliver(name, bytes);
+    if (opening?.opened === true) {
+      opening.tab.deliver(name, bytes);
       return { kind: "done", opened: "tab", notDrawn: none };
     }
     // The browser didn't open a tab (a pop-up blocker): the summary is saved as a file instead.
-    tab?.offer.cancel();
+    opening?.tab.cancel();
     await platform.saveAs(bytes, name);
     return { kind: "done", opened: "download", notDrawn: none };
   }
@@ -418,18 +422,10 @@ export class InterchangeController {
     return code === "missing-glyph" ? "glyph" : code === "limit-exceeded" ? "limit" : "other";
   }
 
-  /** Opens the new tab the summary will arrive in, now, while the press that asked is still a gesture. */
-  #openTab(): { readonly offer: Offer; readonly opened: boolean } {
-    const handoff = offer();
-    const address = new URL(location.href);
-    address.hash = `${HANDOFF_KEY}=${handoff.token}`;
-    return { offer: handoff, opened: window.open(address.href, "_blank") !== null };
-  }
-
   /** Drops the summary being made: the call stops being waited for, and its bytes are let go. */
   cancelSummary(): void {
     this.#making?.abort.abort();
-    this.#making?.offer?.cancel();
+    this.#making?.tab?.cancel();
   }
 
   /** Shows a failure as a toast and frees the dialog. */

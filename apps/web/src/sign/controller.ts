@@ -3,12 +3,12 @@
 // page in view as one undo step. The form controller applies the op, so a file whose signatures
 // would break asks first, as every placement in Fill & Sign does.
 
+import { storedAuthor } from "@laminapdf/comment/author";
+import { pointOn } from "@laminapdf/comment/page-points";
 import type { Platform, SavedSignature, ToastQueue } from "@laminapdf/ui";
 import { laterMessage } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { storedAuthor } from "../author.ts";
 import type { FormController } from "../forms/controller.ts";
-import { pointOn } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { cropDrawing, INKS, type InkName, nameFor, type Stroke, TYPED_STYLES } from "./capture.ts";
 import type { SignatureRequest } from "./dialog.tsx";

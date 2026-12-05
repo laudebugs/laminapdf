@@ -3,6 +3,7 @@
 // that isn't a picture, and the handlers of its commands. The controller does the work; this is
 // what shows it.
 
+import { KEYS } from "@laminapdf/comment/keys";
 import {
   AnchoredMenu,
   type CommandRegistry,
@@ -33,7 +34,6 @@ import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toolsOf } from "../edit-tools.tsx";
 import { findSymbols, SYMBOL_GROUPS } from "../fonts/symbols.ts";
-import { KEYS } from "../keys.ts";
 import { PageMarksController } from "../page-marks/controller.ts";
 import { PageMarksDialogs } from "../page-marks/dialogs.tsx";
 import type { SaveFlow } from "../save-flow.ts";

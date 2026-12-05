@@ -5,13 +5,13 @@
 // which prints them from a hidden frame; Cancel stops it between pages. Download saves the bytes as
 // opened. Nothing is sent anywhere: both are local (ADR 0011).
 
+import { downloadName } from "@laminapdf/comment/download-name";
 import { Button, Dialog, message, type Platform, type ToastQueue } from "@laminapdf/ui";
 import type * as Dialogs from "@laminapdf/ui/dialogs";
 import type { PrintChoice, PropertiesState } from "@laminapdf/ui/dialogs";
 import type { Viewer } from "@laminapdf/viewer";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { copier } from "./copy.ts";
-import { downloadName } from "./download-name.ts";
 import { type ExportCommand, useExport } from "./export.tsx";
 import type { PageInfo } from "./outline.ts";
 import type { EditablePropertiesDialog } from "./properties-editing.tsx";

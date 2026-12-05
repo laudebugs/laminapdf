@@ -3,6 +3,7 @@
 // bytes. A file saves out as a download (or a save dialog where the browser has one), and in Organise
 // Add file… and a drop read the files themselves and attach them, one step of the edit session each.
 
+import { pickedFile } from "@laminapdf/comment/picked-file";
 import type { Op } from "@laminapdf/sdk";
 import { formatBytes, message, type Platform, type ToastQueue } from "@laminapdf/ui";
 import {
@@ -17,7 +18,6 @@ import {
 } from "@laminapdf/ui/dialogs";
 import { laterMessage } from "@laminapdf/ui/editing";
 import { type ReactNode, useMemo } from "react";
-import { pickedFile } from "./picked-file.ts";
 import type { Engine } from "./session.ts";
 
 /** Props of `AttachmentsTab`. */

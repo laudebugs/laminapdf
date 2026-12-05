@@ -46,6 +46,7 @@ export function manifest(root, dir) {
 
 /**
  * A package's entry sources, relative to its folder: each exported `dist/**.js` as its `src/**.ts`.
+ * A wildcard export (`./*`) also takes the `.tsx` files, for a package whose modules hold components.
  *
  * @param {string} root
  * @param {string} dir
@@ -53,5 +54,8 @@ export function manifest(root, dir) {
  */
 export function entrySources(root, dir) {
   const files = new Set(exportedFiles(manifest(root, dir).exports));
-  return [...files].map((f) => f.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts"));
+  return [...files].flatMap((f) => {
+    const source = f.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts");
+    return source.includes("*") ? [source, `${source}x`] : [source];
+  });
 }

@@ -7,6 +7,7 @@
 // the browser can (`canWriteDirectory`), else one file, two downloads, or one zip of them all.
 // Loaded with the Organise mode (later.ts).
 
+import { downloadName, downloadStem } from "@laminapdf/comment/download-name";
 import {
   type ExternalStore,
   type Platform,
@@ -45,7 +46,6 @@ import {
   writeParts,
 } from "@laminapdf/viewer";
 import { type ReactNode, useCallback, useEffect } from "react";
-import { downloadName, downloadStem } from "./download-name.ts";
 import { freeName } from "./free-name.ts";
 import type { OrganiseController } from "./organise.tsx";
 import { CopyOutAsker, withOwner } from "./security/copy-out.ts";

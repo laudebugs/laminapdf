@@ -3,6 +3,7 @@
 // dialog asks; this reads the pages' pictures and text, finds the fonts, makes the ops and says
 // what happened. Nothing here reads a clock but the ops' dates.
 
+import { pickedFile } from "@laminapdf/comment/picked-file";
 import type { PageMarkInfo } from "@laminapdf/sdk";
 import type { Platform, ToastQueue } from "@laminapdf/ui";
 import { formatBytes } from "@laminapdf/ui";
@@ -24,7 +25,6 @@ import type { ContentController } from "../content/controller.ts";
 import { readImage } from "../content/images.ts";
 import { cssFamily } from "../content/text-look.ts";
 import { fallbackChain } from "../fonts/fallback.ts";
-import { pickedFile } from "../picked-file.ts";
 import type { Engine } from "../session.ts";
 import { editOf, groupMarks, kindOf, type MarkGroup, managedOf } from "./groups.ts";
 import {

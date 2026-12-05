@@ -6,14 +6,14 @@
 // once, when the edit is made.
 
 import { carriesComments } from "@laminapdf/comment/comment-files";
+import { pointOn, turn, unturn } from "@laminapdf/comment/page-points";
+import { pickedFile } from "@laminapdf/comment/picked-file";
 import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
 import type { Platform, ShellLayout, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { DocumentFonts, type TextFonts } from "../fonts/document-fonts.ts";
 import { type FontChoice, FontFileError, FontRegistry } from "../fonts/registry.ts";
-import { pointOn, turn, unturn } from "../page-points.ts";
-import { pickedFile } from "../picked-file.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { handleFrame, movedFrame } from "./drag.ts";

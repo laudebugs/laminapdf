@@ -4,6 +4,7 @@
 // modules: loaded separately, the bundler would split those shared modules out of the startup
 // script into chunks of their own, which compress worse together than as one.
 
+export { CommentInspector, CommentPanel, commentActions } from "@laminapdf/comment/mode";
 export {
   ExportDialog,
   ExportProgressDialog,
@@ -15,7 +16,6 @@ export { ReaderSettingsPanel, ReaderView } from "@laminapdf/ui/reader-mode";
 export { AttachmentsTab } from "./attachments-tab.tsx";
 export { OutlineEditing } from "./bookmarks.tsx";
 export { CapabilityRoutePage } from "./capability-page.tsx";
-export { CommentInspector, CommentPanel, commentActions } from "./comment/mode.tsx";
 export { ContentInspectorView, contentActions } from "./content/mode.tsx";
 export { editMenu } from "./edit-menu.ts";
 export { EditArea } from "./edit-tools.tsx";
