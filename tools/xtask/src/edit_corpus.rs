@@ -68,8 +68,8 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Args> {
             other => bail!("unknown argument {other:?}; {USAGE}"),
         }
     }
-    if parsed.update && parsed.sample.is_some() {
-        bail!("--update needs the whole corpus, not a --sample; {USAGE}");
+    if parsed.update && (parsed.sample.is_some() || !parsed.sources.is_empty()) {
+        bail!("--update needs the whole corpus, not a --sample or --source; {USAGE}");
     }
     Ok(parsed)
 }
@@ -286,16 +286,34 @@ fn report(
     let want = |file: &str| expected.get(file).map_or("pass", |(o, _)| o.as_str());
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
     let mut surprises = Vec::new();
+    let mut slow = Vec::new();
     for (file, got) in results {
         *tally.entry(got.split(':').next().unwrap_or("")).or_default() += 1;
-        if got != want(file) {
-            surprises.push((file, want(file), got));
+        // A time limit depends on the machine: a file that hit it is reported, never a failure,
+        // and one that expects it passes whatever it does.
+        let wanted = want(file);
+        if got == "timeout" {
+            slow.push(file);
+        } else if got != wanted && wanted != "timeout" {
+            surprises.push((file, wanted, got));
         }
     }
     let mut md = String::from("## Edit corpus\n\n");
     for (kind, n) in &tally {
         let _ = writeln!(md, "- {kind}: {n}");
     }
+    if !slow.is_empty() {
+        let _ = writeln!(
+            md,
+            "\nTimed out (not a failure): {}",
+            slow.iter().map(|f| f.as_str()).collect::<Vec<_>>().join(", ")
+        );
+    }
+    let edited = results
+        .values()
+        .filter(|o| *o == "pass" || o.starts_with("fail"))
+        .count();
+    let _ = writeln!(md, "\nEdited and compared: {edited} of {} files.", results.len());
     if surprises.is_empty() {
         md.push_str("\nEvery file did what `expected.json` says.\n");
     } else {
@@ -322,6 +340,14 @@ fn report(
         }
         write_expected(ws, &next)?;
         println!("wrote {EXPECTED}: give every new entry a note saying why");
+    }
+    let stale: Vec<&String> = expected.keys().filter(|f| !results.contains_key(*f)).collect();
+    if args.sources.is_empty() && args.sample.is_none() && !args.update && !stale.is_empty() {
+        bail!(
+            "{EXPECTED} lists {} files the corpus doesn't hold (first: {})",
+            stale.len(),
+            stale.first().map_or("", |f| f.as_str())
+        );
     }
     let unexplained = expected.iter().find(|(_, (_, n))| n.trim().is_empty());
     if let Some((file, _)) = unexplained

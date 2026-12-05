@@ -61,7 +61,9 @@ fn main() {
         ["check", pdf, script] => check(Path::new(pdf), Path::new(script), None),
         ["check", pdf, script, saved] => check(Path::new(pdf), Path::new(script), Some(Path::new(saved))),
         _ => {
-            panic!("usage: edit_corpus generate <file.pdf> <script.json> | check <file.pdf> <script.json> [saved.pdf]")
+            panic!(
+                "usage: edit_corpus generate <file.pdf> <script.json> | objects <file.pdf> <page> | check <file.pdf> <script.json> [saved.pdf]"
+            )
         }
     };
     println!("{out}");

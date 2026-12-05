@@ -4,7 +4,7 @@
 
 ## What we saw
 
-The edit corpus ([E7j](../../todos/done/E7j-edit-corpus.md)) shortened the word "Potato" on page 1 of qpdf's `gen1.pdf` and found pixels changed well outside the edited object's box, in PDFium and in hayro. The object's box was `[72, 52.8, 72, 76.8]`: no width. Asking the extraction layer for the page's glyphs gave every one of the six an advance of `(0, 0)`, so the whole line was measured, and for reading order placed, at one point.
+The edit corpus ([E7j](../../todos/ongoing/E7j-edit-corpus.md)) shortened the word "Potato" on page 1 of qpdf's `gen1.pdf` and found pixels changed well outside the edited object's box, in PDFium and in hayro. The object's box was `[72, 52.8, 72, 76.8]`: no width. Asking the extraction layer for the page's glyphs gave every one of the six an advance of `(0, 0)`, so the whole line was measured, and for reading order placed, at one point.
 
 ## Cause
 

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use laminapdf_content::NotEditable;
-use laminapdf_cos::Result;
+use laminapdf_cos::{Result, absent_if_malformed};
 use laminapdf_syntax::{Dict, ObjRef, Object};
 
 use super::TextExtractor;
@@ -101,8 +101,8 @@ fn is_subset(name: &[u8]) -> bool {
 /// as no name, so a subset would count as a whole font and a Type 3 font escape its refusal.
 fn name(doc: &laminapdf_model::Document, dict: &Dict, key: &str) -> Result<Option<Vec<u8>>> {
     let Some(value) = dict.get(key) else { return Ok(None) };
-    Ok(match &*doc.deref(value)? {
-        Object::Name(name) => Some(name.as_bytes().to_vec()),
+    Ok(match absent_if_malformed(doc.deref(value))?.as_deref() {
+        Some(Object::Name(name)) => Some(name.as_bytes().to_vec()),
         _ => None,
     })
 }
