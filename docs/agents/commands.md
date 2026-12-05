@@ -306,6 +306,15 @@ cargo xtask render-diff [--corpus external] [--source <name>]… [--pages N] [--
                              #   manifest and settings hash to its inputs.sha256 (render_diff/reuse.rs); a file the pinned PDFium
                              #   crashed or hung on alone in the last report (same file, under 7 days old) skips PDFium and
                              #   is rendered by hayro alone (render_diff/known.rs)
+cargo xtask edit-corpus [--source <name>]… [--sample N] [--jobs N] [--update]  # nightly (todo E7j, ADR 0022 §5-6): per file, in its own
+                             #   process under a time limit, laminapdf-render-pdfium's `edit_corpus` example picks one edit of each
+                             #   kind the file allows (text, image, path, delete), replays them, saves, reopens the copy and renders
+                             #   before/after in PDFium and hayro at 96 dpi; only the edited objects' boxes (+2 px) may change; qpdf
+                             #   --check runs on the copy when qpdf is installed. Outcomes pass | refused:<reason> | fail:<reasons> |
+                             #   crash | timeout must match fixtures/edit-corpus/expected.json (absent = pass; every entry has a note);
+                             #   --update rewrites it from the run (whole corpus only; add the notes); report.json + summary.md and
+                             #   the PDFium | hayro images of failures in target/nightly/edit-corpus/. Debug one file with
+                             #   `cargo run --release -p laminapdf-render-pdfium --example edit_corpus -- objects <pdf> <page>`
 cargo xtask scaling          # nightly: the scaling tests (SCALING_TESTS: the #[ignore]d tests sent to the nightly lane; a test keeps
                              #   the list complete) in the `scaling` profile (release without LTO), one retry reported as flaky
 cargo xtask bench [--quick]  # nightly: criterion benches (crates/laminapdf-cos/benches, crates/laminapdf-save/benches, crates/laminapdf/benches:
