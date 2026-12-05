@@ -12,8 +12,6 @@ import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { openSummaryTab, webFonts } from "./host.ts";
 
-export { CommentInspector, CommentPanel, commentActions } from "@laminapdf/comment/mode";
-
 /** The Comment mode, registered while a document is open. */
 export function CommentMode(
   props: Omit<CommentModeProps, "engine" | "flow" | "tools" | "fonts" | "openTab" | "redact"> & {

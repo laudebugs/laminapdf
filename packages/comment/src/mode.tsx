@@ -2,7 +2,7 @@
 // commands; while it is the mode, the annotation layer over the pages, the tools, the toolbar
 // under the top bar with the banner on a file whose certification forbids comments and the
 // covered-text notice, the inspector for the selection, and the question for the name comments
-// carry. Loaded with later.ts once a document is open, so none of it is in the startup script.
+// carry.
 
 import type { PageAnnotation } from "@laminapdf/sdk";
 import {
@@ -176,7 +176,10 @@ function fileActions(
   };
 }
 
-/** Props of `CommentMode`. */
+/**
+ * Props of `CommentMode`. The app passes stable references for `tools`, `fonts`, `openTab` and
+ * `redact` (a module constant, or memoised): a new one makes the mode register again and loses its state.
+ */
 export interface CommentModeProps {
   readonly engine: CommentEngine;
   readonly viewer: Viewer;
