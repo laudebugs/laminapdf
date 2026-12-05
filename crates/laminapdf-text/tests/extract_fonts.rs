@@ -307,7 +307,10 @@ fn a_standard_14_font_named_through_a_reference_should_get_its_afm_widths() {
             .expect("a page")
     };
     let direct = advances("/Helvetica");
-    assert!(direct.iter().all(|w| *w > 0.0), "the direct name gives no widths: {direct:?}");
+    assert!(
+        direct.iter().all(|w| *w > 0.0),
+        "the direct name gives no widths: {direct:?}"
+    );
     assert_eq!(advances("6 0 R"), direct);
 }
 
@@ -320,15 +323,30 @@ fn a_subset_named_through_a_reference_should_offer_only_the_codes_the_page_uses(
     use laminapdf_text::Code;
     let offers = |base_font: &str, named: &str| {
         let doc = Document::open(base_font_page(base_font, named), OpenOptions::default()).expect("opens");
-        let used = [Code { value: u32::from(b'P'), len: 1 }];
+        let used = [Code {
+            value: u32::from(b'P'),
+            len: 1,
+        }];
         let encoder = TextExtractor::new()
             .font_encoder(&doc, ObjRef::new(5, 0), &used)
             .expect("an encoder");
         (encoder.encode("P").is_ok(), encoder.encode("o").is_ok())
     };
-    assert_eq!(offers("/ABCDEF+Helvetica", "/Unused"), (true, false), "a direct subset name");
-    assert_eq!(offers("6 0 R", "/ABCDEF+Helvetica"), (true, false), "the same name through a reference");
-    assert_eq!(offers("6 0 R", "/Helvetica"), (true, true), "a whole font through a reference");
+    assert_eq!(
+        offers("/ABCDEF+Helvetica", "/Unused"),
+        (true, false),
+        "a direct subset name"
+    );
+    assert_eq!(
+        offers("6 0 R", "/ABCDEF+Helvetica"),
+        (true, false),
+        "the same name through a reference"
+    );
+    assert_eq!(
+        offers("6 0 R", "/Helvetica"),
+        (true, true),
+        "a whole font through a reference"
+    );
 }
 
 /// The inspector and the extraction read a font's `/Encoding` and `/ToUnicode` by one rule

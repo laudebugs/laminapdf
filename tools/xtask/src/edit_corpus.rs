@@ -78,14 +78,26 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Args> {
 fn build(ws: &Workspace) -> Result<PathBuf> {
     step("cargo build --release --locked --example edit_corpus (laminapdf-render-pdfium)");
     let status = Command::new("cargo")
-        .args(["build", "--release", "--locked", "-p", "laminapdf-render-pdfium", "--example", "edit_corpus"])
+        .args([
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "laminapdf-render-pdfium",
+            "--example",
+            "edit_corpus",
+        ])
         .current_dir(&ws.root)
         .status()
         .context("starting cargo")?;
     if !status.success() {
         bail!("building the edit_corpus example failed");
     }
-    let name = if cfg!(windows) { "edit_corpus.exe" } else { "edit_corpus" };
+    let name = if cfg!(windows) {
+        "edit_corpus.exe"
+    } else {
+        "edit_corpus"
+    };
     Ok(ws.root.join("target/release/examples").join(name))
 }
 
@@ -105,7 +117,12 @@ fn run_example(
         .env("LAMINA_PDF_PDFIUM_DIR", pdfium)
         .env("EDIT_CORPUS_DIFFS", diffs)
         .stdout(out.try_clone()?)
-        .stderr(fs::File::options().append(true).create(true).open(log.with_extension("err"))?);
+        .stderr(
+            fs::File::options()
+                .append(true)
+                .create(true)
+                .open(log.with_extension("err"))?,
+        );
     let Exit::Status(status) = run_with_timeout(command, limit)? else {
         return Ok(Some(json!({"status": "timeout"})));
     };
@@ -117,7 +134,9 @@ fn run_example(
 }
 
 fn status(v: Option<&Value>) -> &str {
-    v.and_then(|v| v.get("status")).and_then(Value::as_str).unwrap_or("crash")
+    v.and_then(|v| v.get("status"))
+        .and_then(Value::as_str)
+        .unwrap_or("crash")
 }
 
 /// The outcome of one file: `pass`, `refused:<reasons>`, `fail:<reasons>`, `crash` or `timeout`.
@@ -133,6 +152,7 @@ fn outcome(generated: Option<&Value>, checked: Option<&Value>) -> String {
         ("refused", Some(g)) => format!("refused:{}", reasons(g)),
         ("scripted", _) => match status(checked) {
             "pass" => "pass".into(),
+            "refused" => format!("refused:{}", checked.map(reasons).unwrap_or_default()),
             "timeout" => "timeout".into(),
             "fail" => format!("fail:{}", checked.map(reasons).unwrap_or_default()),
             _ => "crash".into(),
@@ -159,7 +179,10 @@ fn write_expected(ws: &Workspace, map: &BTreeMap<String, (String, String)>) -> R
         .iter()
         .map(|(f, (o, n))| (f.clone(), json!({"outcome": o, "note": n})))
         .collect();
-    fs::write(ws.root.join(EXPECTED), serde_json::to_string_pretty(&Value::Object(object))? + "\n")?;
+    fs::write(
+        ws.root.join(EXPECTED),
+        serde_json::to_string_pretty(&Value::Object(object))? + "\n",
+    )?;
     Ok(())
 }
 
@@ -282,7 +305,10 @@ fn report(
         }
     }
     fs::write(out.join("summary.md"), &md)?;
-    fs::write(out.join("report.json"), serde_json::to_string_pretty(&json!({"outcomes": results}))?)?;
+    fs::write(
+        out.join("report.json"),
+        serde_json::to_string_pretty(&json!({"outcomes": results}))?,
+    )?;
     summary(&md)?;
     print!("{md}");
 
@@ -304,7 +330,11 @@ fn report(
         bail!("{EXPECTED}: {file} has no note saying why its outcome is expected");
     }
     if !surprises.is_empty() && !args.update {
-        bail!("{} files did not do what {EXPECTED} says; see {}", surprises.len(), out.join("summary.md").display());
+        bail!(
+            "{} files did not do what {EXPECTED} says; see {}",
+            surprises.len(),
+            out.join("summary.md").display()
+        );
     }
     Ok(())
 }

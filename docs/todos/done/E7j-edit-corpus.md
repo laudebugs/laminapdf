@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E7j` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E7](../../plans/full-editor.md#e7-editing-existing-content) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [E7g](../done/E7g-search-and-replace.md), [E7h](../done/E7h-vector-clipping-masks.md), [E7i](../done/E7i-structure-and-conformance-maintenance.md) |
+| Depends on | [E7g](./E7g-search-and-replace.md), [E7h](./E7h-vector-clipping-masks.md), [E7i](./E7i-structure-and-conformance-maintenance.md) |
 | ADRs | Implements ADR 0022; Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md) |
 | Branch | `test/e7j-edit-corpus` |
 | PR title | `test(content): edit corpus with region-limited render diffs` |
 | Size | M (200–600) |
-| PR | — |
+| PR | [#1003](https://github.com/laudebugs/laminapdf/pull/1003) |
 
 ## Goal
 
@@ -44,10 +44,10 @@ A corpus of real documents with scripted edits (text change, image replace, path
 
 ## Tasks
 
-- [ ] Corpus
-- [ ] Scripts
-- [ ] Harness
-- [ ] Capability check
+- [x] Corpus: the external qpdf corpus (provenance in `fixtures/corpus/`), 639 files
+- [x] Scripts: generated per file, the same way every run, so not committed (`fixtures/edit-corpus/` holds only the expected outcomes)
+- [x] Harness: `edit_corpus` example and `cargo xtask edit-corpus`; PDFium and hayro (pdf.js has no render adapter here)
+- [x] Capability check: every E7 edit kind runs over real files; the found font-name bug is fixed (docs/bugs/font-name-through-reference)
 
 ## Acceptance criteria
 

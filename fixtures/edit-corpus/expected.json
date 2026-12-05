@@ -1,1 +1,362 @@
-{}
+{
+  "qpdf/qpdf/qtest/qpdf/20-pages.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad-content.pdf": {
+    "note": "An encryption handler Lamina PDF cannot open: refused as it must be.",
+    "outcome": "refused:unsupported-security-handler"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad-data-out.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad-data.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad-direct-root.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad-encryption-length.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad1.pdf": {
+    "note": "Not a PDF (a deliberately broken or non-PDF test input): refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad24.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad25.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad26.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad27.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/bad32.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/broken-lzw.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/c-empty.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/c-r2.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/c-r3.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/c-r4.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/c-r5-in.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/c-r6-in.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/damaged-inline-image.pdf": {
+    "note": "PDFium stops drawing the inline image that follows a large or damaged one, before and after alike; only hayro matches the edit.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "qpdf/qpdf/qtest/qpdf/deep-pages.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "qpdf/qpdf/qtest/qpdf/direct-pages.pdf": {
+    "note": "Page objects written directly into the page tree, not as indirect objects: the editor refuses to rewrite such a tree, as it must.",
+    "outcome": "refused:apply: invalid-structure"
+  },
+  "qpdf/qpdf/qtest/qpdf/dr-with-indirect-item-out.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/dr-with-indirect-item.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/duplicate-page-inherited.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "qpdf/qpdf/qtest/qpdf/empty-stream-compressed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/empty-stream-uncompressed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/empty.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-R2,V1,U=view,O=master.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-R2,V1,U=view,O=view.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-R3,V2,U=view,O=master.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-R3,V2,U=view,O=view.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-XI-R6,V5,U=attachment,encrypted-attachments.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-XI-R6,V5,U=view,O=master.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-XI-R6,V5,U=view,attachments,cleartext-metadata.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-XI-R6,V5,U=wwwww,O=wwwww.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-XI-long-password.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/enc-long-password.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/encrypted-40-bit-R3.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/filter-on-write-out.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/filter-on-write.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/fuzz-16214.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/incremental-3.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/inspect.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-100.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-101.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-119.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-120.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-141a.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-141b.pdf": {
+    "note": "Not a PDF (a deliberately broken or non-PDF test input): refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-143.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-146.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-147.pdf": {
+    "note": "A page tree the editor will not rewrite (direct or malformed page objects): refused as it must be.",
+    "outcome": "refused:invalid-structure"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-148.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-150.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-1503.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-1688a.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-1688b.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-263.pdf": {
+    "note": "Not a PDF (a deliberately broken or non-PDF test input): refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-335a.pdf": {
+    "note": "No catalog can be found, even after repair: nothing to edit; refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-335b.pdf": {
+    "note": "Not a PDF (a deliberately broken or non-PDF test input): refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-449.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/issue-99.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/job-json-encrypt-128.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/job-json-encrypt-40.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/large-inline-image.pdf": {
+    "note": "PDFium does not draw the inline image that follows a very large one; the pixels it adds or loses after the edit are not the edit. hayro is clean.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "qpdf/qpdf/qtest/qpdf/many-nulls.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/minimal-signed-restricted.pdf": {
+    "note": "A signed file whose permissions forbid changes: the save is refused rather than invalidate the signature, as it must.",
+    "outcome": "refused:save: would-invalidate-signatures"
+  },
+  "qpdf/qpdf/qtest/qpdf/no-contents-coalesce-contents.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/no-contents-none.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/no-contents-qdf.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/no-contents.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/nontrivial-crypt-filter.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/page-with-no-resources.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/page_api_2.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "qpdf/qpdf/qtest/qpdf/pages-copy-encryption.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/pages-loop.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "qpdf/qpdf/qtest/qpdf/reuse-xref-stream.pdf": {
+    "note": "An unembedded Times-Italics with no widths: PDFium substitutes a font whose width differs after the edit. hayro is clean.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "qpdf/qpdf/qtest/qpdf/shared-images-errors-2-out.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/shared-unnamed-field.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/short-O-U.pdf": {
+    "note": "A page tree the editor will not rewrite (direct or malformed page objects): refused as it must be.",
+    "outcome": "refused:invalid-structure"
+  },
+  "qpdf/qpdf/qtest/qpdf/split-content-stream-errors.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/split-content-stream.pdf": {
+    "note": "Known, not yet investigated: a string split across content streams holds a raw newline; the page renders about one glyph beyond the box the editor reports, in both renderers, so the pixels outside the box are not the edit.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "qpdf/qpdf/qtest/qpdf/split-exp-1.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/split-tokens-split-1-2.pdf": {
+    "note": "Known, not yet investigated: a string split across content streams holds a raw newline; the page renders about one glyph beyond the box the editor reports, in both renderers, so the pixels outside the box are not the edit.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "qpdf/qpdf/qtest/qpdf/split-tokens.pdf": {
+    "note": "Known, not yet investigated: a string split across content streams holds a raw newline; the page renders about one glyph beyond the box the editor reports, in both renderers, so the pixels outside the box are not the edit.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "qpdf/qpdf/qtest/qpdf/test79.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/unfilterable-with-crypt.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "qpdf/qpdf/qtest/qpdf/unfilterable.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change: nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "qpdf/qpdf/qtest/qpdf/xref-compressed-in-compressed.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  }
+}

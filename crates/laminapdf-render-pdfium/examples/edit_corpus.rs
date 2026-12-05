@@ -120,7 +120,13 @@ fn generate(pdf: &Path, script: &Path) -> Value {
         .max_by_key(|f| f.kinds.len())
         .unwrap_or_default();
     if found.kinds.is_empty() {
-        return json!({ "status": "refused", "reasons": distinct(found.reasons) });
+        let reasons = distinct(found.reasons);
+        let reasons = if reasons.is_empty() {
+            vec!["nothing-to-edit".to_owned()]
+        } else {
+            reasons
+        };
+        return json!({ "status": "refused", "reasons": reasons });
     }
     let log = serde_json::to_string_pretty(&OpLog::new(found.ops)).unwrap();
     std::fs::write(script, log + "\n").unwrap();
