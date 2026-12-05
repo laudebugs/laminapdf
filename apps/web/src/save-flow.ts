@@ -6,6 +6,7 @@
 // top bar, read again as the history changes. Loaded with the rest of the edit session once a
 // document is open (later.ts).
 
+import { downloadName } from "@laminapdf/comment/download-name";
 import type { Op, PlannedSave, SaveOptions } from "@laminapdf/sdk";
 import { type ExternalStore, message, type Platform, type ToastQueue } from "@laminapdf/ui";
 import {
@@ -20,7 +21,6 @@ import {
   signatureKind,
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { downloadName } from "./download-name.ts";
 import { confirmEntries } from "./forms/pending.ts";
 import type { Engine } from "./session.ts";
 

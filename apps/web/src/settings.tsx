@@ -3,6 +3,7 @@
 // public/appearance.js, which reads the same key. The View settings popover, the Settings dialog
 // and the commands that open or change them.
 
+import { storeAuthor, storedAuthor } from "@laminapdf/comment/author";
 import {
   type Appearance,
   AppearanceSettings,
@@ -22,7 +23,6 @@ import {
   ViewSettingsButton,
 } from "@laminapdf/ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { storeAuthor, storedAuthor } from "./author.ts";
 import type { PageAppearanceControls } from "./page-appearance.tsx";
 
 /** Where the appearance is kept; public/appearance.js reads the same key before the first paint. */

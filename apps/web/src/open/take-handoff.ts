@@ -1,9 +1,9 @@
 // The new tab's side of a hand-off (handoff.ts): the document another tab made for this one
 // opens as soon as it arrives, and the token leaves the address. Loaded only for such a tab.
 
+import { memoryFile } from "@laminapdf/comment/memory-file";
 import type { Engine } from "../session.ts";
 import { handoffToken, receive } from "./handoff.ts";
-import { memoryFile } from "./memory-file.ts";
 
 /** Opens the document the address's hand-off token names, once it comes. */
 export function takeHandoff(engine: Engine): void {

@@ -7,20 +7,6 @@
 // The inspector's text fields change the box being typed into, which its session then writes, or
 // the selected box as an edit of its own.
 
-import { colourValue, type Point } from "@laminapdf/comment/marks";
-import { needsFallback } from "@laminapdf/comment/rich-text";
-import type { EndReason, TextEditor } from "@laminapdf/comment/text-editor";
-import {
-  editOf,
-  finishedEdit,
-  placedBox,
-  placedCallout,
-  type TextContext,
-  type TextEdit,
-  type TextLook,
-  type TextNow,
-} from "@laminapdf/comment/text-session";
-import arabicFontUrl from "@laminapdf/fonts/pdf/noto-sans-arabic-regular.ttf?url";
 import type { PageAnnotation, RichText, TextBox } from "@laminapdf/sdk";
 import type { CommentColour, TextKind } from "@laminapdf/ui/editing";
 import {
@@ -30,7 +16,20 @@ import {
   pageToUser,
   type Viewer,
 } from "@laminapdf/viewer";
-import type { Engine } from "../session.ts";
+import type { CommentEngine, CommentFonts } from "./host.ts";
+import { colourValue, type Point } from "./marks.ts";
+import { needsFallback } from "./rich-text.ts";
+import type { EndReason, TextEditor } from "./text-editor.ts";
+import {
+  editOf,
+  finishedEdit,
+  placedBox,
+  placedCallout,
+  type TextContext,
+  type TextEdit,
+  type TextLook,
+  type TextNow,
+} from "./text-session.ts";
 
 /** What the inspector shows of the box being typed into, or of the selected box. */
 export interface TextState {
@@ -51,12 +50,16 @@ export interface TextState {
 
 /** What text boxes need of Comment mode. */
 export interface TextBoxHost {
-  readonly engine: Engine;
+  readonly engine: CommentEngine;
+  readonly fonts: CommentFonts;
   readonly viewer: Viewer;
+  /** The annotation layer over the pages, once the document's worker is ready. */
   layer(): AnnotationLayer | undefined;
+  /** The boxes of `page`, once read. */
   frame(page: number): Promise<PageFrame | undefined>;
   /** Whether the person answered the name question, asked before the first comment. */
   nameAsked(): Promise<boolean>;
+  /** The name comments carry. */
   author(): string | undefined;
   /** The colour new boxes take, from the text tools' remembered style. */
   colour(): CommentColour;
@@ -78,21 +81,6 @@ function newLook(kind: TextKind, colour: CommentColour): TextLook {
     border: kind === "typewriter" ? 0 : 1,
     ...(kind === "callout" ? { end: "openArrow" } : {}),
   };
-}
-
-/** The bundled Arabic face's bytes, fetched once (a failed fetch is tried again). */
-let arabicFont: Promise<Uint8Array> | undefined;
-function readArabicFont(): Promise<Uint8Array> {
-  arabicFont ??= fetch(arabicFontUrl)
-    .then((answer) => {
-      if (!answer.ok) throw new Error(`the fallback font answered ${answer.status}`);
-      return answer.arrayBuffer();
-    })
-    .then((bytes) => new Uint8Array(bytes));
-  arabicFont.catch(() => {
-    arabicFont = undefined;
-  });
-  return arabicFont;
 }
 
 /** A change to a box's look: `fill: null` takes the fill away. */
@@ -304,7 +292,7 @@ export class TextBoxes {
     const document = client.document?.id ?? 0;
     const known = fallbacks.get(this.#host.viewer);
     if (known?.document === document) return known.blob;
-    const blob = readArabicFont().then((bytes) => this.#host.engine.addBlob(bytes));
+    const blob = this.#host.fonts.arabic().then((bytes) => this.#host.engine.addBlob(bytes));
     fallbacks.set(this.#host.viewer, { document, blob });
     blob.catch(() => {
       if (fallbacks.get(this.#host.viewer)?.blob === blob) fallbacks.delete(this.#host.viewer);

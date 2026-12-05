@@ -3,11 +3,11 @@
 // files, and a toast naming where they went. The dialogs and the work load lazily, with the other
 // dialogs (later.ts); what stays at start is this state and the commands' handlers.
 
+import { downloadStem } from "@laminapdf/comment/download-name";
 import type { Platform, ToastQueue } from "@laminapdf/ui";
 import type * as Dialogs from "@laminapdf/ui/dialogs";
 import type { ExportChoice, ExportCounts, ExportKind, OfferPreview } from "@laminapdf/ui/dialogs";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
-import { downloadStem } from "./download-name.ts";
 import type { ExportRunning } from "./export-run.ts";
 import type { OutputDocument } from "./output.tsx";
 import type { Engine } from "./session.ts";

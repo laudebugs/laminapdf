@@ -9,7 +9,7 @@ import {
   ImportCommentsDialog,
 } from "@laminapdf/ui/editing";
 import type { ReactNode } from "react";
-import type { InterchangeController } from "./interchange.ts";
+import type { InterchangeController } from "./interchange-controller.ts";
 
 /** Props of `InterchangeDialogs`. */
 export interface InterchangeDialogsProps {

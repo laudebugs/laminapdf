@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downloadName } from "./download-name.ts";
+import { downloadName } from "../src/download-name.ts";
 
 describe("downloadName", () => {
   it("keeps an ordinary name and gives one without an extension .pdf", () => {

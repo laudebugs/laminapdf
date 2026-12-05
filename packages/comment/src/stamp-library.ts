@@ -3,7 +3,7 @@
 // bytes, not its name or type, so only a real PNG or JPEG becomes a stamp. The storage is a small
 // interface, so the library runs in Node over a map.
 
-import { type ImageType, imageType } from "../image-type.ts";
+import { type ImageType, imageType } from "./image-type.ts";
 
 /** A custom stamp. */
 export interface CustomStamp {
@@ -18,8 +18,11 @@ export interface CustomStamp {
 
 /** Where the stamps are kept: IndexedDB in a browser, a map in tests. */
 export interface StampStore {
+  /** Every stamp kept. */
   all(): Promise<CustomStamp[]>;
+  /** Keeps `stamp`, replacing the one with its ID. */
   put(stamp: CustomStamp): Promise<void>;
+  /** Forgets the stamp `id`. */
   delete(id: string): Promise<void>;
 }
 
@@ -68,6 +71,7 @@ export class StampLibrary {
     await this.#store.put({ ...stamp, name: name.trim() });
   }
 
+  /** Deletes stamp `id`. */
   async remove(id: string): Promise<void> {
     await this.#store.delete(id);
   }
