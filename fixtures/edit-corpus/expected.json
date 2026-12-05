@@ -1,4 +1,1640 @@
 {
+  "pdfbox/examples/src/main/resources/org/apache/pdfbox/examples/interactive/form/FillFormField.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/examples/src/test/resources/org/apache/pdfbox/examples/signature/sign_me_protected.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfbox/pdfbox-layout-awt/src/test/resources/pdf/GlyphLayoutBidi.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfbox/pdfbox-layout-awt/src/test/resources/pdf/HelloWorld.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfbox/pdfbox-layout-fop/src/test/resources/pdf/GlyphLayoutBidi.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfbox/pdfbox/src/test/resources/input/FC60_Times.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfbox/pdfbox/src/test/resources/input/PDFBOX-5747-unicode-surrogate-with-diacritic-reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfbox/pdfbox/src/test/resources/input/compression/acroform.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-6018-099267-p9-OrphanPopups.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/input/rendering/PDFBOX-4372-2DAYCLVOFG3FTVO4RMAJJL3VTPNYDFRO-p4_reduced.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/input/rendering/survey.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/AES128ExposedMeta.pdf": {
+    "note": "An encryption handler Lamina PDF cannot open: refused as it must be.",
+    "outcome": "refused:unsupported-security-handler"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/AES256ExposedMeta.pdf": {
+    "note": "An encryption handler Lamina PDF cannot open: refused as it must be.",
+    "outcome": "refused:unsupported-security-handler"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/AESkeylength128.pdf": {
+    "note": "An encryption handler Lamina PDF cannot open: refused as it must be.",
+    "outcome": "refused:unsupported-security-handler"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/AESkeylength256.pdf": {
+    "note": "An encryption handler Lamina PDF cannot open: refused as it must be.",
+    "outcome": "refused:unsupported-security-handler"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/PasswordSample-128bit.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/PasswordSample-256bit.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/PasswordSample-40bit.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcroFormForMerge-DifferentExportValues.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcroFormForMerge-DifferentFieldType.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcroFormForMerge-DifferentOptions.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcroFormForMerge-SameNameNode.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcroFormForMerge-TextFieldsOnly.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcroFormForMerge.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-DifferentExportValues-WasMaster.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-DifferentExportValues.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-DifferentFieldType-WasMaster.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-DifferentFieldType.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-DifferentOptions-WasMaster.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-DifferentOptions.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-SameMerged.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-SameNameNode.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/AcrobatMerge-TextFieldsOnly-SameMerged.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/multipdf/PDFBoxLegacyMerge-SameMerged.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdfparser/MissingCatalog.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdfparser/PDFBOX-6041-example.pdf": {
+    "note": "Not a PDF: refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdfparser/SimpleForm2Fields.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/PDFBOX-3068.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/PDFBOX-6040-nodeloop.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/badpagelabels.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/annotation/AnnotationTypes.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/annotation/PDSquareAnnotationTest.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/AcroFormsRotation.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/CombTest.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/ControlCharacters.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/DifferentDALevels.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/PDFBOX-4958.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/PDFBOX-5784.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/PDFBOX3812-acrobat-multiline-auto.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/344775293.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/363015187.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/annot_javascript.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/annotation_highlight_rollover_ap.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/annotation_markup_multiline_no_ap.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/annotiter.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/annots_action_handling.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bad_dict_keys.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1055869.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1058653.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1124998.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/bug_113.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1229106.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfium/testing/resources/bug_1265.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1301.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1302455.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1324189.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_1324503.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_1327884.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1328389.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1333298.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1477093.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_1506.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfium/testing/resources/bug_1658.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_216.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_298.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_306123.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_325_a.pdf": {
+    "note": "Not a PDF: refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "pdfium/testing/resources/bug_325_b.pdf": {
+    "note": "Not a PDF: refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "pdfium/testing/resources/bug_343.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_344.pdf": {
+    "note": "Not a PDF: refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "pdfium/testing/resources/bug_355.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_360.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_424613308.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_425244539.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_451830.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_452455.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_454695.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_455199.pdf": {
+    "note": "A page tree the editor will not rewrite: refused as it must be.",
+    "outcome": "refused:apply: invalid-structure"
+  },
+  "pdfium/testing/resources/bug_457855936.pdf": {
+    "note": "Not a PDF: refused as it must be.",
+    "outcome": "refused:not-pdf"
+  },
+  "pdfium/testing/resources/bug_461845674.pdf": {
+    "note": "The only objects the file offers are read-only because a clipping path ends inside them (ADR 0022): refused with its reason, as it must be.",
+    "outcome": "refused:clipping-path"
+  },
+  "pdfium/testing/resources/bug_481363.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_487928.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_498010830_shared_annots.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_498010830_shared_widget.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_504416752.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_507316.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_544880.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfium/testing/resources/bug_547706.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_551248.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_551460.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_552046.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_554790604.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_555784.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_572871.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_601362.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_620428.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_634394.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_634716.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_642.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_644.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/bug_679649.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_680376.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfium/testing/resources/bug_709793.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_713197.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_757705.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/bug_765384.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_773229.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_782596.pdf": {
+    "note": "Truncated beyond repair: refused as it must be.",
+    "outcome": "refused:unexpected-eof"
+  },
+  "pdfium/testing/resources/bug_821454.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_828049.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/bug_861842.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_890322.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_896366.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_900552.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_901654.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_901654_2.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_905142.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_972518.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/bug_xrefv4_loop.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/calculate.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/circular_viewer_ref.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/docmdp.pdf": {
+    "note": "A signed file: the save is refused rather than invalidate the signature, as it must.",
+    "outcome": "refused:save: would-invalidate-signatures"
+  },
+  "pdfium/testing/resources/document_aactions.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/embedded_attachments_invalid_data.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/embedded_attachments_invalid_types.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/embedded_attachments_with_af.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/embedded_attachments_with_desc.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/encrypted.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/encrypted_hello_world_r2.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/encrypted_hello_world_r2_bad_okey.pdf": {
+    "note": "A page tree or object layout the editor will not rewrite: refused as it must be.",
+    "outcome": "refused:invalid-structure"
+  },
+  "pdfium/testing/resources/encrypted_hello_world_r3.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/encrypted_hello_world_r3_bad_okey.pdf": {
+    "note": "A page tree or object layout the editor will not rewrite: refused as it must be.",
+    "outcome": "refused:invalid-structure"
+  },
+  "pdfium/testing/resources/encrypted_hello_world_r5.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/encrypted_hello_world_r6.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfium/testing/resources/freetext_annotation_without_da.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/get_page_aaction.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/goto_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/gotoe_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/hello_world_brotli.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/hello_world_brotli_with_length1.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/ink_annot.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/javascript/xfa_specific/bug_1042915.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/javascript/xfa_specific/bug_1042956.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/javascript/xfa_specific/bug_1043510.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/javascript/xfa_specific/bug_1238_2.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/js.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/launch_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/line_annot.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/linearized.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/linearized_bug_1055.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/many_rectangles_brotli.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/named_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/named_dests_old_style_indirect.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/no_page_count.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfium/testing/resources/non_hex_file_id.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/nonesuch_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/page_tree_empty_node.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/pdf20_minimal.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/pixel/bug_1308.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/pixel/bug_1484283.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/pixel/bug_332462378.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/pixel/bug_335309995.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfium/testing/resources/pixel/bug_828206.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/pixel/bug_830221.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/pixel/direct_content_stream.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/pixel/freetext_annotation_without_da.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/polygon_annot.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/raw_type_text.pdf": {
+    "note": "The only objects the file offers are read-only because a clipping path ends inside them (ADR 0022): refused with its reason, as it must be.",
+    "outcome": "refused:clipping-path"
+  },
+  "pdfium/testing/resources/rectangles_brotli.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/redact_annot.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/redirect.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/repeat_viewer_ref.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfium/testing/resources/shared_form_xobject_matrix.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/simple_thumbnail.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/simple_xfa.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/tagged_nested.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/text_form_color.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/thumbnail_with_empty_stream.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/thumbnail_with_no_filters.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/trailer_as_hexstring.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/trailer_unterminated.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/unsupported_feature.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/uri_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/uri_action_nonascii.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/utf-8.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/version_in_catalog.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/viewer_pref_types.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/viewer_ref.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfium/testing/resources/weblinks.pdf": {
+    "note": "The content stream changed shape under the edit (a sampled object is read-only): refused with its reason, as it must be.",
+    "outcome": "refused:apply: content-not-editable"
+  },
+  "pdfium/testing/resources/xfa/xfa_break_before_after.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/xfa/xfa_combobox.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/xfa/xfa_date_time_edit.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/xfa/xfa_image_edit.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/xfa/xfa_multiline_textfield.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/xref_free_objects.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfium/testing/resources/zero_length_stream.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/160F-2019.pdf": {
+    "note": "A signed file: the save is refused rather than invalidate the signature, as it must.",
+    "outcome": "refused:save: would-invalidate-signatures"
+  },
+  "pdfjs/test/pdfs/ArabicCIDTrueType.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/Brotli-Prototype-FileA.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/ContentStreamCycleType3insideType3.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/ContentStreamNoCycleType3insideType3.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/GHOSTSCRIPT-698804-1-fuzzed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/PDFBOX-3148-2-fuzzed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/PDFBOX-4352-0.pdf": {
+    "note": "Damaged beyond repair: refused as it must be.",
+    "outcome": "refused:syntax"
+  },
+  "pdfjs/test/pdfs/Pages-tree-refs.pdf": {
+    "note": "The page tree refers to itself: refused as it must be, never a hang.",
+    "outcome": "refused:reference-cycle"
+  },
+  "pdfjs/test/pdfs/REDHAT-1531897-0.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfjs/test/pdfs/annotation_hidden_noview.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/annotation_hidden_print.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/arial_unicode_ab_cidfont.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/auth-event-ef-open.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/autoprint.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/autoprint_will_print.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bomb_giant.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1020226.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfjs/test/pdfs/bug1108301.pdf": {
+    "note": "The edit needs a glyph the run's subset font does not hold: refused with its reason, as it must be.",
+    "outcome": "refused:apply: missing-glyph"
+  },
+  "pdfjs/test/pdfs/bug1151216.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1308536.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1365930.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1513120_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1538111.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1539074.1.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1669097.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1675139.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1724918.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1770750.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1782186.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/bug1782564.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1796741.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1802506.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1802888.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1811510.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1811694.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1825002.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1844576.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1844583.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1851498.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1863910.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1865341.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1871353.1.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1871353.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1889122.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1919513.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1922766.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1934157.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1947248_forms.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1947248_text.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/bug1953099.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1963407.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug1978317.pdf": {
+    "note": "The file takes longer than the harness limit to generate or check (huge tiling-pattern or content workloads); the time depends on the machine, so this entry can flap.",
+    "outcome": "timeout"
+  },
+  "pdfjs/test/pdfs/bug1980958.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug2026037.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug2035197_1.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug2035197_2.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/bug2065923.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/checkbox_no_appearance.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/complex_ttf_font.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/dates.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/dates_save.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/doc_actions.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/empty#hash.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/empty.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/empty_protected.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/encrypted-attachment.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/endchar.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/evaljs.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/extractPages_null_in_array.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/fields_order.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/filled-background.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/firefox_logo.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/firefox_stamp.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/freetext_no_appearance.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/freetexts.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/german-umlaut-r.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/glyph_accent.pdf": {
+    "note": "The only objects the file offers are read-only because a clipping path ends inside them (ADR 0022): refused with its reason, as it must be.",
+    "outcome": "refused:clipping-path"
+  },
+  "pdfjs/test/pdfs/inks_basic.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue10084_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue10519_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue10900.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue11016_reduced.pdf": {
+    "note": "The edit needs a glyph the run's subset font does not hold: refused with its reason, as it must be.",
+    "outcome": "refused:apply: missing-glyph"
+  },
+  "pdfjs/test/pdfs/issue11242_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue11555.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue11713.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue11768_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue12295.pdf": {
+    "note": "The file takes longer than the harness limit to generate or check (huge tiling-pattern or content workloads); the time depends on the machine, so this entry can flap.",
+    "outcome": "timeout"
+  },
+  "pdfjs/test/pdfs/issue13003.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue13269.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue13271.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue14023.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue14267.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue14502.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue14705.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue14953.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue14999_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue15441.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue15443.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue15590.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue15594_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue15597.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue15789.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue15815.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue15818.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue15893_reduced.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/issue15977_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue16021.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue16278.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue16473.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue16633.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue17554.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue17998.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue18059.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue18072.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue18099_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue18305.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue18536.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue18561.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue18986.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue19083.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue19176.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue19360.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue19424.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue19484_1.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue19484_2.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue19505.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue19550.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue19800.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue20062.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue20504.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue20504_skia.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue21068.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue215.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue21579.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/issue21890.pdf": {
+    "note": "The edit needs a glyph the run's subset font does not hold: refused with its reason, as it must be.",
+    "outcome": "refused:apply: missing-glyph"
+  },
+  "pdfjs/test/pdfs/issue2391-2.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue2833.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue3323.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue3371.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/issue3885.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue4304.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue4461.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue5238.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue5874.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue5896.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue5954.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue5972.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue5994.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue6010_1.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/issue6010_2.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/issue6127.pdf": {
+    "note": "A signed file: the save is refused rather than invalidate the signature, as it must.",
+    "outcome": "refused:save: would-invalidate-signatures"
+  },
+  "pdfjs/test/pdfs/issue7101.pdf": {
+    "note": "The only objects the file offers are read-only because a clipping path ends inside them (ADR 0022): refused with its reason, as it must be.",
+    "outcome": "refused:clipping-path"
+  },
+  "pdfjs/test/pdfs/issue7507.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue7821.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue7847_radial.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue8565.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue8570.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue8795_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue8960_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue9084.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/issue9105_other.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfjs/test/pdfs/issue9418.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue9655_reduced.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/jpx_numcomps.pdf": {
+    "note": "The check process dies with SIGTRAP after the file opens and its objects list (two JPX images); a renderer crash is likely, not investigated.",
+    "outcome": "crash"
+  },
+  "pdfjs/test/pdfs/js-authors.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/js-colors.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/labelled_pages.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/listbox_actions.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/multiline.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/named_dest_collision_for_editor.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/nonembedded_type1_tounicode.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/operator-in-TJ-array.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/outline_goto_action.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/outlines_for_editor.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/poppler-395-0-fuzzed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/poppler-742-0-fuzzed.pdf": {
+    "note": "No catalog can be found, even after repair: refused as it must be.",
+    "outcome": "refused:missing-root"
+  },
+  "pdfjs/test/pdfs/poppler-85140-0.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/poppler-90-0-fuzzed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/poppler-937-0-fuzzed.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/pr12564.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/pr6531_1.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/pr6531_2.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/prefilled_f1040.pdf": {
+    "note": "A signed file: the save is refused rather than invalidate the signature, as it must.",
+    "outcome": "refused:save: would-invalidate-signatures"
+  },
+  "pdfjs/test/pdfs/print_protection.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/red_stamp.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/resetform.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/resetform_parent.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/rotated_freetexts.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/saslprep-r6.pdf": {
+    "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
+    "outcome": "refused:password-required"
+  },
+  "pdfjs/test/pdfs/secHandler.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/stamps.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/tagged_stamp.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/text_field_own_canvas_calc.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/textfields.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/tiling-pattern-large-steps.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/tiling-pattern-tiny-steps-large.pdf": {
+    "note": "The file takes longer than the harness limit to generate or check (huge tiling-pattern or content workloads); the time depends on the machine, so this entry can flap.",
+    "outcome": "timeout"
+  },
+  "pdfjs/test/pdfs/tiling-pattern-tiny-steps.pdf": {
+    "note": "The file takes longer than the harness limit to generate or check (huge tiling-pattern or content workloads); the time depends on the machine, so this entry can flap.",
+    "outcome": "timeout"
+  },
+  "pdfjs/test/pdfs/type3_advance.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/type3_d0_alpha.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/type3_glyph_error.pdf": {
+    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "outcome": "fail:hayro: pixels changed outside the edited boxes"
+  },
+  "pdfjs/test/pdfs/widget_hidden_print.pdf": {
+    "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
+    "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/xfa_filled_imm1344e.pdf": {
+    "note": "A signed file: the save is refused rather than invalidate the signature, as it must.",
+    "outcome": "refused:save: would-invalidate-signatures"
+  },
   "qpdf/qpdf/qtest/qpdf/20-pages.pdf": {
     "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
     "outcome": "refused:password-required"
