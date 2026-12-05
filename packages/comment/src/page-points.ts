@@ -3,7 +3,11 @@
 // the link tool and Comment mode's tools read.
 
 import type { Viewer } from "@laminapdf/viewer";
-import type { Engine } from "./session.ts";
+
+/** What page space needs of the engine: the open document's page sizes. */
+export interface PageSizes {
+  getState(): { readonly pages: readonly { readonly width: number; readonly height: number }[] };
+}
 
 /** A box in page space: left, top, right, bottom, in points from the page's top-left. */
 type Box = readonly [number, number, number, number];
@@ -26,7 +30,11 @@ export function turn(x: number, y: number, rotation: number): [number, number] {
 export const unturn = (x: number, y: number, rotation: number) => turn(x, y, (360 - rotation) % 360);
 
 /** The page-space point under the pointer, with its page. */
-export function pointOn(viewer: Viewer, engine: Engine, event: { readonly clientX: number; readonly clientY: number }) {
+export function pointOn(
+  viewer: Viewer,
+  engine: PageSizes,
+  event: { readonly clientX: number; readonly clientY: number },
+) {
   const r = viewer.element.getBoundingClientRect();
   const at = viewer.pointAt(event.clientX - r.left, event.clientY - r.top);
   const size = at === undefined ? undefined : engine.getState().pages[at.page];
@@ -36,7 +44,7 @@ export function pointOn(viewer: Viewer, engine: Engine, event: { readonly client
 }
 
 /** The selected text's lines on its first page, in page space. */
-export function selectedLines(viewer: Viewer, engine: Engine, rects: readonly DOMRect[]) {
+export function selectedLines(viewer: Viewer, engine: PageSizes, rects: readonly DOMRect[]) {
   const r = viewer.element.getBoundingClientRect();
   const rotation = viewer.getState().rotation;
   const lines: Box[] = [];

@@ -3,6 +3,7 @@
 // handlers of its commands. It is a tool of Edit, so the mode switcher shows Edit selected. The
 // controller does the work; this is what shows it.
 
+import { KEYS } from "@laminapdf/comment/keys";
 import {
   type CommandRegistry,
   Inspector,
@@ -21,7 +22,6 @@ import {
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useState } from "react";
-import { KEYS } from "../../keys.ts";
 import type { SaveFlow } from "../../save-flow.ts";
 import type { Engine } from "../../session.ts";
 import { ConstraintBanner } from "../banner.tsx";

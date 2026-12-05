@@ -3,7 +3,7 @@
 // picture's white background removed and the checks on what may be uploaded. render.ts turns these
 // into a PNG on a canvas.
 
-import { imageType } from "../image-type.ts";
+import { imageType } from "@laminapdf/comment/image-type";
 
 /** A stroke: `[x, y]` points in pixels on the pad. */
 export type Stroke = readonly (readonly [number, number])[];

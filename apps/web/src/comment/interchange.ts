@@ -5,6 +5,7 @@
 // which opens in a new tab (or window, where the platform has them) or prints.
 
 import { commentsFormat } from "@laminapdf/comment/comment-files";
+import { downloadName } from "@laminapdf/comment/download-name";
 import {
   type CommentScopes,
   exportOptions,
@@ -16,6 +17,7 @@ import {
   summaryCounts,
   summaryRequest,
 } from "@laminapdf/comment/interchange-data";
+import { memoryFile } from "@laminapdf/comment/memory-file";
 import { hiddenAmong, onScreen, type ThreadView } from "@laminapdf/comment/threads";
 import type { Op } from "@laminapdf/sdk";
 import type { Platform, PlatformFile, ToastQueue } from "@laminapdf/ui";
@@ -39,9 +41,7 @@ import {
   startChoice,
 } from "@laminapdf/ui/editing";
 import type { Viewer, ViewerClient } from "@laminapdf/viewer";
-import { downloadName } from "../download-name.ts";
 import { HANDOFF_KEY, type Offer, offer } from "../open/handoff.ts";
-import { memoryFile } from "../open/memory-file.ts";
 import { readSummaryFonts } from "../pdf-font.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";

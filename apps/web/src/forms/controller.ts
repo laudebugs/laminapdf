@@ -10,6 +10,7 @@
 // locks the fields it names, which draw read-only and ask before any change.
 
 import { pdfNow } from "@laminapdf/comment/ops";
+import { pointOn } from "@laminapdf/comment/page-points";
 import { type EndReason, TextEditor } from "@laminapdf/comment/text-editor";
 import type { TextContext, TextEdit, TextNow } from "@laminapdf/comment/text-session";
 import type { FieldBehaviour, FieldValue, FormField, FormScript, Op, SubmitRequest } from "@laminapdf/sdk";
@@ -39,7 +40,6 @@ import {
   type ViewerClient,
 } from "@laminapdf/viewer";
 import { networkMonitor } from "../network/page-feed.ts";
-import { pointOn } from "../page-points.ts";
 import { laminaSansBlob } from "../pdf-font.ts";
 import type { Engine } from "../session.ts";
 import {

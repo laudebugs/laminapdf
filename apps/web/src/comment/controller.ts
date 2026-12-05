@@ -6,6 +6,7 @@
 // (AnnotationGesture). The inspector's changes are changes.ts's; text boxes, typed into in place
 // (C03), are text-boxes.ts's.
 
+import { storeAuthor, storedAuthor } from "@laminapdf/comment/author";
 import { AnnotationChanges } from "@laminapdf/comment/changes";
 import { pageCommentCount } from "@laminapdf/comment/count";
 import { boxInside, pointsOf, strokesHit } from "@laminapdf/comment/erase";
@@ -35,6 +36,7 @@ import {
   type ToUser,
   updateAnnotOp,
 } from "@laminapdf/comment/ops";
+import { pointOn, selectedLines } from "@laminapdf/comment/page-points";
 import { PointerRules, ruled } from "@laminapdf/comment/pointer-rules";
 import {
   markStyle,
@@ -71,8 +73,6 @@ import {
   type Viewer,
   type ViewerClient,
 } from "@laminapdf/viewer";
-import { storeAuthor, storedAuthor } from "../author.ts";
-import { pointOn, selectedLines } from "../page-points.ts";
 import type { Engine } from "../session.ts";
 import { type FileServices, type FilesState, StampsAndFiles } from "./stamps-and-files.ts";
 import { TextBoxes, type TextState } from "./text-boxes.ts";

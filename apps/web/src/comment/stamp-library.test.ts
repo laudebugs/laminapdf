@@ -1,5 +1,5 @@
+import { imageType } from "@laminapdf/comment/image-type";
 import { describe, expect, it } from "vitest";
-import { imageType } from "../image-type.ts";
 import { type CustomStamp, StampLibrary, type StampStore, stampName } from "./stamp-library.ts";
 
 /** A store over a map, as IndexedDB keeps the stamps by ID. */

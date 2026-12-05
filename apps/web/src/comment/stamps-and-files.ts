@@ -10,6 +10,7 @@
 
 import type { Point } from "@laminapdf/comment/marks";
 import { kindName, updateAnnotOp } from "@laminapdf/comment/ops";
+import { pickedFile } from "@laminapdf/comment/picked-file";
 import {
   attachFileOp,
   dynamicLines,
@@ -28,7 +29,6 @@ import type { AttachmentIconName, CustomStampItem, StampChoice } from "@laminapd
 import { laterMessage } from "@laminapdf/ui/editing";
 import type { PageFrame } from "@laminapdf/viewer";
 import { pageToUser } from "@laminapdf/viewer";
-import { pickedFile } from "../picked-file.ts";
 import type { Engine } from "../session.ts";
 import { indexedDbStore, StampLibrary } from "./stamp-library.ts";
 

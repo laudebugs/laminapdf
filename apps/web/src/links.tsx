@@ -5,6 +5,7 @@
 // box that never gets a target leaves nothing behind. Loaded with later.ts once a document is
 // open, so none of it is in the reader's startup script.
 
+import { pointOn, selectedLines, turn } from "@laminapdf/comment/page-points";
 import type { Op, OutlineTarget, PageLink } from "@laminapdf/sdk";
 import { type CommandRegistry, message, type ToastQueue } from "@laminapdf/ui";
 import {
@@ -20,7 +21,6 @@ import {
 import { externalLink, type Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toolsOf } from "./edit-tools.tsx";
-import { pointOn, selectedLines, turn } from "./page-points.ts";
 import type { Engine } from "./session.ts";
 
 /** The event the selection toolbar's Make link dispatches on the viewer's element. */

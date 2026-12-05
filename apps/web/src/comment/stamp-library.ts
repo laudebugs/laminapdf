@@ -3,7 +3,7 @@
 // bytes, not its name or type, so only a real PNG or JPEG becomes a stamp. The storage is a small
 // interface, so the library runs in Node over a map.
 
-import { type ImageType, imageType } from "../image-type.ts";
+import { type ImageType, imageType } from "@laminapdf/comment/image-type";
 
 /** A custom stamp. */
 export interface CustomStamp {

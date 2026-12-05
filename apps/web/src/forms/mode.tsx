@@ -2,6 +2,7 @@
 // banner a signature calls for, the conflict dialog, the Fields rail tab, the status bar's form
 // note and the handlers of its commands. The controller does the work; this is what shows it.
 
+import { downloadStem } from "@laminapdf/comment/download-name";
 import type { FormField } from "@laminapdf/sdk";
 import {
   type CommandRegistry,
@@ -32,7 +33,6 @@ import {
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { downloadStem } from "../download-name.ts";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { SignatureController } from "../sign/controller.ts";

@@ -2,6 +2,8 @@
 // threads read through its worker, again after every edit, undo or redo; the search, filters and
 // sort kept here while the panel is open; and the thread open, the comment selected on the page.
 
+import { useEditStep } from "@laminapdf/comment/edit-step";
+import { KEYS } from "@laminapdf/comment/keys";
 import { kindName } from "@laminapdf/comment/ops";
 import {
   counts,
@@ -35,8 +37,6 @@ import {
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { useEditStep } from "../edit-step.ts";
-import { KEYS } from "../keys.ts";
 import type { CommentController } from "./controller.ts";
 
 /** The document's threads, read again after every step. */

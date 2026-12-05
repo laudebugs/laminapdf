@@ -3,6 +3,8 @@
 // of the edit session. Loaded with later.ts once a document is open, so none of it is in the
 // startup script. "Use current view" and the new bookmarks take the place at the top of the view.
 
+import { useEditStep } from "@laminapdf/comment/edit-step";
+import { KEYS } from "@laminapdf/comment/keys";
 import type { ContentsPlacement, ExplicitDestination, Op, PagePosition } from "@laminapdf/sdk";
 import { Button, downThePage, type KeyPlatform, pageLabel, TOP_PROBE, useStoreState } from "@laminapdf/ui";
 import {
@@ -21,8 +23,6 @@ import {
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { useEditStep } from "./edit-step.ts";
-import { KEYS } from "./keys.ts";
 import { readLaminaSans } from "./pdf-font.ts";
 import type { OutlineEditingProps } from "./rail.tsx";
 import type { Engine } from "./session.ts";

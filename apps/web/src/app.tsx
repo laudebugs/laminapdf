@@ -6,6 +6,7 @@
 // Contents sheet), and the page input takes its page labels. #debug adds the backend switch and the
 // first page's timing.
 
+import { KEYS } from "@laminapdf/comment/keys";
 import {
   type CommandContext,
   CommandRegistry,
@@ -59,7 +60,6 @@ import { type Copy, copier } from "./copy.ts";
 import { APP_NAME, repairsText, windowTitle } from "./document.ts";
 import { type AttachmentsContext, type EditActions, type Editing, type EditMenuId, useEditing } from "./editing.tsx";
 import { type Inspecting, useInspector } from "./inspecting.tsx";
-import { KEYS } from "./keys.ts";
 import type { NetworkMonitor } from "./network/monitor.ts";
 import { NETWORK_PANEL, useNetworkPanel } from "./network/panel.tsx";
 import { clearDocumentCache } from "./offline/document-cache.ts";
