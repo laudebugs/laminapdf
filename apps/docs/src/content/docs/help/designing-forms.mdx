@@ -11,6 +11,8 @@ Nothing changes in your file until you save. Each field you draw, move, rename o
 
 Open the file, choose **Edit** in the mode switcher, then **Tools** and **Form design**. You can also run **Form design** from the command palette. The toolbar changes to the field tools, and the **Fields** tab in the sidebar lists the fields the file has, each with its name and kind. Entering Form design changes nothing. A file certified so that nothing may change shows its banner at once, and any other signed file shows nothing until a change would break a signature.
 
+Form design works on a tablet or a computer, not on a phone. On a tablet the handles are bigger, so a finger can grab them.
+
 Every field on the page is drawn in design style: a dashed edge, a tint and the field's name. **Done** goes back to Edit.
 
 ## Draw a field
@@ -18,8 +20,6 @@ Every field on the page is drawn in design style: a dashed edge, a tint and the 
 Pick a tool: **Text field**, **Check box**, **Radio group**, **Dropdown**, **List box**, **Button** or **Signature**. Then drag on the page to draw the field the size you want, or click to place it at the tool's usual size. The new field gets a name such as `text_1` and is selected, and the tool goes back to **Select**. Escape puts a tool down without drawing.
 
 A radio group starts with two buttons, one below the other; a dropdown and a list box start with three options. Change them in the inspector. The **Date** tool is listed but off: a date field is a text field with a date format, so for now draw a text field and give it a date format.
-
-Form design needs a larger screen than a phone's. On a tablet, the handles are bigger, so a finger can grab them.
 
 ## Select, move and resize
 
@@ -37,7 +37,7 @@ The inspector shows the selected field:
 - **Accessible label** is what screen readers say, and what other apps show as the field's tooltip. Give every field one.
 - **Options** are a dropdown's or list box's choices. Each row has **Move up** and **Remove**, and **Add option** adds one. A dropdown can also **let people type their own answer**.
 - **When filling in** sets **Required** and **Read-only**, and **Several lines** for a text field. Select several fields to set Required and Read-only on all of them as one step.
-- **Hidden when printed** keeps a field off paper, such as a Send button. A PDF/A file prints every field, so there the switch is off.
+- **Hidden when printed** keeps a field off paper, such as a Send button. A PDF/A file must print every field, so there the switch can only make a hidden field print.
 - **Button text** is what a button shows.
 - **Duplicate field** copies a field under a new name, and **Delete field** removes it. Both are undoable.
 
