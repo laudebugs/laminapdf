@@ -46,6 +46,9 @@ export function HeaderFooterTab(props: HeaderFooterTabProps): ReactNode {
     const slots = values.slots.map((was, i) => (i === at ? text : was)) as unknown as HeaderFooterValues["slots"];
     onChange({ slots });
   };
+  const remember = (slot: MarkSlot, input: HTMLInputElement) => {
+    caret.current = { slot, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 };
+  };
   const insert = (token: string) => {
     const { slot, start, end } = caret.current;
     const text = values.slots[MARK_SLOTS.indexOf(slot)] ?? "";
@@ -69,10 +72,11 @@ export function HeaderFooterTab(props: HeaderFooterTabProps): ReactNode {
             label={laterMessage(`pagemarks.slot.${slot}`)}
             value={values.slots[i] ?? ""}
             onChange={(text) => setSlot(slot, text)}
-            onBlur={(event) => {
-              const input = event.target as HTMLInputElement;
-              caret.current = { slot, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 };
-            }}
+            // Kept as the caret moves, not only when the slot loses the focus: a press on a token
+            // button doesn't always take the focus from the slot first (WebKitGTK's doesn't under
+            // WebDriver), and the token then went to the slot that last lost it.
+            onSelect={(event) => remember(slot, event.target as HTMLInputElement)}
+            onBlur={(event) => remember(slot, event.target as HTMLInputElement)}
             {...(props.overlapping === slot ? { description: laterMessage("pagemarks.slot.overlap") } : {})}
           />
         ))}

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { $, browser } from "@wdio/globals";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { closeEveryTab, menuClick, openAndWait } from "./app.ts";
+import { closeEveryTab, focusWindow, menuClick, open, openAndWait, paintsSince } from "./app.ts";
 
 export const TOOLBAR = '[role="toolbar"][aria-label="Edit tools"]';
 
@@ -27,17 +27,34 @@ export async function readByPdfJs(path: string, number = 1): Promise<{ text: str
   }
 }
 
-/** Opens `path` and switches to Edit, waiting for its toolbar. */
+/**
+ * Opens `path`, brings its window to the front and switches to Edit, waiting for its toolbar. A
+ * window in the back gets no focus or blur events under WebKitGTK, and Edit mode's fields need them.
+ */
 export async function edit(path: string): Promise<void> {
   await openAndWait(path);
+  await toEdit();
+}
+
+/** Brings the window to the front and switches to Edit, waiting for its toolbar. */
+async function toEdit(): Promise<void> {
+  await focusWindow();
   await $("aria/Edit").click();
   await $(TOOLBAR).waitForDisplayed({ timeoutMsg: "Edit mode's toolbar didn't show" });
 }
 
-/** Closes `path`, opens it again from the disk and switches to Edit: what was saved, read back by the engine. */
+/**
+ * Closes `path`, opens it again from the disk and switches to Edit: what was saved, read back by the
+ * engine. The reader goes back to the page last read, so any page drawn sharp will do.
+ */
 export async function reopen(path: string): Promise<void> {
   await closeEveryTab();
-  await edit(path);
+  const since = await open(path);
+  await browser.waitUntil(async () => (await paintsSince(since)).some((paint) => paint.state === "sharp"), {
+    timeout: 15_000,
+    timeoutMsg: `${path} wasn't drawn when it opened again`,
+  });
+  await toEdit();
 }
 
 /** Waits until `count` edits are unsaved. */
