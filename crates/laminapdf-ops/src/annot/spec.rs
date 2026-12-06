@@ -149,7 +149,7 @@ impl AnnotSpec {
         match self {
             Self::TextMarkup(m) => !m.quads.is_empty() && geom::finite(m.quads.iter().flatten().copied()),
             Self::Note(n) => geom::finite([n.at]),
-            Self::Caret(c) => geom::finite(geom::corners(&c.rect)),
+            Self::Caret(c) => geom::finite(geom::corners(&c.rect)) && matches!(c.rotation, 0 | 90 | 180 | 270),
             Self::Ink(_) | Self::Shape(_) | Self::Line(_) | Self::Poly(_) => {
                 self.drawing().is_some_and(|d| d.is_valid())
             }
@@ -534,6 +534,23 @@ impl AnnotSpecPatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_caret_is_valid_only_at_a_quarter_turn() {
+        let rect = UserSpaceRect::from_corners(0.0, 0.0, 6.0, 10.0);
+        for (turn, valid) in [
+            (0, true),
+            (90, true),
+            (180, true),
+            (270, true),
+            (45, false),
+            (100, false),
+            (360, false),
+        ] {
+            let spec = AnnotSpec::Caret(Caret::new(rect).with_rotation(turn));
+            assert_eq!(spec.is_valid(), valid, "rotation {turn}");
+        }
+    }
 
     #[test]
     fn a_spec_reads_its_type_from_the_wire() {

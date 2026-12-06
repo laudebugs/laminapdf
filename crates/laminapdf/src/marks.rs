@@ -107,7 +107,10 @@ impl Document {
     ) -> Result<Edited> {
         let mut strike = self.mark_text(page, MarkupKind::StrikeOut, lines)?;
         let (id, frame) = self.page_frame(page)?;
-        let mut caret = AddAnnot::new(id, AnnotSpec::Caret(Caret::new(caret_after(&frame, lines)).with_rotation(frame.rotate().degrees())));
+        let mut caret = AddAnnot::new(
+            id,
+            AnnotSpec::Caret(Caret::new(caret_after(&frame, lines)).with_rotation(frame.rotate().degrees())),
+        );
         caret.common = common.clone();
         caret.common.contents = Some(replacement.to_owned());
         caret.common.group_with = None;

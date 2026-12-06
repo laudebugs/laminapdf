@@ -83,7 +83,10 @@ fn a_caret_keeps_the_turn_of_its_page() {
         assert_eq!(caret.rotation, rotate, "/Rotate {rotate}");
         doc.apply(vec![op.into()]).unwrap();
         let annots = saved_and_reopened(&mut doc);
-        assert!(annots.iter().any(|a| a.subtype == "Caret" && a.has_appearance), "/Rotate {rotate}");
+        assert!(
+            annots.iter().any(|a| a.subtype == "Caret" && a.has_appearance),
+            "/Rotate {rotate}"
+        );
     }
 }
 

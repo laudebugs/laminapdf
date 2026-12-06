@@ -204,7 +204,12 @@ pub(super) fn read_spec(dict: &Dict) -> Option<AnnotSpec> {
                 caret.symbol = CaretSymbol::Paragraph;
             }
             let turn = dict.get("Rotate").and_then(Object::as_int).unwrap_or(0).rem_euclid(360);
-            caret.rotation = u16::try_from(turn - turn % 90).unwrap_or(0);
+            // Only a quarter turn is one: any other value is no turn at all.
+            caret.rotation = if turn % 90 == 0 {
+                u16::try_from(turn).unwrap_or(0)
+            } else {
+                0
+            };
             Some(AnnotSpec::Caret(caret))
         }
         b"FreeText" => super::freetext::read(dict).map(|r| AnnotSpec::FreeText(r.text)),
@@ -306,6 +311,7 @@ mod tests {
         assert_eq!(caret(270), Some(AnnotSpec::Caret(Caret::new(rect).with_rotation(270))));
         assert_eq!(caret(-90), Some(AnnotSpec::Caret(Caret::new(rect).with_rotation(270))));
         assert_eq!(caret(45), Some(AnnotSpec::Caret(Caret::new(rect))));
+        assert_eq!(caret(100), Some(AnnotSpec::Caret(Caret::new(rect))));
     }
 
     #[test]

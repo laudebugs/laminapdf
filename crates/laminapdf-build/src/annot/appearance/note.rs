@@ -189,7 +189,7 @@ pub(crate) fn caret(symbol: CaretSymbol, rect: UserSpaceRect, rotation: u16, pai
     let (w, h) = (frame.width, frame.height);
     let caret_h = if paragraph { h / 2.0 } else { h };
     // Upright, the drawing stays where it always was; turned, it is drawn in the turned frame.
-    let turned = rotation != 0;
+    let turned = matches!(rotation, 90 | 180 | 270);
     if turned {
         drawn.content.save_state();
         drawn.content.transform(frame.matrix.map(n));
