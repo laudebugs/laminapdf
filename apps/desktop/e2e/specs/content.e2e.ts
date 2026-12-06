@@ -7,13 +7,12 @@ import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Key } from "webdriverio";
-import { fixture, menuClick, openAndWait } from "../app.ts";
+import { closeEveryTab, fixture, menuClick, openAndWait } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "content");
 const PAGE = '.lamina-page[data-page-index="0"]';
 const TOOLBAR = '[role="toolbar"][aria-label="Edit tools"]';
-const INSPECTOR = '[role="complementary"][aria-label="Added content"]';
 
 /** A fresh copy of hello.pdf, to edit and save. */
 function copyOfHello(name: string): string {
@@ -78,11 +77,16 @@ async function waitUnsaved(count: number, why: string): Promise<void> {
   });
 }
 
-/** Waits for the inspector to name the selected object `heading`. */
+/**
+ * Waits for the inspector to name the selected object `heading`. One selector, since a chained
+ * `$` doesn't wait for the panel it starts from.
+ */
 async function inspecting(heading: string): Promise<void> {
-  await $(INSPECTOR)
-    .$(`//*[self::h2 or self::h3][normalize-space(.)=${JSON.stringify(heading)}]`)
-    .waitForDisplayed({ timeoutMsg: `the inspector didn't show a ${heading}` });
+  await $(
+    `//*[contains(@class, "paper-inspector")]//h2[normalize-space(.)=${JSON.stringify(heading)}]`,
+  ).waitForDisplayed({
+    timeoutMsg: `the inspector didn't show a ${heading}`,
+  });
 }
 
 /** Opens the Page marks menu and chooses `item`. */
@@ -114,6 +118,7 @@ describe("Edit mode", () => {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
   });
+  afterEach(closeEveryTab);
 
   it("types text into a box drawn on the page, and saves it", async () => {
     const path = copyOfHello("text.pdf");
@@ -139,7 +144,9 @@ describe("Edit mode", () => {
     const rectangle = $('//*[@role="menuitemradio"][contains(normalize-space(.), "Rectangle")]');
     await rectangle.waitForDisplayed({ timeoutMsg: "no Rectangle in Choose shape" });
     await rectangle.click();
-    await drag([100, 300], [220, 360]);
+    // The menu's closing covers the page for a moment: the press waits until it has gone.
+    await rectangle.waitForExist({ reverse: true, timeoutMsg: "Choose shape's menu stayed open" });
+    await drag([100, 120], [220, 170]);
     await inspecting("Rectangle");
     await waitUnsaved(1, "the rectangle");
 
@@ -152,7 +159,8 @@ describe("Edit mode", () => {
     await edit(path);
     await pageMarks("Watermark…");
     const add = await dialog("Page marks");
-    await add.$("aria/Text").setValue("DRAFT");
+    // The field labelled Text, not the radio button of the same name that chooses words over a picture.
+    await add.$('.//input[not(@type="radio") and not(@type="checkbox")]').setValue("DRAFT");
     const button = add.$("button=Add watermark");
     await browser.waitUntil(() => button.isEnabled(), { timeoutMsg: "Add watermark stayed off" });
     await button.click();
