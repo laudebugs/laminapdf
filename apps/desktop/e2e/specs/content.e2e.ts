@@ -160,11 +160,20 @@ async function symbol(name: string): Promise<void> {
   await picker.waitForDisplayed({ reverse: true, timeoutMsg: "Insert symbol stayed open" });
 }
 
-/** Waits until the box holds `text`. */
+/** Waits until the box holds `text`; a timeout says what it held. */
 async function typedInto(box: ChainablePromiseElement, text: string): Promise<void> {
-  await browser.waitUntil(async () => (await box.getValue()) === text, {
-    timeoutMsg: `the box doesn't hold ${JSON.stringify(text)}`,
-  });
+  let held = "";
+  await browser
+    .waitUntil(
+      async () => {
+        held = await box.getValue();
+        return held === text;
+      },
+      { timeoutMsg: "" },
+    )
+    .catch(() => {
+      throw new Error(`the box holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`);
+    });
 }
 
 /** Waits until `count` edits are unsaved. */
@@ -231,6 +240,7 @@ describe("Edit mode", () => {
     // first would send the rest into its search field.
     await typedInto(box, "Reviewed ");
     await symbol("right arrow");
+    await typedInto(box, "Reviewed →");
     await box.addValue(" done");
     await typedInto(box, "Reviewed → done");
     await browser.keys(Key.Escape);
