@@ -71,10 +71,15 @@ export function HeaderFooterTab(props: HeaderFooterTabProps): ReactNode {
             key={slot}
             label={laterMessage(`pagemarks.slot.${slot}`)}
             value={values.slots[i] ?? ""}
-            onChange={(text) => setSlot(slot, text)}
-            // Kept as the caret moves, not only when the slot loses the focus: a press on a token
-            // button doesn't always take the focus from the slot first (WebKitGTK's doesn't under
-            // WebDriver), and the token then went to the slot that last lost it.
+            // Kept as the text changes and the caret moves, not only when the slot loses the focus:
+            // a press on a token button doesn't always take the focus from the slot first
+            // (WebKitGTK's doesn't under WebDriver), and the token then went to the slot that last
+            // lost it.
+            onChange={(text) => {
+              setSlot(slot, text);
+              const input = grid.current?.querySelectorAll("input")[i];
+              if (input !== undefined) remember(slot, input);
+            }}
             onSelect={(event) => remember(slot, event.target as HTMLInputElement)}
             onBlur={(event) => remember(slot, event.target as HTMLInputElement)}
             {...(props.overlapping === slot ? { description: laterMessage("pagemarks.slot.overlap") } : {})}
