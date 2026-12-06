@@ -1,4 +1,4 @@
-// The View settings popover's Page layout field (D9h): one page at a time, two pages side by side
+// The View settings popover's Page layout field: one page at a time, two pages side by side
 // or one continuous column. The same names as the command palette's and the desktop's View menu.
 
 import type { ReactNode } from "react";

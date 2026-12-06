@@ -1,4 +1,4 @@
-// View ▸ Page layout (D9h): one page at a time, two pages side by side or one continuous column,
+// View ▸ Page layout: one page at a time, two pages side by side or one continuous column,
 // for every document. The choice is kept in localStorage, as the appearance is, and applied to each
 // viewer the reader opens.
 
