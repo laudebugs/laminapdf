@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E6 plan §2.3](../../plans/editor/e6-adding-content.md#23-page-marks) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [E6g](../done/E6g-page-marks-dialog.md), [E6j](../ongoing/E6j-desktop-content-tools.md) |
+| Depends on | [E6g](../done/E6g-page-marks-dialog.md), [E6j](../done/E6j-desktop-content-tools.md) |
 | ADRs | Follows [0008](../../decisions/0008-desktop-shell.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e6k-desktop-page-marks` |
 | PR title | `feat(desktop): the Page marks dialog` |
@@ -15,7 +15,7 @@
 
 ## Goal
 
-The desktop reader gets the Page marks dialog and Manage page marks that [E6g](../done/E6g-page-marks-dialog.md) built for the web. E6g's controller and dialogs are in `@laminapdf/content` (`src/page-marks/`, moved there by [E6j](../ongoing/E6j-desktop-content-tools.md)'s step 2) and `@laminapdf/ui`; the desktop has its own engine client, so the two calls the web's viewer client gained, `pageMarks()` and `textRuns(index)`, have to cross the engine protocol first. E6g left the desktop out, as [E6e](../done/E6e-content-tools-ui.md) did, because that work is another agent's.
+The desktop reader gets the Page marks dialog and Manage page marks that [E6g](../done/E6g-page-marks-dialog.md) built for the web. E6g's controller and dialogs are in `@laminapdf/content` (`src/page-marks/`, moved there by [E6j](../done/E6j-desktop-content-tools.md)'s step 2) and `@laminapdf/ui`; the desktop has its own engine client, so the two calls the web's viewer client gained, `pageMarks()` and `textRuns(index)`, have to cross the engine protocol first. E6g left the desktop out, as [E6e](../done/E6e-content-tools-ui.md) did, because that work is another agent's.
 
 Found by E6j (2026-12-06): E6j's step 3a mounts Edit mode on the desktop, Page marks included, and both calls cross the protocol (`Query::TextRuns`, `Query::PageMarks`) with a protocol round-trip test and an engine test. What is left here is the scenarios for each kind of mark and the capability rows.
 
@@ -23,7 +23,7 @@ Found by E6j (2026-12-06): E6j's step 3a mounts Edit mode on the desktop, Page m
 
 - [E6g](../done/E6g-page-marks-dialog.md) and [A03](../../design/paper/add-edit-content.md#a03-watermark-header-and-footer-dialog)
 - `apps/desktop/src/engine/desktop-engine-client.ts`: the desktop's implementation of the viewer client, which has neither call yet
-- [E6j](../ongoing/E6j-desktop-content-tools.md): Edit mode on the desktop, which the dialog's commands switch to
+- [E6j](../done/E6j-desktop-content-tools.md): Edit mode on the desktop, which the dialog's commands switch to
 
 ## Scope
 

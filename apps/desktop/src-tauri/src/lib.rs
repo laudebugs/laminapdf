@@ -28,6 +28,7 @@ mod motion;
 mod network;
 mod open;
 mod opened;
+mod pictures;
 mod prefs;
 mod print;
 mod recent;
@@ -249,6 +250,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(open::OpenWorker::start(app.handle().clone())?);
     app.manage(windows::Windows::default());
     app.manage(unsaved::Unsaved::default());
+    app.manage(pictures::Pictures::default());
     app.manage(folders::Folders::default());
     app.manage(several::Several::default());
     app.manage(tab_drag::TabDrag::default());
@@ -324,6 +326,8 @@ macro_rules! app_commands {
             commands::text_runs,
             commands::page_marks,
             commands::document_metadata,
+            pictures::take_picture,
+            pictures::clipboard_picture,
             commands::plan_edit_text,
             commands::add_blob,
             attachments::pick_attachments,
@@ -432,6 +436,8 @@ pub fn run() -> Result<(), DesktopError> {
             e2e::e2e_menu_click,
             e2e::e2e_menu_snapshot,
             e2e::e2e_place_cursor,
+            e2e::e2e_drop,
+            e2e::e2e_copy_picture,
             print::e2e_print_to_file,
             crash::commands::e2e_crash_main_panic,
             crash::commands::e2e_crash_engine_panic,
@@ -568,6 +574,7 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             window.state::<session::locate::Held>().closed(window.label());
             window.state::<open::PendingOpens>().closed(window.label());
             window.state::<several::Several>().closed(window.label());
+            window.state::<pictures::Pictures>().forget(window.label());
             menu::closed(window.app_handle(), window.label());
             windows::changed(window.app_handle());
         }

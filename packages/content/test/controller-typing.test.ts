@@ -452,3 +452,23 @@ describe("added text typed into again", () => {
     expect(ops.map((op) => op.op)).toEqual(["updateContentObject"]);
   });
 });
+
+describe("text typed into a box that then loses the focus", () => {
+  it("keeps what the box holds when the focus moves to the symbol picker, and inserts the symbol after it", async () => {
+    const { controller, box } = await world();
+    controller.openText(0, BOX);
+    await settled();
+    box().focus();
+    // Keys that reached the box without an input event, as a WebDriver's do on WebKitGTK and WebView2.
+    box().value = "Reviewed ";
+    box().setSelectionRange(9, 9);
+    const inspector = { closest: () => ({}) };
+    (document as unknown as { activeElement: unknown }).activeElement = inspector;
+    box().listeners.get("blur")?.({ relatedTarget: inspector });
+    controller.pickSymbol(true);
+    // Anything that draws the layer again meanwhile: here a change of size.
+    controller.setLook({ size: 14 });
+    controller.insertSymbol("→");
+    expect(box().value).toBe("Reviewed →");
+  });
+});

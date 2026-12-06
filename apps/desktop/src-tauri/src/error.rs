@@ -57,6 +57,10 @@ pub enum DesktopError {
     /// Writing the document's file failed; the file is as it was. Rust's I/O errors carry no path.
     #[error("the file could not be written: {0}")]
     Write(std::io::Error),
+    /// The window asked for a picture with none kept for it: none was dropped or read from the
+    /// clipboard since it last took one.
+    #[error("no such picture is waiting for this window")]
+    NoPicture,
     /// A background task of the shell failed (the file dialog's thread).
     #[error("the desktop shell failed: {0}")]
     Internal(String),
@@ -85,6 +89,7 @@ impl DesktopError {
                 std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => "disk-full",
                 _ => "write-failed",
             },
+            Self::NoPicture => "no-picture",
             Self::Internal(_) => "internal",
         }
     }

@@ -1,6 +1,7 @@
 // Pictures for Edit mode (Paper A02): reading a file the picker, a drop or a paste gave, and the
-// size it is placed at. JPEG and PNG only (the core takes no others; the desktop converts what its
-// OS can decode, a later todo), so a file of another kind is named to the person, not dropped.
+// size it is placed at. The core takes JPEG and PNG only, so a picture of another kind the browser
+// or the OS can decode (GIF, WebP, BMP, TIFF, AVIF; HEIC on macOS) is converted to PNG here, at the
+// edge; one nothing here can decode is named to the person, not dropped.
 
 import { imageType } from "@laminapdf/comment/image-type";
 import { MARGIN } from "./geometry.ts";
@@ -18,19 +19,42 @@ export interface ReadImage {
 /** CSS pixels to points: a picture 96 px wide is 72 pt wide. */
 const POINTS_PER_PIXEL = 0.75;
 
-/** Reads `file` as a picture; undefined when it is not a JPEG or PNG the browser can decode. */
+/**
+ * Reads `file` as a picture: a JPEG or PNG as it is, another kind the browser can decode converted
+ * to PNG. Undefined when nothing here can decode it.
+ */
 export async function readImage(file: {
   readonly name: string;
   arrayBuffer(): Promise<ArrayBuffer>;
 }): Promise<ReadImage | undefined> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = imageType(bytes);
-  if (type === undefined) return undefined;
+  let bitmap: ImageBitmap;
   try {
-    const bitmap = await createImageBitmap(new Blob([bytes], { type }));
+    bitmap = await createImageBitmap(new Blob([bytes], type === undefined ? {} : { type }));
+  } catch {
+    return undefined;
+  }
+  try {
     const size = { width: bitmap.width, height: bitmap.height };
+    if (type !== undefined) return { name: file.name, bytes, type, ...size };
+    const png = await pngOf(bitmap);
+    return png === undefined ? undefined : { name: file.name, bytes: png, type: "image/png", ...size };
+  } finally {
     bitmap.close();
-    return { name: file.name, bytes, type, ...size };
+  }
+}
+
+/** `bitmap` drawn and written as PNG; undefined where the browser has no canvas to do it. */
+async function pngOf(bitmap: ImageBitmap): Promise<Uint8Array | undefined> {
+  if (typeof OffscreenCanvas === "undefined" || bitmap.width === 0 || bitmap.height === 0) return undefined;
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d");
+    if (context === null) return undefined;
+    context.drawImage(bitmap, 0, 0);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    return new Uint8Array(await blob.arrayBuffer());
   } catch {
     return undefined;
   }

@@ -654,8 +654,10 @@ export class ContentLayer {
     e.style.fontStyle = editor.style.italic ? "italic" : "normal";
     e.style.textAlign = editor.style.align;
     e.setAttribute("aria-label", editor.label);
-    // Another box takes its own text, focused or not; the same one keeps what is being typed.
-    if (slot.box !== editor.rect || (e.value !== editor.text && document.activeElement !== e)) e.value = editor.text;
+    // Another box takes its own text, focused or not; the same one keeps what it holds, which is
+    // what was typed, even without the focus (the inspector or the symbol picker has it) and even
+    // when the keys came without an input event, as WebKitGTK's and WebView2's WebDriver send them.
+    if (slot.box !== editor.rect) e.value = editor.text;
     slot.box = editor.rect;
     this.#fit(slot);
   }

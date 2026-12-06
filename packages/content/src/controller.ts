@@ -1467,6 +1467,11 @@ export class ContentController {
    * Whether nothing on the pages may change: editing is blocked, or the file's limits forbid
    * changing its content (the worker refuses such an edit too, `edit-forbidden`).
    */
+  /** Whether the document may change: no session blocks it and nothing forbids editing. */
+  editable(): boolean {
+    return !this.#locked();
+  }
+
   #locked(): boolean {
     const { blocked, forbidden } = this.#viewer.edits.getState();
     return blocked !== undefined || forbidden.includes("edit");
@@ -1923,8 +1928,7 @@ export class ContentController {
     // A comment file goes on to the window, where it opens Import (comment/comment-files.ts).
     if (files.length === 0 || carriesComments(event.dataTransfer) || this.#locked()) return;
     event.preventDefault();
-    const at = pointOn(this.#viewer, this.#engine, event);
-    void this.placeFiles(files, at === undefined ? undefined : { page: at.page, point: { x: at.x, y: at.y } });
+    void this.placeAt(files, event);
   }
 
   #paste(event: ClipboardEvent): void {
@@ -1933,7 +1937,22 @@ export class ContentController {
     const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
     if (files.length === 0 || this.#locked()) return;
     event.preventDefault();
-    void this.placeFiles(files);
+    void this.placeAt(files);
+  }
+
+  /**
+   * Places the first picture of `files` where it was dropped, at `client` in the viewport (CSS
+   * pixels), or on the page in view without one or off every page. Nothing is placed while the
+   * document can't be edited. The desktop calls it with the pictures the OS drops or pastes, which
+   * the webview never sees as DOM events.
+   */
+  async placeAt(
+    files: readonly File[],
+    client?: { readonly clientX: number; readonly clientY: number },
+  ): Promise<void> {
+    if (files.length === 0 || this.#locked()) return;
+    const at = client === undefined ? undefined : pointOn(this.#viewer, this.#engine, client);
+    await this.placeFiles(files, at === undefined ? undefined : { page: at.page, point: { x: at.x, y: at.y } });
   }
 
   // Layer and state.

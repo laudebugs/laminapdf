@@ -136,9 +136,9 @@ describe("listenForOsOpens", () => {
   it("follows a drag over the window until it leaves", async () => {
     const { seen, handlers } = recorder();
     await listenForOsOpens(tauriShell(), handlers);
-    await emit(DRAG_ENTER_EVENT, { pdfs: 2, others: 1 });
+    await emit(DRAG_ENTER_EVENT, { pdfs: 2, pictures: 1, others: 1 });
     await emit(DRAG_LEAVE_EVENT, null);
-    expect(seen.drags).toEqual([{ pdfs: 2, others: 1 }, undefined]);
+    expect(seen.drags).toEqual([{ pdfs: 2, pictures: 1, others: 1 }, undefined]);
   });
 
   it("names the dropped files that aren't PDFs", async () => {
