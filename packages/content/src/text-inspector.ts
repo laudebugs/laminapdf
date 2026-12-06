@@ -92,7 +92,7 @@ function styleProps(
         { id: "file", label: laterMessage("content.text.fontInFile") },
         ...fontOptions(controller, "file").filter((o) => o.id !== "file"),
       ],
-      onChange: (id) => void tool.setFont(id),
+      onChange: (id) => void controller.chooseFont(id, (fontId) => void tool.setFont(fontId)),
       onAddFont: () => void controller.addFont(),
     },
     size: { value: first?.fontSize ?? 12, onChange: (size) => void tool.style({ size }) },

@@ -10,6 +10,7 @@ const FACE: SystemFont = {
   weight: 400,
   italic: false,
   embeddable: true,
+  size: 300_000,
 };
 
 describe("desktopFonts", () => {

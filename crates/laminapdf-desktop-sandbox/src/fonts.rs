@@ -53,6 +53,8 @@ struct Listed {
     offset: u32,
     tables: Vec<Table>,
     embeddable: bool,
+    /// The face's size as a font file of its own, in bytes.
+    size: u64,
 }
 
 /// A listed face as a font picker names it.
@@ -70,6 +72,8 @@ pub struct PickableFace {
     pub italic: bool,
     /// Whether its licence (`OS/2` `fsType`) lets a document embed it.
     pub embeddable: bool,
+    /// Its size as a font file of its own, in bytes: what [`FontServer::read`] returns.
+    pub size: u64,
 }
 
 impl SystemFonts {
@@ -122,8 +126,15 @@ impl SystemFonts {
                 weight: listed.face.weight,
                 italic: listed.face.italic,
                 embeddable: listed.embeddable,
+                size: listed.size,
             })
             .collect()
+    }
+
+    /// Whether face `id` may be embedded; none for a face not listed.
+    #[must_use]
+    pub fn embeddable(&self, id: u32) -> Option<bool> {
+        self.faces.get(id as usize).map(|listed| listed.embeddable)
     }
 
     fn add_file(&mut self, path: &Path) -> io::Result<()> {
@@ -161,6 +172,7 @@ impl SystemFonts {
                 offset,
                 tables,
                 embeddable: described.embeddable,
+                size,
             });
         }
         Ok(())
@@ -215,10 +227,13 @@ impl BackgroundFonts {
 
     /// The list, once the scan has ended; an empty one if the scan couldn't run.
     fn list(&self) -> Option<&SystemFonts> {
-        let scan = self.scan.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(scan) = scan {
-            let _ = scan.join();
+        // The lock is held while the scan ends, so a caller that comes meanwhile (an engine, or
+        // the font picker) waits for it too rather than finding no handle and no list.
+        let mut scan = self.scan.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(running) = scan.take() {
+            let _ = running.join();
         }
+        drop(scan);
         self.list.get()
     }
 }
@@ -228,6 +243,12 @@ impl BackgroundFonts {
     #[must_use]
     pub fn pickable(&self) -> Vec<PickableFace> {
         self.list().map(SystemFonts::pickable).unwrap_or_default()
+    }
+
+    /// Whether face `id` may be embedded, once the scan has ended; none for a face not listed.
+    #[must_use]
+    pub fn embeddable(&self, id: u32) -> Option<bool> {
+        self.list().and_then(|list| list.embeddable(id))
     }
 }
 

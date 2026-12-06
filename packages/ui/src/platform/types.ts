@@ -289,6 +289,8 @@ export interface SystemFont {
   readonly italic: boolean;
   /** Whether its licence (`OS/2` `fsType`) lets a document embed it; `read` refuses one that doesn't. */
   readonly embeddable: boolean;
+  /** Its size as a font file of its own, in bytes: what `read` returns. */
+  readonly size: number;
 }
 
 /** The fonts on the computer. */

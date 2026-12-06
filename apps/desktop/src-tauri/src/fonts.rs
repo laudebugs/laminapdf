@@ -24,6 +24,7 @@ pub(crate) struct SystemFont {
     weight: u16,
     italic: bool,
     embeddable: bool,
+    size: u64,
 }
 
 impl From<PickableFace> for SystemFont {
@@ -35,6 +36,7 @@ impl From<PickableFace> for SystemFont {
             weight: face.weight,
             italic: face.italic,
             embeddable: face.embeddable,
+            size: face.size,
         }
     }
 }
@@ -54,13 +56,10 @@ pub(crate) async fn system_fonts(app: tauri::AppHandle) -> Result<Vec<SystemFont
 #[tauri::command]
 pub(crate) async fn system_font(app: tauri::AppHandle, id: u32) -> Result<tauri::ipc::Response, DesktopError> {
     let fonts = Arc::clone(&app.state::<SystemFontList>().0);
-    let bytes = tauri::async_runtime::spawn_blocking(move || {
-        let face = fonts.pickable().into_iter().find(|face| face.id == id);
-        match face {
-            None => Err(DesktopError::NoFont),
-            Some(face) if !face.embeddable => Err(DesktopError::FontNotEmbeddable),
-            Some(_) => fonts.read(id).map_err(DesktopError::Io),
-        }
+    let bytes = tauri::async_runtime::spawn_blocking(move || match fonts.embeddable(id) {
+        None => Err(DesktopError::NoFont),
+        Some(false) => Err(DesktopError::FontNotEmbeddable),
+        Some(true) => fonts.read(id).map_err(DesktopError::Io),
     })
     .await
     .map_err(|error| DesktopError::Internal(error.to_string()))??;

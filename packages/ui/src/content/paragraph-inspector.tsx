@@ -105,6 +105,7 @@ function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disa
           value: f.id,
           label: f.note === undefined ? f.label : `${f.label} — ${f.note}`,
           ...(f.disabled === true ? { isDisabled: true } : {}),
+          ...(f.group === undefined ? {} : { group: f.group }),
         }))}
         value="file"
         isDisabled={disabled}

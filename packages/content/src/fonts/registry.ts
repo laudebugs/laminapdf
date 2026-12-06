@@ -51,7 +51,7 @@ export type FontFileProblem =
   | "too-big";
 
 /** The largest font file taken, in bytes: a font with every script is about 25 MB. */
-const MAX_FONT_BYTES = 32 * 1024 * 1024;
+export const MAX_FONT_BYTES = 32 * 1024 * 1024;
 
 /** A refused font file. */
 export class FontFileError extends Error {

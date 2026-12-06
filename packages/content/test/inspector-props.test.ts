@@ -1,4 +1,5 @@
 import type { SystemFont } from "@laminapdf/ui";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseRange } from "../src/fonts/ranges.ts";
 import { FontRegistry } from "../src/fonts/registry.ts";
@@ -13,9 +14,12 @@ import {
   withInset,
 } from "../src/inspector-props.ts";
 
+/** A real font file, as a face read from the computer would be. */
+const NOTO_SANS = new Uint8Array(readFileSync(new URL("../../../fixtures/fonts/NotoSans-Regular.ttf", import.meta.url)));
+
 /** A face on the computer: a regular one unless `face` says otherwise. */
 function face(id: number, family: string, face: Partial<SystemFont> = {}): SystemFont {
-  return { id, family, style: "Regular", weight: 400, italic: false, embeddable: true, ...face };
+  return { id, family, style: "Regular", weight: 400, italic: false, embeddable: true, size: 100_000, ...face };
 }
 
 /** Enough of a controller for `fontOptions`, with `computer` as the fonts on the computer. */
@@ -80,6 +84,24 @@ describe("what the inspector reads off an object", () => {
       "helvetica",
     ).filter((o) => o.group !== undefined);
     expect([option?.disabled, option?.note]).toEqual([true, "This font’s licence doesn’t allow saving it into a PDF."]);
+  });
+
+  it("lists a font too big to use but doesn't let it be chosen", () => {
+    const [option] = fontOptions(controllerWith([face(1, "Huge", { size: 40 << 20 })]) as never, "helvetica").filter(
+      (o) => o.group !== undefined,
+    );
+    expect([option?.disabled, option?.note]).toEqual([true, "Huge is too big to use as a font."]);
+  });
+
+  it("lists a family by a face it may embed when its regular face may not be", () => {
+    const faces = [face(1, "Avenir", { embeddable: false }), face(2, "Avenir", { weight: 500 })];
+    expect(familyFaces(faces).map((f) => f.id)).toEqual([2]);
+  });
+
+  it("keeps a font picked from the computer among the session's while the computer's list is missing", () => {
+    const controller = controllerWith([]);
+    const added = controller.registry.add("Avenir Next", NOTO_SANS, "system");
+    expect(fontOptions(controller as never, added.id).map((o) => o.id)).toContain(added.id);
   });
 
   it("names a font picked from the computer by its id in the session's fonts", () => {

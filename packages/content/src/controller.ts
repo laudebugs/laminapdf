@@ -101,6 +101,9 @@ const registry = new FontRegistry();
 /** The registry's id for each face on the computer picked this session, by the face's id. */
 const computerIds = new Map<number, string>();
 
+/** What a font select calls a font on the computer before it was read: `computer:` and its face's id. */
+export const COMPUTER_FONT = "computer:";
+
 /** The faces on the computer being read, by id, so two quick picks read a face once. */
 const computerReads = new Map<number, Promise<string | undefined>>();
 
@@ -186,6 +189,8 @@ export class ContentController {
   readonly #host: ContentHost;
   /** The fonts on the computer, once listed; empty while they are listed, or where there are none. */
   #computer: readonly SystemFont[] | undefined;
+  /** Counts the fonts chosen in a font select, so a slow read applies only if none came after it. */
+  #fontChoice = 0;
   readonly #fonts: DocumentFonts;
   readonly #layer: ContentLayer;
   readonly #originals: Originals;
@@ -328,7 +333,11 @@ export class ContentController {
           this.#computer = list;
           this.#set({ known: this.#state.known + 1 });
         },
-        (error: unknown) => console.warn("listing the computer's fonts failed", error),
+        (error: unknown) => {
+          // Asked again the next time the select is drawn.
+          console.warn("listing the computer's fonts failed", error);
+          this.#computer = undefined;
+        },
       );
     }
     return this.#computer;
@@ -345,11 +354,31 @@ export class ContentController {
   }
 
   /**
-   * Sets new text, or the text being edited, in `face` from the computer: its bytes are read and
-   * added to the session's fonts the first time. A face that can't be used says why.
+   * Sets new text, or the text being edited, in font `id` from a font select, by `apply`. A font on
+   * the computer (`computer:<face>`) is read and added to the session's fonts the first time; a face
+   * that can't be used says why. Only the latest choice is applied: a slow read that ends after
+   * another font was chosen is dropped.
    */
-  async pickComputerFont(face: SystemFont, apply: (change: Partial<Look>) => void): Promise<void> {
-    let pending = computerIds.has(face.id) ? Promise.resolve(computerIds.get(face.id)) : computerReads.get(face.id);
+  async chooseFont(id: string, apply: (fontId: string) => void): Promise<void> {
+    this.#fontChoice += 1;
+    const mine = this.#fontChoice;
+    if (!id.startsWith(COMPUTER_FONT)) {
+      apply(id);
+      return;
+    }
+    const face = (this.#computer ?? []).find((f) => `${COMPUTER_FONT}${f.id}` === id);
+    if (face === undefined) return;
+    const picked = await this.#pickComputerFont(face);
+    if (picked === undefined) return;
+    this.#set({ known: this.#state.known + 1 });
+    if (mine === this.#fontChoice) apply(picked);
+  }
+
+  /** The session's id for `face`, read and added the first time; undefined when it can't be used. */
+  #pickComputerFont(face: SystemFont): Promise<string | undefined> {
+    const known = computerIds.get(face.id);
+    if (known !== undefined) return Promise.resolve(known);
+    let pending = computerReads.get(face.id);
     if (pending === undefined) {
       pending = this.#readComputerFont(face);
       computerReads.set(face.id, pending);
@@ -358,10 +387,7 @@ export class ContentController {
         if (id !== undefined) computerIds.set(face.id, id);
       });
     }
-    const id = await pending;
-    if (id === undefined) return;
-    this.#set({ known: this.#state.known + 1 });
-    apply({ fontId: id });
+    return pending;
   }
 
   async #readComputerFont(face: SystemFont): Promise<string | undefined> {

@@ -197,9 +197,16 @@ async function chooseComputerFont(): Promise<string> {
     return option.text;
   }, KNOWN_FAMILIES);
   if (family === undefined) throw new Error("no font on the computer can be picked");
-  await browser.waitUntil(async () => !(await select.getValue()).startsWith("computer:"), {
-    timeoutMsg: `${family} wasn't read`,
-  });
+  // The select names the font once it is read and set: until then it shows the font before.
+  await browser.waitUntil(
+    async () =>
+      (await browser.execute(
+        () =>
+          globalThis.document.querySelector<HTMLSelectElement>(".paper-inspector select:has(optgroup)")
+            ?.selectedOptions[0]?.text,
+      )) === family,
+    { timeoutMsg: `${family} wasn't read` },
+  );
   return family;
 }
 
