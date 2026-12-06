@@ -388,7 +388,14 @@ const fn fake_answer(query: &Query) -> &'static str {
         | Query::LabelRanges
         | Query::Outline
         | Query::NamedDestinations
-        | Query::Attachments => "[]",
+        | Query::Attachments
+        | Query::AddedObjects { .. }
+        | Query::ContentObjects { .. }
+        | Query::TextRuns { .. } => "[]",
+        Query::PathDetails { .. } => r#"{"path":{"steps":[]},"lineWidth":1,"dash":[]}"#,
+        Query::PlanEditText { .. } => {
+            r#"{"page":"p1.0","ordinal":2,"start":0,"end":3,"fidelity":"exact","substitutions":[],"grewBy":0}"#
+        }
         Query::NamedDestination { .. } => "null",
         Query::InitialView => concat!(
             r#"{"open":{"kind":"default"},"preferences":{"hideToolbar":false,"hideMenubar":false,"#,

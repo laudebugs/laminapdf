@@ -14,6 +14,7 @@
 //!   younger than [`STALLED`]. A job that runs longer (a hostile file looping in the parser or
 //!   PDFium) stops the beats, and the main process kills and restarts the engine.
 
+mod content_data;
 pub mod crash;
 mod edit;
 pub mod fonts;

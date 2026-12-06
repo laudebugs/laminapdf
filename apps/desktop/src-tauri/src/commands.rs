@@ -351,6 +351,94 @@ pub(crate) async fn attachment_checksum(
     query(window, &engines, doc, Query::AttachmentChecksum { id }).await
 }
 
+/// The objects Lamina PDF added to page `index` as page content, for Edit mode: the engine's
+/// `AddedObject[]` JSON.
+#[tauri::command]
+pub(crate) async fn added_objects(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    index: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::AddedObjects { index }).await
+}
+
+/// The objects page `index` draws, with the document's edits, for Edit mode: the engine's
+/// `PageObjectJs[]` JSON.
+#[tauri::command]
+pub(crate) async fn content_objects(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    index: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::ContentObjects { index }).await
+}
+
+/// The points and the paint of the path `object` (an `ObjectRef` as JSON) on page `index`: the
+/// engine's `PathDetailsJs` JSON.
+#[tauri::command]
+pub(crate) async fn path_details(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    index: u32,
+    object: String,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::PathDetails { index, object }).await
+}
+
+/// The runs of text page `index` shows, with the document's edits, for Edit mode's text tool: the
+/// engine's `ContentTextRunJs[]` JSON.
+#[tauri::command]
+pub(crate) async fn text_runs(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    index: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::TextRuns { index }).await
+}
+
+/// What the `editText` op `op` (its arguments as JSON) would do, without doing it: the engine's
+/// `TextEditReport` JSON.
+#[tauri::command]
+pub(crate) async fn plan_edit_text(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+    op: String,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::PlanEditText { op }).await
+}
+
+/// Keeps the request's bytes (a picture or a font Edit mode places) in the edit session of the
+/// document its `doc` header names, and returns the ID its ops name them by. The bytes come as the
+/// raw body, not as JSON: a photo of 10 MB would be a JSON array of ten million numbers.
+#[tauri::command]
+pub(crate) async fn add_blob(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, DesktopError> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(DesktopError::Internal(
+            "add_blob takes the bytes as the raw body".to_owned(),
+        ));
+    };
+    let doc = request
+        .headers()
+        .get("doc")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u32>().ok())
+        .ok_or(DesktopError::UnknownDocument)?;
+    let bytes = bytes.clone();
+    let engines = Arc::clone(&engines);
+    tauri::async_runtime::spawn_blocking(move || engines.add_blob(window.label(), DocId(doc), &bytes))
+        .await
+        .map_err(|error| DesktopError::Internal(error.to_string()))?
+}
+
 /// Asks the window's engine `query` about `doc` off the async runtime's threads.
 async fn query(
     window: tauri::WebviewWindow,

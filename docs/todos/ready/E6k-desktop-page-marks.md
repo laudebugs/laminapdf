@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E6 plan §2.3](../../plans/editor/e6-adding-content.md#23-page-marks) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [E6g](../done/E6g-page-marks-dialog.md), [E6j](./E6j-desktop-content-tools.md) |
+| Depends on | [E6g](../done/E6g-page-marks-dialog.md), [E6j](../ongoing/E6j-desktop-content-tools.md) |
 | ADRs | Follows [0008](../../decisions/0008-desktop-shell.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e6k-desktop-page-marks` |
 | PR title | `feat(desktop): the Page marks dialog` |
@@ -21,7 +21,7 @@ The desktop reader gets the Page marks dialog and Manage page marks that [E6g](.
 
 - [E6g](../done/E6g-page-marks-dialog.md) and [A03](../../design/paper/add-edit-content.md#a03-watermark-header-and-footer-dialog)
 - `apps/desktop/src/engine/desktop-engine-client.ts`: the desktop's implementation of the viewer client, which has neither call yet
-- [E6j](E6j-desktop-content-tools.md): Edit mode on the desktop, which the dialog's commands switch to
+- [E6j](../ongoing/E6j-desktop-content-tools.md): Edit mode on the desktop, which the dialog's commands switch to
 
 ## Scope
 

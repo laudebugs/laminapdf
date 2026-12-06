@@ -330,8 +330,8 @@ impl Engines {
         }
     }
 
-    /// Keeps `bytes`, a file to attach, in `doc`'s edit session, and returns the ID an `attachFile`
-    /// op names them by. The engine forgets them if it restarts.
+    /// Keeps `bytes` (a file to attach, a picture or a font to place) in `doc`'s edit session, and
+    /// returns the ID an op names them by. The engine forgets them if it restarts.
     pub(crate) fn add_blob(&self, window: &str, doc: DocId, bytes: &[u8]) -> Result<String, DesktopError> {
         self.check(window, doc)?;
         match ask_sending(&self.engine(window)?, |req| ToEngine::AddBlob { req, doc }, bytes)?.0 {

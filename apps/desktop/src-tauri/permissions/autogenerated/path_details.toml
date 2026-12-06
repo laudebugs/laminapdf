@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-path-details"
+description = "Enables the path_details command without any pre-configured scope."
+commands.allow = ["path_details"]
+
+[[permission]]
+identifier = "deny-path-details"
+description = "Denies the path_details command without any pre-configured scope."
+commands.deny = ["path_details"]

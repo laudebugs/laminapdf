@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plan-edit-text"
+description = "Enables the plan_edit_text command without any pre-configured scope."
+commands.allow = ["plan_edit_text"]
+
+[[permission]]
+identifier = "deny-plan-edit-text"
+description = "Denies the plan_edit_text command without any pre-configured scope."
+commands.deny = ["plan_edit_text"]

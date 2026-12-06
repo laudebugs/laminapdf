@@ -17,9 +17,10 @@
 //! pass, so that is what the web calls the new pixels. The medians go to
 //! `<out>/desktop-reload.json`, and the table to `<out>/reload.md`.
 //!
-//! The edit turns the page a quarter: the engine is built without the builder's appearance writer
-//! and refuses `addContentObject` (`appearance-unavailable`). A turn writes the same appended
-//! revision and reopens PDFium the same way.
+//! The edit turns the page a quarter, where the web harness places a picture: when this bench was
+//! written the engine had no appearance writer and refused `addContentObject`. It has one now
+//! (`content-edit`), but a turn writes the same appended revision and reopens PDFium the same way,
+//! so the figures stay comparable with the baselines recorded.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

@@ -1,16 +1,18 @@
 //! The reads the Organise mode asks of a document as its edits leave it (`ToEngine::Query`): what
 //! an op log would break before it applies, a page's boxes for Page boxes…, and the label ranges
-//! for Page labels…. Each answer is JSON in `@laminapdf/sdk`'s shape (`Violation[]`,
+//! for Page labels…; the panels' reads; and Edit mode's, of what the pages draw and what was added
+//! to them. Each answer is JSON in `@laminapdf/sdk`'s shape (`Violation[]`,
 //! `PageBoxesRead`, `PageLabelRange[]`), which the webview reads as it is, so the web reader's
 //! dialogs run unchanged over it.
 
 use laminapdf::extract::{PageText, TextOptions};
 use laminapdf::{
-    Document, ModificationClass, OpLog, PageGeometry, Restriction, SignatureInfo, UserSpaceRect, Violation,
+    Document, EditText, ModificationClass, OpLog, PageGeometry, Restriction, SignatureInfo, UserSpaceRect, Violation,
 };
 use laminapdf_desktop_protocol::Query;
 use serde::Serialize;
 
+use crate::content_data::{PageObjectData, PathDetailsData, TextRunData};
 use crate::navigation_data::{AttachmentData, InitialViewData, NamedDestinationData, OutlineData, TargetData, XmpData};
 
 /// The answer to `query` on `doc`, as JSON.
@@ -74,6 +76,29 @@ pub(crate) fn answer(doc: &Document, query: &Query) -> Result<String, String> {
         Query::PageText { index } => serde_json::to_string(&PageGlyphsData::from(
             &doc.page_text(*index, &TextOptions::new()).map_err(code)?,
         )),
+        Query::AddedObjects { index } => serde_json::to_string(&doc.added_objects(*index).map_err(code)?),
+        Query::ContentObjects { index } => serde_json::to_string(
+            &doc.content_objects(*index)
+                .map_err(code)?
+                .iter()
+                .map(PageObjectData::from)
+                .collect::<Vec<_>>(),
+        ),
+        Query::PathDetails { index, object } => {
+            let object = serde_json::from_str(object).map_err(|_| "invalid-argument".to_owned())?;
+            serde_json::to_string(&PathDetailsData::from(doc.path_details(*index, object).map_err(code)?))
+        }
+        Query::TextRuns { index } => serde_json::to_string(
+            &doc.text_runs(*index)
+                .map_err(code)?
+                .iter()
+                .map(TextRunData::from)
+                .collect::<Vec<_>>(),
+        ),
+        Query::PlanEditText { op } => {
+            let op: EditText = serde_json::from_str(op).map_err(|_| "invalid-argument".to_owned())?;
+            serde_json::to_string(&doc.plan_edit_text(&op).map_err(code)?)
+        }
     };
     json.map_err(|_| "internal".to_owned())
 }
@@ -300,6 +325,43 @@ mod tests {
         assert_eq!(page["quads"].as_array().map(Vec::len), Some(glyphs * 8));
         assert_eq!(page["glyphText"].as_str().map(str::to_owned), Some(spelled));
         assert_eq!(runs[0]["glyphRange"], serde_json::json!([0, glyphs]));
+    }
+
+    /// The keys of `value`, an object, sorted.
+    fn keys(value: &Value) -> Vec<&str> {
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .map_or_else(Vec::new, |o| o.keys().map(String::as_str).collect());
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn edit_modes_reads_should_answer_in_the_sdk_shapes() {
+        let doc = open("golden/vectors.pdf");
+        let objects = json(&doc, &Query::ContentObjects { index: 0 });
+        let path = objects
+            .as_array()
+            .and_then(|all| all.iter().find(|o| o["kind"] == "path"))
+            .expect("the page draws a path");
+        let details = json(
+            &doc,
+            &Query::PathDetails {
+                index: 0,
+                object: path["object"].to_string(),
+            },
+        );
+        let runs = json(&open("golden/hello.pdf"), &Query::TextRuns { index: 0 });
+        // The webview reads these names (`PageObjectJs`, `PathDetailsJs`, `ContentTextRunJs`).
+        assert_eq!(
+            (keys(path), keys(&path["object"]), keys(&details), keys(&runs[0])),
+            (
+                vec!["bounds", "clipped", "kind", "masked", "object"],
+                vec!["hash", "ordinal"],
+                vec!["dash", "fill", "lineWidth", "path", "stroke"],
+                vec!["bounds", "fontName", "fontSize", "line", "run", "text"],
+            )
+        );
     }
 
     #[test]

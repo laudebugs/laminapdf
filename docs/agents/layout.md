@@ -121,7 +121,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     fonts.rs (PDFium's system fonts, asked of the main process); --sandbox-selftest[=<probe>]
 │   │                    #     (feature `selftest`, selftest.rs), tests/sandbox_selftest.rs (D2c); print.rs (the print bands'
 │   │                    #     maths: band height, the dpi a page fits, BGRA; D4c); properties.rs (E1j: the Properties dialog's facts, metadata
-│   │                    #     and XMP packet in @laminapdf/ui's shapes, as JSON)
+│   │                    #     and XMP packet in @laminapdf/ui's shapes, as JSON);
+│   │                    #     query.rs (`ToEngine::Query`'s reads), with navigation_data.rs and content_data.rs (E6j: Edit
+│   │                    #     mode's reads) mirroring the wasm crate's JSON shapes
 │   ├── laminapdf-desktop-sandbox/  # edge, unpublished: the engine's sandbox (ADR 0008 §5), both halves: spawn_sandboxed /
 │   │                    #     SandboxSpawner (Windows: job, Low-IL restricted token + start-up impersonation, mitigation
 │   │                    #     policies, CreateProcessAsUserW; Unix: only fds 0–2 inherited; macOS: memory watchdog; names
