@@ -53,7 +53,7 @@ export function HeaderFooterTab(props: HeaderFooterTabProps): ReactNode {
     // A slot that still has the focus says where its caret is now: a press that doesn't take the
     // focus (WebKitGTK's under WebDriver) leaves it there, and moving the caret there fired nothing.
     const inputs = Array.from(grid.current?.querySelectorAll("input") ?? []);
-    const focused = inputs.findIndex((input) => input === input.ownerDocument.activeElement);
+    const focused = inputs.indexOf(grid.current?.ownerDocument.activeElement as HTMLInputElement);
     const focusedSlot = MARK_SLOTS[focused];
     const focusedInput = inputs[focused];
     if (focusedSlot !== undefined && focusedInput !== undefined) remember(focusedSlot, focusedInput);
