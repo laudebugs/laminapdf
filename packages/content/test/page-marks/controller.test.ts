@@ -1,6 +1,7 @@
 import { WATERMARK_DEFAULT } from "@laminapdf/ui/editing";
 import { describe, expect, it, vi } from "vitest";
 import { FontRegistry } from "../../src/fonts/registry.ts";
+import * as images from "../../src/images.ts";
 import { PageMarksController } from "../../src/page-marks/controller.ts";
 
 /** A promise settled from outside. */
@@ -11,6 +12,11 @@ function gate<T = void>() {
   });
   return { promise, open };
 }
+
+vi.mock("../../src/images.ts", async (original) => ({
+  ...(await original<typeof import("../../src/images.ts")>()),
+  readImage: vi.fn(),
+}));
 
 describe("Page marks controller", () => {
   it("offers neither symbol subset in its font selects", () => {
@@ -81,5 +87,59 @@ describe("Page marks controller", () => {
     expect(marks.getState().working).toBeUndefined();
     expect(toasts.add).toHaveBeenCalledOnce();
     marks.dispose();
+  });
+
+  describe("editing a picture mark in a reopened file", () => {
+    const BLOB = "ab".repeat(32);
+    const mark = { watermark: { mark: { image: { blob: BLOB } } } };
+
+    function controller(picture: ((index: number, id: string) => Promise<Uint8Array | undefined>) | undefined) {
+      const addBlob = vi.fn(async () => BLOB);
+      const engine = {
+        getState: () => ({ pages: [{ id: "p1", label: "1" }], fileName: "report.pdf" }),
+        pageMarks: async () => [[{ id: "logo", mark, hideable: false }]],
+        wouldViolate: async () => [],
+        conformance: async () => ({}),
+        addBlob,
+        pageMarkPicture: picture,
+      };
+      const viewer = { edits: { getState: () => ({ history: { position: 0 } }), subscribe: () => () => undefined } };
+      const content = { documentFonts: { idOf: () => undefined } };
+      const marks = new PageMarksController(engine as never, viewer as never, content as never, {} as never);
+      return { marks, addBlob, engine };
+    }
+
+    it("shows the picture the file keeps and puts its bytes back in the document", async () => {
+      vi.mocked(images.readImage).mockResolvedValue({
+        name: "Picture",
+        bytes: new Uint8Array([1, 2, 3]),
+        type: "image/png",
+        width: 10,
+        height: 20,
+      });
+      vi.stubGlobal("URL", { createObjectURL: () => "blob:picture", revokeObjectURL: () => undefined });
+      const { marks, addBlob } = controller(async () => new Uint8Array([1, 2, 3]));
+      await marks.openManage();
+
+      await marks.edit("logo");
+
+      expect(addBlob).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
+      const start = marks.getState().dialog?.start;
+      expect(start?.mode === "edit" && start.edit.image?.width).toBe(10);
+      marks.dispose();
+      vi.unstubAllGlobals();
+    });
+
+    it("opens without a picture when the engine can't read it", async () => {
+      const { marks, addBlob } = controller(undefined);
+      await marks.openManage();
+
+      await marks.edit("logo");
+
+      expect(addBlob).not.toHaveBeenCalled();
+      const start = marks.getState().dialog?.start;
+      expect(start?.mode === "edit" && start.edit.image).toBeUndefined();
+      marks.dispose();
+    });
   });
 });
