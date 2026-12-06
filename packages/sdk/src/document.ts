@@ -1808,6 +1808,7 @@ export class Document extends Handle<BaseGlue> {
         this.apply([{ op: "updatePageMark", args: { id, mark, modified, pages: this.#pageIds(pages) } }]),
       deletePageMark: (pages, id) => this.apply([{ op: "deletePageMark", args: { id, pages: this.#pageIds(pages) } }]),
       pageMarks: (index) => this.call(() => this.#doc.pageMarks(index)),
+      pageMarkPicture: (index, id) => this.call(() => this.#doc.pageMarkPicture(index, id)),
     };
   }
 

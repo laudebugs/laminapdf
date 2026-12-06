@@ -314,7 +314,7 @@
     },
     "extract": {
       "glueGzip": 7700,
-      "wasmGzip": 2602600
+      "wasmGzip": 2603800
     },
     "render_hayro": {
       "glueGzip": 5000,
@@ -326,12 +326,12 @@
     },
     "text": {
       "glueGzip": 7880,
-      "wasmGzip": 3037400
+      "wasmGzip": 3038600
     }
   },
   "packages": {
     "@laminapdf/sdk": {
-      "jsGzip": 35700
+      "jsGzip": 35800
     },
     "@laminapdf/sdk/worker": {
       "jsGzip": 5750

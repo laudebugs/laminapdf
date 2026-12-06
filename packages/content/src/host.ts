@@ -41,6 +41,11 @@ export interface ContentEngine {
   planEditText(index: number, run: TextRunRef, text: string, fonts?: readonly AnnotFont[]): Promise<TextEditReport>;
   /** The page marks (headers, footers, watermarks, Bates numbers) on each page, page by page. */
   pageMarks(): Promise<PageMarkInfo[][]>;
+  /**
+   * The file of the picture the page mark `id` shows on page `index`, when the file keeps it. Absent where the
+   * engine can't read it, which leaves a picture mark to ask for its picture again after a reopen.
+   */
+  pageMarkPicture?(index: number, id: string): Promise<Uint8Array | undefined>;
   /** The signatures `ops` would break, so a page mark on a signed file can say so before it is added. */
   wouldViolate(ops: readonly Op[]): Promise<Violation[]>;
   /** The PDF/A and PDF/UA claims of the file's metadata: a PDF/UA file wants alternative text for a picture. */

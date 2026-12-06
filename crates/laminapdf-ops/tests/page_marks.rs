@@ -17,7 +17,7 @@ use laminapdf_model::{PageId, PdfDate};
 use laminapdf_ops::{
     AddBackground, AddContentObject, AddText, AddWatermark, AnnotColor, AnnotFont, Applied, ApplyBates, ContentId,
     ContentObjectSpec, DeleteContentObject, DeletePageMark, Document, MarkContent, MarkMargins, Op, Origin, PageMark,
-    SetHeaderFooter, Slot, UpdateContentObject, UpdatePageMark, added_objects, page_marks,
+    SetHeaderFooter, Slot, UpdateContentObject, UpdatePageMark, added_objects, page_mark_picture, page_marks,
 };
 
 fn doc(name: &str) -> Document {
@@ -1085,6 +1085,105 @@ mod review {
         let all = pages(&doc);
         doc.applied(AddWatermark::new(id("logo"), all, MarkContent::Image { blob }, date()));
         assert_eq!(forms(&doc, 2).len(), 1);
+    }
+}
+
+mod picture {
+    use laminapdf_save::{Save, SaveOptions};
+
+    use super::*;
+
+    fn reopened(doc: &mut Document) -> Document {
+        let mut out = Vec::new();
+        doc.save(&mut out, &SaveOptions::default()).unwrap();
+        open(&out).with_appearances(AnnotationAppearances)
+    }
+
+    #[test]
+    fn a_picture_watermark_gives_its_file_back_after_a_save_and_reopen() {
+        let mut doc = doc("corpus/outline.pdf");
+        let file = fixture("content/add/logo-alpha.png");
+        let blob = doc.add_blob(file.clone());
+        let all = pages(&doc);
+        doc.applied(AddWatermark::new(id("logo"), all, MarkContent::Image { blob }, date()));
+        let again = reopened(&mut doc);
+        let first = pages(&again).remove(0);
+        assert_eq!(page_mark_picture(&again, &first, &id("logo")).unwrap(), Some(file));
+    }
+
+    #[test]
+    fn a_text_watermark_has_no_picture() {
+        let mut doc = doc("corpus/outline.pdf");
+        let all = pages(&doc);
+        doc.applied(AddWatermark::new(id("draft"), all.clone(), text("DRAFT", 48.0), date()));
+        assert_eq!(page_mark_picture(&doc, &all[0], &id("draft")).unwrap(), None);
+    }
+
+    fn watermark(blob: laminapdf_ops::BlobId) -> PageMark {
+        PageMark::Watermark(laminapdf_ops::WatermarkSpec::new(MarkContent::Image { blob }))
+    }
+
+    #[test]
+    fn an_update_that_changes_the_picture_keeps_the_new_one() {
+        let mut doc = doc("corpus/outline.pdf");
+        let all = pages(&doc);
+        let blob = doc.add_blob(fixture("content/add/logo-alpha.png"));
+        doc.applied(AddWatermark::new(
+            id("logo"),
+            all.clone(),
+            MarkContent::Image { blob },
+            date(),
+        ));
+        let photo = fixture("images/photo-rgb.jpg");
+        let blob = doc.add_blob(photo.clone());
+        doc.applied(UpdatePageMark::new(id("logo"), all.clone(), watermark(blob), date()));
+        assert_eq!(page_mark_picture(&doc, &all[0], &id("logo")).unwrap(), Some(photo));
+    }
+
+    #[test]
+    fn an_update_that_keeps_the_picture_keeps_its_stream() {
+        let mut doc = doc("corpus/outline.pdf");
+        let all = pages(&doc);
+        let file = fixture("content/add/logo-alpha.png");
+        let blob = doc.add_blob(file.clone());
+        doc.applied(AddWatermark::new(
+            id("logo"),
+            all.clone(),
+            MarkContent::Image { blob },
+            date(),
+        ));
+        let mut faded = laminapdf_ops::WatermarkSpec::new(MarkContent::Image { blob });
+        faded.angle = 30.0;
+        // Only the second page: the other two keep what they had.
+        doc.applied(UpdatePageMark::new(
+            id("logo"),
+            vec![all[1].clone()],
+            PageMark::Watermark(faded),
+            date(),
+        ));
+        for page in &all {
+            assert_eq!(
+                page_mark_picture(&doc, page, &id("logo")).unwrap().as_deref(),
+                Some(file.as_slice())
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_update_leaves_the_picture_as_it_was() {
+        let mut doc = doc("corpus/outline.pdf");
+        let all = pages(&doc);
+        let file = fixture("content/add/logo-alpha.png");
+        let blob = doc.add_blob(file.clone());
+        doc.applied(AddWatermark::new(
+            id("logo"),
+            all.clone(),
+            MarkContent::Image { blob },
+            date(),
+        ));
+        let bad = doc.add_blob(b"not an image".to_vec());
+        doc.refused(UpdatePageMark::new(id("logo"), all.clone(), watermark(bad), date()));
+        assert_eq!(page_mark_picture(&doc, &all[0], &id("logo")).unwrap(), Some(file));
     }
 }
 

@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 pub use mark_ops::{AddBackground, AddWatermark, ApplyBates, SetHeaderFooter, UpdatePageMark};
 pub use mark_types::{BatesSpec, HeaderFooterSpec, MarkContent, MarkMargins, PageMark, Slot, WatermarkSpec};
-pub use marks::{DeletePageMark, PageMarkInfo, page_marks};
+pub use marks::{DeletePageMark, PageMarkInfo, page_mark_picture, page_marks};
 pub(crate) use pdfa::{MAX_FORM_DEPTH, PdfaPages, pdfa_pages};
 use place::{Mark, Placement, Private, drawing, fade, mark_form, place_form, scan};
 pub use spec::{Alt, ContentId, ContentLayer, ContentObjectSpec, PathSpec, Stroke, StrokeDash, TextBlock};
@@ -264,6 +264,7 @@ pub(crate) fn add_object(
         alt: add.tagging.alt().cloned(),
         layer: add.layer,
         mark: None,
+        picture: None,
     };
     mark_form(doc, form, &private, add.modified)?;
     let mark = match add.tagging {

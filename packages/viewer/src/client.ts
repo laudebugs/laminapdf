@@ -673,6 +673,12 @@ export class ViewerClient {
     return this.call("pageMarks", [this.#document?.id ?? 0], call);
   }
 
+  /** The file of the picture the page mark `id` on page `index` shows, or `undefined` when the mark keeps none. */
+  async pageMarkPicture(index: number, id: string, call?: ViewerCallOptions): Promise<Uint8Array | undefined> {
+    if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
+    return this.call("pageMarkPicture", [index, id, this.#document?.id ?? 0], call);
+  }
+
   /** The objects page `index` draws, in painting order, as the open document's edits leave them, with their boxes in page space. */
   async contentObjects(index: number, call?: ViewerCallOptions): Promise<PageObject[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
