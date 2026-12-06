@@ -47,7 +47,7 @@ A corpus of real documents with scripted edits (text change, image replace, path
 - [x] Corpus: the external qpdf corpus (provenance in `fixtures/corpus/`), 639 files
 - [x] Scripts: generated per file, the same way every run, so not committed (`fixtures/edit-corpus/` holds only the expected outcomes)
 - [x] Harness: `edit_corpus` example and `cargo xtask edit-corpus`; PDFium and hayro (pdf.js has no render adapter here)
-- [ ] Capability check: classify the 79 files `expected.json` marks UNEXAMINED (a box a few pixels too small, a renderer difference or a product bug), fix or explain each, then verify the E7 rows. The harness already found and fixed one bug (docs/bugs/font-name-through-reference)
+- [ ] Capability check: classify the files `expected.json` marks UNEXAMINED (73 at first; 44 now classed as a box estimate too small for tall glyphs, a Type 3 font, or a hayro difference; 29 left) (a box a few pixels too small, a renderer difference or a product bug), fix or explain each, then verify the E7 rows. The harness already found and fixed one bug (docs/bugs/font-name-through-reference)
 
 ## Acceptance criteria
 

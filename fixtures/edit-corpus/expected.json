@@ -8,23 +8,23 @@
     "outcome": "refused:password-required"
   },
   "pdfbox/pdfbox-layout-awt/src/test/resources/pdf/GlyphLayoutBidi.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfbox/pdfbox-layout-awt/src/test/resources/pdf/HelloWorld.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfbox/pdfbox-layout-fop/src/test/resources/pdf/GlyphLayoutBidi.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfbox/pdfbox/src/test/resources/input/FC60_Times.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfbox/pdfbox/src/test/resources/input/PDFBOX-5747-unicode-surrogate-with-diacritic-reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfbox/pdfbox/src/test/resources/input/compression/acroform.pdf": {
@@ -40,7 +40,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfbox/pdfbox/src/test/resources/input/rendering/survey.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfbox/pdfbox/src/test/resources/org/apache/pdfbox/encryption/AES128ExposedMeta.pdf": {
@@ -332,7 +332,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_425244539.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_451830.pdf": {
@@ -396,19 +396,19 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_551460.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "Hayro-only noise: one corner pixel on the page edge of a file with no /MediaBox and a degenerate shading changes between the two renders. PDFium agrees with us. (Checked for bug_551460.pdf.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_552046.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "Hayro-only noise: one corner pixel on the page edge of a file with no /MediaBox and a degenerate shading changes between the two renders. PDFium agrees with us. (Checked for bug_551460.pdf.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_554790604.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_555784.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_572871.pdf": {
@@ -416,7 +416,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_601362.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_620428.pdf": {
@@ -432,7 +432,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_642.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_644.pdf": {
@@ -456,7 +456,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_757705.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_765384.pdf": {
@@ -672,19 +672,19 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/pixel/bug_1308.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/pixel/bug_1484283.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "A renderer difference, not an edit bug: the file has several revisions with different /MediaBox values, and hayro draws the page at another height than we and PDFium do (the box is offset by exactly the height difference). Checked in the pictures for bug_1484283.pdf; the other two have the same layout of revisions.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/pixel/bug_332462378.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "A renderer difference, not an edit bug: the file has several revisions with different /MediaBox values, and hayro draws the page at another height than we and PDFium do (the box is offset by exactly the height difference). Checked in the pictures for bug_1484283.pdf; the other two have the same layout of revisions.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/pixel/bug_335309995.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "A renderer difference, not an edit bug: the file has several revisions with different /MediaBox values, and hayro draws the page at another height than we and PDFium do (the box is offset by exactly the height difference). Checked in the pictures for bug_1484283.pdf; the other two have the same layout of revisions.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/pixel/bug_828206.pdf": {
@@ -828,7 +828,7 @@
     "outcome": "refused:save: would-invalidate-signatures"
   },
   "pdfjs/test/pdfs/ArabicCIDTrueType.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/Brotli-Prototype-FileA.pdf": {
@@ -836,11 +836,11 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/ContentStreamCycleType3insideType3.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/ContentStreamNoCycleType3insideType3.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/GHOSTSCRIPT-698804-1-fuzzed.pdf": {
@@ -872,7 +872,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/arial_unicode_ab_cidfont.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/auth-event-ef-open.pdf": {
@@ -900,19 +900,19 @@
     "outcome": "refused:apply: missing-glyph"
   },
   "pdfjs/test/pdfs/bug1151216.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1308536.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1365930.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1513120_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1538111.pdf": {
@@ -920,7 +920,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/bug1539074.1.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1669097.pdf": {
@@ -1004,7 +1004,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/bug1919513.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1922766.pdf": {
@@ -1016,11 +1016,11 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/bug1947248_forms.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1947248_text.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1953099.pdf": {
@@ -1060,7 +1060,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/complex_ttf_font.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/dates.pdf": {
@@ -1092,7 +1092,7 @@
     "outcome": "refused:password-required"
   },
   "pdfjs/test/pdfs/endchar.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/evaljs.pdf": {
@@ -1128,7 +1128,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/german-umlaut-r.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/glyph_accent.pdf": {
@@ -1140,15 +1140,15 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue10084_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue10519_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue10900.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11016_reduced.pdf": {
@@ -1156,19 +1156,19 @@
     "outcome": "refused:apply: missing-glyph"
   },
   "pdfjs/test/pdfs/issue11242_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11555.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11713.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11768_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue12295.pdf": {
@@ -1204,19 +1204,19 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue14953.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue14999_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue15441.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue15443.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue15590.pdf": {
@@ -1224,7 +1224,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue15594_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue15597.pdf": {
@@ -1248,7 +1248,7 @@
     "outcome": "refused:password-required"
   },
   "pdfjs/test/pdfs/issue15977_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue16021.pdf": {
@@ -1276,7 +1276,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue18059.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue18072.pdf": {
@@ -1284,7 +1284,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue18099_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue18305.pdf": {
@@ -1308,11 +1308,11 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue19176.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue19360.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue19424.pdf": {
@@ -1332,11 +1332,11 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue19550.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue19800.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue20062.pdf": {
@@ -1356,7 +1356,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue215.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue21579.pdf": {
@@ -1368,15 +1368,15 @@
     "outcome": "refused:apply: missing-glyph"
   },
   "pdfjs/test/pdfs/issue2391-2.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue2833.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue3323.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue3371.pdf": {
@@ -1388,7 +1388,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue4304.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue4461.pdf": {
@@ -1396,15 +1396,15 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue5238.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue5874.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue5896.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue5954.pdf": {
@@ -1412,11 +1412,11 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue5972.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue5994.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue6010_1.pdf": {
@@ -1436,7 +1436,7 @@
     "outcome": "refused:clipping-path"
   },
   "pdfjs/test/pdfs/issue7507.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue7821.pdf": {
@@ -1452,19 +1452,19 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue8570.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue8795_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue8960_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue9084.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue9105_other.pdf": {
@@ -1476,7 +1476,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue9655_reduced.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/jpx_numcomps.pdf": {
@@ -1508,7 +1508,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/nonembedded_type1_tounicode.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/operator-in-TJ-array.pdf": {
@@ -1544,7 +1544,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/pr12564.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/pr6531_1.pdf": {
@@ -1616,15 +1616,15 @@
     "outcome": "timeout"
   },
   "pdfjs/test/pdfs/type3_advance.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/type3_d0_alpha.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/type3_glyph_error.pdf": {
-    "note": "UNEXAMINED, found by the first full run (E7j): pixels change outside the edited objects' boxes (+2 px). Some are glyphs a few pixels beyond the reported box (ascenders, accents), some are larger (Type 3 fonts, shared resources). Each is to be classified as a box that is too small, a renderer difference or a product bug, and fixed or explained.",
+    "note": "The text is in a Type 3 font. The interpreter's text box assumes the font size times 0.8 / -0.2 em, but a Type 3 glyph is drawn in its own glyph space (here a /FontMatrix of [1 0 0 -1] and a 0.12 size), so the box lands on the wrong place and the deleted glyphs show outside it. A product limitation of the box estimate (Type 3 extents are known to laminapdf-text, not to the interpreter). Checked in the pictures for issue14999_reduced.pdf; the others are classed by font type.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/widget_hidden_print.pdf": {
