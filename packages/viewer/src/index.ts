@@ -51,6 +51,7 @@ export { placeBox } from "./layers/box.js";
 export type { CopyMode } from "./layers/copy.js";
 export { type DesignRect, insidePage } from "./layers/form-design-geometry.js";
 export {
+  type DesignBadge,
   type DesignChange,
   type DesignDraw,
   type DesignItem,

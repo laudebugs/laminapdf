@@ -60,6 +60,9 @@ let shown: Record<string, ShownText> | undefined;
 /** The form's scripts as last read (cached). */
 let scripts: FormScript[] | undefined;
 
+/** The form's calculation order as last read (cached). */
+let calculations: string[] | undefined;
+
 /**
  * What the text and combo fields' keystroke, format, validate and calculate scripts do, as far as
  * they are helper calls, and which triggers aren't (cached; a field without any isn't listed).
@@ -125,6 +128,15 @@ export async function formScripts(signal: AbortSignal): Promise<FormScript[]> {
   return read;
 }
 
+/** The IDs of the form's calculated fields in the order their calculations run (cached). */
+export async function calculationOrder(signal: AbortSignal): Promise<string[]> {
+  if (calculations !== undefined) return calculations;
+  const model = await textModel(signal);
+  const read = await model.ensure(() => model.calculationOrder(), { signal });
+  calculations = read;
+  return read;
+}
+
 /** The order Tab visits page `index`'s widgets in (cached). */
 export async function tabOrder(index: number, signal: AbortSignal): Promise<TabOrder> {
   const cached = orders.get(index);
@@ -141,6 +153,7 @@ export function forgetForm(): void {
   behaviours = undefined;
   shown = undefined;
   scripts = undefined;
+  calculations = undefined;
   xfaFacts = undefined;
   orders.clear();
 }

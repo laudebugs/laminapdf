@@ -11,6 +11,7 @@ import {
   type AnnotationInspectorProps,
   BookmarkEditor,
   type BookmarkItem,
+  CalculationOrderDialog,
   ClaimBadges,
   ClaimsCheckDialog,
   ClaimsStrip,
@@ -28,6 +29,8 @@ import {
   type DesignFieldView,
   DesignInspector,
   type DesignInspectorProps,
+  DesignLabelTools,
+  DesignTabOrderPanel,
   EditArea,
   ExportFormDataDialog,
   FILL_COLOURS,
@@ -2275,6 +2278,9 @@ const DESIGN_ACTIONS = Object.fromEntries(
     "form-design.add-signature-field",
     "form-design.add-date-field",
     "form-design.toggle-snap",
+    "form-design.edit-calculation-order",
+    "form-design.toggle-tab-order",
+    "form-design.focus-next-unlabelled-field",
     "form-design.close-tool",
     "form-design.open",
   ].map((id) => [id, noop]),
@@ -2341,6 +2347,15 @@ const design: Example[] = [
           count={0}
           hint="Drag on the page to draw the field, or click to place it. Escape puts the tool down."
         />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "FormDesignToolbar",
+    state: "Tab order on, two fields without a label",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} design actions={DESIGN_ACTIONS}>
+        <FormDesignToolbar tool={undefined} snap count={12} hint="" tabOrder unlabelled={2} />
       </WithCommands>
     ),
   },
@@ -2431,6 +2446,133 @@ const design: Example[] = [
         {...DESIGN_HANDLERS}
         count={1}
         field={{ ...DESIGN_FIELD, locked: "Locked by the signature in “Sig1”. Changing it asks first." }}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a total: a currency format and the sum of two fields",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={{ ...DESIGN_FIELD, name: "total", label: "Total to pay", others: ["rent", "deposit", "contact"] }}
+        behaviour={{
+          format: {
+            type: "number",
+            decimals: 2,
+            separator: "commaDot",
+            negative: "parentheses",
+            currency: "£",
+            prepend: true,
+          },
+          validate: { min: 0 },
+          calculate: { function: "sum", fields: ["rent", "deposit"] },
+        }}
+        onCalculationOrder={() => undefined}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a text field on a PDF/A file",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={DESIGN_FIELD}
+        behaviour={{ format: { type: "date", pattern: "dd/mm/yyyy" } }}
+        behaviourDisabled="This file is PDF/A, which doesn't allow formats, validation or calculations."
+      />
+    ),
+  },
+  {
+    component: "DesignTabOrderPanel",
+    state: "a custom order, the second stop selected and one without a label",
+    element: () => (
+      <DesignTabOrderPanel
+        page={0}
+        pageName="1"
+        order="custom"
+        stops={[
+          { widget: "w1", field: "f1.0", name: "full_name", label: "Your full name" },
+          { widget: "w2", field: "f2.0", name: "key_entry", label: "" },
+          { widget: "w3", field: "f3.0", name: "repair_type", label: "Kind of repair" },
+        ]}
+        selected="w2"
+        onOrder={noop}
+        onMove={noop}
+        onSelect={noop}
+      />
+    ),
+  },
+  {
+    component: "DesignTabOrderPanel",
+    state: "rows on an untagged file, where Document structure can't be chosen",
+    element: () => (
+      <DesignTabOrderPanel
+        page={0}
+        pageName="1"
+        order="rows"
+        stops={[{ widget: "w1", field: "f1.0", name: "full_name", label: "Your full name" }]}
+        structureOff="Document structure needs a tagged file, and this one isn't tagged."
+        onOrder={noop}
+        onMove={noop}
+        onSelect={noop}
+      />
+    ),
+  },
+  {
+    component: "DesignLabelTools",
+    state: "a check box without a label, with text nearby, on a tagged file",
+    element: () => (
+      <DesignLabelTools
+        label=""
+        spoken="check box, not checked"
+        nearby="You may enter with a key if I'm not at home"
+        stop={2}
+        stops={12}
+        tagged
+        tagNew
+        unlabelled={1}
+        onLabel={noop}
+        onStop={noop}
+        onTagNew={noop}
+        onNextUnlabelled={noop}
+      />
+    ),
+  },
+  {
+    component: "DesignLabelTools",
+    state: "a labelled text field on an untagged file",
+    element: () => (
+      <DesignLabelTools
+        label="Your full name"
+        spoken="text field, blank"
+        stop={1}
+        stops={12}
+        tagged={false}
+        tagNew
+        unlabelled={0}
+        onLabel={noop}
+        onStop={noop}
+        onTagNew={noop}
+        onNextUnlabelled={noop}
+      />
+    ),
+  },
+  {
+    component: "CalculationOrderDialog",
+    state: "three totals in the order they run",
+    element: () => (
+      <CalculationOrderDialog
+        fields={[
+          { id: "f1.0", name: "subtotal" },
+          { id: "f2.0", name: "tax" },
+          { id: "f3.0", name: "total" },
+        ]}
+        onOrder={noop}
+        onClose={noop}
       />
     ),
   },
