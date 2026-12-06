@@ -23,6 +23,7 @@ import {
   message,
   PageAppearanceFields,
   type PageAppearanceTarget,
+  PageLayoutField,
   type PlatformStorage,
   pageAppearanceName,
   resolvePageAppearance,
@@ -37,6 +38,7 @@ import {
   useSettingsSection,
   ViewSettingsButton,
 } from "@laminapdf/ui";
+import { isPageArrangement, type PageArrangement, type Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAboutSection } from "./about.tsx";
 import { type CrashSetting, PrivacySettings, privacySummary } from "./crashes.tsx";
@@ -63,6 +65,8 @@ interface Preferences {
   readonly accent: Accent;
   /** Settings › Appearance: how document pages are drawn (`null` before the user chooses). */
   readonly pageAppearance: PageAppearance | null;
+  /** View ▸ Page layout: one page at a time, two side by side, or one continuous column. */
+  readonly pageLayout: PageArrangement;
   /** Settings › Motion: the system's, or reduced whatever it says. */
   readonly motion: Motion;
   /** Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4). */
@@ -70,6 +74,9 @@ interface Preferences {
   /** Settings › Graphics (Linux): the WebKitGTK workarounds the next start runs with. */
   readonly graphics: Graphics;
 }
+
+/** The viewer the settings draw in: its page appearance and page layout. */
+type SettingsViewer = PageAppearanceTarget & Pick<Viewer, "setArrangement">;
 
 /** Settings › Files' button; desktop-only words stay here, out of the shared messages. */
 const CLEAR_RECENT = "Clear recent files";
@@ -87,6 +94,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
   accent: "teal",
   pageAppearance: null,
+  pageLayout: "continuous",
   motion: "system",
   singleKeys: true,
   graphics: "automatic",
@@ -97,7 +105,10 @@ export interface DesktopSettings {
   readonly preferences: Preferences;
   /** Opens the Settings dialog (`app.settings`), at `section` when given (`updates`, `appearance`). */
   readonly open: (section?: string) => void;
-  /** View and appearance command handlers (`view.settings`, `view.theme`, `view.accent`, `view.page-appearance`). */
+  /**
+   * View and appearance command handlers (`view.settings`, `view.theme`, `view.accent`,
+   * `view.page-appearance`, `view.page-layout`).
+   */
   readonly actions: NonNullable<CommandContext["actions"]>;
   /** Checked state for the native View menu's choice submenus. */
   readonly checked: NonNullable<CommandContext["checked"]>;
@@ -122,7 +133,7 @@ export function useDesktopSettings(
   updates: DesktopUpdates,
   crashReports: readonly [CrashSetting | undefined, (on: boolean) => void],
   toasts: ToastQueue,
-  viewer: PageAppearanceTarget | undefined,
+  viewer: SettingsViewer | undefined,
 ): DesktopSettings {
   const prefs = usePreferences(shell, storage, onChange);
   const { preferences, patch } = prefs;
@@ -225,7 +236,7 @@ function useDesktopAppearance(
   shell: DesktopShell | undefined,
   registry: SettingsRegistry,
   { preferences, patch, latestRef }: PreferencesHandle,
-  viewer: PageAppearanceTarget | undefined,
+  viewer: SettingsViewer | undefined,
   toasts: ToastQueue,
   openSettings: (section?: string) => void,
 ): Pick<DesktopSettings, "actions" | "checked" | "setSingleKeys" | "viewButton"> {
@@ -250,6 +261,7 @@ function useDesktopAppearance(
     applyAppearance(document.documentElement, { ...appearance, motion: effectiveMotion });
   }, [appearance, effectiveMotion]);
   usePageAppearanceValue(viewer, pageAppearance);
+  usePageLayoutValue(viewer, preferences.pageLayout);
   const changeAppearance = useCallback(
     (next: Appearance) => {
       const diff: { -readonly [K in keyof Appearance]?: Appearance[K] } = {};
@@ -279,6 +291,7 @@ function useDesktopAppearance(
     theme: preferences.theme,
     accent: preferences.accent,
     pageAppearance,
+    pageLayout: preferences.pageLayout,
     openSettings,
     setViewOpen,
     patch,
@@ -291,17 +304,26 @@ function useDesktopAppearance(
       isOpen={viewOpen}
       onOpenChange={setViewOpen}
       onMoreSettings={() => openSettings("appearance")}
+      layout={<PageLayoutField value={preferences.pageLayout} onChange={(pageLayout) => patch({ pageLayout })} />}
       page={<PageAppearanceFields value={pageAppearance} onChange={(next) => pickPageAppearance(next, true)} />}
     />
   );
   return { actions, checked, setSingleKeys, viewButton };
 }
 
-/** Command handlers and native menu checked state for View ▸ Theme, Accent and Page appearance. */
+/** Keeps `viewer`'s page arrangement in step with the View ▸ Page layout preference. */
+function usePageLayoutValue(viewer: SettingsViewer | undefined, layout: PageArrangement): void {
+  useEffect(() => {
+    viewer?.setArrangement(layout);
+  }, [viewer, layout]);
+}
+
+/** Command handlers and native menu checked state for View ▸ Theme, Accent, Page appearance and Page layout. */
 function useViewCommands({
   theme,
   accent,
   pageAppearance,
+  pageLayout,
   openSettings,
   setViewOpen,
   patch,
@@ -310,6 +332,7 @@ function useViewCommands({
   theme: UiTheme;
   accent: Accent;
   pageAppearance: PageAppearance;
+  pageLayout: PageArrangement;
   openSettings: (section?: string) => void;
   setViewOpen: (open: boolean) => void;
   patch: (update: Partial<Preferences>) => void;
@@ -328,6 +351,9 @@ function useViewCommands({
       "view.page-appearance": (next: unknown) => {
         if (isPageAppearanceName(next)) pickPageAppearance(next, true);
       },
+      "view.page-layout": (next: unknown) => {
+        if (isPageArrangement(next)) patch({ pageLayout: next });
+      },
     }),
     [isPhone, openSettings, setViewOpen, patch, pickPageAppearance],
   );
@@ -336,8 +362,9 @@ function useViewCommands({
       "view.theme": theme,
       "view.accent": accent,
       "view.page-appearance": pageAppearance,
+      "view.page-layout": pageLayout,
     }),
-    [theme, accent, pageAppearance],
+    [theme, accent, pageAppearance, pageLayout],
   );
   return { actions, checked };
 }

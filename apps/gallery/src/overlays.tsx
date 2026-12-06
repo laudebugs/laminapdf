@@ -27,6 +27,7 @@ import {
   ModeRegistry,
   MoreSheet,
   OpenDropZone,
+  PageLayoutField,
   PasswordDialog,
   PhoneBottomBar,
   Popover,
@@ -207,6 +208,7 @@ function SettingsDialogs({ state }: { state: string }): ReactNode {
         isOpen
         onOpenChange={noop}
         onMoreSettings={noop}
+        layout={<PageLayoutField value="continuous" onChange={noop} />}
       />
     );
   }
