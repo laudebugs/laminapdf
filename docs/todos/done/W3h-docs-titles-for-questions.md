@@ -47,7 +47,8 @@ Search engines match a page's title and description against the query, and answe
 
 ## As built
 
-- Guides name the task and the language in the title ("Extract text and Markdown from a PDF in TypeScript and Rust"), or the one runtime a guide is for ("Show a PDF in a web page with a JavaScript viewer").
+- Guides name the task and, where the title stays under about 60 characters, the language ("Extract text and Markdown from a PDF in TypeScript and Rust") or the one runtime the guide is for ("Show a PDF in a web page with a JavaScript viewer"). Two leave the language to the description: "Generate multi-page PDFs with flowing text and tables" and "Find hidden text and covered-up redactions in a PDF".
+- A recipe whose guide covers the same ground names what it builds ("Create an accessible PDF/UA sales report"), so the two pages don't compete for one query.
 - Recipes name the task with "PDF" in it ("Crop PDF pages", "Convert Markdown to PDF") and leave the language to the description, so their titles stay short.
 - Every guide's and recipe's description names the task and the language, under 160 characters; the extraction troubleshooting page's description gained its languages too.
 - The sidebar labels, set in `apps/docs/plugins/sidebar.mjs`, keep their short names. No path changed, so no redirect was needed.
