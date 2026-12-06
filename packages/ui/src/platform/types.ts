@@ -51,6 +51,8 @@ export interface Capabilities {
    * ([ADR 0020](../../../../docs/decisions/0020-signatures-and-crypto-backends.md) §9).
    */
   readonly trustStore: boolean;
+  /** `fonts` lists the fonts on the computer and reads a face's bytes, for text added to a page. */
+  readonly systemFonts: boolean;
 }
 
 /** One of the capability flags. */
@@ -274,6 +276,31 @@ export interface SubmitFormOptions {
   readonly timeoutMs?: number;
 }
 
+/** A font face on the computer, as `fonts.list` names it. */
+export interface SystemFont {
+  /** What `fonts.read` takes. */
+  readonly id: number;
+  /** The family name: "Avenir Next". */
+  readonly family: string;
+  /** The style name: "Bold Italic". */
+  readonly style: string;
+  /** `OS/2` `usWeightClass`: 400 regular, 700 bold. */
+  readonly weight: number;
+  readonly italic: boolean;
+  /** Whether its licence (`OS/2` `fsType`) lets a document embed it; `read` refuses one that doesn't. */
+  readonly embeddable: boolean;
+}
+
+/** The fonts on the computer. */
+export interface SystemFonts {
+  /** What a font picker calls the computer: "On this Mac", "On this PC", or "On this computer". */
+  readonly computer: "mac" | "pc" | "other";
+  /** Every face, in no particular order. */
+  list(): Promise<readonly SystemFont[]>;
+  /** The bytes of face `id`, as a font file of its own. Rejects for a face that isn't embeddable. */
+  read(id: number): Promise<Uint8Array>;
+}
+
 /** Everything the reader asks of the shell it runs in (ADR 0010 §1). */
 export interface Platform {
   readonly capabilities: Capabilities;
@@ -337,6 +364,8 @@ export interface Platform {
   readonly positions: ReadingPositions;
   /** The user's signature images, kept on this device. Only when `capabilities.signatureLibrary`. */
   readonly signatures: SignatureLibrary;
+  /** The fonts on the computer. Only when `capabilities.systemFonts`. */
+  readonly fonts?: SystemFonts;
 
   /** Watches a file for changes on disk. Only when capabilities.canWatchFiles. */
   watch?(file: PlatformFile, onChange: () => void): () => void;

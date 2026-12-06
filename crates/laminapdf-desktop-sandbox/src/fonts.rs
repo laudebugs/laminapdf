@@ -52,6 +52,24 @@ struct Listed {
     path: PathBuf,
     offset: u32,
     tables: Vec<Table>,
+    embeddable: bool,
+}
+
+/// A listed face as a font picker names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickableFace {
+    /// The number [`FontServer::read`] takes.
+    pub id: u32,
+    /// The family name, e.g. `Helvetica`.
+    pub family: String,
+    /// The style name, e.g. `Bold Italic`.
+    pub style: String,
+    /// `OS/2` `usWeightClass`.
+    pub weight: u16,
+    /// Italic or oblique.
+    pub italic: bool,
+    /// Whether its licence (`OS/2` `fsType`) lets a document embed it.
+    pub embeddable: bool,
 }
 
 impl SystemFonts {
@@ -92,6 +110,22 @@ impl SystemFonts {
         self.faces.is_empty()
     }
 
+    /// Every face, for a font picker.
+    #[must_use]
+    pub fn pickable(&self) -> Vec<PickableFace> {
+        self.faces
+            .iter()
+            .map(|listed| PickableFace {
+                id: listed.face.id,
+                family: listed.face.family.clone(),
+                style: listed.face.style.clone(),
+                weight: listed.face.weight,
+                italic: listed.face.italic,
+                embeddable: listed.embeddable,
+            })
+            .collect()
+    }
+
     fn add_file(&mut self, path: &Path) -> io::Result<()> {
         let file = File::open(path)?;
         let mut read = |offset: u64, buf: &mut [u8]| read_at(&file, offset, buf);
@@ -126,6 +160,7 @@ impl SystemFonts {
                 path: path.to_path_buf(),
                 offset,
                 tables,
+                embeddable: described.embeddable,
             });
         }
         Ok(())
@@ -185,6 +220,14 @@ impl BackgroundFonts {
             let _ = scan.join();
         }
         self.list.get()
+    }
+}
+
+impl BackgroundFonts {
+    /// Every face, for a font picker, once the scan has ended.
+    #[must_use]
+    pub fn pickable(&self) -> Vec<PickableFace> {
+        self.list().map(SystemFonts::pickable).unwrap_or_default()
     }
 }
 

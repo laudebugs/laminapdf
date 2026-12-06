@@ -95,6 +95,7 @@ export function detectCapabilities(scope: WebScope): Capabilities {
     signatureLibrary: true,
     canSubmitWithoutCors: false,
     trustStore: false,
+    systemFonts: false,
   };
 }
 

@@ -118,6 +118,7 @@ describe("the web platform's capabilities", () => {
       signatureLibrary: true,
       canSubmitWithoutCors: false,
       trustStore: false,
+      systemFonts: false,
     });
     expect(detectCapabilities(chromiumLike({ indexedDB: {} as IDBFactory })).canReopenRecent).toBe(true);
   });

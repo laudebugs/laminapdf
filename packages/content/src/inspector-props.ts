@@ -2,7 +2,7 @@
 // does: one change, one op, one undo step. Apart from the DOM, so the facts it reads off an object
 // (its position, its colour, the font note) can be tested in Node.
 
-import { formatBytes } from "@laminapdf/ui";
+import { formatBytes, type SystemFont } from "@laminapdf/ui";
 import type {
   ContentChoice,
   ContentFontOption,
@@ -51,10 +51,11 @@ export function lacking(font: FontChoice | undefined, text: string, limit = 6): 
   return out;
 }
 
-/** The fonts the select offers, with what fetching a bundled one costs. */
+/** The fonts the select offers, with what fetching a bundled one costs, then the computer's. */
 export function fontOptions(controller: ContentController, current: string | undefined): ContentFontOption[] {
   const registry = controller.registry;
-  const options: ContentFontOption[] = registry.selectable().map((font) => {
+  const session = registry.selectable().filter((font) => font.source !== "system");
+  const options: ContentFontOption[] = session.map((font) => {
     const pending = registry.toFetch([font.id]).length > 0;
     return {
       id: font.id,
@@ -64,8 +65,47 @@ export function fontOptions(controller: ContentController, current: string | und
         : {}),
     };
   });
+  // The computer's come after the bundled fonts and before the files the user added (Paper A01).
+  const added = options.findIndex((option) => registry.get(option.id)?.source === "added");
+  options.splice(added === -1 ? options.length : added, 0, ...computerOptions(controller));
   if (current === undefined) options.unshift({ id: "file", label: laterMessage("inspector.font.other") });
   return options;
+}
+
+/** What a font on the computer is chosen by before it was read: its face's id. */
+const COMPUTER = "computer:";
+
+/** One option per family on the computer, under "On this Mac" or the like. */
+function computerOptions(controller: ContentController): ContentFontOption[] {
+  const group = laterMessage(`content.font.computer.${controller.computer}`);
+  return familyFaces(controller.computerFonts()).map((face) => ({
+    id: controller.pickedComputerFont(face) ?? `${COMPUTER}${face.id}`,
+    label: face.family,
+    group,
+    ...(face.embeddable ? {} : { note: laterMessage("content.fontRefused.not-embeddable"), disabled: true }),
+  }));
+}
+
+/** Each family's regular face, or the one nearest it, by family name. */
+export function familyFaces(faces: readonly SystemFont[]): SystemFont[] {
+  const distance = (face: SystemFont) => (face.italic ? 1000 : 0) + Math.abs(face.weight - 400);
+  const best = new Map<string, SystemFont>();
+  for (const face of faces) {
+    const kept = best.get(face.family);
+    if (kept === undefined || distance(face) < distance(kept)) best.set(face.family, face);
+  }
+  return [...best.values()].sort((a, b) => a.family.localeCompare(b.family));
+}
+
+/** What choosing `id` in the font select does: a face on the computer is read first. */
+function chooseFont(controller: ContentController, id: string, apply: (change: Partial<Look>) => void): void {
+  if (id === "file") return;
+  if (!id.startsWith(COMPUTER)) {
+    apply({ fontId: id });
+    return;
+  }
+  const face = controller.computerFonts().find((f) => `${COMPUTER}${f.id}` === id);
+  if (face !== undefined) void controller.pickComputerFont(face, apply);
 }
 
 /** The note under the font select: where the font is from, and what falls back. */
@@ -77,7 +117,9 @@ function fontNote(controller: ContentController, fontId: string | undefined, tex
       ? "content.font.standard"
       : font.source === "bundled"
         ? "content.font.bundled"
-        : "content.font.added",
+        : font.source === "system"
+          ? "content.font.system"
+          : "content.font.added",
   );
   const missing = lacking(font, text);
   if (missing.length === 0 || font.source === "standard" || controller.fonts().length < 2) return base;
@@ -310,7 +352,7 @@ export function textLook(
     font: {
       value: look.fontId ?? "file",
       options: fontOptions(controller, look.fontId),
-      onChange: (id: string) => id !== "file" && look.apply({ fontId: id }),
+      onChange: (id: string) => chooseFont(controller, id, look.apply),
     },
     size: choice(look.size, (size) => look.apply({ size })),
     bold: choice(look.bold, (bold) => look.apply({ bold })),

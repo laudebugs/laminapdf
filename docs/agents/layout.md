@@ -417,7 +417,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   route_open, queued in PendingOpens until the webview's take_pending_opens; open://document,
 │                        #   open://drag-enter|leave, open://refused; a picture dropped alone goes to pictures.rs),
 │                        #   pictures.rs (E6j: a dropped or clipboard picture read and kept per window for take_picture;
-│                        #   clipboard_picture through arboard), linux/laminapdf.desktop (Exec with %F),
+│                        #   clipboard_picture through arboard), fonts.rs (E6h: system_fonts and system_font over the
+│                        #   sandbox's BackgroundFonts; refuses a face whose fsType forbids embedding; src/platform/fonts.ts
+│                        #   is Platform.fonts over them), linux/laminapdf.desktop (Exec with %F),
 │                        #   opened.rs (D3b: every open from a path: engine, recent lists, watcher; the fingerprint),
 │                        #   recent.rs (recent.json, 20 entries by canonical path, ids for the webview, a security-scoped
 │                        #   bookmark each in the app-store build), scoped.rs (D8b: files found again from bookmarks, their

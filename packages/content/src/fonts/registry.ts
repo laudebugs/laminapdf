@@ -1,7 +1,7 @@
 // The fonts a reader session can set added text in (owner's decision, issue #532): the standard 14
 // families, which need no bytes; the fonts the app bundles, fetched from its own origin when the
-// font picker opens and kept by the service worker; and font files the user adds. Fonts on the
-// computer are the desktop's, a later todo. The core embeds whatever bytes it is given, so this only names
+// font picker opens and kept by the service worker; font files the user adds; and, on the desktop,
+// fonts on the computer the user picks (E6h), read when picked. The core embeds whatever bytes it is given, so this only names
 // the fonts, holds the bytes, and refuses a file the core would refuse, early and in words.
 
 import { PDF_FONTS, type PdfFont } from "@laminapdf/fonts/pdf";
@@ -9,7 +9,7 @@ import { type CodePoints, parseRange } from "./ranges.ts";
 import { readFont } from "./sfnt.ts";
 
 /** Where a font comes from. */
-type FontSource = "standard" | "bundled" | "added";
+type FontSource = "standard" | "bundled" | "added" | "system";
 
 /** A font the picker offers. */
 export interface FontChoice {
@@ -144,12 +144,13 @@ export class FontRegistry {
   }
 
   /**
-   * Adds a font file the user chose. A TrueType or OpenType file is taken; a web font (WOFF,
-   * WOFF2), which the core can't read, and a font whose licence forbids embedding are refused.
+   * Adds a font file the user chose, or a font on the computer they picked (`source` "system"). A
+   * TrueType or OpenType file is taken; a web font (WOFF, WOFF2), which the core can't read, and a
+   * font whose licence forbids embedding are refused.
    *
    * @throws {FontFileError}
    */
-  add(file: string, bytes: Uint8Array): FontChoice {
+  add(file: string, bytes: Uint8Array, source: "added" | "system" = "added"): FontChoice {
     if (bytes.length > MAX_FONT_BYTES) throw new FontFileError("too-big", file);
     const facts = readFont(bytes);
     if (typeof facts === "string") throw new FontFileError(facts, file);
@@ -160,7 +161,7 @@ export class FontRegistry {
     const choice: FontChoice = {
       id,
       family: facts.family || stem || id,
-      source: "added",
+      source,
       coverage: facts.coverage,
       preferred: true,
     };

@@ -33,6 +33,7 @@ const NO_CAPABILITIES: Capabilities = {
   signatureLibrary: false,
   canSubmitWithoutCors: false,
   trustStore: false,
+  systemFonts: false,
 };
 
 /** A file over `bytes`, as a picker or a drop would give it. */

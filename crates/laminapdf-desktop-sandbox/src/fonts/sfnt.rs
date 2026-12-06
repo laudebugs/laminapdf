@@ -23,6 +23,8 @@ pub(super) struct Described {
     pub(super) weight: u16,
     pub(super) italic: bool,
     pub(super) charsets: Charsets,
+    /// Whether its licence lets a document embed it: [`embeddable`] of its `OS/2` `fsType`.
+    pub(super) embeddable: bool,
 }
 
 /// Fills the buffer with the file's bytes at the offset.
@@ -103,10 +105,12 @@ pub(super) fn describe(read: &mut ReadAt<'_>, tables: &[Table]) -> io::Result<De
         weight: if style.contains("Bold") { 700 } else { 400 },
         style,
         charsets: Charsets::ANSI,
+        embeddable: true,
     };
     if let Some(os2) = find(b"OS/2") {
         let os2 = read_vec(read, u64::from(os2.offset), (os2.len as usize).min(100))?;
         described.weight = u16_at(&os2, 4).unwrap_or(described.weight);
+        described.embeddable = embeddable(u16_at(&os2, 8).unwrap_or(0));
         let selection = u16_at(&os2, 62).unwrap_or(0);
         described.italic |= selection & 1 != 0 || selection & (1 << 9) != 0;
         if let Ok(pages) = u32_at(&os2, 78) {
@@ -114,6 +118,15 @@ pub(super) fn describe(read: &mut ReadAt<'_>, tables: &[Table]) -> io::Result<De
         }
     }
     Ok(described)
+}
+
+/// Whether `OS/2` `fsType` lets a document embed the face: not when only restricted-licence
+/// embedding is allowed (bit 1, with neither preview-and-print nor editable embedding, bits 2 and 3),
+/// nor when only its bitmaps may be embedded (bit 9). The same reading as `@laminapdf/content`'s
+/// font check and the core's `content-font-not-embeddable`.
+pub(super) fn embeddable(fs_type: u16) -> bool {
+    let restricted = fs_type & 0x0002 != 0 && fs_type & 0x000c == 0;
+    !restricted && fs_type & 0x0200 == 0
 }
 
 /// PDFium's reading of `ulCodePageRange1` (its folder font info's): every face counts as Latin.
@@ -250,6 +263,21 @@ mod tests {
             }
         }
         served
+    }
+
+    #[test]
+    fn a_face_with_restricted_licence_embedding_should_not_be_embeddable() {
+        assert!(!embeddable(0x0002));
+    }
+
+    #[test]
+    fn a_face_allowing_preview_and_print_or_editable_embedding_should_be_embeddable() {
+        assert!([0x0000, 0x0004, 0x0008, 0x0006, 0x000a].into_iter().all(embeddable));
+    }
+
+    #[test]
+    fn a_face_allowing_only_its_bitmaps_should_not_be_embeddable() {
+        assert!(!embeddable(0x0208));
     }
 
     #[test]

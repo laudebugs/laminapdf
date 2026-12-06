@@ -6,6 +6,8 @@
   "platforms": ["macOS", "windows", "linux"],
   "permissions": [
     "allow-app-info",
+    "allow-system-fonts",
+    "allow-system-font",
     "allow-open-dialog",
     "allow-unlock-document",
     "allow-page-info",

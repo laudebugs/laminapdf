@@ -1,8 +1,34 @@
+import type { SystemFont } from "@laminapdf/ui";
 import { describe, expect, it } from "vitest";
 import { parseRange } from "../src/fonts/ranges.ts";
 import { FontRegistry } from "../src/fonts/registry.ts";
 import { boxOf, frameOf } from "../src/geometry.ts";
-import { colourIdOf, cropOf, fontOptions, lacking, rgbOfColour, withInset } from "../src/inspector-props.ts";
+import {
+  colourIdOf,
+  cropOf,
+  familyFaces,
+  fontOptions,
+  lacking,
+  rgbOfColour,
+  withInset,
+} from "../src/inspector-props.ts";
+
+/** A face on the computer: a regular one unless `face` says otherwise. */
+function face(id: number, family: string, face: Partial<SystemFont> = {}): SystemFont {
+  return { id, family, style: "Regular", weight: 400, italic: false, embeddable: true, ...face };
+}
+
+/** Enough of a controller for `fontOptions`, with `computer` as the fonts on the computer. */
+function controllerWith(computer: readonly SystemFont[], picked = new Map<number, string>()) {
+  const registry = new FontRegistry();
+  return {
+    registry,
+    fonts: () => registry.list(),
+    computerFonts: () => computer,
+    computer: "mac",
+    pickedComputerFont: (f: SystemFont) => picked.get(f.id),
+  };
+}
 
 describe("what the inspector reads off an object", () => {
   it("names a content colour it wrote, and none it didn't", () => {
@@ -32,12 +58,46 @@ describe("what the inspector reads off an object", () => {
   });
 
   it("offers neither symbol subset in the font select", () => {
-    const registry = new FontRegistry();
-    const controller = { registry, fonts: () => registry.list() };
-    const ids = fontOptions(controller as never, "helvetica").map((option) => option.id);
+    const ids = fontOptions(controllerWith([]) as never, "helvetica").map((option) => option.id);
     expect(ids).toContain("noto-sans-symbols-2");
     expect(ids).not.toContain("noto-sans-math-symbols");
     expect(ids).not.toContain("noto-sans-symbols");
+  });
+
+  it("lists the computer's fonts after the bundled ones, under the computer's name, one per family", () => {
+    const options = fontOptions(controllerWith([face(1, "Zapfino"), face(2, "Avenir Next")]) as never, "helvetica");
+    const computer = options.filter((option) => option.group === "On this Mac");
+    expect(computer.map((option) => [option.id, option.label])).toEqual([
+      ["computer:2", "Avenir Next"],
+      ["computer:1", "Zapfino"],
+    ]);
+    expect(options.at(-1)?.group).toBe("On this Mac");
+  });
+
+  it("lists a font whose licence forbids embedding but doesn't let it be chosen", () => {
+    const [option] = fontOptions(
+      controllerWith([face(1, "Locked", { embeddable: false })]) as never,
+      "helvetica",
+    ).filter((o) => o.group !== undefined);
+    expect([option?.disabled, option?.note]).toEqual([true, "This font’s licence doesn’t allow saving it into a PDF."]);
+  });
+
+  it("names a font picked from the computer by its id in the session's fonts", () => {
+    const options = fontOptions(
+      controllerWith([face(1, "Avenir Next")], new Map([[1, "added-4"]])) as never,
+      "added-4",
+    );
+    expect(options.find((option) => option.label === "Avenir Next")?.id).toBe("added-4");
+  });
+
+  it("takes each family's regular face, or the nearest", () => {
+    const faces = [
+      face(1, "Avenir", { weight: 700 }),
+      face(2, "Avenir", { weight: 400, italic: true }),
+      face(3, "Avenir", { weight: 500 }),
+      face(4, "Didot", { weight: 400 }),
+    ];
+    expect(familyFaces(faces).map((f) => f.id)).toEqual([3, 4]);
   });
 
   it("makes a crop of insets, none when nothing is cut", () => {

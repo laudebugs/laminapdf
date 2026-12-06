@@ -61,6 +61,12 @@ pub enum DesktopError {
     /// clipboard since it last took one.
     #[error("no such picture is waiting for this window")]
     NoPicture,
+    /// The window asked for a font face the computer doesn't list.
+    #[error("no such font on this computer")]
+    NoFont,
+    /// The font face's licence (`OS/2` `fsType`) forbids embedding it in a document.
+    #[error("this font's licence doesn't allow embedding it")]
+    FontNotEmbeddable,
     /// A background task of the shell failed (the file dialog's thread).
     #[error("the desktop shell failed: {0}")]
     Internal(String),
@@ -82,6 +88,8 @@ impl DesktopError {
             Self::UpdateNotReady => "update-not-ready",
             Self::AlreadyPrinting => "already-printing",
             Self::FileChanged => "file-changed",
+            Self::NoFont => "no-font",
+            Self::FontNotEmbeddable => "font-not-embeddable",
             Self::BaseGone => "base-changed",
             Self::SavedReopened => "saved-reopened",
             Self::Write(error) => match error.kind() {
