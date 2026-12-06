@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use laminapdf_cos::Result;
 use laminapdf_model::SimpleEncoding;
 use laminapdf_syntax::{Dict, Object};
-use skrifa::{FontRef, MetadataProvider};
+use skrifa::instance::{LocationRef, Size};
+use skrifa::outline::{DrawSettings, OutlinePen};
+use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use super::{Reader, extent, whole};
 use crate::extract::cmap::Code;
@@ -29,8 +31,9 @@ pub(super) struct Simple {
     pub(super) program: BTreeMap<u8, char>,
     /// Ascent and descent, thousandths of text space.
     pub(super) extent: (f64, f64),
-    /// For a Type 3 font, each code's own box in thousandths of text space
-    /// ([`type3::glyph_box`](super::type3::glyph_box)); empty for other fonts.
+    /// Each code's own box in thousandths of text space: a Type 3 glyph's
+    /// ([`type3::glyph_box`](super::type3::glyph_box)), an embedded program's outline bounds
+    /// ([`outline_box`]); empty for a font with neither.
     pub(super) ink: Vec<Option<[f64; 4]>>,
 }
 
@@ -48,6 +51,52 @@ pub(super) fn glyph_text(program: &[u8]) -> BTreeMap<u32, char> {
         }
     }
     out
+}
+
+/// The box around a glyph's outline in thousandths of text space: the least and greatest
+/// coordinates of its points, curve control points included, so the box may be a little larger
+/// than the ink but never smaller. `None` for a glyph with no outline (a space) or one the
+/// program can't draw.
+pub(super) fn outline_box(font: &FontRef<'_>, gid: GlyphId) -> Option<[f64; 4]> {
+    #[derive(Default)]
+    struct Bounds(Option<[f32; 4]>);
+    impl Bounds {
+        fn add(&mut self, x: f32, y: f32) {
+            self.0 = Some(match self.0 {
+                Some([x0, y0, x1, y1]) => [x0.min(x), y0.min(y), x1.max(x), y1.max(y)],
+                None => [x, y, x, y],
+            });
+        }
+    }
+    impl OutlinePen for Bounds {
+        fn move_to(&mut self, x: f32, y: f32) {
+            self.add(x, y);
+        }
+        fn line_to(&mut self, x: f32, y: f32) {
+            self.add(x, y);
+        }
+        fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+            self.add(cx0, cy0);
+            self.add(x, y);
+        }
+        fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+            self.add(cx0, cy0);
+            self.add(cx1, cy1);
+            self.add(x, y);
+        }
+        fn close(&mut self) {}
+    }
+    let outline = font.outline_glyphs().get(gid)?;
+    let mut bounds = Bounds::default();
+    outline
+        .draw(
+            DrawSettings::unhinted(Size::unscaled(), LocationRef::default()),
+            &mut bounds,
+        )
+        .ok()?;
+    let em = f64::from(font.metrics(Size::unscaled(), LocationRef::default()).units_per_em);
+    let [x0, y0, x1, y1] = bounds.0?.map(f64::from);
+    (em > 0.0).then(|| [x0, y0, x1, y1].map(|v| v * 1000.0 / em))
 }
 
 /// The standard 14 font a `/BaseFont` names, its subset tag dropped, with the common aliases
@@ -133,26 +182,35 @@ impl Simple {
         }
 
         let (widths, widths_known) = Self::widths(reader, dict, descriptor.as_ref(), &glyph_names, standard, type3)?;
-        let program = program.map_or_else(BTreeMap::new, |bytes| {
-            let by_glyph = glyph_text(&bytes);
-            let Ok(font) = FontRef::new(&bytes) else {
-                return BTreeMap::new();
-            };
-            let charmap = font.charmap();
-            (0..=255u8)
-                .filter_map(|code| {
-                    let gid = charmap
-                        .map(0xF000 + u32::from(code))
-                        .or_else(|| charmap.map(u32::from(code)))?;
-                    Some((code, *by_glyph.get(&gid.to_u32())?))
-                })
-                .collect()
-        });
+        let (program, outlines) = program.map_or_else(
+            || (BTreeMap::new(), Vec::new()),
+            |bytes| {
+                let by_glyph = glyph_text(&bytes);
+                let Ok(font) = FontRef::new(&bytes) else {
+                    return (BTreeMap::new(), Vec::new());
+                };
+                let charmap = font.charmap();
+                let gids: Vec<Option<GlyphId>> = (0..=255u8)
+                    .map(|code| {
+                        charmap
+                            .map(0xF000 + u32::from(code))
+                            .or_else(|| charmap.map(u32::from(code)))
+                    })
+                    .collect();
+                let text = gids
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(code, gid)| Some((u8::try_from(code).ok()?, *by_glyph.get(&gid.as_ref()?.to_u32())?)))
+                    .collect();
+                let boxes = gids.iter().map(|gid| gid.and_then(|g| outline_box(&font, g))).collect();
+                (text, boxes)
+            },
+        );
         let extent = extent(reader, dict, descriptor.as_ref(), standard)?;
         let ink = if type3 {
             Self::type3_boxes(reader, dict, &glyph_names)?
         } else {
-            Vec::new()
+            outlines
         };
         Ok(Self {
             names: glyph_names,

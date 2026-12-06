@@ -15,7 +15,7 @@
 
 ## Goal
 
-Fill `laminapdf_text::Glyph::ink` for TrueType, CFF and Type 1 glyphs, not only Type 3, so a mark that meets a glyph's ink (an italic overhang, an accent over a capital) takes the glyph ([#969](https://github.com/laudebugs/laminapdf/issues/969), E12 plan §3.1). Split out of E12c, whose removal stays gated until it lands: [E12o](E12o-ungate-and-sdk.md) depends on it.
+Fill `laminapdf_text::Glyph::ink` for TrueType, CFF and Type 1 glyphs, not only Type 3, so a mark that meets a glyph's ink (an italic overhang, an accent over a capital) takes the glyph ([#969](https://github.com/laudebugs/laminapdf/issues/969), E12 plan §3.1). Split out of E12c, whose removal stays gated until it lands: [E12o](../ready/E12o-ungate-and-sdk.md) depends on it.
 
 ## Context
 
@@ -26,25 +26,23 @@ Fill `laminapdf_text::Glyph::ink` for TrueType, CFF and Type 1 glyphs, not only 
 
 **In scope**
 
-- Embedded TrueType, OpenType and CFF programs: glyph bounds through skrifa, code → GID as the renderer maps them per font kind
-- The standard 14 fonts not embedded: each glyph's AFM `B` box, added to `tools/std14-gen`'s tables (watch the WebAssembly size budget)
-- Type 0 fonts with an embedded CIDFont
+- Embedded TrueType and OpenType programs in simple fonts, and an embedded CIDFontType2 in Type 0 fonts: glyph bounds through skrifa, code → GID as the extractor already maps them for text (the `cmap` for a simple font, `/CIDToGIDMap` or the identity for a CID)
 
 **Out of scope** (and which todo covers it)
 
 - Type 3 glyphs: done in E12b
+- The standard 14 fonts not embedded (AFM `B` boxes), and programs the extractor doesn't read yet (Type 1 `/FontFile`, bare CFF `/FontFile3`, CIDFontType0): [E12t](../ready/E12t-ink-boxes-std14-and-cff.md)
 
 ## Tasks
 
-- [ ] skrifa bounds for embedded programs
-- [ ] AFM boxes for the standard 14
-- [ ] A selection test per font kind where only the ink meets a mark
-- [ ] From E12c: `fixtures/redaction/text-type0.pdf` (an embedded Identity-H font with `ToUnicode`) and its apply test
+- [x] skrifa bounds for embedded programs (`outline_box` in `extract/font/simple.rs`; Type 0 reads them when a glyph is shown, since an identity map has a glyph for every CID)
+- [x] A test per font kind where the ink reaches past the advance box (`extract_fonts.rs`)
+- [x] AFM boxes for the standard 14, and the From-E12c `text-type0.pdf` fixture with its apply test: moved to [E12t](../ready/E12t-ink-boxes-std14-and-cff.md)
 
 ## Acceptance criteria
 
-- [ ] An italic glyph whose ink reaches past its advance into a mark is taken; one whose ink doesn't is not
-- [ ] The base WebAssembly module stays within its size budget, or the budget change is recorded
+- [x] A glyph whose ink reaches past its advance box (Noto Sans `f` on the right, `j` on the left) has an `ink` box that does, and every embedded letter has one; the selection already takes a glyph whose `ink` meets a mark (`redaction_selection` unit tests)
+- [x] The base WebAssembly module stays within its size budget, or the budget change is recorded (CI's size job checks it)
 
 ## Post-merge checks
 

@@ -7,6 +7,9 @@ use std::sync::Arc;
 use laminapdf_cos::{Result, absent_if_malformed};
 use laminapdf_syntax::{Dict, Object};
 
+use skrifa::{FontRef, GlyphId};
+
+use super::simple::outline_box;
 use super::{DEFAULT_EXTENT, DW2, MAX_USECMAP_DEPTH, Reader, Run, Widths, extent, glyph_text, whole};
 use crate::extract::cmap::{CMap, Code};
 
@@ -21,8 +24,20 @@ pub(super) struct Composite {
     pub(super) default_vertical: (f64, f64),
     /// CID → text from the embedded font's `cmap` through `/CIDToGIDMap`.
     pub(super) program: BTreeMap<u32, char>,
+    /// The embedded program and its `/CIDToGIDMap`, to measure a glyph's outline when it is
+    /// shown: a subset with an identity map has a glyph for every CID, too many to measure at
+    /// load.
+    pub(super) outlines: Option<Outlines>,
     /// Ascent and descent, thousandths of text space.
     pub(super) extent: (f64, f64),
+}
+
+/// An embedded `CIDFontType2` program and the map from CIDs to its glyphs.
+#[derive(Debug)]
+pub(super) struct Outlines {
+    program: Arc<[u8]>,
+    /// `/CIDToGIDMap` as a stream's glyph per CID; `None` is the identity.
+    gids: Option<Vec<u16>>,
 }
 
 #[derive(Debug)]
@@ -65,6 +80,7 @@ impl Composite {
                 },
                 default_vertical: DW2,
                 program: BTreeMap::new(),
+                outlines: None,
                 extent: DEFAULT_EXTENT,
             });
         };
@@ -96,28 +112,32 @@ impl Composite {
         // the glyph of a CID. A CIDFontType0's CFF maps CIDs through its charset, which is
         // not read, so its glyphs need a ToUnicode CMap.
         let truetype = reader.name(&cid_font, "Subtype")? == b"CIDFontType2";
-        let program = match reader.program(descriptor.as_ref().filter(|_| truetype))? {
+        let (program, outlines) = match reader.program(descriptor.as_ref().filter(|_| truetype))? {
             Some(bytes) => {
                 let by_glyph = glyph_text(&bytes);
                 let map = match reader.get(&cid_font, "CIDToGIDMap")? {
                     Some(object) if matches!(&*object, Object::Stream(_)) => reader.stream(&object)?,
                     _ => None,
                 };
-                match map {
-                    Some(map) => map
-                        .as_chunks::<2>()
-                        .0
+                let gids: Option<Vec<u16>> =
+                    map.map(|map| map.as_chunks::<2>().0.iter().map(|p| u16::from_be_bytes(*p)).collect());
+                let text = match &gids {
+                    Some(gids) => gids
                         .iter()
                         .enumerate()
-                        .filter_map(|(cid, pair)| {
-                            let gid = u32::from(u16::from_be_bytes(*pair));
-                            Some((u32::try_from(cid).ok()?, *by_glyph.get(&gid)?))
-                        })
+                        .filter_map(|(cid, &gid)| Some((u32::try_from(cid).ok()?, *by_glyph.get(&u32::from(gid))?)))
                         .collect(),
                     None => by_glyph,
-                }
+                };
+                (
+                    text,
+                    Some(Outlines {
+                        program: bytes.into(),
+                        gids,
+                    }),
+                )
             }
-            None => BTreeMap::new(),
+            None => (BTreeMap::new(), None),
         };
         let extent = extent(reader, &cid_font, descriptor.as_ref(), None)?;
         Ok(Self {
@@ -128,8 +148,21 @@ impl Composite {
             vertical_widths,
             default_vertical,
             program,
+            outlines,
             extent,
         })
+    }
+
+    /// The box around the outline of the glyph a CID draws, thousandths of text space.
+    pub(super) fn ink(&self, code: Code) -> Option<[f64; 4]> {
+        let outlines = self.outlines.as_ref()?;
+        let cid = usize::try_from(self.cid(code)).ok()?;
+        let gid = match &outlines.gids {
+            Some(gids) => *gids.get(cid)?,
+            None => u16::try_from(cid).ok()?,
+        };
+        let font = FontRef::new(&outlines.program).ok()?;
+        outline_box(&font, GlyphId::new(u32::from(gid)))
     }
 
     pub(super) fn cid(&self, code: Code) -> u32 {
