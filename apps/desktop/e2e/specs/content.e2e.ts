@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { Key } from "webdriverio";
+import { type ChainablePromiseElement, Key } from "webdriverio";
 import { closeEveryTab, fixture, invoke, menuClick, openAndWait, withText } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
@@ -160,6 +160,13 @@ async function symbol(name: string): Promise<void> {
   await picker.waitForDisplayed({ reverse: true, timeoutMsg: "Insert symbol stayed open" });
 }
 
+/** Waits until the box holds `text`. */
+async function typedInto(box: ChainablePromiseElement, text: string): Promise<void> {
+  await browser.waitUntil(async () => (await box.getValue()) === text, {
+    timeoutMsg: `the box doesn't hold ${JSON.stringify(text)}`,
+  });
+}
+
 /** Waits until `count` edits are unsaved. */
 async function waitUnsaved(count: number, why: string): Promise<void> {
   await browser.waitUntil(async () => (await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)) === count, {
@@ -220,8 +227,12 @@ describe("Edit mode", () => {
     // Typed into the box itself: WebDriver focuses it first, where keys sent to the window can
     // arrive before it has the focus.
     await box.addValue("Reviewed ");
+    // WebKitGTK's and WebView2's drivers can answer before the keys have landed; opening the picker
+    // first would send the rest into its search field.
+    await typedInto(box, "Reviewed ");
     await symbol("right arrow");
     await box.addValue(" done");
+    await typedInto(box, "Reviewed → done");
     await browser.keys(Key.Escape);
     await waitUnsaved(1, "the text box");
     await inspecting("Text box");
