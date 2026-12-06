@@ -15,4 +15,4 @@
 ## Left for later
 
 - **The parity goldens.** `fixtures/render-golden/annots-parity/` holds the old pictures for the turned pages. They are made on macOS Arm64, so they are regenerated from the nightly's artifact and checked by eye; this change does not touch them.
-- **Carets from other programs.** One written without `/Rotate` on a turned page keeps the appearance it has; only a caret Lamina PDF draws again takes the page's turn.
+- **Carets from other programs.** One written without `/Rotate` on a turned page reads as unturned, so drawing it again (a move, a new colour) gives the sideways caret this bug described. Only a caret Lamina PDF added takes the page's turn; turning an existing one would mean reading the page's `/Rotate` at redraw, which `read_spec` has no page to do.

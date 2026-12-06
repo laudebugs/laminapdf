@@ -4,7 +4,7 @@
 
 ## What we saw
 
-The annotation parity suite (pull request #693) draws every kind of mark on pages turned 0°, 90°, 180° and 270°. On the turned pages the caret was drawn pointing sideways or down beside upright text, so it no longer pointed at the gap between words. Notes and text boxes on the same pages turned with the page. The three renderers it was checked in (pdf.js, PDFium and hayro) agreed, so the drawing itself was wrong, not one of them.
+The annotation parity suite (laudebugs/laminapdf#693) draws every kind of mark on pages turned 0°, 90°, 180° and 270°. On the turned pages the caret was drawn pointing sideways or down beside upright text, so it no longer pointed at the gap between words. Notes and text boxes on the same pages turned with the page. The three renderers it was checked in (pdf.js, PDFium and hayro) agreed, so the drawing itself was wrong, not one of them.
 
 ## Cause
 
