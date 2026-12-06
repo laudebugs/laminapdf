@@ -39,7 +39,7 @@ Finish #969: [E12p](../done/E12p-glyph-ink-boxes.md) fills `laminapdf_text::Glyp
 
 - [ ] AFM boxes for the standard 14
 - [ ] Programs the extractor doesn't read yet
-- [ ] A selection test per font kind where only the ink meets a mark
+- [ ] A selection test per font kind where only the ink meets a mark (embedded TrueType too, moved from E12p)
 - [ ] `text-type0.pdf` and its apply test
 
 ## Acceptance criteria
