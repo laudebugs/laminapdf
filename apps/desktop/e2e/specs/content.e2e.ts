@@ -11,7 +11,7 @@ import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Key } from "webdriverio";
-import { closeEveryTab, fixture, invoke, menuClick, openAndWait } from "../app.ts";
+import { closeEveryTab, fixture, invoke, menuClick, openAndWait, withText } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "content");
@@ -302,6 +302,17 @@ describe("Pictures from the OS in Edit mode", () => {
     await click(300, 200);
     await inspecting("Image");
     expect(await opacityShown()).toBe("50%");
+  });
+
+  it("names a picture dropped outside Edit mode as a file that doesn't open, and places nothing", async () => {
+    const path = copyOfHello("viewed.pdf");
+    await openAndWait(path);
+    const point = await at(300, 200);
+    await invoke("e2e_drop", { paths: [redBmp("viewed.bmp")], x: point.x, y: point.y });
+    await withText("Only PDF files open in Lamina PDF: viewed.bmp").waitForDisplayed({
+      timeoutMsg: "no toast named the picture",
+    });
+    expect(await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)).toBe(0);
   });
 
   for (const asPixels of [false, true]) {

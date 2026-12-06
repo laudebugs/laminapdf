@@ -5,7 +5,7 @@
 // unlocks it first with the password the user typed (`unlock_document`). The password goes to
 // the main process once and isn't kept here.
 
-import type { Opener, PlatformFile } from "@laminapdf/ui";
+import { message, type Opener, type PlatformFile } from "@laminapdf/ui";
 import type { HistorySnapshot, ThumbnailStrip, Viewer, ViewPosition } from "@laminapdf/viewer";
 import {
   type DesktopDocument,
@@ -118,6 +118,11 @@ export interface Dragging {
   readonly pdfs: number;
   readonly pictures: number;
   readonly others: number;
+}
+
+/** The toast naming dropped or pasted files that don't open in the window. */
+export function refusedMessage(names: readonly string[]): string {
+  return `${message("reader.open.droppingNone")}: ${names.join(", ")}`;
 }
 
 /** What the window does with the OS's open requests. */

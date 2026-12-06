@@ -9,8 +9,9 @@ import { clipboardPicture, isPictureKey, listenForPictures, PICTURE_EVENT } from
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
-/** What the main process answers: `clipboard` names the clipboard's picture; `kept` says whether one waits. */
-let main: { clipboard: string | null; kept: boolean };
+/** What the main process answers: what `clipboard_picture` found, and whether the picture can be taken. */
+let main: { clipboard: { name: string; id: number | null } | null; kept: boolean };
+let taken: unknown[] = [];
 let commands: string[] = [];
 
 /** Lets the mocked events' handlers and their promises run. */
@@ -24,13 +25,15 @@ beforeAll(() => {
 beforeEach(() => {
   main = { clipboard: null, kept: true };
   commands = [];
+  taken = [];
   mockConvertFileSrc("macos");
   mockWindows("main");
   mockIPC(
-    (command) => {
+    (command, args) => {
       commands.push(command);
       if (command === "clipboard_picture") return main.clipboard;
       if (command === "take_picture") {
+        taken.push((args as { id: number }).id);
         if (!main.kept) throw new Error("no picture is waiting for this window");
         return PNG.buffer;
       }
@@ -48,9 +51,9 @@ function recorder(places: boolean) {
   return {
     seen,
     handlers: {
+      places: () => places,
       place: (file: File, at: unknown) => {
-        if (places) seen.placed.push({ name: file.name, size: file.size, at });
-        return places;
+        seen.placed.push({ name: file.name, size: file.size, at });
       },
       refused: (names: readonly string[]) => seen.refused.push(names),
     },
@@ -61,43 +64,53 @@ describe("listenForPictures", () => {
   it("places a dropped picture's bytes where it was dropped, by its name", async () => {
     const { seen, handlers } = recorder(true);
     await listenForPictures(tauriShell(), handlers);
-    await emit(PICTURE_EVENT, { name: "photo.heic", x: 120, y: 80 });
+    await emit(PICTURE_EVENT, { name: "photo.heic", id: 3, x: 120, y: 80 });
     await settle();
-    expect(seen.placed).toEqual([{ name: "photo.heic", size: 4, at: { clientX: 120, clientY: 80 } }]);
+    expect([seen.placed, taken]).toEqual([[{ name: "photo.heic", size: 4, at: { clientX: 120, clientY: 80 } }], [3]]);
   });
 
-  it("names a picture dropped outside Edit mode as a file that doesn't open", async () => {
+  it("names a picture dropped outside Edit mode as a file that doesn't open, and never takes it", async () => {
     const { seen, handlers } = recorder(false);
     await listenForPictures(tauriShell(), handlers);
-    await emit(PICTURE_EVENT, { name: "photo.png", x: 0, y: 0 });
+    await emit(PICTURE_EVENT, { name: "photo.png", id: 0, x: 0, y: 0 });
     await settle();
-    expect(seen.refused).toEqual([["photo.png"]]);
+    expect([seen.refused, taken]).toEqual([[["photo.png"]], []]);
   });
 
   it("names a picture it couldn't take", async () => {
     main.kept = false;
     const { seen, handlers } = recorder(true);
     await listenForPictures(tauriShell(), handlers);
-    await emit(PICTURE_EVENT, { name: "photo.png", x: 0, y: 0 });
+    await emit(PICTURE_EVENT, { name: "photo.png", id: 0, x: 0, y: 0 });
     await settle();
     expect([seen.placed.length, seen.refused]).toEqual([0, [["photo.png"]]]);
   });
 });
 
 describe("clipboardPicture", () => {
-  it("takes the clipboard's picture by the name the main process gives it", async () => {
-    main.clipboard = "Pasted picture.png";
-    const file = await clipboardPicture(tauriShell());
-    expect([file?.name, file?.size, commands]).toEqual([
-      "Pasted picture.png",
-      4,
-      ["clipboard_picture", "take_picture"],
+  it("takes the clipboard's picture by the id and name the main process gives it", async () => {
+    main.clipboard = { name: "Pasted picture.png", id: 7 };
+    const pasted = await clipboardPicture(tauriShell());
+    const file = pasted !== undefined && "file" in pasted ? pasted.file : undefined;
+    expect([file?.name, file?.size, taken]).toEqual(["Pasted picture.png", 4, [7]]);
+  });
+
+  it("names a copied file that isn't a picture, and takes nothing", async () => {
+    main.clipboard = { name: "report.docx", id: null };
+    expect([await clipboardPicture(tauriShell()), commands]).toEqual([
+      { refused: "report.docx" },
+      ["clipboard_picture"],
     ]);
   });
 
+  it("names a copied picture it couldn't take", async () => {
+    main = { clipboard: { name: "huge.tiff", id: 0 }, kept: false };
+    expect(await clipboardPicture(tauriShell())).toEqual({ refused: "huge.tiff" });
+  });
+
   it("answers nothing, and takes nothing, when the clipboard holds no picture", async () => {
-    const file = await clipboardPicture(tauriShell());
-    expect([file, commands]).toEqual([undefined, ["clipboard_picture"]]);
+    const pasted = await clipboardPicture(tauriShell());
+    expect([pasted, commands]).toEqual([undefined, ["clipboard_picture"]]);
   });
 });
 

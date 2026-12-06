@@ -8,12 +8,17 @@
 import "@laminapdf/content/layer.css";
 import type { ContentEngine, ContentFlow } from "@laminapdf/content/host";
 import { CONTENT_INSPECTOR } from "@laminapdf/content/inspector-id";
-import { ContentInspectorView, ContentMode, contentActions, EDIT, placePictures } from "@laminapdf/content/mode";
+import {
+  ContentInspectorView,
+  ContentMode,
+  contentActions,
+  placePictures,
+  placesPictures,
+} from "@laminapdf/content/mode";
 import {
   type CommandRegistry,
   type KeyPlatform,
   type ModeRegistry,
-  message,
   type Platform,
   type ReaderController,
   type ShellLayout,
@@ -22,8 +27,9 @@ import {
 } from "@laminapdf/ui";
 import { useSessionTools } from "@laminapdf/ui/editing";
 import { TEXT_CURSOR_PROPERTY, type Viewer } from "@laminapdf/viewer";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DesktopEngineClient, DesktopShell } from "./engine/desktop-engine-client.ts";
+import { refusedMessage } from "./engine/open.ts";
 import { stopper } from "./engine/stopper.ts";
 import { clipboardPicture, isPictureKey, listenForPictures } from "./pictures.ts";
 
@@ -116,14 +122,28 @@ export function useDesktopContent(
   const actions = useContentActions(viewer, modes);
   const inspector = useContentInspector(viewer, layout);
   useOsPictures(shell, viewer, modes, toasts, keys);
-  const editing = useStoreState(modes, (s) => s.current === EDIT);
-  return { actions, inspector, placesPictures: viewer !== undefined && editing };
+  return { actions, inspector, placesPictures: usePlacesPictures(viewer, modes) };
+}
+
+/** Whether a picture dropped now goes on the page, kept in step with the mode and the edit session. */
+function usePlacesPictures(viewer: Viewer | undefined, modes: ModeRegistry): boolean {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const stops = [modes.subscribe(changed), viewer?.edits.subscribe(changed)];
+      return () => {
+        for (const stop of stops) stop?.();
+      };
+    },
+    [viewer, modes],
+  );
+  return useSyncExternalStore(subscribe, () => viewer !== undefined && placesPictures(viewer, modes));
 }
 
 /**
  * Places the pictures the OS gives the window in Edit mode: one dropped on it, where it was
  * dropped, and the clipboard's on ⌘V or Ctrl+V outside a text field. A picture dropped in another
- * mode, or with no document shown, is named as a file that doesn't open.
+ * mode, on a document that can't change or with no document shown is named as a file that doesn't
+ * open, and so is a copied file that isn't a picture or can't be read.
  */
 function useOsPictures(
   shell: DesktopShell | undefined,
@@ -134,10 +154,14 @@ function useOsPictures(
 ): void {
   useEffect(() => {
     if (shell === undefined) return;
+    const refused = (names: readonly string[]) => toasts.add({ message: refusedMessage(names) });
     return stopper(
       listenForPictures(shell, {
-        place: (file, at) => viewer !== undefined && placePictures(viewer, modes, [file], at),
-        refused: (names) => toasts.add({ message: `${message("reader.open.droppingNone")}: ${names.join(", ")}` }),
+        places: () => viewer !== undefined && placesPictures(viewer, modes),
+        place: (file, at) => {
+          if (viewer !== undefined) placePictures(viewer, modes, [file], at);
+        },
+        refused,
       }),
       "listening for dropped pictures",
     );
@@ -145,16 +169,20 @@ function useOsPictures(
   useEffect(() => {
     if (shell === undefined || viewer === undefined) return;
     const paste = (event: KeyboardEvent) => {
-      if (modes.getState().current !== EDIT || !isPictureKey(event, keys)) return;
+      if (!isPictureKey(event, keys) || !placesPictures(viewer, modes)) return;
       event.preventDefault();
+      // A held key repeats: one press places one picture.
+      if (event.repeat) return;
       clipboardPicture(shell).then(
-        (file) => {
-          if (file !== undefined) placePictures(viewer, modes, [file]);
+        (pasted) => {
+          if (pasted === undefined) return;
+          if ("refused" in pasted) toasts.add({ message: refusedMessage([pasted.refused]) });
+          else placePictures(viewer, modes, [pasted.file]);
         },
         (error: unknown) => console.warn("reading the clipboard's picture failed", error),
       );
     };
     globalThis.addEventListener("keydown", paste);
     return () => globalThis.removeEventListener("keydown", paste);
-  }, [shell, viewer, modes, keys]);
+  }, [shell, viewer, modes, toasts, keys]);
 }

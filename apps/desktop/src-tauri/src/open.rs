@@ -361,7 +361,7 @@ fn open_file(app: &AppHandle, window: &str, path: &Path) -> Result<DocumentMeta,
 }
 
 /// `path`'s last part, for the window's words: never its folder.
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }

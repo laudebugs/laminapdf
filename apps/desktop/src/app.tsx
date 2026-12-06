@@ -44,7 +44,7 @@ import { DesktopContentMode, useDesktopContent } from "./content.tsx";
 import { type CrashSetting, useCrashReports, useCrashSetting } from "./crashes.tsx";
 import { useDesktopEditing } from "./editing.tsx";
 import { type DesktopEngineClient, DesktopEngineError, type DesktopShell } from "./engine/desktop-engine-client.ts";
-import { type Dragging, desktopOpener, listenForOsOpens } from "./engine/open.ts";
+import { type Dragging, desktopOpener, listenForOsOpens, refusedMessage } from "./engine/open.ts";
 import { stopper } from "./engine/stopper.ts";
 import { MissingRestoredTab, useFileChanges } from "./file-changes.tsx";
 import { useDesktopHistory } from "./history.ts";
@@ -637,7 +637,7 @@ function useOsOpens(
         },
         unreadable: (name) => toasts.add({ message: message("reader.open.missing", { name }) }),
         dragging: setDragging,
-        refused: (names) => toasts.add({ message: `${message("reader.open.droppingNone")}: ${names.join(", ")}` }),
+        refused: (names) => toasts.add({ message: refusedMessage(names) }),
         several: (asked) => several.ask(asked),
       }),
       "listening for the OS's open requests",

@@ -59,7 +59,7 @@ pub enum DesktopError {
     Write(std::io::Error),
     /// The window asked for a picture with none kept for it: none was dropped or read from the
     /// clipboard since it last took one.
-    #[error("no picture is waiting for this window")]
+    #[error("no such picture is waiting for this window")]
     NoPicture,
     /// A background task of the shell failed (the file dialog's thread).
     #[error("the desktop shell failed: {0}")]

@@ -1467,6 +1467,11 @@ export class ContentController {
    * Whether nothing on the pages may change: editing is blocked, or the file's limits forbid
    * changing its content (the worker refuses such an edit too, `edit-forbidden`).
    */
+  /** Whether the document may change: no session blocks it and nothing forbids editing. */
+  editable(): boolean {
+    return !this.#locked();
+  }
+
   #locked(): boolean {
     const { blocked, forbidden } = this.#viewer.edits.getState();
     return blocked !== undefined || forbidden.includes("edit");

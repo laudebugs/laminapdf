@@ -10,23 +10,34 @@ import type { DesktopShell } from "./engine/desktop-engine-client.ts";
 /** A picture dropped on this window; the same name as src-tauri/src/pictures.rs's. */
 export const PICTURE_EVENT = "open://picture";
 
-/** What `PICTURE_EVENT` carries: the file's name and where it was dropped, in CSS pixels. */
+/** What `PICTURE_EVENT` carries: the file's name, its id, and where it was dropped, in CSS pixels. */
 export interface DroppedPicture {
   readonly name: string;
+  readonly id: number;
   readonly x: number;
   readonly y: number;
 }
 
-/** The picture the main process keeps for this window, as a file named `name`. */
-export async function takePicture(shell: DesktopShell, name: string): Promise<File> {
-  const bytes = await shell.invoke<ArrayBuffer>("take_picture");
+/** The picture `id` the main process keeps for this window, as a file named `name`. */
+export async function takePicture(shell: DesktopShell, id: number, name: string): Promise<File> {
+  const bytes = await shell.invoke<ArrayBuffer>("take_picture", { id });
   return new File([bytes], name);
 }
 
-/** The OS clipboard's picture, a copied picture file or a copied picture; undefined when it holds neither. */
-export async function clipboardPicture(shell: DesktopShell): Promise<File | undefined> {
-  const name = await shell.invoke<string | null>("clipboard_picture");
-  return name === null ? undefined : takePicture(shell, name);
+/** The OS clipboard's picture, or the name of a copied file that isn't one or can't be read. */
+export type Pasted = { readonly file: File } | { readonly refused: string };
+
+/** What the OS clipboard holds for Edit mode; undefined when it holds no picture and no file. */
+export async function clipboardPicture(shell: DesktopShell): Promise<Pasted | undefined> {
+  const clipped = await shell.invoke<{ name: string; id: number | null } | null>("clipboard_picture");
+  if (clipped === null) return undefined;
+  if (clipped.id === null) return { refused: clipped.name };
+  try {
+    return { file: await takePicture(shell, clipped.id, clipped.name) };
+  } catch (error) {
+    console.warn("taking the clipboard's picture failed", error);
+    return { refused: clipped.name };
+  }
 }
 
 /**
@@ -39,19 +50,23 @@ export function isPictureKey(event: KeyPress & { readonly target: EventTarget | 
 
 /** What the window does with the pictures dropped on it. */
 export interface PictureHandlers {
-  /** Places `file`, dropped at `at`; answers false when it can't (Edit mode is off), and then the drop is refused. */
-  place(file: File, at: { readonly clientX: number; readonly clientY: number }): boolean;
+  /** Whether a picture dropped now goes on the page: Edit mode is on and the document can change. */
+  places(): boolean;
+  /** Places `file`, dropped at `at`. */
+  place(file: File, at: { readonly clientX: number; readonly clientY: number }): void;
   /** Names files that didn't open. */
   refused(names: readonly string[]): void;
 }
 
-/** Takes each picture dropped on the window and hands it to `handlers`. Returns the unsubscribe. */
+/**
+ * Hands each picture dropped on the window to `handlers`, taking its bytes only when it is placed:
+ * one refused is never read. Returns the unsubscribe.
+ */
 export function listenForPictures(shell: DesktopShell, handlers: PictureHandlers): Promise<() => void> {
   return shell.listen<DroppedPicture>(PICTURE_EVENT, (dropped) => {
-    void takePicture(shell, dropped.name).then(
-      (file) => {
-        if (!handlers.place(file, { clientX: dropped.x, clientY: dropped.y })) handlers.refused([dropped.name]);
-      },
+    if (!handlers.places()) return handlers.refused([dropped.name]);
+    void takePicture(shell, dropped.id, dropped.name).then(
+      (file) => handlers.place(file, { clientX: dropped.x, clientY: dropped.y }),
       (error: unknown) => {
         console.warn("taking a dropped picture failed", error);
         handlers.refused([dropped.name]);
