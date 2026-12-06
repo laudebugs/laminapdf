@@ -86,6 +86,18 @@ impl Document {
         Ok(self.edited(applied))
     }
 
+    /// The form's calculated fields in the order [`Document::calculate`] runs them: those the
+    /// form's `/CO` lists first, in its order, then any it misses, in the form's order. A form
+    /// author sets the order with [`SetCalculationOrder`](crate::SetCalculationOrder).
+    ///
+    /// # Errors
+    /// Reading errors.
+    ///
+    /// Added in 0.10.0.
+    pub fn calculation_order(&self) -> Result<Vec<FieldId>> {
+        Ok(self.ops().calculation_order()?)
+    }
+
     /// Every script in the document ([ADR 0021] §3): the document's, the pages', the
     /// annotations' and the fields' JavaScript actions, and an XFA form's `<script>` elements,
     /// each with where it is, its size and whether it is handled. Script text is never

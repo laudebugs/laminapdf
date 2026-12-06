@@ -1,7 +1,8 @@
 //! Form behaviour across the boundary (ADR 0021): `fieldBehaviour(id)`, what a
 //! field's helper calls do; `validateField(id, text)`, a value checked and shown as the field
-//! would; `calculate()`, the form's calculations as one edit; and `formScripts()`, every script
-//! with whether it is handled (the extract and text modules). Lamina PDF runs no script.
+//! would; `calculate()`, the form's calculations as one edit; `calculationOrder()`, the order they
+//! run in; and `formScripts()`, every script with whether it is handled (the extract and text
+//! modules). Lamina PDF runs no script.
 
 use laminapdf::reveal::{Owner, Trigger};
 use laminapdf::{
@@ -344,6 +345,21 @@ impl WasmDocument {
     pub fn calculate(&self) -> JsResult<JsValue> {
         let edited = self.shared().borrow_mut().calculate().map_err(|e| lamina_error(&e))?;
         Ok(to_js(&EditedJs::from(edited)))
+    }
+
+    /// The IDs of the form's calculated fields in the order `calculate` runs them: `/CO`'s
+    /// order, then any it misses.
+    ///
+    /// # Errors
+    /// The reading errors.
+    #[wasm_bindgen(js_name = calculationOrder)]
+    pub fn calculation_order(&self) -> JsResult<Vec<String>> {
+        let order = self
+            .shared()
+            .borrow()
+            .calculation_order()
+            .map_err(|e| lamina_error(&e))?;
+        Ok(order.iter().map(ToString::to_string).collect())
     }
 
     /// Every script of the document, with where it is, its size and whether it is handled;

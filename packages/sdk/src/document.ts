@@ -890,6 +890,20 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * The IDs of the form's calculated fields in the order {@link Document.calculate} runs them:
+   * those the form's calculation order (`/CO`) lists first, in its order, then any it misses, in
+   * the form's order. Set the order with a `setCalculationOrder` edit. Needs a document opened
+   * while the extract or text module was loaded.
+   *
+   * @throws {@link LaminaPdfError} as {@link Document.outline}.
+   *
+   * @since 0.10.0
+   */
+  calculationOrder(): string[] {
+    return this.call(() => this.#extracting("doc.calculationOrder()").calculationOrder());
+  }
+
+  /**
    * Runs the form's calculations once, in order, as one edit: each total whose value changes is
    * set, and totals a signature's lock covers are left as they are (`skippedCalculations`). A
    * `setFieldValue` edit does this already; call it for a form whose stored totals are stale.
