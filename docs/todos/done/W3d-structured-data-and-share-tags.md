@@ -36,7 +36,7 @@ Search and answer engines read structured data to learn what a site is, who publ
 
 **Out of scope** (and which todo covers it)
 
-- Page titles and descriptions: [W3h](../ongoing/W3h-docs-titles-for-questions.md).
+- Page titles and descriptions: [W3h](./W3h-docs-titles-for-questions.md).
 
 ## Tasks
 
