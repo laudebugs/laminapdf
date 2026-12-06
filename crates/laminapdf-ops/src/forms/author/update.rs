@@ -471,7 +471,8 @@ impl UpdateFieldDef {
         })
     }
 
-    /// Writes a push button's caption and action, and the Print flag, into each of its widgets.
+    /// Writes the Print flag into each widget of a field of any kind, and a push button's caption
+    /// and action into its widgets.
     fn write_widgets(&self, doc: &mut laminapdf_model::Document, widgets: &[ObjRef]) -> Result<()> {
         for w in widgets {
             if let Some(print) = self.print {
