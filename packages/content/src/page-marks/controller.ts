@@ -24,7 +24,7 @@ import type { Viewer } from "@laminapdf/viewer";
 import type { ContentController } from "../controller.ts";
 import { fallbackChain } from "../fonts/fallback.ts";
 import type { ContentEngine } from "../host.ts";
-import { readImage } from "../images.ts";
+import { type ReadImage, readImage } from "../images.ts";
 import { cssFamily } from "../text-look.ts";
 import { editOf, groupMarks, kindOf, type MarkGroup, managedOf } from "./groups.ts";
 import {
@@ -85,6 +85,7 @@ export class PageMarksController {
   #groups: readonly MarkGroup[] = [];
   #reading = 0;
   #openings = 0;
+  #editing = 0;
   #disposed = false;
   #stopHistory: () => void = () => undefined;
   #state: PageMarksState = { dialog: undefined, manage: undefined, working: undefined };
@@ -186,6 +187,11 @@ export class PageMarksController {
       this.#host.toasts.add({ message: laterMessage("content.unsupported.body", { file: file.name }) });
       return undefined;
     }
+    return this.#remember(image);
+  }
+
+  /** Keeps `image` for the dialog: an object URL to show it and the blob that holds its bytes in the document. */
+  async #remember(image: ReadImage): Promise<MarkImage | undefined> {
     const url = URL.createObjectURL(new Blob([new Uint8Array(image.bytes)], { type: image.type }));
     const shown = { name: image.name, url, width: image.width, height: image.height };
     const blob = await this.#engine.addBlob(image.bytes);
@@ -195,6 +201,31 @@ export class PageMarksController {
     }
     this.#pictures.set(url, { blob, image: shown });
     return shown;
+  }
+
+  /**
+   * Gives back the picture of the watermark or background `group` when this session doesn't have it, from the file's
+   * own copy (a reopened file has none in the session): the bytes go back in the document under the ID the mark
+   * names, so an update that keeps the picture finds it. Where the engine can't read it, the dialog asks again.
+   */
+  async #recoverPicture(group: MarkGroup): Promise<void> {
+    const read = this.#engine.pageMarkPicture;
+    const [kind, spec] = Object.entries(group.first)[0] as [string, { mark?: { image?: { blob: string } } }];
+    const blob = spec.mark?.image?.blob;
+    const page = group.pages[0];
+    if (read === undefined || blob === undefined || page === undefined) return;
+    if ((kind !== "watermark" && kind !== "background") || this.#imageOf(blob) !== undefined) return;
+    try {
+      const bytes = await read.call(this.#engine, page, group.id);
+      if (bytes === undefined || this.#disposed) return;
+      const image = await readImage({
+        name: laterMessage("pagemarks.manage.picture"),
+        arrayBuffer: async () => bytes.slice().buffer,
+      });
+      if (image !== undefined) await this.#remember(image);
+    } catch (error) {
+      console.error("Reading the picture of a page mark failed", error);
+    }
   }
 
   // Opening and closing.
@@ -265,9 +296,13 @@ export class PageMarksController {
   }
 
   /** Opens the dialog on the mark `id` that Manage page marks listed. */
-  edit(id: string): void {
+  async edit(id: string): Promise<void> {
     const group = this.#groups.find((g) => g.id === id);
     if (group === undefined) return;
+    // Reading the picture takes a round trip: only the newest Edit opens its dialog, and not over Manage page marks closed meanwhile.
+    const mine = ++this.#editing;
+    await this.#recoverPicture(group);
+    if (this.#disposed || mine !== this.#editing || this.#state.manage === undefined) return;
     const fonts = this.#content.documentFonts;
     const edit = editOf(group, {
       fontIdOf: (name) => fonts.idOf(name),

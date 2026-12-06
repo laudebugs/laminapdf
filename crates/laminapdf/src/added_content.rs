@@ -324,6 +324,19 @@ impl Document {
         Ok(laminapdf_ops::page_marks(self.ops(), &page_id)?)
     }
 
+    /// The bytes of the picture the mark `id` on page `page` (0-based) shows, as they were given
+    /// when the mark was added or last updated (a JPEG or PNG file); `None` for a mark that shows
+    /// no picture, or that was made before pictures were kept.
+    ///
+    /// # Errors
+    /// `page-index-out-of-range`; reading errors.
+    ///
+    /// Added in 0.9.0.
+    pub fn page_mark_picture(&self, page: u32, id: &ContentId) -> Result<Option<Vec<u8>>> {
+        let (page_id, _) = self.page_frame(page)?;
+        Ok(laminapdf_ops::page_mark_picture(self.ops(), &page_id, id)?)
+    }
+
     /// The edit that replaces the mark `id` on `pages` (0-based) with `mark`, of the same kind.
     ///
     /// # Errors

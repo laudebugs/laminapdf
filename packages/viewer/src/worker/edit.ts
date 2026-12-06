@@ -962,6 +962,17 @@ export function readPageMarks(id: number, signal: AbortSignal): Promise<PageMark
   );
 }
 
+/** The picture the page mark `mark` on page `index` of document `id` shows, as the file it was made from. */
+export function readPageMarkPicture(
+  index: number,
+  mark: string,
+  id: number,
+  signal: AbortSignal,
+): Promise<Uint8Array | undefined> {
+  const opened = current(id);
+  return serial(opened, () => opened.model.ensure(() => opened.model.content.pageMarkPicture(index, mark), { signal }));
+}
+
 /** The text runs of page `index` of document `id`, as its edits leave them, read from its text-capable copy as `readPageBoxes` is. */
 export function readTextRuns(index: number, id: number, signal: AbortSignal): Promise<ContentTextRun[]> {
   return serial(current(id), async () => {
