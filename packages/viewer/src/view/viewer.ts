@@ -29,7 +29,15 @@ import type { CopyMode } from "../layers/copy.js";
 import { HighlightLayer } from "../layers/highlight-layer.js";
 import { LinkLayer, type LinkLayerOptions, type LinkPreviewRequest } from "../layers/link-layer.js";
 import { TextLayer, type TextLayerOptions, type TextSelection } from "../layers/text-layer.js";
-import { isRotation, keptTop, PageLayout, type PageSize, type Rotation, rotated } from "../layout/page-layout.js";
+import {
+  isRotation,
+  keptTop,
+  type PageArrangement,
+  PageLayout,
+  type PageSize,
+  type Rotation,
+  rotated,
+} from "../layout/page-layout.js";
 import { keptPage, movedKeys, type PageMoves, pageMoves, samePageIds } from "../layout/page-moves.js";
 import { range } from "../layout/range.js";
 import {
@@ -78,6 +86,12 @@ export interface ViewState {
   /** The zoom as a percentage (100 is actual size), whatever the mode. */
   readonly percent: number;
   readonly rotation: Rotation;
+  /**
+   * How the pages are arranged: one scrolling column, pairs side by side, or one at a time.
+   *
+   * @since 0.10.0
+   */
+  readonly arrangement: PageArrangement;
   /** How the pages' colours are drawn (`"original"`: their own). */
   readonly appearance: PageAppearance;
   readonly scrollTop: number;
@@ -183,6 +197,12 @@ export interface CreateViewerOptions {
   /** The initial zoom (default `fit-width`). */
   readonly zoom?: Zoom;
   /**
+   * How the pages are arranged at first (default `continuous`): {@link Viewer.setArrangement}.
+   *
+   * @since 0.10.0
+   */
+  readonly arrangement?: PageArrangement;
+  /**
    * The text layer: selectable, copyable text over every page, and a tagged document's structure
    * for screen readers (default on; `false` leaves it out, an object sets its options).
    */
@@ -216,6 +236,26 @@ export interface PageRegionOptions {
 
 /** The built-in layer slots, bottom to top, above the canvas. */
 const SLOTS = ["text", "annot", "highlight"] as const;
+
+/** The least time between two page turns by a key held down, in ms, one page at a time. */
+const PAGE_TURN_MS = 350;
+
+/** A pause between wheel events this long, in ms, starts a new wheel gesture. */
+const WHEEL_PAUSE_MS = 200;
+
+/** The page a scrolling key moves toward: 1 down (Page Down, ↓, Space), -1 up, 0 for another key. */
+function pageKeyStep(key: string, shift: boolean): number {
+  if (key === "PageDown" || key === "ArrowDown") return 1;
+  if (key === "PageUp" || key === "ArrowUp") return -1;
+  if (key === " ") return shift ? -1 : 1;
+  return 0;
+}
+
+/** Whether `target` takes typing (a form field over a page): its keys are its own. */
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.matches("input, textarea, select");
+}
 
 /** The tallest scroll space browsers handle (Firefox stops near 17.9 M CSS px). */
 const MAX_HEIGHT = 16_000_000;
@@ -310,13 +350,14 @@ function isAbort(e: unknown): boolean {
 }
 
 /** The state before a document opens. */
-function emptyState(zoom: Zoom): ViewState {
+function emptyState(zoom: Zoom, arrangement: PageArrangement): ViewState {
   return {
     pageCount: 0,
     currentPage: 0,
     zoom,
     percent: 100,
     rotation: 0,
+    arrangement,
     appearance: "original",
     scrollTop: 0,
     visibleRange: { first: 0, last: -1 },
@@ -420,6 +461,13 @@ export class Viewer {
   /** The place at the last frame drawn with a size, which `#kept` takes when the host hides. */
   #lastPlace: HistoryPlace | undefined;
   #state: ViewState;
+  #arrangement: PageArrangement;
+  /** The page `single` shows. */
+  #shown = 0;
+  /** When the page last turned by the wheel or a key (`performance.now()`). */
+  #lastTurn = Number.NEGATIVE_INFINITY;
+  /** When the last wheel event came. */
+  #lastWheel = Number.NEGATIVE_INFINITY;
   #frame: number | undefined;
   #settling: ReturnType<typeof setTimeout> | undefined;
   #peakMounted = 0;
@@ -442,6 +490,7 @@ export class Viewer {
     this.#canvasMaxPixels = options.canvasMaxPixels ?? budgets.canvasMaxPixels;
     this.#touch = new TouchGestures(this.#touchHost());
     this.#zoom = options.zoom ?? "fit-width";
+    this.#arrangement = options.arrangement ?? "continuous";
     this.#root = document.createElement("div");
     this.#root.className = "lamina-viewer";
     this.#root.tabIndex = 0;
@@ -458,7 +507,8 @@ export class Viewer {
     this.#spacer.className = "lamina-viewer-content";
     Object.assign(this.#spacer.style, { position: "relative" });
     this.#root.append(this.#spacer);
-    this.#state = emptyState(this.#zoom);
+    this.#state = emptyState(this.#zoom, this.#arrangement);
+    this.#clipHidden();
     this.#listen();
     this.#text = this.#textLayer(options.text);
     if (this.#text !== undefined) this.addLayer(this.#text);
@@ -646,9 +696,9 @@ export class Viewer {
   goToPage(index: number, options: { readonly anchor?: "top" | "center" } = {}): void {
     this.#arrive();
     this.#touch.stopMomentum();
-    const layout = this.#layout;
-    if (layout === undefined || layout.pageCount === 0) return;
-    const page = Math.min(layout.pageCount - 1, Math.max(0, Math.trunc(index)));
+    if (this.#layout === undefined || this.#layout.pageCount === 0) return;
+    const page = Math.min(this.#layout.pageCount - 1, Math.max(0, Math.trunc(index)));
+    const layout = this.#land(page);
     const top = layout.offsetOf(page) - this.#gap / 2;
     this.#root.scrollTop =
       options.anchor === "center"
@@ -672,7 +722,7 @@ export class Viewer {
       this.#zoom = view.zoom;
       this.#rezoom(undefined);
     }
-    const layout = this.#layout;
+    const layout = this.#land(view.page);
     const at = contentPosition(layout, this.#root.clientWidth, { page: view.page, x: view.x ?? 0, y: view.y ?? 0 });
     this.#root.scrollTop = Math.max(0, view.y === undefined ? layout.offsetOf(view.page) - this.#gap / 2 : at.y);
     if (view.x !== undefined) this.#root.scrollLeft = Math.max(0, at.x);
@@ -712,6 +762,39 @@ export class Viewer {
     this.#text?.refresh();
     this.#highlights.refresh();
     this.#links?.refresh();
+  }
+
+  /**
+   * Arranges the pages in one scrolling column (`continuous`), in pairs side by side as a book
+   * opens (`two-up`, the first page alone), or one at a time (`single`), keeping the current page
+   * in view. In `single`, the keyboard and the wheel turn to the next page at a page's end.
+   *
+   * @since 0.10.0
+   */
+  setArrangement(arrangement: PageArrangement): void {
+    if (arrangement === this.#arrangement) return;
+    const page = this.#state.currentPage;
+    this.#arrangement = arrangement;
+    this.#shown = page;
+    this.#setState({ arrangement });
+    if (this.#layout === undefined || this.#layout.pageCount === 0) return;
+    this.#clipHidden();
+    // The fit modes fit the new reference (a row of two), so the zoom can change too.
+    this.#rezoom(undefined);
+    this.goToPage(page);
+    // The old arrangement's scroll across means nothing in the new one: centre the page.
+    const layout = this.#layout as PageLayout;
+    const viewportWidth = this.#root.clientWidth;
+    const centre = layout.leftOf(page, viewportWidth) + (layout.widths[page] ?? 0) / 2;
+    this.#root.scrollLeft = Math.max(0, centre - viewportWidth / 2);
+  }
+
+  /**
+   * One page at a time keeps the other pages mounted above the content, where they can't be
+   * scrolled to; clipping the content stops a wider one among them from widening the scroll across.
+   */
+  #clipHidden(): void {
+    this.#spacer.style.overflow = this.#arrangement === "single" ? "clip" : "";
   }
 
   /**
@@ -1081,8 +1164,8 @@ export class Viewer {
       this.#zoom = place.zoom;
       this.#rezoom(undefined);
     }
-    const layout = this.#layout;
-    if (layout === undefined || place.point.page >= layout.pageCount) return;
+    if (this.#layout === undefined || place.point.page >= this.#layout.pageCount) return;
+    const layout = this.#land(place.point.page);
     const at = contentPosition(layout, this.#root.clientWidth, place.point);
     this.#root.scrollTop = Math.max(0, at.y - this.#gap);
     this.#root.scrollLeft = Math.max(0, at.x);
@@ -1094,10 +1177,10 @@ export class Viewer {
    * when they already are, else they come to the viewport's centre.
    */
   #reveal(page: number, quads: readonly number[]): void {
-    const layout = this.#layout;
     const size = this.#sizes[page];
-    if (layout === undefined || size === undefined || page >= layout.pageCount || quads.length < 8) return;
+    if (this.#layout === undefined || size === undefined || page >= this.#layout.pageCount || quads.length < 8) return;
     this.#touch.stopMomentum();
+    const layout = this.#land(page);
     // The corners as fractions of the page, turned with the view (clockwise).
     const turn = (fx: number, fy: number): [number, number] =>
       ({ 0: [fx, fy], 90: [1 - fy, fx], 180: [1 - fx, 1 - fy], 270: [fy, 1 - fx] })[this.#rotation] as [number, number];
@@ -1204,11 +1287,8 @@ export class Viewer {
     const before = this.#layout;
     if (before === undefined) return;
     const viewport = this.#viewport();
-    const scale =
-      typeof this.#zoom === "string"
-        ? scaleFor(this.#zoom, this.#reference(), this.#rotation, viewport, this.#gap)
-        : before.scale;
-    const after = new PageLayout(this.#sizes, { scale, rotation: before.rotation, gap: this.#gap });
+    const scale = typeof this.#zoom === "string" ? this.#fitScale(viewport) : before.scale;
+    const after = this.#build(scale, before.rotation);
     if (after.height > MAX_HEIGHT) {
       // Past what browsers can scroll: the zoom is capped again.
       this.#rezoom(undefined);
@@ -1326,9 +1406,68 @@ export class Viewer {
     for (const l of this.#listeners) l();
   }
 
-  /** The reference page for fit modes: the current one. */
-  #reference(): PageSize {
-    return this.#sizes[this.#state.currentPage] ?? this.#sizes[0] ?? { width: 612, height: 792 };
+  /**
+   * The layout to go to page `page` in: with one page at a time, the page is shown first (the
+   * layout is built again around it); otherwise the layout as it is.
+   */
+  #land(page: number): PageLayout {
+    const layout = this.#layout as PageLayout;
+    if (this.#arrangement !== "single" || page === this.#shown) return layout;
+    this.#shown = page;
+    const scale = layout.scale;
+    const after = this.#relayout(this.#viewport());
+    // A fit mode fits the page shown: a page of another size draws at another scale.
+    if (after.scale !== scale) this.#staleRenders();
+    return after;
+  }
+
+  /** The pages laid out at `scale` and `rotation`, in the arrangement chosen. */
+  #build(scale: number, rotation: Rotation): PageLayout {
+    return new PageLayout(this.#sizes, {
+      scale,
+      rotation,
+      gap: this.#gap,
+      arrangement: this.#arrangement,
+      page: this.#shown,
+    });
+  }
+
+  /**
+   * The reference for fit modes: the current page, or with pages side by side its row, as one box
+   * in points (`size`, turned by the view rotation already) with `between` CSS px of gap in it.
+   */
+  #reference(): { readonly size: PageSize; readonly between: number } {
+    const current = this.#arrangement === "single" ? this.#shown : this.#state.currentPage;
+    const page = this.#sizes[current] ?? this.#sizes[0] ?? { width: 612, height: 792 };
+    const layout = this.#layout;
+    if (
+      this.#arrangement !== "two-up" ||
+      layout === undefined ||
+      layout.pageCount !== this.#sizes.length ||
+      layout.pageCount < 2
+    ) {
+      return { size: rotated(page, this.#rotation), between: 0 };
+    }
+    // A page alone in its row (the cover, an odd last page) fits as a pair with its neighbour, so
+    // the zoom doesn't jump as the reader scrolls from it to the pairs.
+    const own = layout.rowOf(current);
+    const alone = own.first === own.last;
+    const neighbour = current + 1 < layout.pageCount ? current + 1 : current - 1;
+    const row = alone ? { first: Math.min(current, neighbour), last: Math.max(current, neighbour) } : own;
+    let width = 0;
+    let height = 0;
+    for (let i = row.first; i <= row.last; i++) {
+      const shown = rotated(this.#sizes[i] ?? page, this.#rotation);
+      width += shown.width;
+      height = Math.max(height, shown.height);
+    }
+    return { size: { width, height }, between: this.#gap * (row.last - row.first) };
+  }
+
+  /** {@link scaleFor} for the current zoom with the reference page or row. */
+  #fitScale(viewport: { readonly width: number; readonly height: number }): number {
+    const { size, between } = this.#reference();
+    return scaleFor(this.#zoom, size, 0, { width: viewport.width - between, height: viewport.height }, this.#gap);
   }
 
   /**
@@ -1336,12 +1475,12 @@ export class Viewer {
    * any write), capped below the height browsers can scroll, and writes the spacer's size.
    */
   #relayout(viewport: { readonly width: number; readonly height: number }): PageLayout {
-    let scale = scaleFor(this.#zoom, this.#reference(), this.#rotation, viewport, this.#gap);
-    let layout = new PageLayout(this.#sizes, { scale, rotation: this.#rotation, gap: this.#gap });
+    let scale = this.#fitScale(viewport);
+    let layout = this.#build(scale, this.#rotation);
     if (layout.height > MAX_HEIGHT) {
       // Past what browsers can scroll: cap the zoom for this document.
       scale *= MAX_HEIGHT / layout.height;
-      layout = new PageLayout(this.#sizes, { scale, rotation: this.#rotation, gap: this.#gap });
+      layout = this.#build(scale, this.#rotation);
     }
     const zoomed =
       this.#layout === undefined || this.#layout.scale !== layout.scale || this.#layout.rotation !== layout.rotation;
@@ -2159,13 +2298,68 @@ export class Viewer {
     this.#listenResize();
   }
 
+  /**
+   * One page at a time: a key that scrolls down past the page's end, or up past its start, turns
+   * to the next or previous page; Home and End go to the first and last. Whether it turned.
+   */
+  #pageKey(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey) return false;
+    if (e.key === "Home") return this.#turnTo(0, "top");
+    if (e.key === "End") return this.#turnTo(this.#sizes.length - 1, "top");
+    const step = pageKeyStep(e.key, e.shiftKey);
+    if (step !== 0) return this.#turnPage(step, true, () => this.#keyTurnReady());
+    // Left and right turn the page when it fits across, as a book's do; otherwise they scroll.
+    const across = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (across === 0 || this.#root.scrollWidth > this.#root.clientWidth) return false;
+    return this.#turnPage(across, false, () => this.#keyTurnReady());
+  }
+
+  /** Whether a key may turn the page: a key held down turns one every {@link PAGE_TURN_MS}. */
+  #keyTurnReady(): boolean {
+    const now = performance.now();
+    if (now - this.#lastTurn < PAGE_TURN_MS) return false;
+    this.#lastTurn = now;
+    return true;
+  }
+
+  /**
+   * Turns `step` pages (1 or -1) from the page shown, when `atEdge` is false or the view is at the
+   * page's end in that direction (its start going back), if `ready()` (asked only then). Whether
+   * the event is used: it turned the page, or would have but wasn't ready.
+   */
+  #turnPage(step: number, atEdge: boolean, ready: () => boolean): boolean {
+    if (step === 0) return false;
+    const { scrollTop, scrollHeight, clientHeight } = this.#root;
+    if (atEdge && (step > 0 ? scrollTop + clientHeight < scrollHeight - 1 : scrollTop > 1)) return false;
+    const next = this.#shown + step;
+    if (next < 0 || next >= this.#sizes.length) return false;
+    return ready() ? this.#turnTo(next, step > 0 ? "top" : "bottom") : true;
+  }
+
+  /** Shows page `page` from its `end`: the top, or the bottom going back. */
+  #turnTo(page: number, end: "top" | "bottom"): boolean {
+    if (page < 0 || page >= this.#sizes.length) return false;
+    this.goToPage(page);
+    if (end === "bottom") this.#root.scrollTop = this.#root.scrollHeight;
+    return true;
+  }
+
   /** Ctrl/cmd+wheel and trackpad pinch (which browsers send as ctrl+wheel): zoom at the cursor. */
   #listenWheel(): void {
     this.#on<"wheel">(
       "wheel",
       (e) => {
         this.#touch.stopMomentum();
-        if (!e.ctrlKey && !e.metaKey) return;
+        if (!e.ctrlKey && !e.metaKey) {
+          if (this.#arrangement !== "single") return;
+          // One page a gesture: a trackpad's swipe sends wheel events for a second or more, and
+          // only one that starts after a pause turns the page.
+          const now = performance.now();
+          const fresh = now - this.#lastWheel > WHEEL_PAUSE_MS;
+          this.#lastWheel = now;
+          if (this.#turnPage(Math.sign(e.deltaY), true, () => fresh)) e.preventDefault();
+          return;
+        }
         e.preventDefault();
         this.setZoom(this.#state.percent * Math.exp(-e.deltaY * 0.01), {
           anchor: this.#anchorAt(e.clientX, e.clientY),
@@ -2180,6 +2374,10 @@ export class Viewer {
     this.#on<"keydown">("keydown", (e) => {
       this.#touch.stopMomentum();
       if (e.altKey) return;
+      if (this.#arrangement === "single" && !isEditable(e.target) && this.#pageKey(e)) {
+        e.preventDefault();
+        return;
+      }
       const p = this.#state.percent;
       if (e.key === "+" || e.key === "=") this.setZoom(p * 1.25);
       else if (e.key === "-") this.setZoom(p / 1.25);

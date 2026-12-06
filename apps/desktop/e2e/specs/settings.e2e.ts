@@ -91,7 +91,7 @@ async function sharesAppearanceAcrossWindows(): Promise<void> {
     const menus = await waitForMenus(/Dark\s+✓\s+<cmd:view\.theme=dark>/, "View ▸ Theme didn't tick Dark");
     expect(menus).toMatch(/Plum\s+✓\s+<cmd:view\.accent=plum>/);
     expect(menus).toMatch(/Sepia\s+✓\s+<cmd:view\.page-appearance=sepia>/);
-    expect(menus).toMatch(/Single page.*\(disabled\)/);
+    expect(menus).toMatch(/Continuous\s+✓\s+<cmd:view\.page-layout=continuous>/);
 
     // The View settings popover reflects the menu's choices.
     await $('button[aria-label="View settings"]').click();
