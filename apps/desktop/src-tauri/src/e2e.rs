@@ -4,7 +4,9 @@
 //! showing the dialog. Only files under the repository's `fixtures/` or `target/fixtures/` may be
 //! queued. `e2e_interactive` reports the cold start: the time from `run()` to the empty state
 //! accepting input. `e2e_menu_click` and `e2e_menu_snapshot` choose a native menu item and read
-//! the menus, which `WebDriver` can't reach; `e2e_focus` brings a window to the front. Release
+//! the menus, which `WebDriver` can't reach; `e2e_focus` brings a window to the front.
+//! `e2e_drop` and `e2e_copy_picture` drop a file on a window and copy a picture to the OS
+//! clipboard, which `WebDriver` can't do either. Release
 //! builds have none of this; CI checks their binary (ADR 0008 §8).
 
 use std::path::{Path, PathBuf};
@@ -102,6 +104,73 @@ fn fixture_roots() -> Vec<PathBuf> {
 fn fixture_path(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
     let resolved = path.canonicalize().ok()?;
     (resolved.is_file() && roots.iter().any(|root| resolved.starts_with(root))).then_some(resolved)
+}
+
+/// Drops `paths` on the window that asks at (`x`, `y`), its CSS pixels, as the OS's drop from a
+/// file manager would: `WebDriver` can't drag from outside the window. Tauri's own drop handler is
+/// what it stands for, so the drop takes the same path from there (`open::dropped`).
+///
+/// # Errors
+/// [`DesktopError::Internal`] when a path isn't a file under the repository's fixtures, or the
+/// window's scale can't be read.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands a command its window and arguments by value"
+)]
+pub(crate) fn e2e_drop(window: tauri::WebviewWindow, paths: Vec<String>, x: f64, y: f64) -> Result<(), DesktopError> {
+    let roots = fixture_roots();
+    let resolved = paths
+        .iter()
+        .map(|path| fixture_path(Path::new(path), &roots))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| DesktopError::Internal("e2e_drop: not a fixture".to_owned()))?;
+    let scale = window.scale_factor()?;
+    let position = tauri::LogicalPosition::new(x, y).to_physical(scale);
+    crate::open::dropped(&window.as_ref().window(), &resolved, position);
+    Ok(())
+}
+
+/// The clipboard `e2e_copy_picture` wrote: kept, as an X11 clipboard is served only while its
+/// owner lives.
+static COPIED: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+
+/// Copies the picture `path` to the OS clipboard, as a person copies it in Finder or Explorer, or,
+/// with `as_pixels`, as an app copies a picture it shows: the file's RGBA pixels (an 8-bit RGBA
+/// PNG). `WebDriver` can't write the OS clipboard, and the scenario then presses ⌘V or Ctrl+V.
+///
+/// # Errors
+/// [`DesktopError::Internal`] when `path` isn't a fixture or an RGBA PNG, or the clipboard refuses.
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri hands a command its arguments by value")]
+pub(crate) fn e2e_copy_picture(path: String, as_pixels: bool) -> Result<(), DesktopError> {
+    let internal = |error: &dyn std::fmt::Display| DesktopError::Internal(format!("e2e_copy_picture: {error}"));
+    let path = fixture_path(Path::new(&path), &fixture_roots()).ok_or_else(|| internal(&"not a fixture"))?;
+    let mut copied = COPIED.lock().unwrap_or_else(PoisonError::into_inner);
+    let clipboard = match copied.as_mut() {
+        Some(clipboard) => clipboard,
+        None => copied.insert(arboard::Clipboard::new().map_err(|error| internal(&error))?),
+    };
+    if !as_pixels {
+        return clipboard.set().file_list(&[path]).map_err(|error| internal(&error));
+    }
+    let file = std::fs::File::open(&path).map_err(|error| internal(&error))?;
+    let mut reader = png::Decoder::new(std::io::BufReader::new(file))
+        .read_info()
+        .map_err(|error| internal(&error))?;
+    let size = reader.output_buffer_size().ok_or_else(|| internal(&"too large"))?;
+    let mut rgba = vec![0; size];
+    let frame = reader.next_frame(&mut rgba).map_err(|error| internal(&error))?;
+    if frame.color_type != png::ColorType::Rgba || frame.bit_depth != png::BitDepth::Eight {
+        return Err(internal(&"not an 8-bit RGBA PNG"));
+    }
+    rgba.truncate(frame.buffer_size());
+    let image = arboard::ImageData {
+        width: usize::try_from(frame.width).map_err(|error| internal(&error))?,
+        height: usize::try_from(frame.height).map_err(|error| internal(&error))?,
+        bytes: rgba.into(),
+    };
+    clipboard.set_image(image).map_err(|error| internal(&error))
 }
 
 /// Queues `path` for the next Choose a file.

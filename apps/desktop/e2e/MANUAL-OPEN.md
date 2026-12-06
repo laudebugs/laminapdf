@@ -42,3 +42,15 @@ Open two PDFs one after the other, then check:
 | 14 | Linux (GNOME): open Files ▸ Recent. | Both files are there. |
 | 15 | Press Clear list on the start window, then repeat 12–14. | Lamina PDF's own lists are empty. On Windows, a `.txt` opened in Notepad beforehand is still in File Explorer's Recent items. |
 | 16 | Turn off Settings ▸ Files ▸ Remember recent files, open a PDF, then repeat 12–14. | Nothing new is listed anywhere. |
+
+## Pictures in Edit mode
+
+The e2e runs drop a picture through `e2e_drop` and copy one through `e2e_copy_picture`, which stand in for the OS. Check the real drag and the real clipboard by hand, with a PDF open in Edit mode and four pictures: a PNG, a JPEG, a GIF and an iPhone's HEIC photo.
+
+| # | Do | Expect |
+| --- | --- | --- |
+| 17 | Drag the PNG from Finder, Explorer or the file manager over the page. | "Drop to place the picture" shows while dragging; the drop places the picture centred where it was dropped, selected, as one unsaved edit. |
+| 18 | Drop the GIF, then the HEIC photo. | The GIF is placed. macOS places the HEIC photo too; Windows and Linux can't decode it, so a dialog names the file and asks for a JPEG or PNG. |
+| 19 | Switch to View mode and drop the PNG. | "Only PDF files open in Lamina PDF" shows while dragging; a toast names the file; nothing is placed. |
+| 20 | In Edit mode, copy the JPEG in Finder, Explorer or the file manager, click the page and press ⌘V or Ctrl+V. | The picture is placed on the page in view. |
+| 21 | Copy part of a picture in an image editor or a browser (Copy Image), then press ⌘V or Ctrl+V on the page. Then type into a text box and paste there. | The pixels are placed as "Pasted picture.png"; in the text box, Paste pastes text as usual and places nothing. |

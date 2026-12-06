@@ -227,7 +227,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   op), geometry.ts, objects.ts, ops.ts and text-look.ts (frames, resizing, turning, snapping; an added object's frame
 │                        #   and the ops that change it; Node tests), layer.ts (a viewer layer: handles, guides, the draft outline and the box
 │                        #   typed into), inspector-props.ts (what the inspector shows of an object), images.ts (JPEG and PNG from the picker, a
-│                        #   drop or a paste), mode.tsx (the mode, toolbar, inspector, symbol picker and commands); E7k: original.ts (the objects
+│                        #   drop or a paste, other kinds the browser decodes converted to PNG), mode.tsx (the mode, toolbar, inspector, symbol
+│                        #   picker and commands; placePictures for the desktop's OS pictures); E7k: original.ts (the objects
 │                        #   the file already had: hits, marquee, the edits a change makes; Node tests), originals.ts (their pick, drag and
 │                        #   changes), original-inspector.ts (the inspector's fields for a pick); page-marks/ (E6g: the Page marks dialog and
 │                        #   Manage page marks: controller.ts (what is open, the marks read through the viewer client's pageMarks, a picture's
@@ -402,7 +403,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   labels and mouse Back/Forward buttons, kept per tab in tabs/window-tabs.ts); src/network.tsx (D9g: Tools ▸ Network activity, status-bar
 │                        #   indicator and docked SessionNetworkPanel over `network_activity`/`network://changed`); src/print.tsx (File ▸ Print: print_document, the
 │                        #   status-bar progress item with cancel_print; D4c); src/sanitise.tsx (E11g: File ▸ Sanitise document…, the dialog and the docked report over the engine's preview, EditCall::PreviewSanitise); src/protect.tsx (E11f: File ▸ Protect document… and Remove protection…, the status item and panel over EditCall::Security, AuthenticateOwner and CancelEncryption); src/properties.tsx (E1j: File ▸ Document properties…
-│                        #   over `document_properties`, edits through the session; useOutput groups it with Print); src/content.tsx (E6j: Edit mode from @laminapdf/content over the window's engine client, with no claims and no Fix it; its command handlers and inspector); showing a document waits for D2d. src-tauri/: the
+│                        #   over `document_properties`, edits through the session; useOutput groups it with Print); src/content.tsx (E6j: Edit mode from @laminapdf/content over the window's engine client, with no claims and no Fix it; its command handlers and inspector, and the OS's pictures placed); src/pictures.ts (E6j: open://picture, take_picture and clipboard_picture, ⌘V/Ctrl+V outside a text field); showing a document waits for D2d. src-tauri/: the
 │                        #   workspace crate laminapdf-desktop (layer app, publish = false): lib.rs (plugins dialog/log/opener for
 │                        #   Rust only, window `main` built in Rust, Engines managed state, window close/app exit stop engines),
 │                        #   print.rs (D4c: print_document, cancel_print, e2e_print_to_file; a PrintSource over the window's
@@ -414,7 +415,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   bytesource.rs FileSource, positioned reads, no mmap, on Windows the path reopened for each read and checked (D3c); secret.rs SessionPassword, locked and wiped),
 │                        #   open.rs (D3a: the OS's opens (argv, single-instance, macOS RunEvent::Opened, drops) through
 │                        #   route_open, queued in PendingOpens until the webview's take_pending_opens; open://document,
-│                        #   open://drag-enter|leave, open://refused), linux/laminapdf.desktop (Exec with %F),
+│                        #   open://drag-enter|leave, open://refused; a picture dropped alone goes to pictures.rs),
+│                        #   pictures.rs (E6j: a dropped or clipboard picture read and kept per window for take_picture;
+│                        #   clipboard_picture through arboard), linux/laminapdf.desktop (Exec with %F),
 │                        #   opened.rs (D3b: every open from a path: engine, recent lists, watcher; the fingerprint),
 │                        #   recent.rs (recent.json, 20 entries by canonical path, ids for the webview, a security-scoped
 │                        #   bookmark each in the app-store build), scoped.rs (D8b: files found again from bookmarks, their
@@ -446,7 +449,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   order; cold-open in its own run, wdio.cold-open.conf.ts, with the recent list after a restart;
 │                        #   the session and crash-recovered pairs in runs of their own, each clearing the `running` mark the
 │                        #   service's kill leaves, but for crash-recover), MANUAL-OPEN.md, probe/ (imported only in Vite's e2e mode), cold-start.ts; src-tauri/src/e2e.rs's
-│                        #   e2e_queue_pick and e2e_interactive), test/app-info.json
+│                        #   e2e_queue_pick, e2e_interactive, e2e_drop and e2e_copy_picture), test/app-info.json
 │                        #   (the app_info sample both languages' tests read), about/
 │                        #   (cargo-about, MPL-2.0 accepted for Tauri's dependencies); Linux builds need WebKitGTK 4.1 and D-Bus
 │                        #   (.github/actions/linux-webkit); README.md

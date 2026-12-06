@@ -46,7 +46,8 @@ import { PageMarksDialogs } from "./page-marks/dialogs.tsx";
 import { textInspectorProps } from "./text-inspector.ts";
 
 /** Edit mode's id among the modes. */
-const EDIT = "edit";
+/** Edit mode's id in the mode registry. */
+export const EDIT = "edit";
 
 /** Each viewer's controller, once Edit mode has registered for it. */
 const controllers = new WeakMap<Viewer, ContentController>();
@@ -280,6 +281,23 @@ function InspectorBody({ controller, viewer }: { controller: ContentController; 
       })}
     />
   );
+}
+
+/**
+ * Places the first picture of `files` in the document `viewer` shows, at `client` in the viewport
+ * when given, as a drop or a paste in Edit mode does. Answers false, placing nothing, while
+ * another mode is on: the desktop then names the files as ones that don't open.
+ */
+export function placePictures(
+  viewer: Viewer,
+  modes: ModeRegistry,
+  files: readonly File[],
+  client?: { readonly clientX: number; readonly clientY: number },
+): boolean {
+  const controller = controllers.get(viewer);
+  if (modes.getState().current !== EDIT || controller === undefined) return false;
+  void controller.placeAt(files, client);
+  return true;
 }
 
 /**

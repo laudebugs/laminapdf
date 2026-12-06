@@ -41,6 +41,8 @@ e2e = [
 tauri-build = { workspace = true }
 
 [dependencies]
+# The OS clipboard's pictures, for Edit mode (src/pictures.rs).
+arboard = { workspace = true }
 # The engine process's protocol and supervisor; never the parser or PDFium (ADR 0008 §3).
 image-webp = { workspace = true }
 laminapdf-desktop-protocol = { workspace = true }
@@ -53,6 +55,8 @@ laminapdf-desktop-crash = { workspace = true }
 laminapdf-desktop-os = { workspace = true }
 # Crash reports (D7a): the OS version, the scrubber, and the upload over the updater's client.
 os_info = { workspace = true }
+# A picture the clipboard holds as pixels, written as PNG for the webview (src/pictures.rs).
+png = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
 rustls = { workspace = true }

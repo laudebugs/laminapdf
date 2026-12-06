@@ -113,9 +113,10 @@ type OsOpened =
   | { readonly name: string; readonly document: DesktopDocument }
   | { readonly name: string; readonly error: { readonly kind: string; readonly message: string } };
 
-/** What a drag over the window holds: how many files are PDFs and how many aren't. */
+/** What a drag over the window holds: how many files are PDFs, how many are pictures, and how many are neither. */
 export interface Dragging {
   readonly pdfs: number;
+  readonly pictures: number;
   readonly others: number;
 }
 
