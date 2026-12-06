@@ -82,7 +82,10 @@ struct Dropped {
 fn read_picture(path: &Path) -> std::io::Result<Vec<u8>> {
     let size = std::fs::metadata(path)?.len();
     if size > LARGEST {
-        return Err(std::io::Error::new(std::io::ErrorKind::FileTooLarge, "the picture is too large"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::FileTooLarge,
+            "the picture is too large",
+        ));
     }
     std::fs::read(path)
 }
@@ -122,7 +125,10 @@ pub(crate) fn dropped(window: &tauri::Window, path: PathBuf, position: tauri::Ph
 /// The window's latest picture, as raw bytes: one dropped on it, or the one `clipboard_picture`
 /// read. Taking it forgets it.
 #[tauri::command]
-#[expect(clippy::needless_pass_by_value, reason = "Tauri hands a command its window and state by value")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands a command its window and state by value"
+)]
 pub(crate) fn take_picture(
     window: tauri::WebviewWindow,
     pictures: tauri::State<'_, Pictures>,
@@ -208,7 +214,9 @@ mod tests {
         };
         let png = encode_png(&image).unwrap_or_default();
         let decoder = png::Decoder::new(std::io::Cursor::new(png));
-        let size = decoder.read_info().map(|reader| (reader.info().width, reader.info().height));
+        let size = decoder
+            .read_info()
+            .map(|reader| (reader.info().width, reader.info().height));
         assert_eq!(size.ok(), Some((2, 1)));
     }
 }

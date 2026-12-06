@@ -142,7 +142,10 @@ static COPIED: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 /// # Errors
 /// [`DesktopError::Internal`] when `path` isn't a fixture or an RGBA PNG, or the clipboard refuses.
 #[tauri::command]
-#[expect(clippy::needless_pass_by_value, reason = "Tauri hands a command its arguments by value")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands a command its arguments by value"
+)]
 pub(crate) fn e2e_copy_picture(path: String, as_pixels: bool) -> Result<(), DesktopError> {
     let internal = |error: &dyn std::fmt::Display| DesktopError::Internal(format!("e2e_copy_picture: {error}"));
     let path = fixture_path(Path::new(&path), &fixture_roots()).ok_or_else(|| internal(&"not a fixture"))?;
