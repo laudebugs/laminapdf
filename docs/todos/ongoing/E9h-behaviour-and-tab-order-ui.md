@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §2.3](../../plans/editor/e9-form-authoring.md#23-behaviour-calculation-order-and-tab-order) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9c](../done/E9c-form-design-mode.md), [E9g](../done/E9g-behaviour-and-order-ops.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e9h-behaviour-and-tab-order-ui` |
 | PR title | `feat(ui): field behaviours, tab order and labels in form design` |
 | Size | L (400–800 of code; e2e specs beyond) |
-| PR | — |
+| PR | [#1021](https://github.com/laudebugs/laminapdf/pull/1021) |
 
 ## Goal
 
@@ -33,9 +33,9 @@ The rest of form design in the web reader: P05's Format, Validation and Calculat
 
 **Out of scope** (and which todo covers it)
 
-- Detection → [E9i](E9i-field-detection-review-ui.md)
-- The desktop → [E9j](E9j-desktop-form-design.md)
-- Tagging fields Lamina PDF didn't create → [E15c](E15c-tagging-tools.md)
+- Detection → [E9i](../ready/E9i-field-detection-review-ui.md)
+- The desktop → [E9j](../ready/E9j-desktop-form-design.md)
+- Tagging fields Lamina PDF didn't create → [E15c](../ready/E15c-tagging-tools.md)
 
 **Editor facts**
 
