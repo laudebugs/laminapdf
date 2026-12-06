@@ -204,6 +204,36 @@ describe("one page at a time", () => {
   });
 });
 
+describe("a quarter turn", () => {
+  it("keeps pairs side by side, each page turned, and the current page", async () => {
+    const v = await opened({ zoom: 50, arrangement: "two-up" });
+    v.goToPage(3);
+    await frames(3);
+    v.rotate(90);
+    await frames(3);
+    expect(v.getState()).toMatchObject({ rotation: 90, currentPage: 3 });
+    const [left, right] = [box(v, 3), box(v, 4)];
+    expect(right.left).toBeGreaterThan(left.right);
+    // Page 4 (letter) and page 5 (A4) share a row: turned, both are wider than tall.
+    expect(box(v, 3).width).toBeGreaterThan(box(v, 3).height);
+    expect(box(v, 4).width).toBeGreaterThan(box(v, 4).height);
+    expect(v.getState().visibleRange.last).toBeGreaterThanOrEqual(4);
+    v.destroy();
+  });
+
+  it("keeps the one page shown, turned, and its visible range", async () => {
+    const v = await opened({ zoom: 50, arrangement: "single" });
+    v.goToPage(4);
+    await frames(3);
+    v.rotate(90);
+    await frames(3);
+    expect(v.getState()).toMatchObject({ currentPage: 4, visibleRange: { first: 4, last: 4 } });
+    // Page 5 is A4: turned, it is wider than tall.
+    expect(box(v, 4).width).toBeGreaterThan(box(v, 4).height);
+    v.destroy();
+  });
+});
+
 describe("changing the arrangement", () => {
   it("keeps the current page from one arrangement to the next", async () => {
     const v = await opened({ zoom: 50 });
