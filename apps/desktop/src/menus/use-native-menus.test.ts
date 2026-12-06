@@ -199,7 +199,7 @@ describe("menuState", () => {
     });
   });
 
-  it("enables theme, accent and page appearance with their current choice, while page layout stays disabled", () => {
+  it("enables theme, accent, page appearance and page layout with their current choice", () => {
     const state = menuState(
       desktopRegistry(),
       context(
@@ -207,16 +207,23 @@ describe("menuState", () => {
           "view.theme": () => undefined,
           "view.accent": () => undefined,
           "view.page-appearance": () => undefined,
+          "view.page-layout": () => undefined,
         },
-        { checked: { "view.theme": "dark", "view.accent": "plum", "view.page-appearance": "sepia" } },
+        {
+          checked: {
+            "view.theme": "dark",
+            "view.accent": "plum",
+            "view.page-appearance": "sepia",
+            "view.page-layout": "two-up",
+          },
+        },
       ),
     );
     const entry = (id: string) => state.find((s) => s.id === id);
     expect(entry("view.theme")).toEqual({ id: "view.theme", enabled: true, checked: "dark" });
     expect(entry("view.accent")).toEqual({ id: "view.accent", enabled: true, checked: "plum" });
     expect(entry("view.page-appearance")).toEqual({ id: "view.page-appearance", enabled: true, checked: "sepia" });
-    // Page layout has no handler yet, so its submenu stays disabled.
-    expect(entry("view.page-layout")?.enabled).toBe(false);
+    expect(entry("view.page-layout")).toEqual({ id: "view.page-layout", enabled: true, checked: "two-up" });
   });
 });
 

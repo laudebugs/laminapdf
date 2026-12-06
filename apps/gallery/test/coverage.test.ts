@@ -12,6 +12,7 @@ const NESTED: Readonly<Record<string, string>> = {
   Radio: "RadioGroup",
   TabPanel: "SegmentedTabs",
   AppearanceFields: "ViewSettingsButton",
+  PageLayoutField: "ViewSettingsButton",
   AppearanceSettings: "SettingsDialog",
   AnchoredMenu: "PageGrid",
   MotionField: "SettingsDialog",

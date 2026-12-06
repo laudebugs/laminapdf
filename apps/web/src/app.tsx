@@ -70,6 +70,7 @@ import { remoteUrlOf } from "./open/remote-file.ts";
 import type { PageInfo } from "./outline.ts";
 import { type Output, type OutputCommand, useOutput } from "./output.tsx";
 import { usePageAppearance } from "./page-appearance.tsx";
+import { usePageLayout } from "./page-layout.ts";
 import { type OutlineEditor, railTabs } from "./rail.tsx";
 import { type ReaderMode, useReaderMode } from "./reader-mode.tsx";
 import { type Recent, useRecent } from "./recent.tsx";
@@ -692,7 +693,7 @@ function useAppSettings(
   platform: Platform,
 ): { settings: Settings; toasts: ToastQueue; copy: Copy } {
   const [toasts] = useState(() => new ToastQueue());
-  const settings = useSettings(openPalette, usePageAppearance(viewer, file, toasts));
+  const settings = useSettings(openPalette, usePageAppearance(viewer, file, toasts), usePageLayout(viewer));
   return { settings, toasts, copy: copier(platform, toasts) };
 }
 

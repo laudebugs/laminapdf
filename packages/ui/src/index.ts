@@ -335,6 +335,12 @@ export {
   withDocumentAppearance,
 } from "./reader/page-appearance-choices.js";
 export { PageInput, type PageInputProps } from "./reader/page-input.js";
+export {
+  PAGE_LAYOUTS,
+  PageLayoutField,
+  type PageLayoutFieldProps,
+  type PageLayoutName,
+} from "./reader/page-layout.js";
 export { PasswordDialog, type PasswordDialogProps } from "./reader/password-dialog.js";
 export { type PrintPagesResult, parsePrintPages } from "./reader/print-pages.js";
 export {

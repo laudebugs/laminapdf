@@ -86,7 +86,7 @@ export {
   type TextLayerOptions,
   type TextSelection,
 } from "./layers/text-layer.js";
-export type { PageSize, Rotation } from "./layout/page-layout.js";
+export { isPageArrangement, type PageArrangement, type PageSize, type Rotation } from "./layout/page-layout.js";
 export type { PageMoves } from "./layout/page-moves.js";
 export { type NetworkSink, watchNetwork } from "./network/watch.js";
 export type {

@@ -104,6 +104,37 @@ describe("virtualisation", () => {
     // About 1,700 frames of scrolling, each rendering: longer than the suite's default on a busy machine.
   }, 180_000);
 
+  it("keeps the canvases within the pool with two pages side by side, scrolling page 1 to 1,000", async () => {
+    const v = await opened({ arrangement: "two-up" });
+    const root = v.element;
+    while (root.scrollTop + root.clientHeight < root.scrollHeight - 1) {
+      root.scrollTop += root.clientHeight;
+      await frame();
+    }
+    await frames(2);
+    expect(v.getState().visibleRange.last).toBe(999);
+    const s = v.stats();
+    expect(s.peakCanvases).toBeLessThanOrEqual(s.maxCanvases);
+    expect(s.drawsOnUnmounted).toBe(0);
+    v.destroy();
+  }, 180_000);
+
+  it("keeps the canvases within the pool one page at a time, turning page 1 to 1,000", async () => {
+    const v = await opened({ arrangement: "single" });
+    for (let page = 1; page < 1000; page++) {
+      v.goToPage(page);
+      await frame();
+    }
+    await frames(2);
+    expect(v.getState().visibleRange).toEqual({ first: 999, last: 999 });
+    // The page it stops on draws, though every page before it left before it could.
+    await until(() => v.stats().pages[999] === "sharp");
+    const s = v.stats();
+    expect(s.peakCanvases).toBeLessThanOrEqual(s.maxCanvases);
+    expect(s.drawsOnUnmounted).toBe(0);
+    v.destroy();
+  }, 180_000);
+
   it("never paints a cancelled render while scrolling fast past 200 pages", async () => {
     const v = await opened();
     for (let page = 0; page <= 200; page += 2) {

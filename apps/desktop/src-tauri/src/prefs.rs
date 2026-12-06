@@ -1,8 +1,8 @@
 //! The desktop app's own preferences, kept in `preferences.json` in the app's config folder:
 //! whether it remembers recent files and whether it reloads files that change on disk, where files
-//! open, Settings › Appearance and accessibility (theme, accent, page appearance, motion) and, on
-//! Linux, Settings › Graphics (`graphics.rs`, read before the app starts). Settings shows and
-//! changes them all (`src/settings.tsx`).
+//! open, Settings › Appearance and accessibility (theme, accent, page appearance, motion), View ›
+//! Page layout and, on Linux, Settings › Graphics (`graphics.rs`, read before the app starts).
+//! Settings and the View menu show and change them all (`src/settings.tsx`).
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -40,6 +40,8 @@ pub(crate) struct Preferences {
     /// `forced-colors: active` defaults to High contrast and otherwise Original).
     #[serde(deserialize_with = "deserialize_page_appearance")]
     pub page_appearance: Option<PageAppearance>,
+    /// View ▸ Page layout: one page at a time, two side by side, or one continuous column.
+    pub page_layout: PageLayout,
     /// Settings › Motion: follow the system, or reduce motion whatever it says.
     pub motion: Motion,
     /// Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4).
@@ -131,6 +133,22 @@ where
     })
 }
 
+/// View ▸ Page layout: how the viewer arranges pages (matches `@laminapdf/viewer`'s
+/// `PageArrangement`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum PageLayout {
+    /// One page at a time.
+    Single,
+    /// Two pages side by side, as a book opens.
+    TwoUp,
+    /// One scrolling column (the default); also any value a later version wrote, so the other
+    /// preferences still load (serde's `other` variant, which must come last).
+    #[default]
+    #[serde(other)]
+    Continuous,
+}
+
 /// Settings › Motion (motion plan §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -167,6 +185,7 @@ impl Default for Preferences {
             theme: UiTheme::System,
             accent: Accent::Teal,
             page_appearance: None,
+            page_layout: PageLayout::Continuous,
             motion: Motion::System,
             single_keys: true,
             graphics: Graphics::Automatic,
@@ -333,6 +352,25 @@ mod tests {
         assert_eq!(themes, choices_for("view.theme"));
         assert_eq!(accents, choices_for("view.accent"));
         assert_eq!(pages, choices_for("view.page-appearance"));
+        let layouts: Vec<String> = [PageLayout::Single, PageLayout::TwoUp, PageLayout::Continuous]
+            .iter()
+            .map(ser)
+            .collect();
+        assert_eq!(layouts, choices_for("view.page-layout"));
+    }
+
+    #[test]
+    fn the_page_layout_should_round_trip_and_read_an_unknown_one_as_continuous() {
+        let prefs = Preferences {
+            page_layout: PageLayout::TwoUp,
+            ..Preferences::default()
+        };
+        let json = serde_json::to_value(prefs).unwrap();
+        assert_eq!(json["pageLayout"], "two-up");
+        assert_eq!(serde_json::from_value::<Preferences>(json).unwrap(), prefs);
+        let later: Preferences =
+            serde_json::from_str(r#"{ "pageLayout": "facing-cover", "singleKeys": false }"#).unwrap();
+        assert_eq!((later.page_layout, later.single_keys), (PageLayout::Continuous, false));
     }
 
     #[test]
