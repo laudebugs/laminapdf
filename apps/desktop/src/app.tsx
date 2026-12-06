@@ -40,6 +40,7 @@ import { registerEditCommands } from "@laminapdf/ui/editing";
 import type { ThumbnailStrip, Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppInfo } from "./app-info.ts";
+import { DesktopContentMode, useContentActions, useContentInspector } from "./content.tsx";
 import { type CrashSetting, useCrashReports, useCrashSetting } from "./crashes.tsx";
 import { useDesktopEditing } from "./editing.tsx";
 import { type DesktopEngineClient, DesktopEngineError, type DesktopShell } from "./engine/desktop-engine-client.ts";
@@ -256,6 +257,9 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
   const find = useFind(viewer?.find, shown ? engine?.client.current?.doc : undefined);
   const { actions: paging, ...organising } = useOrganising(platform, engine, shown, toasts, saving.copies);
   const sidebar = useDesktopRail(engine, organising.shell, toasts, shown);
+  const content = useContentActions(viewer, organising.shell.modes);
+  const edits = useMemo(() => ({ ...editing.actions, ...content }), [editing.actions, content]);
+  const contentInspector = useContentInspector(viewer, organising.shell.layout);
   const network = useDesktopNetwork(
     engine?.shell,
     organising.shell.layout,
@@ -269,7 +273,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     home.actions,
     strip.actions,
     output.actions,
-    editing.actions,
+    edits,
     saving.actions,
     network.actions,
     navigation.actions,
@@ -301,6 +305,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     history: navigation.history,
     commands,
     repaired: open && engine?.client.current?.repaired === true,
+    contentInspector,
   };
 }
 
@@ -335,7 +340,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
         {...w.organising.shell}
         {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
         rail={w.sidebar.rail}
-        inspector={w.output.inspector ?? w.network.inspector}
+        inspector={w.contentInspector ?? w.output.inspector ?? w.network.inspector}
         tabs={w.strip.strip}
         notice={w.crashes.notice ?? w.strip.notice}
         topBar={
@@ -380,6 +385,16 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
         {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
         <ViewerHost viewer={engine?.viewer} visible={w.shows.viewer && w.lost === undefined} />
         <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
+        <DesktopContentMode
+          client={engine?.client}
+          viewer={w.viewer}
+          reader={w.reader}
+          modes={w.organising.shell.modes}
+          registry={w.commands.registry}
+          layout={w.organising.shell.layout}
+          platform={platform}
+          toasts={w.toasts}
+        />
       </ReaderShell>
       <WindowOverlays opens={w.opens} reader={w.reader} toasts={w.toasts}>
         {w.dialogs}
