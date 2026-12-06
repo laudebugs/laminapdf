@@ -30,7 +30,7 @@ Found by E6j (2026-12-06): E6j's step 3a mounts Edit mode on the desktop, Page m
 **In scope**
 
 - `pageMarks()` and `textRuns(index)` in the engine protocol and the desktop engine client, answered by the engine's document
-- Mounting the dialogs beside Edit mode in the desktop app, from the code the web reader shares; fonts on the computer in its font select come with [E6h](E6h-desktop-system-fonts.md)
+- Mounting the dialogs beside Edit mode in the desktop app, from the code the web reader shares; fonts on the computer in its font select come with [E6h](../done/E6h-desktop-system-fonts.md)
 - The desktop columns of the capability rows E6g flips on the web
 - WebdriverIO scenarios: a watermark, a header and footer and Bates numbers added, saved, found again in Manage page marks, edited and removed
 

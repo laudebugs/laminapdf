@@ -35,7 +35,7 @@ The font picker offers the three OFL fonts the owner chose in [issue #532](https
 
 **Out of scope** (and which todo covers it)
 
-- Fonts on the computer in the desktop picker → [E6h](../ongoing/E6h-desktop-system-fonts.md)
+- Fonts on the computer in the desktop picker → [E6h](../done/E6h-desktop-system-fonts.md)
 - The picker's UI → [E6e](../done/E6e-content-tools-ui.md)
 
 ## Tasks

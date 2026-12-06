@@ -321,7 +321,7 @@ describe("Fonts on the computer in Edit mode", () => {
   before(() => mkdirSync(dir, { recursive: true }));
   afterEach(closeEveryTab);
 
-  it("[cap A.01 desktop write] sets new text in a font on the computer, and the saved file embeds it", async () => {
+  it("sets new text in a font on the computer, and the saved file embeds it", async () => {
     const path = copyOfHello("computer-font.pdf");
     await edit(path);
     await $(TOOLBAR).$("aria/Add text").click();

@@ -52,7 +52,7 @@ The desktop reader gets the Edit mode that [E6e](../done/E6e-content-tools-ui.md
 
 **Out of scope** (and which todo covers it)
 
-- Fonts on the computer in the picker ([E6h](../ongoing/E6h-desktop-system-fonts.md))
+- Fonts on the computer in the picker ([E6h](../done/E6h-desktop-system-fonts.md))
 
 **Editor facts**
 
