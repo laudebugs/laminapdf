@@ -24,7 +24,7 @@ export interface CalculationOrderDialogProps {
 }
 
 /** `ids` with the one at `at` swapped with its neighbour `by` places away. */
-export function moved(ids: readonly string[], at: number, by: -1 | 1): string[] {
+function moved(ids: readonly string[], at: number, by: -1 | 1): string[] {
   const next = [...ids];
   const other = at + by;
   const a = next[at];
