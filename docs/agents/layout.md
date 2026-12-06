@@ -215,7 +215,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   C3c: perf/ (the performance harness: seeded fixtures, page/ with globalThis.__laminaPerf,
 │                        #   Playwright scenarios (T5a's link-previews: 20 citations hovered, reported), report.ts against
 │                        #   web-app §4, serve.ts gzip server; `pnpm … perf`)
-├── packages/content/    # @laminapdf/content (private, workspace-only, outside Changesets; E6j): Edit mode with no shell in it, which the web
+├── packages/content/    # @laminapdf/content (private, workspace-only, outside Changesets; E6j): Edit mode with no shell in it (exports ./mode, ./host, ./inspector-id and ./layer.css), which the web
 │                        #   reader mounts and the desktop will: src/host.ts (what it needs of the app: ContentEngine, the document's reads, blobs
 │                        #   and thumbnails; ContentFlow, the file's claims and Fix it), src/layer.css (exported as ./layer.css: the marks over the
 │                        #   page; the app imports it), src/fonts/ (E6c: the font registry of a session (the standard 14, the bundled `PDF_FONTS`

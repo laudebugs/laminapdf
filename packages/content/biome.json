@@ -33,6 +33,16 @@
           }
         }
       }
+    },
+    {
+      "includes": ["test/**", "vitest.*.config.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": "off"
+          }
+        }
+      }
     }
   ]
 }

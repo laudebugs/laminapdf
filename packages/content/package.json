@@ -16,11 +16,19 @@
     "src/layer.css"
   ],
   "exports": {
-    "./layer.css": "./src/layer.css",
-    "./*": {
-      "types": "./dist/*.d.ts",
-      "default": "./dist/*.js"
+    "./host": {
+      "types": "./dist/host.d.ts",
+      "default": "./dist/host.js"
     },
+    "./inspector-id": {
+      "types": "./dist/inspector-id.d.ts",
+      "default": "./dist/inspector-id.js"
+    },
+    "./mode": {
+      "types": "./dist/mode.d.ts",
+      "default": "./dist/mode.js"
+    },
+    "./layer.css": "./src/layer.css",
     "./package.json": "./package.json"
   },
   "scripts": {

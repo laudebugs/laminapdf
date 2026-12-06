@@ -3,6 +3,7 @@
 // that isn't a picture, and the handlers of its commands. The controller does the work; this is
 // what shows it.
 
+import type { CommandHandlers } from "@laminapdf/comment/handlers";
 import { KEYS } from "@laminapdf/comment/keys";
 import {
   AnchoredMenu,
@@ -286,7 +287,7 @@ function InspectorBody({ controller, viewer }: { controller: ContentController; 
  * mode first, so the palette's Add text works in any mode, and finds the mode's controller when it
  * runs: the controller is made once the document is open.
  */
-export function contentActions(viewer: Viewer, modes: ModeRegistry) {
+export function contentActions(viewer: Viewer, modes: ModeRegistry): CommandHandlers {
   const on = (run: (controller: ContentController) => void) => () => {
     if (modes.getState().current !== EDIT) modes.switchTo(EDIT);
     const controller = controllers.get(viewer);
@@ -326,23 +327,23 @@ export function contentActions(viewer: Viewer, modes: ModeRegistry) {
     "edit.bring-forward": on((c) => c.arrangeSelection("forward")),
     "edit.send-backward": on((c) => c.arrangeSelection("backward")),
     "edit.send-to-back": on((c) => c.arrangeSelection("back")),
-  } as const;
+  };
 }
 
 /** The inspector for the objects the file already had. */
 function PickedInspector({ controller, viewer }: { controller: ContentController; viewer: Viewer }): ReactNode {
   const state = useStoreState(controller, (s) => s);
-  const locked =
-    blockedReason(useStoreState(viewer.edits, (s) => s.blocked)) ??
-    forbiddenReason(
-      useStoreState(viewer.edits, (s) => s.forbidden),
-      "edit",
-    );
+  // Both reads come first: a hook on the right of `??` would run only while the session isn't blocked.
+  const blocked = useStoreState(viewer.edits, (s) => s.blocked);
+  const forbidden = useStoreState(viewer.edits, (s) => s.forbidden);
+  const locked = blockedReason(blocked) ?? forbiddenReason(forbidden, "edit");
   const claims = useStoreState(controller.flow, (s) => s.claims);
   const frame = useRef<HTMLDivElement>(null);
   const { picked, fieldFocus } = state;
-  // Fix it first asked for the focus in Alternative text: it goes there once the field is drawn.
+  // Fix it first asked for the focus in Alternative text: it goes there once the field is drawn,
+  // which is when a pick is shown, so a new pick tries again.
   useEffect(() => {
+    if (picked === undefined) return;
     const selector = fieldFocus === "alt" ? "textarea" : "[data-content-crop] input";
     const field = fieldFocus === undefined ? undefined : frame.current?.querySelector<HTMLElement>(selector);
     if (field === undefined || field === null) return;
