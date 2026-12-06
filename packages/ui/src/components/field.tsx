@@ -3,7 +3,7 @@
 // select is a native <select>, wired the same way by hand.
 
 import { Icon } from "@laminapdf/icons/react";
-import { type ReactNode, useId } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import {
   TextArea as AriaTextArea,
   TextField as AriaTextField,
@@ -73,6 +73,8 @@ export interface SelectOption<Value extends string> {
   label: string;
   /** Whether the choice is listed but can't be chosen. */
   isDisabled?: boolean;
+  /** The heading of the group it is listed under ("On this Mac"); choices of one group come together. */
+  group?: string;
 }
 
 /** Props of `Select`. */
@@ -85,6 +87,19 @@ export interface SelectProps<Value extends string> extends FieldText {
   onChange: (value: Value) => void;
   /** Whether the select can't be used. */
   isDisabled?: boolean;
+}
+
+/** `options` in runs of one group each, in order; options with no group make runs of their own. */
+function groupsOf<Value extends string>(
+  options: readonly SelectOption<Value>[],
+): { group: string | undefined; options: SelectOption<Value>[] }[] {
+  const runs: { group: string | undefined; options: SelectOption<Value>[] }[] = [];
+  for (const option of options) {
+    const last = runs.at(-1);
+    if (last !== undefined && last.group === option.group) last.options.push(option);
+    else runs.push({ group: option.group, options: [option] });
+  }
+  return runs;
 }
 
 /** A native select with the Paper look and a chevron, so the platform's own picker opens. */
@@ -114,11 +129,21 @@ export function Select<Value extends string>({
           aria-describedby={below === undefined ? undefined : `${id}-below`}
           onChange={(event) => onChange(event.currentTarget.value as Value)}
         >
-          {options.map((option) => (
-            <option key={option.value} value={option.value} disabled={option.isDisabled}>
-              {option.label}
-            </option>
-          ))}
+          {groupsOf(options).map(({ group, options: grouped }) => {
+            const listed = grouped.map((option) => (
+              <option key={option.value} value={option.value} disabled={option.isDisabled}>
+                {option.label}
+              </option>
+            ));
+            const key = `${group ?? ""}:${grouped[0]?.value ?? ""}`;
+            return group === undefined ? (
+              <Fragment key={key}>{listed}</Fragment>
+            ) : (
+              <optgroup key={key} label={group}>
+                {listed}
+              </optgroup>
+            );
+          })}
         </select>
         <Icon name="chevron-down" size={16} className="paper-select-chevron" />
       </div>

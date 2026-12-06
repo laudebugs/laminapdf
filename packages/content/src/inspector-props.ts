@@ -2,7 +2,7 @@
 // does: one change, one op, one undo step. Apart from the DOM, so the facts it reads off an object
 // (its position, its colour, the font note) can be tested in Node.
 
-import { formatBytes } from "@laminapdf/ui";
+import { formatBytes, type SystemFont } from "@laminapdf/ui";
 import type {
   ContentChoice,
   ContentFontOption,
@@ -12,10 +12,10 @@ import type {
   ContentShapeFields,
 } from "@laminapdf/ui/editing";
 import { CONTENT_COLOURS, type ContentColour, laterMessage } from "@laminapdf/ui/editing";
-import type { ContentController } from "./controller.ts";
+import { COMPUTER_FONT, type ContentController } from "./controller.ts";
 import { fallbackChain } from "./fonts/fallback.ts";
 import { covers } from "./fonts/ranges.ts";
-import type { FontChoice } from "./fonts/registry.ts";
+import { type FontChoice, MAX_FONT_BYTES } from "./fonts/registry.ts";
 import { boxOf, isSkewed, reshaped, sizeOf } from "./geometry.ts";
 import type { Item } from "./objects.ts";
 import { nameOf } from "./objects.ts";
@@ -51,10 +51,15 @@ export function lacking(font: FontChoice | undefined, text: string, limit = 6): 
   return out;
 }
 
-/** The fonts the select offers, with what fetching a bundled one costs. */
+/** The fonts the select offers, with what fetching a bundled one costs, then the computer's. */
 export function fontOptions(controller: ContentController, current: string | undefined): ContentFontOption[] {
   const registry = controller.registry;
-  const options: ContentFontOption[] = registry.selectable().map((font) => {
+  const computer = computerOptions(controller);
+  // A font picked from the computer is listed there; while the list is missing, among the session's.
+  const session = registry
+    .selectable()
+    .filter((font) => font.source !== "system" || !computer.some((option) => option.id === font.id));
+  const options: ContentFontOption[] = session.map((font) => {
     const pending = registry.toFetch([font.id]).length > 0;
     return {
       id: font.id,
@@ -64,8 +69,46 @@ export function fontOptions(controller: ContentController, current: string | und
         : {}),
     };
   });
+  // The computer's come after the bundled fonts and before the files the user added (Paper A01).
+  const added = options.findIndex((option) => registry.get(option.id)?.source === "added");
+  options.splice(added === -1 ? options.length : added, 0, ...computer);
   if (current === undefined) options.unshift({ id: "file", label: laterMessage("inspector.font.other") });
   return options;
+}
+
+/** One option per family on the computer, under "On this Mac" or the like. */
+function computerOptions(controller: ContentController): ContentFontOption[] {
+  const group = laterMessage(`content.font.computer.${controller.computer}`);
+  return familyFaces(controller.computerFonts()).map((face) => {
+    const refused = !face.embeddable
+      ? laterMessage("content.fontRefused.not-embeddable")
+      : face.size > MAX_FONT_BYTES
+        ? laterMessage("content.fontRefused.too-big", { file: face.family })
+        : undefined;
+    return {
+      id: controller.pickedComputerFont(face) ?? `${COMPUTER_FONT}${face.id}`,
+      label: face.family,
+      group,
+      ...(refused === undefined ? {} : { note: refused, disabled: true }),
+    };
+  });
+}
+
+/** Whether `face` can be picked: its licence allows embedding, and it isn't too big to use. */
+function usable(face: SystemFont): boolean {
+  return face.embeddable && face.size <= MAX_FONT_BYTES;
+}
+
+/** Each family's regular face, or the usable one nearest it, by family name. */
+export function familyFaces(faces: readonly SystemFont[]): SystemFont[] {
+  const distance = (face: SystemFont) =>
+    (usable(face) ? 0 : 10_000) + (face.italic ? 1000 : 0) + Math.abs(face.weight - 400);
+  const best = new Map<string, SystemFont>();
+  for (const face of faces) {
+    const kept = best.get(face.family);
+    if (kept === undefined || distance(face) < distance(kept)) best.set(face.family, face);
+  }
+  return [...best.values()].sort((a, b) => a.family.localeCompare(b.family));
 }
 
 /** The note under the font select: where the font is from, and what falls back. */
@@ -77,7 +120,9 @@ function fontNote(controller: ContentController, fontId: string | undefined, tex
       ? "content.font.standard"
       : font.source === "bundled"
         ? "content.font.bundled"
-        : "content.font.added",
+        : font.source === "system"
+          ? "content.font.system"
+          : "content.font.added",
   );
   const missing = lacking(font, text);
   if (missing.length === 0 || font.source === "standard" || controller.fonts().length < 2) return base;
@@ -310,7 +355,9 @@ export function textLook(
     font: {
       value: look.fontId ?? "file",
       options: fontOptions(controller, look.fontId),
-      onChange: (id: string) => id !== "file" && look.apply({ fontId: id }),
+      onChange: (id: string) => {
+        if (id !== "file") void controller.chooseFont(id, (fontId) => look.apply({ fontId }));
+      },
     },
     size: choice(look.size, (size) => look.apply({ size })),
     bold: choice(look.bold, (bold) => look.apply({ bold })),

@@ -80,3 +80,23 @@ fn crafted_collections_should_not_push_the_font_list_past_one_frame() {
         frame.len()
     );
 }
+
+#[test]
+fn the_fixture_fonts_should_be_pickable_with_their_names_and_embeddable() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts");
+    let faces = SystemFonts::scan_folders(&[folder]).pickable();
+    let bold = faces
+        .iter()
+        .find(|f| f.family == "Noto Sans" && f.weight == 700)
+        .unwrap();
+    // The fixtures are OFL: installable embedding, fsType 0.
+    assert_eq!((bold.style.as_str(), bold.embeddable), ("Bold", true));
+}
+
+#[test]
+fn a_listed_face_should_say_whether_it_is_embeddable_and_an_unlisted_one_nothing() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts");
+    let fonts = SystemFonts::scan_folders(&[folder]);
+    let last = u32::try_from(fonts.len()).unwrap();
+    assert_eq!((fonts.embeddable(0), fonts.embeddable(last)), (Some(true), None));
+}

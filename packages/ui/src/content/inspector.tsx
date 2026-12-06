@@ -28,6 +28,8 @@ export interface ContentFontOption {
   /** Why it can't be chosen, or what it costs ("Downloads 660 KB the first time"). */
   readonly note?: string;
   readonly disabled?: boolean;
+  /** The heading it is listed under: "On this Mac" for a font on the computer. */
+  readonly group?: string;
 }
 
 /** A text box's own fields (Paper A01). */
@@ -401,6 +403,7 @@ function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boo
           value: f.id,
           label: f.note === undefined ? f.label : `${f.label} — ${f.note}`,
           ...(f.disabled === true ? { isDisabled: true } : {}),
+          ...(f.group === undefined ? {} : { group: f.group }),
         }))}
         value={text.font.value}
         isDisabled={disabled}

@@ -176,6 +176,56 @@ async function typedInto(box: ChainablePromiseElement, text: string): Promise<vo
     });
 }
 
+/** Families to prefer, one each OS ships: the test picks the first one listed, else any. */
+const KNOWN_FAMILIES = ["Arial", "DejaVu Sans", "Liberation Sans", "Helvetica Neue"];
+
+/**
+ * Chooses a font on the computer in the inspector's Font select and waits until it is read:
+ * the select then names it by its id among the session's fonts. Returns its family.
+ */
+async function chooseComputerFont(): Promise<string> {
+  const select = $('//*[contains(@class, "paper-inspector")]//select[.//optgroup[starts-with(@label, "On this")]]');
+  await select.waitForExist({ timeoutMsg: "the font select lists no font on the computer" });
+  const family = await browser.execute((known) => {
+    const field = globalThis.document.querySelector<HTMLSelectElement>(".paper-inspector select:has(optgroup)");
+    const options = [...(field?.querySelectorAll<HTMLOptionElement>("optgroup option:not([disabled])") ?? [])];
+    const option = known.map((name) => options.find((o) => o.text === name)).find((o) => o !== undefined) ?? options[0];
+    if (field === null || field === undefined || option === undefined) return undefined;
+    // React's onChange follows the native setter and a change event; WebDriver can't pick in a native select on WebKitGTK.
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(field, option.value);
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    return option.text;
+  }, KNOWN_FAMILIES);
+  if (family === undefined) throw new Error("no font on the computer can be picked");
+  // The select names the font once it is read and set: until then it shows the font before.
+  await browser.waitUntil(
+    async () =>
+      (await browser.execute(
+        () =>
+          globalThis.document.querySelector<HTMLSelectElement>(".paper-inspector select:has(optgroup)")
+            ?.selectedOptions[0]?.text,
+      )) === family,
+    { timeoutMsg: `${family} wasn't read` },
+  );
+  return family;
+}
+
+/**
+ * The `BaseFont` names in the file at `path`. Read from its bytes: the save appends the added font's
+ * dictionary uncompressed, and pdf.js doesn't name the fonts it loads.
+ */
+function embeddedFonts(path: string): string[] {
+  return [...readFileSync(path, "latin1").matchAll(/\/BaseFont\s*\/([A-Za-z0-9+_-]+)/g)].map((m) => m[1] ?? "");
+}
+
+/** A font name without spaces, its subset tag or case: "ABCDEF+ArialMT" → "arialmt". */
+function squashed(name: string): string {
+  return name
+    .replace(/^[A-Z]{6}\+/, "")
+    .replaceAll(" ", "")
+    .toLowerCase();
+}
+
 /** Waits until `count` edits are unsaved. */
 async function waitUnsaved(count: number, why: string): Promise<void> {
   await browser.waitUntil(async () => (await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)) === count, {
@@ -271,6 +321,32 @@ describe("Edit mode", () => {
     expect((await readByPdfJs(path)).paths).toBeGreaterThan(before);
     await reopen(path);
     await selectByClick(110, 130, "Rectangle");
+  });
+});
+
+describe("Fonts on the computer in Edit mode", () => {
+  before(() => mkdirSync(dir, { recursive: true }));
+  afterEach(closeEveryTab);
+
+  it("sets new text in a font on the computer, and the saved file embeds it", async () => {
+    const path = copyOfHello("computer-font.pdf");
+    await edit(path);
+    await $(TOOLBAR).$("aria/Add text").click();
+    await drag([72, 200], [330, 200]);
+    const box = $("aria/New text box on page 1, edit text");
+    await box.waitForDisplayed({ timeoutMsg: "no box to type into" });
+    const family = await chooseComputerFont();
+    await box.addValue("Set on this computer");
+    await typedInto(box, "Set on this computer");
+    await browser.keys(Key.Escape);
+    await waitUnsaved(1, "the text box");
+    await save("computer-font.pdf");
+    expect((await readByPdfJs(path)).text).toContain("Set on this computer");
+    expect(
+      embeddedFonts(path)
+        .map(squashed)
+        .some((name) => name.startsWith(squashed(family))),
+    ).toBe(true);
   });
 });
 

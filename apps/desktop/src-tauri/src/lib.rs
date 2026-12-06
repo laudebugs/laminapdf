@@ -15,6 +15,7 @@ mod e2e;
 mod engine;
 mod error;
 mod folders;
+mod fonts;
 #[cfg_attr(
     all(not(target_os = "linux"), not(test)),
     expect(
@@ -172,7 +173,7 @@ impl Spawner for FreshArgs {
 }
 
 /// Every window's engine, started on first use.
-fn engines(app: &tauri::AppHandle) -> Arc<Engines> {
+fn engines(app: &tauri::AppHandle, system: &Arc<BackgroundFonts>) -> Arc<Engines> {
     let spawner = FreshArgs {
         program: engine_program(),
         fixed: engine_args(app),
@@ -184,7 +185,7 @@ fn engines(app: &tauri::AppHandle) -> Arc<Engines> {
     let fonts: Option<Arc<dyn FontServer>> = if cfg!(windows) {
         None
     } else {
-        Some(Arc::new(BackgroundFonts::start()))
+        Some(Arc::clone(system) as Arc<dyn FontServer>)
     };
     let config = Config {
         fonts,
@@ -243,7 +244,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.manage(prefs::Prefs::load(config.join("preferences.json")));
     app.manage(recent::RecentFiles::load(config.join("recent.json")));
-    app.manage(engines(app.handle()));
+    // One scan of the computer's fonts, for the engines and for Edit mode's font picker.
+    let system_fonts = Arc::new(BackgroundFonts::start());
+    app.manage(engines(app.handle(), &system_fonts));
+    app.manage(fonts::SystemFontList(system_fonts));
     app.manage(watch::Watcher::start(Arc::new(watch::app::WindowReload(
         app.handle().clone(),
     )))?);
@@ -305,6 +309,8 @@ macro_rules! app_commands {
     ($($extra:path),* $(,)?) => {
         tauri::generate_handler![
             commands::app_info,
+            fonts::system_fonts,
+            fonts::system_font,
             commands::open_dialog,
             commands::page_info,
             commands::document_properties,

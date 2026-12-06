@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E6h` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [E6 plan §6](../../plans/editor/e6-adding-content.md#6-differences-between-the-shells) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [D2c](../done/D2c-engine-sandbox.md), [E6c](../done/E6c-add-text.md), [E6e](../done/E6e-content-tools-ui.md), [E6j](../done/E6j-desktop-content-tools.md) |
+| Depends on | [D2c](./D2c-engine-sandbox.md), [E6c](./E6c-add-text.md), [E6e](./E6e-content-tools-ui.md), [E6j](./E6j-desktop-content-tools.md) |
 | ADRs | Follows [0008](../../decisions/0008-desktop-shell.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e6h-desktop-system-fonts` |
 | PR title | `feat(desktop): offer the computer's fonts when adding text` |
 | Size | M (200–600) |
-| PR | — |
+| PR | [#1011](https://github.com/laudebugs/laminapdf/pull/1011) |
 
 ## Goal
 
@@ -45,15 +45,15 @@ On the desktop, the font picker lists the fonts on the computer after the bundle
 
 ## Tasks
 
-- [ ] The capability flag and the platform calls (load `/tauri-v2`)
-- [ ] The Tauri command and its capability
-- [ ] The picker's sections
-- [ ] e2e on each OS
+- [x] The capability flag and the platform calls (load `/tauri-v2`)
+- [x] The Tauri command and its capability
+- [x] The picker's sections
+- [x] e2e on each OS
 
 ## Acceptance criteria
 
-- [ ] On macOS, Windows and Linux, a font on the computer can be picked, and the saved file embeds it
-- [ ] A font that forbids embedding can't be picked
+- [x] On macOS, Windows and Linux, a font on the computer can be picked, and the saved file embeds it
+- [x] A font that forbids embedding can't be picked
 
 ## Post-merge checks
 
@@ -73,8 +73,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
-- [ ] Work PR opened from a fresh worktree; **PR** field filled in
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

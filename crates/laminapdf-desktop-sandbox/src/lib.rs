@@ -34,7 +34,7 @@ mod lockdown;
 #[cfg(feature = "probe")]
 pub mod probe;
 
-pub use fonts::{BackgroundFonts, SystemFonts};
+pub use fonts::{BackgroundFonts, PickableFace, SystemFonts};
 pub use laminapdf_desktop_protocol::SandboxLevel;
 #[cfg(feature = "engine")]
 pub use lockdown::apply_engine_sandbox;

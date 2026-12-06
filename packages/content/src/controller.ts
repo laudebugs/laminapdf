@@ -9,7 +9,7 @@ import { carriesComments } from "@laminapdf/comment/comment-files";
 import { pointOn, turn, unturn } from "@laminapdf/comment/page-points";
 import { pickedFile } from "@laminapdf/comment/picked-file";
 import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
-import type { Platform, ShellLayout, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
+import type { Platform, ShellLayout, SystemFont, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { handleFrame, movedFrame } from "./drag.ts";
@@ -98,6 +98,15 @@ const READ_AFTER_MS = 800;
 /** The fonts of a session: the registry names them, and each document takes their bytes once. */
 const registry = new FontRegistry();
 
+/** The registry's id for each face on the computer picked this session, by the face's id. */
+const computerIds = new Map<number, string>();
+
+/** What a font select calls a font on the computer before it was read: `computer:` and its face's id. */
+export const COMPUTER_FONT = "computer:";
+
+/** The faces on the computer being read, by id, so two quick picks read a face once. */
+const computerReads = new Map<number, Promise<string | undefined>>();
+
 /** The box text is being typed into. */
 export interface Typing {
   readonly page: number;
@@ -178,6 +187,10 @@ export class ContentController {
   readonly #tools: ToolRegistry;
   readonly #layout: ShellLayout;
   readonly #host: ContentHost;
+  /** The fonts on the computer, once listed; empty while they are listed, or where there are none. */
+  #computer: readonly SystemFont[] | undefined;
+  /** Counts the fonts chosen in a font select, so a slow read applies only if none came after it. */
+  #fontChoice = 0;
   readonly #fonts: DocumentFonts;
   readonly #layer: ContentLayer;
   readonly #originals: Originals;
@@ -303,6 +316,91 @@ export class ContentController {
    */
   fonts(): readonly FontChoice[] {
     return registry.list();
+  }
+
+  /**
+   * The fonts on the computer, for the font select: none where the platform has none, and none
+   * until the list has come, which the first call asks for.
+   */
+  computerFonts(): readonly SystemFont[] {
+    const platform = this.#host.platform;
+    const fonts = platform.capabilities.systemFonts ? platform.fonts : undefined;
+    if (fonts === undefined) return [];
+    if (this.#computer === undefined) {
+      this.#computer = [];
+      fonts.list().then(
+        (list) => {
+          this.#computer = list;
+          this.#set({ known: this.#state.known + 1 });
+        },
+        (error: unknown) => {
+          // Asked again the next time the select is drawn.
+          console.warn("listing the computer's fonts failed", error);
+          this.#computer = undefined;
+        },
+      );
+    }
+    return this.#computer;
+  }
+
+  /** What the font select calls the computer: "mac", "pc" or "other". */
+  get computer(): "mac" | "pc" | "other" {
+    return this.#host.platform.fonts?.computer ?? "other";
+  }
+
+  /** The registry's id for `face` once it was picked this session. */
+  pickedComputerFont(face: SystemFont): string | undefined {
+    return computerIds.get(face.id);
+  }
+
+  /**
+   * Sets new text, or the text being edited, in font `id` from a font select, by `apply`. A font on
+   * the computer (`computer:<face>`) is read and added to the session's fonts the first time; a face
+   * that can't be used says why. Only the latest choice is applied: a slow read that ends after
+   * another font was chosen is dropped.
+   */
+  async chooseFont(id: string, apply: (fontId: string) => void): Promise<void> {
+    this.#fontChoice += 1;
+    const mine = this.#fontChoice;
+    if (!id.startsWith(COMPUTER_FONT)) {
+      apply(id);
+      return;
+    }
+    const face = (this.#computer ?? []).find((f) => `${COMPUTER_FONT}${f.id}` === id);
+    if (face === undefined) return;
+    const picked = await this.#pickComputerFont(face);
+    if (picked === undefined) return;
+    this.#set({ known: this.#state.known + 1 });
+    if (mine === this.#fontChoice) apply(picked);
+  }
+
+  /** The session's id for `face`, read and added the first time; undefined when it can't be used. */
+  #pickComputerFont(face: SystemFont): Promise<string | undefined> {
+    const known = computerIds.get(face.id);
+    if (known !== undefined) return Promise.resolve(known);
+    let pending = computerReads.get(face.id);
+    if (pending === undefined) {
+      pending = this.#readComputerFont(face);
+      computerReads.set(face.id, pending);
+      void pending.then((id) => {
+        computerReads.delete(face.id);
+        if (id !== undefined) computerIds.set(face.id, id);
+      });
+    }
+    return pending;
+  }
+
+  async #readComputerFont(face: SystemFont): Promise<string | undefined> {
+    const fonts = this.#host.platform.fonts;
+    if (fonts === undefined) return undefined;
+    try {
+      return registry.add(face.family, await fonts.read(face.id), "system").id;
+    } catch (error) {
+      const problem = error instanceof FontFileError ? error.problem : "damaged";
+      if (!(error instanceof FontFileError)) console.warn("reading a font on the computer failed", error);
+      this.#host.toasts.add({ message: laterMessage(`content.fontRefused.${problem}`, { file: face.family }) });
+      return undefined;
+    }
   }
 
   /** The fonts this document holds as blobs, which page marks share so a font is added once. */

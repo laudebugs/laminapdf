@@ -1,6 +1,6 @@
 # 0010 — Platform adapter: one `Platform` interface, capability flags, no platform checks in UI code
 
-- Status: Accepted (2026-10-31, when C2a's PR merges); amended 2026-11-04 by [ADR 0024](0024-app-shell-ux.md) (`ownsKeyboard`, `howToEnable`), 2026-11-09 by U2a (`canShare`, `shareText`) and by [ADR 0008](0008-desktop-shell.md) (`hasNativePrint` and `crossOriginIsolated` on desktop), 2026-11-10 by T5b (`positions`, `recent.reopen`'s `{ ask }`, `recent.add` giving the entry's id), 2026-11-11 by E1e (`SaveResult.file`), 2026-11-12 by D3a (`shellTakesDrops`), and 2026-11-15 by E2m (`canWriteDirectory`, `chooseFolder`, a zip through `saveAs`), and 2026-11-27 by E10c (`signatureLibrary`, `signatures`), and 2026-11-28 by E8i (`submitForm`, `canSubmitWithoutCors`), and 2026-11-30 by E10g (`trustStore`)
+- Status: Accepted (2026-10-31, when C2a's PR merges); amended 2026-11-04 by [ADR 0024](0024-app-shell-ux.md) (`ownsKeyboard`, `howToEnable`), 2026-11-09 by U2a (`canShare`, `shareText`) and by [ADR 0008](0008-desktop-shell.md) (`hasNativePrint` and `crossOriginIsolated` on desktop), 2026-11-10 by T5b (`positions`, `recent.reopen`'s `{ ask }`, `recent.add` giving the entry's id), 2026-11-11 by E1e (`SaveResult.file`), 2026-11-12 by D3a (`shellTakesDrops`), and 2026-11-15 by E2m (`canWriteDirectory`, `chooseFolder`, a zip through `saveAs`), and 2026-11-27 by E10c (`signatureLibrary`, `signatures`), and 2026-11-28 by E8i (`submitForm`, `canSubmitWithoutCors`), and 2026-11-30 by E10g (`trustStore`), and 2026-12-06 by E6h (`systemFonts`, `fonts`)
 - Date: 2026-10-31
 
 ## Context
@@ -62,6 +62,9 @@ export interface Platform {
   watch?(file: PlatformFile, onChange: () => void): () => void;
   /** Open a document in a new window. Only when capabilities.multiWindow. */
   openWindow?(file: PlatformFile): Promise<void>;
+  /** The fonts on the computer: `list()` names each face and whether its licence allows embedding,
+   *  `read(id)` its bytes (E6h, amended 2026-12-06). Only when capabilities.systemFonts. */
+  readonly fonts?: SystemFonts;
 }
 
 export interface PlatformFile {
@@ -114,6 +117,7 @@ UI code **branches on these flags, never on the platform's identity**. Web value
 | `signatureLibrary` | `signatures` keeps the user's signature images on this device (E10c, [E10 plan §6](../plans/editor/e10-signatures.md#6-differences-between-the-shells)) | `true`: the `signatures` store of the `lamina-pdf` IndexedDB database, in memory for the session where it doesn't open ("stored in this browser only") | `true`, inherited from the web platform: the webview's same database, which lives in the app data folder |
 | `canSubmitWithoutCors` | `submitForm` reaches any `https:` server, with or without its consent to cross-origin requests (CORS) (E8i, [ADR 0011 §3](0011-cloudflare-topology-and-privacy.md#3-the-v01-privacy-guarantees-testable) guarantee 3) | `false`: the request is a `fetch` from the page, which works only when the server sends CORS headers; else the submit dialog says "Not sent" and offers Export form data… | `false` until the main process sends the request ([E8m](../todos/ready/E8m-desktop-forms.md)); inherited from the web platform meanwhile |
 | `trustStore` | signature validation can read the operating system's certificate store (E10g, [ADR 0020 §9](0020-signatures-and-crypto-backends.md#9-trust-stores)) | `false`: no store exists to read, so validation trusts only the anchors the caller gives it (the bundled EU Trusted Lists snapshot of ADR 0020 §9 is not built yet) | `false` until the desktop reads the OS store at the edge and passes its anchors in ([E10i](../todos/ready/E10i-platform-signers.md)); inherited from the web platform meanwhile |
+| `systemFonts` | `fonts` lists the fonts on the computer and reads a face's bytes, for text added to a page ([E6h](../todos/done/E6h-desktop-system-fonts.md), [Paper A01](../design/paper/add-edit-content.md#shared-decisions-for-the-area)) | `false`: a page can't list the fonts on the computer | `true`: the main process lists the faces in the OS's font folders, the list it serves the engines (ADR 0008 §5), and reads a face only if its `OS/2` `fsType` allows embedding |
 
 ### 3. Rules
 

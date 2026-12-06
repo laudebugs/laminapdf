@@ -112,7 +112,7 @@ The base module has no text layout, so `AddText` there fails with `appearance-ne
 - **`laminapdf-ops`**: `place_form`, the ops of §2.1, `ContentId`, the `Appearances` method, and `Document::added_objects(page)`, the scanner over the drawing streams and the forms' `/PieceInfo`, all in one module (E6b–E6d); a new dependency on `laminapdf-content`.
 - **The façade and bindings.** Each op is on `laminapdf::Document` and `@laminapdf/sdk`'s `Document`, with docs, a Rust and TypeScript example and a frozen sample in `fixtures/ops/v1/` (requirement 7); in TypeScript they are `doc.content.add`, `update`, `remove`, `addText`, `addWatermark`, `addBackground`, `setHeaderFooter`, `applyBates` and `pageMarks`.
 - **`@laminapdf/ui`**: the Edit-mode tools, handles, snapping and inspectors (E6e); the Page marks dialog (E6g).
-- **`apps/desktop`**: fonts on the computer in the font picker, through the engine's existing `SystemFonts` (E6h).
+- **`apps/desktop`**: fonts on the computer in the font picker, listed by the main process's `SystemFonts`, the list the engines get (E6h).
 - **Size.** The content ops join every module, since each can edit; E6b and E6c measure their growth against `packages/wasm/size-budgets.json` and ask the owner before raising a budget (ADR 0016 §6).
 
 ## 5. Saving and the save constraint
@@ -133,7 +133,7 @@ Every op is class `Content`. DocMDP permits no content change at any level: P1 a
 
 | Area | Flag | Web | Desktop |
 | --- | --- | --- | --- |
-| Fonts | `systemFonts` (new, E6h) | Bundled fonts and font files the user adds | Also fonts on the computer, read by the engine and passed in as bytes |
+| Fonts | `systemFonts` (new, E6h) | Bundled fonts and font files the user adds | Also fonts on the computer, read by the main process and passed in as bytes |
 | Images in | `clipboardImages` (E6e) | Picker, drop, and paste where the browser allows | Also the OS clipboard and drag from Finder or Explorer |
 | Formats | | JPEG and PNG | Also what the OS can decode, converted to PNG at the edge |
 
@@ -180,7 +180,7 @@ Neither runs on pull requests (ADR 0018 §2).
 | [E6f](../../todos/done/E6f-reload-budget.md) | Touched-page reload time measured and budgeted | E6b |
 | [E6g](../../todos/done/E6g-page-marks-dialog.md) | The Page marks dialog and Manage page marks (web) | E6d, E6e |
 | [E6k](../../todos/ready/E6k-desktop-page-marks.md) | The same dialog on the desktop, over the engine's page marks and text runs | E6g |
-| [E6h](../../todos/ready/E6h-desktop-system-fonts.md) | Fonts on the computer in the desktop font picker | E6c, E6e, E6j |
+| [E6h](../../todos/done/E6h-desktop-system-fonts.md) | Fonts on the computer in the desktop font picker | E6c, E6e, E6j |
 | [E6i](../../todos/done/E6i-bundled-fonts.md) | Newsreader, a monospace and Noto Sans Symbols 2 as bundled fonts (pinned sources, lock entries, service-worker caching) | E6c |
 | [E6l](../../todos/done/E6l-restore-nine-symbols.md) | The nine symbols no bundled font had, from two small Noto subsets | E6e, E6i |
 

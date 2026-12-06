@@ -18,6 +18,7 @@ import { DesktopFolders } from "../engine/desktop-folders.ts";
 import { RELOADED_EVENT, type Reloaded } from "../engine/file-changes.ts";
 import { documentOf, pickDocument } from "../engine/open.ts";
 import { stopper } from "../engine/stopper.ts";
+import { desktopFonts } from "./fonts.ts";
 import { desktopRecent } from "./recent.ts";
 
 /** What this build of the desktop app can't do yet: opening a dropped document, and the Platform methods the desktop flags promise. */
@@ -79,7 +80,8 @@ export const DESKTOP_FLAGS = {
  *   {@link NotYetSupportedError}.
  */
 export function createDesktopPlatform(web: Platform = createWebPlatform(), shell?: DesktopShell): Platform {
-  const capabilities: Capabilities = { ...web.capabilities, ...DESKTOP_FLAGS };
+  // The main process lists the computer's fonts (src-tauri/src/fonts.rs): only with a shell.
+  const capabilities: Capabilities = { ...web.capabilities, ...DESKTOP_FLAGS, systemFonts: shell !== undefined };
   return {
     ...web,
     capabilities,
@@ -91,6 +93,7 @@ export function createDesktopPlatform(web: Platform = createWebPlatform(), shell
           recent: desktopRecent(shell, web.storage),
           watch: watchOver(shell),
           chooseFolder: () => chooseFolder(new DesktopFolders((command, args) => shell.invoke(command, args))),
+          fonts: desktopFonts(shell),
         }),
     // The desktop flags are always on, so there is nothing for the user to enable.
     howToEnable: (flag) => (flag in DESKTOP_FLAGS ? undefined : web.howToEnable(flag)),

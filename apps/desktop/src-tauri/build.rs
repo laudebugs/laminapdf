@@ -6,6 +6,8 @@ use std::process::ExitCode;
 /// Every command a release build has.
 const COMMANDS: &[&str] = &[
     "app_info",
+    "system_fonts",
+    "system_font",
     "open_dialog",
     "page_info",
     "document_properties",
@@ -107,6 +109,8 @@ const COMMANDS: &[&str] = &[
 /// With the `e2e` feature: the end-to-end tests' commands too.
 const E2E_COMMANDS: &[&str] = &[
     "app_info",
+    "system_fonts",
+    "system_font",
     "open_dialog",
     "page_info",
     "document_properties",

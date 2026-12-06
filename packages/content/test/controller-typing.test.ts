@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { AddedObject, Op } from "@laminapdf/sdk";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -77,7 +78,7 @@ function added(text: string): AddedObject {
   } as unknown as AddedObject;
 }
 
-async function world(objects: AddedObject[] = []) {
+async function world(objects: AddedObject[] = [], platform?: unknown) {
   // A fresh module each time: the session's registry keeps every font it has fetched.
   vi.resetModules();
   const { ContentController } = await import("../src/controller.ts");
@@ -163,6 +164,7 @@ async function world(objects: AddedObject[] = []) {
     layout as never,
     {
       toasts,
+      ...(platform === undefined ? {} : { platform }),
     } as never,
   );
   controller.enter();
@@ -470,5 +472,34 @@ describe("text typed into a box that then loses the focus", () => {
     controller.setLook({ size: 14 });
     controller.insertSymbol("→");
     expect(box().value).toBe("Reviewed →");
+  });
+});
+
+describe("a font chosen from the computer", () => {
+  it("applies only the latest choice when an earlier font's bytes come after it", async () => {
+    const noto = new Uint8Array(readFileSync(new URL("../../../fixtures/fonts/NotoSans-Regular.ttf", import.meta.url)));
+    let releaseSlow: (() => void) | undefined;
+    const faces = [
+      { id: 1, family: "Slow Sans", style: "Regular", weight: 400, italic: false, embeddable: true, size: 1 },
+      { id: 2, family: "Quick Sans", style: "Regular", weight: 400, italic: false, embeddable: true, size: 1 },
+    ];
+    const platform = {
+      capabilities: { systemFonts: true },
+      fonts: {
+        computer: "mac",
+        list: async () => faces,
+        read: (id: number) =>
+          id === 1 ? new Promise<Uint8Array>((resolve) => (releaseSlow = () => resolve(noto))) : Promise.resolve(noto),
+      },
+    };
+    const { controller } = await world([], platform);
+    controller.computerFonts();
+    await settled();
+    const applied: string[] = [];
+    const slow = controller.chooseFont("computer:1", (id) => applied.push(id));
+    await controller.chooseFont("computer:2", (id) => applied.push(id));
+    releaseSlow?.();
+    await slow;
+    expect(applied).toHaveLength(1);
   });
 });
