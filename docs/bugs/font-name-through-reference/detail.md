@@ -17,7 +17,7 @@ The font is Helvetica without `/Widths`, which a reader draws with the standard 
 
 so `/BaseFont` is a reference to a name object, which ISO 32000-2 §7.3.10 allows for any value. The font loader read it with `name_of(dict.get("BaseFont"))`, which looks only at a name written in place, so a reference read as no name. Without a name no standard 14 font was found, no AFM widths were used, and every glyph took the missing width, 0.
 
-The same read was made in seven places, for `/BaseFont` and `/Subtype`: the simple, composite and Type 3 font loaders, the font extents, and the form XObject boxes, and, in the text editing encoder, `FontEncoder`'s test for a subset or a Type 0 font and for a Type 3 font. An indirect `/Subtype /Type3` there let a Type 3 font past its refusal, and an indirect subset name made a subset count as a whole font.
+The same read was made in several places, for `/BaseFont` and `/Subtype`: the simple, composite and Type 3 font loaders, the font extents, and the form XObject boxes, and, in the text editing encoder, `FontEncoder`'s test for a subset or a Type 0 font and for a Type 3 font. An indirect `/Subtype /Type3` there let a Type 3 font past its refusal, and an indirect subset name made a subset count as a whole font.
 
 ## How to reproduce
 

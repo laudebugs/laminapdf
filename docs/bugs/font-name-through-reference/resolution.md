@@ -4,7 +4,7 @@
 
 ## The fix
 
-`Reader::name` (`crates/laminapdf-text/src/extract/font/reader.rs`) reads a name through a reference, and every read of a font's `/BaseFont` and `/Subtype` there goes through it. The editing encoder has its own `name` that resolves through the document (`extract/encode.rs`), used for the subset, Type 0 and Type 3 tests. A name that isn't one, or is missing, still reads as no name.
+`Reader::name` (`crates/laminapdf-text/src/extract/font/reader.rs`) reads a name through a reference, and every read of a font's `/BaseFont` and `/Subtype` there goes through it. The editing encoder has its own `name` that resolves through the document (`extract/encode.rs`), used for the subset, Type 0 and Type 3 tests, and, like the font loader, reads a reference to a malformed object as no name. A name that isn't one, or is missing, still reads as no name.
 
 ## How it was checked
 

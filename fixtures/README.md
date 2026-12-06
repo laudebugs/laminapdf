@@ -310,7 +310,8 @@ edits every file once, text, image, path and delete, saves it and renders it bef
 and hayro. A file that isn't listed must pass: only the edited objects' boxes (plus 2 px) change in
 either renderer. A listed file names the outcome it has instead (`refused:password-required`,
 `refused:missing-root`, `fail:pdfium: pixels changed outside the edited boxes`, …) and a note on why that is
-right or a known difference. The scripts are not kept: they are generated the same way every run. Rewrite
+right or a known difference. A `fail` entry whose note begins UNEXAMINED has not been looked at yet: it records
+what the first full run found, and is a to-do, not an excuse. The scripts are not kept: they are generated the same way every run. Rewrite
 the file with `cargo xtask edit-corpus --update` and add a note to each new entry.
 
 ### `forms/`
