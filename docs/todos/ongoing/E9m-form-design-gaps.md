@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9m` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §7](../../plans/editor/e9-form-authoring.md#7-todos) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9c](../done/E9c-form-design-mode.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e9m-form-design-gaps` |
 | PR title | `feat(ui): finish form design's inspector and phone rules` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1022](https://github.com/laudebugs/laminapdf/pull/1022) |
 
 ## Goal
 
@@ -34,7 +34,7 @@ Close what [E9c](../done/E9c-form-design-mode.md) records under "As built" as le
 
 **Out of scope**
 
-- Format, validation, calculation and tab order → [E9h](../done/E9h-behaviour-and-tab-order-ui.md). Detection → [E9i](E9i-field-detection-review-ui.md).
+- Format, validation, calculation and tab order → [E9h](../done/E9h-behaviour-and-tab-order-ui.md). Detection → [E9i](../ready/E9i-field-detection-review-ui.md).
 
 ## Tasks
 
