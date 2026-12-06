@@ -206,7 +206,7 @@ describe(`The Page marks dialog in ${BROWSER}`, () => {
     await choose(page, "Watermark…");
     const dialog = dialogOf(page, "Page marks");
     await dialog.waitFor();
-    await dialog.getByRole("radio", { name: "Image…" }).click();
+    await dialog.getByText("Image…", { exact: true }).click();
     const chooser = page.waitForEvent("filechooser");
     await dialog.getByRole("button", { name: "Choose picture…", exact: true }).click();
     await (await chooser).setFiles(PHOTO.pathname);
