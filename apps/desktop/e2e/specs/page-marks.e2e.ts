@@ -42,12 +42,19 @@ function labelled(within: ChainablePromiseElement, label: string) {
 
 /**
  * Puts the caret at `at` in the field that has the focus. WebKitGTK's WebDriver sends the arrow
- * keys but moves no caret, so the page moves it, as the web's scenario does with Playwright.
+ * keys but moves no caret, so the page moves it, as the web's scenario does with Playwright. It
+ * waits two frames first: a token button puts the caret back after its token in the next frame,
+ * which would otherwise undo this.
  */
 async function caretAt(at: number): Promise<void> {
-  await browser.execute((to) => {
-    const input = globalThis.document.activeElement;
-    if (input instanceof HTMLInputElement) input.setSelectionRange(to, to);
+  await browser.executeAsync((to: number, done: () => void) => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const input = globalThis.document.activeElement;
+        if (input instanceof HTMLInputElement) input.setSelectionRange(to, to);
+        done();
+      }),
+    );
   }, at);
 }
 
