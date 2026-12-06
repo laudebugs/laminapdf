@@ -73,6 +73,24 @@ fn a_highlight_on_a_line_box_reads_back_on_that_box_at_every_rotation() {
 }
 
 #[test]
+fn a_caret_keeps_the_turn_of_its_page() {
+    for rotate in [0u16, 90, 180, 270] {
+        let mut doc = turned(rotate);
+        let op = doc.caret_at(0, rect(200.0, 64.0, 206.0, 74.0)).unwrap();
+        let AnnotSpec::Caret(caret) = &op.spec else {
+            panic!("/Rotate {rotate}: not a caret")
+        };
+        assert_eq!(caret.rotation, rotate, "/Rotate {rotate}");
+        doc.apply(vec![op.into()]).unwrap();
+        let annots = saved_and_reopened(&mut doc);
+        assert!(
+            annots.iter().any(|a| a.subtype == "Caret" && a.has_appearance),
+            "/Rotate {rotate}"
+        );
+    }
+}
+
+#[test]
 fn every_mark_is_saved_with_its_appearance() {
     let mut doc = turned(0);
     let line = rect(40.0, 60.0, 200.0, 74.0);

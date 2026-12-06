@@ -149,7 +149,7 @@ impl AnnotSpec {
         match self {
             Self::TextMarkup(m) => !m.quads.is_empty() && geom::finite(m.quads.iter().flatten().copied()),
             Self::Note(n) => geom::finite([n.at]),
-            Self::Caret(c) => geom::finite(geom::corners(&c.rect)),
+            Self::Caret(c) => geom::finite(geom::corners(&c.rect)) && matches!(c.rotation, 0 | 90 | 180 | 270),
             Self::Ink(_) | Self::Shape(_) | Self::Line(_) | Self::Poly(_) => {
                 self.drawing().is_some_and(|d| d.is_valid())
             }
@@ -349,6 +349,13 @@ pub struct Caret {
     /// The symbol it carries (`/Sy`).
     #[serde(default)]
     pub symbol: CaretSymbol,
+    /// The page's `/Rotate`, 0, 90, 180 or 270, so the caret points up as the page is shown.
+    /// Kept as the annotation's `/Rotate`, as a stamp's and a text box's are.
+    ///
+    /// Added in 0.10.0.
+    #[serde(default, skip_serializing_if = "super::stamp::is_zero")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub rotation: u16,
 }
 
 impl Caret {
@@ -360,7 +367,17 @@ impl Caret {
         Self {
             rect,
             symbol: CaretSymbol::None,
+            rotation: 0,
         }
+    }
+
+    /// The same caret, pointing up on a page whose `/Rotate` is `rotation`.
+    ///
+    /// Added in 0.10.0.
+    #[must_use]
+    pub const fn with_rotation(mut self, rotation: u16) -> Self {
+        self.rotation = rotation;
+        self
     }
 }
 
@@ -495,6 +512,7 @@ impl AnnotSpecPatch {
             (Self::Caret(p), AnnotSpec::Caret(c)) => Some(AnnotSpec::Caret(Caret {
                 rect: p.rect.unwrap_or(c.rect),
                 symbol: p.symbol.unwrap_or(c.symbol),
+                rotation: c.rotation,
             })),
             (Self::Ink(p), AnnotSpec::Ink(i)) => p.applied_to(i).map(AnnotSpec::Ink),
             (Self::Shape(p), AnnotSpec::Shape(s)) => Some(AnnotSpec::Shape(p.applied_to(s))),
@@ -516,6 +534,23 @@ impl AnnotSpecPatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_caret_is_valid_only_at_a_quarter_turn() {
+        let rect = UserSpaceRect::from_corners(0.0, 0.0, 6.0, 10.0);
+        for (turn, valid) in [
+            (0, true),
+            (90, true),
+            (180, true),
+            (270, true),
+            (45, false),
+            (100, false),
+            (360, false),
+        ] {
+            let spec = AnnotSpec::Caret(Caret::new(rect).with_rotation(turn));
+            assert_eq!(spec.is_valid(), valid, "rotation {turn}");
+        }
+    }
 
     #[test]
     fn a_spec_reads_its_type_from_the_wire() {
