@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E6k` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E6 plan §2.3](../../plans/editor/e6-adding-content.md#23-page-marks) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
 | Depends on | [E6g](../done/E6g-page-marks-dialog.md), [E6j](../done/E6j-desktop-content-tools.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/e6k-desktop-page-marks` |
 | PR title | `feat(desktop): the Page marks dialog` |
 | Size | M (200–400): the protocol, the engine, the client, the mount and WebdriverIO on three OSes |
-| PR | — |
+| PR | [#1013](https://github.com/laudebugs/laminapdf/pull/1013) |
 
 ## Goal
 
@@ -36,7 +36,7 @@ Found by E6j (2026-12-06): E6j's step 3a mounts Edit mode on the desktop, Page m
 
 **Out of scope** (and which todo covers it)
 
-- Bates numbering across files → [E14d](E14d-batch-runner.md)
+- Bates numbering across files → [E14d](../ready/E14d-batch-runner.md)
 
 **Editor facts**
 

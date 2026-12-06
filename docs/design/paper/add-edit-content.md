@@ -300,7 +300,7 @@ Everything else in the area is identical on web and desktop.
 - **Readers can hide it** is left out on a PDF/A-1 file, which can't hold optional content, and until the dialog has asked the file (or when it can't). Layer is fixed while a mark is edited: a watermark stays one.
 - The dialog is a bottom sheet on a phone, as every dialog is, with the preview above the form; phones are not otherwise checked in this round.
 
-**Todos.** [E6d](../../todos/done/E6d-watermarks-headers-footers.md), [E6g](../../todos/done/E6g-page-marks-dialog.md), [E6k](../../todos/ready/E6k-desktop-page-marks.md)
+**Todos.** [E6d](../../todos/done/E6d-watermarks-headers-footers.md), [E6g](../../todos/done/E6g-page-marks-dialog.md), [E6k](../../todos/ongoing/E6k-desktop-page-marks.md)
 
 ## A04 Edit existing text inline
 
