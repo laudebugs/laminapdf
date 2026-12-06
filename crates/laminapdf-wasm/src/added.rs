@@ -52,6 +52,8 @@ impl WasmDocument {
             .borrow()
             .page_mark_picture(page, &id)
             .map_err(|e| lamina_error(&e))?;
-        Ok(picture.map_or(JsValue::UNDEFINED, |bytes| js_sys::Uint8Array::from(bytes.as_slice()).into()))
+        Ok(picture.map_or(JsValue::UNDEFINED, |bytes| {
+            js_sys::Uint8Array::from(bytes.as_slice()).into()
+        }))
     }
 }

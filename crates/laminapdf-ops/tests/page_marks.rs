@@ -1128,7 +1128,12 @@ mod picture {
         let mut doc = doc("corpus/outline.pdf");
         let all = pages(&doc);
         let blob = doc.add_blob(fixture("content/add/logo-alpha.png"));
-        doc.applied(AddWatermark::new(id("logo"), all.clone(), MarkContent::Image { blob }, date()));
+        doc.applied(AddWatermark::new(
+            id("logo"),
+            all.clone(),
+            MarkContent::Image { blob },
+            date(),
+        ));
         let photo = fixture("images/photo-rgb.jpg");
         let blob = doc.add_blob(photo.clone());
         doc.applied(UpdatePageMark::new(id("logo"), all.clone(), watermark(blob), date()));
@@ -1141,13 +1146,26 @@ mod picture {
         let all = pages(&doc);
         let file = fixture("content/add/logo-alpha.png");
         let blob = doc.add_blob(file.clone());
-        doc.applied(AddWatermark::new(id("logo"), all.clone(), MarkContent::Image { blob }, date()));
+        doc.applied(AddWatermark::new(
+            id("logo"),
+            all.clone(),
+            MarkContent::Image { blob },
+            date(),
+        ));
         let mut faded = laminapdf_ops::WatermarkSpec::new(MarkContent::Image { blob });
         faded.angle = 30.0;
         // Only the second page: the other two keep what they had.
-        doc.applied(UpdatePageMark::new(id("logo"), vec![all[1].clone()], PageMark::Watermark(faded), date()));
+        doc.applied(UpdatePageMark::new(
+            id("logo"),
+            vec![all[1].clone()],
+            PageMark::Watermark(faded),
+            date(),
+        ));
         for page in &all {
-            assert_eq!(page_mark_picture(&doc, page, &id("logo")).unwrap().as_deref(), Some(file.as_slice()));
+            assert_eq!(
+                page_mark_picture(&doc, page, &id("logo")).unwrap().as_deref(),
+                Some(file.as_slice())
+            );
         }
     }
 
@@ -1157,7 +1175,12 @@ mod picture {
         let all = pages(&doc);
         let file = fixture("content/add/logo-alpha.png");
         let blob = doc.add_blob(file.clone());
-        doc.applied(AddWatermark::new(id("logo"), all.clone(), MarkContent::Image { blob }, date()));
+        doc.applied(AddWatermark::new(
+            id("logo"),
+            all.clone(),
+            MarkContent::Image { blob },
+            date(),
+        ));
         let bad = doc.add_blob(b"not an image".to_vec());
         doc.refused(UpdatePageMark::new(id("logo"), all.clone(), watermark(bad), date()));
         assert_eq!(page_mark_picture(&doc, &all[0], &id("logo")).unwrap(), Some(file));
