@@ -2,7 +2,7 @@
 // label, options and limits with it, and each commit is one edit the app makes.
 
 import { type ReactNode, useState } from "react";
-import { TextInput } from "../components/field.js";
+import { TextArea, TextInput } from "../components/field.js";
 
 /** A text committed when the field loses focus or Enter is pressed; it follows the value it is given. */
 export function CommittedText({
@@ -29,8 +29,9 @@ export function CommittedText({
     setField({ ...current, handed: current.text });
     onCommit(current.text);
   };
+  const Field = area === true ? TextArea : TextInput;
   return (
-    <TextInput
+    <Field
       label={label}
       value={current.text}
       onChange={(text) => setField({ ...current, text })}
