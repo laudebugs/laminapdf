@@ -1,8 +1,9 @@
 // Colour swatches (§7.12): round buttons named by colour, pressed while chosen. Colours are tokens
-// only, so a swatch can't show a colour the design language doesn't name.
+// only, so a swatch can't show a colour the design language doesn't name; the one exception is the
+// "Custom…" swatch, which shows the colour the person chose in its picker.
 
 import type { TokenName } from "@laminapdf/tokens";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
   type Color,
@@ -36,6 +37,10 @@ export interface CustomSwatch {
   dialogLabel: string;
   /** The hex field's name ("Hex value"). */
   hexLabel: string;
+  /** The colour area's name ("Saturation and brightness"). */
+  areaLabel: string;
+  /** The hue slider's name ("Hue"). */
+  hueLabel: string;
   /** The chosen custom colour as `#rrggbb`, or `undefined` while a palette swatch is chosen. */
   value: string | undefined;
   /** Called with `#rrggbb` when a drag in the picker ends or a hex value is entered. */
@@ -101,6 +106,7 @@ function CustomSwatchButton({ custom, isDisabled }: { custom: CustomSwatch; isDi
         aria-label={custom.label}
         className="paper-swatch"
         data-custom=""
+        aria-pressed={custom.value !== undefined}
         data-empty={custom.value === undefined ? "" : undefined}
         data-selected={custom.value === undefined ? undefined : ""}
         isDisabled={isDisabled}
@@ -119,29 +125,59 @@ function CustomSwatchButton({ custom, isDisabled }: { custom: CustomSwatch; isDi
  *  drag ends or a value is entered, so choosing a colour is one change and one undo step. */
 function CustomPicker({ custom }: { custom: CustomSwatch }): ReactNode {
   const [colour, setColour] = useState<Color>(() => parseColor(custom.value ?? "#262421").toFormat("hsb"));
-  const commit = (next: Color) => custom.onChange(next.toString("hex"));
+  const last = useRef(custom.value);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<string | undefined>(undefined);
+  const onChange = useRef(custom.onChange);
+  useEffect(() => {
+    onChange.current = custom.onChange;
+  });
+  // A colour is passed on once, and only if it differs from the one before: a drag ends once, but
+  // each arrow key on the area or the slider ends a change, so those wait for a pause.
+  const send = (hex: string) => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    pending.current = undefined;
+    if (hex === last.current) return;
+    last.current = hex;
+    onChange.current(hex);
+  };
+  const settle = (next: Color) => {
+    const hex = next.toString("hex");
+    pending.current = hex;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => send(hex), KEY_PAUSE);
+  };
+  // Closing the picker sends a colour that was still waiting.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `send` only reads refs
+  useEffect(
+    () => () => {
+      if (pending.current !== undefined) send(pending.current);
+    },
+    [],
+  );
   return (
     <div className="paper-colour-picker">
       <ColorArea
         className="paper-colour-area"
-        aria-label={custom.dialogLabel}
+        aria-label={custom.areaLabel}
         colorSpace="hsb"
         xChannel="saturation"
         yChannel="brightness"
         value={colour}
         onChange={setColour}
-        onChangeEnd={commit}
+        onChangeEnd={settle}
       >
         <ColorThumb className="paper-colour-thumb" />
       </ColorArea>
       <ColorSlider
         className="paper-colour-slider"
-        aria-label={custom.dialogLabel}
+        aria-label={custom.hueLabel}
         colorSpace="hsb"
         channel="hue"
         value={colour}
         onChange={setColour}
-        onChangeEnd={commit}
+        onChangeEnd={settle}
       >
         <SliderTrack className="paper-colour-track">
           <ColorThumb className="paper-colour-thumb" />
@@ -154,7 +190,7 @@ function CustomPicker({ custom }: { custom: CustomSwatch }): ReactNode {
         onChange={(next) => {
           if (next === null) return;
           setColour(next.toFormat("hsb"));
-          commit(next);
+          send(next.toString("hex"));
         }}
       >
         <Input className="paper-input" />
@@ -162,3 +198,6 @@ function CustomPicker({ custom }: { custom: CustomSwatch }): ReactNode {
     </div>
   );
 }
+
+/** How long the picker waits after a key press before it passes the colour on, in milliseconds. */
+const KEY_PAUSE = 400;

@@ -30,14 +30,14 @@ import { colour, type Rgb, rgbOf, strokeOf, textOf } from "./ops.ts";
 import type { Look } from "./text-look.ts";
 
 /** The content colour nearest `rgb`, when one is close (a colour this reader wrote). */
-export function colourIdOf(rgb: Rgb | undefined): ContentColour | undefined {
+export function colourIdOf(rgb: Rgb | undefined, tolerance = 0.03): ContentColour | undefined {
   if (rgb === undefined) return undefined;
   let best: { id: ContentColour; distance: number } | undefined;
   for (const c of CONTENT_COLOURS) {
     const distance = Math.hypot(c.rgb[0] - rgb[0], c.rgb[1] - rgb[1], c.rgb[2] - rgb[2]);
     if (best === undefined || distance < best.distance) best = { id: c.id, distance };
   }
-  return best !== undefined && best.distance < 0.03 ? best.id : undefined;
+  return best !== undefined && best.distance < tolerance ? best.id : undefined;
 }
 
 /** A content colour's value. */
@@ -45,10 +45,13 @@ export function rgbOfColour(id: ContentColour): Rgb {
   return CONTENT_COLOURS.find((c) => c.id === id)?.rgb ?? CONTENT_COLOURS[0].rgb;
 }
 
-/** The colour of `rgb` as the swatches hold it: a palette colour when one is close, else the colour itself as hex. */
+/** How near a colour must be to a palette colour, per channel and as a share of full scale, to be shown as it: a byte's rounding, not a different colour. */
+const SAME_COLOUR = 0.001;
+
+/** The colour of `rgb` as the swatches hold it: a palette colour when it is that colour, else the colour itself as hex. */
 export function paintOf(rgb: Rgb | undefined): ContentPaint | undefined {
   if (rgb === undefined) return undefined;
-  return colourIdOf(rgb) ?? hexOf(rgb);
+  return colourIdOf(rgb, SAME_COLOUR) ?? hexOf(rgb);
 }
 
 /** The value of a palette colour or of one the person chose. */

@@ -49,6 +49,8 @@ describe("what the inspector reads off an object", () => {
     expect(paintOf(rgbOfColour("red"))).toBe("red");
     expect(paintOf([1, 0.5, 0])).toBe("#ff8000");
     expect(paintOf(undefined)).toBeUndefined();
+    // One step from Teal is a colour of its own, which the picker shows again.
+    expect(paintOf([31 / 255, 92 / 255, 100 / 255])).toBe("#1f5c64");
   });
 
   it("turns a chosen colour back into the value the file gets, to the byte", () => {

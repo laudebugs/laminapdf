@@ -158,6 +158,8 @@ function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disa
           label: laterMessage("content.colour.custom"),
           dialogLabel: laterMessage("content.colour.custom.dialog"),
           hexLabel: laterMessage("content.colour.custom.hex"),
+          areaLabel: laterMessage("content.colour.custom.area"),
+          hueLabel: laterMessage("content.colour.custom.hue"),
           value: undefined,
           onChange: (hex) => {
             if (!disabled && isCustomColour(hex)) props.onColour(hex);

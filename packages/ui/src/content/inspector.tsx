@@ -369,6 +369,8 @@ function customSwatch(value: ContentPaint | "none" | undefined, onChange: (value
     label: laterMessage("content.colour.custom"),
     dialogLabel: laterMessage("content.colour.custom.dialog"),
     hexLabel: laterMessage("content.colour.custom.hex"),
+    areaLabel: laterMessage("content.colour.custom.area"),
+    hueLabel: laterMessage("content.colour.custom.hue"),
     value: isCustomColour(value) ? value : undefined,
     onChange: (hex) => isCustomColour(hex) && onChange(hex),
   };

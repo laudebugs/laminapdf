@@ -2100,6 +2100,8 @@ const EN = {
   "content.colour.custom": "Custom…",
   "content.colour.custom.dialog": "Custom colour",
   "content.colour.custom.hex": "Hex value",
+  "content.colour.custom.area": "Saturation and brightness",
+  "content.colour.custom.hue": "Hue",
   "content.fill": "Fill",
   "content.stroke": "Outline",
   "content.line": "Line",
