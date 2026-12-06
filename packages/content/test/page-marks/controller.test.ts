@@ -95,6 +95,12 @@ describe("Page marks controller", () => {
     const BLOB = "ab".repeat(32);
     const mark = { watermark: { mark: { image: { blob: BLOB } } } };
 
+    /** The picture the open dialog starts on, when it is a watermark's edit. */
+    function pictureOf(marks: PageMarksController) {
+      const start = marks.getState().dialog?.start;
+      return start?.mode === "edit" && start.edit.tab === "watermark" ? start.edit.image : undefined;
+    }
+
     function controller(picture: ((index: number, id: string) => Promise<Uint8Array | undefined>) | undefined) {
       const addBlob = vi.fn(async () => BLOB);
       const engine = {
@@ -126,8 +132,7 @@ describe("Page marks controller", () => {
       await marks.edit("logo");
 
       expect(addBlob).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
-      const start = marks.getState().dialog?.start;
-      expect(start?.mode === "edit" && start.edit.image?.width).toBe(10);
+      expect(pictureOf(marks)?.width).toBe(10);
       marks.dispose();
     });
 
@@ -156,8 +161,7 @@ describe("Page marks controller", () => {
       await marks.edit("logo");
 
       expect(addBlob).not.toHaveBeenCalled();
-      const start = marks.getState().dialog?.start;
-      expect(start?.mode === "edit" && start.edit.image).toBeUndefined();
+      expect(pictureOf(marks)).toBeUndefined();
       marks.dispose();
     });
   });
