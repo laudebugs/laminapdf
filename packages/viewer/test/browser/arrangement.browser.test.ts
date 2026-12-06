@@ -115,6 +115,18 @@ describe("two pages", () => {
     v.destroy();
   });
 
+  it("shows the whole row after a jump to its shorter second page", async () => {
+    const v = await opened({ zoom: 50, arrangement: "two-up" });
+    v.goToPage(5);
+    await frames(3);
+    // Page 3 (landscape) sits lower than page 2 (A4) beside it: the jump keeps page 2's top in view.
+    v.goToPage(2);
+    await frames(3);
+    expect(box(v, 1).top).toBeGreaterThanOrEqual(0);
+    expect(box(v, 2).top).toBeGreaterThan(box(v, 1).top);
+    v.destroy();
+  });
+
   it("fits the width of the row, not of one page", async () => {
     const v = await opened({ zoom: "fit-width", arrangement: "two-up" });
     v.goToPage(1);
@@ -190,6 +202,35 @@ describe("one page at a time", () => {
     // At 100%, letter fits the 1000-pixel view and landscape (page 3, out of sight) doesn't.
     const v = await opened({ zoom: 100, arrangement: "single" });
     expect(box(v, 2).width).toBeGreaterThan(v.element.clientWidth);
+    expect(v.element.scrollWidth).toBe(v.element.clientWidth);
+    v.destroy();
+  });
+
+  it("doesn't turn the page for a sideways swipe", async () => {
+    const v = await opened({ zoom: 50, arrangement: "single" });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    v.element.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, deltaY: 0.7, bubbles: true, cancelable: true }));
+    await frames(2);
+    expect(v.getState().currentPage).toBe(0);
+    v.destroy();
+  });
+
+  it("opens the next document at its first page", async () => {
+    const v = await opened({ zoom: 50, arrangement: "single" });
+    v.goToPage(6);
+    await frames(2);
+    v.open(await rpc.open(bytes));
+    await frames(3);
+    expect(v.getState()).toMatchObject({ currentPage: 0, visibleRange: { first: 0, last: 0 } });
+    v.destroy();
+  });
+
+  it("clips the pages out of sight when chosen before a document opens", async () => {
+    const v = createViewer({ client: rpc, zoom: 100 });
+    v.setArrangement("single");
+    v.mount(host);
+    v.open(await rpc.open(bytes));
+    await frames(3);
     expect(v.element.scrollWidth).toBe(v.element.clientWidth);
     v.destroy();
   });

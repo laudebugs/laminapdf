@@ -251,10 +251,10 @@ function pageKeyStep(key: string, shift: boolean): number {
   return 0;
 }
 
-/** Whether `target` takes typing (a form field over a page): its keys are its own. */
+/** Whether `target` takes typing or presses (a form field or button over a page): its keys are its own. */
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.matches("input, textarea, select");
+  return target.isContentEditable || target.matches("input, textarea, select, button, [role='button']");
 }
 
 /** The tallest scroll space browsers handle (Firefox stops near 17.9 M CSS px). */
@@ -605,6 +605,8 @@ export class Viewer {
     this.#sizes = document.pages.map((p) => ({ width: p.width, height: p.height }));
     this.#ids = document.pages.map((p) => p.id);
     this.#layout = undefined;
+    // One page at a time, a new document starts at its first page.
+    this.#shown = 0;
     this.#root.scrollTop = 0;
     this.#root.scrollLeft = 0;
     // A hidden view keeps its old scroll: the new document starts at its top once it shows. The
@@ -699,7 +701,7 @@ export class Viewer {
     if (this.#layout === undefined || this.#layout.pageCount === 0) return;
     const page = Math.min(this.#layout.pageCount - 1, Math.max(0, Math.trunc(index)));
     const layout = this.#land(page);
-    const top = layout.offsetOf(page) - this.#gap / 2;
+    const top = this.#rowTop(layout, page) - this.#gap / 2;
     this.#root.scrollTop =
       options.anchor === "center"
         ? top + (layout.heights[page] as number) / 2 - this.#root.clientHeight / 2
@@ -724,7 +726,7 @@ export class Viewer {
     }
     const layout = this.#land(view.page);
     const at = contentPosition(layout, this.#root.clientWidth, { page: view.page, x: view.x ?? 0, y: view.y ?? 0 });
-    this.#root.scrollTop = Math.max(0, view.y === undefined ? layout.offsetOf(view.page) - this.#gap / 2 : at.y);
+    this.#root.scrollTop = Math.max(0, view.y === undefined ? this.#rowTop(layout, view.page) - this.#gap / 2 : at.y);
     if (view.x !== undefined) this.#root.scrollLeft = Math.max(0, at.x);
     this.#schedule();
   }
@@ -777,8 +779,8 @@ export class Viewer {
     this.#arrangement = arrangement;
     this.#shown = page;
     this.#setState({ arrangement });
-    if (this.#layout === undefined || this.#layout.pageCount === 0) return;
     this.#clipHidden();
+    if (this.#layout === undefined || this.#layout.pageCount === 0) return;
     // The fit modes fit the new reference (a row of two), so the zoom can change too.
     this.#rezoom(undefined);
     this.goToPage(page);
@@ -1248,6 +1250,7 @@ export class Viewer {
     this.#revisions = movedKeys(this.#revisions, moves);
     this.#pinned = new Set([...this.#pinned].flatMap((page) => keptPage(moves, page)));
     if (this.#focusTarget !== undefined) this.#focusTarget = moves.at(this.#focusTarget).page;
+    this.#shown = order.length === 0 ? 0 : Math.min(order.length - 1, moves.at(this.#shown).page);
     const pending = this.#pending;
     if (pending !== undefined && pending !== "top") {
       this.#pending = {
@@ -1419,6 +1422,14 @@ export class Viewer {
     // A fit mode fits the page shown: a page of another size draws at another scale.
     if (after.scale !== scale) this.#staleRenders();
     return after;
+  }
+
+  /** The top of page `page`'s row: a shorter page sits lower in a row, centred in its height. */
+  #rowTop(layout: PageLayout, page: number): number {
+    const { first, last } = layout.rowOf(page);
+    let top = layout.offsetOf(page);
+    for (let i = first; i <= last; i++) top = Math.min(top, layout.offsetOf(i));
+    return top;
   }
 
   /** The pages laid out at `scale` and `rotation`, in the arrangement chosen. */
@@ -2357,7 +2368,9 @@ export class Viewer {
           const now = performance.now();
           const fresh = now - this.#lastWheel > WHEEL_PAUSE_MS;
           this.#lastWheel = now;
-          if (this.#turnPage(Math.sign(e.deltaY), true, () => fresh)) e.preventDefault();
+          // A sideways swipe, or a wheel's jitter, isn't a turn.
+          const down = Math.abs(e.deltaY) >= 4 && Math.abs(e.deltaY) > Math.abs(e.deltaX) ? Math.sign(e.deltaY) : 0;
+          if (this.#turnPage(down, true, () => fresh)) e.preventDefault();
           return;
         }
         e.preventDefault();
