@@ -405,7 +405,7 @@
     outline-offset: calc(2 * var(--lamina-px));
   }
 
-  /* A handle: a 24 px hit area (the layer sizes it) holding an 8 px white square with a 1.5 px accent border. */
+  /* A handle: a 24 px hit area, 44 px under a finger (the layer sizes it), holding an 8 px white square with a 1.5 px accent border. */
   .lamina-design-handle {
     position: absolute;
     transform: translate(-50%, -50%);

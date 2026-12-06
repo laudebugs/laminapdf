@@ -368,7 +368,7 @@ function useActions(
 ): EditActions {
   const { engine, layout, viewer, flow, modes, toasts, organise, organising, protectActions } = parts;
   const { unsaved, threads, claimsAtRisk } = parts.session;
-  // A phone isn't offered Redact (G08): its commands say so instead.
+  // A phone isn't offered Redact (G08) or Form design (P05): their commands say so instead.
   const phone = usePhone();
   return useMemo(
     () =>
@@ -377,7 +377,7 @@ function useActions(
         : {
             ...later.editActions(engine, layout, viewer, flow, { unsaved, threads, claimsAtRisk }),
             ...later.commentActions(viewer, modes),
-            ...later.fieldActions(viewer, modes, layout),
+            ...later.fieldActions(viewer, modes, layout, phone),
             ...later.contentActions(viewer, modes),
             ...later.sanitiseActions(engine, viewer, modes, toasts),
             ...later.redactActions(viewer, modes, phone),

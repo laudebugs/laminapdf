@@ -1,11 +1,11 @@
 //! [`UpdateFieldDef`]: the label, flags, text style, options, maximum length, default value,
-//! caption and action of a form field ([E9 plan §2.1]), with the widgets drawn again for every
+//! caption, action and printing of a form field ([E9 plan §2.1]), with the widgets drawn again for every
 //! change that shows.
 //!
 //! [E9 plan §2.1]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#21-field-ops
 
-use laminapdf_cos::{Dict, ObjRef, Object};
-use laminapdf_model::{FieldFlags, FieldId, FieldKind, FieldValue, Form, TerminalField};
+use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
+use laminapdf_model::{AnnotFlags, FieldFlags, FieldId, FieldKind, FieldValue, Form, TerminalField};
 use serde::{Deserialize, Serialize};
 
 use super::build::{action_dict, da_string, font_resource, opt_items, pdfa_claimed};
@@ -14,7 +14,7 @@ use super::edit::{edit_dict, field_object, inherited, set_mk, value_object, widg
 use super::form_tree::ensure_form;
 use super::signature::{Entry, LockSpec, Owned, SeedValue, check_certification, release, write_lock, write_seed};
 use super::spec::{ButtonAction, FieldOption, FieldTextStyle};
-use crate::annot::{Appearances, StandardFamily};
+use crate::annot::{Appearances, StandardFamily, object_dict};
 use crate::blob::BlobStore;
 use crate::error::{Error, Result};
 use crate::forms::appearance::Redraw;
@@ -29,8 +29,8 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 /// Changes the definition of a form field ([E9 plan §2.1]): each entry that is present is
 /// written, and `null` removes the entries that can be removed. The widgets are drawn again for
 /// every change that shows (the style, the options, the maximum length, the caption, and the flags
-/// that change how text is drawn). A signature field takes only a `tooltip`, `lock` and `seed`
-/// here.
+/// that change how text is drawn). A signature field takes only a `tooltip`, `print`, `lock` and
+/// `seed` here.
 ///
 /// - `tooltip` is `/TU`.
 /// - `flags` is the field's whole `/Ff` but the bits that make its kind (radio, push button,
@@ -50,6 +50,10 @@ const COMMON: u32 = FieldFlags::READ_ONLY | FieldFlags::REQUIRED | FieldFlags::N
 ///   `invalid-op`); `null` removes the entry.
 /// - `caption` and `action` are a push button's text (`/MK /CA`) and `/A` (`ResetForm` is refused
 ///   in a file that claims PDF/A, `pdfa-field-actions`).
+/// - `print` sets or clears the Print flag of each of the field's widgets (`/F` bit 3, §12.5.3,
+///   Table 167), for a field of any kind: false hides the field when the page is printed. PDF/A
+///   wants every widget printed, so clearing it in a file that claims PDF/A is reported as
+///   `pdfa-annot-flags`, not refused.
 ///
 /// On the wire: `{ "op": "updateFieldDef", "args": { "field": "f12.0", "tooltip": "Email",
 /// "maxLen": null } }`.
@@ -128,6 +132,12 @@ pub struct UpdateFieldDef {
     )]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "SeedValue | null"))]
     pub seed: Option<Option<SeedValue>>,
+    /// Whether the widgets print (`/F`'s Print flag).
+    ///
+    /// Added in 0.10.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub print: Option<bool>,
 }
 
 impl UpdateFieldDef {
@@ -148,6 +158,7 @@ impl UpdateFieldDef {
             action: None,
             lock: None,
             seed: None,
+            print: None,
         }
     }
 
@@ -238,6 +249,15 @@ impl UpdateFieldDef {
     #[must_use]
     pub fn with_seed(mut self, seed: Option<SeedValue>) -> Self {
         self.seed = Some(seed);
+        self
+    }
+
+    /// The same op setting whether the widgets print.
+    ///
+    /// Added in 0.10.0.
+    #[must_use]
+    pub const fn with_print(mut self, print: bool) -> Self {
+        self.print = Some(print);
         self
     }
 
@@ -451,9 +471,22 @@ impl UpdateFieldDef {
         })
     }
 
-    /// Writes a push button's caption and action into each of its widgets.
+    /// Writes a push button's caption and action, and the Print flag, into each of its widgets.
     fn write_widgets(&self, doc: &mut laminapdf_model::Document, widgets: &[ObjRef]) -> Result<()> {
         for w in widgets {
+            if let Some(print) = self.print {
+                let was = match object_dict(doc, *w)?.and_then(|d| d.get("F").cloned()) {
+                    Some(f) => tolerant(doc.deref(&f))?.and_then(|o| o.as_int()).unwrap_or(0),
+                    None => 0,
+                };
+                let bit = i64::from(AnnotFlags::PRINT);
+                let flags = if print { was | bit } else { was & !bit };
+                if flags != was {
+                    edit_dict(doc, *w, |d| {
+                        d.insert("F", Object::Integer(flags));
+                    })?;
+                }
+            }
             if let Some(caption) = &self.caption {
                 set_mk(doc, *w, "CA", caption.as_deref().map(text_object).as_ref())?;
             }

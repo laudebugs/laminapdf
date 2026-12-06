@@ -14,6 +14,8 @@ const EDIT_MENU = {
   redact: "redact.open",
   // A phone's More says Redact isn't offered there (G08); only one of the two is ever shown.
   "redact-phone": "redact.on-larger-screen",
+  // A phone's More says Form design isn't offered there (P05), as for Redact.
+  "form-design-phone": "form-design.on-larger-screen",
   protect: "security.protect",
   "rotate-right": "pages.rotate-right",
   "rotate-left": "pages.rotate-left",

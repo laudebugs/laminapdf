@@ -147,6 +147,14 @@ interface PageView {
 const DRAG_START = 3;
 /** The least size of a handle's hit area, in CSS px (WCAG 2.5.8). */
 const HANDLE_TARGET = 24;
+/** A handle's hit area under a finger, in CSS px: the touch target (design language §8.7). */
+const HANDLE_TARGET_TOUCH = 44;
+
+/** A handle's hit area now: larger while the main pointer is a finger. */
+function handleTarget(): number {
+  const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return coarse ? HANDLE_TARGET_TOUCH : HANDLE_TARGET;
+}
 /** The arrow keys and the screen vector each moves by. */
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
@@ -402,7 +410,7 @@ export class FormDesignLayer implements PageLayer {
     // Nothing resizes in tab order mode.
     const [only] = this.#selected.length === 1 && this.#badges === undefined ? this.#selected : [];
     const rect = only === undefined ? undefined : rects.get(only);
-    const target = HANDLE_TARGET / scale;
+    const target = handleTarget() / scale;
     for (const [handle, el] of view.handles) {
       el.hidden = rect === undefined;
       if (rect === undefined) continue;

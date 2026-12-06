@@ -239,6 +239,8 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E9d](../../todos/done/E9d-automatic-field-detection.md) | `suggest_fields` in `laminapdf-extract`, the labelled set and its precision and recall | E7c, E8g, E9a |
 | [E9i](../../todos/ready/E9i-field-detection-review-ui.md) | P07: the suggestions view, Accept, Reject and Group as one radio group | E9c, E9d |
 | [E9j](../../todos/ready/E9j-desktop-form-design.md) | Desktop: form design in the engine, system fonts, WebdriverIO suites, the Acrobat checks; the round's close | E8m, E9h, E9i |
+| [E9m](../../todos/ongoing/E9m-form-design-gaps.md) | What E9c left out of P05: the phone rule, a button's text, seed values, Hidden when printed and touch handles | E9c |
+| [E9n](../../todos/ready/E9n-date-field-tool.md) | The Date tool: a text field with a date format, drawn as one step | E9m |
 
 E9k starts first, so no authoring op can ship without its checks, and E9b follows it. E9e and E9g then run side by side, E9f follows E9e, and E9d can start once E8g can flatten its labelled forms, since it creates nothing. The interface todos wait on E8e's form layer. E8e hasn't started, so it may be the round's longest wait.
 

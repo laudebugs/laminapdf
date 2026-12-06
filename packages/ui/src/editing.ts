@@ -250,6 +250,7 @@ export {
   type DesignKind,
   type DesignLock,
   type DesignOption,
+  type DesignSeed,
 } from "./forms/design-inspector.js";
 export {
   DesignLabelTools,

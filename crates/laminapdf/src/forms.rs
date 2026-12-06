@@ -95,6 +95,10 @@ pub struct WidgetInfo {
     pub on_state: Option<String>,
     /// The state it shows (`/AS`).
     pub state: Option<String>,
+    /// The text a push button shows (`/MK /CA`).
+    ///
+    /// Added in 0.10.0.
+    pub caption: Option<String>,
 }
 
 /// The order Tab visits a page's widgets in.
@@ -167,6 +171,7 @@ impl Document {
                     flags: w.flags.0,
                     on_state: w.on_state.clone(),
                     state: w.state.clone(),
+                    caption: w.caption.clone(),
                 });
             }
             fields.push(FieldInfo {

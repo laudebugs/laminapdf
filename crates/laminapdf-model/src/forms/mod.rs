@@ -405,6 +405,10 @@ pub struct Widget {
     pub on_state: Option<String>,
     /// `/AS`, the state it shows.
     pub state: Option<String>,
+    /// `/MK /CA`, the text a push button shows (§12.5.6.19, Table 192).
+    ///
+    /// Added in 0.10.0.
+    pub caption: Option<String>,
 }
 
 /// A widget that a page lists and no field of the tree reaches.
@@ -438,6 +442,7 @@ mod tests {
             flags: AnnotFlags::default(),
             on_state: Some(state.to_owned()),
             state: None,
+            caption: None,
         };
         TerminalField {
             id: FieldId::object(ObjRef::new(10, 0)),

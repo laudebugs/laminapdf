@@ -15,6 +15,7 @@ const FIELD: DesignFieldView = {
   multiline: false,
   required: false,
   readOnly: false,
+  printed: true,
   geometry: { x: 72, y: 140, width: 218, height: 20 },
   others: [],
   page: 0,

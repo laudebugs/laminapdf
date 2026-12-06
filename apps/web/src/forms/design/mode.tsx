@@ -148,9 +148,11 @@ function DesignBar({
 /**
  * The handlers of Form design's commands for the document `viewer` shows. Each switches to Form
  * design first, so the palette's Add text field works in any mode, and finds the mode's controller
- * when it runs: the controller is made once the document is open.
+ * when it runs: the controller is made once the document is open. A phone gets only Form design on
+ * a larger screen, which says why the mode isn't there.
  */
-function designActions(viewer: Viewer, modes: ModeRegistry) {
+function designActions(viewer: Viewer, modes: ModeRegistry, phone: boolean) {
+  if (phone) return { "form-design.on-larger-screen": () => undefined } as const;
   const on = (run: (controller: FormDesignController) => void) => () => {
     if (modes.getState().current !== FORM_DESIGN) modes.switchTo(FORM_DESIGN);
     const controller = controllers.get(viewer);
@@ -196,8 +198,8 @@ function moveSelectedStop(controller: FormDesignController, by: -1 | 1): void {
 }
 
 /** The handlers of Fill & Sign's commands and Form design's: the two modes work on a form's fields. */
-export function fieldActions(viewer: Viewer, modes: ModeRegistry, layout: ShellLayout) {
-  return { ...formActions(viewer, modes, layout), ...designActions(viewer, modes) };
+export function fieldActions(viewer: Viewer, modes: ModeRegistry, layout: ShellLayout, phone: boolean) {
+  return { ...formActions(viewer, modes, layout), ...designActions(viewer, modes, phone) };
 }
 
 /** The Fields tab (P05) while Form design is the mode; undefined otherwise. */
@@ -323,6 +325,10 @@ function InspectorBody({ controller }: { controller: FormDesignController }): Re
       onCalculationOrder={() => controller.showCalculationOrder(true)}
       onGeometry={(change) => fail(controller.setGeometry(change))}
       onLock={(lock) => fail(controller.setLock(lock))}
+      onPrinted={(print) => fail(controller.setPrinted(print))}
+      printDisabled={state.pdfa ? laterMessage("form.design.printPdfa") : undefined}
+      onCaption={(caption) => fail(controller.setCaption(caption))}
+      onSeed={(seed) => fail(controller.setSeed(seed))}
       onDuplicate={() => fail(controller.duplicate())}
       onDelete={() => fail(controller.deleteSelection())}
     />

@@ -18,6 +18,8 @@ import {
   mergePlaces,
   moveLabel,
   nameProblem,
+  printed,
+  seedOp,
   stillThere,
   userRect,
   widgetRects,
@@ -265,5 +267,62 @@ describe("the copy of a radio group", () => {
       args: { widgets: { export: string }[] };
     };
     expect(op.args.widgets[0]?.export).toBe("Option 1");
+  });
+});
+
+describe("printing, a button's text and seed values", () => {
+  /** A widget's flags with Print (`/F` bit 3) on or off. */
+  const print = (on: boolean) => (on ? 4 : 0);
+
+  it("prints a field only when every widget prints", () => {
+    const both = field("a", "text", {
+      widgets: [
+        { id: "w1", page: 0, rect: [0, 0, 1, 1], flags: print(true) },
+        { id: "w2", page: 0, rect: [0, 0, 1, 1], flags: print(false) },
+      ],
+    });
+    expect(printed(both)).toBe(false);
+    expect(printed(field("b", "text", { widgets: [{ id: "w", page: 0, rect: [0, 0, 1, 1], flags: 4 }] }))).toBe(true);
+  });
+
+  it("shows a button's text, and an empty one when it has none", () => {
+    const button = field("go", "pushButton", {
+      widgets: [{ id: "w", page: 0, rect: [0, 0, 1, 1], flags: 4, caption: "Send" }],
+    });
+    expect(inspectorField(button, [button], new Map(), WORDS)?.caption).toBe("Send");
+    const bare = field("go", "pushButton");
+    expect(inspectorField(bare, [bare], new Map(), WORDS)?.caption).toBe("");
+    expect(inspectorField(field("t", "text"), [], new Map(), WORDS)?.caption).toBeUndefined();
+  });
+
+  it("copies a button with its own text and a field that doesn't print as one that doesn't", () => {
+    const button = field("go", "pushButton", {
+      widgets: [{ id: "w", page: 0, rect: [0, 0, 1, 1], flags: 0, caption: "Send" }],
+    });
+    const op = copyOp(button, "go_2", [{ page: "p1", rect: [0, 0, 1, 1] }], WORDS) as {
+      args: { kind: { caption: string }; widgets: { print?: boolean }[] };
+    };
+    expect(op.args.kind.caption).toBe("Send");
+    expect(op.args.widgets[0]?.print).toBe(false);
+  });
+
+  it("keeps the seed entries the inspector doesn't show, and asks for reasons only when there are some", () => {
+    const sig = field("s", "signature", {
+      seed: { filter: "Adobe.PPKLite", subFilters: [], reasons: ["Old"], required: ["filter"] },
+    });
+    expect(seedOp(sig, { reasons: ["I agree"], reasonsRequired: true })).toEqual({
+      seed: { filter: "Adobe.PPKLite", subFilters: [], reasons: ["I agree"], required: ["filter", "reasons"] },
+    });
+    expect(seedOp(sig, { reasons: [], reasonsRequired: true }).seed).toEqual({
+      filter: "Adobe.PPKLite",
+      subFilters: [],
+      reasons: [],
+      required: ["filter"],
+    });
+  });
+
+  it("removes the seed values once they ask for nothing", () => {
+    const sig = field("s", "signature", { seed: { subFilters: [], reasons: ["Old"], required: ["reasons"] } });
+    expect(seedOp(sig, { reasons: [], reasonsRequired: false })).toEqual({ seed: null });
   });
 });

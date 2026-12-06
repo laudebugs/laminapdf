@@ -435,7 +435,16 @@ fn widget(doc: &Document, r: ObjRef, dict: &Dict, pages: &WidgetPages) -> Result
         flags: AnnotFlags(flags),
         on_state: on_state(doc, dict)?,
         state: read_name(doc, dict.get("AS"))?.map(|n| name_bytes_text(&n)),
+        caption: caption(doc, dict)?,
     })
+}
+
+/// `/MK /CA`: the text a push button's widget shows (§12.5.6.19, Table 192).
+fn caption(doc: &Document, dict: &Dict) -> Result<Option<String>> {
+    let Some(mk) = resolved(doc, dict.get("MK"))? else {
+        return Ok(None);
+    };
+    text(doc, mk.as_dict().and_then(|d| d.get("CA")))
 }
 
 /// The first name of the normal appearance dictionary (`/AP /N`) that isn't `Off`: a button
