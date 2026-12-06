@@ -180,7 +180,7 @@ Neither runs on pull requests (ADR 0018 §2).
 | [E6j](../../todos/done/E6j-desktop-content-tools.md) | The same tools on the desktop, with the OS clipboard and drag | E6e |
 | [E6f](../../todos/done/E6f-reload-budget.md) | Touched-page reload time measured and budgeted | E6b |
 | [E6g](../../todos/done/E6g-page-marks-dialog.md) | The Page marks dialog and Manage page marks (web) | E6d, E6e |
-| [E6k](../../todos/ongoing/E6k-desktop-page-marks.md) | The same dialog on the desktop, over the engine's page marks and text runs | E6g |
+| [E6k](../../todos/done/E6k-desktop-page-marks.md) | The same dialog on the desktop, over the engine's page marks and text runs | E6g |
 | [E6h](../../todos/done/E6h-desktop-system-fonts.md) | Fonts on the computer in the desktop font picker | E6c, E6e, E6j |
 | [E6i](../../todos/done/E6i-bundled-fonts.md) | Newsreader, a monospace and Noto Sans Symbols 2 as bundled fonts (pinned sources, lock entries, service-worker caching) | E6c |
 | [E6l](../../todos/done/E6l-restore-nine-symbols.md) | The nine symbols no bundled font had, from two small Noto subsets | E6e, E6i |

@@ -447,7 +447,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   check-windows-installers.ps1), capabilities/main.json (the four commands' allow-*),
 │                        #   tests/capabilities.rs (the capability guard; the e2e CSP is the base one plus 'unsafe-eval'),
 │                        #   e2e/ (D2e: WebdriverIO through the app's embedded WebDriver server, feature `e2e` +
-│                        #   tauri.e2e.conf.json: wdio.conf.ts, app.ts helpers, specs/ (eleven scenarios in one app, in
+│                        #   tauri.e2e.conf.json: wdio.conf.ts, app.ts helpers, edit-mode.ts (Edit mode's, shared by the content and page-marks specs), specs/ (eleven scenarios in one app, in
 │                        #   order; cold-open in its own run, wdio.cold-open.conf.ts, with the recent list after a restart;
 │                        #   the session and crash-recovered pairs in runs of their own, each clearing the `running` mark the
 │                        #   service's kill leaves, but for crash-recover), MANUAL-OPEN.md, probe/ (imported only in Vite's e2e mode), cold-start.ts; src-tauri/src/e2e.rs's

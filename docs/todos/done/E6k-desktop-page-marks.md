@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E6k` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [E6 plan §2.3](../../plans/editor/e6-adding-content.md#23-page-marks) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
-| Depends on | [E6g](../done/E6g-page-marks-dialog.md), [E6j](../done/E6j-desktop-content-tools.md) |
+| Depends on | [E6g](./E6g-page-marks-dialog.md), [E6j](./E6j-desktop-content-tools.md) |
 | ADRs | Follows [0008](../../decisions/0008-desktop-shell.md), [0010](../../decisions/0010-platform-adapter.md) |
 | Branch | `feat/e6k-desktop-page-marks` |
 | PR title | `feat(desktop): the Page marks dialog` |
@@ -49,15 +49,15 @@ Found by E6j (2026-12-06): E6j's step 3a mounts Edit mode on the desktop, Page m
 
 ## Tasks
 
-- [ ] `pageMarks` and `textRuns` in the protocol, the engine and the client
-- [ ] The dialogs in the desktop app
-- [ ] WebdriverIO scenarios
+- [x] `pageMarks` and `textRuns` in the protocol, the engine and the client
+- [x] The dialogs in the desktop app
+- [x] WebdriverIO scenarios
 
 ## Acceptance criteria
 
-- [ ] Each tab adds its mark as one undo step on the desktop
-- [ ] Editing and removing a mark from Manage page marks works after a save and reopen
-- [ ] e2e on macOS, Windows and Linux
+- [x] Each tab adds its mark as one undo step on the desktop
+- [x] Editing and removing a mark from Manage page marks works after a save and reopen
+- [x] e2e on macOS, Windows and Linux
 
 ## Post-merge checks
 
@@ -78,8 +78,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
