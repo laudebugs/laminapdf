@@ -3,9 +3,19 @@
 // and preferences.json keeps it for the next start.
 
 import { $, browser, expect } from "@wdio/globals";
-import { closeEveryTab, fixture, focusWindow, invoke, menuClick, openAndWait, waitForMenus } from "../app.ts";
+import {
+  closeEveryTab,
+  fixture,
+  focusWindow,
+  invoke,
+  menuClick,
+  open,
+  waitForMenus,
+  waitForSharp,
+  waitForSharpSince,
+} from "../app.ts";
 
-/** Five pages, so pairs and turns have somewhere to go. */
+/** Five pages, so pairs and turns have somewhere to go. Its open action shows page 3 to fit. */
 const FIVE_PAGES = fixture("fixtures", "golden", "examples", "organise_pages.pdf");
 
 /** Page `index`'s shell's box, from the viewer's top-left. */
@@ -33,8 +43,12 @@ describe("View ▸ Page layout", () => {
   });
 
   it("puts pages side by side, shows one at a time, and keeps the choice", async () => {
-    await openAndWait(FIVE_PAGES);
+    // The file opens at page 3, its open action's page, so page 1 may never be drawn until the
+    // scenario goes back to it.
+    await waitForSharpSince(2, await open(FIVE_PAGES));
     await focusWindow();
+    await menuClick("cmd:nav.first-page");
+    await waitForSharp(0);
     await waitForMenus(
       /Continuous\s+✓\s+<cmd:view\.page-layout=continuous>/,
       "View ▸ Page layout didn't tick Continuous",
