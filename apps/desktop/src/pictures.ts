@@ -11,7 +11,7 @@ import type { DesktopShell } from "./engine/desktop-engine-client.ts";
 export const PICTURE_EVENT = "open://picture";
 
 /** What `PICTURE_EVENT` carries: the file's name, its id, and where it was dropped, in CSS pixels. */
-export interface DroppedPicture {
+interface DroppedPicture {
   readonly name: string;
   readonly id: number;
   readonly x: number;
@@ -19,7 +19,7 @@ export interface DroppedPicture {
 }
 
 /** The picture `id` the main process keeps for this window, as a file named `name`. */
-export async function takePicture(shell: DesktopShell, id: number, name: string): Promise<File> {
+async function takePicture(shell: DesktopShell, id: number, name: string): Promise<File> {
   const bytes = await shell.invoke<ArrayBuffer>("take_picture", { id });
   return new File([bytes], name);
 }

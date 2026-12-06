@@ -112,6 +112,24 @@ async function click(x: number, y: number): Promise<void> {
     .perform();
 }
 
+/**
+ * Clicks (`x`, `y`) points on page 1 until the inspector names the object there `heading`: a file
+ * just opened reads its objects after it is drawn, so an early click can find none.
+ */
+async function selectByClick(x: number, y: number, heading: string): Promise<void> {
+  const named = $(`//*[contains(@class, "paper-inspector")]//h2[normalize-space(.)=${JSON.stringify(heading)}]`);
+  await browser.waitUntil(
+    async () => {
+      await click(x, y);
+      return named.waitForDisplayed({ timeout: 2_000 }).then(
+        () => true,
+        () => false,
+      );
+    },
+    { timeout: 30_000, interval: 100, timeoutMsg: `a click didn't select the ${heading}` },
+  );
+}
+
 /** Closes `path`, opens it again from the disk and switches to Edit: what was saved, read back by the engine. */
 async function reopen(path: string): Promise<void> {
   await closeEveryTab();
@@ -199,10 +217,11 @@ describe("Edit mode", () => {
     await drag([72, 200], [330, 200]);
     const box = $("aria/New text box on page 1, edit text");
     await box.waitForDisplayed({ timeoutMsg: "no box to type into" });
-    await browser.keys("Reviewed ");
+    // Typed into the box itself: WebDriver focuses it first, where keys sent to the window can
+    // arrive before it has the focus.
+    await box.addValue("Reviewed ");
     await symbol("right arrow");
-    await box.click();
-    await browser.keys([Key.End, " done"]);
+    await box.addValue(" done");
     await browser.keys(Key.Escape);
     await waitUnsaved(1, "the text box");
     await inspecting("Text box");
@@ -212,8 +231,7 @@ describe("Edit mode", () => {
     expect((await readByPdfJs(path)).text).toMatch(/Reviewed\s+→\s+done/);
     // Opened again, a click on it selects the box.
     await reopen(path);
-    await click(80, 205);
-    await inspecting("Text box");
+    await selectByClick(80, 205, "Text box");
   });
 
   it("[cap B.05 desktop round-trip] draws a rectangle, saves it, and finds it again", async () => {
@@ -233,8 +251,7 @@ describe("Edit mode", () => {
     await save("shape.pdf");
     expect((await readByPdfJs(path)).paths).toBeGreaterThan(before);
     await reopen(path);
-    await click(110, 130);
-    await inspecting("Rectangle");
+    await selectByClick(110, 130, "Rectangle");
   });
 });
 
@@ -299,8 +316,7 @@ describe("Pictures from the OS in Edit mode", () => {
     expect((await readByPdfJs(path)).images).toBe(before + 1);
     // Opened again, a click on its middle selects it, as faded as it was.
     await reopen(path);
-    await click(300, 200);
-    await inspecting("Image");
+    await selectByClick(300, 200, "Image");
     expect(await opacityShown()).toBe("50%");
   });
 
