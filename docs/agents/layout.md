@@ -123,7 +123,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     maths: band height, the dpi a page fits, BGRA; D4c); properties.rs (E1j: the Properties dialog's facts, metadata
 │   │                    #     and XMP packet in @laminapdf/ui's shapes, as JSON);
 │   │                    #     query.rs (`ToEngine::Query`'s reads), with navigation_data.rs and content_data.rs (E6j: Edit
-│   │                    #     mode's reads) mirroring the wasm crate's JSON shapes
+│   │                    #     mode's reads, and `Query::PageMarks`, every page's marks) mirroring the wasm crate's JSON shapes
 │   ├── laminapdf-desktop-sandbox/  # edge, unpublished: the engine's sandbox (ADR 0008 §5), both halves: spawn_sandboxed /
 │   │                    #     SandboxSpawner (Windows: job, Low-IL restricted token + start-up impersonation, mitigation
 │   │                    #     policies, CreateProcessAsUserW; Unix: only fds 0–2 inherited; macOS: memory watchdog; names
@@ -216,8 +216,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   Playwright scenarios (T5a's link-previews: 20 citations hovered, reported), report.ts against
 │                        #   web-app §4, serve.ts gzip server; `pnpm … perf`)
 ├── packages/content/    # @laminapdf/content (private, workspace-only, outside Changesets; E6j): Edit mode with no shell in it (exports ./mode, ./host, ./inspector-id and ./layer.css), which the web
-│                        #   reader mounts and the desktop will: src/host.ts (what it needs of the app: ContentEngine, the document's reads, blobs
-│                        #   and thumbnails; ContentFlow, the file's claims and Fix it), src/layer.css (exported as ./layer.css: the marks over the
+│                        #   reader and the desktop mount: src/host.ts (what it needs of the app: ContentEngine, the document's reads, blobs,
+│                        #   thumbnails, its PDF/A and PDF/UA claims and wouldViolate; ContentFlow, the file's claims and Fix it), src/layer.css (exported as ./layer.css: the marks over the
 │                        #   page; the app imports it), src/fonts/ (E6c: the font registry of a session (the standard 14, the bundled `PDF_FONTS`
 │                        #   fetched when needed, the user's files, refused early when a web font or `fsType` forbids embedding), the fallback
 │                        #   chain, one document's blobs, the symbol picker's data), E6e: controller.ts (the tool on, the objects added to the
@@ -399,7 +399,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   labels and mouse Back/Forward buttons, kept per tab in tabs/window-tabs.ts); src/network.tsx (D9g: Tools ▸ Network activity, status-bar
 │                        #   indicator and docked SessionNetworkPanel over `network_activity`/`network://changed`); src/print.tsx (File ▸ Print: print_document, the
 │                        #   status-bar progress item with cancel_print; D4c); src/sanitise.tsx (E11g: File ▸ Sanitise document…, the dialog and the docked report over the engine's preview, EditCall::PreviewSanitise); src/protect.tsx (E11f: File ▸ Protect document… and Remove protection…, the status item and panel over EditCall::Security, AuthenticateOwner and CancelEncryption); src/properties.tsx (E1j: File ▸ Document properties…
-│                        #   over `document_properties`, edits through the session; useOutput groups it with Print); showing a document waits for D2d. src-tauri/: the
+│                        #   over `document_properties`, edits through the session; useOutput groups it with Print); src/content.tsx (E6j: Edit mode from @laminapdf/content over the window's engine client, with no claims and no Fix it; its command handlers and inspector); showing a document waits for D2d. src-tauri/: the
 │                        #   workspace crate laminapdf-desktop (layer app, publish = false): lib.rs (plugins dialog/log/opener for
 │                        #   Rust only, window `main` built in Rust, Engines managed state, window close/app exit stop engines),
 │                        #   print.rs (D4c: print_document, cancel_print, e2e_print_to_file; a PrintSource over the window's
