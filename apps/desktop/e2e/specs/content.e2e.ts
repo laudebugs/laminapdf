@@ -1,22 +1,20 @@
-// Edit mode in the desktop window (E6j), as a person uses it: text typed into a box drawn on the
-// page, a rectangle drawn, a watermark added from Page marks, and pictures dropped from the file
+// Edit mode in the desktop window, as a person uses it: text typed into a box drawn on the page,
+// some of it in a font on the computer, a rectangle drawn, and pictures dropped from the file
 // manager or pasted from the OS clipboard, each one unsaved step; saved in place and read back from
-// the file by pdf.js. Opened again, Manage page marks finds the watermark, which reads the page
-// marks through the engine process.
+// the file by pdf.js. Page marks have their own scenarios (page-marks.e2e.ts).
 
 import { Buffer } from "node:buffer";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
-import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { type ChainablePromiseElement, Key } from "webdriverio";
-import { closeEveryTab, fixture, invoke, menuClick, openAndWait, withText } from "../app.ts";
+import { closeEveryTab, fixture, invoke, openAndWait, withText } from "../app.ts";
+import { dialog, edit, readByPdfJs, reopen, save, TOOLBAR, waitUnsaved } from "../edit-mode.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "content");
 const PAGE = '.lamina-page[data-page-index="0"]';
-const TOOLBAR = '[role="toolbar"][aria-label="Edit tools"]';
 const MOD = platform === "darwin" ? Key.Command : Key.Ctrl;
 /** An 8-bit RGBA PNG, 64 by 32 pixels. */
 const LOGO = fixture("fixtures", "content", "add", "logo-alpha.png");
@@ -49,31 +47,6 @@ function redBmp(name: string): string {
   const path = join(dir, name);
   writeFileSync(path, Buffer.concat([header, pixels]));
   return path;
-}
-
-/** What pdf.js reads of page 1 of `path`: its text, how many paths it fills or strokes, and how many pictures it paints. */
-async function readByPdfJs(path: string): Promise<{ text: string; paths: number; images: number }> {
-  const task = getDocument({ data: new Uint8Array(readFileSync(path)), verbosity: 0 });
-  const doc = await task.promise;
-  try {
-    const page = await doc.getPage(1);
-    const items = (await page.getTextContent()).items as { str?: string }[];
-    const ops = (await page.getOperatorList()).fnArray;
-    return {
-      text: items.map((i) => i.str ?? "").join(" "),
-      paths: ops.filter((op) => op === OPS.constructPath).length,
-      images: ops.filter((op) => op === OPS.paintImageXObject).length,
-    };
-  } finally {
-    await task.destroy();
-  }
-}
-
-/** Opens `path` and switches to Edit, waiting for its toolbar. */
-async function edit(path: string): Promise<void> {
-  await openAndWait(path);
-  await $("aria/Edit").click();
-  await $(TOOLBAR).waitForDisplayed({ timeoutMsg: "Edit mode's toolbar didn't show" });
 }
 
 /** The viewport position of (`x`, `y`) points from page 1's top-left (hello.pdf is US Letter). */
@@ -128,12 +101,6 @@ async function selectByClick(x: number, y: number, heading: string): Promise<voi
     },
     { timeout: 30_000, interval: 100, timeoutMsg: `a click didn't select the ${heading}` },
   );
-}
-
-/** Closes `path`, opens it again from the disk and switches to Edit: what was saved, read back by the engine. */
-async function reopen(path: string): Promise<void> {
-  await closeEveryTab();
-  await edit(path);
 }
 
 /** The inspector's field labelled `label`. */
@@ -226,13 +193,6 @@ function squashed(name: string): string {
     .toLowerCase();
 }
 
-/** Waits until `count` edits are unsaved. */
-async function waitUnsaved(count: number, why: string): Promise<void> {
-  await browser.waitUntil(async () => (await browser.execute(() => globalThis.__laminaE2e?.unsaved() ?? 0)) === count, {
-    timeoutMsg: `${why}: not ${count} unsaved`,
-  });
-}
-
 /**
  * Waits for the inspector to name the selected object `heading`. One selector, since a chained
  * `$` doesn't wait for the panel it starts from.
@@ -242,30 +202,6 @@ async function inspecting(heading: string): Promise<void> {
     `//*[contains(@class, "paper-inspector")]//h2[normalize-space(.)=${JSON.stringify(heading)}]`,
   ).waitForDisplayed({
     timeoutMsg: `the inspector didn't show a ${heading}`,
-  });
-}
-
-/** Opens the Page marks menu and chooses `item`. */
-async function pageMarks(item: string): Promise<void> {
-  await $(TOOLBAR).$("aria/Page marks").click();
-  const entry = $(`//*[@role="menuitem"][normalize-space(.)=${JSON.stringify(item)}]`);
-  await entry.waitForDisplayed({ timeoutMsg: `no ${item} in Page marks` });
-  await entry.click();
-}
-
-/** The open dialog headed `name`. */
-async function dialog(name: string) {
-  const found = $(`//*[@role="dialog"][.//*[self::h1 or self::h2][normalize-space(.)=${JSON.stringify(name)}]]`);
-  await found.waitForDisplayed({ timeoutMsg: `the ${name} dialog didn't open` });
-  return found;
-}
-
-/** Saves in place and waits until nothing is unsaved. */
-async function save(file: string): Promise<void> {
-  await menuClick("cmd:file.save");
-  await browser.waitUntil(async () => (await browser.getTitle()) === `${file} — Lamina PDF`, {
-    timeout: 15_000,
-    timeoutMsg: `${file} wasn't saved`,
   });
 }
 
@@ -347,33 +283,6 @@ describe("Fonts on the computer in Edit mode", () => {
         .map(squashed)
         .some((name) => name.startsWith(squashed(family))),
     ).toBe(true);
-  });
-});
-
-describe("Page marks in Edit mode", () => {
-  before(() => mkdirSync(dir, { recursive: true }));
-  afterEach(closeEveryTab);
-
-  it("adds a watermark from Page marks, saves it, and finds it again in Manage page marks", async () => {
-    const path = copyOfHello("watermark.pdf");
-    await edit(path);
-    await pageMarks("Watermark…");
-    const add = await dialog("Page marks");
-    // The field labelled Text, not the radio button of the same name that chooses words over a picture.
-    await add.$('.//input[not(@type="radio") and not(@type="checkbox")]').setValue("DRAFT");
-    const button = add.$("button=Add watermark");
-    await browser.waitUntil(() => button.isEnabled(), { timeoutMsg: "Add watermark stayed off" });
-    await button.click();
-    await waitUnsaved(1, "the watermark");
-
-    await save("watermark.pdf");
-    expect((await readByPdfJs(path)).text).toContain("DRAFT");
-
-    // The engine reads the saved file's marks: Manage page marks lists the watermark.
-    await pageMarks("Manage page marks…");
-    const manage = await dialog("Manage page marks");
-    await manage.$("aria/Remove Watermark: DRAFT").waitForDisplayed({ timeoutMsg: "the watermark isn't listed" });
-    await browser.keys(Key.Escape);
   });
 });
 

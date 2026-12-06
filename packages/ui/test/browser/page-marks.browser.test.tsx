@@ -48,4 +48,40 @@ describe("the Page marks dialog", () => {
     await vi.waitFor(() => expect(text()).toContain("Use"));
     expect(text()).not.toContain("Start number");
   });
+
+  it("puts a token where the caret is in the slot typed in, though the slot never says it lost the focus", async () => {
+    renderIn(<PageMarksDialog {...MARKS_DIALOG} start={{ mode: "add", tab: "headerFooter" }} />);
+    const left = page.getByRole("textbox", { name: "Footer, left", exact: true });
+    await userEvent.click(left);
+    await userEvent.keyboard("Sheet  of ");
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}");
+    // The page hears no blur, as when WebKitGTK's WebDriver presses a button.
+    const deaf = (event: FocusEvent) => event.stopImmediatePropagation();
+    window.addEventListener("focusout", deaf, { capture: true });
+    window.addEventListener("blur", deaf, { capture: true });
+    try {
+      await userEvent.click(page.getByRole("button", { name: "Page, inserts the page number", exact: true }));
+      await vi.waitFor(() => expect((left.element() as HTMLInputElement).value).toBe("Sheet [Page] of "));
+    } finally {
+      window.removeEventListener("focusout", deaf, { capture: true });
+      window.removeEventListener("blur", deaf, { capture: true });
+    }
+  });
+
+  it("puts a token after text typed with no key or selection events, as WebKitGTK's WebDriver types", async () => {
+    renderIn(<PageMarksDialog {...MARKS_DIALOG} start={{ mode: "add", tab: "headerFooter" }} />);
+    const left = page.getByRole("textbox", { name: "Footer, left", exact: true });
+    await userEvent.click(left);
+    // Only the input events reach the page: no keys, no selection changes, no blur.
+    const kinds = ["keydown", "keyup", "keypress", "select", "selectionchange", "mouseup", "focusout", "blur"];
+    const deaf = (event: Event) => event.stopImmediatePropagation();
+    for (const kind of kinds) window.addEventListener(kind, deaf, { capture: true });
+    try {
+      await userEvent.keyboard("Sheet ");
+      await userEvent.click(page.getByRole("button", { name: "Page, inserts the page number", exact: true }));
+      await vi.waitFor(() => expect((left.element() as HTMLInputElement).value).toBe("Sheet [Page]"));
+    } finally {
+      for (const kind of kinds) window.removeEventListener(kind, deaf, { capture: true });
+    }
+  });
 });

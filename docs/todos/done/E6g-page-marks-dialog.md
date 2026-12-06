@@ -34,16 +34,16 @@ A03's Page marks dialog in the reader: the Watermark, Header & footer and Bates 
 **Out of scope** (and which todo covers it)
 
 - Bates numbering across files → [E14d](../ready/E14d-batch-runner.md)
-- The dialog on the desktop (the engine's `pageMarks` and `textRuns`, the app's mount, the desktop columns of the capability rows) → [E6k](../ready/E6k-desktop-page-marks.md)
+- The dialog on the desktop (the engine's `pageMarks` and `textRuns`, the app's mount, the desktop columns of the capability rows) → [E6k](../done/E6k-desktop-page-marks.md)
 
 **Editor facts**
 
 - **Operations shipped** ([06 §3](../../research/pdf/06-feature-inventory.md#3-full-operation-inventory-with-mechanisms) IDs): `B.10` background images and watermarks; `C.14` labels, page numbers, headers/footers
 - **Crates and packages:** `@laminapdf/ui`, `apps/web`, `apps/desktop`
 - **`SaveConstraint`:** as E6d
-- **Web vs desktop:** identical in design; this PR is the web's, the desktop's is [E6k](../ready/E6k-desktop-page-marks.md)
+- **Web vs desktop:** identical in design; this PR is the web's, the desktop's is [E6k](../done/E6k-desktop-page-marks.md)
 - **Server features:** none (this PR adds no server feature; all processing stays on the device)
-- **Capability-matrix rows to flip:** `B.10` → `round-trip` (web); `C.14` → `round-trip` (web); the desktop columns are [E6k](../ready/E6k-desktop-page-marks.md)'s
+- **Capability-matrix rows to flip:** `B.10` → `round-trip` (web); `C.14` → `round-trip` (web); the desktop columns are [E6k](../done/E6k-desktop-page-marks.md)'s
 
 ## Tasks
 
@@ -51,11 +51,11 @@ A03's Page marks dialog in the reader: the Watermark, Header & footer and Bates 
 - [x] The preview, drawn by the dialog over the page's rendered picture from the mark's settings (text in the chosen font through the browser, the image, colour, opacity and angle), so nothing is applied until the primary button; the dialog notes that the saved mark may differ slightly
 - [x] The overlap notice from E6d's check: the façade's `Document::page_bands(page)` lists the runs in the header and footer bands; the SDK has no binding for it yet, so read `content.textRuns(index)` and the page's size, or add one (a small export in the extract module). Read `content.textRuns` through the viewer client's new `textRuns(index)`
 - [x] Manage page marks
-- [x] e2e (Playwright in the reader, which CI runs in Chromium, Firefox and WebKit; run here in Chromium only; WebdriverIO is [E6k](../ready/E6k-desktop-page-marks.md)'s)
+- [x] e2e (Playwright in the reader, which CI runs in Chromium, Firefox and WebKit; run here in Chromium only; WebdriverIO is [E6k](../done/E6k-desktop-page-marks.md)'s)
 
 ## Acceptance criteria
 
-- [x] Each tab adds its mark as one undo step, on the web (the desktop: [E6k](../ready/E6k-desktop-page-marks.md))
+- [x] Each tab adds its mark as one undo step, on the web (the desktop: [E6k](../done/E6k-desktop-page-marks.md))
 - [x] Editing and removing a mark from Manage page marks works after a save and reopen
 - [x] axe finds no serious violations in the dialog
 
@@ -65,7 +65,7 @@ None.
 
 ## Tests
 
-- Playwright (reader); WebdriverIO (desktop) is [E6k](../ready/E6k-desktop-page-marks.md)'s
+- Playwright (reader); WebdriverIO (desktop) is [E6k](../done/E6k-desktop-page-marks.md)'s
 
 ## Docs to update
 
