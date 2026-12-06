@@ -41,7 +41,7 @@ Fill `laminapdf_text::Glyph::ink` for TrueType, CFF and Type 1 glyphs, not only 
 
 ## Acceptance criteria
 
-- [x] A glyph whose ink reaches past its advance box (Noto Sans `f` on the right, `j` on the left) has an `ink` box that does, and every embedded letter has one; the selection already takes a glyph whose `ink` meets a mark (`redaction_selection` unit tests)
+- [x] A glyph whose ink reaches past its advance box (Noto Sans `f` on the right, `j` on the left) has an `ink` box that does, and every embedded letter has one. The selection taking a glyph whose `ink` meets a mark is covered by `redaction_selection`'s unit tests with a given `ink`; a selection test over an embedded font moves to E12t.
 - [x] The base WebAssembly module stays within its size budget, or the budget change is recorded (CI's size job checks it)
 
 ## Post-merge checks

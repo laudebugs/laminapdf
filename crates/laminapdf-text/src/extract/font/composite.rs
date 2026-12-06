@@ -33,7 +33,6 @@ pub(super) struct Composite {
 }
 
 /// An embedded `CIDFontType2` program and the map from CIDs to its glyphs.
-#[derive(Debug)]
 pub(super) struct Outlines {
     program: Arc<[u8]>,
     /// `/CIDToGIDMap` as a stream's glyph per CID; `None` is the identity.
@@ -48,6 +47,15 @@ pub(super) enum CidEncoding {
     Utf16,
     /// An embedded CMap stream.
     Embedded(Box<CMap>),
+}
+
+impl std::fmt::Debug for Outlines {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Outlines")
+            .field("program", &format_args!("{} bytes", self.program.len()))
+            .field("gids", &self.gids.as_ref().map(Vec::len))
+            .finish()
+    }
 }
 
 impl Composite {

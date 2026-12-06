@@ -190,10 +190,20 @@ impl Simple {
                     return (BTreeMap::new(), Vec::new());
                 };
                 let charmap = font.charmap();
+                // The glyph the encoding names, through its Unicode value, before the code read
+                // as a character or in the symbol range: a `/Differences` entry names a glyph
+                // the code alone doesn't.
+                let named = |code: u8| {
+                    let name = glyph_names.get(usize::from(code))?.as_deref()?;
+                    let text = agl::glyph_name_to_unicode(name)?;
+                    let mut chars = text.chars();
+                    let ch = chars.next().filter(|_| chars.next().is_none())?;
+                    charmap.map(u32::from(ch))
+                };
                 let gids: Vec<Option<GlyphId>> = (0..=255u8)
                     .map(|code| {
-                        charmap
-                            .map(0xF000 + u32::from(code))
+                        named(code)
+                            .or_else(|| charmap.map(0xF000 + u32::from(code)))
                             .or_else(|| charmap.map(u32::from(code)))
                     })
                     .collect();
