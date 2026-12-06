@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `W3h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Discoverability §5](../../plans/discoverability.md#5-todos) |
 | Round / milestone | Round W (website), W3 discoverability |
 | Depends on | [W3e](../done/W3e-search-engine-registration.md), [W3g](../done/W3g-choosing-a-pdf-library.md) |
@@ -11,7 +11,7 @@
 | Branch | `docs/w3h-docs-titles` |
 | PR title | `docs: page titles and descriptions for the questions people ask` |
 | Size | S–M (front matter across the docs pages) |
-| PR | — |
+| PR | [#1016](https://github.com/laudebugs/laminapdf/pull/1016) |
 
 ## Goal
 
