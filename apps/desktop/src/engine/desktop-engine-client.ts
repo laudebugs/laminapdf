@@ -799,6 +799,11 @@ export class DesktopEngineClient implements ViewerEngine {
     return this.#read("page_marks", {});
   }
 
+  /** The document's metadata, Info and XMP read together, with the edits so far; unlike `properties`, it reads no other object. */
+  metadata(): ReturnType<ViewerClient["metadata"]> {
+    return this.#read("document_metadata", {});
+  }
+
   /** The runs of text page `index` shows, as the edits leave them, with their boxes in page space. */
   textRuns(index: number): ReturnType<ViewerClient["textRuns"]> {
     return this.#read("text_runs", { index });

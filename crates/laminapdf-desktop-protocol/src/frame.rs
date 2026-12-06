@@ -205,6 +205,7 @@ mod tests {
                     .into(),
             },
             Query::PageMarks,
+            Query::Metadata,
         ];
         let asked = queries
             .into_iter()

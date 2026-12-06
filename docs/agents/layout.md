@@ -123,7 +123,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     maths: band height, the dpi a page fits, BGRA; D4c); properties.rs (E1j: the Properties dialog's facts, metadata
 │   │                    #     and XMP packet in @laminapdf/ui's shapes, as JSON);
 │   │                    #     query.rs (`ToEngine::Query`'s reads), with navigation_data.rs and content_data.rs (E6j: Edit
-│   │                    #     mode's reads, and `Query::PageMarks`, every page's marks) mirroring the wasm crate's JSON shapes
+│   │                    #     mode's reads; `Query::PageMarks`, every page's marks; `Query::Metadata`, the metadata alone) mirroring the wasm crate's JSON shapes
 │   ├── laminapdf-desktop-sandbox/  # edge, unpublished: the engine's sandbox (ADR 0008 §5), both halves: spawn_sandboxed /
 │   │                    #     SandboxSpawner (Windows: job, Low-IL restricted token + start-up impersonation, mitigation
 │   │                    #     policies, CreateProcessAsUserW; Unix: only fds 0–2 inherited; macOS: memory watchdog; names
@@ -299,7 +299,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   view.focus-mode and mode.<id>; useShell), src/organise/ (E2h, Paper O06: PageGrid, a React Aria ListBox in a virtualized GridLayout with multiple selection, drag with an insertion bar, ⇧⌘/Ctrl Shift + arrows to move, R/⇧R/Delete and the page menu, tiles drawn by page ID; moves.ts (gaps, moveToGap, stepGap, pageRanges); dialogs.tsx (Move to page…, Blank pages…, the signed-page question); OrganiseToolbar; commands.ts (pages.*); report.ts (toasts and step labels); E2m: from-file.tsx, merge.tsx, split.tsx (Extract pages too), parts.ts, on-open.ts; in the ./editing entry), src/forms/ (E8e, Paper P01: Fill & Sign's commands.ts (mode.fill-sign, form.*), FormToolbar, FieldsPanel (the Fields tab), FieldConflictDialog; E10c: the Add a signature image button; in the ./editing entry; styles/forms.css, styles/signature.css), src/platform/signatures.ts (E10c: the signature library, the `signatures` store of the lamina-pdf IndexedDB database, version 3, in memory where it doesn't open), src/edit/ (E1d: EditControls, the session as a shape; E3b: BookmarkEditor, NamedDestinationsDialog, bookmark-moves.ts; HistoryPanel,
 │                        #   the virtualised History tab), commands/edit-commands.ts (edit.undo/redo with ⌘Z, ⇧⌘Z/Ctrl Y, `fields: false`;
 │                        #   edit.history, edit.go-to-step, pages.rotate-*), src/tools/ (ToolRegistry: select, hand, textSelect keyed by
-│                        #   InteractionModes, extended by declaration merging; attachTools), ReaderController.setMode and its close guard
+│                        #   InteractionModes, extended by declaration merging; attachTools; session-tools.ts: toolsOf, one registry per edit session, and
+│                        #   useSessionTools, which attaches it to the viewer and keeps it in step with the reader's mode, for the web and the desktop), ReaderController.setMode and its close guard
 │                        #   (setCloseGuard, requestClose, open(file, { discard })); src/editing.ts (the ./editing entry: EditArea, ReaderTopBar's
 │                        #   `editArea` with the save state, Undo and Redo; HistoryPanel; the edit commands; the tools) and src/reader-mode.ts
 │                        #   (the ./reader-mode entry: ReaderView, ReaderSettingsPanel), loaded once a document opens (#380),

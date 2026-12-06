@@ -1,8 +1,8 @@
 // Edit mode in the desktop window: the shared mode (@laminapdf/content) over the window's engine
 // client, with the styles of its marks over the page. The desktop has no save strip of claims
 // and no Fix it, so the mode reads no claims and nothing sends it to a picture that wants words.
-// The viewer's tool registry is the window's: one per edit session, attached to the viewer's
-// element and kept in step with the reader's mode, as the web's is.
+// The viewer's tool registry is its edit session's, kept in step with the reader's mode, as the
+// web's is.
 
 import "@laminapdf/content/layer.css";
 import type { ContentEngine, ContentFlow } from "@laminapdf/content/host";
@@ -10,7 +10,6 @@ import { CONTENT_INSPECTOR } from "@laminapdf/content/inspector-id";
 import { ContentInspectorView, ContentMode, contentActions } from "@laminapdf/content/mode";
 import {
   type CommandRegistry,
-  type EditControls,
   type ModeRegistry,
   type Platform,
   type ReaderController,
@@ -18,23 +17,10 @@ import {
   type ToastQueue,
   useStoreState,
 } from "@laminapdf/ui";
-import { attachTools, ToolRegistry } from "@laminapdf/ui/editing";
+import { useSessionTools } from "@laminapdf/ui/editing";
 import { TEXT_CURSOR_PROPERTY, type Viewer } from "@laminapdf/viewer";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { DesktopEngineClient } from "./engine/desktop-engine-client.ts";
-
-/** Each edit session's tool registry, made the first time it is asked for. */
-const registries = new WeakMap<EditControls, ToolRegistry>();
-
-/** The tool registry of the edit session `edits` (a viewer's). */
-function toolsOf(edits: EditControls): ToolRegistry {
-  let tools = registries.get(edits);
-  if (tools === undefined) {
-    tools = new ToolRegistry();
-    registries.set(edits, tools);
-  }
-  return tools;
-}
 
 /** The desktop's save flow as Edit mode reads it: no claims, and no Fix it. */
 const NO_FLOW: ContentFlow = {
@@ -44,10 +30,10 @@ const NO_FLOW: ContentFlow = {
 };
 const NO_CLAIMS = { claims: { names: {}, issues: [] } };
 
-/** The engine client as Edit mode reads it. The desktop shows no metadata title, so the page marks' title token is empty. */
+/** The engine client as Edit mode reads it: the shown document's pages and file name, and the engine's reads. */
 function contentEngine(client: DesktopEngineClient): ContentEngine {
   return {
-    getState: () => ({ pages: client.document?.pages ?? [], title: undefined }),
+    getState: () => ({ pages: client.document?.pages ?? [], fileName: client.current?.name ?? "" }),
     addBlob: (bytes) => client.addBlob(bytes),
     addedObjects: (index) => client.addedObjects(index),
     contentObjects: (index) => client.contentObjects(index),
@@ -56,37 +42,10 @@ function contentEngine(client: DesktopEngineClient): ContentEngine {
     planEditText: (index, run, text, fonts) => client.planEditText(index, run, text, fonts),
     pageMarks: () => client.pageMarks(),
     wouldViolate: (ops) => client.wouldViolate(ops),
-    conformance: async () => (await client.properties()).metadata,
+    conformance: () => client.metadata(),
     editInTextCopy: () => client.editInTextCopy(),
     thumbnail: (index, scale, signal) => client.render({ page: index, scale }, { priority: "background", signal }),
   };
-}
-
-/** Attaches the edit session's tools to the viewer, and keeps the tool on and the reader's mode in step. */
-function useTools(viewer: Viewer, reader: ReaderController): ToolRegistry {
-  const tools = toolsOf(viewer.edits);
-  useEffect(() => {
-    const element = viewer.element;
-    return attachTools(tools, {
-      element,
-      textCursorProperty: TEXT_CURSOR_PROPERTY,
-      scrollBy: (dx, dy) => element.scrollBy(dx, dy),
-    });
-  }, [viewer, tools]);
-  // A `set-mode` turns the tool on; a name no tool has goes back to the tool on.
-  useEffect(() => {
-    const follow = () => {
-      const state = reader.getState();
-      if (state.phase !== "open" || state.mode === tools.getState().current) return;
-      if (!tools.use(state.mode)) reader.setMode(tools.getState().current);
-    };
-    follow();
-    const stops = [reader.subscribe(follow), tools.subscribe(() => reader.setMode(tools.getState().current))];
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [reader, tools]);
-  return tools;
 }
 
 /** Props of `DesktopContentMode`. */
@@ -117,7 +76,7 @@ function ShownContentMode({
   readonly client: DesktopEngineClient;
   readonly viewer: Viewer;
 }): ReactNode {
-  const tools = useTools(viewer, reader);
+  const tools = useSessionTools(viewer, reader, TEXT_CURSOR_PROPERTY);
   const engine = useMemo(() => contentEngine(client), [client]);
   return <ContentMode engine={engine} viewer={viewer} flow={NO_FLOW} tools={tools} {...rest} />;
 }

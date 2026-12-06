@@ -411,6 +411,18 @@ pub(crate) async fn page_marks(
     query(window, &engines, doc, Query::PageMarks).await
 }
 
+/// The document's metadata with its edits, Info and XMP read together, for Edit mode's PDF/A and
+/// PDF/UA claims: the engine's `DocumentMetadataData` JSON. Unlike `document_properties`, it reads
+/// no other object.
+#[tauri::command]
+pub(crate) async fn document_metadata(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::Metadata).await
+}
+
 /// What the `editText` op `op` (its arguments as JSON) would do, without doing it: the engine's
 /// `TextEditReport` JSON.
 #[tauri::command]

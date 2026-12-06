@@ -79,9 +79,12 @@ pub(crate) fn answer(doc: &Document, query: &Query) -> Result<String, String> {
         Query::AddedObjects { index } => serde_json::to_string(&doc.added_objects(*index).map_err(code)?),
         Query::PageMarks => {
             let pages = doc.page_count().map_err(code)?;
-            let marks = (0..pages).map(|index| doc.page_marks(index)).collect::<Result<Vec<_>, _>>();
+            let marks = (0..pages)
+                .map(|index| doc.page_marks(index))
+                .collect::<Result<Vec<_>, _>>();
             serde_json::to_string(&marks.map_err(code)?)
         }
+        Query::Metadata => serde_json::to_string(&doc.metadata().map_err(code)?),
         Query::ContentObjects { index } => serde_json::to_string(
             &doc.content_objects(*index)
                 .map_err(code)?
@@ -554,6 +557,17 @@ mod tests {
                 answer(&doc, &Query::AttachmentChecksum { id: "e9999".into() }).is_err()
             ),
             (Err("invalid-argument".to_owned()), true)
+        );
+    }
+
+    #[test]
+    fn the_metadata_should_answer_the_authors_with_the_edits_so_far() {
+        let metadata = json(&open("golden/metadata.pdf"), &Query::Metadata);
+        assert!(
+            metadata["authors"]
+                .as_array()
+                .is_some_and(|authors| authors.iter().any(|a| a.as_str() == Some("Ada Lovelace"))),
+            "{metadata}"
         );
     }
 

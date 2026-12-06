@@ -23,10 +23,10 @@ import {
   registerRedactCommands,
   restrictionsOf,
   SignatureDetails,
+  toolsOf,
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import { toolsOf } from "../edit-tools.tsx";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 import { lockedReason, RedactController, type RedactState } from "./controller.ts";

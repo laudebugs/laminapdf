@@ -6,6 +6,7 @@ import type {
   AddedObject,
   AnnotFont,
   ContentTextRun,
+  DocumentMetadata,
   ObjectRef,
   Op,
   PageMarkInfo,
@@ -24,8 +25,8 @@ export type ContentPage = OpenedDocument["pages"][number];
 
 /** The open document and its worker, as Edit mode reads them. */
 export interface ContentEngine {
-  /** The document's pages and its metadata title. */
-  getState(): { readonly pages: readonly ContentPage[]; readonly title: string | undefined };
+  /** The document's pages, and its file's name, which a page mark's [File name] stands for. */
+  getState(): { readonly pages: readonly ContentPage[]; readonly fileName: string };
   /** Keeps `bytes` (a picture or a font) in the document's session and answers the ID an edit names them by. */
   addBlob(bytes: Uint8Array): Promise<string>;
   /** The objects Edit mode added to page `index`, as the edits so far leave them. */
@@ -51,12 +52,7 @@ export interface ContentEngine {
 }
 
 /** The standards a file's metadata claims. */
-export interface Conformance {
-  /** The PDF/A part and conformance (`"2B"`), if any. */
-  readonly pdfa?: string | undefined;
-  /** The PDF/UA part, if any. */
-  readonly pdfua?: number | undefined;
-}
+export type Conformance = Pick<DocumentMetadata, "pdfa" | "pdfua">;
 
 /** Saving, as Edit mode reads it: what the file claims, and where Fix it sends a person. */
 export interface ContentFlow extends ExternalStore<{ readonly claims: ClaimsView }> {

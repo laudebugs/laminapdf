@@ -5,17 +5,17 @@ import "@laminapdf/content/layer.css";
 import type { ContentEngine } from "@laminapdf/content/host";
 import type { ContentModeProps } from "@laminapdf/content/mode";
 import { ContentMode as SharedContentMode } from "@laminapdf/content/mode";
-import { type ReactNode, useMemo } from "react";
-import { toolsOf } from "../edit-tools.tsx";
+import { toolsOf } from "@laminapdf/ui/editing";
+import { type ReactNode, useMemo, useRef } from "react";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 
 export { ContentInspectorView, contentActions } from "@laminapdf/content/mode";
 
-/** The web engine as Edit mode reads it: the document's calls, and the worker's for its claims and the text copy. */
-function contentEngine(engine: Engine): ContentEngine {
+/** The web engine as Edit mode reads it: the document's calls, and the worker's for its claims and the text copy. `fileName` answers the open file's name. */
+function contentEngine(engine: Engine, fileName: () => string): ContentEngine {
   return {
-    getState: () => engine.getState(),
+    getState: () => ({ pages: engine.getState().pages, fileName: fileName() }),
     addBlob: (bytes) => engine.addBlob(bytes),
     addedObjects: (index) => engine.addedObjects(index),
     contentObjects: (index) => engine.contentObjects(index),
@@ -32,8 +32,16 @@ function contentEngine(engine: Engine): ContentEngine {
 
 /** Edit mode, registered while a document is open. */
 export function ContentMode(
-  props: Omit<ContentModeProps, "engine" | "flow" | "tools"> & { readonly engine: Engine; readonly flow: SaveFlow },
+  props: Omit<ContentModeProps, "engine" | "flow" | "tools"> & {
+    readonly engine: Engine;
+    readonly flow: SaveFlow;
+    /** The open file's name, which a page mark's [File name] stands for. */
+    readonly fileName: string;
+  },
 ): ReactNode {
-  const engine = useMemo(() => contentEngine(props.engine), [props.engine]);
+  // The name changes on Save as without a new engine, so the adapter reads it as it is now.
+  const name = useRef(props.fileName);
+  name.current = props.fileName;
+  const engine = useMemo(() => contentEngine(props.engine, () => name.current), [props.engine]);
   return <SharedContentMode {...props} engine={engine} tools={toolsOf(props.viewer.edits)} />;
 }

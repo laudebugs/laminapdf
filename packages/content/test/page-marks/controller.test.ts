@@ -25,11 +25,30 @@ describe("Page marks controller", () => {
     marks.dispose();
   });
 
+  it("keeps the signatures a mark would break when the file's claims can't be read", async () => {
+    const violation = { restriction: "certified-no-changes", signature: { revision: 1 } };
+    const engine = {
+      getState: () => ({ pages: [{ id: "p1", label: "1" }], fileName: "signed.pdf" }),
+      wouldViolate: async () => [violation],
+      conformance: async () => Promise.reject(new Error("unreadable")),
+    };
+    const viewer = { edits: { getState: () => ({ history: { position: 0 } }), subscribe: () => () => undefined } };
+    const marks = new PageMarksController(engine as never, viewer as never, {} as never, {} as never);
+
+    marks.openAdd("watermark");
+
+    await vi.waitFor(() =>
+      expect(marks.getState().dialog?.signed).toEqual([{ restriction: "certified-no-changes", revision: 1 }]),
+    );
+    expect(marks.getState().dialog?.canHide).toBe(false);
+    marks.dispose();
+  });
+
   it("closes the dialog when Apply was pressed before the file's answer arrived", async () => {
     const probe = gate<unknown>();
     const edit = gate();
     const engine = {
-      getState: () => ({ pages: [{ id: "p1", label: "1" }], title: "report" }),
+      getState: () => ({ pages: [{ id: "p1", label: "1" }], fileName: "report.pdf" }),
       wouldViolate: () => probe.promise.then(() => []),
       conformance: () => probe.promise.then(() => ({})),
     };

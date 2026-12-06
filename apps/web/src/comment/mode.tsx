@@ -4,9 +4,9 @@
 import type { Box } from "@laminapdf/comment/marks";
 import type { CommentModeProps } from "@laminapdf/comment/mode";
 import { CommentMode as SharedCommentMode } from "@laminapdf/comment/mode";
+import { toolsOf } from "@laminapdf/ui/editing";
 import type { ReactNode } from "react";
 import { useCallback } from "react";
-import { toolsOf } from "../edit-tools.tsx";
 import { markCovered } from "../redact/mode.tsx";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";

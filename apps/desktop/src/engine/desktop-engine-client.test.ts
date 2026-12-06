@@ -365,6 +365,7 @@ describe("Edit mode's reads and pictures", () => {
       text_runs: [],
       plan_edit_text: plan,
       page_marks: [[]],
+      document_metadata: { pdfua: 1 },
     });
     const engine = client();
     engine.show(PLAIN);
@@ -375,10 +376,11 @@ describe("Edit mode's reads and pictures", () => {
       await engine.textRuns(1),
       await engine.planEditText(1, RUN, "Hello", ["helvetica" as never]),
       await engine.pageMarks(),
+      await engine.metadata(),
     ];
     await engine.pathDetails(1, RUN.object);
     expect([read, commands.map((c) => [c.command, c.args])]).toEqual([
-      [added, [], [], plan, [[]]],
+      [added, [], [], plan, [[]], { pdfua: 1 }],
       [
         ["added_objects", { doc: 4, index: 0 }],
         ["content_objects", { doc: 4, index: 1 }],
@@ -388,6 +390,7 @@ describe("Edit mode's reads and pictures", () => {
           { doc: 4, op: JSON.stringify({ page: "p2.0", run: RUN, text: "Hello", fonts: ["helvetica"] }) },
         ],
         ["page_marks", { doc: 4 }],
+        ["document_metadata", { doc: 4 }],
         ["path_details", { doc: 4, index: 1, object: JSON.stringify(RUN.object) }],
       ],
     ]);

@@ -453,4 +453,5 @@ export {
   SanitiseReportPanel,
   type SanitiseReportPanelProps,
 } from "./security/sanitise-report.js";
+export { type ToolViewer, toolsOf, useSessionTools } from "./tools/session-tools.js";
 export { attachTools, handTool, SELECT_TOOL, TEXT_SELECT_TOOL, ToolRegistry } from "./tools/tools.js";
