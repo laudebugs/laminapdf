@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [E9 plan §7](../../plans/editor/e9-form-authoring.md#7-todos) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
-| Depends on | [E9m](../ongoing/E9m-form-design-gaps.md) |
+| Depends on | [E9m](../done/E9m-form-design-gaps.md) |
 | ADRs | Follows [0021](../../decisions/0021-pdf-javascript-policy.md) |
 | Branch | `feat/e9n-date-field-tool` |
 | PR title | `feat(ops): draw a date field in one step` |
