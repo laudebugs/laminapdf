@@ -4,9 +4,9 @@
 // the engine reads of the file, and changes or takes off the one chosen.
 
 import { copyFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { browser, expect } from "@wdio/globals";
-import type { ChainablePromiseElement } from "webdriverio";
+import { type ChainablePromiseElement, Key } from "webdriverio";
 import { closeEveryTab, fixture, menuClick } from "../app.ts";
 import { dialog, edit, pageMarks, readByPdfJs, reopen, save, waitUnsaved } from "../edit-mode.ts";
 import { workingCopies } from "../paths.ts";
@@ -40,6 +40,19 @@ function labelled(within: ChainablePromiseElement, label: string) {
   return within.$(`aria/${label}`);
 }
 
+/** Waits until `field` reads `text`. */
+async function reads(field: ChainablePromiseElement, text: string): Promise<void> {
+  let last = "";
+  try {
+    await browser.waitUntil(async () => {
+      last = await field.getValue();
+      return last === text;
+    });
+  } catch {
+    throw new Error(`the field reads "${last}", not "${text}"`);
+  }
+}
+
 /** Clicks the dialog's `name` button once it is on. */
 async function press(within: ChainablePromiseElement, name: string): Promise<void> {
   const button = within.$(`button=${name}`);
@@ -55,13 +68,26 @@ async function undoAndRedo(why: string): Promise<void> {
   await waitUnsaved(1, `${why}, redone`);
 }
 
-/** Opens Manage page marks and presses the button named `name`'s start, `start`. */
+/** Opens Manage page marks and presses the first button whose name starts with `start`. */
 async function manage(start: string): Promise<void> {
   await pageMarks("Manage page marks…");
   const list = await dialog("Manage page marks");
   const button = list.$(`.//button[starts-with(@aria-label, ${JSON.stringify(start)})]`);
   await button.waitForDisplayed({ timeoutMsg: `Manage page marks lists no ${start}` });
   await button.click();
+}
+
+/**
+ * Opens `path` again, takes the mark Manage page marks names `name` off as one step that Undo takes
+ * back, saves, and checks that `words` are on none of `pages`.
+ */
+async function removeAfterReopen(path: string, name: string, words: string, pages: readonly number[]): Promise<void> {
+  await reopen(path);
+  await manage(`Remove ${name}`);
+  await waitUnsaved(1, `${name}, removed`);
+  await undoAndRedo(`${name}, removed`);
+  await save(basename(path));
+  for (const number of pages) expect(await textOf(path, number)).not.toContain(words);
 }
 
 describe("A watermark in Edit mode", () => {
@@ -94,14 +120,8 @@ describe("A watermark in Edit mode", () => {
     expect(await textOf(path, 2)).toContain("FINAL");
     expect(await textOf(path, 2)).not.toContain("DRAFT");
 
-    // And Remove takes it off every page, as one step.
-    await reopen(path);
-    await manage("Remove Watermark: FINAL");
-    await waitUnsaved(1, "the removed watermark");
-    await undoAndRedo("the removed watermark");
-    await save("watermark.pdf");
-    expect(await textOf(path, 1)).not.toContain("FINAL");
-    expect(await textOf(path, 5)).not.toContain("FINAL");
+    // And Remove takes it off every page.
+    await removeAfterReopen(path, "Watermark: FINAL", "FINAL", [1, 5]);
   });
 });
 
@@ -114,15 +134,15 @@ describe("A header and footer in Edit mode", () => {
     await edit(path);
     await pageMarks("Header & footer…");
     const add = await dialog("Page marks");
-    // Each token goes in where the caret is, at the end of what was typed.
+    // A token goes in where the caret is: between the two spaces, then at the end.
     const left = labelled(add, "Footer, left");
-    await left.setValue("Sheet ");
+    await left.setValue("Sheet  of ");
+    await browser.keys([Key.ArrowLeft, Key.ArrowLeft, Key.ArrowLeft, Key.ArrowLeft]);
     await add.$("aria/Page, inserts the page number").click();
-    await left.addValue(" of ");
+    await reads(left, "Sheet [Page] of ");
+    await browser.keys(Key.End);
     await add.$("aria/Pages, inserts the number of pages").click();
-    await browser.waitUntil(async () => (await left.getValue()) === "Sheet [Page] of [Pages]", {
-      timeoutMsg: `the footer reads "${await left.getValue()}"`,
-    });
+    await reads(left, "Sheet [Page] of [Pages]");
 
     // A range that names a page the file doesn't have waits until it names one it has.
     await add.$('.//label[normalize-space(.)="A range"]').click();
@@ -135,15 +155,34 @@ describe("A header and footer in Edit mode", () => {
     await range.setValue("1");
     await press(add, "Add header and footer");
     await waitUnsaved(1, "the header and footer");
+    await undoAndRedo("the header and footer");
     await save("header-footer.pdf");
     expect(await textOf(path, 1)).toContain("Sheet 1 of 1");
+  });
 
-    // Opened again, Manage page marks lists it with its tokens, and Remove takes it off.
+  it("[cap C.14 desktop round-trip] changes a header's words from Manage page marks after a save and reopen, then removes it", async () => {
+    const path = copyOf(FIVE_PAGES, "header-edit.pdf");
+    await edit(path);
+    await pageMarks("Header & footer…");
+    const add = await dialog("Page marks");
+    await labelled(add, "Header, centre").setValue("For review");
+    await press(add, "Add header and footer");
+    await waitUnsaved(1, "the header");
+    await save("header-edit.pdf");
+
     await reopen(path);
-    await manage("Remove Header and footer: Sheet [Page] of [Pages]");
-    await waitUnsaved(1, "the removed header and footer");
-    await save("header-footer.pdf");
-    expect(await textOf(path, 1)).not.toContain("Sheet 1 of 1");
+    await manage("Edit Header and footer: For review");
+    const editing = await dialog("Edit header and footer");
+    const centre = labelled(editing, "Header, centre");
+    expect(await centre.getValue()).toBe("For review");
+    await centre.setValue("Approved");
+    await press(editing, "Update header and footer");
+    await waitUnsaved(1, "the changed header");
+    await save("header-edit.pdf");
+    expect(await textOf(path, 4)).toContain("Approved");
+    expect(await textOf(path, 4)).not.toContain("For review");
+
+    await removeAfterReopen(path, "Header and footer: Approved", "Approved", [1, 5]);
   });
 });
 
@@ -151,7 +190,7 @@ describe("Bates numbers in Edit mode", () => {
   before(() => mkdirSync(dir, { recursive: true }));
   afterEach(closeEveryTab);
 
-  it("[cap C.14 desktop round-trip] numbers every page with a Bates number, then changes the prefix from Manage page marks", async () => {
+  it("[cap C.14 desktop round-trip] numbers every page with a Bates number, changes the prefix from Manage page marks after a save and reopen, then removes them", async () => {
     const path = copyOf(FIVE_PAGES, "bates.pdf");
     await edit(path);
     await pageMarks("Bates numbers…");
@@ -159,6 +198,7 @@ describe("Bates numbers in Edit mode", () => {
     await labelled(add, "Prefix").setValue("NHT-");
     await press(add, "Add Bates numbers");
     await waitUnsaved(1, "the Bates numbers");
+    await undoAndRedo("the Bates numbers");
     await save("bates.pdf");
     expect(await textOf(path, 1)).toContain("NHT-000001");
     expect(await textOf(path, 5)).toContain("NHT-000005");
@@ -172,5 +212,7 @@ describe("Bates numbers in Edit mode", () => {
     await save("bates.pdf");
     expect(await textOf(path, 3)).toContain("ACME-000003");
     expect(await textOf(path, 3)).not.toContain("NHT-");
+
+    await removeAfterReopen(path, "Bates numbers: ACME-000001", "ACME-", [1, 3, 5]);
   });
 });
