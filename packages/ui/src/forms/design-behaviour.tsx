@@ -239,10 +239,16 @@ function FormatSection({
   );
 }
 
-/** `text` as a range's end: undefined when empty, the old end when it isn't a number. */
-function endOf(text: string, old: number | undefined): number | undefined {
-  if (text.trim() === "") return undefined;
-  const n = Number(text.replace(",", "."));
+/**
+ * `text` as a range's end: undefined when empty, the old end when it isn't a number. Commas group
+ * thousands ("1,000", "1,234.5"), except a lone comma not followed by a group of three, which is
+ * a decimal mark ("1,5").
+ */
+export function endOf(text: string, old: number | undefined): number | undefined {
+  const t = text.replace(/\s/g, "");
+  if (t === "") return undefined;
+  const grouped = t.includes(".") || /^[-+]?\d{1,3}(,\d{3})+$/.test(t);
+  const n = Number(grouped ? t.replaceAll(",", "") : t.replace(",", "."));
   return Number.isFinite(n) ? n : old;
 }
 
@@ -297,9 +303,12 @@ function CalculationSection({
   // The file's calculation wins over a choice still waiting for its fields.
   const shown = calculation?.function ?? chosen;
   const fields = new Set(calculation?.fields ?? []);
+  // A calculation can read a name that isn't another field's own, such as a parent's that sums its
+  // children: it is listed, ticked, so a change to the others keeps it.
+  const listed = [...(calculation?.fields ?? []).filter((f) => !sources.includes(f)), ...sources];
   const toggled = (name: string, yes: boolean) => {
     if (shown === "none") return;
-    const next = sources.filter((s) => (s === name ? yes : fields.has(s)));
+    const next = listed.filter((s) => (s === name ? yes : fields.has(s)));
     onCalculate(next.length === 0 ? null : { function: shown, fields: next });
   };
   return (
@@ -322,10 +331,10 @@ function CalculationSection({
       {shown === "none" ? null : (
         <fieldset className="paper-design-lock-fields">
           <legend className="paper-field-label">{laterMessage("form.design.calculateFields")}</legend>
-          {sources.length === 0 ? (
+          {listed.length === 0 ? (
             <p className="paper-field-help">{laterMessage("form.design.calculateNone")}</p>
           ) : (
-            sources.map((name) => (
+            listed.map((name) => (
               <Checkbox key={name} isSelected={fields.has(name)} onChange={(yes) => toggled(name, yes)}>
                 {name}
               </Checkbox>

@@ -225,7 +225,6 @@ export class FormDesignLayer implements PageLayer {
     return { page, rect: insidePage([72, 72, 72 + size[0], 72 + size[1]], points) };
   }
 
-  /** Snapping to the grid and other fields' edges on or off. */
   /**
    * Tab order mode on with each widget's badge, or off (undefined). While it is on, a click on a
    * widget selects it and is handed to `onPick`, and nothing moves or resizes.
@@ -238,6 +237,7 @@ export class FormDesignLayer implements PageLayer {
     }
   }
 
+  /** Snapping to the grid and other fields' edges on or off. */
   setSnap(on: boolean): void {
     this.#snap = on;
   }

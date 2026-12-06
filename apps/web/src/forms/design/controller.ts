@@ -95,6 +95,8 @@ export interface DesignState {
   readonly calculations: readonly string[];
   /** The file claims PDF/A, which allows no format, validation or calculation. */
   readonly pdfa: boolean;
+  /** The file claims PDF/UA, whose pages must follow the document structure (ISO 14289-1 §7.18.3). */
+  readonly pdfua: boolean;
   /** The Calculation order dialog is open. */
   readonly ordering: boolean;
   /** Tab order mode is on (P06). */
@@ -133,6 +135,16 @@ export const STATES = {
 export type DesignFocus = "name" | "label" | "position";
 
 /** Form design's controller for one viewer. */
+/** What `read` gives, or `fallback` (with the error reported) when it fails. */
+async function orElse<T, F>(read: Promise<T>, fallback: F): Promise<T | F> {
+  try {
+    return await read;
+  } catch (error) {
+    reportError(error);
+    return fallback;
+  }
+}
+
 export class FormDesignController {
   readonly #engine: Engine;
   readonly #viewer: Viewer;
@@ -152,6 +164,7 @@ export class FormDesignController {
     behaviours: undefined,
     calculations: [],
     pdfa: false,
+    pdfua: false,
     ordering: false,
     tabOrder: false,
     tabPage: 0,
@@ -298,9 +311,12 @@ export class FormDesignController {
     try {
       const { fields } = await client.formFields();
       const { locks, banner } = accessFrom(fields, await client.wouldViolate(probeOps(fields)));
-      const pdfa = (await client.metadata()).pdfa !== undefined;
-      const tagged = (await client.structure()).tagged;
-      this.#set({ locks, banner, pdfa, tagged });
+      // A file whose metadata or structure can't be read still shows its fields.
+      const metadata = await orElse(client.metadata(), undefined);
+      const pdfa = metadata?.pdfa !== undefined;
+      const pdfua = metadata?.pdfua !== undefined;
+      const tagged = (await orElse(client.structure(), undefined))?.tagged ?? false;
+      this.#set({ locks, banner, pdfa, pdfua, tagged });
       await this.#read();
     } catch (error) {
       reportError(error);
@@ -315,7 +331,11 @@ export class FormDesignController {
     const reading = ++this.#reading;
     try {
       const { fields } = await client.formFields();
-      const [behaviours, calculations] = await Promise.all([client.formBehaviours(), client.calculationOrder()]);
+      // Behaviours that can't be read hide the sections; the fields still show.
+      const [behaviours, calculations] = await Promise.all([
+        orElse(client.formBehaviours(), undefined),
+        orElse(client.calculationOrder(), []),
+      ]);
       if (reading !== this.#reading) return;
       const { locks } = this.#state;
       const made = this.#select === undefined ? undefined : fields.find((f) => f.name === this.#select);
@@ -714,7 +734,10 @@ export class FormDesignController {
   async #readTabs(): Promise<void> {
     const client = this.#client;
     if (client === undefined || !this.#state.tabOrder) return;
-    const tabs = await client.tabOrder(this.#state.tabPage);
+    const page = this.#state.tabPage;
+    const tabs = await client.tabOrder(page);
+    // Another page may have been chosen while this one was read.
+    if (page !== this.#state.tabPage || !this.#state.tabOrder) return;
     this.#set({ tabs });
     this.#layer?.setTabOrder(this.#badges());
   }
@@ -741,9 +764,12 @@ export class FormDesignController {
     this.#set({ nearby: nearbyText(runs, widget.rect as DesignRect) });
   }
 
-  /** The widgets of the shown page in tab order. */
+  /**
+   * Every widget of the shown page in tab order, a widget of no field the form lists included: a
+   * custom order names each of them.
+   */
   #stopWidgets(): string[] {
-    return FormDesignController.tabStops(this.#state).map((s) => s.widget);
+    return (this.#state.tabs?.widgets ?? []).map((w) => w.widget);
   }
 
   /** Sets the shown page's tab order: a named order, or its widgets in this order. One step. */
@@ -756,6 +782,13 @@ export class FormDesignController {
 
   /** A widget clicked in tab order mode is the next stop of this run of clicks. */
   async #pick(widget: string): Promise<void> {
+    if (this.#state.pdfua) return;
+    // A widget on another page starts that page's run: its order is read first.
+    const page = (this.#state.fields ?? []).flatMap((f) => f.widgets).find((w) => w.id === widget)?.page;
+    if (page !== undefined && page !== this.#state.tabPage) {
+      this.#set({ tabPage: page, picked: [] });
+      await this.#readTabs();
+    }
     const widgets = this.#stopWidgets();
     if (!widgets.includes(widget)) return;
     const picked = [...this.#state.picked.filter((w) => w !== widget), widget];
@@ -765,11 +798,13 @@ export class FormDesignController {
 
   /** Moves a stop one place up (-1) or down (1). */
   async moveStop(widget: string, by: -1 | 1): Promise<void> {
+    if (this.#state.pdfua) return;
     await this.setTabs(movedBy(this.#stopWidgets(), widget, by));
   }
 
   /** Puts the selected field's stop at `stop` (1-based) on its page. */
   async setStop(stop: number): Promise<void> {
+    if (this.#state.pdfua) return;
     const widget = this.#state.selected.find((w) => this.#stopWidgets().includes(w));
     if (widget !== undefined) await this.setTabs(placedAt(this.#stopWidgets(), widget, stop - 1));
   }

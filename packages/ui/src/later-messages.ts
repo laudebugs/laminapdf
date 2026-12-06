@@ -2647,6 +2647,7 @@ const EN = {
   "form.tabs.order.structure.help": "Tab follows the file's tags, the order screen readers read in.",
   "form.tabs.order.custom.help": "Tab follows the order below, as you set it.",
   "form.tabs.structureOff": "Document structure needs a tagged file, and this one isn't tagged.",
+  "form.tabs.structureOnly": "This file claims PDF/UA, so Tab follows the document structure.",
   "form.tabs.pick": "Click fields on the page in the order Tab should follow. Escape starts again.",
   "form.tabs.stops": "Tab stops",
   "form.tabs.noLabelName": "{name} (no label)",

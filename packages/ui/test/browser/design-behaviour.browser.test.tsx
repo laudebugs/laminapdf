@@ -91,6 +91,14 @@ describe("the behaviour sections", () => {
     expect(onCalculate).toHaveBeenCalledWith(null);
   });
 
+  it("keeps a field the calculation reads that isn't in the list, ticked, when another is ticked", async () => {
+    const onCalculate = vi.fn();
+    const host = sections({ onCalculate, behaviour: { calculate: { function: "sum", fields: ["items"] } } });
+    // "items" (a parent's name) comes first, then rent and deposit.
+    await userEvent.click(checkBox(host, 1));
+    expect(onCalculate).toHaveBeenCalledWith({ function: "sum", fields: ["items", "rent"] });
+  });
+
   it("shows a dropdown's Validation only", () => {
     const host = sections({ kind: "comboBox" });
     expect(host.querySelector('[data-design-field="format"]')).toBeNull();

@@ -37,6 +37,8 @@ export interface DesignTabOrderPanelProps {
   readonly selected?: string | undefined;
   /** Why Document structure can't be chosen (an untagged file); undefined when it can. */
   readonly structureOff?: string | undefined;
+  /** Why only Document structure can be chosen (a file that claims PDF/UA); undefined otherwise. */
+  readonly structureOnly?: string | undefined;
   readonly onOrder: (order: Exclude<DesignTabOrder, "custom">) => void;
   /** Moves a stop one place up (-1) or down (1). */
   readonly onMove: (widget: string, by: -1 | 1) => void;
@@ -56,7 +58,7 @@ export function DesignTabOrderPanel(props: DesignTabOrderPanelProps): ReactNode 
   const at = stops.findIndex((s) => s.widget === selected);
   // ⌥↑ / ⌥↓ (Alt ↑ / Alt ↓) move the selected stop while the list has the focus.
   const onKey = (event: KeyboardEvent) => {
-    if (!event.altKey || selected === undefined) return;
+    if (!event.altKey || selected === undefined || props.structureOnly !== undefined) return;
     const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
     if (by === 0 || at + by < 0 || at + by >= stops.length) return;
     event.preventDefault();
@@ -72,14 +74,16 @@ export function DesignTabOrderPanel(props: DesignTabOrderPanelProps): ReactNode 
           value: o,
           label: laterMessage(`form.tabs.order.${o}`),
           // Custom is what moving a stop makes, not a choice.
-          isDisabled: o === "custom" || (o === "structure" && props.structureOff !== undefined),
+          isDisabled:
+            o === "custom" ||
+            (o === "structure" ? props.structureOff !== undefined : props.structureOnly !== undefined),
         }))}
         onChange={(order) => {
           if (order !== "custom") props.onOrder(order);
         }}
       />
       {props.structureOff === undefined ? null : <p className="paper-field-help">{props.structureOff}</p>}
-      <p className="paper-field-help">{laterMessage("form.tabs.pick")}</p>
+      <p className="paper-field-help">{props.structureOnly ?? laterMessage("form.tabs.pick")}</p>
       <ol className="paper-design-stops" aria-label={laterMessage("form.tabs.stops")} onKeyDown={onKey}>
         {stops.map((stop, n) => {
           const current = stop.widget === selected;
@@ -98,7 +102,7 @@ export function DesignTabOrderPanel(props: DesignTabOrderPanelProps): ReactNode 
                 <span className="paper-design-stop-name">{name}</span>
                 {stop.label === "" ? <Icon name="warning" /> : null}
               </button>
-              {current ? (
+              {current && props.structureOnly === undefined ? (
                 <>
                   <IconButton
                     label={laterMessage("form.tabs.up", { name })}
@@ -135,6 +139,8 @@ export interface DesignLabelToolsProps {
   /** 1-based place of the field's first widget among its page's stops. */
   readonly stop: number;
   readonly stops: number;
+  /** The order follows the document structure (a PDF/UA file), so the stop can't move. */
+  readonly structureOnly?: boolean | undefined;
   /** Whether the file is tagged. */
   readonly tagged: boolean;
   /** New fields get a `Form` element in a tagged file. */
@@ -180,7 +186,7 @@ export function DesignLabelTools(props: DesignLabelToolsProps): ReactNode {
           value={props.stop}
           min={1}
           max={props.stops}
-          disabled={props.stops < 2}
+          disabled={props.stops < 2 || props.structureOnly === true}
           onCommit={(n) => props.onStop(Math.min(props.stops, Math.max(1, Math.round(n))))}
         />
       </div>

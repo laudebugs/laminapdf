@@ -321,6 +321,8 @@ function OneField({ field, props }: { field: DesignFieldView; props: DesignInspe
       {field.kind === "signature" || field.kind === "pushButton" ? null : <FlagFields field={field} props={props} />}
       {(field.kind === "text" || field.kind === "comboBox") && props.behaviour !== undefined ? (
         <DesignBehaviour
+          // A function chosen and waiting for its fields belongs to this field, not the next one selected.
+          key={field.name}
           kind={field.kind}
           behaviour={props.behaviour}
           sources={field.others}

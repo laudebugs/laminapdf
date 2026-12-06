@@ -47,6 +47,13 @@ describe("behaviourView", () => {
     expect(view.script).toBeUndefined();
   });
 
+  it("shows a range's open end, which the reader gives as null, as empty", () => {
+    const view = behaviourView(
+      behaviour({ validate: { type: "range", min: 5, max: null } } as unknown as Partial<FieldBehaviour>),
+    );
+    expect(view.validate).toEqual({ min: 5, max: undefined });
+  });
+
   it("says a trigger that isn't a helper call is a script", () => {
     expect(behaviourView(behaviour({ notHandled: ["keystroke"] } as Partial<FieldBehaviour>)).script).toBe(true);
   });

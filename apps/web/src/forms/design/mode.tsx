@@ -231,6 +231,7 @@ function Rows({
         stops={stops}
         selected={state.selected.find((w) => stops.some((s) => s.widget === w))}
         structureOff={state.tagged ? undefined : laterMessage("form.tabs.structureOff")}
+        structureOnly={state.pdfua ? laterMessage("form.tabs.structureOnly") : undefined}
         onOrder={(order) => void controller.setTabs(order).catch(reportError)}
         onMove={(widget, by) => void controller.moveStop(widget, by).catch(reportError)}
         onSelect={(widget) => controller.selectStop(widget)}
@@ -281,6 +282,7 @@ function LabelBody({ controller }: { controller: FormDesignController }): ReactN
         nearby={state.nearby}
         stop={Math.max(1, stop)}
         stops={stops.length}
+        structureOnly={state.pdfua}
         tagged={state.tagged}
         tagNew={state.tagNew}
         unlabelled={unlabelled(state.fields ?? []).length}

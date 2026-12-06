@@ -34,8 +34,9 @@ function unshown(helper: FieldHelper | null | undefined, shown: unknown): boolea
 export function behaviourView(b: FieldBehaviour | undefined): DesignBehaviourView {
   if (b === undefined) return {};
   const format = formatOf(b.format);
+  // An open end comes from the reader as null; the section takes it as undefined.
   const validate: DesignRange | undefined =
-    b.validate?.type === "range" ? { min: b.validate.min, max: b.validate.max } : undefined;
+    b.validate?.type === "range" ? { min: b.validate.min ?? undefined, max: b.validate.max ?? undefined } : undefined;
   const calculate: DesignCalculation | undefined =
     b.calculate?.type === "calculate" && b.calculate.function !== "unknown"
       ? { function: b.calculate.function, fields: b.calculate.fields }
