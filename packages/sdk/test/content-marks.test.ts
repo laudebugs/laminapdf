@@ -117,6 +117,16 @@ describe("page marks", () => {
     ]);
   });
 
+  it("[cap B.10 pdf round-trip] gives a picture watermark's file back after a save and reopen", () => {
+    using doc = Document.open(read("fixtures/corpus/outline.pdf"));
+    const picture = read("fixtures/images/photo-rgb.jpg");
+    const blob = doc.addBlob(picture);
+    doc.content.addWatermark([0], { id: "logo", mark: { image: { blob } }, modified: AT });
+    using again = savedAndReopened(doc);
+    expect(again.content.pageMarkPicture(0, "logo")).toEqual(new Uint8Array(picture));
+    expect(again.content.pageMarkPicture(0, "other")).toBeUndefined();
+  });
+
   it("refuses an ID a page has, a page without the mark, a mark of another kind and an empty header", () => {
     using doc = Document.open(read("fixtures/corpus/outline.pdf"));
     const code = (f: () => unknown) => {

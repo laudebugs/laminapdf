@@ -87,6 +87,7 @@ import {
   readLabelRanges,
   readMetadata,
   readPageBoxes,
+  readPageMarkPicture,
   readPageMarks,
   readPathDetails,
   readTextRuns,
