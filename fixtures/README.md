@@ -303,6 +303,17 @@ python3 fixtures/metadata/make.py
 | --- | --- |
 | `pdf20-xmp-only.pdf` | A one-page `%PDF-2.0` file whose metadata lives in the XMP packet, as ISO 32000-2 §14.3.3 recommends: the Info dictionary holds only `/CreationDate` and `/ModDate`, and the catalog's `/Metadata` is an unfiltered XMP stream with `dc:title`, `dc:creator` (two authors in a `rdf:Seq`), `dc:description`, `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, `xmp:CreateDate`, `xmp:ModifyDate`, `xmp:MetadataDate`, `xmpMM:DocumentID` and `xmpMM:InstanceID`, in an `<?xpacket?>` wrapper with about 2 KB of padding and `end="w"`. A metadata op must add no deprecated Info key to it. `qpdf --check` is clean |
 
+### `edit-corpus/`
+
+`expected.json`: what `cargo xtask edit-corpus` (todo E7j) expects of the external corpus when it
+edits every file once, text, image, path and delete, saves it and renders it before and after in PDFium
+and hayro. A file that isn't listed must pass: only the edited objects' boxes (plus 2 px) change in
+either renderer. A listed file names the outcome it has instead (`refused:password-required`,
+`refused:missing-root`, `fail:pdfium: pixels changed outside the edited boxes`, …) and a note on why that is
+right or a known difference. A `fail` entry whose note begins UNEXAMINED has not been looked at yet: it records
+what the first full run found, and is a to-do, not an excuse. The scripts are not kept: they are generated the same way every run. Rewrite
+the file with `cargo xtask edit-corpus --update` and add a note to each new entry.
+
 ### `forms/`
 
 Interactive forms (todo E8c) for `laminapdf-model`'s form view and tab order and `laminapdf-ops`' `SetFieldValue`, written for Lamina PDF by [`tools/fixtures/forms.py`](../tools/fixtures/forms.py) (no dependencies) and licensed `MIT OR Apache-2.0`. The script writes the same bytes on every run. `qpdf --check` is clean on `fields.pdf` and `tabs.pdf`, so the round-trip suite can fill them; on `reconcile.pdf` it warns about the two faults that file holds on purpose.

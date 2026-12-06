@@ -22,6 +22,14 @@ impl Reader<'_> {
             .map(laminapdf_cos::Resolved::into_arc))
     }
 
+    /// The name under `key`, empty when there is none. Any value may be written as a reference
+    /// (ISO 32000-2 §7.3.10), so a `/BaseFont` or `/Subtype` that points at its name object
+    /// reads as that name; read unresolved, it read as no name at all.
+    pub(super) fn name(&mut self, dict: &Dict, key: &str) -> Result<Vec<u8>> {
+        let object = self.get(dict, key)?;
+        Ok(name_of(object.as_deref()).unwrap_or_default().to_vec())
+    }
+
     /// `value` resolved; a malformed object reads as absent and is noted.
     pub(super) fn resolve(&mut self, value: &Object) -> Result<Option<Arc<Object>>> {
         Ok(self

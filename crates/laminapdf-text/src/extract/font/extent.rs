@@ -4,7 +4,7 @@
 use laminapdf_cos::Result;
 use laminapdf_syntax::Dict;
 
-use super::{Reader, name_of};
+use super::Reader;
 use crate::Standard14;
 
 /// The default vertical metrics of a CIDFont, `/DW2 [880 −1000]` (§9.7.4.3).
@@ -33,7 +33,7 @@ pub(super) fn extent(
         [_, y0, _, y1] => valid(y1.max(y0), y0.min(y1).min(0.0)),
         _ => None,
     };
-    if name_of(dict.get("Subtype")) == Some(b"Type3") {
+    if reader.name(dict, "Subtype")? == b"Type3" {
         let matrix = match reader.get(dict, "FontMatrix")? {
             Some(m) => reader.numbers(&m)?,
             None => Vec::new(),

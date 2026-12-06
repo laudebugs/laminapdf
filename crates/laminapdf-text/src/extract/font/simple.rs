@@ -8,7 +8,7 @@ use laminapdf_model::SimpleEncoding;
 use laminapdf_syntax::{Dict, Object};
 use skrifa::{FontRef, MetadataProvider};
 
-use super::{Reader, extent, name_of, whole};
+use super::{Reader, extent, whole};
 use crate::extract::cmap::Code;
 use crate::{Encoding, Standard14, agl};
 
@@ -91,7 +91,7 @@ pub(super) fn fixed(bytes: &[u8], len: usize) -> Option<(Code, usize)> {
 
 impl Simple {
     pub(super) fn load(reader: &mut Reader<'_>, dict: &Dict) -> Result<Self> {
-        let base_font = name_of(dict.get("BaseFont")).unwrap_or_default().to_vec();
+        let base_font = reader.name(dict, "BaseFont")?;
         let standard = standard_font(&base_font);
         let descriptor = reader.dict(dict, "FontDescriptor")?;
         let flags = match &descriptor {
@@ -101,7 +101,7 @@ impl Simple {
         // Bit 3 (value 4): symbolic (§9.8.2, Table 121).
         let symbolic = flags & 4 != 0;
         let program = reader.program(descriptor.as_ref())?;
-        let type3 = name_of(dict.get("Subtype")) == Some(b"Type3");
+        let type3 = reader.name(dict, "Subtype")? == b"Type3";
 
         // The base encoding: the named one, else the standard 14 font's built-in one, else
         // StandardEncoding for a nonsymbolic font (§9.6.5.1); a symbolic font's built-in
@@ -211,9 +211,10 @@ impl Simple {
         for (name, value) in xobjects.iter() {
             let Some(object) = reader.resolve(value)? else { continue };
             let Object::Stream(stream) = &*object else { continue };
-            let found = match name_of(stream.dict.get("Subtype")) {
-                Some(b"Image") => Some(XObjectBox::Image),
-                Some(b"Form") => {
+            let subtype = reader.name(&stream.dict, "Subtype")?;
+            let found = match subtype.as_slice() {
+                b"Image" => Some(XObjectBox::Image),
+                b"Form" => {
                     let bbox = match reader.get(&stream.dict, "BBox")? {
                         Some(b) => reader.numbers(&b)?,
                         None => Vec::new(),

@@ -21,6 +21,7 @@ mod docs_previews;
 mod docs_prose;
 mod docs_snippets;
 mod doctor;
+mod edit_corpus;
 mod examples;
 mod examples_lints;
 mod extract_bench;
@@ -185,6 +186,7 @@ fn main() -> Result<()> {
         ("docs-previews", []) => docs_previews::run(&ws),
         ("render-golden", []) => render::run(&ws, false),
         ("render-golden", [flag]) if flag == "--update" => render::run(&ws, true),
+        ("edit-corpus", args) => edit_corpus::run(&ws, &edit_corpus::parse_args(args)?),
         ("render-diff", args) => render_diff::run(&ws, &render_diff::parse_args(args)?),
         ("annots-parity", args) => annots_parity::run(&ws, &annots_parity::parse_args(args)?),
         ("corpus", [what]) if what == "facts" || what == "scripts" => harness::corpus_report(&ws, what),

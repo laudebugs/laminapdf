@@ -105,7 +105,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     RenderLimits), straight-RGBA tiles, RenderError; the hayro adapter (feature `hayro`);
 │   │                    #     export_pages to PNG, JPEG and TIFF (feature `export`)
 │   ├── laminapdf-render-pdfium/  # edge: the PDFium adapter (pdfium-render, bound at runtime to pdfium-binaries chromium/7881;
-│   │                    #     tests and render goldens #[ignore]d: `cargo xtask render-golden` runs them)
+│   │                    #     tests and render goldens #[ignore]d: `cargo xtask render-golden` runs them;
+│   │                    #     examples/edit_corpus.rs: the edit corpus's per-file generate, check and objects commands, run by
+│   │                    #     `cargo xtask edit-corpus`, E7j)
 │   ├── laminapdf-desktop-protocol/  # app, unpublished: the frames between the desktop main process and its engine
 │   │                    #     (ToEngine/FromEngine, postcard header + raw payload, MAX_FRAME, PROTOCOL_VERSION) and
 │   │                    #     `supervisor` (std only: spawn, Hello/Ready, replies by ReqId, ReadRange served, heartbeat
@@ -513,6 +515,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   e2e/__screenshots__/, a11y.spec.ts axe in three engines, fonts.spec.ts same-origin), test/ (Vitest:
 │                        #   every exported component on a route, the Docker image matches @playwright/test); README.md
 ├── fixtures/            # shared test inputs: golden/ (byte-exact), corpus/ + expected.json + exceptions.toml
+│                        #   edit-corpus/expected.json (what `cargo xtask edit-corpus` expects of each corpus file, with a note
+│                        #   per non-pass entry, E7j),
 │                        #   + pdfjs-operators.json, content/ (operator fixture; append/ and add/, from tools/fixtures/content_*.py), differential/ (pypdf expectations),
 │                        #   ops/v1/ (op JSON samples), fonts/ (OFL Noto subsets), images/ (JPEG, ICC), text/ (pypdf extraction facts),
 │                        #   build/ (pypdf + pdf.js facts for laminapdf-build's goldens), signed/ (pyHanko), codes.json + codes.schema.json,

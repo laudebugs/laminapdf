@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E7j` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E7](../../plans/full-editor.md#e7-editing-existing-content) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
 | Depends on | [E7g](../done/E7g-search-and-replace.md), [E7h](../done/E7h-vector-clipping-masks.md), [E7i](../done/E7i-structure-and-conformance-maintenance.md) |
@@ -11,7 +11,7 @@
 | Branch | `test/e7j-edit-corpus` |
 | PR title | `test(content): edit corpus with region-limited render diffs` |
 | Size | M (200–600) |
-| PR | — |
+| PR | [#1003](https://github.com/laudebugs/laminapdf/pull/1003) |
 
 ## Goal
 
@@ -44,14 +44,15 @@ A corpus of real documents with scripted edits (text change, image replace, path
 
 ## Tasks
 
-- [ ] Corpus
-- [ ] Scripts
-- [ ] Harness
-- [ ] Capability check
+- [x] Corpus: the external qpdf corpus (provenance in `fixtures/corpus/`), 639 files
+- [x] Scripts: generated per file, the same way every run, so not committed (`fixtures/edit-corpus/` holds only the expected outcomes)
+- [x] Harness: `edit_corpus` example and `cargo xtask edit-corpus`; PDFium and hayro (pdf.js has no render adapter here)
+- [ ] Capability check: classify the 79 files `expected.json` marks UNEXAMINED (a box a few pixels too small, a renderer difference or a product bug), fix or explain each, then verify the E7 rows. The harness already found and fixed one bug (docs/bugs/font-name-through-reference)
 
 ## Acceptance criteria
 
 - [ ] Suite green when run locally on the full corpus (summary in the PR)
+- [ ] pdf.js renders no page here (no adapter): the criterion is met for PDFium and hayro only; decide whether to add pdf.js or amend this todo
 - [ ] No file in the corpus is corrupted by an attempted edit (qpdf `--check`, opens in all three renderers)
 
 ## Post-merge checks
