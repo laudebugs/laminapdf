@@ -4,7 +4,10 @@
 // renamed, moved and resized from the inspector, the keys and the handles, each change one undo
 // step; saved, it is a form pdf.js lists with every field and fills. On a file certified at P2 the
 // first change asks first, and on one whose signature locks a field a change to that field does.
-// The mode passes axe with a field selected.
+// The mode passes axe with a field selected, and in the dark theme with handles shown. A button's
+// text, Hidden when printed and a signer's reasons survive save and reopen, and a copy of a button
+// keeps its text. A phone gets no Form design, only a More item that says why; on a touch screen a
+// handle's target is 44 px and dragging it resizes.
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
