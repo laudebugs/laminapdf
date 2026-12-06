@@ -12,7 +12,13 @@ import { PressedGroup } from "../components/pressed-group.js";
 import { type Swatch, SwatchGroup } from "../components/swatches.js";
 import { ToggleButton } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
-import { CONTENT_COLOURS, CONTENT_TEXT_SIZES, type ContentColour } from "./commands.js";
+import {
+  CONTENT_COLOURS,
+  CONTENT_TEXT_SIZES,
+  type ContentColour,
+  type ContentPaint,
+  isCustomColour,
+} from "./commands.js";
 import { AlignmentField, type ContentFontOption } from "./inspector.js";
 
 /** What a notice at the top of the inspector says. */
@@ -69,7 +75,7 @@ export interface ParagraphInspectorProps {
   /** Aligns the line. */
   readonly onAlign: (align: "left" | "center" | "right") => void;
   /** Sets the line's colour. */
-  readonly onColour: (colour: ContentColour) => void;
+  readonly onColour: (colour: ContentPaint) => void;
   /** Whether the text is being typed into. */
   readonly editing: boolean;
   /** Starts typing into the picked line (one line only). */
@@ -148,6 +154,15 @@ function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disa
         size={28}
         isDisabled={disabled}
         swatches={SWATCHES}
+        custom={{
+          label: laterMessage("content.colour.custom"),
+          dialogLabel: laterMessage("content.colour.custom.dialog"),
+          hexLabel: laterMessage("content.colour.custom.hex"),
+          value: undefined,
+          onChange: (hex) => {
+            if (!disabled && isCustomColour(hex)) props.onColour(hex);
+          },
+        }}
         value="file"
         onChange={(c) => {
           if (c !== "file") props.onColour(c);

@@ -126,7 +126,7 @@ export {
   StatusBarItem,
   type StatusBarItemProps,
 } from "./components/status-bar.js";
-export { type Swatch, SwatchGroup, type SwatchGroupProps } from "./components/swatches.js";
+export { type CustomSwatch, type Swatch, SwatchGroup, type SwatchGroupProps } from "./components/swatches.js";
 export {
   SegmentedTabs,
   type SegmentedTabsProps,

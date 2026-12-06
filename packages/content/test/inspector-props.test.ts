@@ -10,7 +10,9 @@ import {
   familyFaces,
   fontOptions,
   lacking,
+  paintOf,
   rgbOfColour,
+  rgbOfPaint,
   withInset,
 } from "../src/inspector-props.ts";
 
@@ -41,6 +43,18 @@ describe("what the inspector reads off an object", () => {
     expect(colourIdOf(rgbOfColour("teal"))).toBe("teal");
     expect(colourIdOf([1, 0.5, 0])).toBeUndefined();
     expect(colourIdOf(undefined)).toBeUndefined();
+  });
+
+  it("holds a colour the palette lacks as hex, and a palette colour by name", () => {
+    expect(paintOf(rgbOfColour("red"))).toBe("red");
+    expect(paintOf([1, 0.5, 0])).toBe("#ff8000");
+    expect(paintOf(undefined)).toBeUndefined();
+  });
+
+  it("turns a chosen colour back into the value the file gets, to the byte", () => {
+    expect(rgbOfPaint("#ff8000")).toEqual([1, 128 / 255, 0]);
+    expect(rgbOfPaint("teal")).toEqual(rgbOfColour("teal"));
+    expect(paintOf(rgbOfPaint("#12ab9f"))).toBe("#12ab9f");
   });
 
   it("shows a turned frame's position as the box it has unturned", () => {

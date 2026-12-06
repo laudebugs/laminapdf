@@ -56,6 +56,17 @@ export const CONTENT_COLOURS = [
 /** A content colour's name. */
 export type ContentColour = (typeof CONTENT_COLOURS)[number]["id"];
 
+/** A colour the person chose with the picker, as a hex string (`#9b2335`). */
+export type CustomColour = `#${string}`;
+
+/** A colour content takes: one of the palette, or one the person chose. */
+export type ContentPaint = ContentColour | CustomColour;
+
+/** Whether `value` is a colour chosen with the picker, not one of the palette. */
+export function isCustomColour(value: unknown): value is CustomColour {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}
+
 /** The sizes the text size select offers, in points. */
 export const CONTENT_TEXT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 24, 36, 48, 72] as const;
 
