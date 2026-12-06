@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E6h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E6 plan §6](../../plans/editor/e6-adding-content.md#6-differences-between-the-shells) |
 | Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
 | Depends on | [D2c](../done/D2c-engine-sandbox.md), [E6c](../done/E6c-add-text.md), [E6e](../done/E6e-content-tools-ui.md), [E6j](../done/E6j-desktop-content-tools.md) |

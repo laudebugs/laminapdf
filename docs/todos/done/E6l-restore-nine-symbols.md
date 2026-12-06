@@ -34,7 +34,7 @@ The symbol picker offers ⇐ ⇒ ⇔ ↩ ↪ ∆ ₪ ⅓ ⅔ again ([#839](https
 **Out of scope** (and which todo covers it)
 
 - Keeping the typed text when a font fetch fails: a bug of its own, described in [PR #957](https://github.com/laudebugs/laminapdf/pull/957) and not yet filed
-- Fonts on the computer in the desktop picker → [E6h](../ready/E6h-desktop-system-fonts.md)
+- Fonts on the computer in the desktop picker → [E6h](../ongoing/E6h-desktop-system-fonts.md)
 
 ## Tasks
 
