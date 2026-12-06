@@ -1830,3 +1830,26 @@ fn written_owner_password() -> String {
     let expected: serde_json::Value = serde_json::from_slice(&fixture("encrypted/written/expected.json")).unwrap();
     expected["owner_password"].as_str().unwrap().to_owned()
 }
+
+#[test]
+fn page_marks_should_list_a_mark_on_each_page_it_was_added_to() {
+    let engine = Engine::start();
+    let (doc, len) = engine.add(1, fixture("golden/hello.pdf"));
+    engine.open(doc, len);
+    let FromEngine::PageInfo { ids, .. } = engine.ask(|req| ToEngine::GetPageInfo { req, doc }) else {
+        panic!("expected PageInfo");
+    };
+    let page = &ids[0];
+    let log = format!(
+        r#"{{"v":1,"ops":[{{"op":"addWatermark","args":{{"id":"draft","pages":["{page}"],"mark":{{"text":{{"text":"DRAFT","fonts":["helvetica"],"size":96.0}}}},"modified":"D:20261206120000Z"}}}}]}}"#
+    );
+    edit(&engine, doc, &EditCall::Apply { log });
+    let marks = answer(&engine, doc, &Query::PageMarks);
+    let ids: Vec<_> = marks[0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    assert_eq!(ids, ["draft"], "{marks}");
+}

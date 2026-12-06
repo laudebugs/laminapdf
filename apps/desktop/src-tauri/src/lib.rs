@@ -322,6 +322,7 @@ macro_rules! app_commands {
             commands::content_objects,
             commands::path_details,
             commands::text_runs,
+            commands::page_marks,
             commands::plan_edit_text,
             commands::add_blob,
             attachments::pick_attachments,

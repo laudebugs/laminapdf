@@ -293,6 +293,10 @@ pub enum Query {
         /// The op's arguments (`EditText`) as JSON.
         op: String,
     },
+    /// The page marks Lamina PDF added to every page (watermarks, backgrounds, headers, footers
+    /// and Bates numbers), page by page and backgrounds first, for Manage page marks:
+    /// `PageMarkInfo[][]`.
+    PageMarks,
 }
 
 /// What an edit call asks of a document's edit session. `Debug` never shows an op log, which may

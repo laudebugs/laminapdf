@@ -358,7 +358,14 @@ describe("Edit mode's reads and pictures", () => {
   it("reads what a page holds from the engine, naming objects and edits as JSON", async () => {
     const added = [{ id: "pic", matrix: [1, 0, 0, 1, 0, 0], opacity: 1, layer: "front", bounds: [0, 0, 1, 1] }];
     const plan = { page: "p2.0", ordinal: 2, start: 0, end: 5, fidelity: "exact", substitutions: [], grewBy: 0 };
-    answers({ added_objects: added, content_objects: [], path_details: {}, text_runs: [], plan_edit_text: plan });
+    answers({
+      added_objects: added,
+      content_objects: [],
+      path_details: {},
+      text_runs: [],
+      plan_edit_text: plan,
+      page_marks: [[]],
+    });
     const engine = client();
     engine.show(PLAIN);
     commands = [];
@@ -367,10 +374,11 @@ describe("Edit mode's reads and pictures", () => {
       await engine.contentObjects(1),
       await engine.textRuns(1),
       await engine.planEditText(1, RUN, "Hello", ["helvetica" as never]),
+      await engine.pageMarks(),
     ];
     await engine.pathDetails(1, RUN.object);
     expect([read, commands.map((c) => [c.command, c.args])]).toEqual([
-      [added, [], [], plan],
+      [added, [], [], plan, [[]]],
       [
         ["added_objects", { doc: 4, index: 0 }],
         ["content_objects", { doc: 4, index: 1 }],
@@ -379,6 +387,7 @@ describe("Edit mode's reads and pictures", () => {
           "plan_edit_text",
           { doc: 4, op: JSON.stringify({ page: "p2.0", run: RUN, text: "Hello", fonts: ["helvetica"] }) },
         ],
+        ["page_marks", { doc: 4 }],
         ["path_details", { doc: 4, index: 1, object: JSON.stringify(RUN.object) }],
       ],
     ]);

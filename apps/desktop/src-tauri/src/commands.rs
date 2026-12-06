@@ -400,6 +400,17 @@ pub(crate) async fn text_runs(
     query(window, &engines, doc, Query::TextRuns { index }).await
 }
 
+/// The page marks on every page, page by page, with the document's edits, for Manage page marks:
+/// the engine's `PageMarkInfo[][]` JSON.
+#[tauri::command]
+pub(crate) async fn page_marks(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::PageMarks).await
+}
+
 /// What the `editText` op `op` (its arguments as JSON) would do, without doing it: the engine's
 /// `TextEditReport` JSON.
 #[tauri::command]
