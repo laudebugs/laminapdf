@@ -6,7 +6,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { browser, expect } from "@wdio/globals";
-import { type ChainablePromiseElement, Key } from "webdriverio";
+import type { ChainablePromiseElement } from "webdriverio";
 import { closeEveryTab, fixture, menuClick } from "../app.ts";
 import { dialog, edit, pageMarks, readByPdfJs, reopen, save, waitUnsaved } from "../edit-mode.ts";
 import { workingCopies } from "../paths.ts";
@@ -38,6 +38,17 @@ function watermarkWords(within: ChainablePromiseElement) {
 /** The open dialog's field labelled `label`. */
 function labelled(within: ChainablePromiseElement, label: string) {
   return within.$(`aria/${label}`);
+}
+
+/**
+ * Puts the caret at `at` in the field that has the focus. WebKitGTK's WebDriver sends the arrow
+ * keys but moves no caret, so the page moves it, as the web's scenario does with Playwright.
+ */
+async function caretAt(at: number): Promise<void> {
+  await browser.execute((to) => {
+    const input = globalThis.document.activeElement;
+    if (input instanceof HTMLInputElement) input.setSelectionRange(to, to);
+  }, at);
 }
 
 /** Waits until `field` reads `text`. */
@@ -137,10 +148,10 @@ describe("A header and footer in Edit mode", () => {
     // A token goes in where the caret is: between the two spaces, then at the end.
     const left = labelled(add, "Footer, left");
     await left.setValue("Sheet  of ");
-    await browser.keys([Key.ArrowLeft, Key.ArrowLeft, Key.ArrowLeft, Key.ArrowLeft]);
+    await caretAt(6);
     await add.$("aria/Page, inserts the page number").click();
     await reads(left, "Sheet [Page] of ");
-    await browser.keys(Key.End);
+    await caretAt("Sheet [Page] of ".length);
     await add.$("aria/Pages, inserts the number of pages").click();
     await reads(left, "Sheet [Page] of [Pages]");
 
