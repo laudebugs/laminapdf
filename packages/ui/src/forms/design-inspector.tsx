@@ -3,7 +3,7 @@
 // and seed values, then Duplicate and Delete. Position is the typed way to every drag (WCAG 2.5.7). Each commit, a name on Enter or blur, a toggle, an option, is one edit
 // the app makes; this draws what it is given and says what a person changed.
 
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { Button, IconButton } from "../components/button.js";
 import { Checkbox, Radio, RadioGroup, Switch } from "../components/choice.js";
 import { Notice } from "../components/notice.js";
@@ -113,7 +113,7 @@ export interface DesignInspectorProps {
   /** Sets a push button's text. */
   readonly onCaption?: (caption: string) => void;
   /** Sets what a signature field asks its signer for. */
-  readonly onSeed?: (seed: DesignSeed) => void;
+  readonly onSeed?: (change: Partial<DesignSeed>) => void;
   /** Moves or resizes the first widget: only what changed. */
   readonly onGeometry: (change: Partial<DesignGeometry>) => void;
   /** Sets what signing the field locks. */
@@ -288,40 +288,61 @@ function LockFields({
  */
 function FlagFields({ field, props }: { field: DesignFieldView; props: DesignInspectorProps }): ReactNode {
   const takesValue = field.kind !== "signature" && field.kind !== "pushButton";
+  if (!takesValue) return null;
   return (
     <fieldset className="paper-design-flags">
       <legend className="paper-field-label">{laterMessage("form.design.when")}</legend>
-      {takesValue ? (
-        <>
-          <Switch isSelected={field.required} onChange={props.onRequired}>
-            {laterMessage("form.design.required")}
-          </Switch>
-          <Switch isSelected={field.readOnly} onChange={props.onReadOnly}>
-            {laterMessage("form.design.readOnly")}
-          </Switch>
-        </>
-      ) : null}
+      <Switch isSelected={field.required} onChange={props.onRequired}>
+        {laterMessage("form.design.required")}
+      </Switch>
+      <Switch isSelected={field.readOnly} onChange={props.onReadOnly}>
+        {laterMessage("form.design.readOnly")}
+      </Switch>
       {field.kind === "text" ? (
         <Switch isSelected={field.multiline} onChange={props.onMultiline}>
           {laterMessage("form.design.multiline")}
         </Switch>
       ) : null}
-      {props.onPrinted === undefined ? null : (
-        <Switch
-          isSelected={!field.printed}
-          isDisabled={props.printDisabled !== undefined}
-          onChange={(hidden) => props.onPrinted?.(!hidden)}
-        >
-          {laterMessage("form.design.hiddenWhenPrinted")}
-        </Switch>
+    </fieldset>
+  );
+}
+
+/**
+ * Whether the field prints. On a file that prints every field the switch only makes a hidden field
+ * print, so it is off once the field prints, and the note says why.
+ */
+function PrintFields({ field, props }: { field: DesignFieldView; props: DesignInspectorProps }): ReactNode {
+  const note = useId();
+  if (props.onPrinted === undefined) return null;
+  const locked = props.printDisabled !== undefined && field.printed;
+  return (
+    <fieldset className="paper-design-flags">
+      <legend className="paper-field-label">{laterMessage("form.design.printing")}</legend>
+      <Switch
+        isSelected={!field.printed}
+        isDisabled={locked}
+        onChange={(hidden) => props.onPrinted?.(!hidden)}
+        {...(props.printDisabled === undefined ? {} : { "aria-describedby": note })}
+      >
+        {laterMessage("form.design.hiddenWhenPrinted")}
+      </Switch>
+      {props.printDisabled === undefined ? null : (
+        <p id={note} className="paper-field-help">
+          {props.printDisabled}
+        </p>
       )}
-      {props.printDisabled === undefined ? null : <p className="paper-field-help">{props.printDisabled}</p>}
     </fieldset>
   );
 }
 
 /** What a signature field asks its signer for: the reasons offered, and whether one must be given. */
-function SeedFields({ seed, onChange }: { seed: DesignSeed; onChange: (seed: DesignSeed) => void }): ReactNode {
+function SeedFields({
+  seed,
+  onChange,
+}: {
+  seed: DesignSeed;
+  onChange: (change: Partial<DesignSeed>) => void;
+}): ReactNode {
   return (
     <fieldset className="paper-design-seed">
       <legend className="paper-field-label">{laterMessage("form.design.seed")}</legend>
@@ -330,20 +351,19 @@ function SeedFields({ seed, onChange }: { seed: DesignSeed; onChange: (seed: Des
         label={laterMessage("form.design.reasons")}
         value={seed.reasons.join("\n")}
         description={laterMessage("form.design.reasonsHelp")}
-        onCommit={(text) =>
-          onChange({
-            ...seed,
-            reasons: text
-              .split("\n")
-              .map((r) => r.trim())
-              .filter((r) => r !== ""),
-          })
-        }
+        onCommit={(text) => {
+          const reasons = text
+            .split("\n")
+            .map((r) => r.trim())
+            .filter((r) => r !== "");
+          // Spaces and empty lines alone change nothing, so they make no undo step.
+          if (reasons.join("\n") !== seed.reasons.join("\n")) onChange({ reasons });
+        }}
       />
       <Switch
         isSelected={seed.reasonsRequired}
         isDisabled={seed.reasons.length === 0}
-        onChange={(reasonsRequired) => onChange({ ...seed, reasonsRequired })}
+        onChange={(reasonsRequired) => onChange({ reasonsRequired })}
       >
         {laterMessage("form.design.reasonsRequired")}
       </Switch>
@@ -395,6 +415,7 @@ function OneField({ field, props }: { field: DesignFieldView; props: DesignInspe
         </Switch>
       ) : null}
       <FlagFields field={field} props={props} />
+      <PrintFields field={field} props={props} />
       {(field.kind === "text" || field.kind === "comboBox") && props.behaviour !== undefined ? (
         <DesignBehaviour
           // A function chosen and waiting for its fields belongs to this field, not the next one selected.

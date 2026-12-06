@@ -95,7 +95,8 @@ pub struct WidgetInfo {
     pub on_state: Option<String>,
     /// The state it shows (`/AS`).
     pub state: Option<String>,
-    /// The text a push button shows (`/MK /CA`).
+    /// The text a push button shows (`/MK /CA`). For a check box or radio button it is the
+    /// symbol's ZapfDingbats character, such as `4` for a tick.
     ///
     /// Added in 0.10.0.
     pub caption: Option<String>,

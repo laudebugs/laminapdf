@@ -63,7 +63,10 @@ type StepId =
   | "validate"
   | "calculate"
   | "calculationOrder"
-  | "tabOrder";
+  | "tabOrder"
+  | "print"
+  | "caption"
+  | "seed";
 
 /** A rectangle in the page's user space, as the ops take it. */
 export interface UserRect {
@@ -329,13 +332,15 @@ function seedView(seed: FormField["seed"]): DesignSeed {
 }
 
 /**
- * The seed values as `updateFieldDef` takes them: `seed`'s reasons over what `field` asks already,
- * so the entries the inspector doesn't show stay. `null` removes the seed values once they ask
- * for nothing.
+ * The seed values as `updateFieldDef` takes them: `change` over what `field` asks already, so the
+ * entries the inspector doesn't show stay, and a change to the reasons and one to whether one is
+ * required, made in quick succession, don't undo each other. `null` removes the seed values once
+ * they ask for nothing.
  */
-export function seedOp(field: FormField, seed: DesignSeed): { seed: Record<string, unknown> | null } {
+export function seedOp(field: FormField, change: Partial<DesignSeed>): { seed: Record<string, unknown> | null } {
+  const seed = { ...seedView(field.seed), ...change };
   const was = field.seed ?? {};
-  const required = (was.required ?? []).filter((r) => r !== "reasons");
+  const required: string[] = (was.required ?? []).filter((r) => r !== "reasons");
   if (seed.reasonsRequired && seed.reasons.length > 0) required.push("reasons");
   const next: Record<string, unknown> = { ...was, reasons: [...seed.reasons], required };
   const empty =

@@ -476,7 +476,7 @@ impl UpdateFieldDef {
         for w in widgets {
             if let Some(print) = self.print {
                 let was = match object_dict(doc, *w)?.and_then(|d| d.get("F").cloned()) {
-                    Some(f) => tolerant(doc.deref(&f))?.and_then(|o| o.as_int()).unwrap_or(0),
+                    Some(f) => tolerant(doc.deref(&f))?.and_then(|o| whole(&o)).unwrap_or(0),
                     None => 0,
                 };
                 let bit = i64::from(AnnotFlags::PRINT);
@@ -610,5 +610,33 @@ impl UpdateFieldDef {
             }
             None => {}
         }
+    }
+}
+
+/// A flags number as written: an integer, or a real with no fraction, which some writers store, so
+/// changing one flag keeps the others.
+#[expect(clippy::cast_possible_truncation, reason = "the value is whole and within 32 bits")]
+fn whole(value: &Object) -> Option<i64> {
+    value.as_int().or_else(|| {
+        value
+            .as_f64()
+            .filter(|r| r.fract() == 0.0 && r.abs() <= f64::from(u32::MAX))
+            .map(|r| r as i64)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Object, whole};
+
+    #[test]
+    fn a_flags_real_with_no_fraction_keeps_its_flags() {
+        // Print and Locked written as a real: changing Print must not drop Locked.
+        assert_eq!(whole(&Object::Real(132.0)), Some(132));
+    }
+
+    #[test]
+    fn a_flags_real_with_a_fraction_counts_as_no_flags() {
+        assert_eq!(whole(&Object::Real(4.5)), None);
     }
 }

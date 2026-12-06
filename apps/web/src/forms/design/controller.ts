@@ -630,7 +630,8 @@ export class FormDesignController {
   async setPrinted(print: boolean): Promise<void> {
     await this.#burst.flush();
     const field = this.#only();
-    if (field === undefined || this.#state.pdfa) return;
+    // PDF/A prints every field (ISO 19005-2 §6.3.2): a field there may be made to print, not hidden.
+    if (field === undefined || (this.#state.pdfa && !print)) return;
     const op = updateOp(field.id, { print });
     await this.#change([op], WORDS.step("print", { name: field.name }), field.name);
   }
@@ -645,7 +646,7 @@ export class FormDesignController {
   }
 
   /** Sets what the selected signature field asks its signer for. */
-  async setSeed(seed: DesignSeed): Promise<void> {
+  async setSeed(seed: Partial<DesignSeed>): Promise<void> {
     await this.#burst.flush();
     const field = this.#only();
     if (field?.kind !== "signature") return;

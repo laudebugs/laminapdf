@@ -405,10 +405,13 @@
     outline-offset: calc(2 * var(--lamina-px));
   }
 
-  /* A handle: a 24 px hit area, 44 px under a finger (the layer sizes it), holding an 8 px white square with a 1.5 px accent border. */
+  /* A handle: a 24 px hit area, 44 px under a finger (the layer sizes it), holding an 8 px white square with a 1.5 px accent border. Under a finger the layer shifts the area out of the field, and the square back onto the handle's point. */
   .lamina-design-handle {
     position: absolute;
-    transform: translate(-50%, -50%);
+    transform: translate(
+      calc(-50% + var(--lamina-handle-shift-x, 0px)),
+      calc(-50% + var(--lamina-handle-shift-y, 0px))
+    );
     pointer-events: auto;
     touch-action: none;
   }
@@ -421,6 +424,7 @@
     box-sizing: border-box;
     inline-size: calc(8 * var(--lamina-px));
     block-size: calc(8 * var(--lamina-px));
+    translate: calc(-1 * var(--lamina-handle-shift-x, 0px)) calc(-1 * var(--lamina-handle-shift-y, 0px));
     border: calc(1.5 * var(--lamina-px)) solid var(--paper-accent);
     background: var(--paper-surface);
   }

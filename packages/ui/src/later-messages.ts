@@ -2544,6 +2544,7 @@ const EN = {
   "form.design.required": "Required",
   "form.design.readOnly": "Read-only",
   "form.design.phone.reason": "Form design needs a larger screen.",
+  "form.design.printing": "When printed",
   "form.design.hiddenWhenPrinted": "Hidden when printed",
   "form.design.printPdfa": "This file is PDF/A, which prints every field.",
   "form.design.caption": "Button text",

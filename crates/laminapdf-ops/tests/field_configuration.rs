@@ -959,7 +959,11 @@ fn print_clears_and_sets_the_print_flag_of_every_widget() {
 #[test]
 fn a_signature_field_takes_print() {
     let mut doc = blank();
-    apply(&mut doc, CreateField::new("sign", FieldSpec::signature(), vec![at(700.0)])).unwrap();
+    apply(
+        &mut doc,
+        CreateField::new("sign", FieldSpec::signature(), vec![at(700.0)]),
+    )
+    .unwrap();
     let f = field(&doc, "sign");
     apply(&mut doc, UpdateFieldDef::new(f.id).with_print(false)).unwrap();
     assert_eq!(prints(&doc, "sign"), [false]);

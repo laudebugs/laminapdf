@@ -7,7 +7,7 @@
 // The mode passes axe with a field selected, and in the dark theme with handles shown. A button's
 // text, Hidden when printed and a signer's reasons survive save and reopen, and a copy of a button
 // keeps its text. A phone gets no Form design, only a More item that says why; on a touch screen a
-// handle's target is 44 px and dragging it resizes.
+// handle's target is 44 px, outside the field, and dragging it resizes.
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -654,7 +654,7 @@ describe(`Form design (${BROWSER})`, () => {
     const watched = await design(HELLO);
     const { page } = watched;
     await tool(page, "Button").click();
-    await click(page, 300, 400);
+    await click(page, 300, 250);
     await widget(page, "button_1").waitFor();
     await changes(page, 1);
     const text = inspector(page).getByLabel("Button text");
@@ -668,7 +668,7 @@ describe(`Form design (${BROWSER})`, () => {
     await changes(page, 3);
 
     await tool(page, "Signature").click();
-    await drag(page, [72, 420], [252, 466]);
+    await drag(page, [72, 300], [252, 346]);
     await widget(page, "signature_1").waitFor();
     await changes(page, 4);
     const reasons = inspector(page).getByLabel("Reasons for signing");
@@ -705,7 +705,8 @@ describe(`Form design (${BROWSER})`, () => {
     const watched = await opened(HELLO, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const { page } = watched;
     expect(await page.getByRole("button", { name: "Tools", exact: true }).count()).toBe(0);
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    // The phone's top bar and its bottom bar each have a More; the edit items are in the top bar's.
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
     const item = page.getByRole("menuitem", { name: /Form design on a larger screen/ });
     await item.waitFor();
     expect(await item.getAttribute("aria-disabled")).toBe("true");
@@ -725,6 +726,14 @@ describe(`Form design (${BROWSER})`, () => {
     expect(Math.round(box?.width ?? 0)).toBeGreaterThanOrEqual(44);
     const [, , width = 0] = await placeOf(widget(page, "text_1"));
     if (box === null) throw new Error("no handle");
+    // The targets sit outside the field, so a finger in its middle, even near an edge, moves it.
+    const field = await widget(page, "text_1").boundingBox();
+    if (field === null) throw new Error("no field");
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className ?? "", [
+      field.x + field.width - 12,
+      field.y + field.height / 2,
+    ] as const);
+    expect(under).not.toContain("lamina-design-handle");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 5 });

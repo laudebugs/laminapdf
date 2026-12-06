@@ -299,7 +299,7 @@ describe("printing, a button's text and seed values", () => {
     const button = field("go", "pushButton", {
       widgets: [{ id: "w", page: 0, rect: [0, 0, 1, 1], flags: 0, caption: "Send" }],
     });
-    const op = copyOp(button, "go_2", [{ page: "p1", rect: [0, 0, 1, 1] }], WORDS) as {
+    const op = copyOp(button, "go_2", [{ page: "p1", rect: { x0: 0, y0: 0, x1: 1, y1: 1 } }], WORDS) as {
       args: { kind: { caption: string }; widgets: { print?: boolean }[] };
     };
     expect(op.args.kind.caption).toBe("Send");

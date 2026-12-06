@@ -162,7 +162,25 @@ describe("printing, a button's text and the signer's reasons", () => {
     if (area === null) throw new Error("no reasons box");
     await userEvent.fill(area, "I approve\n\n  I agree  ");
     area.blur();
-    expect(onSeed.mock.calls).toEqual([[{ reasons: ["I approve", "I agree"], reasonsRequired: false }]]);
+    expect(onSeed.mock.calls).toEqual([[{ reasons: ["I approve", "I agree"] }]]);
+  });
+
+  it("makes no change for spaces and empty lines alone", async () => {
+    const onSeed = vi.fn();
+    const host = inspector(
+      {
+        ...FIELD,
+        kind: "signature",
+        lock: { action: "none", fields: [] },
+        seed: { reasons: ["I agree"], reasonsRequired: false },
+      },
+      { onSeed },
+    );
+    const area = host.querySelector<HTMLTextAreaElement>(".paper-design-seed textarea");
+    if (area === null) throw new Error("no reasons box");
+    await userEvent.fill(area, "I agree\n\n ");
+    area.blur();
+    expect(onSeed).not.toHaveBeenCalled();
   });
 });
 
