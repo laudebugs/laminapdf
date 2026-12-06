@@ -1,5 +1,5 @@
-import type { AddedObject, Op } from "@laminapdf/sdk";
 import { readFileSync } from "node:fs";
+import type { AddedObject, Op } from "@laminapdf/sdk";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Typing into an added text box when a font it needs can't be fetched, or the op is refused: the
