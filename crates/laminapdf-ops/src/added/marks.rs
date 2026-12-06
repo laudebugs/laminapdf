@@ -26,7 +26,7 @@ use super::place::{Mark, PageArtifact, Placed, Placement, Private, drawing, fade
 use super::spec::{ContentId, ContentLayer};
 use super::{draw, page_parts};
 use crate::annot::Appearances;
-use crate::blob::BlobStore;
+use crate::blob::{BlobId, BlobStore};
 use crate::document::Sources;
 use crate::error::{Error, Result};
 use crate::op::Effect;
@@ -347,7 +347,7 @@ pub(super) fn put(
         // The layer is named for the mark's text, which this update may have changed.
         ocg::rename_group(doc, group, &put.mark.group_name())?;
     }
-    let picture = keep_picture(doc, put.mark, blobs)?;
+    let picture = keep_picture(doc, put.mark, blobs, &targets)?;
     let tagged = ParentTree::read(doc)?.is_some();
     // The forms drawn so far, so the same text on many pages is drawn once. A text that differs
     // on every page (a page number, a Bates number) is drawn on each, and the boxes share the
@@ -552,15 +552,38 @@ pub struct PageMarkInfo {
     pub hideable: bool,
 }
 
-/// The stream that keeps the bytes of the picture `mark` shows, when it shows one: the one copy
-/// every page's mark names.
-fn keep_picture(doc: &mut laminapdf_model::Document, mark: &PageMark, blobs: &BlobStore) -> Result<Option<ObjRef>> {
-    let (PageMark::Watermark(w) | PageMark::Background(w)) = mark else {
+/// The picture a mark shows, when it shows one.
+fn picture_of(mark: &PageMark) -> Option<&BlobId> {
+    match mark {
+        PageMark::Watermark(w) | PageMark::Background(w) => match &w.mark {
+            MarkContent::Image { blob } => Some(blob),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The stream that keeps the bytes of the picture `mark` shows, when it shows one: one copy for
+/// every page the op writes. An update that leaves the picture as it was keeps the stream a
+/// page's old mark names; a page the update doesn't name keeps the stream it had.
+fn keep_picture(
+    doc: &mut laminapdf_model::Document,
+    mark: &PageMark,
+    blobs: &BlobStore,
+    targets: &[Target],
+) -> Result<Option<ObjRef>> {
+    let Some(blob) = picture_of(mark) else {
         return Ok(None);
     };
-    let MarkContent::Image { blob } = &w.mark else {
-        return Ok(None);
-    };
+    let unchanged = targets.iter().find_map(|t| {
+        t.placed
+            .iter()
+            .find(|p| p.private.mark.as_ref().and_then(picture_of) == Some(blob))
+            .and_then(|p| p.private.picture)
+    });
+    if unchanged.is_some() {
+        return Ok(unchanged);
+    }
     let bytes = blobs.get(blob).ok_or(Error::UnknownBlob(*blob))?;
     let stream = Object::Stream(Stream::new(Dict::new(), bytes.to_vec()));
     Ok(Some(doc.cos_mut().edit().create(stream)?))

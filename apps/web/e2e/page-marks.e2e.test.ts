@@ -229,14 +229,14 @@ describe(`The Page marks dialog in ${BROWSER}`, () => {
     await editing.waitFor({ state: "hidden" });
     await changes(again.page, 1);
     const edited = await save(again.page);
-    const task = getDocument({ data: edited.slice(), verbosity: 0 });
-    const doc = await task.promise;
-    try {
-      const operators = await (await doc.getPage(1)).getOperatorList();
-      expect(operators.fnArray.length).toBeGreaterThan(0);
-    } finally {
-      await task.destroy();
-    }
+    // The saved file still holds the picture: reopened, the mark gives it back whole.
+    const last = await reopen(edited);
+    await choose(last.page, "Manage page marks…");
+    await dialogOf(last.page, "Manage page marks").getByRole("button", { name: "Edit Watermark: Picture" }).click();
+    await dialogOf(last.page, "Edit watermark")
+      .getByRole("button", { name: "Choose another picture…", exact: true })
+      .waitFor();
+    await clean(last);
     await clean(again);
   });
 

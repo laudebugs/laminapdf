@@ -1,5 +1,5 @@
 import { WATERMARK_DEFAULT } from "@laminapdf/ui/editing";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FontRegistry } from "../../src/fonts/registry.ts";
 import * as images from "../../src/images.ts";
 import { PageMarksController } from "../../src/page-marks/controller.ts";
@@ -90,6 +90,8 @@ describe("Page marks controller", () => {
   });
 
   describe("editing a picture mark in a reopened file", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
     const BLOB = "ab".repeat(32);
     const mark = { watermark: { mark: { image: { blob: BLOB } } } };
 
@@ -127,7 +129,24 @@ describe("Page marks controller", () => {
       const start = marks.getState().dialog?.start;
       expect(start?.mode === "edit" && start.edit.image?.width).toBe(10);
       marks.dispose();
-      vi.unstubAllGlobals();
+    });
+
+    it("opens the dialog once when Edit is pressed twice while the picture is read", async () => {
+      vi.mocked(images.readImage).mockResolvedValue({
+        name: "Picture",
+        bytes: new Uint8Array([1]),
+        type: "image/png",
+        width: 1,
+        height: 1,
+      });
+      vi.stubGlobal("URL", { createObjectURL: () => "blob:picture", revokeObjectURL: () => undefined });
+      const { marks } = controller(async () => new Uint8Array([1]));
+      await marks.openManage();
+
+      await Promise.all([marks.edit("logo"), marks.edit("logo")]);
+
+      expect(marks.getState().dialog?.opening).toBe(1);
+      marks.dispose();
     });
 
     it("opens without a picture when the engine can't read it", async () => {

@@ -85,6 +85,7 @@ export class PageMarksController {
   #groups: readonly MarkGroup[] = [];
   #reading = 0;
   #openings = 0;
+  #editing = 0;
   #disposed = false;
   #stopHistory: () => void = () => undefined;
   #state: PageMarksState = { dialog: undefined, manage: undefined, working: undefined };
@@ -298,8 +299,10 @@ export class PageMarksController {
   async edit(id: string): Promise<void> {
     const group = this.#groups.find((g) => g.id === id);
     if (group === undefined) return;
+    // Reading the picture takes a round trip: only the newest Edit opens its dialog, and not over Manage page marks closed meanwhile.
+    const mine = ++this.#editing;
     await this.#recoverPicture(group);
-    if (this.#disposed) return;
+    if (this.#disposed || mine !== this.#editing || this.#state.manage === undefined) return;
     const fonts = this.#content.documentFonts;
     const edit = editOf(group, {
       fontIdOf: (name) => fonts.idOf(name),
