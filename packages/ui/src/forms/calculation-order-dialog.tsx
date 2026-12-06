@@ -19,6 +19,7 @@ export interface CalculationOrderDialogProps {
   readonly fields: readonly CalculatedField[] | undefined;
   /** Sets the order: every calculated field's ID, in the new order. */
   readonly onOrder: (ids: readonly string[]) => void;
+  /** Closes the dialog: Done, Escape or a click outside. */
   readonly onClose: () => void;
 }
 

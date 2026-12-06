@@ -68,8 +68,11 @@ export interface DesignBehaviourProps {
   readonly sources: readonly string[];
   /** Why the sections can't change anything (a PDF/A file); undefined when they can. */
   readonly disabled?: string | undefined;
+  /** Sets the format, or takes it away (`null`). */
   readonly onFormat: (format: DesignFormat | null) => void;
+  /** Sets the range, or takes it away (`null`) when both ends are empty. */
   readonly onValidate: (range: DesignRange | null) => void;
+  /** Sets the calculation, or takes it away (`null`) when its last field is unticked. */
   readonly onCalculate: (calculation: DesignCalculation | null) => void;
   /** Opens the Calculation order dialog; the button shows while the field has a calculation. */
   readonly onCalculationOrder?: (() => void) | undefined;

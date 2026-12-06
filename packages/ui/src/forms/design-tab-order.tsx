@@ -39,9 +39,11 @@ export interface DesignTabOrderPanelProps {
   readonly structureOff?: string | undefined;
   /** Why only Document structure can be chosen (a file that claims PDF/UA); undefined otherwise. */
   readonly structureOnly?: string | undefined;
+  /** Gives the page a named order: rows, columns or the document structure. */
   readonly onOrder: (order: Exclude<DesignTabOrder, "custom">) => void;
   /** Moves a stop one place up (-1) or down (1). */
   readonly onMove: (widget: string, by: -1 | 1) => void;
+  /** Selects a stop from the list. */
   readonly onSelect: (widget: string) => void;
 }
 
@@ -147,9 +149,13 @@ export interface DesignLabelToolsProps {
   readonly tagNew: boolean;
   /** How many fields have no label, this one included. */
   readonly unlabelled: number;
+  /** Sets the label (`/TU`); empty takes it away. */
   readonly onLabel: (label: string) => void;
+  /** Puts the field's first widget at this place (1-based) in its page's order. */
   readonly onStop: (stop: number) => void;
+  /** Turns tagging of the fields drawn next on or off. */
   readonly onTagNew: (on: boolean) => void;
+  /** Goes to the next field without a label. */
   readonly onNextUnlabelled: () => void;
 }
 
