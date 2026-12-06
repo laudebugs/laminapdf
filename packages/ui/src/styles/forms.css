@@ -488,7 +488,7 @@
      sits above the field's top-left corner, where it hides neither a check box nor its label. */
   .lamina-design-tab-order .lamina-design-widget {
     overflow: visible;
-    cursor: pointer;
+    cursor: var(--paper-cursor-action);
   }
 
   .lamina-design-badges {
@@ -666,7 +666,7 @@
     display: flex;
     gap: var(--paper-space-8);
     align-items: center;
-    min-block-size: 32px;
+    min-block-size: var(--ui-target);
     padding: 0 var(--paper-space-8);
     border: 0;
     border-radius: var(--paper-radius-4);
@@ -674,11 +674,13 @@
     color: var(--paper-text);
     font: var(--paper-type-control);
     text-align: start;
-    cursor: pointer;
+    cursor: var(--paper-cursor-action);
   }
 
-  .paper-design-stop-row:hover {
-    background: var(--paper-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .paper-design-stop-row:hover {
+      background: var(--paper-hover);
+    }
   }
 
   .paper-design-stop-row[aria-current="true"] {
