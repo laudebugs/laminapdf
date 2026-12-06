@@ -249,7 +249,7 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 
 **As built (E9h, web).** Departures in the behaviour sections:
 
-- **Calculation order…** is a button in the Calculation section of a field that has a calculation, and in the palette. Form design's toolbar has no `…` menu, and the toolbar row is full at a 1400 px window.
+- **Calculation order…** is a button in the Calculation section of a field that has a calculation, and in the palette. Form design's toolbar has no `…` menu, and at 1400 px wide its row has no room for another button.
 - **Validation** offers a range only. ADR 0021 §2's helpers have a range check but no check against a list, and a dropdown's options already limit its value.
 - **Format** lists the special formats the helpers have (ZIP code, ZIP+4 code, phone number, social security number), not a postcode.
 - **Scripts.** A trigger whose action isn't one of the helpers shows a warning that a setting replaces the script.
@@ -288,6 +288,7 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 - **Picking.** A click on a field in tab order mode selects it and puts it next in the run of clicks; the badges themselves take no clicks. Each click is one undo step, so an undo takes back the last field picked.
 - **Badges** sit above each field's top-left corner, check boxes included, so they never hide the box; they are drawn in their own `aria-hidden` layer, so a field's button keeps its name.
 - **Tagging.** The checkbox reads "Also tag new fields for screen readers" and applies to the fields drawn next: no op tags an existing field before [E15c](../../todos/ready/E15c-tagging-tools.md).
+- **PDF/UA.** On a file that claims PDF/UA only Document structure is offered, with the reason, and the moves, picks and Tab stop box are off: SetTabOrder refuses the other orders there (ISO 14289-1 §7.18.3).
 - **Label** is a one-line input, as in P05's inspector.
 - **Commands.** Move up, Move down and the tab stop number act on the list's selected stop; the list takes Alt with the up and down arrows.
 
