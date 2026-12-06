@@ -215,6 +215,23 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   C3c: perf/ (the performance harness: seeded fixtures, page/ with globalThis.__laminaPerf,
 │                        #   Playwright scenarios (T5a's link-previews: 20 citations hovered, reported), report.ts against
 │                        #   web-app §4, serve.ts gzip server; `pnpm … perf`)
+├── packages/content/    # @laminapdf/content (private, workspace-only, outside Changesets; E6j): Edit mode with no shell in it (exports ./mode, ./host, ./inspector-id and ./layer.css), which the web
+│                        #   reader mounts and the desktop will: src/host.ts (what it needs of the app: ContentEngine, the document's reads, blobs
+│                        #   and thumbnails; ContentFlow, the file's claims and Fix it), src/layer.css (exported as ./layer.css: the marks over the
+│                        #   page; the app imports it), src/fonts/ (E6c: the font registry of a session (the standard 14, the bundled `PDF_FONTS`
+│                        #   fetched when needed, the user's files, refused early when a web font or `fsType` forbids embedding), the fallback
+│                        #   chain, one document's blobs, the symbol picker's data), E6e: controller.ts (the tool on, the objects added to the
+│                        #   pages in view read through the viewer client's addedObjects, the selection, drags and keys, typing; every change one
+│                        #   op), geometry.ts, objects.ts, ops.ts and text-look.ts (frames, resizing, turning, snapping; an added object's frame
+│                        #   and the ops that change it; Node tests), layer.ts (a viewer layer: handles, guides, the draft outline and the box
+│                        #   typed into), inspector-props.ts (what the inspector shows of an object), images.ts (JPEG and PNG from the picker, a
+│                        #   drop or a paste), mode.tsx (the mode, toolbar, inspector, symbol picker and commands); E7k: original.ts (the objects
+│                        #   the file already had: hits, marquee, the edits a change makes; Node tests), originals.ts (their pick, drag and
+│                        #   changes), original-inspector.ts (the inspector's fields for a pick); page-marks/ (E6g: the Page marks dialog and
+│                        #   Manage page marks: controller.ts (what is open, the marks read through the viewer client's pageMarks, a picture's
+│                        #   blob, each primary button one op and one undo step), ops.ts (the four add ops, update and delete; Node tests),
+│                        #   groups.ts (a mark's pages gathered by ID, what it says, its values read back for editing; Node tests), dialogs.tsx
+│                        #   (the two dialogs over the state)); test/ (Node, test/page-marks/ and fonts.test.ts among them)
 ├── packages/cli/        # @laminapdf/cli (L4d; private in the workspace at 0.0.0, outside Changesets: its version is the
 │                        #   CLI crate's): bin/laminapdf.js runs src/launcher.ts, which finds this platform's
 │                        #   @laminapdf/cli-<os>-<cpu>[-<libc>] package (platforms.json, the one list; src/platform.ts) and
@@ -313,10 +330,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   phone width, the select's name, keys and focus ring, axe; run by `cargo xtask pdf-runtimes`); README.md
 ├── apps/web/            # the web reader (C4b; ADRs 0009, 0010, 0011): a Vite 8 single-page app (React Compiler) of @laminapdf/ui's
 │                        #   chrome around @laminapdf/viewer: src/session.ts (the engine: the document worker started at load, opens,
-│                        #   warnings, the #debug backend switch, remote files as PlatformFiles naming their address), src/fonts/ (E6c: the
-│                        #   font registry of a session (the standard 14, the bundled `PDF_FONTS` fetched when needed, the user's files, refused
-│                        #   early when a web font or `fsType` forbids embedding), the fallback chain, one document's blobs, the symbol picker's
-│                        #   data; Node tests in test/fonts.test.ts), src/app.tsx,
+│                        #   warnings, the #debug backend switch, remote files as PlatformFiles naming their address), src/app.tsx,
 │                        #   src/document.ts (window title, repair list; Node tests), src/open/ (C4c: url-fragment.ts parses and
 │                        #   writes `#url=…&page=…` keeping raw values, navigation.ts, watch.ts on load/hashchange/popstate; C6b: history.ts,
 │                        #   each viewer jump a browser history entry marked with its id), src/sw/service-worker.ts and plugins/pwa.ts (C7b: the
@@ -338,18 +352,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   src/security/ (E11g, Paper G07: sanitise.tsx, the Sanitise flow over the document worker, its dialog and the report docked in the inspector or a sheet; inspector-id.ts; E11f, Paper G06: protect.tsx, the Protect and Remove protection flow, its status item and panel; copy-out.ts, the permissions password a page copy asks for), src/sign/ (E10c, Paper G01: placement.ts writes a signature image as a Stamp, Ink or content op, capture.ts crops strokes, types a name and removes an upload's white, render.ts draws them to PNG, controller.ts opens the dialog, makes the picture and places it through the form controller, dialog.tsx is the Draw/Type/Upload/Saved dialog), src/forms/ (E8e: Fill & Sign: controller.ts (the form read, its tab order across pages, a wouldViolate
 │                        #   probe for locks and certification, one setFieldValue per field visit, in the text-laying copy; Node tests),
 │                        #   mode.tsx (the mode, toolbar, banner, conflict dialog, Fields tab and status-bar note));
-│                        #   src/content/ (E6e: Edit mode: controller.ts (the tool on, the objects added to the pages in view read through
-│                        #   the viewer client's addedObjects, the selection, drags and keys, typing; every change one op), geometry.ts,
-│                        #   objects.ts, ops.ts and text-look.ts (frames, resizing, turning, snapping; an added object's frame and the
-│                        #   ops that change it; Node tests), layer.ts (a viewer layer: handles, guides, the draft outline and the box
-│                        #   typed into), inspector-props.ts (what the inspector shows of an object), images.ts (JPEG and PNG from the
-│                        #   picker, a drop or a paste), mode.tsx (the mode, toolbar, inspector, symbol picker and commands); E7k: original.ts
-│                        #   (the objects the file already had: hits, marquee, the edits a change makes; Node tests), originals.ts (their pick,
-│                        #   drag and changes), original-inspector.ts (the inspector's fields for a pick));
-│                        #   src/page-marks/ (E6g: the Page marks dialog and Manage page marks: controller.ts (what is open, the marks read
-│                        #   through the viewer client's pageMarks, a picture's blob, each primary button one op and one undo step), ops.ts
-│                        #   (the four add ops, update and delete; Node tests), groups.ts (a mark's pages gathered by ID, what it says, its
-│                        #   values read back for editing; Node tests), dialogs.tsx (the two dialogs over the state));
+│                        #   src/content/mode.tsx (E6j: Edit mode from @laminapdf/content over the web's engine, save flow and tool registry);
 │                        #   src/comment/ (E4f, E4j: Comment mode: controller.ts, tools.ts (one state machine per tool), marks.ts and ops.ts
 │                        #   (marks and their edits, Node tests), changes.ts (the inspector's edits), mode.tsx (toolbar, inspector, commands);
 │                        #   text boxes (C03): rich-text.ts (contenteditable ↔ the RichText subset), text-session.ts (a typing session's one

@@ -1,7 +1,7 @@
 import { WATERMARK_DEFAULT } from "@laminapdf/ui/editing";
 import { describe, expect, it, vi } from "vitest";
-import { FontRegistry } from "../fonts/registry.ts";
-import { PageMarksController } from "./controller.ts";
+import { FontRegistry } from "../../src/fonts/registry.ts";
+import { PageMarksController } from "../../src/page-marks/controller.ts";
 
 /** A promise settled from outside. */
 function gate<T = void>() {

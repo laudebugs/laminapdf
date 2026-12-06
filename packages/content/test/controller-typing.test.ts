@@ -80,7 +80,7 @@ function added(text: string): AddedObject {
 async function world(objects: AddedObject[] = []) {
   // A fresh module each time: the session's registry keeps every font it has fetched.
   vi.resetModules();
-  const { ContentController } = await import("./controller.ts");
+  const { ContentController } = await import("../src/controller.ts");
   const ops: Op[] = [];
   const said: string[] = [];
   const refusal: { error?: Error; after?: Promise<void> } = {};
@@ -183,7 +183,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 // seconds on Windows in CI; each test's fresh copy then evaluates them again.
 vi.setConfig({ testTimeout: 30_000 });
 beforeAll(async () => {
-  await import("./controller.ts");
+  await import("../src/controller.ts");
 }, 60_000);
 
 beforeEach(() => {

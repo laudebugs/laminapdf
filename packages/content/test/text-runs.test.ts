@@ -21,7 +21,7 @@ import {
   substituteFont,
   substituteOrder,
   underlineOf,
-} from "./text-runs.ts";
+} from "../src/text-runs.ts";
 
 /** A run of `text` at `bounds`, the `start`th glyph of text object `ordinal`. */
 function run(

@@ -22,6 +22,7 @@
     "@laminapdf/icons",
     "@laminapdf/ui",
     "@laminapdf/comment",
+    "@laminapdf/content",
     "@laminapdf/cli",
     "@laminapdf/web",
     "@laminapdf/desktop",

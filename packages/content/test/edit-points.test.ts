@@ -1,6 +1,15 @@
 import type { PathOutline } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { addAfter, anchorsOf, moveHandle, movePoint, nextOf, previousOf, removePoint, setKind } from "./edit-points.ts";
+import {
+  addAfter,
+  anchorsOf,
+  moveHandle,
+  movePoint,
+  nextOf,
+  previousOf,
+  removePoint,
+  setKind,
+} from "../src/edit-points.ts";
 
 const outline = (...steps: unknown[]) => ({ steps }) as unknown as PathOutline;
 

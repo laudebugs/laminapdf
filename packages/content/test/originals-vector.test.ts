@@ -1,6 +1,6 @@
 import type { ObjectRef, Op, PageObject, PathDetails } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { Originals } from "./originals.ts";
+import { Originals } from "../src/originals.ts";
 
 /** A page with a bar (a shape of four corners), an image the file clips and an image it masks. */
 function world() {

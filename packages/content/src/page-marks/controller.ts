@@ -21,11 +21,11 @@ import {
   whereOf,
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import type { ContentController } from "../content/controller.ts";
-import { readImage } from "../content/images.ts";
-import { cssFamily } from "../content/text-look.ts";
+import type { ContentController } from "../controller.ts";
 import { fallbackChain } from "../fonts/fallback.ts";
-import type { Engine } from "../session.ts";
+import type { ContentEngine } from "../host.ts";
+import { readImage } from "../images.ts";
+import { cssFamily } from "../text-look.ts";
 import { editOf, groupMarks, kindOf, type MarkGroup, managedOf } from "./groups.ts";
 import {
   addMarkOp,
@@ -75,7 +75,7 @@ function reasonOf(error: unknown): string {
 
 /** Page marks over one open document. */
 export class PageMarksController {
-  readonly #engine: Engine;
+  readonly #engine: ContentEngine;
   readonly #viewer: Viewer;
   readonly #content: ContentController;
   readonly #host: PageMarksHost;
@@ -89,7 +89,7 @@ export class PageMarksController {
   #stopHistory: () => void = () => undefined;
   #state: PageMarksState = { dialog: undefined, manage: undefined, working: undefined };
 
-  constructor(engine: Engine, viewer: Viewer, content: ContentController, host: PageMarksHost) {
+  constructor(engine: ContentEngine, viewer: Viewer, content: ContentController, host: PageMarksHost) {
     this.#engine = engine;
     this.#viewer = viewer;
     this.#content = content;

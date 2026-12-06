@@ -22,8 +22,8 @@ import {
   WATERMARK_DEFAULT,
   type WatermarkValues,
 } from "@laminapdf/ui/editing";
-import { colourIdOf } from "../content/inspector-props.ts";
-import { rgbOf } from "../content/ops.ts";
+import { colourIdOf } from "../inspector-props.ts";
+import { rgbOf } from "../ops.ts";
 
 /** The core leaves out a size of 12 points, so a stored mark without one is 12, whatever size the dialog starts a new mark at. */
 const STORED_SIZE = 12;

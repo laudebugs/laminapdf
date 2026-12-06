@@ -15,7 +15,7 @@
 
 ## Goal
 
-The desktop reader gets the Page marks dialog and Manage page marks that [E6g](../done/E6g-page-marks-dialog.md) built for the web. E6g's controller and dialogs are in `apps/web/src/page-marks/` and `@laminapdf/ui`; the desktop has its own engine client, so the two calls the web's viewer client gained, `pageMarks()` and `textRuns(index)`, have to cross the engine protocol first. E6g left the desktop out, as [E6e](../done/E6e-content-tools-ui.md) did, because that work is another agent's.
+The desktop reader gets the Page marks dialog and Manage page marks that [E6g](../done/E6g-page-marks-dialog.md) built for the web. E6g's controller and dialogs are in `@laminapdf/content` (`src/page-marks/`, moved there by [E6j](../ongoing/E6j-desktop-content-tools.md)'s step 2) and `@laminapdf/ui`; the desktop has its own engine client, so the two calls the web's viewer client gained, `pageMarks()` and `textRuns(index)`, have to cross the engine protocol first. E6g left the desktop out, as [E6e](../done/E6e-content-tools-ui.md) did, because that work is another agent's.
 
 ## Context
 

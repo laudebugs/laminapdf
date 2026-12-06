@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleFrame, movedFrame, textFrame } from "./drag.ts";
+import { handleFrame, movedFrame, textFrame } from "../src/drag.ts";
 import {
   boxOf,
   contains,
@@ -19,7 +19,7 @@ import {
   snapMove,
   turnedTo,
   turnPoint,
-} from "./geometry.ts";
+} from "../src/geometry.ts";
 
 const near = (a: number, b: number, digits = 6) => expect(a).toBeCloseTo(b, digits);
 

@@ -12,10 +12,10 @@ import type {
   ContentShapeFields,
 } from "@laminapdf/ui/editing";
 import { CONTENT_COLOURS, type ContentColour, laterMessage } from "@laminapdf/ui/editing";
-import { fallbackChain } from "../fonts/fallback.ts";
-import { covers } from "../fonts/ranges.ts";
-import type { FontChoice } from "../fonts/registry.ts";
 import type { ContentController } from "./controller.ts";
+import { fallbackChain } from "./fonts/fallback.ts";
+import { covers } from "./fonts/ranges.ts";
+import type { FontChoice } from "./fonts/registry.ts";
 import { boxOf, isSkewed, reshaped, sizeOf } from "./geometry.ts";
 import type { Item } from "./objects.ts";
 import { nameOf } from "./objects.ts";

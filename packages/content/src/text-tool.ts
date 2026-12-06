@@ -5,9 +5,9 @@
 import type { AnnotFont, ContentTextRun, Op } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import type { DocumentFonts } from "../fonts/document-fonts.ts";
-import type { Engine } from "../session.ts";
+import type { DocumentFonts } from "./fonts/document-fonts.ts";
 import type { Box, Point } from "./geometry.ts";
+import type { ContentEngine } from "./host.ts";
 import type { RunEditorView, TextView } from "./layer.ts";
 import { TextEditor } from "./text-edit.ts";
 import { cssFamilyOf, fontFacts, runBox, type StyleChange, substituteOrder } from "./text-runs.ts";
@@ -15,7 +15,7 @@ import { cssFamilyOf, fontFacts, runBox, type StyleChange, substituteOrder } fro
 /** What Edit text needs of Edit mode. */
 export interface TextToolHost {
   readonly viewer: Viewer;
-  readonly engine: Engine;
+  readonly engine: ContentEngine;
   readonly fonts: DocumentFonts;
   readonly pageId: (page: number) => string;
   readonly apply: (ops: readonly Op[], label: string, pages: readonly number[]) => Promise<boolean>;
