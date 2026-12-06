@@ -1,7 +1,7 @@
 // Form design (Paper P05), registered while a document is open: its toolbar with the banner a
-// signature calls for, the conflict dialog, the Fields tab's design view, the inspector and the
-// handlers of its commands. It is a tool of Edit, so the mode switcher shows Edit selected. The
-// controller does the work; this is what shows it.
+// signature calls for, the conflict and Calculation order dialogs, the Fields tab's design view,
+// the inspector and the handlers of its commands. It is a tool of Edit, so the mode switcher shows
+// Edit selected. The controller does the work; this is what shows it.
 
 import { KEYS } from "@laminapdf/comment/keys";
 import {
@@ -13,8 +13,11 @@ import {
   useStoreState,
 } from "@laminapdf/ui";
 import {
+  CalculationOrderDialog,
   DesignFieldsPanel,
   DesignInspector,
+  DesignLabelTools,
+  DesignTabOrderPanel,
   FieldConflictDialog,
   FormDesignToolbar,
   laterMessage,
@@ -26,8 +29,9 @@ import type { SaveFlow } from "../../save-flow.ts";
 import type { Engine } from "../../session.ts";
 import { ConstraintBanner } from "../banner.tsx";
 import { formActions } from "../mode.tsx";
-import { FormDesignController, reportError } from "./controller.ts";
+import { FormDesignController, reportError, STATES } from "./controller.ts";
 import { FORM_DESIGN } from "./ids.ts";
+import { orderName, spokenOf, unlabelled } from "./tabs.ts";
 
 /** The Fields tab's id in the rail. */
 const FIELDS_TAB = "fields";
@@ -79,7 +83,24 @@ export function FormDesignMode({ engine, viewer, modes, registry, layout, flow }
       controllers.delete(viewer);
     };
   }, [engine, viewer, modes, registry, layout, saving]);
-  return controller === undefined ? null : <Question controller={controller} />;
+  return controller === undefined ? null : (
+    <>
+      <Question controller={controller} />
+      <CalculationOrder controller={controller} />
+    </>
+  );
+}
+
+/** The Calculation order dialog while it is open. */
+function CalculationOrder({ controller }: { controller: FormDesignController }): ReactNode {
+  const state = useStoreState(controller, (s) => s);
+  return (
+    <CalculationOrderDialog
+      fields={FormDesignController.calculated(state)}
+      onOrder={(ids) => void controller.setCalculationOrder(ids).catch(reportError)}
+      onClose={() => controller.showCalculationOrder(false)}
+    />
+  );
 }
 
 /** The conflict dialog while a change waits for an answer. */
@@ -106,10 +127,15 @@ function DesignBar({
   const count = useStoreState(controller, (s) => s.fields?.length ?? 0);
   const banner = useStoreState(controller, (s) => s.banner);
   const announcement = useStoreState(controller, (s) => s.announcement);
-  const hint = laterMessage(tool === undefined ? `form.design.hint.${KEYS}` : "form.design.placing");
+  const tabOrder = useStoreState(controller, (s) => s.tabOrder);
+  const missing = useStoreState(controller, (s) => unlabelled(s.fields ?? []).length);
+  // In tab order mode a click picks a stop, so the hint says how, not how the arrow keys move a field.
+  const hint = laterMessage(
+    tabOrder ? "form.tabs.pick" : tool === undefined ? `form.design.hint.${KEYS}` : "form.design.placing",
+  );
   return (
     <div className="web-form-bar">
-      <FormDesignToolbar tool={tool} snap={snap} count={count} hint={hint} />
+      <FormDesignToolbar tool={tool} snap={snap} count={count} hint={hint} tabOrder={tabOrder} unlabelled={missing} />
       {/* What the keys did, for a screen reader: a move's new place, a deletion, a placement. */}
       <span className="paper-visually-hidden" role="status">
         {announcement}
@@ -143,12 +169,30 @@ function designActions(viewer: Viewer, modes: ModeRegistry) {
     "form-design.add-signature-field": on((c) => c.useTool("signature")),
     "form-design.add-date-field": on((c) => c.useTool("date")),
     "form-design.toggle-snap": on((c) => c.toggleSnap()),
+    "form-design.edit-calculation-order": on((c) => c.showCalculationOrder(true)),
+    "form-design.toggle-tab-order": on((c) => c.toggleTabOrder()),
+    "form-design.set-tab-order": on((c) => {
+      if (!c.getState().tabOrder) c.toggleTabOrder();
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".paper-design-tabs select")?.focus());
+    }),
+    "form-design.move-tab-stop-up": on((c) => moveSelectedStop(c, -1)),
+    "form-design.move-tab-stop-down": on((c) => moveSelectedStop(c, 1)),
+    "form-design.use-nearby-text": on((c) => void c.useNearby().catch(reportError)),
+    "form-design.focus-next-unlabelled-field": on((c) => c.focusNextUnlabelled()),
     "form-design.rename-field": on((c) => c.focusInspector("name")),
     "form-design.set-field-label": on((c) => c.focusInspector("label")),
     "form-design.move-field": on((c) => c.focusInspector("position")),
     "form-design.duplicate-field": on((c) => void c.duplicate().catch(reportError)),
     "form-design.delete-field": on((c) => void c.deleteSelection().catch(reportError)),
   } as const;
+}
+
+/** Moves the selected tab stop one place up (-1) or down (1). */
+function moveSelectedStop(controller: FormDesignController, by: -1 | 1): void {
+  const state = controller.getState();
+  const stops = FormDesignController.tabStops(state).map((s) => s.widget);
+  const widget = state.selected.find((w) => stops.includes(w));
+  if (widget !== undefined) void controller.moveStop(widget, by).catch(reportError);
 }
 
 /** The handlers of Fill & Sign's commands and Form design's: the two modes work on a form's fields. */
@@ -177,6 +221,23 @@ function Rows({
 }): ReactNode {
   const state = useStoreState(controller, (s) => s);
   const fields = new Set(FormDesignController.selectedFields(state).map((f) => f.id));
+  if (state.tabOrder) {
+    const stops = FormDesignController.tabStops(state);
+    return (
+      <DesignTabOrderPanel
+        page={state.tabPage}
+        pageName={pageName(state.tabPage)}
+        order={orderName(state.tabs?.tabs)}
+        stops={stops}
+        selected={state.selected.find((w) => stops.some((s) => s.widget === w))}
+        structureOff={state.tagged ? undefined : laterMessage("form.tabs.structureOff")}
+        structureOnly={state.pdfua ? laterMessage("form.tabs.structureOnly") : undefined}
+        onOrder={(order) => void controller.setTabs(order).catch(reportError)}
+        onMove={(widget, by) => void controller.moveStop(widget, by).catch(reportError)}
+        onSelect={(widget) => controller.selectStop(widget)}
+      />
+    );
+  }
   return (
     <DesignFieldsPanel
       rows={FormDesignController.rows(state)}
@@ -198,6 +259,42 @@ export function FormDesignInspectorView({ viewer, layout }: { viewer: Viewer; la
   );
 }
 
+/** The inspector in tab order mode: the selected field's label and tab stop (P06). */
+function LabelBody({ controller }: { controller: FormDesignController }): ReactNode {
+  const state = useStoreState(controller, (s) => s);
+  const [field] = FormDesignController.selectedFields(state);
+  if (field === undefined) return null;
+  const stops = FormDesignController.tabStops(state);
+  const stop = stops.findIndex((s) => state.selected.includes(s.widget)) + 1;
+  const kind = laterMessage(`form.design.kind.${field.kind}`);
+  const fail = (promise: Promise<void>) => void promise.catch(reportError);
+  return (
+    <div className="paper-comment-inspector paper-content-inspector paper-design-inspector">
+      <header className="paper-comment-inspector-head">
+        <h2 className="paper-comment-inspector-title">{field.name}</h2>
+        <p className="paper-comment-inspector-context">
+          {laterMessage("form.design.context", { page: state.tabPage + 1, type: kind })}
+        </p>
+      </header>
+      <DesignLabelTools
+        label={field.tooltip ?? ""}
+        spoken={spokenOf(field, kind, STATES)}
+        nearby={state.nearby}
+        stop={Math.max(1, stop)}
+        stops={stops.length}
+        structureOnly={state.pdfua}
+        tagged={state.tagged}
+        tagNew={state.tagNew}
+        unlabelled={unlabelled(state.fields ?? []).length}
+        onLabel={(label) => fail(controller.setLabel(label))}
+        onStop={(n) => fail(controller.setStop(n))}
+        onTagNew={(on) => controller.setTagNew(on)}
+        onNextUnlabelled={() => controller.focusNextUnlabelled()}
+      />
+    </div>
+  );
+}
+
 /** What the inspector holds: one field's settings, or the flags several share. */
 function InspectorBody({ controller }: { controller: FormDesignController }): ReactNode {
   const state = useStoreState(controller, (s) => s);
@@ -205,6 +302,7 @@ function InspectorBody({ controller }: { controller: FormDesignController }): Re
   if (count === 0) return null;
   const field = FormDesignController.inspected(state);
   const fail = (promise: Promise<void>) => void promise.catch(reportError);
+  if (state.tabOrder && field !== undefined) return <LabelBody controller={controller} />;
   return (
     <DesignInspector
       {...(field === undefined ? { shared: FormDesignController.shared(state) } : { field })}
@@ -217,6 +315,12 @@ function InspectorBody({ controller }: { controller: FormDesignController }): Re
       onMultiline={(on) => fail(controller.setFlag("multiline", on))}
       onRequired={(on) => fail(controller.setFlag("required", on))}
       onReadOnly={(on) => fail(controller.setFlag("readOnly", on))}
+      behaviour={FormDesignController.behaviour(state)}
+      behaviourDisabled={state.pdfa ? laterMessage("form.design.pdfa") : undefined}
+      onFormat={(format) => fail(controller.setBehaviour({ format }))}
+      onValidate={(validate) => fail(controller.setBehaviour({ validate }))}
+      onCalculate={(calculate) => fail(controller.setBehaviour({ calculate }))}
+      onCalculationOrder={() => controller.showCalculationOrder(true)}
       onGeometry={(change) => fail(controller.setGeometry(change))}
       onLock={(lock) => fail(controller.setLock(lock))}
       onDuplicate={() => fail(controller.duplicate())}

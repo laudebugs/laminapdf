@@ -1,15 +1,22 @@
-// Form design's inspector (Paper P05): the selected field's name, accessible label, options, flags
-// and position, the signature field's lock, then Duplicate and Delete. Position is the typed way to
-// every drag (WCAG 2.5.7). Each commit, a name on Enter or blur, a toggle, an option, is one edit
+// Form design's inspector (Paper P05): the selected field's name, accessible label, options, flags,
+// format, validation and calculation, position and a signature field's lock, then Duplicate and
+// Delete. Position is the typed way to every drag (WCAG 2.5.7). Each commit, a name on Enter or blur, a toggle, an option, is one edit
 // the app makes; this draws what it is given and says what a person changed.
 
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, IconButton } from "../components/button.js";
 import { Checkbox, Radio, RadioGroup, Switch } from "../components/choice.js";
-import { TextInput } from "../components/field.js";
 import { Notice } from "../components/notice.js";
 import { NumberField } from "../content/inspector.js";
 import { laterMessage } from "../later-messages.js";
+import { CommittedText } from "./committed-text.js";
+import {
+  DesignBehaviour,
+  type DesignBehaviourView,
+  type DesignCalculation,
+  type DesignFormat,
+  type DesignRange,
+} from "./design-behaviour.js";
 
 /** The kinds of field the inspector knows. */
 export type DesignKind = "text" | "checkBox" | "radioGroup" | "comboBox" | "listBox" | "pushButton" | "signature";
@@ -89,50 +96,22 @@ export interface DesignInspectorProps {
   readonly onGeometry: (change: Partial<DesignGeometry>) => void;
   /** Sets what signing the field locks. */
   readonly onLock: (lock: DesignLock) => void;
+  /** A text field's or dropdown's format, validation and calculation; undefined while unread. */
+  readonly behaviour?: DesignBehaviourView | undefined;
+  /** Why the behaviour can't change (a PDF/A file); undefined when it can. */
+  readonly behaviourDisabled?: string | undefined;
+  /** Sets or (`null`) removes the format. */
+  readonly onFormat?: (format: DesignFormat | null) => void;
+  /** Sets or (`null`) removes the validation. */
+  readonly onValidate?: (range: DesignRange | null) => void;
+  /** Sets or (`null`) removes the calculation. */
+  readonly onCalculate?: (calculation: DesignCalculation | null) => void;
+  /** Opens the Calculation order dialog. */
+  readonly onCalculationOrder?: () => void;
   /** Copies the field under a new name. */
   readonly onDuplicate: () => void;
   /** Deletes the field, or every selected one. */
   readonly onDelete: () => void;
-}
-
-/** A text committed when the field loses focus or Enter is pressed; it follows the value it is given. */
-function CommittedText({
-  label,
-  value,
-  description,
-  errorMessage,
-  area,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  description?: string;
-  errorMessage?: string | undefined;
-  area?: boolean;
-  onCommit: (text: string) => void;
-}): ReactNode {
-  const [field, setField] = useState({ shown: value, text: value, handed: undefined as string | undefined });
-  const current = field.shown === value ? field : { shown: value, text: value, handed: undefined };
-  if (current !== field) setField(current);
-  // Enter commits, and the blur that follows must not commit the same text again: one edit, one step.
-  const commit = (again = false) => {
-    if (current.text === value || (!again && current.text === current.handed)) return;
-    setField({ ...current, handed: current.text });
-    onCommit(current.text);
-  };
-  return (
-    <TextInput
-      label={label}
-      value={current.text}
-      onChange={(text) => setField({ ...current, text })}
-      onBlur={() => commit()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && area !== true) commit(true);
-      }}
-      {...(description === undefined ? {} : { description })}
-      {...(errorMessage === undefined ? {} : { errorMessage })}
-    />
-  );
 }
 
 /** The options: a row each with Move up and Remove, then Add option. */
@@ -340,6 +319,20 @@ function OneField({ field, props }: { field: DesignFieldView; props: DesignInspe
         </Switch>
       ) : null}
       {field.kind === "signature" || field.kind === "pushButton" ? null : <FlagFields field={field} props={props} />}
+      {(field.kind === "text" || field.kind === "comboBox") && props.behaviour !== undefined ? (
+        <DesignBehaviour
+          // A function chosen and waiting for its fields belongs to this field, not the next one selected.
+          key={field.name}
+          kind={field.kind}
+          behaviour={props.behaviour}
+          sources={field.others}
+          disabled={props.behaviourDisabled}
+          onFormat={(format) => props.onFormat?.(format)}
+          onValidate={(range) => props.onValidate?.(range)}
+          onCalculate={(calculation) => props.onCalculate?.(calculation)}
+          onCalculationOrder={props.onCalculationOrder}
+        />
+      ) : null}
       <PositionFields geometry={field.geometry} onChange={props.onGeometry} />
       {field.lock === undefined ? null : <LockFields lock={field.lock} others={field.others} onChange={props.onLock} />}
     </>

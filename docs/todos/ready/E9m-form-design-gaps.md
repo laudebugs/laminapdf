@@ -34,7 +34,7 @@ Close what [E9c](../done/E9c-form-design-mode.md) records under "As built" as le
 
 **Out of scope**
 
-- Format, validation, calculation and tab order → [E9h](E9h-behaviour-and-tab-order-ui.md). Detection → [E9i](E9i-field-detection-review-ui.md).
+- Format, validation, calculation and tab order → [E9h](../done/E9h-behaviour-and-tab-order-ui.md). Detection → [E9i](E9i-field-detection-review-ui.md).
 
 ## Tasks
 

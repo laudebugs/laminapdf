@@ -61,6 +61,18 @@ export function designCommands(): Command<undefined>[] {
       // A date field is a text field with a date format, which no op writes yet: the command says so.
       return tool === "date" ? { ...command, enabled: () => laterMessage("form.design.dateLater") } : command;
     }),
+    designCommand("form-design.edit-calculation-order", { keywords: ["calculation", "order", "total", "sum"] }),
+    designCommand("form-design.toggle-tab-order", {
+      icon: "tab-order",
+      keywords: ["tab", "order", "keyboard", "focus"],
+    }),
+    designCommand("form-design.set-tab-order", { keywords: ["tab", "order", "rows", "columns"] }),
+    designCommand("form-design.move-tab-stop-up", { keywords: ["tab", "order", "earlier"] }),
+    designCommand("form-design.move-tab-stop-down", { keywords: ["tab", "order", "later"] }),
+    designCommand("form-design.use-nearby-text", { home: ["inspector"], keywords: ["label", "accessible", "tooltip"] }),
+    designCommand("form-design.focus-next-unlabelled-field", {
+      keywords: ["label", "accessible", "screen reader", "missing"],
+    }),
     designCommand("form-design.toggle-snap", { icon: "snap-to-grid", keywords: ["grid", "align", "guides"] }),
     designCommand("form-design.rename-field", { home: ["inspector"], keywords: ["name"] }),
     designCommand("form-design.set-field-label", { home: ["inspector"], keywords: ["label", "tooltip", "accessible"] }),

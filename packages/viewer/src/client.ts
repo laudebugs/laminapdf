@@ -1148,6 +1148,15 @@ export class ViewerClient {
     return this.call("formScripts", [], { priority: "background", ...options });
   }
 
+  /**
+   * The IDs of the form's calculated fields in the order their calculations run: the form's
+   * calculation order (`/CO`), then any it misses.
+   */
+  async calculationOrder(options: ViewerCallOptions = {}) {
+    await this.#firstDraw?.wait(options.signal);
+    return this.call("calculationOrder", [], { priority: "background", ...options });
+  }
+
   /** The order Tab visits page `index`'s widgets in, as the page asks (`/Tabs`). */
   async tabOrder(index: number, options: ViewerCallOptions = {}) {
     await this.#firstDraw?.wait(options.signal);

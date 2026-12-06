@@ -17,7 +17,7 @@ Every field on the page is drawn in design style: a dashed edge, a tint and the 
 
 Pick a tool: **Text field**, **Check box**, **Radio group**, **Dropdown**, **List box**, **Button** or **Signature**. Then drag on the page to draw the field the size you want, or click to place it at the tool's usual size. The new field gets a name such as `text_1` and is selected, and the tool goes back to **Select**. Escape puts a tool down without drawing.
 
-A radio group starts with two buttons, one below the other; a dropdown and a list box start with three options. Change them in the inspector. The **Date** tool is listed but off: a date field is a text field with a date format, and formats are not in this version yet.
+A radio group starts with two buttons, one below the other; a dropdown and a list box start with three options. Change them in the inspector. The **Date** tool is listed but off: a date field is a text field with a date format, so for now draw a text field and give it a date format.
 
 ## Select, move and resize
 
@@ -37,6 +37,32 @@ The inspector shows the selected field:
 - **When filling in** sets **Required** and **Read-only**, and **Several lines** for a text field. Select several fields to set Required and Read-only on all of them as one step.
 - **Duplicate field** copies a field under a new name, and **Delete field** removes it. Both are undoable.
 
+## Format, check and calculate a value
+
+A text field's inspector has three more sections, and a dropdown's has **Validation**. Other PDF readers apply each one as the form is filled in, and so does Fill & Sign.
+
+- **Format** shows the value as a number, a percentage, a date or a time, or as a US ZIP code, phone number or social security number. A number can have decimal places, a currency symbol before or after it, and a way to show negative numbers.
+- **Validation** turns away a number below the **Smallest value** or above the **Largest value**. Leave one empty to have no limit at that end.
+- **Calculation** makes the value the sum, the average, the product, the smallest or the largest of the fields you tick. A field with a calculation shows **Calculation order…**: a total that reads another total has to come after it, so move it down the list.
+
+If a field was set up by a script Lamina PDF doesn't recognise, the inspector says so, and your setting replaces the script. On a PDF/A file all three sections are off, because PDF/A doesn't allow them.
+
+## Set the tab order
+
+**Tab order** on the toolbar shows the order the Tab key goes through the fields. A numbered badge on each field shows its place, and the **Fields** tab lists the page's fields in that order. On a file that claims PDF/UA, Tab must follow the document structure, so that is the only order offered. The field tools pause until you press **Tab order** again.
+
+- Choose **Rows, left to right** or **Columns, top to bottom** to order the whole page at once. **Document structure** follows the file's tags, the order screen readers read in, so it needs a tagged file.
+- Click fields on the page in the order Tab should follow. The fields you click come first, in the order you clicked them, and Escape starts again.
+- Select a field in the list and use **Move up** and **Move down**, or Alt with the up and down arrows. The **Tab stop** box in the inspector takes the number you want.
+
+Each change to the order is one undo step.
+
+## Label every field
+
+A field without an accessible label is read out as only its kind, such as "text field, blank". In tab order mode, a field without a label shows **No label** beside its badge, and the toolbar counts how many there are. Press the count to go to the next of them.
+
+The inspector shows what screen readers will say. **Use nearby text** fills in the label from the words closest to the field, such as "Name" beside a name box; check it, and type your own if it's wrong. In a tagged file, **Also tag new fields for screen readers** adds the fields you draw to the file's structure.
+
 ## Lock fields with a signature
 
 A signature field can lock other fields once it is signed. Select it and turn on **Lock these fields when signed**, then choose every field, only the fields you tick, or every field except those you tick. Changing a locked field after signing breaks that signature.
@@ -47,4 +73,4 @@ On a file with a certification, or a signature that locks a field, the first cha
 
 ## Not here yet
 
-Number, date and other formats, validation, calculations and the tab order are not in this version. Fields from a scanned form can't be found automatically yet either.
+Validation checks a range; to limit a value to a list, use a dropdown. Finding fields on a scanned form, and tagging fields Lamina PDF didn't draw, come in a later version.

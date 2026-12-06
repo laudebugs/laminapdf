@@ -57,7 +57,12 @@ type StepId =
   | "lock"
   | "duplicate"
   | "delete"
-  | "deleteMany";
+  | "deleteMany"
+  | "format"
+  | "validate"
+  | "calculate"
+  | "calculationOrder"
+  | "tabOrder";
 
 /** A rectangle in the page's user space, as the ops take it. */
 export interface UserRect {
@@ -201,13 +206,23 @@ export interface NewWidget {
   readonly export?: string;
 }
 
-/** The `createField` op for a new field of `tool` called `name`. */
-export function createOp(tool: DesignTool, name: string, widgets: readonly NewWidget[], words: FieldWords): Op {
+/**
+ * The `createField` op for a new field of `tool` called `name`. A tagged file tags it unless
+ * `tagged` is false.
+ */
+export function createOp(
+  tool: DesignTool,
+  name: string,
+  widgets: readonly NewWidget[],
+  words: FieldWords,
+  tagged = true,
+): Op {
   const radio = tool === "radio";
   return {
     op: "createField",
     args: {
       name,
+      ...(tagged ? {} : { tagged: false }),
       kind: specOf(tool, words),
       widgets: widgets.map((w, i) => ({
         page: w.page,

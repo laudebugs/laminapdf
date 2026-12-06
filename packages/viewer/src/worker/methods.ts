@@ -109,6 +109,7 @@ import {
 import { find, forgetSearch } from "./find.js";
 import { exportFormData, planFormImport } from "./form-data.js";
 import {
+  calculationOrder,
   forgetForm,
   formActions,
   formBehaviours,
@@ -390,6 +391,7 @@ export const viewerMethods: Readonly<Record<string, ExtensionMethod>> = {
   formActions: { run: ([id], { signal }) => formActions(id as string, signal) },
   submitRequest: { run: ([id, index], { signal }) => submitRequest(id as string, index as number, signal) },
   formBehaviours: { run: (_, { signal }) => formBehaviours(signal) },
+  calculationOrder: { run: (_, { signal }) => calculationOrder(signal) },
   formShown: { run: (_, { signal }) => formShown(signal) },
   validateField: { run: ([id, text], { signal }) => validateField(id as string, text as string, signal) },
   formScripts: { run: (_, { signal }) => formScripts(signal) },

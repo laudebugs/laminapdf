@@ -739,6 +739,7 @@ export interface Methods {
   submitRequest: { params: [id: string, index: number]; result: SubmitRequest };
   /** What each text and combo field's helper calls do, by field ID; only fields that have any. */
   formBehaviours: { params: []; result: Record<string, FieldBehaviour> };
+  calculationOrder: { params: []; result: string[] };
   /** What each formatted text field shows for its value, by field ID. */
   formShown: { params: []; result: Record<string, ShownText> };
   /** `text` checked as field `id` would commit it, and what it would show; nothing changes. */
