@@ -332,7 +332,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_425244539.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_451830.pdf": {
@@ -408,7 +408,7 @@
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_555784.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "Hayro-only noise: the last one or two pixel rows of the page change between the two renders. PDFium agrees with us. (Same as bug_551460.pdf.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_572871.pdf": {
@@ -416,7 +416,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_601362.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_620428.pdf": {
@@ -456,7 +456,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/bug_757705.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "UNEXAMINED (E7j): not text-box or renderer noise that the pictures settle. issue19176 is an 11 x 14 px page where the 2 px margin covers most of it; bug_757705 shows the box above the changed text; bug_1151216 changes digits beside a content rectangle. To be classified.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/bug_765384.pdf": {
@@ -672,7 +672,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfium/testing/resources/pixel/bug_1308.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfium/testing/resources/pixel/bug_1484283.pdf": {
@@ -828,7 +828,7 @@
     "outcome": "refused:save: would-invalidate-signatures"
   },
   "pdfjs/test/pdfs/ArabicCIDTrueType.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/Brotli-Prototype-FileA.pdf": {
@@ -900,7 +900,7 @@
     "outcome": "refused:apply: missing-glyph"
   },
   "pdfjs/test/pdfs/bug1151216.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "UNEXAMINED (E7j): not text-box or renderer noise that the pictures settle. issue19176 is an 11 x 14 px page where the 2 px margin covers most of it; bug_757705 shows the box above the changed text; bug_1151216 changes digits beside a content rectangle. To be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1308536.pdf": {
@@ -908,7 +908,7 @@
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1365930.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1513120_reduced.pdf": {
@@ -920,7 +920,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/bug1539074.1.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1669097.pdf": {
@@ -1004,7 +1004,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/bug1919513.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1922766.pdf": {
@@ -1016,11 +1016,11 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/bug1947248_forms.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1947248_text.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/bug1953099.pdf": {
@@ -1140,7 +1140,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue10084_reduced.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue10519_reduced.pdf": {
@@ -1160,7 +1160,7 @@
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11555.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11713.pdf": {
@@ -1168,7 +1168,7 @@
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue11768_reduced.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue12295.pdf": {
@@ -1212,7 +1212,7 @@
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue15441.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue15443.pdf": {
@@ -1248,7 +1248,7 @@
     "outcome": "refused:password-required"
   },
   "pdfjs/test/pdfs/issue15977_reduced.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue16021.pdf": {
@@ -1276,7 +1276,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue18059.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue18072.pdf": {
@@ -1284,7 +1284,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue18099_reduced.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue18305.pdf": {
@@ -1308,7 +1308,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue19176.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "UNEXAMINED (E7j): not text-box or renderer noise that the pictures settle. issue19176 is an 11 x 14 px page where the 2 px margin covers most of it; bug_757705 shows the box above the changed text; bug_1151216 changes digits beside a content rectangle. To be classified.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue19360.pdf": {
@@ -1336,7 +1336,7 @@
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue19800.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue20062.pdf": {
@@ -1368,15 +1368,15 @@
     "outcome": "refused:apply: missing-glyph"
   },
   "pdfjs/test/pdfs/issue2391-2.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue2833.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue3323.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue3371.pdf": {
@@ -1388,7 +1388,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue4304.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue4461.pdf": {
@@ -1412,7 +1412,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/issue5972.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue5994.pdf": {
@@ -1460,11 +1460,11 @@
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue8960_reduced.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue9084.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/issue9105_other.pdf": {
@@ -1544,7 +1544,7 @@
     "outcome": "refused:nothing-to-edit"
   },
   "pdfjs/test/pdfs/pr12564.pdf": {
-    "note": "UNEXAMINED beyond the first run (E7j): more than 60 px (or not near the box) change outside the edited boxes. Not a Type 3 font and not a known renderer difference; to be classified.",
+    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/pr6531_1.pdf": {
