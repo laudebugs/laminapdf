@@ -30,7 +30,8 @@ describe("Page marks controller", () => {
     const edit = gate();
     const engine = {
       getState: () => ({ pages: [{ id: "p1", label: "1" }], title: "report" }),
-      view: () => probe.promise,
+      wouldViolate: () => probe.promise.then(() => []),
+      conformance: () => probe.promise.then(() => ({})),
     };
     const apply = vi.fn(() => edit.promise);
     const viewer = {
@@ -52,7 +53,7 @@ describe("Page marks controller", () => {
     });
     await vi.waitFor(() => expect(apply).toHaveBeenCalled());
     // The probe answers while the edit is being made, and replaces the dialog's object.
-    probe.open({ client: { wouldViolate: async () => [], metadata: async () => ({}) } });
+    probe.open(undefined);
     await vi.waitFor(() => expect(marks.getState().dialog?.canHide).toBe(true));
     edit.open();
     await applying;

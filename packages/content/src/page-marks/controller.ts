@@ -220,10 +220,9 @@ export class PageMarksController {
   async #probe(dialog: OpenMarks): Promise<void> {
     const first = this.#engine.getState().pages[0]?.id;
     try {
-      const { client } = await this.#engine.view();
       const [violations, metadata] = await Promise.all([
-        first === undefined ? [] : client.wouldViolate([probeOp(first)]),
-        client.metadata(),
+        first === undefined ? [] : this.#engine.wouldViolate([probeOp(first)]),
+        this.#engine.conformance(),
       ]);
       const signed = violations.map((v) => ({
         restriction: v.restriction as SignatureRestriction["restriction"],

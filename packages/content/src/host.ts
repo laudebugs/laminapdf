@@ -7,23 +7,23 @@ import type {
   AnnotFont,
   ContentTextRun,
   ObjectRef,
+  Op,
   PageMarkInfo,
   PageObject,
   PathDetails,
   TextEditReport,
   TextRunRef,
+  Violation,
 } from "@laminapdf/sdk";
 import type { ExternalStore } from "@laminapdf/ui";
 import type { ClaimsView } from "@laminapdf/ui/editing";
-import type { OpenedDocument, RenderedBitmap, Viewer, ViewerClient } from "@laminapdf/viewer";
+import type { OpenedDocument, RenderedBitmap } from "@laminapdf/viewer";
 
 /** One page of the open document, as the engine lists it (its ID, size and label). */
 export type ContentPage = OpenedDocument["pages"][number];
 
 /** The open document and its worker, as Edit mode reads them. */
 export interface ContentEngine {
-  /** The open document's view and its worker client, once both are ready. */
-  view(): Promise<{ readonly viewer: Viewer; readonly client: ViewerClient }>;
   /** The document's pages and its metadata title. */
   getState(): { readonly pages: readonly ContentPage[]; readonly title: string | undefined };
   /** Keeps `bytes` (a picture or a font) in the document's session and answers the ID an edit names them by. */
@@ -40,8 +40,22 @@ export interface ContentEngine {
   planEditText(index: number, run: TextRunRef, text: string, fonts?: readonly AnnotFont[]): Promise<TextEditReport>;
   /** The page marks (headers, footers, watermarks, Bates numbers) on each page, page by page. */
   pageMarks(): Promise<PageMarkInfo[][]>;
+  /** The signatures `ops` would break, so a page mark on a signed file can say so before it is added. */
+  wouldViolate(ops: readonly Op[]): Promise<Violation[]>;
+  /** The PDF/A and PDF/UA claims of the file's metadata: a PDF/UA file wants alternative text for a picture. */
+  conformance(): Promise<Conformance>;
+  /** Makes later edits in a copy of the document that can lay out text, for the text tool and text boxes. */
+  editInTextCopy(): Promise<void>;
   /** Page `index` drawn at `scale` (1 = 72 dpi); the caller closes the bitmap. */
   thumbnail(index: number, scale: number, signal: AbortSignal): Promise<RenderedBitmap>;
+}
+
+/** The standards a file's metadata claims. */
+export interface Conformance {
+  /** The PDF/A part and conformance (`"2B"`), if any. */
+  readonly pdfa?: string | undefined;
+  /** The PDF/UA part, if any. */
+  readonly pdfua?: number | undefined;
 }
 
 /** Saving, as Edit mode reads it: what the file claims, and where Fix it sends a person. */
