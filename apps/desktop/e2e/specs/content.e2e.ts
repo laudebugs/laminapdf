@@ -154,11 +154,8 @@ async function opacityShown(): Promise<string> {
 async function symbol(name: string): Promise<void> {
   await $('//*[contains(@class, "paper-inspector")]//button[normalize-space(.)="Insert symbol…"]').click();
   const picker = await dialog("Insert symbol");
-  const opened = await boxState();
   await picker.$("aria/Search symbols").setValue(name);
-  const searched = await boxState();
   await picker.$(`//button[@aria-label=${JSON.stringify(name)} or normalize-space(.)=${JSON.stringify(name)}]`).click();
-  console.log(`symbol: box at open ${opened}, after search ${searched}, after pick ${await boxState()}`);
   await picker.$("button=Done").click();
   await picker.waitForDisplayed({ reverse: true, timeoutMsg: "Insert symbol stayed open" });
 }
@@ -177,16 +174,6 @@ async function typedInto(box: ChainablePromiseElement, text: string): Promise<vo
     .catch(() => {
       throw new Error(`the box holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`);
     });
-}
-
-/** The text box's value, caret and focus, for a failure's log. */
-function boxState(): Promise<string> {
-  return browser.execute(() => {
-    const box = globalThis.document.querySelector<HTMLTextAreaElement>("textarea.lamina-content-editor:not([hidden])");
-    if (box === null) return "none";
-    const focused = globalThis.document.activeElement === box;
-    return JSON.stringify({ value: box.value, caret: [box.selectionStart, box.selectionEnd], focused });
-  });
 }
 
 /** Waits until `count` edits are unsaved. */
@@ -249,8 +236,6 @@ describe("Edit mode", () => {
     // Typed into the box itself: WebDriver focuses it first, where keys sent to the window can
     // arrive before it has the focus.
     await box.addValue("Reviewed ");
-    // WebKitGTK's and WebView2's drivers can answer before the keys have landed; opening the picker
-    // first would send the rest into its search field.
     await typedInto(box, "Reviewed ");
     await symbol("right arrow");
     await typedInto(box, "Reviewed →");

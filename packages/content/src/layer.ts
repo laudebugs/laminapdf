@@ -270,7 +270,12 @@ export class ContentLayer {
     editor.addEventListener("focus", () => this.#host.onTypeResume());
     editor.addEventListener("blur", (event) => {
       // A box taken off the page loses the focus too; there is nothing of its to end.
-      if (!editor.hidden) this.#host.onTypeEnd("away", event.relatedTarget as Element | null);
+      if (editor.hidden) return;
+      // What the box holds is what was typed. Kept now, since the box stays open while the focus
+      // is in the inspector or a dialog, and drawing it without the focus writes the kept text
+      // back: keys that came without an input event (WebKitGTK's and WebView2's WebDriver) would go.
+      this.#host.onType(editor.value);
+      this.#host.onTypeEnd("away", event.relatedTarget as Element | null);
     });
     const handles = new Map<HandleName | "turn", HTMLElement>();
     root.append(svg, labels);
