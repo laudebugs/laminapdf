@@ -383,13 +383,10 @@ export class ContentController {
       this.#viewer.edits.subscribe(() => this.#refreshSoon()),
     );
     // Text goes through the text-laying copy of the document, as Comment mode's text boxes do.
-    this.#textCopy ??= this.#engine
-      .view()
-      .then(({ client }) => client.editInTextCopy({ text: true }))
-      .catch((error: unknown) => {
-        this.#textCopy = undefined;
-        console.error("Edit mode couldn't open the text copy", error);
-      });
+    this.#textCopy ??= this.#engine.editInTextCopy().catch((error: unknown) => {
+      this.#textCopy = undefined;
+      console.error("Edit mode couldn't open the text copy", error);
+    });
     this.#prefetch();
     this.#render();
     // A line or a box that couldn't be saved when the mode was left is back, with its fields.
@@ -552,8 +549,7 @@ export class ContentController {
   /** Whether the open document claims PDF/UA, which wants alternative text on every picture. */
   async #claimsPdfUa(): Promise<boolean> {
     try {
-      const { client } = await this.#engine.view();
-      return (await client.metadata()).pdfua !== undefined;
+      return (await this.#engine.conformance()).pdfua !== undefined;
     } catch {
       return false;
     }

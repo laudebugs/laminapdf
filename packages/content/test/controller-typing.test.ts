@@ -105,7 +105,7 @@ async function world(objects: AddedObject[] = []) {
     planEditText: async () => {
       throw Object.assign(new Error("the font has no glyph for U+2211"), { code: "missing-glyph" });
     },
-    view: async () => ({ client: { editInTextCopy: async () => undefined } }),
+    editInTextCopy: async () => undefined,
   };
   const made: FakeElement[] = [];
   vi.stubGlobal("document", {

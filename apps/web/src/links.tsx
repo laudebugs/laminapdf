@@ -17,10 +17,10 @@ import {
   linkWords,
   mailParts,
   mailUri,
+  toolsOf,
 } from "@laminapdf/ui/editing";
 import { externalLink, type Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { toolsOf } from "./edit-tools.tsx";
 import type { Engine } from "./session.ts";
 
 /** The event the selection toolbar's Make link dispatches on the viewer's element. */

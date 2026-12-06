@@ -5,8 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync 
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { Key } from "webdriverio";
-import { fixture, invoke, menuClick, openAndWait, queuePick } from "../app.ts";
+import { closeEveryTab, fixture, invoke, menuClick, openAndWait, queuePick } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "organise-documents");
@@ -137,19 +136,6 @@ async function seen(): Promise<string> {
       texts,
     });
   });
-}
-
-/** Closes every tab, answering Close without saving for one with edits. */
-async function closeEveryTab(): Promise<void> {
-  await browser.keys(Key.Escape);
-  for (let tries = 0; tries < 20; tries++) {
-    if (await $("button=Choose a file").isExisting()) return;
-    await menuClick("cmd:tab.close");
-    const ask = $("[role=alertdialog]");
-    if (await ask.isExisting()) await ask.$("button=Close without saving").click();
-    await browser.pause(150);
-  }
-  throw new Error("the window didn't go back to its start screen");
 }
 
 /**

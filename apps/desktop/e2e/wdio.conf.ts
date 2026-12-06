@@ -92,6 +92,7 @@ export const config: WebdriverIO.Config = {
     "properties",
     "organise",
     "organise-documents",
+    "content",
     "sanitise",
     "protect",
   ]),

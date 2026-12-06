@@ -134,7 +134,7 @@ export class PageMarksController {
 
   /** The open document's name, which `[File name]` stands for. */
   fileName(): string {
-    return this.#engine.getState().title ?? "";
+    return this.#engine.getState().fileName;
   }
 
   /** Page `page`'s size in points. */
@@ -219,23 +219,21 @@ export class PageMarksController {
   /** Reads what the file says of saving a mark: a signature it would break, and whether it holds optional content. */
   async #probe(dialog: OpenMarks): Promise<void> {
     const first = this.#engine.getState().pages[0]?.id;
-    try {
-      const { client } = await this.#engine.view();
-      const [violations, metadata] = await Promise.all([
-        first === undefined ? [] : client.wouldViolate([probeOp(first)]),
-        client.metadata(),
-      ]);
-      const signed = violations.map((v) => ({
-        restriction: v.restriction as SignatureRestriction["restriction"],
-        ...(v.permission === undefined ? {} : { permission: v.permission }),
-        ...(v.signature.revision === undefined ? {} : { revision: v.signature.revision }),
-      }));
-      if (this.#state.dialog?.opening === dialog.opening && !this.#disposed) {
-        this.#set({ dialog: { ...dialog, signed, canHide: !(metadata.pdfa ?? "").startsWith("1") } });
-      }
-    } catch {
-      // The notes are an extra: without them the dialog still adds the mark, and leaves out the one
-      // choice (a layer a reader can hide) that a PDF/A-1 file would refuse.
+    // Each answer is an extra, read on its own so one failing keeps the other: without the
+    // signatures the dialog warns of none; without the claims it leaves out the one choice (a layer
+    // a reader can hide) that a PDF/A-1 file would refuse.
+    const [violations, metadata] = await Promise.allSettled([
+      first === undefined ? [] : this.#engine.wouldViolate([probeOp(first)]),
+      this.#engine.conformance(),
+    ]);
+    const signed = (violations.status === "fulfilled" ? violations.value : []).map((v) => ({
+      restriction: v.restriction as SignatureRestriction["restriction"],
+      ...(v.permission === undefined ? {} : { permission: v.permission }),
+      ...(v.signature.revision === undefined ? {} : { revision: v.signature.revision }),
+    }));
+    const canHide = metadata.status === "fulfilled" && !(metadata.value.pdfa ?? "").startsWith("1");
+    if (this.#state.dialog?.opening === dialog.opening && !this.#disposed) {
+      this.#set({ dialog: { ...dialog, signed, canHide } });
     }
   }
 

@@ -17,6 +17,8 @@
 
 The desktop reader gets the Page marks dialog and Manage page marks that [E6g](../done/E6g-page-marks-dialog.md) built for the web. E6g's controller and dialogs are in `@laminapdf/content` (`src/page-marks/`, moved there by [E6j](../ongoing/E6j-desktop-content-tools.md)'s step 2) and `@laminapdf/ui`; the desktop has its own engine client, so the two calls the web's viewer client gained, `pageMarks()` and `textRuns(index)`, have to cross the engine protocol first. E6g left the desktop out, as [E6e](../done/E6e-content-tools-ui.md) did, because that work is another agent's.
 
+Found by E6j (2026-12-06): E6j's step 3a mounts Edit mode on the desktop, Page marks included, and both calls cross the protocol (`Query::TextRuns`, `Query::PageMarks`) with a protocol round-trip test and an engine test. What is left here is the scenarios for each kind of mark and the capability rows.
+
 ## Context
 
 - [E6g](../done/E6g-page-marks-dialog.md) and [A03](../../design/paper/add-edit-content.md#a03-watermark-header-and-footer-dialog)

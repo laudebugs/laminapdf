@@ -30,7 +30,6 @@ import {
 } from "@laminapdf/ui";
 import { InitialViewEditing, showInitialView } from "@laminapdf/ui/dialogs";
 import {
-  attachTools,
   ClaimBadges,
   ClaimsCheckDialog,
   ClaimsStrip,
@@ -40,13 +39,13 @@ import {
   registerEditCommands,
   type SaveSignature,
   SaveStrip,
+  useSessionTools,
 } from "@laminapdf/ui/editing";
 import { TEXT_CURSOR_PROPERTY, type Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CommentMode } from "./comment/mode.tsx";
 import { ContentMode } from "./content/mode.tsx";
 import { showEditToasts } from "./edit-toasts.ts";
-import { toolsOf } from "./edit-tools.tsx";
 import { type EditActions, HISTORY_TAB } from "./editing.tsx";
 import { FormDesignMode } from "./forms/design/mode.tsx";
 import { FormMode } from "./forms/mode.tsx";
@@ -199,33 +198,6 @@ function useOpeningPanel(engine: Engine, layout: ShellLayout): void {
   }, [opening, layout]);
 }
 
-/** Passes pointer input on the view to the interaction mode on. */
-function useTools(viewer: Viewer, reader: ReaderController): void {
-  const tools = toolsOf(viewer.edits);
-  useEffect(() => {
-    const element = viewer.element;
-    return attachTools(tools, {
-      element,
-      textCursorProperty: TEXT_CURSOR_PROPERTY,
-      scrollBy: (dx, dy) => element.scrollBy(dx, dy),
-    });
-  }, [viewer, tools]);
-  // One mode: the reader machine's. A `set-mode` turns the tool on; a name no tool has goes back
-  // to the tool on, so the machine never names a mode nothing reads.
-  useEffect(() => {
-    const follow = () => {
-      const state = reader.getState();
-      if (state.phase !== "open" || state.mode === tools.getState().current) return;
-      if (!tools.use(state.mode)) reader.setMode(tools.getState().current);
-    };
-    follow();
-    const stops = [reader.subscribe(follow), tools.subscribe(() => reader.setMode(tools.getState().current))];
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [reader, tools]);
-}
-
 /** Props of `EditingRuntime`. */
 export interface EditingRuntimeProps {
   readonly engine: Engine;
@@ -275,7 +247,7 @@ function ContentModes(props: {
     <>
       <CommentMode {...{ engine, viewer, modes, registry, layout, flow, platform, toasts, fileName }} />
       <FormMode {...{ engine, viewer, modes, registry, flow, platform, toasts, fileName }} />
-      <ContentMode {...{ engine, viewer, modes, registry, layout, flow, platform, toasts }} />
+      <ContentMode {...{ engine, viewer, modes, registry, layout, flow, platform, toasts, fileName }} />
       <FormDesignMode {...{ engine, viewer, modes, registry, layout, flow }} />
       <RedactMode {...{ engine, viewer, modes, registry, layout, flow }} />
     </>
@@ -297,7 +269,7 @@ export function EditingRuntime({
   useEffect(() => registerEditCommands(registry), [registry]);
   useEffect(() => flow.start(), [flow]);
   useEditToasts(viewer, engine, toasts);
-  useTools(viewer, engine.reader);
+  useSessionTools(viewer, engine.reader, TEXT_CURSOR_PROPERTY);
   useOpeningPanel(engine, layout);
   const guard = useCloseGuard(engine.reader, viewer);
   const unsaved = useStoreState(viewer.edits, (s) => s.history.unsaved);

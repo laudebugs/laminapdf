@@ -293,6 +293,14 @@ pub enum Query {
         /// The op's arguments (`EditText`) as JSON.
         op: String,
     },
+    /// The page marks Lamina PDF added to every page (watermarks, backgrounds, headers, footers
+    /// and Bates numbers), page by page and backgrounds first, for Manage page marks:
+    /// `PageMarkInfo[][]`.
+    PageMarks,
+    /// The document's metadata, Info and XMP read together, with the edits so far, for Edit mode's
+    /// PDF/A and PDF/UA claims: `DocumentMetadataData`. Cheap, unlike `GetProperties`, which reads
+    /// every object.
+    Metadata,
 }
 
 /// What an edit call asks of a document's edit session. `Debug` never shows an op log, which may

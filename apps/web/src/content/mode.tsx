@@ -2,19 +2,46 @@
 // save flow and tool registry, with the styles of its marks over the page.
 
 import "@laminapdf/content/layer.css";
+import type { ContentEngine } from "@laminapdf/content/host";
 import type { ContentModeProps } from "@laminapdf/content/mode";
 import { ContentMode as SharedContentMode } from "@laminapdf/content/mode";
-
-export { ContentInspectorView, contentActions } from "@laminapdf/content/mode";
-
-import type { ReactNode } from "react";
-import { toolsOf } from "../edit-tools.tsx";
+import { toolsOf } from "@laminapdf/ui/editing";
+import { type ReactNode, useMemo, useRef } from "react";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 
+export { ContentInspectorView, contentActions } from "@laminapdf/content/mode";
+
+/** The web engine as Edit mode reads it: the document's calls, and the worker's for its claims and the text copy. `fileName` answers the open file's name. */
+function contentEngine(engine: Engine, fileName: () => string): ContentEngine {
+  return {
+    getState: () => ({ pages: engine.getState().pages, fileName: fileName() }),
+    addBlob: (bytes) => engine.addBlob(bytes),
+    addedObjects: (index) => engine.addedObjects(index),
+    contentObjects: (index) => engine.contentObjects(index),
+    pathDetails: (index, object) => engine.pathDetails(index, object),
+    textRuns: (index) => engine.textRuns(index),
+    planEditText: (index, run, text, fonts) => engine.planEditText(index, run, text, fonts),
+    pageMarks: () => engine.pageMarks(),
+    wouldViolate: (ops) => engine.wouldViolate(ops),
+    conformance: async () => (await engine.view()).client.metadata(),
+    editInTextCopy: async () => (await engine.view()).client.editInTextCopy({ text: true }),
+    thumbnail: (index, scale, signal) => engine.thumbnail(index, scale, signal),
+  };
+}
+
 /** Edit mode, registered while a document is open. */
 export function ContentMode(
-  props: Omit<ContentModeProps, "engine" | "flow" | "tools"> & { readonly engine: Engine; readonly flow: SaveFlow },
+  props: Omit<ContentModeProps, "engine" | "flow" | "tools"> & {
+    readonly engine: Engine;
+    readonly flow: SaveFlow;
+    /** The open file's name, which a page mark's [File name] stands for. */
+    readonly fileName: string;
+  },
 ): ReactNode {
-  return <SharedContentMode {...props} tools={toolsOf(props.viewer.edits)} />;
+  // The name changes on Save as without a new engine, so the adapter reads it as it is now.
+  const name = useRef(props.fileName);
+  name.current = props.fileName;
+  const engine = useMemo(() => contentEngine(props.engine, () => name.current), [props.engine]);
+  return <SharedContentMode {...props} engine={engine} tools={toolsOf(props.viewer.edits)} />;
 }

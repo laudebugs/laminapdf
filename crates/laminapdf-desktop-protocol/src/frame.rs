@@ -204,6 +204,8 @@ mod tests {
                 op: r#"{"page":"p1.0","run":{"object":{"ordinal":2,"hash":"00000000000000ff"},"start":0,"end":3},"text":"Hi"}"#
                     .into(),
             },
+            Query::PageMarks,
+            Query::Metadata,
         ];
         let asked = queries
             .into_iter()

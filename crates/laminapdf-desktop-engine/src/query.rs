@@ -1,7 +1,7 @@
 //! The reads the Organise mode asks of a document as its edits leave it (`ToEngine::Query`): what
 //! an op log would break before it applies, a page's boxes for Page boxes…, and the label ranges
 //! for Page labels…; the panels' reads; and Edit mode's, of what the pages draw and what was added
-//! to them. Each answer is JSON in `@laminapdf/sdk`'s shape (`Violation[]`,
+//! to them, the page marks among it. Each answer is JSON in `@laminapdf/sdk`'s shape (`Violation[]`,
 //! `PageBoxesRead`, `PageLabelRange[]`), which the webview reads as it is, so the web reader's
 //! dialogs run unchanged over it.
 
@@ -77,6 +77,14 @@ pub(crate) fn answer(doc: &Document, query: &Query) -> Result<String, String> {
             &doc.page_text(*index, &TextOptions::new()).map_err(code)?,
         )),
         Query::AddedObjects { index } => serde_json::to_string(&doc.added_objects(*index).map_err(code)?),
+        Query::PageMarks => {
+            let pages = doc.page_count().map_err(code)?;
+            let marks = (0..pages)
+                .map(|index| doc.page_marks(index))
+                .collect::<Result<Vec<_>, _>>();
+            serde_json::to_string(&marks.map_err(code)?)
+        }
+        Query::Metadata => serde_json::to_string(&doc.metadata().map_err(code)?),
         Query::ContentObjects { index } => serde_json::to_string(
             &doc.content_objects(*index)
                 .map_err(code)?
@@ -549,6 +557,17 @@ mod tests {
                 answer(&doc, &Query::AttachmentChecksum { id: "e9999".into() }).is_err()
             ),
             (Err("invalid-argument".to_owned()), true)
+        );
+    }
+
+    #[test]
+    fn the_metadata_should_answer_the_authors_with_the_edits_so_far() {
+        let metadata = json(&open("golden/metadata.pdf"), &Query::Metadata);
+        assert!(
+            metadata["authors"]
+                .as_array()
+                .is_some_and(|authors| authors.iter().any(|a| a.as_str() == Some("Ada Lovelace"))),
+            "{metadata}"
         );
     }
 

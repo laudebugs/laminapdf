@@ -794,6 +794,16 @@ export class DesktopEngineClient implements ViewerEngine {
     return this.#read("path_details", { index, object: JSON.stringify(object) });
   }
 
+  /** The page marks on every page, page by page and backgrounds first, as the edits leave them. */
+  pageMarks(): ReturnType<ViewerClient["pageMarks"]> {
+    return this.#read("page_marks", {});
+  }
+
+  /** The document's metadata, Info and XMP read together, with the edits so far; unlike `properties`, it reads no other object. */
+  metadata(): ReturnType<ViewerClient["metadata"]> {
+    return this.#read("document_metadata", {});
+  }
+
   /** The runs of text page `index` shows, as the edits leave them, with their boxes in page space. */
   textRuns(index: number): ReturnType<ViewerClient["textRuns"]> {
     return this.#read("text_runs", { index });

@@ -371,6 +371,23 @@ export async function closeAll(): Promise<void> {
   throw new Error("the window didn't go back to its start screen");
 }
 
+/**
+ * Closes every tab, answering Close without saving for one with edits, so a scenario starts at the
+ * start screen whatever the one before it left: the run closes the tabs before a file's first
+ * scenario only.
+ */
+export async function closeEveryTab(): Promise<void> {
+  await browser.keys(Key.Escape);
+  for (let tries = 0; tries < 20; tries++) {
+    if (await $("button=Choose a file").isExisting()) return;
+    await menuClick("cmd:tab.close");
+    const ask = $("[role=alertdialog]");
+    if (await ask.isExisting()) await ask.$("button=Close without saving").click();
+    await browser.pause(150);
+  }
+  throw new Error("the window didn't go back to its start screen");
+}
+
 /** Waits until the strip shows `name` as the shown tab. */
 export async function waitForShown(name: string): Promise<void> {
   await browser.waitUntil(async () => (await shownTab()) === name, { timeoutMsg: `${name} isn't the shown tab` });

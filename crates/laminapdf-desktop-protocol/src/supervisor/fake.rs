@@ -392,6 +392,8 @@ const fn fake_answer(query: &Query) -> &'static str {
         | Query::AddedObjects { .. }
         | Query::ContentObjects { .. }
         | Query::TextRuns { .. } => "[]",
+        Query::PageMarks => "[[]]",
+        Query::Metadata => "{}",
         Query::PathDetails { .. } => r#"{"path":{"steps":[]},"lineWidth":1,"dash":[]}"#,
         Query::PlanEditText { .. } => {
             r#"{"page":"p1.0","ordinal":2,"start":0,"end":3,"fidelity":"exact","substitutions":[],"grewBy":0}"#

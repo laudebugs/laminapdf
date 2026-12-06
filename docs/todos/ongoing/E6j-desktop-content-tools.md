@@ -21,6 +21,11 @@ Found when starting: the desktop's engine client answers none of the reads Edit 
 2. **Share the mode.** The controller, layer, inspector and text tools move into a shared package behind a host (the engine's calls, the fonts, the save flow, the page marks), with the web as the first host. No behaviour change.
 3. **Mount it on the desktop.** Edit mode in the desktop app, pictures from the OS clipboard and dragged from Finder or Explorer (converted to PNG at the edge when the core can't read them), the capability rows, the WebdriverIO scenarios and the README. This step moves the todo to `done/`.
 
+Split when step 3 started (2026-12-06), because mounting the mode and bringing in the OS's pictures each make a PR of their own:
+
+- **3a. The mode.** Edit mode mounted in the desktop window over the engine client, with Page marks, whose `pageMarks()` crosses the protocol as `Query::PageMarks`; the shared mode asks its host for the file's PDF/A and PDF/UA claims, `wouldViolate` and the text copy instead of a viewer. A WebdriverIO scenario adds text, a rectangle and a watermark, saves, and reads them back.
+- **3b. The OS's pictures.** Pictures from the OS clipboard and dragged from Finder or Explorer, HEIC and the other formats the core can't read converted to PNG at the edge, the capability rows, and the todo to `done/`.
+
 ## Goal
 
 The desktop reader gets the Edit mode that [E6e](../done/E6e-content-tools-ui.md) built for the web: the same tools, handles and inspector over the desktop engine, and the OS clipboard and Finder or Explorer drag for pictures. E6e left the desktop out because the desktop has its own engine client, so the viewer client's new `addedObjects` call has to cross the engine protocol first.

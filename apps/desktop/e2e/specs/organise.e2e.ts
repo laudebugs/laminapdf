@@ -10,7 +10,7 @@ import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Key } from "webdriverio";
-import { fixture, invoke, menuClick, openAndWait } from "../app.ts";
+import { closeEveryTab, fixture, invoke, menuClick, openAndWait } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "organise");
@@ -146,22 +146,6 @@ async function save(file: string): Promise<void> {
     timeout: 15_000,
     timeoutMsg: `${file} wasn't saved`,
   });
-}
-
-/**
- * Closes every tab, answering Close without saving for one with edits, so each scenario starts at
- * the start screen: the run closes the tabs before a file's first scenario only.
- */
-async function closeEveryTab(): Promise<void> {
-  await browser.keys(Key.Escape);
-  for (let tries = 0; tries < 20; tries++) {
-    if (await $("button=Choose a file").isExisting()) return;
-    await menuClick("cmd:tab.close");
-    const ask = $("[role=alertdialog]");
-    if (await ask.isExisting()) await ask.$("button=Close without saving").click();
-    await browser.pause(150);
-  }
-  throw new Error("the window didn't go back to its start screen");
 }
 
 /** Turns, duplicates, deletes, inserts, moves and reverses pages of flowing_report.pdf, saves, and reads the file back. */

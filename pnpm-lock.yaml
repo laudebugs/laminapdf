@@ -179,6 +179,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@laminapdf/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@laminapdf/fonts':
         specifier: workspace:*
         version: link:../../packages/fonts
