@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12p` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12c](../done/E12c-apply-content-removal.md) |
+| Depends on | [E12c](./E12c-apply-content-removal.md) |
 | ADRs | Follows [0022](../../decisions/0022-content-stream-editing.md), [0027](../../decisions/0027-coordinates-units-and-page-indexing.md) |
 | Branch | `feat/e12p-glyph-ink-boxes` |
 | PR title | `feat(text): per-glyph ink boxes for outline fonts` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1018](https://github.com/laudebugs/laminapdf/pull/1018) |
 
 ## Goal
 

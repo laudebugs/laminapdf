@@ -133,7 +133,7 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
   - a text mark that took only invisible text draws no box; its gap keeps its place under the scan, and the invisible text after it, placed from the pen, keeps its place too
   - a flat quad in a text mark (no area) takes nothing and is skipped
   - the layers outside the page content, paths, images, shadings, patterns, appearances, fonts, tags and earlier revisions (E12d, E12g, E12h, E12k, E12l, E12m, E12n)
-- **Moved to other todos:** #926, the strip's covered text, to [E12q](../../todos/ready/E12q-strip-covered-placeholder.md), since the sanitiser ships and this layout is gated; per-glyph ink boxes (#969) to [E12p](../../todos/ongoing/E12p-glyph-ink-boxes.md), and the fuzz target and the differential to [E12r](../../todos/done/E12r-redact-fuzz.md), both of which E12o waits for.
+- **Moved to other todos:** #926, the strip's covered text, to [E12q](../../todos/ready/E12q-strip-covered-placeholder.md), since the sanitiser ships and this layout is gated; per-glyph ink boxes (#969) to [E12p](../../todos/done/E12p-glyph-ink-boxes.md), and the fuzz target and the differential to [E12r](../../todos/done/E12r-redact-fuzz.md), both of which E12o waits for.
 
 **The hidden-content strip ([#926](https://github.com/laudebugs/laminapdf/issues/926)).** Covered text is a failed redaction, the case this attack targets. So [E12q](../../todos/ready/E12q-strip-covered-placeholder.md) (split out of E12c) makes `StripHiddenContent` use the same placeholder for covered glyphs and keep the exact advance for off-layer, low-contrast and tiny text, where layout matters more than width.
 
@@ -321,7 +321,7 @@ Each todo is one reviewable pull request under about 1,500 changed lines. The re
 | --- | --- | --- | --- |
 | [E12b](../../todos/done/E12b-mark-and-review.md) | `MarkRedaction`, `AnnotSpecPatch::Redact`, `redaction_marks()`, `redaction_selection()` (§3.1, the derived terms), the mark's appearance; Redact mode, the review panel, the preview; E4f's covered-text notice offers the tool | E4b, E5b, E12a | L |
 | [E12c](../../todos/done/E12c-apply-content-removal.md) | `ApplyRedactions` behind the `cfg`; areas from marks; text removal; the placeholder and line re-layout (§3.2); the overlay stream; removal of applied marks | E7c, E7e, E11h, E12b | L |
-| [E12p](../../todos/ongoing/E12p-glyph-ink-boxes.md) (split from E12c) | Per-glyph ink boxes for outline fonts (#969), before E12o | E12c | M |
+| [E12p](../../todos/done/E12p-glyph-ink-boxes.md) (split from E12c) | Per-glyph ink boxes for outline fonts (#969), before E12o | E12c | M |
 | [E12t](../../todos/ready/E12t-ink-boxes-std14-and-cff.md) (split from E12p) | Ink boxes for the standard 14 and the CFF and Type 1 programs, before E12o | E12p | M |
 | [E12q](../../todos/ready/E12q-strip-covered-placeholder.md) (split from E12c) | The strip's covered text through the placeholder layout (#926) | E12c | M |
 | [E12r](../../todos/done/E12r-redact-fuzz.md) (split from E12c) | The `redact` fuzz target and the pdf.js and PDFium extraction differential, before E12o | E12c | M |

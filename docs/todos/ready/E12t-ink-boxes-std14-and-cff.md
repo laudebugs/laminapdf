@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12p](../ongoing/E12p-glyph-ink-boxes.md) |
+| Depends on | [E12p](../done/E12p-glyph-ink-boxes.md) |
 | ADRs | Follows [0022](../../decisions/0022-content-stream-editing.md), [0027](../../decisions/0027-coordinates-units-and-page-indexing.md) |
 | Branch | `feat/e12t-ink-boxes-std14-and-cff` |
 | PR title | `feat(text): ink boxes for the standard 14 and CFF programs` |
@@ -15,7 +15,7 @@
 
 ## Goal
 
-Finish #969: [E12p](../ongoing/E12p-glyph-ink-boxes.md) fills `laminapdf_text::Glyph::ink` for embedded TrueType and OpenType programs, so a mark that meets an italic overhang or an accent takes the glyph. Glyphs in the standard 14 fonts and in programs the extractor doesn't read yet still have none, and E12o ([ungate](../ready/E12o-ungate-and-sdk.md)) must not ship removal with that gap.
+Finish #969: [E12p](../done/E12p-glyph-ink-boxes.md) fills `laminapdf_text::Glyph::ink` for embedded TrueType and OpenType programs, so a mark that meets an italic overhang or an accent takes the glyph. Glyphs in the standard 14 fonts and in programs the extractor doesn't read yet still have none, and E12o ([ungate](../ready/E12o-ungate-and-sdk.md)) must not ship removal with that gap.
 
 ## Context
 
@@ -33,7 +33,7 @@ Finish #969: [E12p](../ongoing/E12p-glyph-ink-boxes.md) fills `laminapdf_text::G
 
 **Out of scope** (and which todo covers it)
 
-- Embedded TrueType and OpenType: done in [E12p](../ongoing/E12p-glyph-ink-boxes.md)
+- Embedded TrueType and OpenType: done in [E12p](../done/E12p-glyph-ink-boxes.md)
 
 ## Tasks
 
