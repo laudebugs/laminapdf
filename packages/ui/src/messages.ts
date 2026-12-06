@@ -230,6 +230,7 @@ const EN = {
   "reader.open.dropping": "Drop to open the PDF",
   "reader.open.droppingMany": "Drop to open the last of these {count} PDFs",
   "reader.open.droppingNone": "Only PDF files open in Lamina PDF",
+  "reader.open.droppingPicture": "Drop to place the picture",
   "reader.open.missing": "{name} couldn't be opened. It may have been moved or deleted.",
   "reader.open.notPdf": "That isn't a PDF. Lamina PDF opens PDF files only.",
   "reader.open.unreadable":

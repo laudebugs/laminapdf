@@ -12,6 +12,8 @@
     "allow-e2e-interactive",
     "allow-e2e-focus",
     "allow-e2e-place-cursor",
+    "allow-e2e-drop",
+    "allow-e2e-copy-picture",
     "allow-e2e-menu-click",
     "allow-e2e-menu-snapshot",
     "allow-e2e-print-to-file",

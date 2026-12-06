@@ -40,11 +40,11 @@ import { registerEditCommands } from "@laminapdf/ui/editing";
 import type { ThumbnailStrip, Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppInfo } from "./app-info.ts";
-import { DesktopContentMode, useContentActions, useContentInspector } from "./content.tsx";
+import { DesktopContentMode, useDesktopContent } from "./content.tsx";
 import { type CrashSetting, useCrashReports, useCrashSetting } from "./crashes.tsx";
 import { useDesktopEditing } from "./editing.tsx";
 import { type DesktopEngineClient, DesktopEngineError, type DesktopShell } from "./engine/desktop-engine-client.ts";
-import { type Dragging, desktopOpener, listenForOsOpens } from "./engine/open.ts";
+import { type Dragging, desktopOpener, listenForOsOpens, refusedMessage } from "./engine/open.ts";
 import { stopper } from "./engine/stopper.ts";
 import { MissingRestoredTab, useFileChanges } from "./file-changes.tsx";
 import { useDesktopHistory } from "./history.ts";
@@ -257,9 +257,8 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
   const find = useFind(viewer?.find, shown ? engine?.client.current?.doc : undefined);
   const { actions: paging, ...organising } = useOrganising(platform, engine, shown, toasts, saving.copies);
   const sidebar = useDesktopRail(engine, organising.shell, toasts, shown);
-  const content = useContentActions(viewer, organising.shell.modes);
-  const edits = useMemo(() => ({ ...editing.actions, ...content }), [editing.actions, content]);
-  const contentInspector = useContentInspector(viewer, organising.shell.layout);
+  const content = useDesktopContent(engine?.shell, viewer, organising.shell, toasts, keys);
+  const edits = useMemo(() => ({ ...editing.actions, ...content.actions }), [editing.actions, content.actions]);
   const network = useDesktopNetwork(
     engine?.shell,
     organising.shell.layout,
@@ -305,7 +304,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     history: navigation.history,
     commands,
     repaired: open && engine?.client.current?.repaired === true,
-    contentInspector,
+    content,
   };
 }
 
@@ -340,7 +339,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
         {...w.organising.shell}
         {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
         rail={w.sidebar.rail}
-        inspector={w.contentInspector ?? w.output.inspector ?? w.network.inspector}
+        inspector={w.content.inspector ?? w.output.inspector ?? w.network.inspector}
         tabs={w.strip.strip}
         notice={w.crashes.notice ?? w.strip.notice}
         topBar={
@@ -396,7 +395,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           toasts={w.toasts}
         />
       </ReaderShell>
-      <WindowOverlays opens={w.opens} reader={w.reader} toasts={w.toasts}>
+      <WindowOverlays opens={w.opens} placesPictures={w.content.placesPictures} reader={w.reader} toasts={w.toasts}>
         {w.dialogs}
         {w.sidebar.dialog}
       </WindowOverlays>
@@ -450,11 +449,14 @@ interface OsOpens {
 /** The window's drop overlay, dialogs and toast region. */
 function WindowOverlays({
   opens,
+  placesPictures,
   reader,
   children,
   toasts,
 }: {
   opens: OsOpens;
+  /** Whether a dropped picture goes on the page: Edit mode is on. */
+  placesPictures: boolean;
   reader: ReaderController;
   children: ReactNode;
   toasts: ToastQueue;
@@ -462,7 +464,7 @@ function WindowOverlays({
   const { dragging, several } = opens;
   return (
     <>
-      {dragging === undefined ? null : <DropOverlay>{dropText(dragging)}</DropOverlay>}
+      {dragging === undefined ? null : <DropOverlay>{dropText(dragging, placesPictures)}</DropOverlay>}
       <PasswordDialog reader={reader} />
       <SeveralFiles ask={several} />
       {children}
@@ -592,8 +594,9 @@ function useHome(
   return { settings, recent, updates, crashSetting: crashReports[0], actions };
 }
 
-/** What a drop of the dragged files will do. */
-function dropText({ pdfs }: Dragging): string {
+/** What a drop of the dragged files will do; a picture alone goes on the page when `placesPictures`. */
+function dropText({ pdfs, pictures }: Dragging, placesPictures: boolean): string {
+  if (pdfs === 0 && pictures > 0 && placesPictures) return message("reader.open.droppingPicture");
   if (pdfs === 0) return message("reader.open.droppingNone");
   return pdfs === 1 ? message("reader.open.dropping") : message("reader.open.droppingMany", { count: pdfs });
 }
@@ -634,7 +637,7 @@ function useOsOpens(
         },
         unreadable: (name) => toasts.add({ message: message("reader.open.missing", { name }) }),
         dragging: setDragging,
-        refused: (names) => toasts.add({ message: `${message("reader.open.droppingNone")}: ${names.join(", ")}` }),
+        refused: (names) => toasts.add({ message: refusedMessage(names) }),
         several: (asked) => several.ask(asked),
       }),
       "listening for the OS's open requests",

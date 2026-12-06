@@ -2118,7 +2118,7 @@ const EN = {
   "content.symbols.shapes": "Shapes",
   "content.symbols.fractions": "Fractions",
   "content.unsupported.title": "lamina can’t place this file",
-  "content.unsupported.body": "{file} isn’t a JPEG or PNG picture. Convert it to one of those and try again.",
+  "content.unsupported.body": "{file} isn’t a picture lamina can read here. Convert it to JPEG or PNG and try again.",
   "content.unsupported.close": "Close",
   "content.unsupported.ok": "OK",
   "content.needsText": "Adding text needs the text module, which is still loading. Try again in a moment.",

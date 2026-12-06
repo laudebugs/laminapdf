@@ -361,24 +361,40 @@ fn open_file(app: &AppHandle, window: &str, path: &Path) -> Result<DocumentMeta,
 }
 
 /// `path`'s last part, for the window's words: never its folder.
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
-/// The PDFs among dropped `paths`, and the names of the rest.
-fn split_drop(paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<String>) {
-    let (pdfs, others): (Vec<&PathBuf>, Vec<&PathBuf>) = paths.iter().partition(|path| is_pdf(path) && !path.is_dir());
-    (
-        pdfs.into_iter().cloned().collect(),
-        others.into_iter().map(|path| file_name(path)).collect(),
-    )
+/// Dropped `paths` sorted: the PDFs, the pictures (for Edit mode, src/pictures.rs), and the names
+/// of the rest.
+fn split_drop(paths: &[PathBuf]) -> Split {
+    let mut split = Split::default();
+    for path in paths {
+        if is_pdf(path) && !path.is_dir() {
+            split.pdfs.push(path.clone());
+        } else if crate::pictures::is_picture(path) {
+            split.pictures.push(path.clone());
+        } else {
+            split.others.push(file_name(path));
+        }
+    }
+    split
+}
+
+/// A drop's files, by what the window does with them.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Split {
+    pdfs: Vec<PathBuf>,
+    pictures: Vec<PathBuf>,
+    others: Vec<String>,
 }
 
 /// What [`DRAG_ENTER_EVENT`] carries: counts only, so the overlay can say what a drop will do.
 #[derive(Debug, Clone, Copy, Serialize)]
 struct Dragging {
     pdfs: usize,
+    pictures: usize,
     others: usize,
 }
 
@@ -392,23 +408,18 @@ pub(crate) fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent)
         // overlay stays away, and the tab's own drop is Rust's (tab_drag.rs).
         tauri::DragDropEvent::Enter { paths, .. } if paths.is_empty() => Ok(()),
         tauri::DragDropEvent::Enter { paths, .. } => {
-            let (pdfs, others) = split_drop(paths);
+            let split = split_drop(paths);
             let payload = Dragging {
-                pdfs: pdfs.len(),
-                others: others.len(),
+                pdfs: split.pdfs.len(),
+                pictures: split.pictures.len(),
+                others: split.others.len(),
             };
             window.emit_to(target, DRAG_ENTER_EVENT, payload)
         }
         tauri::DragDropEvent::Leave => window.emit_to(target, DRAG_LEAVE_EVENT, ()),
-        tauri::DragDropEvent::Drop { paths, .. } => {
-            let (pdfs, others) = split_drop(paths);
-            let left = window.emit_to(target.clone(), DRAG_LEAVE_EVENT, ());
-            if !others.is_empty()
-                && let Err(error) = window.emit_to(target, REFUSED_EVENT, others)
-            {
-                tracing::warn!("could not tell the window a drop was refused: {error}");
-            }
-            route_open(window.app_handle(), window.label(), pdfs);
+        tauri::DragDropEvent::Drop { paths, position } => {
+            let left = window.emit_to(target, DRAG_LEAVE_EVENT, ());
+            dropped(window, paths, *position);
             left
         }
         _ => Ok(()),
@@ -416,6 +427,30 @@ pub(crate) fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent)
     if let Err(error) = sent {
         tracing::warn!("could not tell the window about a drag: {error}");
     }
+}
+
+/// Files dropped on `window` at `position`: the PDFs open, the first picture goes to the window
+/// for Edit mode (one at a time, as Edit mode places one), and the rest are named as refused. A
+/// picture dropped with a PDF is refused too: the PDF replaces the document it would go on.
+pub(crate) fn dropped(window: &tauri::Window, paths: &[PathBuf], position: tauri::PhysicalPosition<f64>) {
+    let Split {
+        pdfs,
+        pictures,
+        mut others,
+    } = split_drop(paths);
+    let mut pictures = pictures.into_iter();
+    if pdfs.is_empty()
+        && let Some(first) = pictures.next()
+    {
+        crate::pictures::dropped(window, first, position);
+    }
+    others.extend(pictures.map(|path| file_name(&path)));
+    if !others.is_empty()
+        && let Err(error) = window.emit_to(EventTarget::webview_window(window.label()), REFUSED_EVENT, others)
+    {
+        tracing::warn!("could not tell the window a drop was refused: {error}");
+    }
+    route_open(window.app_handle(), window.label(), pdfs);
 }
 
 /// Hands the webview the requests that came before it was ready, through [`OPEN_EVENT`], and lets
@@ -431,7 +466,7 @@ pub(crate) fn take_pending_opens(window: tauri::WebviewWindow) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{PendingOpens, is_pdf, paths_from_args, split_drop};
+    use super::{PendingOpens, Split, is_pdf, paths_from_args, split_drop};
 
     fn cwd() -> PathBuf {
         if cfg!(windows) {
@@ -637,11 +672,19 @@ mod tests {
     }
 
     #[test]
-    fn split_drop_should_name_what_is_not_a_pdf() {
-        let dropped = [PathBuf::from("/x/a.pdf"), PathBuf::from("/x/photo.jpg")];
+    fn split_drop_should_keep_pictures_apart_and_name_the_rest() {
+        let dropped = [
+            PathBuf::from("/x/a.pdf"),
+            PathBuf::from("/x/photo.jpg"),
+            PathBuf::from("/x/notes.txt"),
+        ];
         assert_eq!(
             split_drop(&dropped),
-            (vec![PathBuf::from("/x/a.pdf")], vec!["photo.jpg".to_owned()])
+            Split {
+                pdfs: vec![PathBuf::from("/x/a.pdf")],
+                pictures: vec![PathBuf::from("/x/photo.jpg")],
+                others: vec!["notes.txt".to_owned()],
+            }
         );
     }
 }

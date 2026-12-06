@@ -194,6 +194,11 @@ tauri-plugin-opener = "=2.7.2"
 tauri-plugin-single-instance = "=2.5.5"
 # Each window's size, position and maximised state across launches (D4d). MIT OR Apache-2.0
 tauri-plugin-window-state = "=2.5.0"
+# The OS clipboard's pictures for the desktop's Edit mode (E6j): a copied picture file's path, or a
+# copied picture's pixels. MIT OR Apache-2.0 (x11rb and image on Linux, clipboard-win on Windows:
+# BSL-1.0, objc2 on macOS: MIT); `image-data` reads pictures, X11 only on Linux (XWayland serves
+# Wayland sessions).
+arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
 # The desktop reader's self-update (D5b, ADR 0014): checks the update Worker, downloads in the
 # background and verifies the minisign signature before installing. Rust-side only; the webview is
 # granted none of its commands. MIT OR Apache-2.0; with rustls, not the system's TLS.
