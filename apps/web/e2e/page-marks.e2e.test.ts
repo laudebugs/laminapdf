@@ -16,6 +16,7 @@ import { clean, load, serious, type Watched } from "./reader.ts";
 const origin = inject("origin");
 let browser: Browser;
 const FOOTER = new URL("../../../fixtures/content/add/footer.pdf", import.meta.url);
+const PHOTO = new URL("../../../fixtures/images/photo-rgb.jpg", import.meta.url);
 const CERTIFIED = new URL("../../../fixtures/signed/certified-p1.pdf", import.meta.url);
 
 /** A file of `count` A4 pages, each with a shape that moves from page to page. */
@@ -197,6 +198,46 @@ describe(`The Page marks dialog in ${BROWSER}`, () => {
     await undoAndRedo(last.page);
     expect(await textOf(await save(last.page), 1)).not.toContain("FINAL");
     await clean(last);
+  });
+
+  it("[cap B.10 web round-trip] shows a picture watermark's picture again after a save and reopen, and keeps it on Update", async () => {
+    const watched = await edit(manyPages(3));
+    const { page } = watched;
+    await choose(page, "Watermark…");
+    const dialog = dialogOf(page, "Page marks");
+    await dialog.waitFor();
+    await dialog.getByRole("radio", { name: "Image…" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await dialog.getByRole("button", { name: "Choose picture…", exact: true }).click();
+    await (await chooser).setFiles(PHOTO.pathname);
+    await dialog.getByText(/^Picture: /).waitFor();
+    await dialog.getByRole("button", { name: "Add watermark", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    const bytes = await save(page);
+    await clean(watched);
+
+    // Opened again, the file still holds the picture: the dialog shows it and doesn't ask for it.
+    const again = await reopen(bytes);
+    await choose(again.page, "Manage page marks…");
+    await dialogOf(again.page, "Manage page marks").getByRole("button", { name: "Edit Watermark: Picture" }).click();
+    const editing = dialogOf(again.page, "Edit watermark");
+    await editing.waitFor();
+    await editing.getByRole("button", { name: "Choose another picture…", exact: true }).waitFor();
+    expect(await editing.getByText(/doesn.t keep the picture/).count()).toBe(0);
+    // Update keeps the picture without choosing it again.
+    await editing.getByRole("button", { name: "Update watermark", exact: true }).click();
+    await editing.waitFor({ state: "hidden" });
+    await changes(again.page, 1);
+    const edited = await save(again.page);
+    const task = getDocument({ data: edited.slice(), verbosity: 0 });
+    const doc = await task.promise;
+    try {
+      const operators = await (await doc.getPage(1)).getOperatorList();
+      expect(operators.fnArray.length).toBeGreaterThan(0);
+    } finally {
+      await task.destroy();
+    }
+    await clean(again);
   });
 
   it("[cap C.14 web round-trip] warns of the page number a file shows, refuses a range past the last page, and adds a header and footer", async () => {
