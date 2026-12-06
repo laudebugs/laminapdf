@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `D9h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Desktop app §6 D9](../../plans/desktop-app.md#d9-reader-parity-with-the-web-app) |
 | Round / milestone | Round D (desktop): reader parity, after M3 |
 | Depends on | None |
@@ -11,7 +11,7 @@
 | Branch | `feat/d9h-viewer-page-layouts` |
 | PR title | `feat(viewer): single, two-page and continuous page layouts` |
 | Size | L (400–800: the layout, the scroll and visible-range logic, the tile planning and the settings change in a package both apps use; split the layout class from the viewer wiring if you can) |
-| PR | — |
+| PR | [#1017](https://github.com/laudebugs/laminapdf/pull/1017) |
 
 ## Goal
 
