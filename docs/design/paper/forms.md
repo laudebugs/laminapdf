@@ -238,7 +238,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 **As built (E9c, web).** Departures from the board, each for a reason:
 
 - **Entry.** Edit's toolbar gains **Tools â–¾** with Form design as its one item, next to the palette's `form-design.open`. The Fields-tab empty state says to pick a field tool; its Detect fields button waits for [E9i](../../todos/ready/E9i-field-detection-review-ui.md). Form design is a mode that the switcher shows as Edit pressed, and **Done** returns to Edit.
-- **Toolbar.** Detect fields is not drawn: it belongs to E9i. Tab order came with [E9h](../../todos/ongoing/E9h-behaviour-and-tab-order-ui.md). The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+- **Toolbar.** Detect fields is not drawn: it belongs to E9i. Tab order came with [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md). The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 - **Select.** Its command is `form-design.select`, since `tool.select` already switches to Edit. The option commands (`form-design.add-option`, `move-option-up`, `remove-option`) are inspector buttons, not palette commands.
 - **Inspector.** Hidden when printed is not offered, since no op changes a widget's print flag. Button text is not shown or edited, since a field's caption is not read back; a copy of a button gets the caption "Button" (both in [E9m](../../todos/ready/E9m-form-design-gaps.md)). The accessible label is a one-line input. A signature field offers the lock (every field, only those ticked, or all but those ticked) and not seed values. Position changes the field's first widget, and is out of the inspector when several fields are selected.
 - **On the page.** A locked field is hatched, not marked with a lock icon, and its name says "locked". Snap to grid switches off snapping to other fields' edges as well, as the artboard's label says, and holding Alt does so for one drag.
@@ -255,7 +255,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 - **Scripts.** A trigger whose action isn't one of the helpers shows a warning that a setting replaces the script.
 - **Date** stays disabled: a text field with a date format does the same, and the tool is [E9m](../../todos/ready/E9m-form-design-gaps.md)'s.
 
-**Todos:** [E9c](../../todos/done/E9c-form-design-mode.md), [E9h](../../todos/ongoing/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+**Todos:** [E9c](../../todos/done/E9c-form-design-mode.md), [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 
 ## P06 Tab order and accessible labels
 
@@ -292,7 +292,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 - **Label** is a one-line input, as in P05's inspector.
 - **Commands.** Move up, Move down and the tab stop number act on the list's selected stop; the list takes Alt with the up and down arrows.
 
-**Todos:** [E9h](../../todos/ongoing/E9h-behaviour-and-tab-order-ui.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+**Todos:** [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 
 ## P07 Automatic field detection review
 
