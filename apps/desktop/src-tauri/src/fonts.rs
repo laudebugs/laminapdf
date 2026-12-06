@@ -1,4 +1,4 @@
-//! The computer's fonts for Edit mode's font picker (E6h). The main process lists the faces in the
+//! The computer's fonts for Edit mode's font picker. The main process lists the faces in the
 //! OS's font folders once, for the engines too (ADR 0008 §5, fonts), and hands the webview their
 //! names and, for a face the person picks, its bytes. The webview never learns a path, and gets
 //! the bytes only of a face whose licence lets a document embed it (`OS/2` `fsType`).

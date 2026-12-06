@@ -101,7 +101,8 @@ function usable(face: SystemFont): boolean {
 
 /** Each family's regular face, or the usable one nearest it, by family name. */
 export function familyFaces(faces: readonly SystemFont[]): SystemFont[] {
-  const distance = (face: SystemFont) => (usable(face) ? 0 : 10_000) + (face.italic ? 1000 : 0) + Math.abs(face.weight - 400);
+  const distance = (face: SystemFont) =>
+    (usable(face) ? 0 : 10_000) + (face.italic ? 1000 : 0) + Math.abs(face.weight - 400);
   const best = new Map<string, SystemFont>();
   for (const face of faces) {
     const kept = best.get(face.family);

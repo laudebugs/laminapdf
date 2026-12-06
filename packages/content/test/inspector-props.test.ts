@@ -1,5 +1,5 @@
-import type { SystemFont } from "@laminapdf/ui";
 import { readFileSync } from "node:fs";
+import type { SystemFont } from "@laminapdf/ui";
 import { describe, expect, it } from "vitest";
 import { parseRange } from "../src/fonts/ranges.ts";
 import { FontRegistry } from "../src/fonts/registry.ts";
@@ -15,7 +15,9 @@ import {
 } from "../src/inspector-props.ts";
 
 /** A real font file, as a face read from the computer would be. */
-const NOTO_SANS = new Uint8Array(readFileSync(new URL("../../../fixtures/fonts/NotoSans-Regular.ttf", import.meta.url)));
+const NOTO_SANS = new Uint8Array(
+  readFileSync(new URL("../../../fixtures/fonts/NotoSans-Regular.ttf", import.meta.url)),
+);
 
 /** A face on the computer: a regular one unless `face` says otherwise. */
 function face(id: number, family: string, face: Partial<SystemFont> = {}): SystemFont {

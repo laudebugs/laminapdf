@@ -1,8 +1,9 @@
 // The fonts a reader session can set added text in (owner's decision, issue #532): the standard 14
 // families, which need no bytes; the fonts the app bundles, fetched from its own origin when the
 // font picker opens and kept by the service worker; font files the user adds; and, on the desktop,
-// fonts on the computer the user picks (E6h), read when picked. The core embeds whatever bytes it is given, so this only names
-// the fonts, holds the bytes, and refuses a file the core would refuse, early and in words.
+// fonts on the computer the user picks, read when picked. The core embeds whatever bytes it is
+// given, so this only names the fonts, holds the bytes, and refuses a file the core would refuse,
+// early and in words.
 
 import { PDF_FONTS, type PdfFont } from "@laminapdf/fonts/pdf";
 import { type CodePoints, parseRange } from "./ranges.ts";

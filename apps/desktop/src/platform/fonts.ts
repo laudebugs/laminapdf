@@ -1,4 +1,4 @@
-// The computer's fonts for Edit mode's font picker (E6h): the main process lists the faces in the
+// The computer's fonts for Edit mode's font picker: the main process lists the faces in the
 // OS's font folders (src-tauri/src/fonts.rs) and reads a face's bytes; the webview never learns a
 // path.
 
