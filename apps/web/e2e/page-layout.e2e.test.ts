@@ -76,8 +76,12 @@ describe(`page layout in ${BROWSER}`, () => {
     // Only the page shown is laid out in the scrolling area: the next one sits above it, out of view.
     await expect.poll(async () => (await pageBox(page, 1))?.y ?? -1).toBeLessThan(0);
 
+    // At the page's end, one Page Down turns to the next page. (Two presses in a row would race the
+    // viewer's pause between turns, so the test scrolls to the end first and presses once.)
     await page.locator(".lamina-page").first().click();
-    await page.keyboard.press("PageDown");
+    await page.locator(".lamina-viewer").evaluate((root) => {
+      root.scrollTop = root.scrollHeight;
+    });
     await page.keyboard.press("PageDown");
     await expect.poll(() => shownPage(page)).toBe("A-1");
 
