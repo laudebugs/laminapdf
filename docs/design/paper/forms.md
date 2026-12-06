@@ -257,9 +257,9 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 
 **As built (E9m, web).** The gaps E9c left, closed:
 
-- **Inspector.** Every kind has **Hidden when printed**, which sets or clears the Print flag of each of the field's widgets as one step. On a PDF/A file the switch is off and says why: PDF/A prints every field (ISO 19005-2 §6.3.2). A button shows and edits its **Button text**, read back from the widget's `/MK /CA`, and a copy keeps it. A signature field has **Ask the signer**: the reasons to offer, one per line, and whether the signer must give one; the seed's other entries stay as they were.
-- **Phone.** Form design is withdrawn from the phone as Redact is: Tools has no Form design, and More shows "Form design on a larger screen", off, with the reason.
-- **Touch.** On a coarse pointer each handle's target grows to 44 px, centred on the 8 px square drawn.
+- **Inspector.** Every kind has **Hidden when printed**, in its own "When printed" group, which sets or clears the Print flag of each of the field's widgets as one step. On a PDF/A file the switch only makes a hidden field print, and a note says why: PDF/A prints every field (ISO 19005-2 §6.3.2). A button shows and edits its **Button text**, read back from the widget's `/MK /CA`, and a copy keeps it. A signature field has **Ask the signer**: the reasons to offer, one per line, and whether the signer must give one; the seed's other entries stay as they were.
+- **Phone.** Form design is withdrawn from the phone as Redact is: Tools has no Form design, and More shows "Form design on a larger screen", off, with the reason. A window narrowed to a phone while the mode is on goes back to Edit.
+- **Touch.** On a coarse pointer each handle's target grows to 44 px and moves out of the field, with the 8 px square still on the handle's point, so a finger on the field moves it.
 - **Dark mode.** The page layer isn't a gallery state, since gallery routes show only `@laminapdf/ui` and the layer is the viewer's; an e2e runs axe over form design in the dark theme with handles shown.
 - **Date** moves to [E9n](../../todos/ready/E9n-date-field-tool.md): drawing a date field as one step needs an op that makes a field with its format.
 
