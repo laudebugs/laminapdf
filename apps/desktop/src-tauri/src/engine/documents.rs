@@ -32,10 +32,10 @@ struct Entry {
     stamp: Option<FileStamp>,
     window: String,
     password: Option<SessionPassword>,
-    /// The files picked to attach to it, by the ID the engine keeps each by. An engine forgets
+    /// The files picked to attach to it, by the SHA-256 of their bytes. An engine forgets
     /// them when it restarts, and the webview's replayed `attachFile` ops name them, so a new
     /// engine is given them again. They go when the document closes.
-    attached: BTreeMap<String, Arc<[u8]>>,
+    attached: BTreeMap<[u8; 32], Arc<[u8]>>,
 }
 
 /// What reopening a window's documents in a new engine needs.
@@ -173,11 +173,18 @@ impl DocumentRegistry {
             .and_then(|entry| entry.password.as_ref().map(SessionPassword::to_password))
     }
 
-    /// Keeps `bytes`, a file picked to attach to `doc` that the engine keeps by `blob`, until `doc`
-    /// closes.
-    pub(crate) fn keep_attached(&self, doc: DocId, blob: String, bytes: Arc<[u8]>) {
+    /// Keeps `bytes`, a file picked to attach to `doc`, by `key`, the SHA-256 of the bytes, until
+    /// `doc` closes. Whether they weren't kept already.
+    pub(crate) fn keep_attached(&self, doc: DocId, key: [u8; 32], bytes: Arc<[u8]>) -> bool {
+        self.lock()
+            .get_mut(&doc)
+            .is_some_and(|entry| entry.attached.insert(key, bytes).is_none())
+    }
+
+    /// Forgets the file `doc` kept by `key` (the engine didn't take it).
+    pub(crate) fn forget_attached(&self, doc: DocId, key: &[u8; 32]) {
         if let Some(entry) = self.lock().get_mut(&doc) {
-            entry.attached.insert(blob, bytes);
+            entry.attached.remove(key);
         }
     }
 
@@ -335,8 +342,8 @@ mod tests {
     fn the_reopen_list_should_carry_the_files_picked_to_attach_once_each() {
         let (_temp, registry, doc) = registry_with("attached", "main");
         let notes: Arc<[u8]> = Arc::from(&b"notes"[..]);
-        registry.keep_attached(doc, "n".into(), Arc::clone(&notes));
-        registry.keep_attached(doc, "n".into(), Arc::clone(&notes));
+        registry.keep_attached(doc, [1; 32], Arc::clone(&notes));
+        registry.keep_attached(doc, [1; 32], Arc::clone(&notes));
         let list = registry.reopen_list("main");
         assert!(matches!(list.as_slice(), [r] if r.attached == [notes]));
     }
@@ -345,7 +352,7 @@ mod tests {
     fn closing_a_document_should_drop_the_files_picked_to_attach() {
         let (_temp, registry, doc) = registry_with("attached-closed", "main");
         let notes: Arc<[u8]> = Arc::from(&b"notes"[..]);
-        registry.keep_attached(doc, "n".into(), Arc::clone(&notes));
+        registry.keep_attached(doc, [1; 32], Arc::clone(&notes));
         registry.remove(doc);
         assert_eq!(Arc::strong_count(&notes), 1);
     }

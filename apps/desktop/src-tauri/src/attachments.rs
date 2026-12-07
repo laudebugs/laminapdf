@@ -146,7 +146,7 @@ pub(crate) async fn pick_attachments(
                 });
                 continue;
             }
-            let blob = engines.add_attachment(label, doc, bytes)?;
+            let blob = engines.add_attachment(label, doc, &bytes.into())?;
             picked.push(PickedAttachment {
                 name,
                 size,

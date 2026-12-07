@@ -284,11 +284,13 @@ fn blob_id(bytes: &[u8]) -> String {
     format!("{hash:064x}")
 }
 
-/// The first file op log `log` names (`"file":"<id>"`) that `doc` wasn't given, if any.
+/// The first file an op of op log `log` names (its `args.file`) that `doc` wasn't given, if any.
 fn unknown_file(log: &str, doc: DocId, blobs: &[(DocId, String)]) -> Option<String> {
-    const KEY: &str = r#""file":""#;
-    log.match_indices(KEY)
-        .filter_map(|(at, _)| log.get(at + KEY.len()..).and_then(|rest| rest.split('"').next()))
+    let log: serde_json::Value = serde_json::from_str(log).ok()?;
+    log.get("ops")?
+        .as_array()?
+        .iter()
+        .filter_map(|op| op.get("args")?.get("file")?.as_str())
         .find(|id| !blobs.iter().any(|(d, b)| *d == doc && b == id))
         .map(str::to_owned)
 }

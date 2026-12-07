@@ -309,7 +309,10 @@ fn attaching(blob: &str) -> EditRequest {
 fn a_file_picked_to_attach_should_reach_the_restarted_engine_before_the_edits_are_made_again() {
     let mut f = Fixture::new(Mode::Healthy);
     let doc = DocId(open_plain(&mut f, "main"));
-    let blob = f.engines.add_attachment("main", doc, b"the notes".to_vec()).unwrap();
+    let blob = f
+        .engines
+        .add_attachment("main", doc, &Arc::from(&b"the notes"[..]))
+        .unwrap();
     f.engines.edit("main", doc, attaching(&blob)).unwrap();
     f.engines.kill("main");
     assert!(matches!(f.told(), Some(Told::Restarted(_))));
@@ -322,6 +325,24 @@ fn a_file_picked_to_attach_should_reach_the_restarted_engine_before_the_edits_ar
         replayed = f.engines.edit("main", doc, attaching(&blob)).map(|_| ());
     }
     assert_eq!(replayed.map_err(|e| e.to_string()), Ok(()));
+}
+
+#[test]
+fn a_file_the_engine_refuses_should_not_be_kept() {
+    let mut f = Fixture::new(Mode::Healthy);
+    let locked = {
+        let path = f.file(ENCRYPTED);
+        DocId(f.engines.open("main", &path).unwrap().doc)
+    };
+    let refused = f.engines.add_attachment("main", locked, &Arc::from(&b"the notes"[..]));
+    let kept: Vec<usize> = f
+        .engines
+        .registry
+        .reopen_list("main")
+        .iter()
+        .map(|r| r.attached.len())
+        .collect();
+    assert_eq!((refused.is_err(), kept), (true, vec![0]));
 }
 
 #[test]
