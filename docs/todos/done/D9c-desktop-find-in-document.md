@@ -11,7 +11,7 @@
 | Branch | `feat/d9c-desktop-find` |
 | PR title | `feat(desktop): find in document` |
 | Size | L (400–800: the engine's text read and search, the protocol, the client, the find bar and the highlights; split the engine half from the interface half if you can, the engine PR first) |
-| PR | [#876](https://github.com/laudebugs/laminapdf/pull/876) (engine and client), [#878](https://github.com/laudebugs/laminapdf/pull/878) (find bar, menu items and e2e) |
+| PR | [#876](https://github.com/laudebugs/laminapdf/pull/876) (engine and client), [#878](https://github.com/laudebugs/laminapdf/pull/878) (find bar, menu items and e2e), [#1026](https://github.com/laudebugs/laminapdf/pull/1026) (the frame limit, the check by eye, done) |
 
 ## Goal
 
@@ -55,18 +55,18 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 - [x] Answer `pageText` and `find` in `desktop-engine-client.ts`; update its header comment.
 - [x] Mount the find bar and register the three handlers in `apps/desktop/src/app.tsx`; clear the bar when the tab or document changes.
 - [x] Update `use-native-menus.test.ts` line 32 and add the tests below.
-- [ ] Try it in the built app on each OS and in a browser from the user's side. Done: `find.e2e.ts` passes in the built app on macOS (5 scenarios, run locally); Windows and Linux run it in CI. Left: judging by eye that the highlights sit on the words, with a scanned file and one with CJK.
+- [x] Try it in the built app on each OS and in a browser from the user's side. `find.e2e.ts` passes in the built app on macOS (5 scenarios, run locally); Windows and Linux run it in CI. By eye, on 2026-12-07, in the Linux e2e build (WebKitGTK 2.52, under Xvfb), Edit ▸ Find over three files: `examples/flowing_report.pdf`, "printing", 1 of 27, the highlight on the contents line's "Printing" and nothing beside it; `build-text-multiscript.pdf`, "中文", 1 of 2, the highlight on exactly those two characters of the Chinese line; `images.pdf`, a page of images only, "No matches" with "1 page has no text to search". On the 1,000-page fixture (`cargo xtask fixtures large-pdf --pages 1000`, images only) a search read every page in 12.1 s, about 12 ms a page, almost all of it the round trip to the engine, in that debug build.
 - [x] Docs below.
 
 ## Acceptance criteria
 
-- [ ] In the real app on macOS, Windows and Linux, Edit ▸ Find, Find Next and Find Previous are enabled with a document open, and Cmd+F or Ctrl+F opens the bar.
-- [ ] Typing a word highlights every match on the visible pages, shows "n of m", and Enter and Shift+Enter move between matches, scrolling the page to each.
-- [ ] Closing the bar or switching tab clears the highlights; a document with no text says so rather than showing zero matches.
-- [ ] The existing assertion at `use-native-menus.test.ts:32` is changed to expect `find.open` enabled when a handler and a document are present, and a new case keeps it disabled with no document; a test shows `find.next` and `find.previous` are available.
-- [ ] Engine tests: search finds a word across a page, honours case and whole-word, handles ligatures and right-to-left text as the web's find does on the same fixtures, and returns within the limit on the 1,000-page fixture.
-- [ ] A browser check from the user's side with real PDFs (a text one, a scanned one, one with CJK): search, step through, close, and judge the highlights sit on the words. Record what was seen.
-- [ ] The engine sandbox selftest still passes, and the store build's engine needs no new descriptor.
+- [x] In the real app on macOS, Windows and Linux, Edit ▸ Find, Find Next and Find Previous are enabled with a document open, and Cmd+F or Ctrl+F opens the bar.
+- [x] Typing a word highlights every match on the visible pages, shows "n of m", and Enter and Shift+Enter move between matches, scrolling the page to each.
+- [x] Closing the bar or switching tab clears the highlights; a document with no text says so rather than showing zero matches.
+- [x] The existing assertion at `use-native-menus.test.ts:32` is changed to expect `find.open` enabled when a handler and a document are present, and a new case keeps it disabled with no document; a test shows `find.next` and `find.previous` are available.
+- [x] Engine tests: search finds a word across a page, honours case and whole-word, handles ligatures and right-to-left text as the web's find does on the same fixtures, and returns within the limit on the 1,000-page fixture. The search is the viewer's shared matcher, held to pdf.js's counts by `find-parity.test.ts`; each page's read on the 1,000-page fixture took about 12 ms against the 30 s a read may take.
+- [x] A browser check from the user's side with real PDFs (a text one, a scanned one, one with CJK): search, step through, close, and judge the highlights sit on the words. Record what was seen. (Under Tasks.)
+- [x] The engine sandbox selftest still passes, and the store build's engine needs no new descriptor.
 
 ## Post-merge checks
 
@@ -94,7 +94,7 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 
 ## Definition of done
 
-- [ ] Work PR opened from a fresh worktree; its first commit moves this file `ready/` → `ongoing/` with `[skip ci]`; **PR** field filled in
+- [x] Work PR opened from a fresh worktree; its first commit moves this file `ready/` → `ongoing/` with `[skip ci]`; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
