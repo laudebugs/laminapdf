@@ -36,7 +36,7 @@ P05 in the web reader: the `formDesign` mode, its field tools (text, check box, 
 **Out of scope** (and which todo covers it)
 
 - Format, Validation, Calculation, the Calculation order dialog, tab order and labels → [E9h](../done/E9h-behaviour-and-tab-order-ui.md)
-- Detection → [E9i](../ready/E9i-field-detection-review-ui.md)
+- Detection → [E9i](../ongoing/E9i-field-detection-review-ui.md)
 - The desktop → [E9j](../ready/E9j-desktop-form-design.md)
 
 **Editor facts**

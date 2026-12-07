@@ -113,7 +113,7 @@ Mode names follow the [UI/UX plan](../../plans/ui-ux.md#51-desktop-and-web-layou
 | P04 | Phone: fill a form field by field (keyboard, next/previous) | M | [E8l](../../todos/ready/E8l-phone-form-filling.md) |
 | P05 | Form design mode: field palette, place and resize, field properties inspector | D | [E9c](../../todos/done/E9c-form-design-mode.md), [E9b](../../todos/done/E9b-field-creation-ops.md) |
 | P06 | Tab order and accessible labels (editor) | D | [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md) |
-| P07 | Automatic field detection review (accept / reject suggestions) | D | [E9i](../../todos/ready/E9i-field-detection-review-ui.md), [E9d](../../todos/done/E9d-automatic-field-detection.md) |
+| P07 | Automatic field detection review (accept / reject suggestions) | D | [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md), [E9d](../../todos/done/E9d-automatic-field-detection.md) |
 
 ## G. Sign, protect and redact (E10–E12)
 

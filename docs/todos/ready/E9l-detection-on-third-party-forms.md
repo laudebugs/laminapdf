@@ -35,7 +35,7 @@ Field suggestions reach a precision and a recall of at least 0.85 on third-party
 
 **Out of scope** (and which todo covers it)
 
-- The review interface → [E9i](E9i-field-detection-review-ui.md)
+- The review interface → [E9i](../ongoing/E9i-field-detection-review-ui.md)
 - A model → an ADR 0030 amendment, only if the rules fall short again
 
 **Editor facts**

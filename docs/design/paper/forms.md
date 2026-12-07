@@ -237,7 +237,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 
 **As built (E9c, web).** Departures from the board, each for a reason:
 
-- **Entry.** Edit's toolbar gains **Tools â–¾** with Form design as its one item, next to the palette's `form-design.open`. The Fields-tab empty state says to pick a field tool; its Detect fields button waits for [E9i](../../todos/ready/E9i-field-detection-review-ui.md). Form design is a mode that the switcher shows as Edit pressed, and **Done** returns to Edit.
+- **Entry.** Edit's toolbar gains **Tools â–¾** with Form design as its one item, next to the palette's `form-design.open`. The Fields-tab empty state says to pick a field tool; its Detect fields button waits for [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md). Form design is a mode that the switcher shows as Edit pressed, and **Done** returns to Edit.
 - **Toolbar.** Detect fields is not drawn: it belongs to E9i. Tab order came with [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md). The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 - **Select.** Its command is `form-design.select`, since `tool.select` already switches to Edit. The option commands (`form-design.add-option`, `move-option-up`, `remove-option`) are inspector buttons, not palette commands.
 - **Inspector.** Hidden when printed is not offered, since no op changes a widget's print flag. Button text is not shown or edited, since a field's caption is not read back; a copy of a button gets the caption "Button" (both in [E9m](../../todos/done/E9m-form-design-gaps.md)). The accessible label is a one-line input. A signature field offers the lock (every field, only those ticked, or all but those ticked) and not seed values. Position changes the field's first widget, and is out of the inspector when several fields are selected.
@@ -328,7 +328,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 
 **Artboards.** `P07-field-detection.dc.html`.
 
-**Todos:** [E9i](../../todos/ready/E9i-field-detection-review-ui.md), [E9d](../../todos/done/E9d-automatic-field-detection.md).
+**Todos:** [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md), [E9d](../../todos/done/E9d-automatic-field-detection.md).
 
 ## Proposed design-language additions
 

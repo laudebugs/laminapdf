@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9i` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §2.5](../../plans/editor/e9-form-authoring.md#25-automatic-field-detection) ([full-editor §E9](../../plans/full-editor.md#e9-form-authoring)) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9c](../done/E9c-form-design-mode.md), [E9d](../done/E9d-automatic-field-detection.md) |
@@ -32,7 +32,7 @@ P07 in the web reader: Detect fields runs `suggestFields`, the Fields tab lists 
 
 **Out of scope** (and which todo covers it)
 
-- The desktop → [E9j](E9j-desktop-form-design.md)
+- The desktop → [E9j](../ready/E9j-desktop-form-design.md)
 
 **Editor facts**
 
