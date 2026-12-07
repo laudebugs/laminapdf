@@ -8,10 +8,10 @@ import { Switch } from "../components/choice.js";
 import { Select, TextArea, TextInput } from "../components/field.js";
 import { Notice } from "../components/notice.js";
 import { chooseOnPress, PressedGroup } from "../components/pressed-group.js";
-import { type Swatch, SwatchGroup } from "../components/swatches.js";
+import { type CustomSwatch, type Swatch, SwatchGroup } from "../components/swatches.js";
 import { ToggleButton } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
-import { CONTENT_COLOURS, CONTENT_DASHES, CONTENT_TEXT_SIZES, type ContentColour } from "./commands.js";
+import { CONTENT_COLOURS, CONTENT_DASHES, CONTENT_TEXT_SIZES, type ContentPaint, isCustomColour } from "./commands.js";
 
 /** A value the inspector shows and the choice that changes it. */
 export interface ContentChoice<Value> {
@@ -39,7 +39,7 @@ export interface ContentTextFields {
   readonly bold: ContentChoice<boolean>;
   readonly italic: ContentChoice<boolean>;
   readonly align: ContentChoice<"left" | "center" | "right">;
-  readonly colour: ContentChoice<ContentColour | undefined>;
+  readonly colour: ContentChoice<ContentPaint | undefined>;
   /** Help under the font: where it is from, or what a character it lacks falls back to. */
   readonly fontNote: string | undefined;
   /** Opens the symbol picker. */
@@ -70,9 +70,9 @@ export interface ContentGeometry {
 /** A shape's fill and outline. */
 export interface ContentShapeFields {
   /** `none` for no fill. */
-  readonly fill: ContentChoice<ContentColour | "none" | undefined>;
+  readonly fill: ContentChoice<ContentPaint | "none" | undefined>;
   /** `none` for no outline. */
-  readonly stroke: ContentChoice<ContentColour | "none" | undefined>;
+  readonly stroke: ContentChoice<ContentPaint | "none" | undefined>;
   readonly dash: ContentChoice<(typeof CONTENT_DASHES)[number]>;
   readonly width: ContentChoice<number>;
 }
@@ -193,7 +193,7 @@ export interface ContentInspectorProps {
 }
 
 /** The content colours as swatches. */
-const SWATCHES: readonly Swatch<ContentColour>[] = CONTENT_COLOURS.map((c) => ({
+const SWATCHES: readonly Swatch<ContentPaint>[] = CONTENT_COLOURS.map((c) => ({
   id: c.id,
   label: laterMessage(`content.colour.${c.id}`),
   color: c.token,
@@ -363,6 +363,19 @@ function OpacityField({ opacity, disabled }: { opacity: ContentChoice<number>; d
   );
 }
 
+/** The "Custom…" swatch for a colour that may be one the person chose: the hex chosen, and what a new one does. */
+function customSwatch(value: ContentPaint | "none" | undefined, onChange: (value: ContentPaint) => void): CustomSwatch {
+  return {
+    label: laterMessage("content.colour.custom"),
+    dialogLabel: laterMessage("content.colour.custom.dialog"),
+    hexLabel: laterMessage("content.colour.custom.hex"),
+    areaLabel: laterMessage("content.colour.custom.area"),
+    hueLabel: laterMessage("content.colour.custom.hue"),
+    value: isCustomColour(value) ? value : undefined,
+    onChange: (hex) => isCustomColour(hex) && onChange(hex),
+  };
+}
+
 /** A colour row with a leading "none" swatch. */
 function ColourRow({
   label,
@@ -371,20 +384,24 @@ function ColourRow({
   disabled,
 }: {
   label: string;
-  choice: ContentChoice<ContentColour | "none" | undefined>;
+  choice: ContentChoice<ContentPaint | "none" | undefined>;
   none: boolean;
   disabled: boolean;
 }): ReactNode {
-  const swatches: readonly Swatch<ContentColour | "none">[] = none
+  const swatches: readonly Swatch<ContentPaint | "none">[] = none
     ? [{ id: "none", label: laterMessage("content.colour.none"), color: "surface" }, ...SWATCHES]
     : SWATCHES;
+  const custom = customSwatch(choice.value, (c) => {
+    if (!disabled) choice.onChange(c);
+  });
   return (
     <SwatchGroup
       label={label}
       size={28}
       isDisabled={disabled}
       swatches={swatches}
-      value={choice.value ?? (none ? "none" : "ink")}
+      custom={custom}
+      value={isCustomColour(choice.value) ? undefined : (choice.value ?? (none ? "none" : "ink"))}
       onChange={(c) => {
         if (!disabled) choice.onChange(c);
       }}
@@ -395,6 +412,9 @@ function ColourRow({
 /** A text box's fields: font, size, style, alignment, colour and Insert symbol…. */
 function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boolean }): ReactNode {
   const sizes = [...new Set<number>([...CONTENT_TEXT_SIZES, text.size.value])].sort((a, b) => a - b);
+  const textCustom = customSwatch(text.colour.value, (c) => {
+    if (!disabled) text.colour.onChange(c);
+  });
   return (
     <div className="paper-comment-text">
       <Select
@@ -441,7 +461,8 @@ function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boo
         size={28}
         isDisabled={disabled}
         swatches={SWATCHES}
-        value={text.colour.value ?? "ink"}
+        custom={textCustom}
+        value={isCustomColour(text.colour.value) ? undefined : (text.colour.value ?? "ink")}
         onChange={(c) => {
           if (!disabled) text.colour.onChange(c);
         }}

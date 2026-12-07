@@ -8,18 +8,23 @@
 // the mode changes nothing and asks nothing. The text copy the new appearances need is made when
 // the first change is, not on entering, so opening the mode reads only the fields.
 
-import type { FormField, Op } from "@laminapdf/sdk";
+import type { FieldBehaviour, FormField, Op, TabOrder } from "@laminapdf/sdk";
 import type { ShellLayout } from "@laminapdf/ui";
 import {
+  type CalculatedField,
+  type DesignBehaviourView,
   type DesignFieldView,
   type DesignGeometry,
   type DesignLock,
   type DesignOption,
   type DesignRow,
+  type DesignSeed,
+  type DesignTabStop,
   type DesignTool,
   laterMessage,
 } from "@laminapdf/ui/editing";
 import {
+  type DesignBadge,
   type DesignChange,
   type DesignDraw,
   type DesignRect,
@@ -34,6 +39,7 @@ import { pageFrame } from "../page-frame.ts";
 import { setEntryGate } from "../pending.ts";
 import { accessFrom, type FormBanner, probeOps } from "../rules.ts";
 import { TextCopy } from "../text-copy.ts";
+import { type BehaviourChange, behaviourOp, behaviourView, calculatedRows, changePart } from "./behaviour.ts";
 import { Burst } from "./burst.ts";
 import { FORM_DESIGN_INSPECTOR } from "./ids.ts";
 import {
@@ -58,12 +64,14 @@ import {
   nameProblem,
   optionsOp,
   type Place,
+  seedOp,
   sharedFlags,
   stillThere,
   updateOp,
   userRect,
   widgetRects,
 } from "./rules.ts";
+import { badgesOf, movedBy, nearbyText, nextUnlabelled, pickedOrder, placedAt, stopsOf, tabOp } from "./tabs.ts";
 
 /** What Form design shows. */
 export interface DesignState {
@@ -83,6 +91,30 @@ export interface DesignState {
   readonly announcement: string;
   /** What is wrong with the name last typed for the selected field. */
   readonly nameError: string | undefined;
+  /** The text fields' and dropdowns' behaviours by field ID; undefined until read. */
+  readonly behaviours: Readonly<Record<string, FieldBehaviour>> | undefined;
+  /** The calculated fields' IDs in the order they run. */
+  readonly calculations: readonly string[];
+  /** The file claims PDF/A, which allows no format, validation or calculation. */
+  readonly pdfa: boolean;
+  /** The file claims PDF/UA, whose pages must follow the document structure (ISO 14289-1 §7.18.3). */
+  readonly pdfua: boolean;
+  /** The Calculation order dialog is open. */
+  readonly ordering: boolean;
+  /** Tab order mode is on (P06). */
+  readonly tabOrder: boolean;
+  /** The 0-based page whose tab order the list shows. */
+  readonly tabPage: number;
+  /** That page's tab order as last read. */
+  readonly tabs: TabOrder | undefined;
+  /** The widgets clicked so far in this run of clicks, in order. */
+  readonly picked: readonly string[];
+  /** The file is tagged. */
+  readonly tagged: boolean;
+  /** New fields get a `Form` element in a tagged file. */
+  readonly tagNew: boolean;
+  /** The text nearest the selected field, for Use nearby text. */
+  readonly nearby: string | undefined;
 }
 
 /** The words the rules and the layer carry, from the catalogue. */
@@ -94,10 +126,27 @@ const WORDS: FieldWords = {
   step: (id, values) => laterMessage(`form.design.step.${id}`, values),
 };
 
+/** The words of a field's state, from the catalogue. */
+export const STATES = {
+  checked: laterMessage("form.tabs.state.checked"),
+  notChecked: laterMessage("form.tabs.state.notChecked"),
+  blank: laterMessage("form.tabs.state.blank"),
+};
+
 /** The spot in the inspector a command moves the focus to. */
 export type DesignFocus = "name" | "label" | "position";
 
 /** Form design's controller for one viewer. */
+/** What `read` gives, or `fallback` (with the error reported) when it fails. */
+async function orElse<T, F>(read: Promise<T>, fallback: F): Promise<T | F> {
+  try {
+    return await read;
+  } catch (error) {
+    reportError(error);
+    return fallback;
+  }
+}
+
 export class FormDesignController {
   readonly #engine: Engine;
   readonly #viewer: Viewer;
@@ -114,6 +163,18 @@ export class FormDesignController {
     question: undefined,
     nameError: undefined,
     announcement: "",
+    behaviours: undefined,
+    calculations: [],
+    pdfa: false,
+    pdfua: false,
+    ordering: false,
+    tabOrder: false,
+    tabPage: 0,
+    tabs: undefined,
+    picked: [],
+    tagged: false,
+    tagNew: true,
+    nearby: undefined,
   };
   readonly #listeners = new Set<() => void>();
   #stops: (() => void)[] = [];
@@ -178,7 +239,15 @@ export class FormDesignController {
     // asked now would have no dialog to show it.
     void this.#burst.flush(false).catch(reportError);
     this.#conflicts.cancel();
-    this.#set({ tool: undefined, selected: [], question: undefined, nameError: undefined });
+    this.#set({
+      tool: undefined,
+      selected: [],
+      question: undefined,
+      nameError: undefined,
+      ordering: false,
+      tabOrder: false,
+      picked: [],
+    });
     if (this.#layout.getState().inspector?.id === FORM_DESIGN_INSPECTOR) this.#layout.closeInspector();
   }
 
@@ -198,8 +267,10 @@ export class FormDesignController {
       onDraw: (draw) => void this.#drawn(draw).catch(reportError),
       onDelete: () => void this.deleteSelection().catch(reportError),
       onEscape: () => this.escape(),
+      onPick: (widget) => void this.#pick(widget).catch(reportError),
     });
     layer.setSnap(this.#state.snap);
+    if (this.#state.tabOrder) layer.setTabOrder(this.#badges());
     const tool = this.#state.tool;
     layer.setPlacing(tool !== undefined, tool === undefined ? undefined : defaultSize(tool));
     this.#layer = layer;
@@ -242,7 +313,12 @@ export class FormDesignController {
     try {
       const { fields } = await client.formFields();
       const { locks, banner } = accessFrom(fields, await client.wouldViolate(probeOps(fields)));
-      this.#set({ locks, banner });
+      // A file whose metadata or structure can't be read still shows its fields.
+      const metadata = await orElse(client.metadata(), undefined);
+      const pdfa = metadata?.pdfa !== undefined;
+      const pdfua = metadata?.pdfua !== undefined;
+      const tagged = (await orElse(client.structure(), undefined))?.tagged ?? false;
+      this.#set({ locks, banner, pdfa, pdfua, tagged });
       await this.#read();
     } catch (error) {
       reportError(error);
@@ -257,13 +333,19 @@ export class FormDesignController {
     const reading = ++this.#reading;
     try {
       const { fields } = await client.formFields();
+      // Behaviours that can't be read hide the sections; the fields still show.
+      const [behaviours, calculations] = await Promise.all([
+        orElse(client.formBehaviours(), undefined),
+        orElse(client.calculationOrder(), []),
+      ]);
       if (reading !== this.#reading) return;
       const { locks } = this.#state;
       const made = this.#select === undefined ? undefined : fields.find((f) => f.name === this.#select);
       const first = made?.widgets.find((w) => w.page !== undefined)?.id;
       this.#select = undefined;
       this.#layer?.setItems(designItems(fields, locks, WORDS));
-      this.#set({ fields });
+      this.#set({ fields, behaviours, calculations });
+      if (this.#state.tabOrder) await this.#readTabs();
       const kept = stillThere(this.#state.selected, fields);
       // A read that leaves the selection as it was changes nothing: a name's error stays up.
       if (first !== undefined) {
@@ -280,8 +362,9 @@ export class FormDesignController {
 
   /** The layer selected `widgets`. */
   #selected(widgets: readonly string[]): void {
-    this.#set({ selected: widgets, nameError: undefined });
+    this.#set({ selected: widgets, nameError: undefined, nearby: undefined });
     this.#inspect();
+    if (this.#state.tabOrder) void this.#followSelection().catch(reportError);
   }
 
   /** Selects `widgets`, on the page and here. */
@@ -326,6 +409,23 @@ export class FormDesignController {
     return inspectorField(field, state.fields ?? [], state.locks, WORDS);
   }
 
+  /** The behaviour of the one field selected in `state`; undefined until the behaviours are read. */
+  static behaviour(state: DesignState): DesignBehaviourView | undefined {
+    const [field, ...more] = FormDesignController.selectedFields(state);
+    if (field === undefined || more.length > 0 || state.behaviours === undefined) return undefined;
+    return behaviourView(state.behaviours[field.id]);
+  }
+
+  /** The Calculation order dialog's rows while it is open in `state`. */
+  static calculated(state: DesignState): CalculatedField[] | undefined {
+    return state.ordering ? calculatedRows(state.calculations, state.fields ?? []) : undefined;
+  }
+
+  /** The stops of the page whose tab order `state` shows. */
+  static tabStops(state: DesignState): DesignTabStop[] {
+    return state.tabs === undefined ? [] : stopsOf(state.tabs, state.fields ?? []);
+  }
+
   /** The flags the fields selected in `state` share. */
   static shared(state: DesignState): { required: boolean; readOnly: boolean } {
     return sharedFlags(FormDesignController.selectedFields(state));
@@ -333,6 +433,10 @@ export class FormDesignController {
 
   /** Escape: puts the tool down, else clears the selection. */
   escape(): void {
+    if (this.#state.tabOrder && this.#state.picked.length > 0) {
+      this.#set({ picked: [] });
+      return;
+    }
     if (this.#state.tool !== undefined) this.useTool(undefined);
     else this.#choose([]);
     this.#viewer.element.focus({ preventScroll: true });
@@ -349,9 +453,8 @@ export class FormDesignController {
 
   /** Takes `tool` in hand, or Select (undefined); the tool already in hand is put down. */
   useTool(tool: DesignTool | undefined): void {
-    // A date field is a text field with a date format, which nothing writes yet: ignored, whatever is in hand.
-    if (tool === "date") return;
     const next = tool === this.#state.tool ? undefined : tool;
+    if (next !== undefined && this.#state.tabOrder) this.toggleTabOrder();
     this.#layer?.setPlacing(next !== undefined, next === undefined ? undefined : defaultSize(next));
     this.#viewer.element.classList.toggle("lamina-design-placing", next !== undefined);
     if (next !== undefined) this.#choose([]);
@@ -395,7 +498,7 @@ export class FormDesignController {
     this.useTool(undefined);
     this.#select = name;
     this.#focusNew = draw.kind === "point" && draw.key === true;
-    if (!(await this.#change([createOp(tool, name, widgets, WORDS)], label, name))) {
+    if (!(await this.#change([createOp(tool, name, widgets, WORDS, this.#state.tagNew)], label, name))) {
       this.#select = undefined;
       this.#focusNew = false;
     } else this.#set({ announcement: laterMessage("form.design.step.add", { kind: WORDS.kind(kindOf(tool)), name }) });
@@ -521,6 +624,55 @@ export class FormDesignController {
     await this.#change([op], WORDS.step("lock", { name: field.name }), field.name);
   }
 
+  /** Prints the selected field, or hides it when the page is printed. A PDF/A file prints every field. */
+  async setPrinted(print: boolean): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    // PDF/A prints every field (ISO 19005-2 §6.3.2): a field there may be made to print, not hidden.
+    if (field === undefined || (this.#state.pdfa && !print)) return;
+    const op = updateOp(field.id, { print });
+    await this.#change([op], WORDS.step("print", { name: field.name }), field.name);
+  }
+
+  /** Sets the selected push button's text. */
+  async setCaption(caption: string): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    if (field?.kind !== "pushButton") return;
+    const op = updateOp(field.id, { caption: caption === "" ? null : caption });
+    await this.#change([op], WORDS.step("caption", { name: field.name }), field.name);
+  }
+
+  /** Sets what the selected signature field asks its signer for. */
+  async setSeed(seed: Partial<DesignSeed>): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    if (field?.kind !== "signature") return;
+    const op = updateOp(field.id, seedOp(field, seed));
+    await this.#change([op], WORDS.step("seed", { name: field.name }), field.name);
+  }
+
+  /** Sets or removes the selected field's format, validation or calculation. */
+  async setBehaviour(change: BehaviourChange): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    if (field === undefined) return;
+    const label = WORDS.step(changePart(change), { name: field.name });
+    await this.#change([behaviourOp(field.id, change)], label, field.name);
+  }
+
+  /** Opens or closes the Calculation order dialog. */
+  showCalculationOrder(open: boolean): void {
+    this.#set({ ordering: open });
+  }
+
+  /** Runs the calculated fields `ids` in that order (`/CO`). */
+  async setCalculationOrder(ids: readonly string[]): Promise<void> {
+    await this.#burst.flush();
+    const op = { op: "setCalculationOrder", args: { fields: [...ids] } } as Op;
+    await this.#change([op], WORDS.step("calculationOrder", {}), "");
+  }
+
   /** Copies the selected field under a new name, beside it. */
   async duplicate(): Promise<void> {
     await this.#burst.flush();
@@ -581,6 +733,135 @@ export class FormDesignController {
       );
       (kept[Math.min(at, kept.length - 1)] ?? this.#viewer.element).focus({ preventScroll: true });
     });
+  }
+
+  // Tab order and labels (P06).
+
+  /** Tab order mode on or off: the field tools pause, and each widget shows its stop. */
+  toggleTabOrder(): void {
+    const on = !this.#state.tabOrder;
+    if (on && this.#state.tool !== undefined) this.useTool(undefined);
+    const page = this.#selectedPage() ?? this.#viewer.getState().currentPage;
+    this.#set({ tabOrder: on, picked: [], tabPage: page, nearby: undefined });
+    if (!on) {
+      this.#layer?.setTabOrder(undefined);
+      return;
+    }
+    void this.#readTabs()
+      .then(() => this.#followSelection())
+      .catch(reportError);
+  }
+
+  /** The page of the first widget selected, if any. */
+  #selectedPage(): number | undefined {
+    const [widget] = this.#state.selected;
+    return (this.#state.fields ?? []).flatMap((f) => f.widgets).find((w) => w.id === widget)?.page;
+  }
+
+  /** Reads the shown page's tab order and draws its badges. */
+  async #readTabs(): Promise<void> {
+    const client = this.#client;
+    if (client === undefined || !this.#state.tabOrder) return;
+    const page = this.#state.tabPage;
+    const tabs = await client.tabOrder(page);
+    // Another page may have been chosen while this one was read.
+    if (page !== this.#state.tabPage || !this.#state.tabOrder) return;
+    this.#set({ tabs });
+    this.#layer?.setTabOrder(this.#badges());
+  }
+
+  /** Every widget's badge on the page whose order is shown. */
+  #badges(): ReadonlyMap<string, DesignBadge> {
+    return badgesOf(FormDesignController.tabStops(this.#state), laterMessage("form.tabs.noLabelBadge"));
+  }
+
+  /** The selection moved: the list shows its page, and the inspector the text nearest it. */
+  async #followSelection(): Promise<void> {
+    const page = this.#selectedPage();
+    if (page !== undefined && page !== this.#state.tabPage) {
+      this.#set({ tabPage: page, picked: [] });
+      await this.#readTabs();
+    }
+    const field = this.#only();
+    const widget = field?.widgets.find((w) => w.page !== undefined && w.rect !== undefined);
+    const client = this.#client;
+    if (widget?.page === undefined || widget.rect === undefined || client === undefined) return;
+    const runs = await client.textRuns(widget.page);
+    // The selection may have moved on while the text was read.
+    if (this.#only()?.id !== field?.id) return;
+    this.#set({ nearby: nearbyText(runs, widget.rect as DesignRect) });
+  }
+
+  /**
+   * Every widget of the shown page in tab order, a widget of no field the form lists included: a
+   * custom order names each of them.
+   */
+  #stopWidgets(): string[] {
+    return (this.#state.tabs?.widgets ?? []).map((w) => w.widget);
+  }
+
+  /** Sets the shown page's tab order: a named order, or its widgets in this order. One step. */
+  async setTabs(order: "rows" | "columns" | "structure" | readonly string[]): Promise<void> {
+    await this.#burst.flush();
+    const page = await pageFrame(this.#engine, this.#state.tabPage);
+    if (page === undefined) return;
+    await this.#change([tabOp(page.id, order)], WORDS.step("tabOrder", { page: this.#state.tabPage + 1 }), "");
+  }
+
+  /** A widget clicked in tab order mode is the next stop of this run of clicks. */
+  async #pick(widget: string): Promise<void> {
+    if (this.#state.pdfua) return;
+    // A widget on another page starts that page's run: its order is read first.
+    const page = (this.#state.fields ?? []).flatMap((f) => f.widgets).find((w) => w.id === widget)?.page;
+    if (page !== undefined && page !== this.#state.tabPage) {
+      this.#set({ tabPage: page, picked: [] });
+      await this.#readTabs();
+    }
+    const widgets = this.#stopWidgets();
+    if (!widgets.includes(widget)) return;
+    const picked = [...this.#state.picked.filter((w) => w !== widget), widget];
+    this.#set({ picked });
+    await this.setTabs(pickedOrder(widgets, picked));
+  }
+
+  /** Moves a stop one place up (-1) or down (1). */
+  async moveStop(widget: string, by: -1 | 1): Promise<void> {
+    if (this.#state.pdfua) return;
+    await this.setTabs(movedBy(this.#stopWidgets(), widget, by));
+  }
+
+  /** Puts the selected field's stop at `stop` (1-based) on its page. */
+  async setStop(stop: number): Promise<void> {
+    if (this.#state.pdfua) return;
+    const widget = this.#state.selected.find((w) => this.#stopWidgets().includes(w));
+    if (widget !== undefined) await this.setTabs(placedAt(this.#stopWidgets(), widget, stop - 1));
+  }
+
+  /** Selects a stop from the list, keeping the focus there. */
+  selectStop(widget: string): void {
+    this.#choose([widget]);
+  }
+
+  /** Fills the selected field's label with the text nearest it. */
+  async useNearby(): Promise<void> {
+    const text = this.#state.nearby;
+    if (text !== undefined) await this.setLabel(text);
+  }
+
+  /** Whether new fields are tagged for screen readers in a tagged file. */
+  setTagNew(on: boolean): void {
+    this.#set({ tagNew: on });
+  }
+
+  /** Selects the next field without a label, shows its page and puts the focus on its label. */
+  focusNextUnlabelled(): void {
+    const fields = this.#state.fields ?? [];
+    const next = nextUnlabelled(fields, this.#only()?.id);
+    const widget = next?.widgets.find((w) => w.page !== undefined);
+    if (widget?.page === undefined) return;
+    this.#choose([widget.id]);
+    this.#viewer.goToPage(widget.page, { anchor: "center" });
+    this.focusInspector("label");
   }
 
   // Applying.

@@ -26,7 +26,7 @@ use super::place::{Mark, PageArtifact, Placed, Placement, Private, drawing, fade
 use super::spec::{ContentId, ContentLayer};
 use super::{draw, page_parts};
 use crate::annot::Appearances;
-use crate::blob::BlobStore;
+use crate::blob::{BlobId, BlobStore};
 use crate::document::Sources;
 use crate::error::{Error, Result};
 use crate::op::Effect;
@@ -347,6 +347,7 @@ pub(super) fn put(
         // The layer is named for the mark's text, which this update may have changed.
         ocg::rename_group(doc, group, &put.mark.group_name())?;
     }
+    let picture = keep_picture(doc, put.mark, blobs, &targets)?;
     let tagged = ParentTree::read(doc)?.is_some();
     // The forms drawn so far, so the same text on many pages is drawn once. A text that differs
     // on every page (a page number, a Bates number) is drawn on each, and the boxes share the
@@ -382,7 +383,7 @@ pub(super) fn put(
         }
         let bands = tagged && artifact == PageArtifact::Pagination && matches!(put.mark, PageMark::HeaderFooter(_));
         let form = container(doc, target.sheet, &forms, group, bands, put.mark.opacity() < 1.0)?;
-        let private = Private::of_mark(put.id.clone(), stored(put.mark, ordinal));
+        let private = Private::of_mark(put.id.clone(), stored(put.mark, ordinal)).with_picture(picture);
         mark_form(doc, form, &private, put.modified)?;
         let placement = Placement {
             cm: target.to_user,
@@ -549,6 +550,66 @@ pub struct PageMarkInfo {
     pub mark: PageMark,
     /// Whether a reader's layers panel can switch it off.
     pub hideable: bool,
+}
+
+/// The picture a mark shows, when it shows one.
+fn picture_of(mark: &PageMark) -> Option<&BlobId> {
+    match mark {
+        PageMark::Watermark(w) | PageMark::Background(w) => match &w.mark {
+            MarkContent::Image { blob } => Some(blob),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The stream that keeps the bytes of the picture `mark` shows, when it shows one: one copy for
+/// every page the op writes. An update that leaves the picture as it was keeps the stream a
+/// page's old mark names; a page the update doesn't name keeps the stream it had.
+fn keep_picture(
+    doc: &mut laminapdf_model::Document,
+    mark: &PageMark,
+    blobs: &BlobStore,
+    targets: &[Target],
+) -> Result<Option<ObjRef>> {
+    let Some(blob) = picture_of(mark) else {
+        return Ok(None);
+    };
+    let unchanged = targets.iter().find_map(|t| {
+        t.placed
+            .iter()
+            .find(|p| p.private.mark.as_ref().and_then(picture_of) == Some(blob))
+            .and_then(|p| p.private.picture)
+    });
+    if unchanged.is_some() {
+        return Ok(unchanged);
+    }
+    let bytes = blobs.get(blob).ok_or(Error::UnknownBlob(*blob))?;
+    let stream = Object::Stream(Stream::new(Dict::new(), bytes.to_vec()));
+    Ok(Some(doc.cos_mut().edit().create(stream)?))
+}
+
+/// The bytes of the picture the mark `id` on `page` shows, as they were given when it was added
+/// or last updated: a JPEG or PNG file. `None` when the mark shows no picture, or was made before
+/// the picture was kept.
+///
+/// # Errors
+/// `unknown-page`; reading errors.
+///
+/// Added in 0.9.0.
+pub fn page_mark_picture(doc: &laminapdf_model::Document, page: &PageId, id: &ContentId) -> Result<Option<Vec<u8>>> {
+    let (cos_page, _) = page_parts(doc, page)?;
+    let Some(picture) = scan(doc, &cos_page)?
+        .into_iter()
+        .find(|p| &p.private.id == id && p.private.mark.is_some())
+        .and_then(|p| p.private.picture)
+    else {
+        return Ok(None);
+    };
+    match &*doc.deref(&Object::Ref(picture))? {
+        Object::Stream(stream) => Ok(Some(doc.cos().decode_stream(stream)?)),
+        _ => Ok(None),
+    }
 }
 
 /// The page marks Lamina PDF added to `page`, in the order they paint: backgrounds first. A mark

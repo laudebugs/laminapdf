@@ -1,7 +1,7 @@
 // Field behaviours, calculation order and tab order (E9g): setFieldBehaviour, setCalculationOrder and
 // setTabOrder through apply over fixtures/forms/blank-page.pdf and scripts.pdf, saved and reopened,
-// and read back by fieldBehaviour. A test's title starts with the capability it proves (its tag:
-// capability E.07, E.08 or E.09, column pdf), which `cargo xtask capabilities` counts.
+// and read back by fieldBehaviour and calculationOrder. A test's title starts with the capability it
+// proves (its tag: capability E.07, E.08 or E.09, column pdf), which `cargo xtask capabilities` counts.
 import { Document, type FormField, init, isLaminaPdfError, type Op } from "@laminapdf/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { read, thrown } from "./helpers.js";
@@ -155,6 +155,7 @@ describe("field behaviours", () => {
       { type: "text", value: "2" },
       { type: "text", value: "2" },
     ]);
+    expect(again.calculationOrder()).toEqual([total, qty]);
     expect(code(() => doc.apply([{ op: "setCalculationOrder", args: { fields: [total] } }]))).toBe("invalid-op");
   });
 

@@ -111,9 +111,12 @@ export {
   CONTENT_TEXT_SIZES,
   CONTENT_TOOLS,
   type ContentColour,
+  type ContentPaint,
   type ContentShape,
   type ContentTool,
+  type CustomColour,
   contentCommands,
+  isCustomColour,
   registerContentCommands,
 } from "./content/commands.js";
 export {
@@ -202,6 +205,11 @@ export {
   type SignatureRestriction,
   signatureKind,
 } from "./edit/save-ui.js";
+export {
+  type CalculatedField,
+  CalculationOrderDialog,
+  type CalculationOrderDialogProps,
+} from "./forms/calculation-order-dialog.js";
 export { formCommands, registerFormCommands } from "./forms/commands.js";
 export { FieldConflictDialog, type FieldConflictDialogProps } from "./forms/conflict-dialog.js";
 export {
@@ -218,6 +226,19 @@ export {
   type ResetFormDialogProps,
 } from "./forms/data-dialogs.js";
 export {
+  DATE_PATTERNS,
+  DesignBehaviour,
+  type DesignBehaviourProps,
+  type DesignBehaviourView,
+  type DesignCalculation,
+  type DesignFormat,
+  type DesignFunction,
+  type DesignNegative,
+  type DesignRange,
+  type DesignSeparator,
+  type DesignSpecial,
+} from "./forms/design-behaviour.js";
+export {
   DESIGN_TOOL_ITEMS,
   DESIGN_TOOLS,
   type DesignTool,
@@ -233,7 +254,17 @@ export {
   type DesignKind,
   type DesignLock,
   type DesignOption,
+  type DesignSeed,
 } from "./forms/design-inspector.js";
+export {
+  DesignLabelTools,
+  type DesignLabelToolsProps,
+  type DesignTabOrder,
+  DesignTabOrderPanel,
+  type DesignTabOrderPanelProps,
+  type DesignTabStop,
+  stopName,
+} from "./forms/design-tab-order.js";
 export { FormDesignToolbar, type FormDesignToolbarProps } from "./forms/design-toolbar.js";
 export { type FieldRow, type FieldsNote, FieldsPanel, type FieldsPanelProps } from "./forms/fields-panel.js";
 export { InvalidEntriesDialog, type InvalidEntriesDialogProps } from "./forms/invalid-dialog.js";

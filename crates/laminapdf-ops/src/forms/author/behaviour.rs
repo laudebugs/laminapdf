@@ -221,6 +221,12 @@ pub enum FormatSpec {
 }
 
 impl FormatSpec {
+    /// Refuses a format that can't be written as a helper call that reads back, before anything
+    /// is written.
+    pub(super) fn check(&self) -> Result<()> {
+        calls(&self.behaviour(), &[]).map(drop)
+    }
+
     /// The behaviour the spec describes, as the helper reader holds it.
     fn behaviour(&self) -> FieldBehaviour {
         match self {

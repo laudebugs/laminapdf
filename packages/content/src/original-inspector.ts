@@ -10,9 +10,9 @@ import type {
   ContentShapeFields,
   ContentVectorFields,
 } from "@laminapdf/ui/editing";
-import { type CONTENT_DASHES, type ContentColour, laterMessage } from "@laminapdf/ui/editing";
+import { type CONTENT_DASHES, type ContentPaint, laterMessage } from "@laminapdf/ui/editing";
 import type { ContentController } from "./controller.ts";
-import { colourIdOf, rgbOfColour } from "./inspector-props.ts";
+import { paintOf, rgbOfPaint } from "./inspector-props.ts";
 import { colour, rgbOf } from "./ops.ts";
 import { type Original, type Picked, pickKind } from "./original.ts";
 
@@ -74,16 +74,16 @@ function pictureProps(
 }
 
 /** A fill or outline as the inspector's swatches hold it: a colour of the palette, `none`, or nothing for a colour they don't have. */
-function swatchOf(setting: PaintSetting | undefined): ContentColour | "none" | undefined {
+function swatchOf(setting: PaintSetting | undefined): ContentPaint | "none" | undefined {
   if (setting === undefined) return undefined;
   if (setting === "none") return "none";
-  return colourIdOf(rgbOf(setting.colour));
+  return paintOf(rgbOf(setting.colour));
 }
 
 /** The paint a swatch sets. */
-function settingOf(choice: ContentColour | "none" | undefined): PaintSetting | undefined {
+function settingOf(choice: ContentPaint | "none" | undefined): PaintSetting | undefined {
   if (choice === undefined) return undefined;
-  return choice === "none" ? "none" : { colour: colour(rgbOfColour(choice)) };
+  return choice === "none" ? "none" : { colour: colour(rgbOfPaint(choice)) };
 }
 
 /** The line pattern a path's dash lengths draw: none is solid, a zero-length dash is dots. */
@@ -95,7 +95,7 @@ function patternOf(dash: readonly number[]): (typeof CONTENT_DASHES)[number] {
 /** Fill, outline, line and width of the one picked shape. */
 function shapeProps(controller: ContentController, paint: PathDetails): ContentShapeFields {
   const originals = controller.originals;
-  const choose = (which: "fill" | "stroke"): ContentChoice<ContentColour | "none" | undefined> => ({
+  const choose = (which: "fill" | "stroke"): ContentChoice<ContentPaint | "none" | undefined> => ({
     value: swatchOf(paint[which]),
     onChange: (value) => {
       const setting = settingOf(value);

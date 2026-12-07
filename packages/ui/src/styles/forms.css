@@ -405,10 +405,13 @@
     outline-offset: calc(2 * var(--lamina-px));
   }
 
-  /* A handle: a 24 px hit area (the layer sizes it) holding an 8 px white square with a 1.5 px accent border. */
+  /* A handle: a 24 px hit area, 44 px under a finger (the layer sizes it), holding an 8 px white square with a 1.5 px accent border. Under a finger the layer shifts the area out of the field, and the square back onto the handle's point. */
   .lamina-design-handle {
+    --lamina-handle-shift-x: calc(0 * var(--lamina-px));
+    --lamina-handle-shift-y: calc(0 * var(--lamina-px));
+
     position: absolute;
-    transform: translate(-50%, -50%);
+    transform: translate(calc(-50% + var(--lamina-handle-shift-x)), calc(-50% + var(--lamina-handle-shift-y)));
     pointer-events: auto;
     touch-action: none;
   }
@@ -421,6 +424,7 @@
     box-sizing: border-box;
     inline-size: calc(8 * var(--lamina-px));
     block-size: calc(8 * var(--lamina-px));
+    translate: calc(-1 * var(--lamina-handle-shift-x)) calc(-1 * var(--lamina-handle-shift-y));
     border: calc(1.5 * var(--lamina-px)) solid var(--paper-accent);
     background: var(--paper-surface);
   }
@@ -484,6 +488,51 @@
     pointer-events: none;
   }
 
+  /* Tab order mode (P06): a click picks the field, so nothing reads as movable, and each badge
+     sits above the field's top-left corner, where it hides neither a check box nor its label. */
+  .lamina-design-tab-order .lamina-design-widget {
+    overflow: visible;
+    cursor: var(--paper-cursor-action);
+  }
+
+  .lamina-design-badges {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Placed at the widget's top-left corner, and lifted above it. */
+  .lamina-design-badge {
+    position: absolute;
+    translate: 0 -100%;
+    display: flex;
+    gap: calc(2 * var(--lamina-px));
+    margin-top: calc(-2 * var(--lamina-px));
+    font-size: calc(10 * var(--lamina-px));
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .lamina-design-badge-stop,
+  .lamina-design-badge-note {
+    padding: 0 calc(4 * var(--lamina-px));
+    border-radius: calc(3 * var(--lamina-px));
+  }
+
+  .lamina-design-badge-stop {
+    min-inline-size: calc(14 * var(--lamina-px));
+    background: var(--paper-accent);
+    color: var(--paper-on-accent);
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .lamina-design-badge-note {
+    background: var(--paper-warning-tint);
+    color: var(--paper-warning);
+  }
+
   .lamina-design-guide {
     position: absolute;
     background: var(--paper-accent);
@@ -508,6 +557,11 @@
     font: var(--paper-type-control);
     font-weight: 600;
     color: var(--paper-text);
+  }
+
+  .paper-design-paused {
+    color: var(--paper-text-2);
+    font: var(--paper-type-control);
   }
 
   .paper-design-count {
@@ -563,7 +617,9 @@
   .paper-design-options,
   .paper-design-flags,
   .paper-design-lock,
-  .paper-design-lock-fields {
+  .paper-design-lock-fields,
+  .paper-design-behaviours,
+  .paper-design-behaviour {
     display: flex;
     flex-direction: column;
     gap: var(--paper-space-8);
@@ -578,6 +634,113 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: var(--paper-space-4);
     align-items: end;
+  }
+
+  /* The tab order list (P06): each stop a row button with its number, its label and a warning
+     glyph when it has none; the selected one adds Move up and Move down. */
+  .paper-design-tabs,
+  .paper-design-labels {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-8);
+    padding: var(--paper-space-8);
+  }
+
+  .paper-design-labels {
+    padding: 0;
+  }
+
+  .paper-design-stops {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .paper-design-stop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--paper-space-4);
+    align-items: center;
+  }
+
+  .paper-design-stop-row {
+    display: flex;
+    gap: var(--paper-space-8);
+    align-items: center;
+    min-block-size: var(--ui-target);
+    padding: 0 var(--paper-space-8);
+    border: 0;
+    border-radius: var(--paper-radius-4);
+    background: transparent;
+    color: var(--paper-text);
+    font: var(--paper-type-control);
+    text-align: start;
+    cursor: var(--paper-cursor-action);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .paper-design-stop-row:hover {
+      background: var(--paper-hover);
+    }
+  }
+
+  .paper-design-stop-row[aria-current="true"] {
+    background: var(--paper-accent-tint);
+  }
+
+  .paper-design-stop-number {
+    min-inline-size: 2ch;
+    color: var(--paper-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .paper-design-stop-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .paper-design-stop-row svg {
+    color: var(--paper-warning);
+  }
+
+  .paper-design-nearby {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-4);
+    align-items: start;
+  }
+
+  .paper-design-said {
+    margin: 0;
+    color: var(--paper-text-2);
+    font: var(--paper-type-caption);
+  }
+
+  /* The Calculation order dialog: a numbered row a field, its name then Move up and Move down. */
+  .paper-design-calculations {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-4);
+    margin: 0;
+    padding-inline-start: var(--paper-space-24);
+    list-style: decimal;
+  }
+
+  .paper-design-calculation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--paper-space-4);
+    align-items: center;
+  }
+
+  .paper-design-calculation-name {
+    font: var(--paper-type-mono);
+    overflow-wrap: anywhere;
   }
 }
 

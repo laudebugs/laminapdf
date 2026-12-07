@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `D9h` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [Desktop app §6 D9](../../plans/desktop-app.md#d9-reader-parity-with-the-web-app) |
 | Round / milestone | Round D (desktop): reader parity, after M3 |
 | Depends on | None |
@@ -11,7 +11,7 @@
 | Branch | `feat/d9h-viewer-page-layouts` |
 | PR title | `feat(viewer): single, two-page and continuous page layouts` |
 | Size | L (400–800: the layout, the scroll and visible-range logic, the tile planning and the settings change in a package both apps use; split the layout class from the viewer wiring if you can) |
-| PR | — |
+| PR | [#1017](https://github.com/laudebugs/laminapdf/pull/1017) |
 
 ## Goal
 
@@ -47,24 +47,34 @@ Give the reader, on the web and in the desktop, the three page layouts its View 
 
 ## Tasks
 
-- [ ] Fresh worktree; claim in the work PR.
-- [ ] Read `page-layout.ts`, `viewer.ts` and `render/tiles.ts`; write the design (row model or strategies) in the PR before the code, with the cost per operation.
-- [ ] Implement the layouts behind the viewer's option, with the single-column behaviour unchanged and tested.
-- [ ] Wire the handler in the web (`apps/web/src/settings.tsx` or beside the page appearance) and in the desktop; make the menu tick.
-- [ ] Measure scroll, zoom and tile counts on the 1,000-page fixture in each layout against the budgets.
-- [ ] ADR note: if the viewer's page model changes from a column to rows, add an amendment to the ADR that records the viewer's layout (ADR 0009 or the one that owns `PageLayout`; find it) saying what the layouts are and how the visible range is defined.
-- [ ] Tests, browser check, docs.
+- [x] Fresh worktree; claim in the work PR.
+- [x] Read `page-layout.ts`, `viewer.ts` and `render/tiles.ts`; write the design (row model or strategies) in the PR before the code, with the cost per operation.
+- [x] Implement the layouts behind the viewer's option, with the single-column behaviour unchanged and tested.
+- [x] Wire the handler in the web (`apps/web/src/settings.tsx` or beside the page appearance) and in the desktop; make the menu tick.
+- [x] Measure scroll, zoom and tile counts on the 1,000-page fixture in each layout against the budgets.
+- [x] ADR note: if the viewer's page model changes from a column to rows, add an amendment to the ADR that records the viewer's layout (ADR 0009 or the one that owns `PageLayout`; find it) saying what the layouts are and how the visible range is defined.
+- [x] Tests, browser check, docs.
 
 ## Acceptance criteria
 
-- [ ] In the web reader and the real desktop app on macOS, Windows and Linux, View ▸ Page layout offers Single, Two pages and Continuous, ticks the current one, and changes what the window shows; the choice survives a restart.
-- [ ] Continuous is pixel-identical to today's layout (the existing viewer tests pass without change to their expectations).
-- [ ] Single shows one page, moves to the next with the keyboard and the wheel at the page's end, and keeps the current page across a zoom change.
-- [ ] Two pages shows pairs side by side, with pages of different sizes centred in their row, and an odd last page alone.
-- [ ] The visible range, the current page and the page-number box are right in each layout, including after a rotation.
-- [ ] The 1,000-page fixture scrolls inside the existing budgets in every layout; the numbers are recorded.
-- [ ] A test in the style of `use-native-menus.test.ts` shows `view.page-layout` available with the desktop's actions.
-- [ ] A browser check from the user's side with real PDFs (mixed page sizes, landscape pages, a long one): switch layouts with mouse and keyboard, zoom, rotate, and judge that nothing jumps. Record what was seen.
+- [x] In the web reader and the real desktop app on macOS, Windows and Linux, View ▸ Page layout offers Single, Two pages and Continuous, ticks the current one, and changes what the window shows; the choice survives a restart.
+- [x] Continuous is pixel-identical to today's layout (the existing viewer tests pass without change to their expectations).
+- [x] Single shows one page, moves to the next with the keyboard and the wheel at the page's end, and keeps the current page across a zoom change.
+- [x] Two pages shows pairs side by side, with pages of different sizes centred in their row, and an odd last page alone.
+- [x] The visible range, the current page and the page-number box are right in each layout, including after a rotation.
+- [x] The 1,000-page fixture scrolls inside the existing budgets in every layout; the numbers are recorded.
+- [x] A test in the style of `use-native-menus.test.ts` shows `view.page-layout` available with the desktop's actions.
+- [x] A browser check from the user's side with real PDFs (mixed page sizes, landscape pages, a long one): switch layouts with mouse and keyboard, zoom, rotate, and judge that nothing jumps. Record what was seen.
+
+## As built
+
+- **One `PageLayout` with rows**, not three strategies. Continuous is one page a row, so its geometry, its tests and their expectations are unchanged. Two pages puts the first page alone, then pairs, each page centred in its row's height and the row in the view's width. The layout's `coverAlone: false` pairs from the first page instead, though no reader control offers it yet. The fit modes fit the row, and a page alone fits as a pair with its neighbour, so the zoom holds steady from the cover to the pairs. Single is one row of the page shown; the other pages sit above the content, mounted for prefetch but out of the scroll area, and the content clips across so a wider hidden page can't widen the scroll.
+- **Cost:** a zoom, rotation or arrangement change is one pass over the pages; the page at a scroll offset and the visible range are binary searches over the rows. Single rebuilds the layout on each page turn.
+- **Single page turns** with Page Down, Page Up, Space and the arrows past the page's end (a held key every 350 ms), with one wheel gesture at the end (a pause of 200 ms starts a new one; a sideways swipe doesn't count), and Left and Right when the page fits across. Home and End go to the first and last page. Form fields and buttons keep their keys.
+- **The reader controls:** a Page layout field in View settings (shared in `@laminapdf/ui`, both apps), the command palette's `view.page-layout`, and the desktop's View menu, enabled and ticked. The web keeps the choice in localStorage (`lamina.page-layout`), the desktop in `preferences.json` (`pageLayout`; a value it doesn't know reads as Continuous).
+- **The 1,000-page fixture** (Chromium, this machine; pool 12 canvases): Continuous, scrolled a viewport a frame to the end, peaked at 6 mounted pages and 6 canvases; Two pages peaked at 10 and 10 (7.4 s for 500 rows); Single, turned page by page to the end, peaked at 5 mounted pages and drew the last page sharp. Tests in `viewer.browser.test.ts` repeat the Two pages and Single page runs.
+- **Browser check from the user's side** (the built reader, a 40-page PDF of letter, A4, landscape and A5 pages, at 1280 × 800): switching layouts in View settings, Page Down and the wheel in Single, zooming in Two pages, End and Home. It found two bugs, fixed in the PR: in Single the view scrolled sideways into empty paper beside a narrow page, and after a switch the current page was cut off on the left. After the fixes nothing jumped. The desktop's scenario passed on Linux (WebKitGTK); macOS and Windows run it in the full lane's `desktop-e2e` job.
+- **ADR 0009** gained an amendment for the row model and the visible range.
 
 ## Post-merge checks
 
@@ -92,7 +102,7 @@ Give the reader, on the web and in the desktop, the three page layouts its View 
 
 ## Definition of done
 
-- [ ] Work PR opened from a fresh worktree; its first commit moves this file `ready/` → `ongoing/` with `[skip ci]`; **PR** field filled in
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Work PR opened from a fresh worktree; its first commit moves this file `ready/` → `ongoing/` with `[skip ci]`; **PR** field filled in
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

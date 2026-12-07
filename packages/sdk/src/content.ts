@@ -387,4 +387,15 @@ export interface DocumentContent {
    * @since 0.7.0
    */
   pageMarks(index: number): PageMarkInfo[];
+
+  /**
+   * The picture the page mark `id` shows on page `index`, as the file it was made from (a JPEG or PNG),
+   * or `undefined` for a mark that shows no picture, or was made before pictures were kept. Works in
+   * every module.
+   *
+   * @throws {@link LaminaPdfError} `page-index-out-of-range`; reading errors.
+   *
+   * @since 0.9.0
+   */
+  pageMarkPicture(index: number, id: string): Uint8Array | undefined;
 }

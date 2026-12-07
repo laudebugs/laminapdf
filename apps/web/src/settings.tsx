@@ -24,6 +24,7 @@ import {
 } from "@laminapdf/ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { PageAppearanceControls } from "./page-appearance.tsx";
+import type { PageLayout } from "./page-layout.ts";
 
 /** Where the appearance is kept; public/appearance.js reads the same key before the first paint. */
 const APPEARANCE_KEY = "lamina.appearance";
@@ -58,11 +59,11 @@ export interface Settings {
 }
 
 /**
- * The appearance, the View settings popover (with `page`'s Page appearance section), the Settings
- * dialog with its Appearance section and the Keyboard shortcuts dialog, which offers `openPalette`
- * when nothing matches.
+ * The appearance, the View settings popover (with `page`'s Page appearance section), View ▸ Page
+ * layout (`layout`), the Settings dialog with its Appearance section and the Keyboard shortcuts
+ * dialog, which offers `openPalette` when nothing matches.
  */
-export function useSettings(openPalette: () => void, page: PageAppearanceControls): Settings {
+export function useSettings(openPalette: () => void, page: PageAppearanceControls, layout: PageLayout): Settings {
   const [appearance, setAppearance] = useState(readAppearance);
   const [viewOpen, setViewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -98,8 +99,9 @@ export function useSettings(openPalette: () => void, page: PageAppearanceControl
         if (isAccent(accent)) setAppearance((a) => ({ ...a, accent }));
       },
       ...page.actions,
+      ...layout.actions,
     }),
-    [page.actions],
+    [page.actions, layout.actions],
   );
   const viewButton = (
     <ViewSettingsButton
@@ -108,6 +110,7 @@ export function useSettings(openPalette: () => void, page: PageAppearanceControl
       isOpen={viewOpen}
       onOpenChange={setViewOpen}
       onMoreSettings={() => setSettingsOpen(true)}
+      layout={layout.section}
       page={page.section}
     />
   );

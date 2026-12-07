@@ -34,7 +34,7 @@
 
 **Out of scope** (and which todo covers it)
 
-- The interface → [E9h](../ready/E9h-behaviour-and-tab-order-ui.md)
+- The interface → [E9h](../done/E9h-behaviour-and-tab-order-ui.md)
 - Custom tab order in files that claim PDF/UA-1 → E15b (E9 plan §10, question 6)
 
 **Editor facts**

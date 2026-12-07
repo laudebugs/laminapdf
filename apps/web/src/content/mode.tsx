@@ -23,6 +23,7 @@ function contentEngine(engine: Engine, fileName: () => string): ContentEngine {
     textRuns: (index) => engine.textRuns(index),
     planEditText: (index, run, text, fonts) => engine.planEditText(index, run, text, fonts),
     pageMarks: () => engine.pageMarks(),
+    pageMarkPicture: (index, id) => engine.pageMarkPicture(index, id),
     wouldViolate: (ops) => engine.wouldViolate(ops),
     conformance: async () => (await engine.view()).client.metadata(),
     editInTextCopy: async () => (await engine.view()).client.editInTextCopy({ text: true }),

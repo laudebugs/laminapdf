@@ -122,7 +122,7 @@ pub use added::{
     AddBackground, AddContentObject, AddText, AddWatermark, AddedObject, Alt, ApplyBates, BatesSpec, ContentId,
     ContentLayer, ContentObjectSpec, ContentRequest, DeleteContentObject, DeletePageMark, HeaderFooterSpec,
     MarkContent, MarkMargins, PageMark, PageMarkInfo, PathSpec, SetHeaderFooter, Slot, Stroke, StrokeDash, TagChoice,
-    TextBlock, UpdateContentObject, UpdatePageMark, WatermarkSpec, added_objects, page_marks,
+    TextBlock, UpdateContentObject, UpdatePageMark, WatermarkSpec, added_objects, page_mark_picture, page_marks,
 };
 pub use annot::{
     AddAnnot, AddReply, AnnotColor, AnnotCommon, AnnotFont, AnnotSpec, AnnotSpecPatch, Appearance, AppearanceRefusal,

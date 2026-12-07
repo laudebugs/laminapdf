@@ -7,7 +7,7 @@ import type { ParagraphInspectorProps, ParagraphNotice } from "@laminapdf/ui/edi
 import { laterList, laterMessage } from "@laminapdf/ui/editing";
 import type { ContentController } from "./controller.ts";
 import { excerptOf } from "./excerpt.ts";
-import { fontOptions, rgbOfColour } from "./inspector-props.ts";
+import { fontOptions, rgbOfPaint } from "./inspector-props.ts";
 import type { TextPick, TextTyping } from "./text-edit.ts";
 import {
   fontFacts,
@@ -100,7 +100,7 @@ function styleProps(
     italic: { value: facts.italic, onChange: (italic) => void tool.style({ italic }) },
     onUnderline: () => void tool.style({ underline: true }),
     onAlign: (align) => void tool.style({ align }),
-    onColour: (id) => void tool.style({ color: rgbOfColour(id) }),
+    onColour: (id) => void tool.style({ color: rgbOfPaint(id) }),
   };
 }
 

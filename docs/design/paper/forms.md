@@ -238,16 +238,34 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 **As built (E9c, web).** Departures from the board, each for a reason:
 
 - **Entry.** Edit's toolbar gains **Tools ▾** with Form design as its one item, next to the palette's `form-design.open`. The Fields-tab empty state says to pick a field tool; its Detect fields button waits for [E9i](../../todos/ready/E9i-field-detection-review-ui.md). Form design is a mode that the switcher shows as Edit pressed, and **Done** returns to Edit.
-- **Toolbar.** Tab order and Detect fields are not drawn: they belong to [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) and E9i. The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+- **Toolbar.** Detect fields is not drawn: it belongs to E9i. Tab order came with [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md). The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 - **Select.** Its command is `form-design.select`, since `tool.select` already switches to Edit. The option commands (`form-design.add-option`, `move-option-up`, `remove-option`) are inspector buttons, not palette commands.
-- **Inspector.** Hidden when printed is not offered, since no op changes a widget's print flag. Button text is not shown or edited, since a field's caption is not read back; a copy of a button gets the caption "Button" (both in [E9m](../../todos/ready/E9m-form-design-gaps.md)). The accessible label is a one-line input. A signature field offers the lock (every field, only those ticked, or all but those ticked) and not seed values. Position changes the field's first widget, and is out of the inspector when several fields are selected.
+- **Inspector.** Hidden when printed is not offered, since no op changes a widget's print flag. Button text is not shown or edited, since a field's caption is not read back; a copy of a button gets the caption "Button" (both in [E9m](../../todos/done/E9m-form-design-gaps.md)). The accessible label is a one-line input. A signature field offers the lock (every field, only those ticked, or all but those ticked) and not seed values. Position changes the field's first widget, and is out of the inspector when several fields are selected.
 - **On the page.** A locked field is hatched, not marked with a lock icon, and its name says "locked". Snap to grid switches off snapping to other fields' edges as well, as the artboard's label says, and holding Alt does so for one drag.
 - **Signed files.** The conflict dialog names the field, not the signer. Once applied, a banner stays until the file is closed, not until save or undo.
 - **Keyboard.** A tool in hand shows a placement that takes the focus: the arrows move it (Shift ten), Enter places the field and Escape puts the tool down, and a polite region says where it is. Key moves of a field made in quick succession are one undo step, made when they stop for a third of a second, and the same region says the field's new place.
 - **Banner.** It shows for a certification or usage rights only. A file signed for approval has none, whatever lock a change breaks; a lock asks every time, and a certification once.
-- **Phone and touch.** Form design isn't withdrawn from the phone, and the tablet's 44 px handles are not drawn: both are in [E9m](../../todos/ready/E9m-form-design-gaps.md), with a seed-values and button-text inspector, and a dark-mode gallery state for the page layer.
+- **Phone and touch.** Form design isn't withdrawn from the phone, and the tablet's 44 px handles are not drawn: both are in [E9m](../../todos/done/E9m-form-design-gaps.md), with a seed-values and button-text inspector, and a dark-mode gallery state for the page layer.
 
-**Todos:** [E9c](../../todos/done/E9c-form-design-mode.md), [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+**As built (E9h, web).** Departures in the behaviour sections:
+
+- **Calculation order…** is a button in the Calculation section of a field that has a calculation, and in the palette. Form design's toolbar has no `…` menu, and at 1400 px wide its row has no room for another button.
+- **Validation** offers a range only. ADR 0021 §2's helpers have a range check but no check against a list, and a dropdown's options already limit its value.
+- **Format** lists the special formats the helpers have (ZIP code, ZIP+4 code, phone number, social security number), not a postcode.
+- **Scripts.** A trigger whose action isn't one of the helpers shows a warning that a setting replaces the script.
+- **Date** stays disabled: a text field with a date format does the same, and the tool is [E9n](../../todos/done/E9n-date-field-tool.md)'s.
+
+**As built (E9m, web).** The gaps E9c left, closed:
+
+- **Inspector.** Every kind has **Hidden when printed**, in its own "When printed" group, which sets or clears the Print flag of each of the field's widgets as one step. On a PDF/A file the switch only makes a hidden field print, and a note says why: PDF/A prints every field (ISO 19005-2 §6.3.2). A button shows and edits its **Button text**, read back from the widget's `/MK /CA`, and a copy keeps it. A signature field has **Ask the signer**: the reasons to offer, one per line, and whether the signer must give one; the seed's other entries stay as they were.
+- **Phone.** Form design is withdrawn from the phone as Redact is: Tools has no Form design, and More shows "Form design on a larger screen", off, with the reason. A window narrowed to a phone while the mode is on goes back to Edit.
+- **Touch.** On a coarse pointer each handle's target grows to 44 px and moves out of the field, with the 8 px square still on the handle's point, so a finger on the field moves it.
+- **Dark mode.** An e2e runs axe over form design in the dark theme with handles shown, in place of a gallery state: gallery routes show only `@laminapdf/ui`, and the layer is the viewer's.
+- **Date** moves to [E9n](../../todos/done/E9n-date-field-tool.md): drawing a date field as one step needs an op that makes a field with its format.
+
+**As built (E9n, web).** **Date** is on. It draws a text field named `date_1` that shows its value in the first date pattern Format offers (`mm/dd/yyyy`), as one undo step. On a PDF/A file the engine refuses the field, and the edit's own notice says why, as it does for a reset button.
+
+**Todos:** [E9c](../../todos/done/E9c-form-design-mode.md), [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9m](../../todos/done/E9m-form-design-gaps.md) (print, button text, seed values, phone and touch), [E9n](../../todos/done/E9n-date-field-tool.md) (the Date tool), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 
 ## P06 Tab order and accessible labels
 
@@ -274,7 +292,17 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 
 **Artboards.** `P06-tab-order.dc.html`.
 
-**Todos:** [E9h](../../todos/ready/E9h-behaviour-and-tab-order-ui.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+**As built (E9h, web).** Departures from the board:
+
+- **The unlabelled count** shows in tab order mode only, where the paused tools leave room on the toolbar; `form-design.focus-next-unlabelled-field` is in the palette at any time.
+- **Picking.** A click on a field in tab order mode selects it and puts it next in the run of clicks; the badges themselves take no clicks. Each click is one undo step, so an undo takes back the last field picked.
+- **Badges** sit above each field's top-left corner, check boxes included, so they never hide the box; they are drawn in their own `aria-hidden` layer, so a field's button keeps its name.
+- **Tagging.** The checkbox reads "Also tag new fields for screen readers" and applies to the fields drawn next: no op tags an existing field before [E15c](../../todos/ready/E15c-tagging-tools.md).
+- **PDF/UA.** On a file that claims PDF/UA only Document structure is offered, with the reason, and the moves, picks and Tab stop box are off: SetTabOrder refuses the other orders there (ISO 14289-1 §7.18.3).
+- **Label** is a one-line input, as in P05's inspector.
+- **Commands.** Move up, Move down and the tab stop number act on the list's selected stop; the list takes Alt with the up and down arrows.
+
+**Todos:** [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 
 ## P07 Automatic field detection review
 

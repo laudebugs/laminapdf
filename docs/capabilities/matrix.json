@@ -272,7 +272,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -470,7 +470,7 @@
             "core": "round-trip",
             "pdf": "round-trip",
             "web": "round-trip",
-            "desktop": null
+            "desktop": "round-trip"
           }
         },
         {
@@ -781,7 +781,7 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": "read",
+            "web": "round-trip",
             "desktop": null
           }
         },
@@ -793,7 +793,7 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": "read",
+            "web": "round-trip",
             "desktop": null
           }
         },
@@ -805,7 +805,7 @@
           "surfaces": {
             "core": "round-trip",
             "pdf": "round-trip",
-            "web": "read",
+            "web": "round-trip",
             "desktop": null
           }
         },
@@ -1879,7 +1879,7 @@
           "surfaces": {
             "core": "write",
             "pdf": "write",
-            "web": null,
+            "web": "write",
             "desktop": null
           }
         },

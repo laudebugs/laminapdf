@@ -51,6 +51,7 @@ export { placeBox } from "./layers/box.js";
 export type { CopyMode } from "./layers/copy.js";
 export { type DesignRect, insidePage } from "./layers/form-design-geometry.js";
 export {
+  type DesignBadge,
   type DesignChange,
   type DesignDraw,
   type DesignItem,
@@ -86,7 +87,7 @@ export {
   type TextLayerOptions,
   type TextSelection,
 } from "./layers/text-layer.js";
-export type { PageSize, Rotation } from "./layout/page-layout.js";
+export { isPageArrangement, type PageArrangement, type PageSize, type Rotation } from "./layout/page-layout.js";
 export type { PageMoves } from "./layout/page-moves.js";
 export { type NetworkSink, watchNetwork } from "./network/watch.js";
 export type {

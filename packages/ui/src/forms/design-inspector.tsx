@@ -1,15 +1,22 @@
-// Form design's inspector (Paper P05): the selected field's name, accessible label, options, flags
-// and position, the signature field's lock, then Duplicate and Delete. Position is the typed way to
-// every drag (WCAG 2.5.7). Each commit, a name on Enter or blur, a toggle, an option, is one edit
+// Form design's inspector (Paper P05): the selected field's name, accessible label, a button's
+// text, options, flags, format, validation and calculation, position and a signature field's lock
+// and seed values, then Duplicate and Delete. Position is the typed way to every drag (WCAG 2.5.7). Each commit, a name on Enter or blur, a toggle, an option, is one edit
 // the app makes; this draws what it is given and says what a person changed.
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { Button, IconButton } from "../components/button.js";
 import { Checkbox, Radio, RadioGroup, Switch } from "../components/choice.js";
-import { TextInput } from "../components/field.js";
 import { Notice } from "../components/notice.js";
 import { NumberField } from "../content/inspector.js";
 import { laterMessage } from "../later-messages.js";
+import { CommittedText } from "./committed-text.js";
+import {
+  DesignBehaviour,
+  type DesignBehaviourView,
+  type DesignCalculation,
+  type DesignFormat,
+  type DesignRange,
+} from "./design-behaviour.js";
 
 /** The kinds of field the inspector knows. */
 export type DesignKind = "text" | "checkBox" | "radioGroup" | "comboBox" | "listBox" | "pushButton" | "signature";
@@ -25,6 +32,14 @@ export interface DesignLock {
   readonly action: "none" | "all" | "include" | "exclude";
   /** The fully qualified names the lock names, for `include` and `exclude`. */
   readonly fields: readonly string[];
+}
+
+/** What a signature field asks its signer for, as the inspector edits it. */
+export interface DesignSeed {
+  /** The reasons the signer may give, in the order offered. */
+  readonly reasons: readonly string[];
+  /** The signer must give one of `reasons`. */
+  readonly reasonsRequired: boolean;
 }
 
 /** A field's position and size, in points from the page's top-left. */
@@ -49,10 +64,16 @@ export interface DesignFieldView {
   readonly multiline: boolean;
   readonly required: boolean;
   readonly readOnly: boolean;
+  /** Its widgets print. */
+  readonly printed: boolean;
+  /** A push button's text; undefined for other kinds. */
+  readonly caption?: string;
   /** Where its first widget is. */
   readonly geometry: DesignGeometry;
   /** A signature field's lock; undefined for other kinds. */
   readonly lock?: DesignLock;
+  /** A signature field's seed values; undefined for other kinds. */
+  readonly seed?: DesignSeed;
   /** The names of the form's other fields, which a lock can name. */
   readonly others: readonly string[];
   /** Why a change asks first (a signature locks it, or it is signed). */
@@ -85,54 +106,34 @@ export interface DesignInspectorProps {
   readonly onRequired: (required: boolean) => void;
   /** Makes the field (or every selected one) read-only, or not. */
   readonly onReadOnly: (readOnly: boolean) => void;
+  /** Prints the field, or hides it when the page is printed. */
+  readonly onPrinted?: (printed: boolean) => void;
+  /** Why Hidden when printed can't change (a PDF/A file); undefined when it can. */
+  readonly printDisabled?: string | undefined;
+  /** Sets a push button's text. */
+  readonly onCaption?: (caption: string) => void;
+  /** Sets what a signature field asks its signer for. */
+  readonly onSeed?: (change: Partial<DesignSeed>) => void;
   /** Moves or resizes the first widget: only what changed. */
   readonly onGeometry: (change: Partial<DesignGeometry>) => void;
   /** Sets what signing the field locks. */
   readonly onLock: (lock: DesignLock) => void;
+  /** A text field's or dropdown's format, validation and calculation; undefined while unread. */
+  readonly behaviour?: DesignBehaviourView | undefined;
+  /** Why the behaviour can't change (a PDF/A file); undefined when it can. */
+  readonly behaviourDisabled?: string | undefined;
+  /** Sets or (`null`) removes the format. */
+  readonly onFormat?: (format: DesignFormat | null) => void;
+  /** Sets or (`null`) removes the validation. */
+  readonly onValidate?: (range: DesignRange | null) => void;
+  /** Sets or (`null`) removes the calculation. */
+  readonly onCalculate?: (calculation: DesignCalculation | null) => void;
+  /** Opens the Calculation order dialog. */
+  readonly onCalculationOrder?: () => void;
   /** Copies the field under a new name. */
   readonly onDuplicate: () => void;
   /** Deletes the field, or every selected one. */
   readonly onDelete: () => void;
-}
-
-/** A text committed when the field loses focus or Enter is pressed; it follows the value it is given. */
-function CommittedText({
-  label,
-  value,
-  description,
-  errorMessage,
-  area,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  description?: string;
-  errorMessage?: string | undefined;
-  area?: boolean;
-  onCommit: (text: string) => void;
-}): ReactNode {
-  const [field, setField] = useState({ shown: value, text: value, handed: undefined as string | undefined });
-  const current = field.shown === value ? field : { shown: value, text: value, handed: undefined };
-  if (current !== field) setField(current);
-  // Enter commits, and the blur that follows must not commit the same text again: one edit, one step.
-  const commit = (again = false) => {
-    if (current.text === value || (!again && current.text === current.handed)) return;
-    setField({ ...current, handed: current.text });
-    onCommit(current.text);
-  };
-  return (
-    <TextInput
-      label={label}
-      value={current.text}
-      onChange={(text) => setField({ ...current, text })}
-      onBlur={() => commit()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && area !== true) commit(true);
-      }}
-      {...(description === undefined ? {} : { description })}
-      {...(errorMessage === undefined ? {} : { errorMessage })}
-    />
-  );
 }
 
 /** The options: a row each with Move up and Remove, then Add option. */
@@ -281,8 +282,13 @@ function LockFields({
   );
 }
 
-/** Required, Read-only and, for text, Several lines. */
+/**
+ * Required and Read-only for a field that takes a value, Several lines for text, and Hidden when
+ * printed for every kind.
+ */
 function FlagFields({ field, props }: { field: DesignFieldView; props: DesignInspectorProps }): ReactNode {
+  const takesValue = field.kind !== "signature" && field.kind !== "pushButton";
+  if (!takesValue) return null;
   return (
     <fieldset className="paper-design-flags">
       <legend className="paper-field-label">{laterMessage("form.design.when")}</legend>
@@ -297,6 +303,70 @@ function FlagFields({ field, props }: { field: DesignFieldView; props: DesignIns
           {laterMessage("form.design.multiline")}
         </Switch>
       ) : null}
+    </fieldset>
+  );
+}
+
+/**
+ * Whether the field prints. On a file that prints every field the switch only makes a hidden field
+ * print, so it is off once the field prints, and the note says why.
+ */
+function PrintFields({ field, props }: { field: DesignFieldView; props: DesignInspectorProps }): ReactNode {
+  const note = useId();
+  if (props.onPrinted === undefined) return null;
+  const locked = props.printDisabled !== undefined && field.printed;
+  return (
+    <fieldset className="paper-design-flags">
+      <legend className="paper-field-label">{laterMessage("form.design.printing")}</legend>
+      <Switch
+        isSelected={!field.printed}
+        isDisabled={locked}
+        onChange={(hidden) => props.onPrinted?.(!hidden)}
+        {...(props.printDisabled === undefined ? {} : { "aria-describedby": note })}
+      >
+        {laterMessage("form.design.hiddenWhenPrinted")}
+      </Switch>
+      {props.printDisabled === undefined ? null : (
+        <p id={note} className="paper-field-help">
+          {props.printDisabled}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** What a signature field asks its signer for: the reasons offered, and whether one must be given. */
+function SeedFields({
+  seed,
+  onChange,
+}: {
+  seed: DesignSeed;
+  onChange: (change: Partial<DesignSeed>) => void;
+}): ReactNode {
+  return (
+    <fieldset className="paper-design-seed">
+      <legend className="paper-field-label">{laterMessage("form.design.seed")}</legend>
+      <CommittedText
+        area
+        label={laterMessage("form.design.reasons")}
+        value={seed.reasons.join("\n")}
+        description={laterMessage("form.design.reasonsHelp")}
+        onCommit={(text) => {
+          const reasons = text
+            .split("\n")
+            .map((r) => r.trim())
+            .filter((r) => r !== "");
+          // Spaces and empty lines alone change nothing, so they make no undo step.
+          if (reasons.join("\n") !== seed.reasons.join("\n")) onChange({ reasons });
+        }}
+      />
+      <Switch
+        isSelected={seed.reasonsRequired}
+        isDisabled={seed.reasons.length === 0}
+        onChange={(reasonsRequired) => onChange({ reasonsRequired })}
+      >
+        {laterMessage("form.design.reasonsRequired")}
+      </Switch>
     </fieldset>
   );
 }
@@ -333,15 +403,38 @@ function OneField({ field, props }: { field: DesignFieldView; props: DesignInspe
           onCommit={props.onLabel}
         />
       </div>
+      {field.caption === undefined || props.onCaption === undefined ? null : (
+        <div data-design-field="caption">
+          <CommittedText label={laterMessage("form.design.caption")} value={field.caption} onCommit={props.onCaption} />
+        </div>
+      )}
       {choice ? <OptionsFields options={field.options} onChange={props.onOptions} /> : null}
       {field.kind === "comboBox" ? (
         <Switch isSelected={field.editable} onChange={props.onEditable}>
           {laterMessage("form.design.editable")}
         </Switch>
       ) : null}
-      {field.kind === "signature" || field.kind === "pushButton" ? null : <FlagFields field={field} props={props} />}
+      <FlagFields field={field} props={props} />
+      <PrintFields field={field} props={props} />
+      {(field.kind === "text" || field.kind === "comboBox") && props.behaviour !== undefined ? (
+        <DesignBehaviour
+          // A function chosen and waiting for its fields belongs to this field, not the next one selected.
+          key={field.name}
+          kind={field.kind}
+          behaviour={props.behaviour}
+          sources={field.others}
+          disabled={props.behaviourDisabled}
+          onFormat={(format) => props.onFormat?.(format)}
+          onValidate={(range) => props.onValidate?.(range)}
+          onCalculate={(calculation) => props.onCalculate?.(calculation)}
+          onCalculationOrder={props.onCalculationOrder}
+        />
+      ) : null}
       <PositionFields geometry={field.geometry} onChange={props.onGeometry} />
       {field.lock === undefined ? null : <LockFields lock={field.lock} others={field.others} onChange={props.onLock} />}
+      {field.seed === undefined || props.onSeed === undefined ? null : (
+        <SeedFields seed={field.seed} onChange={props.onSeed} />
+      )}
     </>
   );
 }

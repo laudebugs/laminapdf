@@ -46,7 +46,17 @@ export function HeaderFooterTab(props: HeaderFooterTabProps): ReactNode {
     const slots = values.slots.map((was, i) => (i === at ? text : was)) as unknown as HeaderFooterValues["slots"];
     onChange({ slots });
   };
+  const remember = (slot: MarkSlot, input: HTMLInputElement) => {
+    caret.current = { slot, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 };
+  };
   const insert = (token: string) => {
+    // A slot that still has the focus says where its caret is now: a press that doesn't take the
+    // focus (WebKitGTK's under WebDriver) leaves it there, and moving the caret there fired nothing.
+    const inputs = Array.from(grid.current?.querySelectorAll("input") ?? []);
+    const focused = inputs.indexOf(grid.current?.ownerDocument.activeElement as HTMLInputElement);
+    const focusedSlot = MARK_SLOTS[focused];
+    const focusedInput = inputs[focused];
+    if (focusedSlot !== undefined && focusedInput !== undefined) remember(focusedSlot, focusedInput);
     const { slot, start, end } = caret.current;
     const text = values.slots[MARK_SLOTS.indexOf(slot)] ?? "";
     setSlot(slot, text.slice(0, start) + token + text.slice(end));
@@ -68,11 +78,17 @@ export function HeaderFooterTab(props: HeaderFooterTabProps): ReactNode {
             key={slot}
             label={laterMessage(`pagemarks.slot.${slot}`)}
             value={values.slots[i] ?? ""}
-            onChange={(text) => setSlot(slot, text)}
-            onBlur={(event) => {
-              const input = event.target as HTMLInputElement;
-              caret.current = { slot, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 };
+            // Kept as the text changes and the caret moves, not only when the slot loses the focus:
+            // a press on a token button doesn't always take the focus from the slot first
+            // (WebKitGTK's doesn't under WebDriver), and the token then went to the slot that last
+            // lost it.
+            onChange={(text) => {
+              setSlot(slot, text);
+              const input = grid.current?.querySelectorAll("input")[i];
+              if (input !== undefined) remember(slot, input);
             }}
+            onSelect={(event) => remember(slot, event.target as HTMLInputElement)}
+            onBlur={(event) => remember(slot, event.target as HTMLInputElement)}
             {...(props.overlapping === slot ? { description: laterMessage("pagemarks.slot.overlap") } : {})}
           />
         ))}
