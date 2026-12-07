@@ -1,5 +1,6 @@
 //! The PDF object model (ISO 32000-1 §7.3) and its exact serialization rules.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// A reference to an indirect object: `num gen R`.
@@ -106,13 +107,39 @@ impl From<&str> for Name {
     }
 }
 
-/// An insertion-ordered dictionary. Lookups are linear, which is faster than hashing
-/// for the handful of keys real PDF dictionaries carry.
+/// A dictionary with this many entries keeps an index of its keys: below it, a linear search costs
+/// less than building and keeping the index.
+const INDEXED_FROM: usize = 32;
+
+/// An insertion-ordered dictionary. Lookups in a small one are linear, which is faster than an
+/// index for the handful of keys real PDF dictionaries carry. A file's dictionary can be as large
+/// as the file, so a large one also keeps an ordered index of its keys: reading or building one of
+/// n keys takes O(n log n) comparisons rather than O(n²).
 ///
 /// Added in 0.2.0.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone, Default)]
 pub struct Dict {
     entries: Vec<(Name, Object)>,
+    /// Each key's position in `entries`, once there are [`INDEXED_FROM`] of them. An ordered map,
+    /// not a hash map: the keys come from untrusted files, and an ordered map's cost depends on no
+    /// hash seed a file could be built against.
+    index: Option<BTreeMap<Vec<u8>, usize>>,
+}
+
+/// The entries alone: the index follows from them.
+impl PartialEq for Dict {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries == other.entries
+    }
+}
+
+/// The entries alone: the index repeats their keys.
+impl fmt::Debug for Dict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Dict")
+            .field("entries", &self.entries)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Dict {
@@ -124,22 +151,40 @@ impl Dict {
         Self::default()
     }
 
+    /// The position of `key` in `entries`.
+    fn position(&self, key: &[u8]) -> Option<usize> {
+        match &self.index {
+            Some(index) => index.get(key).copied(),
+            None => self.entries.iter().position(|(k, _)| k.0 == key),
+        }
+    }
+
+    /// Builds the index from the entries.
+    fn reindex(&mut self) {
+        self.index = Some(
+            self.entries
+                .iter()
+                .enumerate()
+                .map(|(at, (k, _))| (k.0.clone(), at))
+                .collect(),
+        );
+    }
+
     /// Looks up `key` (without the leading `/`).
     ///
     /// Added in 0.2.0.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Object> {
-        self.entries.iter().find(|(k, _)| k.0 == key.as_bytes()).map(|(_, v)| v)
+        let at = self.position(key.as_bytes())?;
+        self.entries.get(at).map(|(_, v)| v)
     }
 
     /// Mutable lookup of `key`.
     ///
     /// Added in 0.2.0.
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Object> {
-        self.entries
-            .iter_mut()
-            .find(|(k, _)| k.0 == key.as_bytes())
-            .map(|(_, v)| v)
+        let at = self.position(key.as_bytes())?;
+        self.entries.get_mut(at).map(|(_, v)| v)
     }
 
     /// True when `key` is present.
@@ -147,7 +192,7 @@ impl Dict {
     /// Added in 0.2.0.
     #[must_use]
     pub fn contains_key(&self, key: &str) -> bool {
-        self.get(key).is_some()
+        self.position(key.as_bytes()).is_some()
     }
 
     /// Sets `key` to `value`. An existing key keeps its position; a new key is appended.
@@ -156,9 +201,18 @@ impl Dict {
     pub fn insert(&mut self, key: impl Into<Name>, value: impl Into<Object>) {
         let key = key.into();
         let value = value.into();
-        match self.entries.iter_mut().find(|(k, _)| *k == key) {
-            Some(slot) => slot.1 = value,
-            None => self.entries.push((key, value)),
+        if let Some(slot) = self.position(&key.0).and_then(|at| self.entries.get_mut(at)) {
+            slot.1 = value;
+            return;
+        }
+        if let Some(index) = &mut self.index {
+            index.insert(key.0.clone(), self.entries.len());
+            self.entries.push((key, value));
+        } else {
+            self.entries.push((key, value));
+            if self.entries.len() >= INDEXED_FROM {
+                self.reindex();
+            }
         }
     }
 
@@ -166,8 +220,18 @@ impl Dict {
     ///
     /// Added in 0.2.0.
     pub fn remove(&mut self, key: &str) -> Option<Object> {
-        let pos = self.entries.iter().position(|(k, _)| k.0 == key.as_bytes())?;
-        Some(self.entries.remove(pos).1)
+        let at = self.position(key.as_bytes())?;
+        let (name, removed) = self.entries.remove(at);
+        if self.entries.len() < INDEXED_FROM {
+            self.index = None;
+        } else if let Some(index) = &mut self.index {
+            index.remove(&name.0);
+            // The keys after it moved down by one.
+            for pos in index.values_mut().filter(|pos| **pos > at) {
+                *pos -= 1;
+            }
+        }
+        Some(removed)
     }
 
     /// Entries in insertion order.
@@ -552,6 +616,70 @@ mod tests {
 
     fn ser(o: &Object) -> String {
         String::from_utf8_lossy(&o.to_bytes()).into_owned()
+    }
+
+    /// A dictionary as a plain list of its entries: what [`Dict`] must agree with, indexed or not.
+    #[derive(Default)]
+    struct Plain(Vec<(String, i64)>);
+
+    impl Plain {
+        fn insert(&mut self, key: &str, value: i64) {
+            match self.0.iter_mut().find(|(k, _)| k == key) {
+                Some(slot) => slot.1 = value,
+                None => self.0.push((key.to_owned(), value)),
+            }
+        }
+
+        fn remove(&mut self, key: &str) -> Option<i64> {
+            let at = self.0.iter().position(|(k, _)| k == key)?;
+            Some(self.0.remove(at).1)
+        }
+    }
+
+    /// Where `dict` and `plain` disagree after step `step`, in its entries or a lookup of `keys`.
+    fn disagreement(dict: &Dict, plain: &Plain, keys: usize, step: &str) -> Option<String> {
+        let entries: Vec<(String, i64)> = dict
+            .iter()
+            .map(|(k, v)| {
+                (
+                    String::from_utf8_lossy(&k.0).into_owned(),
+                    v.as_int().unwrap_or(i64::MIN),
+                )
+            })
+            .collect();
+        if entries != plain.0 {
+            return Some(format!("{step}: entries {entries:?}"));
+        }
+        (0..=keys)
+            .map(|k| format!("K{k}"))
+            .find(|key| {
+                let want = plain.0.iter().find(|(k, _)| k == key).map(|(_, v)| *v);
+                dict.get(key).and_then(Object::as_int) != want || dict.contains_key(key) != want.is_some()
+            })
+            .map(|key| format!("{step}: lookup of {key}"))
+    }
+
+    #[test]
+    fn a_dictionary_should_agree_with_a_plain_list_of_its_entries_either_side_of_its_index() {
+        let mut found = Vec::new();
+        for keys in [1_usize, 31, 32, 33, 64, 200] {
+            let (mut dict, mut plain) = (Dict::new(), Plain::default());
+            for step in 0..keys * 3 {
+                // Keys come back in a scattered order, so most steps after the first pass replace one.
+                let key = format!("K{}", (step * 7) % (keys + 1));
+                let value = i64::try_from(step).unwrap_or(i64::MAX);
+                dict.insert(key.as_str(), value);
+                plain.insert(&key, value);
+                if step % 5 == 4 {
+                    let gone = format!("K{}", step % (keys + 1));
+                    if dict.remove(&gone).and_then(|o| o.as_int()) != plain.remove(&gone) {
+                        found.push(format!("{keys} keys, step {step}: removing {gone}"));
+                    }
+                }
+                found.extend(disagreement(&dict, &plain, keys, &format!("{keys} keys, step {step}")));
+            }
+        }
+        assert_eq!(found, Vec::<String>::new());
     }
 
     #[test]

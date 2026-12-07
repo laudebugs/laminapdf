@@ -557,6 +557,24 @@ mod tests {
         Object::Dict([("A", 1), ("B", 2)].into_iter().collect())
     }
 
+    /// One dictionary of 100,000 keys, about 1.3 MB: reading it used to compare each key with every
+    /// key before it, 33 s in a debug build. The runner's timeout (ADR 0018) catches a return to that.
+    #[test]
+    fn a_dictionary_of_many_keys_should_read_each_once_and_keep_the_last_of_a_repeated_one() {
+        let mut src = b"<<".to_vec();
+        for i in 0..100_000 {
+            src.extend_from_slice(format!("/K{i} {i} ").as_bytes());
+        }
+        src.extend_from_slice(b"/K7 -1 >>");
+        let Ok(Object::Dict(dict)) = parse_object(&src) else {
+            panic!("the dictionary didn't read");
+        };
+        assert_eq!(
+            (dict.len(), dict.get("K7"), dict.iter().nth(7).map(|(k, _)| k.0.clone())),
+            (100_000, Some(&Object::Integer(-1)), Some(b"K7".to_vec()))
+        );
+    }
+
     #[test]
     fn a_well_formed_dictionary_skips_no_keys() {
         assert_eq!(dict_and_skipped(b"<< /A 1 /B 2 >>"), (Ok(ab()), false));
