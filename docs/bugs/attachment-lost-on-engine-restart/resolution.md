@@ -4,9 +4,11 @@
 
 ## The fix
 
-The main process now keeps each file picked to attach, the way it keeps a document's password. `Engines::add_attachment` stores the bytes in the document's registry entry, keyed by their SHA-256, then gives them to the engine. Keeping them first means an engine that dies before it answers still reopens the document with the file. A file the engine refuses is forgotten again, unless it was kept already. When an engine restarts, `reopen_one` reopens each document, unlocks it if it can, then gives the new engine every kept file before the window is told. The webview's replayed `attachFile` then names a file the engine has, under the same ID, because the ID is a hash of the bytes.
+The main process now keeps each file picked to attach, the way it keeps a document's password. `Engines::add_attachment` stores the bytes in the document's registry entry, keyed by their SHA-256, then gives them to the engine. Keeping them first means an engine that dies before it answers still reopens the document with the file. A file the engine refuses is forgotten again, unless it was kept already.
 
-The files stay with their document until it closes, so they cost the main process their size in memory for that time. That is at most what one frame carries for each file, and the engine already holds the same bytes. A file the new engine refuses is logged and left out. The edit naming it then fails when the window replays it, and the document is marked diverged, as before. An engine that dies while taking the files stops the reopen, as one that dies reopening a document does.
+When an engine restarts, `reopen_one` reopens each document, unlocks it if it can, then gives the new engine every kept file before the window is told. The webview's replayed `attachFile` then names a file the engine has, under the same ID, because the ID is a hash of the bytes.
+
+The files stay with their document until it closes, so they cost the main process their size in memory for that time. Each file is at most what one frame to the engine carries, just under 64 MiB, and the engine already holds the same bytes. A file the new engine refuses is logged and left out. The edit naming it then fails when the window replays it, and the document is marked diverged, as before. An engine that dies while taking the files stops the reopen, as one that dies reopening a document does.
 
 A locked document gets no files back: it takes no edits until it is unlocked, and an encrypted document's edits aren't replayed. A tab can't move to another window while it has unsaved edits, so a move needs no files either.
 
@@ -18,4 +20,4 @@ A locked document gets no files back: it takes no edits until it is unlocked, an
 
 ## Left for later
 
-The kept files aren't pruned: a file attached and then deleted stays kept until the document closes. Pruning would mean reading the op log in the main process, and the engine keeps the same bytes for as long.
+The files picked to attach aren't pruned: a file attached and then deleted stays in the main process until the document closes. Pruning would mean reading the op log in the main process, and the engine keeps the same bytes for as long.
