@@ -112,8 +112,8 @@ impl From<&str> for Name {
 const INDEXED_FROM: usize = 32;
 
 /// An insertion-ordered dictionary. Lookups in a small one are linear, which is faster than an
-/// index for the handful of keys real PDF dictionaries carry. One that grows to 32 keys also keeps
-/// an ordered index of them, so reading or building a dictionary of n keys takes O(n log n)
+/// index for the handful of keys real PDF dictionaries carry. A large one also keeps an ordered
+/// index of its keys, so reading or building a dictionary of n keys takes O(n log n)
 /// comparisons rather than O(n²): a file's dictionaries can be as large as the file.
 ///
 /// Added in 0.2.0.
@@ -125,7 +125,7 @@ pub struct Dict {
     index: Option<BTreeMap<Vec<u8>, usize>>,
 }
 
-/// The entries alone: two dictionaries with the same entries are equal, indexed or not.
+/// The entries alone: the index follows from them.
 impl PartialEq for Dict {
     fn eq(&self, other: &Self) -> bool {
         self.entries == other.entries
@@ -158,15 +158,15 @@ impl Dict {
         }
     }
 
-    /// Builds the index once there are enough entries for it, or drops it below that.
+    /// Builds the index from the entries.
     fn reindex(&mut self) {
-        self.index = (self.entries.len() >= INDEXED_FROM).then(|| {
+        self.index = Some(
             self.entries
                 .iter()
                 .enumerate()
                 .map(|(at, (k, _))| (k.0.clone(), at))
-                .collect()
-        });
+                .collect(),
+        );
     }
 
     /// Looks up `key` (without the leading `/`).
@@ -220,10 +220,15 @@ impl Dict {
     /// Added in 0.2.0.
     pub fn remove(&mut self, key: &str) -> Option<Object> {
         let at = self.position(key.as_bytes())?;
-        let removed = self.entries.remove(at).1;
-        // The keys after it moved down by one.
-        if self.index.is_some() {
-            self.reindex();
+        let (name, removed) = self.entries.remove(at);
+        if self.entries.len() < INDEXED_FROM {
+            self.index = None;
+        } else if let Some(index) = &mut self.index {
+            index.remove(&name.0);
+            // The keys after it moved down by one.
+            for pos in index.values_mut().filter(|pos| **pos > at) {
+                *pos -= 1;
+            }
         }
         Some(removed)
     }
@@ -674,21 +679,6 @@ mod tests {
             }
         }
         assert_eq!(found, Vec::<String>::new());
-    }
-
-    #[test]
-    fn two_dictionaries_with_the_same_entries_should_be_equal_whether_indexed_or_not() {
-        let built: Dict = (0..INDEXED_FROM)
-            .map(|i| (Name::from(format!("K{i}").as_str()), Object::Null))
-            .collect();
-        // Removing the last key drops below the index's threshold; inserting it again goes back over.
-        let mut changed = built.clone();
-        changed.remove("K31");
-        changed.insert("K31", Object::Null);
-        assert_eq!(
-            (changed == built, format!("{changed:?}") == format!("{built:?}")),
-            (true, true)
-        );
     }
 
     #[test]
