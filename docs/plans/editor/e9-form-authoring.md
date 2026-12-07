@@ -237,7 +237,7 @@ Each todo is one reviewable pull request under ~1,500 changed lines with tests, 
 | [E9c](../../todos/done/E9c-form-design-mode.md) | P05: the `formDesign` mode, field tools, move and resize, the inspector, signature field settings; flips E.01–E.04 and E.15 `web` | E8e, E9e, E9f |
 | [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md) | P05's Format, Validation and Calculation sections and Calculation order dialog; P06's tab-order view and labels; flips E.07–E.09 `web` | E9c, E9g |
 | [E9d](../../todos/done/E9d-automatic-field-detection.md) | `suggest_fields` in `laminapdf-extract`, the labelled set and its precision and recall | E7c, E8g, E9a |
-| [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md) | P07: the suggestions view, Accept, Reject and Group as one radio group | E9c, E9d |
+| [E9i](../../todos/done/E9i-field-detection-review-ui.md) | P07: the suggestions view, Accept, Reject and Group as one radio group | E9c, E9d |
 | [E9j](../../todos/ready/E9j-desktop-form-design.md) | Desktop: form design in the engine, system fonts, WebdriverIO suites, the Acrobat checks; the round's close | E8m, E9h, E9i |
 | [E9m](../../todos/done/E9m-form-design-gaps.md) | What E9c left out of P05: the phone rule, a button's text, seed values, Hidden when printed and touch handles | E9c |
 | [E9n](../../todos/done/E9n-date-field-tool.md) | The Date tool: a text field with a date format, drawn as one step | E9m |
