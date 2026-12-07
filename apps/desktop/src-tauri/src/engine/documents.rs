@@ -1,4 +1,5 @@
-//! [`DocumentRegistry`]: every open document, its file, its window and its kept password.
+//! [`DocumentRegistry`]: every open document, its file, its window, its kept password and the
+//! files picked to attach to it.
 //!
 //! Paths enter only from trusted places in the main process (a dialog opened from Rust, the OS's
 //! open-file events, the recent list, a watched file that changed; later session restore). The
@@ -31,6 +32,10 @@ struct Entry {
     stamp: Option<FileStamp>,
     window: String,
     password: Option<SessionPassword>,
+    /// The files picked to attach to it, by the ID the engine keeps each by. An engine forgets
+    /// them when it restarts, and the webview's replayed `attachFile` ops name them, so a new
+    /// engine is given them again. They go when the document closes.
+    attached: BTreeMap<String, Arc<[u8]>>,
 }
 
 /// What reopening a window's documents in a new engine needs.
@@ -39,6 +44,8 @@ pub(crate) struct Reopen {
     pub(crate) len: u64,
     /// For `UnlockDocument`; wiped when dropped.
     pub(crate) password: Option<laminapdf_desktop_protocol::Password>,
+    /// The files picked to attach to it, for the new engine's edit session.
+    pub(crate) attached: Vec<Arc<[u8]>>,
 }
 
 #[derive(Default)]
@@ -62,6 +69,7 @@ impl DocumentRegistry {
                 stamp: FileStamp::read(path).ok(),
                 window: window.to_owned(),
                 password: None,
+                attached: BTreeMap::new(),
             },
         );
         Ok((doc, len))
@@ -165,6 +173,14 @@ impl DocumentRegistry {
             .and_then(|entry| entry.password.as_ref().map(SessionPassword::to_password))
     }
 
+    /// Keeps `bytes`, a file picked to attach to `doc` that the engine keeps by `blob`, until `doc`
+    /// closes.
+    pub(crate) fn keep_attached(&self, doc: DocId, blob: String, bytes: Arc<[u8]>) {
+        if let Some(entry) = self.lock().get_mut(&doc) {
+            entry.attached.insert(blob, bytes);
+        }
+    }
+
     /// Wipes `doc`'s kept password (a restarted engine refused it).
     pub(crate) fn forget_password(&self, doc: DocId) {
         if let Some(entry) = self.lock().get_mut(&doc) {
@@ -206,6 +222,7 @@ impl DocumentRegistry {
                 doc: *doc,
                 len: e.source.len(),
                 password: e.password.as_ref().map(SessionPassword::to_password),
+                attached: e.attached.values().cloned().collect(),
             })
             .collect()
     }
@@ -312,6 +329,25 @@ mod tests {
         assert!(
             matches!(list.as_slice(), [r] if r.doc == doc && r.password.as_ref().is_some_and(|p| p.expose() == "pw"))
         );
+    }
+
+    #[test]
+    fn the_reopen_list_should_carry_the_files_picked_to_attach_once_each() {
+        let (_temp, registry, doc) = registry_with("attached", "main");
+        let notes: Arc<[u8]> = Arc::from(&b"notes"[..]);
+        registry.keep_attached(doc, "n".into(), Arc::clone(&notes));
+        registry.keep_attached(doc, "n".into(), Arc::clone(&notes));
+        let list = registry.reopen_list("main");
+        assert!(matches!(list.as_slice(), [r] if r.attached == [notes]));
+    }
+
+    #[test]
+    fn closing_a_document_should_drop_the_files_picked_to_attach() {
+        let (_temp, registry, doc) = registry_with("attached-closed", "main");
+        let notes: Arc<[u8]> = Arc::from(&b"notes"[..]);
+        registry.keep_attached(doc, "n".into(), Arc::clone(&notes));
+        registry.remove(doc);
+        assert_eq!(Arc::strong_count(&notes), 1);
     }
 
     #[test]

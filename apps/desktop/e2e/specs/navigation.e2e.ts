@@ -1,10 +1,10 @@
-// The navigation and attachment panels in the desktop app: a file attached through the
-// Attachments tab in Organise, saved in place, reopened and listed, saved out to disk byte for
-// byte, and deleted again; the initial view set through File ▸ Initial view…, saved, read back from the file and in the
-// dialog after the file is reopened; and a certified file asking before a save that would break its
-// certification. Each test edits a copy of a fixture. An attached file and a save-out go through the
-// main process, which reads and writes them: the e2e build takes the queued path in place of the
-// native dialog.
+// The navigation and attachment panels in the desktop app: a file attached through the Attachments
+// tab in Organise, saved in place, reopened and listed, saved out to disk byte for byte, and
+// deleted again; a file attached and kept through an engine restart; the initial view set through
+// File ▸ Initial view…, saved, read back from the file and in the dialog after the file is
+// reopened; and a certified file asking before a save that would break its certification. Each test
+// edits a copy of a fixture. An attached file and a save-out go through the main process, which
+// reads and writes them: the e2e build takes the queued path in place of the native dialog.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
@@ -13,6 +13,7 @@ import {
   fixture,
   focusWindow,
   invoke,
+  killEngine,
   menuClick,
   menuSnapshot,
   openAndWait,
@@ -158,6 +159,17 @@ describe("attached files", () => {
     );
     // Deleted in Organise and saved, the file lists no attachment once reopened again.
     expect(await deleteAndReopen(path)).toEqual([]);
+  });
+
+  it("keeps a file attached in Organise through an engine restart, and saves it", async () => {
+    const path = copyOf("golden", "metadata.pdf");
+    await openAndWait(path);
+    await attachInOrganise();
+    // The restarted engine is given the file again before the attach is made again in it.
+    await killEngine();
+    await listed("the attached file isn't listed after the restart");
+    await saveInPlace();
+    expect(readFileSync(path).toString("latin1")).toContain("/AF");
   });
 
   // Today's behaviour, not the plan's: an attach on a certified file applies and the save asks

@@ -341,6 +341,15 @@ impl Engines {
         }
     }
 
+    /// Gives `doc`'s edit session `bytes`, a file picked to attach, and keeps them with the document
+    /// until it closes, so a restarted engine is given them again before the webview makes its
+    /// edits again. Returns the ID an `attachFile` op names the file by.
+    pub(crate) fn add_attachment(&self, window: &str, doc: DocId, bytes: Vec<u8>) -> Result<String, DesktopError> {
+        let blob = self.add_blob(window, doc, &bytes)?;
+        self.registry.keep_attached(doc, blob.clone(), bytes.into());
+        Ok(blob)
+    }
+
     /// Gives `doc`'s edit session `source`, another document of `window`, as a source of pages: the
     /// engine reads its file whole. The source's password is the one kept for it, when it has one.
     /// The source stays open, so its pages draw as any document's do.
@@ -620,8 +629,20 @@ impl Engines {
         docs
     }
 
+    /// Reopens one document, unlocks it with its kept password, and gives it the files picked to
+    /// attach to it.
+    fn reopen_one(&self, engine: &Supervisor, mut reopen: documents::Reopen) -> Result<Reopened, DesktopError> {
+        let doc = reopen.doc;
+        let attached = std::mem::take(&mut reopen.attached);
+        let state = self.reopen_and_unlock(engine, reopen)?;
+        if state == Reopened::Open {
+            give_attached(engine, doc, &attached)?;
+        }
+        Ok(state)
+    }
+
     /// Reopens one document and unlocks it with its kept password.
-    fn reopen_one(&self, engine: &Supervisor, reopen: documents::Reopen) -> Result<Reopened, DesktopError> {
+    fn reopen_and_unlock(&self, engine: &Supervisor, reopen: documents::Reopen) -> Result<Reopened, DesktopError> {
         let doc = reopen.doc;
         let needs_password = match ask(engine, |req| ToEngine::OpenDocument {
             req,
@@ -666,6 +687,22 @@ impl Engines {
     fn tickets(&self) -> MutexGuard<'_, BTreeMap<(String, u64), ReqId>> {
         self.tickets.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Gives reopened document `doc`'s edit session the files picked to attach to it. A file the engine
+/// refuses is left out: the edit that names it then fails when the webview makes it again, and the
+/// webview marks the document diverged, as it did before. An engine that dies stops the reopen.
+fn give_attached(engine: &Supervisor, doc: DocId, attached: &[Arc<[u8]>]) -> Result<(), DesktopError> {
+    for bytes in attached {
+        match ask_sending(engine, |req| ToEngine::AddBlob { req, doc }, bytes) {
+            Ok(_) => {}
+            Err(error) if matches!(error.kind(), "engine-restarted" | "engine-timeout" | "engine-failed") => {
+                return Err(error);
+            }
+            Err(error) => tracing::warn!(doc = doc.0, "a file picked to attach wasn't taken again: {error}"),
+        }
+    }
+    Ok(())
 }
 
 /// Sends a request and turns the engine's `Error` reply into a [`DesktopError`].

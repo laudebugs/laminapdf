@@ -3,7 +3,10 @@
 //!
 //! A document whose length is even is encrypted, with the password `secret`; every document has
 //! 3 pages of 612 × 792 pt. Tiles answer with the size asked for, every pixel opaque grey; a tile of
-//! page 2 waits until it is cancelled, as a slow render would.
+//! page 2 waits until it is cancelled, as a slow render would. A file given to a document's edit
+//! session (`AddBlob`) is named by a hash of its bytes and kept by that engine alone, so an
+//! `attachFile` naming a file a restarted engine wasn't given is refused (`unknown-blob`), as the
+//! real engine refuses it.
 
 use std::io::{self, PipeReader, PipeWriter};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -160,11 +163,11 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
             thread::sleep(Duration::from_millis(20));
         }
     });
-    let mut locked: Vec<DocId> = Vec::new();
+    let mut state = FakeDocs::default();
     let mut slow: Vec<ReqId> = Vec::new();
-    while let Ok((msg, _)) = read_frame::<_, ToEngine>(&mut stdin, MAX_FRAME) {
+    while let Ok((msg, payload)) = read_frame::<_, ToEngine>(&mut stdin, MAX_FRAME) {
         match &msg {
-            ToEngine::RenderTile(tile) if !locked.contains(&tile.doc) => {
+            ToEngine::RenderTile(tile) if !state.locked.contains(&tile.doc) => {
                 if tile.page == SLOW_PAGE {
                     slow.push(tile.req);
                     continue;
@@ -205,7 +208,7 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
             }
             continue;
         }
-        let Some(reply) = answer(msg, &mut locked) else {
+        let Some(reply) = answer(msg, &payload, &mut state) else {
             continue;
         };
         if !send(out, &reply) {
@@ -264,7 +267,34 @@ fn edited(req: ReqId, doc: DocId, call: &EditCall) -> FromEngine {
 }
 
 /// The fake's answer to `msg`; `None` for messages without one.
-fn answer(msg: ToEngine, locked: &mut Vec<DocId>) -> Option<FromEngine> {
+/// What one fake engine knows of its documents.
+#[derive(Default)]
+struct FakeDocs {
+    /// The encrypted documents not unlocked yet.
+    locked: Vec<DocId>,
+    /// The files given to each document's edit session, by their IDs.
+    blobs: Vec<(DocId, String)>,
+}
+
+/// The fake's ID for a file of `bytes`: an FNV-1a hash, as 64 hex digits as the engine's are.
+fn blob_id(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:064x}")
+}
+
+/// The first file op log `log` names (`"file":"<id>"`) that `doc` wasn't given, if any.
+fn unknown_file(log: &str, doc: DocId, blobs: &[(DocId, String)]) -> Option<String> {
+    const KEY: &str = r#""file":""#;
+    log.match_indices(KEY)
+        .filter_map(|(at, _)| log.get(at + KEY.len()..).and_then(|rest| rest.split('"').next()))
+        .find(|id| !blobs.iter().any(|(d, b)| *d == doc && b == id))
+        .map(str::to_owned)
+}
+
+fn answer(msg: ToEngine, payload: &[u8], state: &mut FakeDocs) -> Option<FromEngine> {
+    let FakeDocs { locked, blobs } = state;
     Some(match msg {
         ToEngine::OpenDocument { req, doc, len } if len % 2 == 0 => {
             locked.push(doc);
@@ -326,8 +356,22 @@ fn answer(msg: ToEngine, locked: &mut Vec<DocId>) -> Option<FromEngine> {
             json: fake_answer(&query).into(),
         },
         ToEngine::AddSource { req, doc, .. } => added_source(req, doc, locked.contains(&doc)),
-        ToEngine::AddBlob { req, doc } => added_blob(req, doc, locked.contains(&doc)),
+        ToEngine::AddBlob { req, doc } if locked.contains(&doc) => FromEngine::NeedsPassword { req, doc },
+        ToEngine::AddBlob { req, doc } => {
+            let blob = blob_id(payload);
+            blobs.push((doc, blob.clone()));
+            FromEngine::BlobAdded { req, doc, blob }
+        }
         ToEngine::Edit { req, doc, .. } if locked.contains(&doc) => FromEngine::NeedsPassword { req, doc },
+        ToEngine::Edit {
+            req,
+            doc,
+            call: EditCall::Apply { ref log },
+        } if unknown_file(log, doc, blobs).is_some() => FromEngine::Error {
+            req: Some(req),
+            kind: FailureKind::EditRefused,
+            message: "unknown-blob".into(),
+        },
         ToEngine::Edit { req, doc, call } => edited(req, doc, &call),
         ToEngine::RenderTile(tile) => FromEngine::NeedsPassword {
             req: tile.req,
@@ -335,6 +379,7 @@ fn answer(msg: ToEngine, locked: &mut Vec<DocId>) -> Option<FromEngine> {
         },
         ToEngine::CloseDocument { doc } => {
             locked.retain(|d| *d != doc);
+            blobs.retain(|(d, _)| *d != doc);
             return None;
         }
         _ => return None,
@@ -361,18 +406,6 @@ fn added_source(req: ReqId, doc: DocId, locked: bool) -> FromEngine {
         doc,
         source_id: "0".repeat(64),
         pages: fake_ids(),
-    }
-}
-
-/// The answer to a file to attach to `doc`, which waits for its password when `locked`.
-fn added_blob(req: ReqId, doc: DocId, locked: bool) -> FromEngine {
-    if locked {
-        return FromEngine::NeedsPassword { req, doc };
-    }
-    FromEngine::BlobAdded {
-        req,
-        doc,
-        blob: "0".repeat(64),
     }
 }
 

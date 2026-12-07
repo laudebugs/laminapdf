@@ -298,6 +298,32 @@ fn pages_should_work_again_after_a_restart() {
     assert_eq!(pages.unwrap().len(), 3);
 }
 
+/// The op log of an `attachFile` op naming file `blob`, as the webview sends it.
+fn attaching(blob: &str) -> EditRequest {
+    EditRequest::Apply {
+        log: format!(r#"{{"v":1,"ops":[{{"op":"attachFile","args":{{"name":"notes.txt","file":"{blob}"}}}}]}}"#),
+    }
+}
+
+#[test]
+fn a_file_picked_to_attach_should_reach_the_restarted_engine_before_the_edits_are_made_again() {
+    let mut f = Fixture::new(Mode::Healthy);
+    let doc = DocId(open_plain(&mut f, "main"));
+    let blob = f.engines.add_attachment("main", doc, b"the notes".to_vec()).unwrap();
+    f.engines.edit("main", doc, attaching(&blob)).unwrap();
+    f.engines.kill("main");
+    assert!(matches!(f.told(), Some(Told::Restarted(_))));
+    // The webview makes its edits again in the new engine, naming the file by the same ID. The
+    // event comes before the restart's gate opens: ask again until it does.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut replayed = f.engines.edit("main", doc, attaching(&blob)).map(|_| ());
+    while matches!(&replayed, Err(e) if e.kind() == "engine-restarted") && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+        replayed = f.engines.edit("main", doc, attaching(&blob)).map(|_| ());
+    }
+    assert_eq!(replayed.map_err(|e| e.to_string()), Ok(()));
+}
+
 #[test]
 fn an_engine_that_keeps_crashing_should_be_reported_failed() {
     let mut f = Fixture::new(Mode::CrashAfterReady);
