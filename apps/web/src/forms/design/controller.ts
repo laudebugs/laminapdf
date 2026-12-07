@@ -1266,7 +1266,7 @@ const WORDS_ACCEPT = {
 };
 
 /** Why lamina suggests `s`, in words: what it saw, the label beside it, and what the label asks for. */
-export function reasonOf(s: Suggestion): string {
+function reasonOf(s: Suggestion): string {
   const known = ["closedBox", "shadedBox", "captionedCell", "comb", "underline", "underscores", "dots", "smallSquare"];
   const seen = laterMessage(
     `form.suggest.seen.${known.includes(s.reason) ? s.reason : "unknown"}` as "form.suggest.seen.unknown",

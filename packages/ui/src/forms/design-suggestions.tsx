@@ -66,9 +66,13 @@ export interface SuggestionsPanelProps {
   readonly pageName: (index: number) => string;
   /** A row was chosen; `add` when Shift or Ctrl was held. */
   readonly onSelect: (id: string, add: boolean) => void;
+  /** A row's Accept, or Enter on the row. */
   readonly onAccept: (id: string) => void;
+  /** A row's Reject, or Delete on the row. */
   readonly onReject: (id: string) => void;
+  /** A rejected row's Restore. */
   readonly onRestore: (id: string) => void;
+  /** A hint's Group as one radio group, with the IDs of its check boxes. */
   readonly onGroup: (ids: readonly string[]) => void;
 }
 
@@ -201,12 +205,19 @@ export interface SuggestionInspectorProps {
   readonly suggestion: SuggestionView;
   /** What is wrong with the name last typed. */
   readonly nameError: string | undefined;
+  /** A type was chosen in Field type. */
   readonly onKind: (kind: SuggestionKind) => void;
+  /** A name was typed and committed. */
   readonly onName: (name: string) => void;
+  /** An accessible label was typed and committed. */
   readonly onLabel: (label: string) => void;
+  /** A date pattern was chosen in Date format. */
   readonly onPattern: (pattern: string) => void;
+  /** Accept: the suggestion becomes a field. */
   readonly onAccept: () => void;
+  /** Reject: the suggestion goes from the page. */
   readonly onReject: () => void;
+  /** Next: the inspector shows the next suggestion. */
   readonly onNext: () => void;
 }
 

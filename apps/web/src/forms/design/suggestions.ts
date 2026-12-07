@@ -4,21 +4,18 @@
 // the state and applies the ops.
 
 import type { FieldSuggestion, Op } from "@laminapdf/sdk";
-import { DATE_PATTERNS } from "@laminapdf/ui/editing";
+import { DATE_PATTERNS, type SuggestionKind } from "@laminapdf/ui/editing";
 import type { DesignRect } from "@laminapdf/viewer";
 import { type FieldWords, FLAGS, freeName, type NewWidget } from "./rules.ts";
 
-/** The field types a suggestion can become, as the inspector's Field type offers them (P07). */
-export const SUGGESTION_TYPES = ["text", "date", "check", "radio", "dropdown", "signature"] as const;
-
-/** One of the field types a suggestion can become. */
-export type SuggestionType = (typeof SUGGESTION_TYPES)[number];
+/** One of the field types a suggestion can become, as the inspector's Field type offers them (P07). */
+type SuggestionType = SuggestionKind;
 
 /** Where a suggestion is in its review. */
 export type SuggestionStatus = "pending" | "accepted" | "rejected";
 
 /** One box of a suggestion: a radio group has one per option, with the option's label. */
-export interface SuggestionBox {
+interface SuggestionBox {
   /** Where it would go, in page space. */
   readonly rect: DesignRect;
   readonly label: string | undefined;
