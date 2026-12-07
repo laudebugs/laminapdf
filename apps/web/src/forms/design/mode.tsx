@@ -72,7 +72,7 @@ export function FormDesignMode({ engine, viewer, modes, registry, layout, flow }
       title: laterMessage("command.mode.form-design"),
       label: laterMessage("mode.form-design"),
       icon: "text-field",
-      toolbar: () => <DesignBar controller={made} saving={saving} />,
+      toolbar: () => <DesignBar controller={made} viewer={viewer} saving={saving} />,
       enter: () => made.enter(),
       leave: () => made.leave(),
       canLeave: (resume) => made.canLeave(resume),
@@ -128,9 +128,11 @@ function Question({ controller }: { controller: FormDesignController }): ReactNo
 /** The toolbar, then the banner a signature calls for. */
 function DesignBar({
   controller,
+  viewer,
   saving,
 }: {
   controller: FormDesignController;
+  viewer: Viewer;
   saving: { flow: SaveFlow };
 }): ReactNode {
   const tool = useStoreState(controller, (s) => s.tool);
@@ -141,8 +143,9 @@ function DesignBar({
   const tabOrder = useStoreState(controller, (s) => s.tabOrder);
   const missing = useStoreState(controller, (s) => unlabelled(s.fields ?? []).length);
   const review = useStoreState(controller, (s) => s.review);
-  // The tally follows the review and the page in view; reading it here redraws with both.
-  const tally = review === undefined ? undefined : controller.reviewTally();
+  // With no suggestion shown, the tally is of the page in view.
+  const inView = useStoreState(viewer, (s) => s.currentPage);
+  const tally = review === undefined ? undefined : controller.reviewTally(inView);
   // In tab order mode a click picks a stop, so the hint says how, not how the arrow keys move a field.
   const hint = laterMessage(
     tabOrder ? "form.tabs.pick" : tool === undefined ? `form.design.hint.${KEYS}` : "form.design.placing",

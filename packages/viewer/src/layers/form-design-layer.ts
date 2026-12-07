@@ -131,6 +131,8 @@ export interface FormDesignOptions {
   readonly onPick?: (widget: string) => void;
   /** A suggestion was chosen; `add` when Shift was held. */
   readonly onSuggestion?: (id: string, add: boolean) => void;
+  /** Delete or Backspace on a suggestion's outline: the host rejects it. */
+  readonly onSuggestionReject?: (id: string) => void;
 }
 
 /** What the layer needs of the viewer it sits in. */
@@ -289,18 +291,6 @@ export class FormDesignLayer implements PageLayer {
     for (const [page, view] of this.#pages) this.#renderSuggestions(page, view);
   }
 
-  /** Focuses suggestion `id`'s outline; false when its page isn't mounted. */
-  focusSuggestion(id: string): boolean {
-    for (const view of this.#pages.values()) {
-      const button = view.suggestions.querySelector<HTMLElement>(`[data-suggestion="${CSS.escape(id)}"]`);
-      if (button === null) continue;
-      button.focus({ preventScroll: true });
-      button.scrollIntoView({ block: "nearest", inline: "nearest" });
-      return true;
-    }
-    return false;
-  }
-
   /** Snapping to the grid and other fields' edges on or off. */
   setSnap(on: boolean): void {
     this.#snap = on;
@@ -430,6 +420,10 @@ export class FormDesignLayer implements PageLayer {
    * as decoration, so the button's name is the label alone (the rows say the type too).
    */
   #renderSuggestions(page: number, view: PageView): void {
+    // The outlines are made again: the one focused keeps the focus.
+    const focused = document.activeElement;
+    const refocus =
+      focused instanceof HTMLElement && view.suggestions.contains(focused) ? focused.dataset.suggestion : undefined;
     view.suggestions.replaceChildren();
     for (const mark of this.#suggestions) {
       if (mark.page !== page) continue;
@@ -441,6 +435,7 @@ export class FormDesignLayer implements PageLayer {
       button.setAttribute("aria-label", mark.label);
       place(button, mark.rect);
       view.suggestions.append(button);
+      if (mark.id === refocus) button.focus({ preventScroll: true });
       if (mark.tag === "") continue;
       const tag = document.createElement("span");
       tag.className = "lamina-design-suggestion-tag";
@@ -798,10 +793,28 @@ export class FormDesignLayer implements PageLayer {
     this.#options.onDraw(draw);
   }
 
+  /**
+   * A key on suggestion `id`'s outline. It isn't a widget, so the keys that move or delete the
+   * selection pass it by: Delete rejects the suggestion, and Escape lets go as on a widget.
+   */
+  #suggestionKey(event: KeyboardEvent, id: string): void {
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      this.#options.onSuggestionReject?.(id);
+    } else if (event.key === "Escape") {
+      this.#options.onEscape();
+    }
+  }
+
   /** Arrow keys move the selection (Shift: 10 points), with Alt resize it; Delete removes it; Escape lets go. */
   #key(event: KeyboardEvent): void {
     if ((event.target as HTMLElement).closest("[data-ghost]") !== null) {
       this.#ghostKey(event);
+      return;
+    }
+    const suggestion = (event.target as HTMLElement).closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion;
+    if (suggestion !== undefined) {
+      this.#suggestionKey(event, suggestion);
       return;
     }
     const arrow = ARROWS[event.key];

@@ -77,7 +77,7 @@ import {
   userRect,
   widgetRects,
 } from "./rules.ts";
-import { acceptOp, fromDetected, grouped, type Suggestion, tally } from "./suggestions.ts";
+import { acceptOp, fromDetected, grouped, restored, type Suggestion, tally } from "./suggestions.ts";
 import { badgesOf, movedBy, nearbyText, nextUnlabelled, pickedOrder, placedAt, stopsOf, tabOp } from "./tabs.ts";
 
 /** The review of suggested fields (P07), while one is on. */
@@ -230,8 +230,11 @@ export class FormDesignController {
   readonly #textCopy = new TextCopy(() => this.#client, false);
   /** The name of a field just made: selected once it is read. */
   #select: string | undefined;
-  /** The suggestions accepted in this review, so an undo puts them back and a redo takes them again. */
-  readonly #made = new Set<string>();
+  /**
+   * The suggestions accepted in this review, each with the ID of the field it made, so an undo puts
+   * them back and a redo takes them again, while a rename keeps them accepted.
+   */
+  readonly #made = new Map<string, string | undefined>();
   /** Goes on with the switch away that waits for the leaving question's answer. */
   #resume: (() => void) | undefined;
   /** The newest detection, so one started again drops the older one's results. */
@@ -304,6 +307,7 @@ export class FormDesignController {
       onEscape: () => this.escape(),
       onPick: (widget) => void this.#pick(widget).catch(reportError),
       onSuggestion: (id, add) => this.selectSuggestion(id, add),
+      onSuggestionReject: (id) => this.reject(id),
     });
     layer.setSnap(this.#state.snap);
     if (this.#state.tabOrder) layer.setTabOrder(this.#badges());
@@ -922,15 +926,16 @@ export class FormDesignController {
       this.canLeave(() => undefined);
       return;
     }
+    // Taken first, so leaving while the moves waiting are made cancels this run too.
+    const detecting = ++this.#detecting;
     await this.#burst.flush();
     await this.#probing;
     const client = this.#client;
-    if (client === undefined) return;
+    if (client === undefined || detecting !== this.#detecting || this.#layer === undefined) return;
     if (this.#state.tool !== undefined) this.useTool(undefined);
     if (this.#state.tabOrder) this.toggleTabOrder();
     this.#choose([]);
     const pages = this.#viewer.pageSizes().length;
-    const detecting = ++this.#detecting;
     this.#made.clear();
     const covered = (this.#state.fields ?? []).length > 0;
     this.#set({
@@ -983,16 +988,16 @@ export class FormDesignController {
     };
   }
 
-  /** The page the review's toolbar acts on: the current suggestion's, else the page in view. */
-  #reviewPage(): number {
+  /** The page the review's toolbar acts on: the current suggestion's, else `inView`, the page in view. */
+  #reviewPage(inView = this.#viewer.getState().currentPage): number {
     const review = this.#state.review;
     const current = review?.items.find((i) => i.id === review.current);
-    return current?.page ?? this.#viewer.getState().currentPage;
+    return current?.page ?? inView;
   }
 
-  /** The page's tally for the toolbar: "Page 1: 12 suggestions · 4 accepted · 1 rejected". */
-  reviewTally(): string {
-    const page = this.#reviewPage();
+  /** The tally for the toolbar of the page it acts on, with `inView` in view: "Page 1: 12 suggestions · 4 accepted · 1 rejected". */
+  reviewTally(inView: number): string {
+    const page = this.#reviewPage(inView);
     const items = (this.#state.review?.items ?? []).filter((i) => i.page === page);
     const count = tally(items);
     return laterCountMessage(
@@ -1038,7 +1043,8 @@ export class FormDesignController {
   async accept(id = this.#state.review?.current): Promise<void> {
     const item = this.#state.review?.items.find((i) => i.id === id && i.status === "pending");
     if (item === undefined) return;
-    if (await this.#makeFields([item], WORDS_ACCEPT.one(item.name))) this.next();
+    const shown = id === this.#state.review?.current;
+    if ((await this.#makeFields([item], WORDS_ACCEPT.one(item.name))) && shown) this.next();
   }
 
   /** Accepts every pending suggestion on the toolbar's page, as one step. */
@@ -1061,11 +1067,13 @@ export class FormDesignController {
     }
     const [first] = items;
     if (first === undefined) return false;
-    for (const item of items) this.#made.add(item.id);
+    for (const item of items) this.#made.set(item.id, undefined);
     if (!(await this.#change(ops, label, first.name))) {
       for (const item of items) this.#made.delete(item.id);
       return false;
     }
+    const fields = this.#state.fields ?? [];
+    for (const item of items) this.#made.set(item.id, fields.find((f) => f.name === item.name)?.id);
     this.#set({
       announcement:
         items.length > 1
@@ -1094,7 +1102,15 @@ export class FormDesignController {
 
   /** Puts rejected suggestion `id` back in the review. */
   restore(id: string): void {
-    this.#status((i) => i.id === id && i.status === "rejected", "pending");
+    const review = this.#state.review;
+    if (review === undefined) return;
+    this.#setReview({
+      items: restored(
+        review.items,
+        id,
+        (this.#state.fields ?? []).map((f) => f.name),
+      ),
+    });
   }
 
   /** Merges the check box suggestions `ids` (the ones chosen when left out) into one radio group suggestion. */
@@ -1173,11 +1189,14 @@ export class FormDesignController {
   #reconcile(): void {
     const review = this.#state.review;
     if (review === undefined || this.#made.size === 0) return;
-    const names = new Set((this.#state.fields ?? []).map((f) => f.name));
+    const fields = this.#state.fields ?? [];
     let changed = false;
     const items = review.items.map((i) => {
       if (!this.#made.has(i.id)) return i;
-      const status = names.has(i.name) ? "accepted" : "pending";
+      // The field it made, renamed or not; else one of its name, as a redo makes it again.
+      const field = fields.find((f) => f.id === this.#made.get(i.id)) ?? fields.find((f) => f.name === i.name);
+      if (field !== undefined) this.#made.set(i.id, field.id);
+      const status = field !== undefined ? "accepted" : "pending";
       if (status === i.status) return i;
       changed = true;
       return { ...i, status } as Suggestion;

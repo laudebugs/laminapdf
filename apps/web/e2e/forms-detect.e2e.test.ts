@@ -239,6 +239,21 @@ describe(`Detect fields (${BROWSER})`, () => {
     await page.keyboard.press("Delete");
     await list(page).getByRole("listitem").nth(2).getByText("Rejected").waitFor();
 
+    // On the page, with a field selected: Enter on an outline shows its suggestion and keeps the
+    // focus there, and Delete rejects the suggestion, not the field.
+    await page.getByRole("button", { name: /^applicant_since, text field/ }).click();
+    const fourth = list(page).getByRole("listitem").nth(3);
+    const id = (await fourth.locator("[data-suggestion-row]").getAttribute("data-suggestion-row")) ?? "";
+    const outline = page.locator(`[data-suggestion="${id}"]`);
+    await outline.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => fourth.locator("[data-suggestion-row]").getAttribute("aria-current")).toBe("true");
+    expect(await outline.evaluate((el) => el === document.activeElement)).toBe(true);
+    await page.keyboard.press("Delete");
+    await fourth.getByText("Rejected").waitFor();
+    await changes(page, 1);
+    await page.getByRole("button", { name: /^applicant_since, text field/ }).waitFor();
+
     // The mailing check boxes side by side are offered as one choice; grouping them makes one radio group.
     const hint = page.locator(".paper-design-suggest-hint");
     await hint.getByText("‘Newsletter’, ‘Events’ and 1 more look like one choice.").waitFor();

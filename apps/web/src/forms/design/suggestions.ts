@@ -192,13 +192,13 @@ export function choiceHints(items: readonly Suggestion[]): Suggestion[][] {
 }
 
 /**
- * `items` with the suggestions `ids` merged into one radio group in the place of the first, a box
- * per option labelled as each was. Its name and label come from what the labels share before a
+ * `items` with the check box suggestions `ids` merged into one radio group in the place of the
+ * first, a box per option labelled as each was; the others of `ids` are left as they are. Its name and label come from what the labels share before a
  * colon ("Contact: Phone" and "Contact: Letter" give "Contact"), else the first's. Fewer than two
- * pending suggestions on one page change nothing.
+ * pending check boxes on one page change nothing.
  */
 export function grouped(items: readonly Suggestion[], ids: readonly string[], taken: readonly string[]): Suggestion[] {
-  const chosen = items.filter((s) => ids.includes(s.id) && s.status === "pending");
+  const chosen = items.filter((s) => ids.includes(s.id) && s.status === "pending" && boxLike(s));
   const [first] = chosen;
   if (first === undefined || chosen.length < 2 || chosen.some((s) => s.page !== first.page)) return [...items];
   const boxes = chosen.flatMap((s) => s.boxes.map((b) => ({ rect: b.rect, label: optionOf(b.label ?? s.label) })));
@@ -207,6 +207,11 @@ export function grouped(items: readonly Suggestion[], ids: readonly string[], ta
   const name = uniqueName(nameFrom(label), "radio", [...taken, ...others]);
   const group: Suggestion = { ...first, type: "radio", boxes, label, name, tooltip: label ?? "" };
   return items.flatMap((s) => (s === first ? [group] : chosen.includes(s) ? [] : [s]));
+}
+
+/** Whether `s` is one box a radio group can take as an option: a check box, or a lone radio button. */
+function boxLike(s: Suggestion): boolean {
+  return s.type === "check" || (s.type === "radio" && s.boxes.length === 1);
 }
 
 /** What labels `labels` share before a colon, when every one has the same. */
@@ -222,6 +227,18 @@ function sharedLabel(labels: readonly (string | undefined)[]): string | undefine
 function optionOf(label: string | undefined): string | undefined {
   const option = label?.includes(":") ? label.slice(label.indexOf(":") + 1).trim() : label?.trim();
   return option === "" ? undefined : option;
+}
+
+/**
+ * `items` with rejected suggestion `id` pending again. A name another suggestion was given while
+ * it was rejected stays theirs, so it is renamed apart from them and from `taken`.
+ */
+export function restored(items: readonly Suggestion[], id: string, taken: readonly string[]): Suggestion[] {
+  const item = items.find((s) => s.id === id && s.status === "rejected");
+  if (item === undefined) return [...items];
+  const others = items.filter((s) => s !== item && s.status !== "rejected").map((s) => s.name);
+  const name = uniqueName(item.name, item.type, [...taken, ...others]);
+  return items.map((s) => (s === item ? { ...s, name, status: "pending" } : s));
 }
 
 /** How many of `items` are pending, accepted and rejected. */
@@ -259,14 +276,16 @@ function optionsOf(s: Suggestion, words: FieldWords): string[] {
 }
 
 /**
- * The `createField` op that accepts `s` with `widgets`, its boxes on their pages in user space (a
- * dropdown has only the first). A radio group's buttons export their labels; a date field gets its
+ * The `createField` op that accepts `s` with `widgets`, its boxes on their pages in user space (only
+ * a radio group has more than the first). A radio group's buttons export their labels; a date field gets its
  * format in the same op, a tall text field several lines, and the field its accessible label. A
  * tagged file tags it unless `tagged` is false.
  */
 export function acceptOp(s: Suggestion, widgets: readonly NewWidget[], words: FieldWords, tagged = true): Op {
   const options = optionsOf(s, words);
-  const used = s.type === "dropdown" ? widgets.slice(0, 1) : widgets;
+  // A radio group has a button a box; any other type is one box, the first, even when the
+  // suggestion was a group whose type was changed.
+  const used = s.type === "radio" ? widgets : widgets.slice(0, 1);
   const tooltip = s.tooltip.trim();
   return {
     op: "createField",
