@@ -678,11 +678,13 @@ mod tests {
 
     #[test]
     fn two_dictionaries_with_the_same_entries_should_be_equal_whether_indexed_or_not() {
-        let built: Dict = (0..40).map(|i| (Name::from(format!("K{i}").as_str()), i)).collect();
-        // Removing then inserting the last key again drops below the index and back over it.
+        let built: Dict = (0..INDEXED_FROM)
+            .map(|i| (Name::from(format!("K{i}").as_str()), Object::Null))
+            .collect();
+        // Removing the last key drops below the index's threshold; inserting it again goes back over.
         let mut changed = built.clone();
-        changed.remove("K39");
-        changed.insert("K39", 39);
+        changed.remove("K31");
+        changed.insert("K31", Object::Null);
         assert_eq!(
             (changed == built, format!("{changed:?}") == format!("{built:?}")),
             (true, true)
