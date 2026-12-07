@@ -1,8 +1,11 @@
 // The Fields rail tab's design view (Paper P05): one row per field, its name in mono with its type
 // ("Text", "Radio group"), a listbox synced with the page. Choosing a row selects the field on the
-// page and the page's selection shows here; arrow keys move through it, and Shift or Ctrl adds.
+// page and the page's selection shows here; arrow keys move through it, and Shift or Ctrl adds. A
+// form without fields offers Detect fields (P07).
 
 import { type KeyboardEvent, type ReactNode, useRef } from "react";
+import { useCommand } from "../commands/react.js";
+import { Button } from "../components/button.js";
 import { keyTarget } from "../components/list-keys.js";
 import { laterMessage } from "../later-messages.js";
 import type { DesignKind } from "./design-inspector.js";
@@ -36,6 +39,7 @@ export interface DesignFieldsPanelProps {
 /** The Fields tab while Form design is the mode. */
 export function DesignFieldsPanel({ rows, selected, pageName, onSelect }: DesignFieldsPanelProps): ReactNode {
   const list = useRef<HTMLDivElement>(null);
+  const detect = useCommand("form-design.detect-fields");
   const first = rows.findIndex((r) => selected.has(r.field));
   const index = Math.max(0, first);
   if (rows.length === 0) {
@@ -43,6 +47,14 @@ export function DesignFieldsPanel({ rows, selected, pageName, onSelect }: Design
       <div className="paper-form-fields-empty">
         <p className="paper-form-fields-empty-title">{laterMessage("form.design.fields.empty")}</p>
         <p>{laterMessage("form.design.fields.help")}</p>
+        <Button
+          size={30}
+          icon="detect-fields"
+          isDisabled={detect.availability.state !== "available"}
+          onPress={() => detect.run()}
+        >
+          {laterMessage("form.suggest.detect")}
+        </Button>
       </div>
     );
   }

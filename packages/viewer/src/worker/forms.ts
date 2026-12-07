@@ -7,6 +7,7 @@ import type {
   FieldAction,
   FieldBehaviour,
   FieldCheck,
+  FieldSuggestion,
   FormFields,
   FormScript,
   SubmitRequest,
@@ -145,6 +146,15 @@ export async function tabOrder(index: number, signal: AbortSignal): Promise<TabO
   const read = await model.ensure(() => model.tabOrder(index), { signal });
   orders.set(index, read);
   return read;
+}
+
+/**
+ * The fields flat page `index` seems to ask for, from its lines, boxes and labels. Not kept: a
+ * person asks for them once, and an accepted field changes what the next run skips.
+ */
+export async function suggestFields(index: number, signal: AbortSignal): Promise<FieldSuggestion[]> {
+  const model = await textModel(signal);
+  return model.ensure(() => model.suggestFields(index), { signal });
 }
 
 /** Forgets the form as read: an edit changed it, or the document closed. */

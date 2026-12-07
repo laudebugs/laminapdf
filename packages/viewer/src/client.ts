@@ -1164,6 +1164,18 @@ export class ViewerClient {
   }
 
   /**
+   * The fields flat page `index` seems to ask for, from its ruling lines, boxes, runs of
+   * underscores and the labels beside them, on this device. Areas existing widgets cover get none.
+   * A suggestion is data: the document changes only when a field is made from it.
+   *
+   * @since 0.10.0
+   */
+  async suggestFields(index: number, options: ViewerCallOptions = {}) {
+    await this.#firstDraw?.wait(options.signal);
+    return this.call("suggestFields", [index], options);
+  }
+
+  /**
    * The text box `id` (an annotation ID from `pageAnnotations`) read back as it is now: where it
    * is in page space, and the spec a `freeText` patch to `updateAnnot` changes. Undefined for an
    * annotation of another kind.

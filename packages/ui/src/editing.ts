@@ -254,6 +254,18 @@ export {
   type DesignSeed,
 } from "./forms/design-inspector.js";
 export {
+  SuggestionInspector,
+  type SuggestionInspectorProps,
+  type SuggestionKind,
+  type SuggestionRow,
+  SuggestionsLeaveDialog,
+  type SuggestionsLeaveDialogProps,
+  SuggestionsPanel,
+  type SuggestionsPanelProps,
+  type SuggestionView,
+  suggestionTag,
+} from "./forms/design-suggestions.js";
+export {
   DesignLabelTools,
   type DesignLabelToolsProps,
   type DesignTabOrder,

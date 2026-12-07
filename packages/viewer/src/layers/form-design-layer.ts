@@ -48,6 +48,24 @@ export interface DesignItem {
   readonly locked: boolean;
 }
 
+/**
+ * A field the page seems to ask for, outlined while suggestions are reviewed (Paper P07): a dashed
+ * box with its type tag, as a button that selects it.
+ *
+ * @since 0.10.0
+ */
+export interface SuggestionMark {
+  readonly id: string;
+  /** The 0-based page that shows it. */
+  readonly page: number;
+  /** Where it would go, in page space. */
+  readonly rect: DesignRect;
+  /** The type tag drawn on it: "Date", "Check boxes · 2". */
+  readonly tag: string;
+  /** What assistive technology says of it: "Suggested date field, Date first noticed". */
+  readonly label: string;
+}
+
 /** The words the layer's marks carry. */
 export interface DesignWords {
   /** Added to a selected widget's name. */
@@ -111,6 +129,8 @@ export interface FormDesignOptions {
   readonly onEscape: () => void;
   /** In tab order mode, a widget was clicked: the host makes it the next stop. */
   readonly onPick?: (widget: string) => void;
+  /** A suggestion was chosen; `add` when Shift was held. */
+  readonly onSuggestion?: (id: string, add: boolean) => void;
 }
 
 /** What the layer needs of the viewer it sits in. */
@@ -140,6 +160,8 @@ interface PageView {
   readonly badges: HTMLElement;
   /** The placement a tool in hand shows for the keyboard. */
   readonly ghost: HTMLButtonElement;
+  /** The suggestions' outlines, over the widgets. */
+  readonly suggestions: HTMLElement;
   size: PageBox | undefined;
 }
 
@@ -196,6 +218,10 @@ export class FormDesignLayer implements PageLayer {
   #refocus: string | undefined;
   /** Each widget's badge while tab order mode is on; undefined while it is off. */
   #badges: ReadonlyMap<string, DesignBadge> | undefined;
+  /** The suggestions shown, while they are reviewed. */
+  #suggestions: readonly SuggestionMark[] = [];
+  /** The suggestions chosen. */
+  #chosen: ReadonlySet<string> = new Set();
 
   constructor(viewer: DesignViewer, options: FormDesignOptions) {
     this.#viewer = viewer;
@@ -256,6 +282,25 @@ export class FormDesignLayer implements PageLayer {
     }
   }
 
+  /** Outlines `marks` on their pages, `chosen` drawn as selected; none clears them. */
+  setSuggestions(marks: readonly SuggestionMark[], chosen: ReadonlySet<string> = new Set()): void {
+    this.#suggestions = marks;
+    this.#chosen = chosen;
+    for (const [page, view] of this.#pages) this.#renderSuggestions(page, view);
+  }
+
+  /** Focuses suggestion `id`'s outline; false when its page isn't mounted. */
+  focusSuggestion(id: string): boolean {
+    for (const view of this.#pages.values()) {
+      const button = view.suggestions.querySelector<HTMLElement>(`[data-suggestion="${CSS.escape(id)}"]`);
+      if (button === null) continue;
+      button.focus({ preventScroll: true });
+      button.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return true;
+    }
+    return false;
+  }
+
   /** Snapping to the grid and other fields' edges on or off. */
   setSnap(on: boolean): void {
     this.#snap = on;
@@ -303,6 +348,8 @@ export class FormDesignLayer implements PageLayer {
     ghost.className = "lamina-design-ghost";
     ghost.dataset.ghost = "";
     ghost.hidden = true;
+    const suggestions = document.createElement("div");
+    suggestions.className = "lamina-design-suggestions";
     const chip = document.createElement("span");
     chip.className = "lamina-design-chip";
     chip.setAttribute("aria-hidden", "true");
@@ -314,7 +361,7 @@ export class FormDesignLayer implements PageLayer {
       el.setAttribute("aria-hidden", "true");
       handles.set(handle, el);
     }
-    box.append(surface, marks, badges, ghost, ...handles.values(), chip);
+    box.append(surface, marks, badges, suggestions, ghost, ...handles.values(), chip);
     slot.append(box);
     const view: PageView = {
       slot,
@@ -326,6 +373,7 @@ export class FormDesignLayer implements PageLayer {
       marks,
       badges,
       ghost,
+      suggestions,
       size: undefined,
     };
     box.addEventListener("pointerdown", (event) => this.#down(page, view, event));
@@ -334,6 +382,7 @@ export class FormDesignLayer implements PageLayer {
     box.addEventListener("focusin", (event) => this.#focused(event));
     this.#pages.set(page, view);
     this.#render(page, view);
+    this.#renderSuggestions(page, view);
   }
 
   onUnmount(page: number, _slot: HTMLElement): void {
@@ -373,6 +422,32 @@ export class FormDesignLayer implements PageLayer {
     if (button !== undefined) {
       this.#refocus = undefined;
       button.focus({ preventScroll: true });
+    }
+  }
+
+  /**
+   * The suggestions' outlines on `page`: each a button, with its tag beside it outside the button,
+   * as decoration, so the button's name is the label alone (the rows say the type too).
+   */
+  #renderSuggestions(page: number, view: PageView): void {
+    view.suggestions.replaceChildren();
+    for (const mark of this.#suggestions) {
+      if (mark.page !== page) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "lamina-design-suggestion";
+      button.dataset.suggestion = mark.id;
+      button.dataset.selected = this.#chosen.has(mark.id) ? "true" : "false";
+      button.setAttribute("aria-label", mark.label);
+      place(button, mark.rect);
+      view.suggestions.append(button);
+      if (mark.tag === "") continue;
+      const tag = document.createElement("span");
+      tag.className = "lamina-design-suggestion-tag";
+      tag.setAttribute("aria-hidden", "true");
+      tag.textContent = mark.tag;
+      Object.assign(tag.style, { left: `${mark.rect[0]}px`, top: `${mark.rect[1]}px` });
+      view.suggestions.append(tag);
     }
   }
 
@@ -512,6 +587,11 @@ export class FormDesignLayer implements PageLayer {
 
   /** Enter and Space on a widget select it; a pointer click already did. */
   #click(event: MouseEvent): void {
+    const suggestion = (event.target as HTMLElement).closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion;
+    if (suggestion !== undefined) {
+      if (event.detail === 0) this.#options.onSuggestion?.(suggestion, false);
+      return;
+    }
     const id = (event.target as HTMLElement).closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
     if (id !== undefined && event.detail === 0) this.#select([id]);
   }
@@ -520,6 +600,13 @@ export class FormDesignLayer implements PageLayer {
   #down(page: number, view: PageView, event: PointerEvent): void {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
+    const suggestion = target.closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion;
+    if (suggestion !== undefined) {
+      // A suggestion is chosen, never moved: it isn't in the file yet.
+      event.preventDefault();
+      this.#options.onSuggestion?.(suggestion, event.shiftKey);
+      return;
+    }
     const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle as DesignHandle | undefined;
     const widget = target.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
     if (this.#badges !== undefined) {

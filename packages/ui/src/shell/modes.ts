@@ -37,6 +37,14 @@ export interface ShellMode {
   readonly enter?: () => void;
   /** Clears what only this mode can select, when the user switches away. */
   readonly leave?: () => void;
+  /**
+   * Asked before the user switches away: false holds the switch, and the mode calls `resume` once
+   * the person agrees to leave (Form design asks about suggestions not reviewed, P07). A mode
+   * removed, as when its document closes, isn't asked.
+   *
+   * @since 0.10.0
+   */
+  readonly canLeave?: (resume: () => void) => boolean;
 }
 
 /** The registry's state. */
@@ -78,11 +86,16 @@ export class ModeRegistry implements ExternalStore<ModesState> {
     return this.#state.modes.find((m) => m.id === this.#state.current);
   }
 
-  /** Makes `id` the current mode: the old mode's `leave`, then the new one's `enter`. Unknown ids are ignored. */
+  /**
+   * Makes `id` the current mode: the old mode's `leave`, then the new one's `enter`. Unknown ids are
+   * ignored, and a mode whose `canLeave` says no keeps the switch until it resumes it.
+   */
   switchTo(id: string): void {
     const next = this.#state.modes.find((m) => m.id === id);
     if (next === undefined || id === this.#state.current) return;
-    this.current()?.leave?.();
+    const current = this.current();
+    if (current?.canLeave !== undefined && !current.canLeave(() => this.switchTo(id))) return;
+    current?.leave?.();
     this.#set({ current: id });
     next.enter?.();
   }

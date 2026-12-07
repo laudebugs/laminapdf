@@ -78,6 +78,18 @@ export function designCommands(): Command<undefined>[] {
       keywords: ["label", "accessible", "screen reader", "missing"],
     }),
     designCommand("form-design.toggle-snap", { icon: "snap-to-grid", keywords: ["grid", "align", "guides"] }),
+    designCommand("form-design.detect-fields", {
+      icon: "detect-fields",
+      keywords: ["detect", "suggest", "find", "flat", "fillable", "automatic"],
+    }),
+    designCommand("form-design.accept-suggestion", { icon: "check", keywords: ["suggestion", "detect", "accept"] }),
+    designCommand("form-design.reject-suggestion", { icon: "close", keywords: ["suggestion", "detect", "reject"] }),
+    designCommand("form-design.accept-page-suggestions", { icon: "check", keywords: ["suggestions", "all", "page"] }),
+    designCommand("form-design.reject-page-suggestions", { keywords: ["suggestions", "all", "page"] }),
+    designCommand("form-design.group-as-radio-group", {
+      icon: "radio-group",
+      keywords: ["suggestions", "choice", "radio", "group", "merge"],
+    }),
     designCommand("form-design.rename-field", { home: ["inspector"], keywords: ["name"] }),
     designCommand("form-design.set-field-label", { home: ["inspector"], keywords: ["label", "tooltip", "accessible"] }),
     designCommand("form-design.move-field", { home: ["inspector"], keywords: ["position", "size", "resize"] }),

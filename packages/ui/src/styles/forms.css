@@ -553,6 +553,51 @@
     background: var(--paper-accent-tint);
   }
 
+  /* A suggestion (P07): a 2 px dashed outline with its type tag above it, until it is reviewed. */
+  .lamina-design-suggestions {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .lamina-design-suggestion {
+    position: absolute;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    outline: calc(2 * var(--lamina-px)) dashed var(--paper-accent);
+    outline-offset: calc(-1 * var(--lamina-px));
+    cursor: var(--paper-cursor-action);
+    pointer-events: auto;
+  }
+
+  .lamina-design-suggestion[data-selected="true"] {
+    background: var(--paper-accent-tint);
+    outline-style: solid;
+  }
+
+  .lamina-design-suggestion:focus-visible {
+    outline: calc(3 * var(--lamina-px)) solid var(--paper-focus);
+  }
+
+  /* Placed at the outline's top-left corner, and lifted above it. */
+  .lamina-design-suggestion-tag {
+    position: absolute;
+    translate: 0 -100%;
+    margin-top: calc(-2 * var(--lamina-px));
+    padding: 0 calc(4 * var(--lamina-px));
+    border-radius: calc(3 * var(--lamina-px));
+    background: var(--paper-accent);
+    color: var(--paper-on-accent);
+    font: var(--paper-type-control);
+    font-size: calc(10 * var(--lamina-px));
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
   .paper-design-title {
     font: var(--paper-type-control);
     font-weight: 600;
@@ -568,6 +613,11 @@
     margin-inline-start: auto;
     color: var(--paper-text-2);
     font: var(--paper-type-control);
+  }
+
+  /* Twelve tools and toggles share the row with Done: a tighter inset keeps them on one line at 1400 px. */
+  .paper-design-toolbar .paper-tool-toggle {
+    padding-inline: var(--paper-space-6);
   }
 
   .paper-design-toolbar .paper-content-hint {
@@ -612,6 +662,95 @@
     color: var(--paper-text-2);
     font: var(--paper-type-caption);
     white-space: nowrap;
+  }
+
+  /* The suggestions view (P07): the grouping hints, then a row a suggestion with its actions. */
+  .paper-design-suggest {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-8);
+    padding: var(--paper-space-8);
+  }
+
+  .paper-design-suggest-empty {
+    padding: var(--paper-space-16) var(--paper-space-8);
+  }
+
+  .paper-design-suggest-hint {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-8);
+    align-items: flex-start;
+    padding: var(--paper-space-8);
+    border-radius: var(--paper-radius-4);
+    background: var(--paper-accent-tint);
+    color: var(--paper-text);
+    font: var(--paper-type-caption);
+  }
+
+  .paper-design-suggest-hint p {
+    margin: 0;
+  }
+
+  .paper-design-suggest-rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .paper-design-suggest-row {
+    display: flex;
+    gap: var(--paper-space-4);
+    align-items: center;
+    min-block-size: var(--ui-target);
+  }
+
+  .paper-design-suggest-pick {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--paper-space-2);
+    min-inline-size: 0;
+    padding: var(--paper-space-4) var(--paper-space-8);
+    border: 0;
+    border-radius: var(--paper-radius-4);
+    background: transparent;
+    color: var(--paper-text);
+    text-align: start;
+    cursor: var(--paper-cursor-action);
+  }
+
+  .paper-design-suggest-pick[aria-current="true"],
+  .paper-design-suggest-pick[data-chosen="true"] {
+    background: var(--paper-accent-tint);
+  }
+
+  .paper-design-suggest-pick:focus-visible {
+    outline: var(--paper-focus-ring-width) solid var(--paper-accent);
+    outline-offset: var(--paper-focus-ring-offset-inset);
+  }
+
+  .paper-design-suggest-row[data-status="rejected"] .paper-design-row-name {
+    color: var(--paper-text-2);
+    text-decoration: line-through;
+  }
+
+  .paper-design-suggest-pick .paper-design-row-name {
+    font: var(--paper-type-body);
+  }
+
+  .paper-design-suggest-why h3 {
+    margin: 0 0 var(--paper-space-4);
+    font: var(--paper-type-label);
+    color: var(--paper-text-2);
+  }
+
+  .paper-design-suggest-why p {
+    margin: 0;
+    color: var(--paper-text);
+    font: var(--paper-type-body);
   }
 
   .paper-design-options,
@@ -767,6 +906,22 @@
   .lamina-design-widget:focus-visible,
   .lamina-design-ghost:focus-visible {
     outline-color: Highlight;
+  }
+
+  .lamina-design-suggestion {
+    forced-color-adjust: none;
+    outline-color: Highlight;
+  }
+
+  .lamina-design-suggestion[data-selected="true"] {
+    background: transparent;
+    outline-width: calc(3 * var(--lamina-px));
+  }
+
+  .lamina-design-suggestion-tag {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 
   .lamina-design-handle::after {

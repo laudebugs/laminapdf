@@ -11,7 +11,7 @@
 | Branch | `feat/e9i-field-detection-review-ui` |
 | PR title | `feat(ui): review suggested fields` |
 | Size | M (200–400 of code; e2e specs beyond) |
-| PR | — |
+| PR | [#1024](https://github.com/laudebugs/laminapdf/pull/1024) |
 
 ## Goal
 

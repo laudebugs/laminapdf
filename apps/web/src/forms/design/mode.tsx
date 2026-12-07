@@ -1,6 +1,7 @@
-// Form design (Paper P05), registered while a document is open: its toolbar with the banner a
-// signature calls for, the conflict and Calculation order dialogs, the Fields tab's design view,
-// the inspector and the handlers of its commands. It is a tool of Edit, so the mode switcher shows
+// Form design (Paper P05, P07), registered while a document is open: its toolbar with the banner a
+// signature calls for or the notice of a review of suggested fields, the conflict, Calculation
+// order and leaving dialogs, the Fields tab's design or suggestions view, the inspector and the
+// handlers of its commands. It is a tool of Edit, so the mode switcher shows
 // Edit selected. The controller does the work; this is what shows it.
 
 import { KEYS } from "@laminapdf/comment/keys";
@@ -8,6 +9,7 @@ import {
   type CommandRegistry,
   Inspector,
   type ModeRegistry,
+  Notice,
   type RailTab,
   type ShellLayout,
   useStoreState,
@@ -22,6 +24,9 @@ import {
   FormDesignToolbar,
   laterMessage,
   registerDesignCommands,
+  SuggestionInspector,
+  SuggestionsLeaveDialog,
+  SuggestionsPanel,
 } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useState } from "react";
@@ -30,11 +35,9 @@ import type { Engine } from "../../session.ts";
 import { ConstraintBanner } from "../banner.tsx";
 import { formActions } from "../mode.tsx";
 import { FormDesignController, reportError, STATES } from "./controller.ts";
-import { FORM_DESIGN } from "./ids.ts";
+import { FIELDS_TAB, FORM_DESIGN } from "./ids.ts";
+import { choiceHints } from "./suggestions.ts";
 import { orderName, spokenOf, unlabelled } from "./tabs.ts";
-
-/** The Fields tab's id in the rail. */
-const FIELDS_TAB = "fields";
 
 /** Edit mode's id: Form design's parent among the modes. */
 const EDIT = "edit";
@@ -72,6 +75,7 @@ export function FormDesignMode({ engine, viewer, modes, registry, layout, flow }
       toolbar: () => <DesignBar controller={made} saving={saving} />,
       enter: () => made.enter(),
       leave: () => made.leave(),
+      canLeave: (resume) => made.canLeave(resume),
     });
     const commands = registerDesignCommands(registry);
     setController(made);
@@ -87,6 +91,7 @@ export function FormDesignMode({ engine, viewer, modes, registry, layout, flow }
     <>
       <Question controller={controller} />
       <CalculationOrder controller={controller} />
+      <Leaving controller={controller} />
     </>
   );
 }
@@ -101,6 +106,12 @@ function CalculationOrder({ controller }: { controller: FormDesignController }):
       onClose={() => controller.showCalculationOrder(false)}
     />
   );
+}
+
+/** The question leaving asks while suggestions aren't reviewed (P07). */
+function Leaving({ controller }: { controller: FormDesignController }): ReactNode {
+  const leaving = useStoreState(controller, (s) => s.review?.leaving);
+  return <SuggestionsLeaveDialog pending={leaving} onAnswer={(yes) => controller.answerLeave(yes)} />;
 }
 
 /** The conflict dialog while a change waits for an answer. */
@@ -129,18 +140,35 @@ function DesignBar({
   const announcement = useStoreState(controller, (s) => s.announcement);
   const tabOrder = useStoreState(controller, (s) => s.tabOrder);
   const missing = useStoreState(controller, (s) => unlabelled(s.fields ?? []).length);
+  const review = useStoreState(controller, (s) => s.review);
+  // The tally follows the review and the page in view; reading it here redraws with both.
+  const tally = review === undefined ? undefined : controller.reviewTally();
   // In tab order mode a click picks a stop, so the hint says how, not how the arrow keys move a field.
   const hint = laterMessage(
     tabOrder ? "form.tabs.pick" : tool === undefined ? `form.design.hint.${KEYS}` : "form.design.placing",
   );
   return (
     <div className="web-form-bar">
-      <FormDesignToolbar tool={tool} snap={snap} count={count} hint={hint} tabOrder={tabOrder} unlabelled={missing} />
+      <FormDesignToolbar
+        tool={tool}
+        snap={snap}
+        count={count}
+        hint={hint}
+        tabOrder={tabOrder}
+        unlabelled={missing}
+        {...(tally === undefined ? {} : { review: { tally } })}
+      />
       {/* What the keys did, for a screen reader: a move's new place, a deletion, a placement. */}
       <span className="paper-visually-hidden" role="status">
         {announcement}
       </span>
       {banner === undefined ? null : <ConstraintBanner banner={banner} flow={saving.flow} />}
+      {review === undefined ? null : (
+        <Notice title={laterMessage("form.suggest.noticeTitle")}>
+          {laterMessage("form.suggest.notice")}
+          {review.covered ? ` ${laterMessage("form.suggest.covered")}` : ""}
+        </Notice>
+      )}
     </div>
   );
 }
@@ -158,6 +186,11 @@ function designActions(viewer: Viewer, modes: ModeRegistry, phone: boolean) {
     const controller = controllers.get(viewer);
     if (controller !== undefined) run(controller);
   };
+  const reviewing = (run: (controller: FormDesignController) => void) =>
+    on((c) => {
+      if (c.getState().review === undefined) void c.detect().catch(reportError);
+      else run(c);
+    });
   return {
     "form-design.open": on(() => undefined),
     "form-design.close-tool": () => modes.switchTo(EDIT),
@@ -171,6 +204,13 @@ function designActions(viewer: Viewer, modes: ModeRegistry, phone: boolean) {
     "form-design.add-signature-field": on((c) => c.useTool("signature")),
     "form-design.add-date-field": on((c) => c.useTool("date")),
     "form-design.toggle-snap": on((c) => c.toggleSnap()),
+    "form-design.detect-fields": on((c) => void c.detect().catch(reportError)),
+    // Without a review, the review's commands start one: nothing is accepted that wasn't seen.
+    "form-design.accept-suggestion": reviewing((c) => void c.accept().catch(reportError)),
+    "form-design.reject-suggestion": reviewing((c) => c.reject()),
+    "form-design.accept-page-suggestions": reviewing((c) => void c.acceptPage().catch(reportError)),
+    "form-design.reject-page-suggestions": reviewing((c) => c.rejectPage()),
+    "form-design.group-as-radio-group": reviewing((c) => c.group()),
     "form-design.edit-calculation-order": on((c) => c.showCalculationOrder(true)),
     "form-design.toggle-tab-order": on((c) => c.toggleTabOrder()),
     "form-design.set-tab-order": on((c) => {
@@ -223,6 +263,28 @@ function Rows({
 }): ReactNode {
   const state = useStoreState(controller, (s) => s);
   const fields = new Set(FormDesignController.selectedFields(state).map((f) => f.id));
+  const review = state.review;
+  if (review !== undefined) {
+    const rows = FormDesignController.suggestionRows(state);
+    return (
+      <SuggestionsPanel
+        rows={rows}
+        running={review.running}
+        current={review.current}
+        chosen={new Set(review.chosen)}
+        hints={choiceHints(review.items).map((run) => ({
+          ids: run.map((s) => s.id),
+          titles: run.map((s) => s.label ?? s.name),
+        }))}
+        pageName={pageName}
+        onSelect={(id, add) => controller.selectSuggestion(id, add)}
+        onAccept={(id) => void controller.accept(id).catch(reportError)}
+        onReject={(id) => controller.reject(id)}
+        onRestore={(id) => controller.restore(id)}
+        onGroup={(ids) => controller.group(ids)}
+      />
+    );
+  }
   if (state.tabOrder) {
     const stops = FormDesignController.tabStops(state);
     return (
@@ -301,6 +363,22 @@ function LabelBody({ controller }: { controller: FormDesignController }): ReactN
 function InspectorBody({ controller }: { controller: FormDesignController }): ReactNode {
   const state = useStoreState(controller, (s) => s);
   const count = FormDesignController.selectedFields(state).length;
+  const suggestion = FormDesignController.currentSuggestion(state);
+  if (count === 0 && suggestion !== undefined) {
+    return (
+      <SuggestionInspector
+        suggestion={suggestion}
+        nameError={state.review?.nameError}
+        onKind={(type) => controller.editSuggestion({ type })}
+        onName={(name) => controller.editSuggestion({ name })}
+        onLabel={(tooltip) => controller.editSuggestion({ tooltip })}
+        onPattern={(pattern) => controller.editSuggestion({ pattern })}
+        onAccept={() => void controller.accept().catch(reportError)}
+        onReject={() => controller.reject()}
+        onNext={() => controller.next()}
+      />
+    );
+  }
   if (count === 0) return null;
   const field = FormDesignController.inspected(state);
   const fail = (promise: Promise<void>) => void promise.catch(reportError);

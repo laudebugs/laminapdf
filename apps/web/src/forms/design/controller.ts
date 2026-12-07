@@ -21,7 +21,12 @@ import {
   type DesignSeed,
   type DesignTabStop,
   type DesignTool,
+  laterCountMessage,
   laterMessage,
+  type SuggestionKind,
+  type SuggestionRow,
+  type SuggestionView,
+  suggestionTag,
 } from "@laminapdf/ui/editing";
 import {
   type DesignBadge,
@@ -30,6 +35,7 @@ import {
   type DesignRect,
   FormDesignLayer,
   insidePage,
+  type SuggestionMark,
   type Viewer,
   type ViewerClient,
 } from "@laminapdf/viewer";
@@ -41,7 +47,7 @@ import { accessFrom, type FormBanner, probeOps } from "../rules.ts";
 import { TextCopy } from "../text-copy.ts";
 import { type BehaviourChange, behaviourOp, behaviourView, calculatedRows, changePart } from "./behaviour.ts";
 import { Burst } from "./burst.ts";
-import { FORM_DESIGN_INSPECTOR } from "./ids.ts";
+import { FIELDS_TAB, FORM_DESIGN_INSPECTOR } from "./ids.ts";
 import {
   baseName,
   copiedRect,
@@ -71,7 +77,26 @@ import {
   userRect,
   widgetRects,
 } from "./rules.ts";
+import { acceptOp, fromDetected, grouped, type Suggestion, tally } from "./suggestions.ts";
 import { badgesOf, movedBy, nearbyText, nextUnlabelled, pickedOrder, placedAt, stopsOf, tabOp } from "./tabs.ts";
+
+/** The review of suggested fields (P07), while one is on. */
+export interface Review {
+  /** Detection is running on this many pages; undefined once it is done. */
+  readonly running: number | undefined;
+  /** The suggestions of every page, page by page in the detector's order. */
+  readonly items: readonly Suggestion[];
+  /** The suggestion the inspector shows. */
+  readonly current: string | undefined;
+  /** The suggestions chosen, for Group as one radio group. */
+  readonly chosen: readonly string[];
+  /** The form had fields, so detection skipped the areas they cover. */
+  readonly covered: boolean;
+  /** What is wrong with the name last typed for the current suggestion. */
+  readonly nameError: string | undefined;
+  /** Leaving waits for an answer: this many suggestions aren't reviewed. */
+  readonly leaving: number | undefined;
+}
 
 /** What Form design shows. */
 export interface DesignState {
@@ -115,6 +140,8 @@ export interface DesignState {
   readonly tagNew: boolean;
   /** The text nearest the selected field, for Use nearby text. */
   readonly nearby: string | undefined;
+  /** The review of suggested fields, while one is on. */
+  readonly review: Review | undefined;
 }
 
 /** The words the rules and the layer carry, from the catalogue. */
@@ -175,6 +202,7 @@ export class FormDesignController {
     tagged: false,
     tagNew: true,
     nearby: undefined,
+    review: undefined,
   };
   readonly #listeners = new Set<() => void>();
   #stops: (() => void)[] = [];
@@ -202,6 +230,12 @@ export class FormDesignController {
   readonly #textCopy = new TextCopy(() => this.#client, false);
   /** The name of a field just made: selected once it is read. */
   #select: string | undefined;
+  /** The suggestions accepted in this review, so an undo puts them back and a redo takes them again. */
+  readonly #made = new Set<string>();
+  /** Goes on with the switch away that waits for the leaving question's answer. */
+  #resume: (() => void) | undefined;
+  /** The newest detection, so one started again drops the older one's results. */
+  #detecting = 0;
 
   constructor(engine: Engine, viewer: Viewer, layout: ShellLayout) {
     this.#engine = engine;
@@ -239,6 +273,7 @@ export class FormDesignController {
     // asked now would have no dialog to show it.
     void this.#burst.flush(false).catch(reportError);
     this.#conflicts.cancel();
+    this.#endReview();
     this.#set({
       tool: undefined,
       selected: [],
@@ -268,6 +303,7 @@ export class FormDesignController {
       onDelete: () => void this.deleteSelection().catch(reportError),
       onEscape: () => this.escape(),
       onPick: (widget) => void this.#pick(widget).catch(reportError),
+      onSuggestion: (id, add) => this.selectSuggestion(id, add),
     });
     layer.setSnap(this.#state.snap);
     if (this.#state.tabOrder) layer.setTabOrder(this.#badges());
@@ -345,6 +381,7 @@ export class FormDesignController {
       this.#select = undefined;
       this.#layer?.setItems(designItems(fields, locks, WORDS));
       this.#set({ fields, behaviours, calculations });
+      this.#reconcile();
       if (this.#state.tabOrder) await this.#readTabs();
       const kept = stillThere(this.#state.selected, fields);
       // A read that leaves the selection as it was changes nothing: a name's error stays up.
@@ -362,6 +399,11 @@ export class FormDesignController {
 
   /** The layer selected `widgets`. */
   #selected(widgets: readonly string[]): void {
+    const review = this.#state.review;
+    // A field chosen on the page takes the inspector from the suggestion.
+    if (review !== undefined && widgets.length > 0 && review.current !== undefined) {
+      this.#setReview({ current: undefined, chosen: [], nameError: undefined });
+    }
     this.#set({ selected: widgets, nameError: undefined, nearby: undefined });
     this.#inspect();
     if (this.#state.tabOrder) void this.#followSelection().catch(reportError);
@@ -376,7 +418,9 @@ export class FormDesignController {
   /** Opens the inspector while something is selected, and closes it when nothing is. */
   #inspect(): void {
     const open = this.#layout.getState().inspector?.id === FORM_DESIGN_INSPECTOR;
-    if (this.#state.selected.length > 0) this.#layout.openInspector({ id: FORM_DESIGN_INSPECTOR, selection: true });
+    const suggestion = this.#state.review?.current !== undefined;
+    if (this.#state.selected.length > 0 || suggestion)
+      this.#layout.openInspector({ id: FORM_DESIGN_INSPECTOR, selection: true });
     else if (open) this.#layout.closeInspector();
   }
 
@@ -453,6 +497,8 @@ export class FormDesignController {
 
   /** Takes `tool` in hand, or Select (undefined); the tool already in hand is put down. */
   useTool(tool: DesignTool | undefined): void {
+    // The field tools pause while suggestions are reviewed (P07).
+    if (tool !== undefined && this.#state.review !== undefined) return;
     const next = tool === this.#state.tool ? undefined : tool;
     if (next !== undefined && this.#state.tabOrder) this.toggleTabOrder();
     this.#layer?.setPlacing(next !== undefined, next === undefined ? undefined : defaultSize(next));
@@ -740,6 +786,7 @@ export class FormDesignController {
   /** Tab order mode on or off: the field tools pause, and each widget shows its stop. */
   toggleTabOrder(): void {
     const on = !this.#state.tabOrder;
+    if (on && this.#state.review !== undefined) return;
     if (on && this.#state.tool !== undefined) this.useTool(undefined);
     const page = this.#selectedPage() ?? this.#viewer.getState().currentPage;
     this.#set({ tabOrder: on, picked: [], tabPage: page, nearby: undefined });
@@ -864,6 +911,292 @@ export class FormDesignController {
     this.focusInspector("label");
   }
 
+  // Suggested fields (P07).
+
+  /**
+   * Detect fields: starts a review of every page's suggestions, or ends the one on (asking first
+   * when some aren't reviewed). Nothing is added to the file until a suggestion is accepted.
+   */
+  async detect(): Promise<void> {
+    if (this.#state.review !== undefined) {
+      this.canLeave(() => undefined);
+      return;
+    }
+    await this.#burst.flush();
+    await this.#probing;
+    const client = this.#client;
+    if (client === undefined) return;
+    if (this.#state.tool !== undefined) this.useTool(undefined);
+    if (this.#state.tabOrder) this.toggleTabOrder();
+    this.#choose([]);
+    const pages = this.#viewer.pageSizes().length;
+    const detecting = ++this.#detecting;
+    this.#made.clear();
+    const covered = (this.#state.fields ?? []).length > 0;
+    this.#set({
+      review: {
+        running: pages,
+        items: [],
+        current: undefined,
+        chosen: [],
+        covered,
+        nameError: undefined,
+        leaving: undefined,
+      },
+    });
+    // The suggestions are listed in the Fields tab (P07): it opens with them.
+    this.#layout.setRailTab(FIELDS_TAB);
+    this.#layout.setRailOpen(true);
+    const items: Suggestion[] = [];
+    const taken = (this.#state.fields ?? []).map((f) => f.name);
+    for (let page = 0; page < pages; page++) {
+      const found = await orElse(client.suggestFields(page), []);
+      // Ended, or started again, while this page was read.
+      if (detecting !== this.#detecting || this.#state.review === undefined) return;
+      items.push(...fromDetected(page, found, [...taken, ...items.map((s) => s.name)]));
+    }
+    const first = items[0];
+    this.#setReview({ running: undefined, items, current: first?.id });
+    this.#inspect();
+    if (first !== undefined) this.#viewer.goToPage(first.page, { anchor: "center" });
+  }
+
+  /** The review's rows, in order, with what the rows and the page show. */
+  static suggestionRows(state: DesignState): SuggestionRow[] {
+    return (state.review?.items ?? []).map(rowOf);
+  }
+
+  /** The suggestion the inspector shows in `state`, with its place on its page and why it is there. */
+  static currentSuggestion(state: DesignState): SuggestionView | undefined {
+    const review = state.review;
+    const s = review?.items.find((i) => i.id === review.current);
+    if (review === undefined || s === undefined) return undefined;
+    const onPage = review.items.filter((i) => i.page === s.page);
+    return {
+      ...rowOf(s),
+      index: onPage.indexOf(s) + 1,
+      count: onPage.length,
+      reason: reasonOf(s),
+      name: s.name,
+      tooltip: s.tooltip,
+      pattern: s.pattern,
+    };
+  }
+
+  /** The page the review's toolbar acts on: the current suggestion's, else the page in view. */
+  #reviewPage(): number {
+    const review = this.#state.review;
+    const current = review?.items.find((i) => i.id === review.current);
+    return current?.page ?? this.#viewer.getState().currentPage;
+  }
+
+  /** The page's tally for the toolbar: "Page 1: 12 suggestions · 4 accepted · 1 rejected". */
+  reviewTally(): string {
+    const page = this.#reviewPage();
+    const items = (this.#state.review?.items ?? []).filter((i) => i.page === page);
+    const count = tally(items);
+    return laterCountMessage(
+      items.length,
+      { one: "form.suggest.tally.one", many: "form.suggest.tally.many" },
+      { page: page + 1, accepted: count.accepted, rejected: count.rejected },
+    );
+  }
+
+  /** Chooses suggestion `id`: the inspector shows it; with `add` it joins (or leaves) the suggestions chosen. */
+  selectSuggestion(id: string, add = false): void {
+    const review = this.#state.review;
+    const item = review?.items.find((i) => i.id === id);
+    if (review === undefined || item === undefined) return;
+    const chosen = add
+      ? review.chosen.includes(id)
+        ? review.chosen.filter((c) => c !== id)
+        : [...new Set([...review.chosen, ...(review.current === undefined ? [] : [review.current]), id])]
+      : [id];
+    if (this.#state.selected.length > 0) this.#choose([]);
+    this.#setReview({ current: id, chosen, nameError: undefined });
+    this.#inspect();
+    this.#viewer.goToPage(item.page, { anchor: "center" });
+  }
+
+  /** Changes the current suggestion's type, name, label or date pattern before it is accepted. */
+  editSuggestion(change: { type?: SuggestionKind; name?: string; tooltip?: string; pattern?: string }): void {
+    const review = this.#state.review;
+    const item = review?.items.find((i) => i.id === review.current);
+    if (review === undefined || item === undefined || item.status !== "pending") return;
+    if (change.name !== undefined) {
+      const problem = suggestionNameProblem(change.name, item, review.items, this.#state.fields ?? []);
+      if (problem !== undefined) {
+        this.#setReview({ nameError: problem });
+        return;
+      }
+    }
+    const edited: Suggestion = { ...item, ...change };
+    this.#setReview({ items: review.items.map((i) => (i === item ? edited : i)), nameError: undefined });
+  }
+
+  /** Accepts suggestion `id` (the current one when left out): its field is made, as one step, and the next is shown. */
+  async accept(id = this.#state.review?.current): Promise<void> {
+    const item = this.#state.review?.items.find((i) => i.id === id && i.status === "pending");
+    if (item === undefined) return;
+    if (await this.#makeFields([item], WORDS_ACCEPT.one(item.name))) this.next();
+  }
+
+  /** Accepts every pending suggestion on the toolbar's page, as one step. */
+  async acceptPage(): Promise<void> {
+    const page = this.#reviewPage();
+    const items = (this.#state.review?.items ?? []).filter((i) => i.page === page && i.status === "pending");
+    if (items.length === 0) return;
+    await this.#makeFields(items, WORDS_ACCEPT.many(items.length));
+  }
+
+  /** Makes the fields of `items` as one step; resolves whether it was made. */
+  async #makeFields(items: readonly Suggestion[], label: string): Promise<boolean> {
+    await this.#burst.flush();
+    const ops: Op[] = [];
+    for (const item of items) {
+      const page = await pageFrame(this.#engine, item.page);
+      if (page === undefined) return false;
+      const widgets = item.boxes.map((b) => ({ page: page.id, rect: userRect(page.toUser, b.rect) }));
+      ops.push(acceptOp(item, widgets, WORDS, this.#state.tagNew));
+    }
+    const [first] = items;
+    if (first === undefined) return false;
+    for (const item of items) this.#made.add(item.id);
+    if (!(await this.#change(ops, label, first.name))) {
+      for (const item of items) this.#made.delete(item.id);
+      return false;
+    }
+    this.#set({
+      announcement:
+        items.length > 1
+          ? WORDS_ACCEPT.many(items.length)
+          : laterMessage("form.design.step.add", {
+              kind: laterMessage(`form.suggest.kind.${first.type}`),
+              name: first.name,
+            }),
+    });
+    return true;
+  }
+
+  /** Rejects suggestion `id` (the current one when left out): it is hidden from the page, and its row can restore it. */
+  reject(id = this.#state.review?.current): void {
+    const review = this.#state.review;
+    if (review === undefined || id === undefined) return;
+    this.#status((i) => i.id === id && i.status === "pending", "rejected");
+    if (id === review.current) this.next();
+  }
+
+  /** Rejects every pending suggestion on the toolbar's page. */
+  rejectPage(): void {
+    const page = this.#reviewPage();
+    this.#status((i) => i.page === page && i.status === "pending", "rejected");
+  }
+
+  /** Puts rejected suggestion `id` back in the review. */
+  restore(id: string): void {
+    this.#status((i) => i.id === id && i.status === "rejected", "pending");
+  }
+
+  /** Merges the check box suggestions `ids` (the ones chosen when left out) into one radio group suggestion. */
+  group(ids: readonly string[] = this.#state.review?.chosen ?? []): void {
+    const review = this.#state.review;
+    if (review === undefined) return;
+    const items = grouped(
+      review.items,
+      ids,
+      (this.#state.fields ?? []).map((f) => f.name),
+    );
+    if (items.length === review.items.length) return;
+    const merged = items.find((i) => ids.includes(i.id));
+    this.#setReview({ items, current: merged?.id ?? review.current, chosen: [] });
+  }
+
+  /** Shows the next suggestion still to review after the current one, else the next one. */
+  next(): void {
+    const review = this.#state.review;
+    if (review === undefined) return;
+    const items = review.items;
+    const at = items.findIndex((i) => i.id === review.current);
+    const after = [...items.slice(at + 1), ...items.slice(0, Math.max(0, at))];
+    const next = after.find((i) => i.status === "pending") ?? items[at + 1] ?? items[0];
+    if (next !== undefined) this.selectSuggestion(next.id);
+  }
+
+  /** Sets the status of every suggestion `which` picks. */
+  #status(which: (item: Suggestion) => boolean, status: Suggestion["status"]): void {
+    const review = this.#state.review;
+    if (review === undefined) return;
+    this.#setReview({ items: review.items.map((i) => (which(i) ? { ...i, status } : i)) });
+  }
+
+  /**
+   * Whether Form design can be left now: yes when no suggestion waits for a review; otherwise the
+   * leaving question opens and `resume` goes on once the person agrees.
+   */
+  canLeave(resume: () => void): boolean {
+    const review = this.#state.review;
+    if (review === undefined) return true;
+    const pending = tally(review.items).pending;
+    // Nothing waits, or nothing has been found yet: there is nothing to lose.
+    if (review.running !== undefined || pending === 0) {
+      this.#endReview();
+      return true;
+    }
+    this.#resume = resume;
+    this.#setReview({ leaving: pending });
+    return false;
+  }
+
+  /** The leaving question's answer: leave the suggestions (`yes`), or keep reviewing. */
+  answerLeave(yes: boolean): void {
+    const resume = this.#resume;
+    this.#resume = undefined;
+    this.#setReview({ leaving: undefined });
+    if (!yes) return;
+    this.#endReview();
+    resume?.();
+  }
+
+  /** Ends the review: the suggestions go from the page and the list. */
+  #endReview(): void {
+    this.#detecting += 1;
+    this.#made.clear();
+    this.#resume = undefined;
+    if (this.#state.review === undefined) return;
+    this.#layer?.setSuggestions([]);
+    const open = this.#layout.getState().inspector?.id === FORM_DESIGN_INSPECTOR;
+    this.#set({ review: undefined });
+    if (open && this.#state.selected.length === 0) this.#layout.closeInspector();
+  }
+
+  /** The fields as read now: a suggestion whose field an undo took away is pending again, and a redo accepts it again. */
+  #reconcile(): void {
+    const review = this.#state.review;
+    if (review === undefined || this.#made.size === 0) return;
+    const names = new Set((this.#state.fields ?? []).map((f) => f.name));
+    let changed = false;
+    const items = review.items.map((i) => {
+      if (!this.#made.has(i.id)) return i;
+      const status = names.has(i.name) ? "accepted" : "pending";
+      if (status === i.status) return i;
+      changed = true;
+      return { ...i, status } as Suggestion;
+    });
+    if (changed) this.#setReview({ items });
+  }
+
+  /** Changes the review, and the suggestions the page outlines. */
+  #setReview(change: Partial<Review>): void {
+    const review = this.#state.review;
+    if (review === undefined) return;
+    const next = { ...review, ...change };
+    this.#set({ review: next });
+    this.#layer?.setSuggestions(
+      marksOf(next),
+      new Set([...next.chosen, ...(next.current === undefined ? [] : [next.current])]),
+    );
+  }
+
   // Applying.
 
   /**
@@ -905,4 +1238,77 @@ export class FormDesignController {
 /** Says a Form design call failed, in the console: the edit session's own toasts say why an edit did. */
 export function reportError(error: unknown): void {
   console.error("Form design failed", error);
+}
+
+/** The undo step of accepting suggestions. */
+const WORDS_ACCEPT = {
+  one: (name: string) => laterMessage("form.suggest.step.accept", { name }),
+  many: (count: number) => laterMessage("form.suggest.step.acceptPage", { count }),
+};
+
+/** Why lamina suggests `s`, in words: what it saw, the label beside it, and what the label asks for. */
+export function reasonOf(s: Suggestion): string {
+  const known = ["closedBox", "shadedBox", "captionedCell", "comb", "underline", "underscores", "dots", "smallSquare"];
+  const seen = laterMessage(
+    `form.suggest.seen.${known.includes(s.reason) ? s.reason : "unknown"}` as "form.suggest.seen.unknown",
+  );
+  const first =
+    s.label === undefined
+      ? laterMessage("form.suggest.alone", { seen })
+      : laterMessage("form.suggest.beside", { seen, label: s.label });
+  const reads =
+    s.type === "date"
+      ? laterMessage("form.suggest.readsDate")
+      : s.type === "signature"
+        ? laterMessage("form.suggest.readsSignature")
+        : s.type === "radio" && s.boxes.length > 1
+          ? laterMessage("form.suggest.readsChoice")
+          : undefined;
+  return reads === undefined ? first : `${first} ${reads}`;
+}
+
+/** What the page outlines of `review`: each pending suggestion's boxes, with its type tag. */
+function marksOf(review: Review): SuggestionMark[] {
+  return review.items
+    .filter((s) => s.status === "pending")
+    .flatMap((s) => {
+      const tag = suggestionTag({ kind: s.type as SuggestionKind, boxes: s.boxes.length, multiline: s.multiline });
+      const label = laterMessage("form.suggest.markLabel", {
+        type: laterMessage(`form.suggest.kind.${s.type}`),
+        title: s.label ?? s.name,
+      });
+      return s.boxes.map((b, i) => ({ id: s.id, page: s.page, rect: b.rect, tag: i === 0 ? tag : "", label }));
+    });
+}
+
+/** What is wrong with `name` for suggestion `item`: invalid, or a field or another suggestion has it. */
+function suggestionNameProblem(
+  name: string,
+  item: Suggestion,
+  items: readonly Suggestion[],
+  fields: readonly FormField[],
+): string | undefined {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a name holds none
+  if (name === "" || name.split(".").some((p) => p === "") || /[\u0000-\u001f\u007f]/.test(name)) {
+    return laterMessage("form.design.nameInvalid");
+  }
+  const taken = [
+    ...fields.map((f) => f.name),
+    ...items.filter((i) => i !== item && i.status !== "rejected").map((i) => i.name),
+  ];
+  const other = taken.find((t) => t === name || t.startsWith(`${name}.`) || name.startsWith(`${t}.`));
+  return other === undefined ? undefined : laterMessage("form.suggest.nameTaken", { name: other });
+}
+
+/** The row of suggestion `s` in the Fields tab: titled by its label, else its name. */
+function rowOf(s: Suggestion): SuggestionRow {
+  return {
+    id: s.id,
+    page: s.page,
+    title: s.label ?? s.name,
+    kind: s.type,
+    boxes: s.boxes.length,
+    multiline: s.multiline,
+    status: s.status,
+  };
 }
