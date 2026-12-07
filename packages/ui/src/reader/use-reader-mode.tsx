@@ -1,6 +1,6 @@
-// Reader mode (R14) in a reader, the web's or the desktop's: the Reader toggle swaps the page view
-// for the reading column of the open document's reflow (read once per document by the host's
-// engine), keeps the place both ways, draws figures, formulas and tables as crops of their page,
+// Reader mode (R14) in a reader, the web's or the desktop's. The Reader toggle swaps the page view
+// for a reading column of the open document's reflow, which the host reads once per document.
+// The mode keeps the place both ways, draws figures, formulas and tables as crops of their page,
 // and keeps the reader's settings (text size, line spacing, line length) in platform storage, for
 // every document. What differs between the readers (the reflow, the crops' pixels, loading the
 // column's code) is the host's.
@@ -34,8 +34,8 @@ export interface ReaderModeParts {
 
 /**
  * A document's reflow as reader mode reads it: the SDK's `Reflow` fits it. `available` false
- * means the document can't be read as a column; `source` `approximate`, with its `reason`, that
- * the column is the extractor's guess rather than the document's tags.
+ * means the document can't be read as a column; `source` `approximate` means the column is the
+ * extractor's guess rather than the document's tags, and `reason` says why.
  */
 export interface ReaderReflow {
   readonly available: boolean;
@@ -158,7 +158,7 @@ function useNearView(target: RefObject<HTMLElement | null>): boolean {
 }
 
 /**
- * A crop: the block's part of its page, drawn by the document worker at twice the device's pixels
+ * A crop: the block's part of its page, drawn through the host's `renderPart` at twice the device's pixels
  * per point (less for a crop too big for the renderer's limits), while it is near the view.
  */
 function Crop({

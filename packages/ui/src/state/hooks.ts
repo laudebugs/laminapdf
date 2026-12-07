@@ -50,8 +50,8 @@ export function useMediaQuery(query: string): boolean {
 
 /**
  * A ref that holds `value` from the latest render, for handlers and effects that run later:
- * written in a layout effect after each commit, since a render must not write a ref, and so
- * before any child's effect reads it.
+ * written in a layout effect after each commit (a render must not write a ref), so before any
+ * passive effect or later handler reads it.
  */
 export function useLatest<T>(value: T): { readonly current: T } {
   const ref = useRef(value);
