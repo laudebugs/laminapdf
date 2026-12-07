@@ -4,7 +4,6 @@
 // form without fields offers Detect fields (P07).
 
 import { type KeyboardEvent, type ReactNode, useRef } from "react";
-import { useCommand } from "../commands/react.js";
 import { Button } from "../components/button.js";
 import { keyTarget } from "../components/list-keys.js";
 import { laterMessage } from "../later-messages.js";
@@ -34,12 +33,23 @@ export interface DesignFieldsPanelProps {
   readonly pageName: (index: number) => string;
   /** A row was chosen; `add` when Shift or Ctrl was held. */
   readonly onSelect: (row: DesignRow, add: boolean) => void;
+  /**
+   * Detect fields, offered when the form has no fields (P07); no button without it.
+   *
+   * @since 0.10.0
+   */
+  readonly onDetect?: () => void;
 }
 
 /** The Fields tab while Form design is the mode. */
-export function DesignFieldsPanel({ rows, selected, pageName, onSelect }: DesignFieldsPanelProps): ReactNode {
+export function DesignFieldsPanel({
+  rows,
+  selected,
+  pageName,
+  onSelect,
+  onDetect,
+}: DesignFieldsPanelProps): ReactNode {
   const list = useRef<HTMLDivElement>(null);
-  const detect = useCommand("form-design.detect-fields");
   const first = rows.findIndex((r) => selected.has(r.field));
   const index = Math.max(0, first);
   if (rows.length === 0) {
@@ -47,14 +57,11 @@ export function DesignFieldsPanel({ rows, selected, pageName, onSelect }: Design
       <div className="paper-form-fields-empty">
         <p className="paper-form-fields-empty-title">{laterMessage("form.design.fields.empty")}</p>
         <p>{laterMessage("form.design.fields.help")}</p>
-        <Button
-          size={30}
-          icon="detect-fields"
-          isDisabled={detect.availability.state !== "available"}
-          onPress={() => detect.run()}
-        >
-          {laterMessage("form.suggest.detect")}
-        </Button>
+        {onDetect === undefined ? null : (
+          <Button size={30} icon="detect-fields" onPress={onDetect}>
+            {laterMessage("form.suggest.detect")}
+          </Button>
+        )}
       </div>
     );
   }

@@ -311,6 +311,7 @@ function Rows({
       selected={fields}
       pageName={pageName}
       onSelect={(row, add) => controller.selectRow(row, add)}
+      onDetect={() => void controller.detect().catch(reportError)}
     />
   );
 }
