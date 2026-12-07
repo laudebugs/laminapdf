@@ -1,13 +1,14 @@
 //! The reads the Organise mode asks of a document as its edits leave it (`ToEngine::Query`): what
 //! an op log would break before it applies, a page's boxes for Page boxes…, and the label ranges
 //! for Page labels…; the panels' reads; and Edit mode's, of what the pages draw and what was added
-//! to them, the page marks among it. Each answer is JSON in `@laminapdf/sdk`'s shape (`Violation[]`,
-//! `PageBoxesRead`, `PageLabelRange[]`), which the webview reads as it is, so the web reader's
-//! dialogs run unchanged over it.
+//! to them, the page marks among it; and reader mode's reflow. Each answer is JSON in
+//! `@laminapdf/sdk`'s shape (`Violation[]`, `PageBoxesRead`, `PageLabelRange[]`), which the
+//! webview reads as it is, so the web reader's dialogs run unchanged over it.
 
 use laminapdf::extract::{PageText, TextOptions};
 use laminapdf::{
-    Document, EditText, ModificationClass, OpLog, PageGeometry, Restriction, SignatureInfo, UserSpaceRect, Violation,
+    CancelToken, Document, EditText, ModificationClass, OpLog, PageGeometry, Restriction, SignatureInfo, UserSpaceRect,
+    Violation,
 };
 use laminapdf_desktop_protocol::{MAX_FRAME, Query};
 use serde::Serialize;
@@ -128,6 +129,8 @@ fn read(doc: &Document, query: &Query) -> Result<String, String> {
             let op: EditText = serde_json::from_str(op).map_err(|_| "invalid-argument".to_owned())?;
             serde_json::to_string(&doc.plan_edit_text(&op).map_err(code)?)
         }
+        // Nothing cancels a read: the webview drops an answer it no longer wants, as for the others.
+        Query::Reflow => serde_json::to_string(&doc.reflow(&CancelToken::new()).map_err(code)?),
     };
     json.map_err(|_| "internal".to_owned())
 }
@@ -589,6 +592,22 @@ mod tests {
             ),
             (Err("invalid-argument".to_owned()), true)
         );
+    }
+
+    #[test]
+    fn the_reflow_of_a_tagged_file_should_read_from_its_tags() {
+        let reflow = json(&open("golden/tagged-report.pdf"), &Query::Reflow);
+        assert_eq!(
+            (&reflow["available"], &reflow["source"]),
+            (&Value::Bool(true), &Value::from("tags")),
+            "{reflow}"
+        );
+    }
+
+    #[test]
+    fn the_reflow_of_an_untagged_file_should_be_approximate() {
+        let reflow = json(&open("reading-order/two-columns-reversed.pdf"), &Query::Reflow);
+        assert_eq!(reflow["source"], "approximate", "{reflow}");
     }
 
     #[test]

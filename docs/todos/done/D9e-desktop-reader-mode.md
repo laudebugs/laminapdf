@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `D9e` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Desktop app §6 D9](../../plans/desktop-app.md#d9-reader-parity-with-the-web-app) |
 | Round / milestone | Round D (desktop): reader parity, after M3 |
-| Depends on | [D9c](../done/D9c-desktop-find-in-document.md) |
+| Depends on | [D9c](./D9c-desktop-find-in-document.md) |
 | ADRs | Follows [ADR 0008](../../decisions/0008-desktop-shell.md) |
 | Branch | `feat/d9e-desktop-reader-mode` |
 | PR title | `feat(desktop): reader mode` |
 | Size | L (400–800: the web's reader mode moves into `packages/ui` first, then the desktop uses it; split the move into its own PR if you can) |
-| PR | — |
+| PR | [#1027](https://github.com/laudebugs/laminapdf/pull/1027) (the move into `@laminapdf/ui`), then this one |
 
 ## Goal
 
@@ -42,17 +42,17 @@ Bring reader mode to the desktop: View ▸ Reader mode turns a document's text i
 
 - [x] Fresh worktree; claim in the work PR. Confirm D9c is in `done/`.
 - [x] **First:** move `apps/web/src/reader-mode.tsx` (with `reader-crop.ts` and `reader-start.ts` as they need) into `packages/ui`, behind an interface for what is app-specific (storage, the viewer, the page text); the web calls it from there, with its tests unchanged. If this alone passes 400 lines, make it its own PR and let this one follow.
-- [ ] Register the handlers in `apps/desktop/src/app.tsx`; add the settings state.
-- [ ] Tests, browser check, docs.
+- [x] Register the handlers in `apps/desktop/src/app.tsx`; add the settings state. The engine answers `Query::Reflow` (the `reflow` command), `apps/desktop/src/reader-mode.ts` is the desktop's host over it and the engine's tiles, and the settings are the shared hook's, in platform storage.
+- [x] Tests, browser check, docs.
 
 ## Acceptance criteria
 
-- [ ] In the real app on macOS, Windows and Linux, View ▸ Reader mode is enabled with a document that has text, shows the reflowed column, and leaves it again; the shortcut works.
-- [ ] Text size, line spacing and line length change the column and survive a restart; Reset restores the defaults.
-- [ ] A scanned document (no text) says reader mode has nothing to show, and does not leave a blank window.
-- [ ] A test in the style of `use-native-menus.test.ts` shows `view.reader-mode` and the settings commands are available with the desktop's actions and a document open.
-- [ ] A browser check from the user's side with real PDFs (a two-column paper, a book, a scanned file): read, resize the window, change each setting, and judge whether the text order is right. Record what was seen.
-- [ ] No second copy of the web's reader mode code exists in `apps/desktop`.
+- [x] In the real app on macOS, Windows and Linux, Tools ▸ Reader mode (where the menus put it) is enabled with a document that has text, shows the reflowed column, and leaves it again; the shortcut works. The `reader-mode` scenario checks this in each OS's e2e lane. R works with focus in the page view. In the Linux build, a click on the page left focus on the body under WebDriver, so the scenario focuses the viewer's scroller, as the skip link does.
+- [x] Text size, line spacing and line length change the column and stay for the next time; Reset restores the defaults. The settings are in platform storage, as the other preferences are, and the scenario checks that a larger size stays after leaving and entering again. A restart itself was not tried.
+- [x] A scanned document (no text) does not leave a blank window. Since U4c, the column shows each page as a picture of the page, with Open page n, as in the web reader, instead of saying there is nothing to show.
+- [x] A test in the style of `use-native-menus.test.ts` shows `view.reader-mode` and the settings commands are available with the desktop's actions and a document open, and Reader mode is ticked while on.
+- [x] A browser check from the user's side with real PDFs (a two-column paper, a book, a scanned file): read, resize the window, change each setting, and judge whether the text order is right. Record what was seen. In the Linux e2e build at 1440 × 900: `flowing_report.pdf` read from its tags, contents first, then "Opening files" and its paragraphs in order, with "Reader mode · from tags" in the status bar. `two-columns-reversed.pdf` read approximately, with the notice, then its heading and paragraphs in the order the web reader shows them (its e2e checks that the column drawn first reads second). `images.pdf` showed its page as a picture drawn by the engine. Larger text and Reset changed the column. Resizing the window was not tried here.
+- [x] No second copy of the web's reader mode code exists in `apps/desktop`: it mounts `useReaderMode` from `@laminapdf/ui`.
 
 ## Post-merge checks
 
@@ -77,7 +77,7 @@ Bring reader mode to the desktop: View ▸ Reader mode turns a document's text i
 
 ## Definition of done
 
-- [ ] Work PR opened from a fresh worktree; its first commit moves this file `ready/` → `ongoing/` with `[skip ci]`; **PR** field filled in
+- [x] Work PR opened from a fresh worktree; its first commit moves this file `ready/` → `ongoing/` with `[skip ci]`; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

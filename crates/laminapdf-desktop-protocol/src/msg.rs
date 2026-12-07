@@ -301,6 +301,9 @@ pub enum Query {
     /// PDF/A and PDF/UA claims: `DocumentMetadataData`. Cheap, unlike `GetProperties`, which reads
     /// every object.
     Metadata,
+    /// The document for reader mode, with the edits so far: `Reflow` (its blocks in reading
+    /// order, figures, formulas and tables as crops, or why the column can't be shown).
+    Reflow,
 }
 
 /// What an edit call asks of a document's edit session. `Debug` never shows an op log, which may

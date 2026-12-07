@@ -729,6 +729,22 @@ describe("the navigation reads", () => {
     ]);
   });
 
+  it("reads the shown document's reflow again on each call, so a column after an edit shows it", async () => {
+    const reflow = { available: true, source: "tags", blocks: [] };
+    answers({ reflow });
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    const read = [await engine.reflow(), await engine.reflow()];
+    expect([read, commands.map((c) => [c.command, c.args])]).toEqual([
+      [reflow, reflow],
+      [
+        ["reflow", { doc: 4 }],
+        ["reflow", { doc: 4 }],
+      ],
+    ]);
+  });
+
   /** The engine's JSON for a page spelling `text`, one glyph a character, 10 wide, on a baseline at y 20. */
   function spelling(text: string) {
     const chars = [...text];

@@ -125,7 +125,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     maths: band height, the dpi a page fits, BGRA; D4c); properties.rs (E1j: the Properties dialog's facts, metadata
 │   │                    #     and XMP packet in @laminapdf/ui's shapes, as JSON);
 │   │                    #     query.rs (`ToEngine::Query`'s reads), with navigation_data.rs and content_data.rs (E6j: Edit
-│   │                    #     mode's reads; `Query::PageMarks`, every page's marks; `Query::Metadata`, the metadata alone) mirroring the wasm crate's JSON shapes
+│   │                    #     mode's reads; `Query::PageMarks`, every page's marks; `Query::Metadata`, the metadata alone; D9e: `Query::Reflow`, reader mode's document) mirroring the wasm crate's JSON shapes
 │   ├── laminapdf-desktop-sandbox/  # edge, unpublished: the engine's sandbox (ADR 0008 §5), both halves: spawn_sandboxed /
 │   │                    #     SandboxSpawner (Windows: job, Low-IL restricted token + start-up impersonation, mitigation
 │   │                    #     policies, CreateProcessAsUserW; Unix: only fds 0–2 inherited; macOS: memory watchdog; names
@@ -403,7 +403,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   multiWindow; their calls reject with NotYetSupportedError naming the feature), src/app.tsx (top bar, home
 │                        #   screen, version from the `app_info` command); src/history.ts (D9f: Back/Forward reading history, toolbar
 │                        #   labels and mouse Back/Forward buttons, kept per tab in tabs/window-tabs.ts); src/network.tsx (D9g: Tools ▸ Network activity, status-bar
-│                        #   indicator and docked SessionNetworkPanel over `network_activity`/`network://changed`); src/print.tsx (File ▸ Print: print_document, the
+│                        #   indicator and docked SessionNetworkPanel over `network_activity`/`network://changed`); src/reader-mode.ts (D9e: reader mode from @laminapdf/ui over the engine's `reflow` and tiles, ticked in Tools ▸ Reader mode); src/print.tsx (File ▸ Print: print_document, the
 │                        #   status-bar progress item with cancel_print; D4c); src/sanitise.tsx (E11g: File ▸ Sanitise document…, the dialog and the docked report over the engine's preview, EditCall::PreviewSanitise); src/protect.tsx (E11f: File ▸ Protect document… and Remove protection…, the status item and panel over EditCall::Security, AuthenticateOwner and CancelEncryption); src/properties.tsx (E1j: File ▸ Document properties…
 │                        #   over `document_properties`, edits through the session; useOutput groups it with Print); src/content.tsx (E6j: Edit mode from @laminapdf/content over the window's engine client, with no claims and no Fix it; its command handlers and inspector, and the OS's pictures placed); src/pictures.ts (E6j: open://picture, take_picture and clipboard_picture, ⌘V/Ctrl+V outside a text field); showing a document waits for D2d. src-tauri/: the
 │                        #   workspace crate laminapdf-desktop (layer app, publish = false): lib.rs (plugins dialog/log/opener for

@@ -471,7 +471,8 @@
         {
           "kind": "command",
           "id": "view.reader-mode",
-          "title": "Reader mode"
+          "title": "Reader mode",
+          "check": true
         },
         {
           "kind": "command",

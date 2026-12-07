@@ -152,7 +152,11 @@ export const MENU_LAYOUT: readonly MenuLayout[] = [
   },
   {
     id: "tools",
-    entries: [{ command: "palette.open" }, { command: "view.reader-mode" }, { command: "privacy.network-activity" }],
+    entries: [
+      { command: "palette.open" },
+      { command: "view.reader-mode", check: true },
+      { command: "privacy.network-activity" },
+    ],
   },
   {
     id: "window",

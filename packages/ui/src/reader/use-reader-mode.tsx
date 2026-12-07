@@ -1,5 +1,5 @@
 // Reader mode (R14) in a reader, the web's or the desktop's. The Reader toggle swaps the page view
-// for a reading column of the open document's reflow, which the host reads once per document.
+// for a reading column of the open document's reflow, which the host reads.
 // The mode keeps the place both ways, draws figures, formulas and tables as crops of their page,
 // and keeps the reader's settings (text size, line spacing, line length) in platform storage, for
 // every document. What differs between the readers (the reflow, the crops' pixels, loading the
@@ -62,7 +62,7 @@ export interface ReaderModeViewer extends OriginViewer {
 
 /** What reader mode reads through the reader's engine. */
 export interface ReaderModeHost {
-  /** The open document's reflow: read once per document, rejected when it can't be read. */
+  /** The open document's reflow, rejected when it can't be read; the host may keep it for the document. */
   reflow(): Promise<ReaderReflow>;
   /** Draws `clip` (pixels at `scale`) of `page`; the caller closes the bitmap. */
   renderPart(
@@ -302,7 +302,7 @@ function columnOf(reflow: ReaderReflow, point: { page: number; y: number } | und
 
 const UNAVAILABLE: Column = { content: { view: { status: "unavailable" }, blocks: [], startAt: 0 }, topPage: 0 };
 
-/** The column of the open document's reflow (read once per document by the worker), or why there is none. */
+/** The column of the open document's reflow, as the host reads it, or why there is none. */
 function readColumn(host: ReaderModeHost, point: { page: number; y: number } | undefined): Promise<Column> {
   return host.reflow().then(
     (reflow) => columnOf(reflow, point),

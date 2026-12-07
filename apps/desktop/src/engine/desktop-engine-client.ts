@@ -804,6 +804,14 @@ export class DesktopEngineClient implements ViewerEngine {
     return this.#read("document_metadata", {});
   }
 
+  /**
+   * The document for reader mode as the edits leave it: its blocks in reading order, or why it
+   * can't be read as a column. Each call reads it again, so a column after an edit shows the edit.
+   */
+  reflow(): ReturnType<ViewerClient["reflow"]> {
+    return this.#read("reflow", {});
+  }
+
   /** The runs of text page `index` shows, as the edits leave them, with their boxes in page space. */
   textRuns(index: number): ReturnType<ViewerClient["textRuns"]> {
     return this.#read("text_runs", { index });
