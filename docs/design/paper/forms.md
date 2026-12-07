@@ -331,10 +331,10 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 - **Restore** is a button on the rejected row, not an item in a row menu: the rows have no menu, and one button is one less step.
 - **Accepted suggestions** become ordinary design-style fields, named as P05 names them, without an “Accepted · Text” tag: once accepted, a field is edited like any other, and its row's badge says it was accepted.
 - **No status-bar note.** The notice already says detection ran on this device, so the status bar keeps its keys hint.
-- **Entry.** The Fields-tab empty state's Detect fields button runs it. The review's commands in the palette start detection when no review is running.
+- **Entry.** The Fields-tab empty state's Detect fields button runs detection. The review's commands in the palette start detection when no review is running.
 - **The grouping hint** names the first two boxes and counts the rest (“‘Newsletter’, ‘Events’ and 1 more look like one choice.”) when three or more boxes look like one choice.
 - **Toolbar.** The design toolbar's toggles have less padding, so Detect fields fits at 1400 px.
-- **Leaving** asks through a `canLeave` hook every mode can have; the switch waits for the answer, whichever control asked for it.
+- **Leaving** asks through a `canLeave` hook every mode can have; the switch waits for the answer, whichever control asked for the switch.
 
 **Artboards.** `P07-field-detection.dc.html`.
 

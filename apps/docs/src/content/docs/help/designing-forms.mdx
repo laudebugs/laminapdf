@@ -25,12 +25,12 @@ PDF has no date field, so **Date** draws a text field that shows its value as a 
 
 ## Turn a flat form into a fillable one
 
-A flat form is one you can print and fill by hand but not type into: its boxes and lines are only drawings. **Detect fields** on the toolbar looks at each page for ruled lines, boxes, runs of underscores and the labels beside them, and suggests a field for each. It runs in your browser, and nothing goes over the network. On a file that already has fields, it skips the areas they cover.
+**Detect fields** on the toolbar turns a flat form, one whose boxes and lines are only drawings, into suggested fields. It looks at each page for ruled lines, boxes, runs of underscores and the labels beside them, and suggests a field for each. Detection runs in your browser, and nothing goes over the network. On a file that already has fields, it skips the areas they cover.
 
 A dashed outline marks each suggestion on the page, tagged with its type, and the **Fields** tab lists them. Nothing is added to your file until you accept a suggestion. While you review, the field tools pause and the toolbar counts the page's suggestions.
 
 - Select a suggestion to see why Lamina PDF suggests it, such as "A ruled line beside the label 'Date of birth'". Change its type, its name or its accessible label there, then choose **Accept**. Accepting adds the field and selects the next suggestion.
-- Choose **Reject** for a suggestion that isn't a field. Its outline goes, and **Restore** brings it back.
+- Choose **Reject** for a suggestion that isn't a field. Its outline disappears, and **Restore** brings it back.
 - **Accept all on this page** adds every pending suggestion on the page as one undo step.
 - Check boxes that answer one question, such as "Phone" and "Letter" under "Contact", show a hint. **Group as one radio group** makes them one radio group with an option for each box. To get a dropdown instead, change the group's type.
 
