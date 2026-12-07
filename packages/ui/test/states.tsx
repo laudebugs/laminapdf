@@ -59,6 +59,10 @@ import {
   ScriptNotice,
   SubmitFormDialog,
   type SubmitPlan,
+  SuggestionInspector,
+  type SuggestionRow,
+  SuggestionsLeaveDialog,
+  SuggestionsPanel,
   SymbolPicker,
   ToolShelf,
   UnsupportedImageDialog,
@@ -2609,6 +2613,83 @@ const design: Example[] = [
     state: "three fields selected",
     element: () => <DesignInspector {...DESIGN_HANDLERS} count={3} shared={{ required: true, readOnly: false }} />,
   },
+  {
+    component: "SuggestionsPanel",
+    state: "five suggestions, one accepted and one rejected, with a grouping hint",
+    element: () => (
+      <SuggestionsPanel
+        rows={SUGGESTION_ROWS}
+        running={undefined}
+        current="0-1"
+        chosen={new Set(["0-1"])}
+        hints={[{ ids: ["0-3", "0-4"], titles: ["Contact: Phone", "Contact: Letter"] }]}
+        pageName={(i) => String(i + 1)}
+        onSelect={noop}
+        onAccept={noop}
+        onReject={noop}
+        onRestore={noop}
+        onGroup={noop}
+      />
+    ),
+  },
+  {
+    component: "SuggestionsPanel",
+    state: "looking for fields",
+    element: () => (
+      <SuggestionsPanel
+        rows={[]}
+        running={2}
+        current={undefined}
+        chosen={new Set()}
+        hints={[]}
+        pageName={(i) => String(i + 1)}
+        onSelect={noop}
+        onAccept={noop}
+        onReject={noop}
+        onRestore={noop}
+        onGroup={noop}
+      />
+    ),
+  },
+  {
+    component: "SuggestionInspector",
+    state: "a suggested date field",
+    element: () => (
+      <SuggestionInspector
+        suggestion={{
+          ...(SUGGESTION_ROWS[1] as SuggestionRow),
+          index: 2,
+          count: 5,
+          reason: "A ruled line beside the label ‘Date first noticed’. The label asks for a date.",
+          name: "date_first_noticed",
+          tooltip: "Date first noticed",
+          pattern: "mm/dd/yyyy",
+        }}
+        nameError={undefined}
+        onKind={noop}
+        onName={noop}
+        onLabel={noop}
+        onPattern={noop}
+        onAccept={noop}
+        onReject={noop}
+        onNext={noop}
+      />
+    ),
+  },
+  {
+    component: "SuggestionsLeaveDialog",
+    state: "seven suggestions not reviewed",
+    element: () => <SuggestionsLeaveDialog pending={7} onAnswer={noop} />,
+  },
+];
+
+/** The rows of the suggestions examples: a flat repair request form's page 1. */
+const SUGGESTION_ROWS: readonly SuggestionRow[] = [
+  { id: "0-0", page: 0, title: "Your full name", kind: "text", boxes: 1, multiline: false, status: "accepted" },
+  { id: "0-1", page: 0, title: "Date first noticed", kind: "date", boxes: 1, multiline: false, status: "pending" },
+  { id: "0-2", page: 0, title: "Describe the problem", kind: "text", boxes: 1, multiline: true, status: "rejected" },
+  { id: "0-3", page: 0, title: "Contact: Phone", kind: "check", boxes: 1, multiline: false, status: "pending" },
+  { id: "0-4", page: 0, title: "Contact: Letter", kind: "check", boxes: 1, multiline: false, status: "pending" },
 ];
 
 /** Edit mode (A01, A02): its toolbar, the inspectors of its three kinds, the symbol picker and the refused file. */
