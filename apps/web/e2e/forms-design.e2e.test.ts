@@ -702,7 +702,7 @@ describe(`Form design (${BROWSER})`, () => {
   });
 
   it("isn't offered on a phone: Edit has no Tools, and More says Form design needs a larger screen", async () => {
-    const watched = await opened(HELLO, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const watched = await opened(HELLO, { viewport: { width: 390, height: 844 }, hasTouch: true });
     const { page } = watched;
     expect(await page.getByRole("button", { name: "Tools", exact: true }).count()).toBe(0);
     // The phone's top bar and its bottom bar each have a More; the edit items are in the top bar's.
@@ -715,7 +715,7 @@ describe(`Form design (${BROWSER})`, () => {
   });
 
   it("draws 44 px handles under a finger, and a drag of one resizes the field", async () => {
-    const watched = await design(HELLO, { viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: false });
+    const watched = await design(HELLO, { viewport: { width: 1180, height: 820 }, hasTouch: true });
     const { page } = watched;
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
     await tool(page, "Text field").click();

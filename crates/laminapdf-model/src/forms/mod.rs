@@ -406,7 +406,7 @@ pub struct Widget {
     /// `/AS`, the state it shows.
     pub state: Option<String>,
     /// `/MK /CA`, the text a push button shows (§12.5.6.19, Table 192). A check box or radio
-    /// button keeps its symbol there instead, a ZapfDingbats character such as `4` for a tick.
+    /// button keeps its symbol there instead, a `ZapfDingbats` character such as `4` for a tick.
     ///
     /// Added in 0.10.0.
     pub caption: Option<String>,
