@@ -5,7 +5,7 @@
 // every document. What differs between the readers (the reflow, the crops' pixels, loading the
 // column's code) is the host's.
 
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBarItem } from "../components/status-bar.js";
 import { message } from "../messages.js";
 import type { Platform } from "../platform/types.js";
@@ -461,15 +461,16 @@ function viewOf(reflow: ReaderReflow, blocks: readonly Block[]): ReaderViewConte
 
 /** The handlers of reader mode's commands. */
 function readerActions(
-  reader: ReaderContent,
+  toggleNow: { readonly current: () => void },
+  on: boolean,
   layout: ShellLayout,
   settings: ReaderSettings,
   setSettings: (next: ReaderSettings) => void,
 ): ReaderMode["actions"] {
   const set = (patch: Partial<ReaderSettings>) => setSettings({ ...settings, ...patch });
-  const toggle = { "view.reader-mode": () => reader.toggle() };
+  const toggle = { "view.reader-mode": () => toggleNow.current() };
   // The settings' commands have handlers, so the palette offers them, only while reader mode is on.
-  if (!reader.on) return toggle;
+  if (!on) return toggle;
   return {
     ...toggle,
     "view.reader-settings": () =>
@@ -503,6 +504,13 @@ export function useReaderMode(
   const [settings, setSettings] = useReaderSettings(platform);
   const settingsOpen = useStoreState(layout, (s) => s.inspector?.id === READER_SETTINGS_PANEL);
   const { on, parts, content, leave } = reader;
+  // The handlers stay the same object until what they act on changes: a reader's commands and
+  // menus are rebuilt when they change.
+  const toggleNow = useLatest(reader.toggle);
+  const actions = useMemo(
+    () => readerActions(toggleNow, on, layout, settings, setSettings),
+    [toggleNow, on, layout, settings, setSettings],
+  );
   const view =
     on && parts !== undefined ? (
       <parts.ReaderView
@@ -539,6 +547,6 @@ export function useReaderMode(
     inspector,
     status,
     topBar: { readerMode: on, readerSettingsOpen: settingsOpen },
-    actions: readerActions(reader, layout, settings, setSettings),
+    actions,
   };
 }

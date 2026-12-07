@@ -355,6 +355,30 @@ describe("Edit mode's reads and pictures", () => {
     );
   }
 
+  it("keeps the shown document's reflow until an edit, and reads again after a failed read", async () => {
+    const reflow = { available: true, source: "tags", blocks: [] };
+    let fail = true;
+    mockIPC(
+      (command, args) => {
+        commands.push({ command, args });
+        if (command === "edit_document") return TURNED;
+        if (command !== "reflow") return undefined;
+        if (!fail) return JSON.stringify(reflow);
+        fail = false;
+        return Promise.reject({ kind: "answer-too-large", message: "too large" });
+      },
+      { shouldMockEvents: true },
+    );
+    const engine = client();
+    engine.show(PLAIN);
+    commands = [];
+    await expect(engine.reflow()).rejects.toMatchObject({ code: "answer-too-large" });
+    const read = [await engine.reflow(), await engine.reflow()];
+    await engine.applyEdit([] as never, { label: "Rotate page 1" });
+    read.push(await engine.reflow());
+    expect([read, commands.filter((c) => c.command === "reflow").length]).toEqual([[reflow, reflow, reflow], 3]);
+  });
+
   it("reads what a page holds from the engine, naming objects and edits as JSON", async () => {
     const added = [{ id: "pic", matrix: [1, 0, 0, 1, 0, 0], opacity: 1, layer: "front", bounds: [0, 0, 1, 1] }];
     const plan = { page: "p2.0", ordinal: 2, start: 0, end: 5, fidelity: "exact", substitutions: [], grewBy: 0 };
@@ -725,22 +749,6 @@ describe("the navigation reads", () => {
         ["initial_view", { doc: 4 }],
         ["attachments", { doc: 4 }],
         ["xmp_packet", { doc: 4 }],
-      ],
-    ]);
-  });
-
-  it("reads the shown document's reflow again on each call, so a column after an edit shows it", async () => {
-    const reflow = { available: true, source: "tags", blocks: [] };
-    answers({ reflow });
-    const engine = client();
-    engine.show(PLAIN);
-    commands = [];
-    const read = [await engine.reflow(), await engine.reflow()];
-    expect([read, commands.map((c) => [c.command, c.args])]).toEqual([
-      [reflow, reflow],
-      [
-        ["reflow", { doc: 4 }],
-        ["reflow", { doc: 4 }],
       ],
     ]);
   });

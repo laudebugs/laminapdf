@@ -211,6 +211,8 @@ export class DesktopEngineClient implements ViewerEngine {
   /** Counts documents shown, as the viewer's document IDs; renders name it, so a stale tile is dropped. */
   #generation = 0;
   #nextTicket = 1;
+  /** Each document's reflow for reader mode, read once until an edit changes it. */
+  readonly #reflows = new Map<number, ReturnType<ViewerClient["reflow"]>>();
   /** Tickets of aborted renders, sent together in one `cancel_tiles`. */
   #cancelled: number[] = [];
   /** Each open document's edit session, by the main process's id, kept while it is in another tab. */
@@ -373,6 +375,8 @@ export class DesktopEngineClient implements ViewerEngine {
   async #replay(doc: number): Promise<EditResult | undefined> {
     const edits = this.#edits.get(doc);
     if (edits === undefined) return undefined;
+    // A replay that fails leaves the document as far as it got: read its reflow again.
+    this.#reflows.delete(doc);
     try {
       // A blob the engine won't take fails the step that names it, which marks the document diverged.
       for (const bytes of this.#blobs.get(doc)?.values() ?? []) await this.#addBlob(doc, bytes).catch(() => undefined);
@@ -549,6 +553,7 @@ export class DesktopEngineClient implements ViewerEngine {
   dropEdits(doc: number): void {
     for (const listener of [...this.#dropped]) listener(doc);
     this.#text.delete(doc);
+    this.#reflows.delete(doc);
     this.#edits.delete(doc);
     this.#pagesNow.delete(doc);
     this.#blobs.delete(doc);
@@ -614,6 +619,7 @@ export class DesktopEngineClient implements ViewerEngine {
     if (this.#current?.doc !== doc) return result;
     this.#keepPages(doc);
     this.#text.get(doc)?.forget();
+    this.#reflows.delete(doc);
     this.#emit("edit", result);
     return result;
   }
@@ -806,10 +812,21 @@ export class DesktopEngineClient implements ViewerEngine {
 
   /**
    * The document for reader mode as the edits leave it: its blocks in reading order, or why it
-   * can't be read as a column. Each call reads it again, so a column after an edit shows the edit.
+   * can't be read as a column. The engine reads a whole document for it, so the answer is kept
+   * until an edit changes the document; a read that failed is tried again next time.
    */
   reflow(): ReturnType<ViewerClient["reflow"]> {
-    return this.#read("reflow", {});
+    const doc = this.#current?.doc;
+    // With no document, the read rejects as every other one does.
+    if (doc === undefined) return this.#read("reflow", {});
+    const kept = this.#reflows.get(doc);
+    if (kept !== undefined) return kept;
+    const read = this.#read<Awaited<ReturnType<ViewerClient["reflow"]>>>("reflow", {});
+    this.#reflows.set(doc, read);
+    read.catch(() => {
+      if (this.#reflows.get(doc) === read) this.#reflows.delete(doc);
+    });
+    return read;
   }
 
   /** The runs of text page `index` shows, as the edits leave them, with their boxes in page space. */

@@ -11,7 +11,7 @@
 | Branch | `feat/d9e-desktop-reader-mode` |
 | PR title | `feat(desktop): reader mode` |
 | Size | L (400–800: the web's reader mode moves into `packages/ui` first, then the desktop uses it; split the move into its own PR if you can) |
-| PR | [#1027](https://github.com/laudebugs/laminapdf/pull/1027) (the move into `@laminapdf/ui`), then this one |
+| PR | [#1027](https://github.com/laudebugs/laminapdf/pull/1027) (the move into `@laminapdf/ui`), then [#1030](https://github.com/laudebugs/laminapdf/pull/1030) |
 
 ## Goal
 
@@ -47,16 +47,18 @@ Bring reader mode to the desktop: View ▸ Reader mode turns a document's text i
 
 ## Acceptance criteria
 
-- [x] In the real app on macOS, Windows and Linux, Tools ▸ Reader mode (where the menus put it) is enabled with a document that has text, shows the reflowed column, and leaves it again; the shortcut works. The `reader-mode` scenario checks this in each OS's e2e lane. R works with focus in the page view. In the Linux build, a click on the page left focus on the body under WebDriver, so the scenario focuses the viewer's scroller, as the skip link does.
-- [x] Text size, line spacing and line length change the column and stay for the next time; Reset restores the defaults. The settings are in platform storage, as the other preferences are, and the scenario checks that a larger size stays after leaving and entering again. A restart itself was not tried.
+- [x] In the real app on macOS, Windows and Linux, Tools ▸ Reader mode (where the menus put it) is enabled with a document that has text, shows the reflowed column, and leaves it again; the shortcut works. The `reader-mode` scenario checks this in the full lane's desktop e2e job on each OS; I ran it on Linux. R works with focus in the page view. In the Linux build, a click on the page left focus on the body under WebDriver, so the scenario focuses the viewer's scroller, as the skip link does; whether a real click focuses the page view is a post-merge check.
+- [x] Text size, line spacing and line length change the column and stay for the next time; Reset restores the defaults. The settings are in platform storage, as the other preferences are, and the scenario checks that a larger size stays after leaving and entering again. A restart itself was not tried: it is a post-merge check.
 - [x] A scanned document (no text) does not leave a blank window. Since U4c, the column shows each page as a picture of the page, with Open page n, as in the web reader, instead of saying there is nothing to show.
 - [x] A test in the style of `use-native-menus.test.ts` shows `view.reader-mode` and the settings commands are available with the desktop's actions and a document open, and Reader mode is ticked while on.
-- [x] A browser check from the user's side with real PDFs (a two-column paper, a book, a scanned file): read, resize the window, change each setting, and judge whether the text order is right. Record what was seen. In the Linux e2e build at 1440 × 900: `flowing_report.pdf` read from its tags, contents first, then "Opening files" and its paragraphs in order, with "Reader mode · from tags" in the status bar. `two-columns-reversed.pdf` read approximately, with the notice, then its heading and paragraphs in the order the web reader shows them (its e2e checks that the column drawn first reads second). `images.pdf` showed its page as a picture drawn by the engine. Larger text and Reset changed the column. Resizing the window was not tried here.
+- [x] A browser check from the user's side with real PDFs (a two-column paper, a book, a scanned file): read, resize the window, change each setting, and judge whether the text order is right. Record what was seen. In the Linux e2e build at 1440 × 900: `flowing_report.pdf` read from its tags, contents first, then "Opening files" and its paragraphs in order, with "Reader mode · from tags" in the status bar. `two-columns-reversed.pdf` read approximately, with the notice, then its heading and paragraphs in the order the web reader shows them (its e2e checks that the column drawn first reads second). `images.pdf` showed its page as a picture drawn by the engine. Larger text and Reset changed the column. Resizing the window was not tried here: it is a post-merge check.
 - [x] No second copy of the web's reader mode code exists in `apps/desktop`: it mounts `useReaderMode` from `@laminapdf/ui`.
 
 ## Post-merge checks
 
-- [ ] None.
+- [ ] In the built app on macOS and Windows, a click on the page then R enters reader mode; if focus stays on the body, file a bug.
+- [ ] Resize the window in reader mode: the column fits the new width and keeps the reading place.
+- [ ] Choose Larger text, quit and start the app again: reader mode opens at the larger size.
 
 ## Tests
 

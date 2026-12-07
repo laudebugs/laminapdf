@@ -785,7 +785,6 @@ function useShownParts(
   };
 }
 
-/** Mounts `viewer` into a box that fills the canvas, and shows it while `visible`. */
 /**
  * Mounts `viewer` into a box that fills the canvas, and shows it while `visible`. While
  * `covered` (reader mode's column is over it) it keeps its size and place, unseen and inert, so
