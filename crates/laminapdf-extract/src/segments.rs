@@ -22,11 +22,18 @@ const COVERED_SHARE: f64 = 0.5;
 /// The grid cell size, in points, of [`Covers`]' index.
 const CELL: f64 = 64.0;
 
+/// The most grid cells one cover is filed under; a larger cover is tested for every glyph
+/// instead. A page of 4096 pt square fits, while a page that `/UserUnit` (or a stretching
+/// matrix) makes millions of points across would otherwise file one cover in billions of cells.
+const MAX_CELLS: i64 = 4096;
+
 /// A page's covers, indexed by a coarse grid so that each glyph tests only the covers near it.
 #[derive(Debug, Default)]
 pub(crate) struct Covers {
-    covers: Vec<Cover>,
+    all: Vec<Cover>,
     cells: BTreeMap<(i64, i64), Vec<usize>>,
+    /// The covers over more than [`MAX_CELLS`] cells, tested for every glyph.
+    wide: Vec<usize>,
 }
 
 #[expect(
@@ -40,18 +47,30 @@ fn cell(v: f64) -> i64 {
 impl Covers {
     pub(crate) fn new(covers: Vec<Cover>) -> Self {
         let mut cells: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+        let mut wide = Vec::new();
         for (i, c) in covers.iter().enumerate() {
             let r = &c.rect;
             if !r.is_finite() {
                 continue;
             }
-            for x in cell(r.x0.get())..=cell(r.x1.get()) {
-                for y in cell(r.y0.get())..=cell(r.y1.get()) {
+            let (xs, ys) = (cell(r.x0.get())..=cell(r.x1.get()), cell(r.y0.get())..=cell(r.y1.get()));
+            let across = xs.end().saturating_sub(*xs.start()).saturating_add(1);
+            let down = ys.end().saturating_sub(*ys.start()).saturating_add(1);
+            if across.saturating_mul(down) > MAX_CELLS {
+                wide.push(i);
+                continue;
+            }
+            for x in xs {
+                for y in ys.clone() {
                     cells.entry((x, y)).or_default().push(i);
                 }
             }
         }
-        Self { covers, cells }
+        Self {
+            all: covers,
+            cells,
+            wide,
+        }
     }
 
     /// Whether a paint after the glyph covers it.
@@ -66,11 +85,9 @@ impl Covers {
             f64::midpoint(r.x0.get(), r.x1.get()),
             f64::midpoint(r.y0.get(), r.y1.get()),
         );
-        let Some(near) = self.cells.get(&(cell(cx), cell(cy))) else {
-            return false;
-        };
+        let near = self.cells.get(&(cell(cx), cell(cy))).map_or(&[][..], Vec::as_slice);
         let area = r.width().get() * r.height().get();
-        near.iter().filter_map(|&i| self.covers.get(i)).any(|c| {
+        near.iter().chain(&self.wide).filter_map(|&i| self.all.get(i)).any(|c| {
             let holds_centre =
                 c.rect.x0.get() <= cx && cx <= c.rect.x1.get() && c.rect.y0.get() <= cy && cy <= c.rect.y1.get();
             let shared = intersect(&c.rect, r).map_or(0.0, |o| o.width().get() * o.height().get());
@@ -314,6 +331,14 @@ mod tests {
         let page = covers(RectPt::from_points(-5.0, -5.0, 20.0, 20.0), 3);
         assert!(page.covers_box(&glyph(), 3));
         assert!(!page.covers_box(&glyph(), 4));
+    }
+
+    #[test]
+    fn a_cover_millions_of_points_across_is_tested_without_a_cell_each() {
+        // 1e8 pt square: about 2.4e12 cells of 64 pt if each were filed.
+        let page = covers(RectPt::from_points(-5e7, -5e7, 1e8, 1e8), 0);
+        assert!(page.cells.is_empty());
+        assert!(page.covers_box(&glyph(), 0));
     }
 
     #[test]
