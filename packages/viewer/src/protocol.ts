@@ -38,6 +38,7 @@ import type {
   FieldBehaviour,
   FieldCheck,
   FieldEdit,
+  FieldSuggestion,
   FormDataFormat,
   FormFields,
   FormScript,
@@ -748,6 +749,8 @@ export interface Methods {
   formScripts: { params: []; result: FormScript[] };
   /** The order Tab visits page `index`'s widgets in. */
   tabOrder: { params: [index: number]; result: TabOrder };
+  /** The fields flat page `index` seems to ask for; nothing changes. */
+  suggestFields: { params: [index: number]; result: FieldSuggestion[] };
   /** The text box `id` read back, or undefined for an annotation of another kind. */
   textBox: { params: [id: string]; result: TextBox | undefined };
   /** Sound comment `id`'s recording as a WAV file, which every browser plays. */

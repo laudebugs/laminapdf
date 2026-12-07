@@ -34,7 +34,7 @@
 
 **Out of scope** (and which todo covers it)
 
-- The review interface → [E9i](../ready/E9i-field-detection-review-ui.md)
+- The review interface → [E9i](../done/E9i-field-detection-review-ui.md)
 - A model → an ADR 0030 amendment, only if the rules fall short (E9 plan §10, question 1)
 
 **Editor facts**

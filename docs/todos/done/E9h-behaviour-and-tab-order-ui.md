@@ -33,7 +33,7 @@ The rest of form design in the web reader: P05's Format, Validation and Calculat
 
 **Out of scope** (and which todo covers it)
 
-- Detection → [E9i](../ready/E9i-field-detection-review-ui.md)
+- Detection → [E9i](../done/E9i-field-detection-review-ui.md)
 - The desktop → [E9j](../ready/E9j-desktop-form-design.md)
 - Tagging fields Lamina PDF didn't create → [E15c](../ready/E15c-tagging-tools.md)
 

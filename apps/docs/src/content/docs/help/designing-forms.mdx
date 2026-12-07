@@ -23,6 +23,19 @@ A radio group starts with two buttons, one below the other; a dropdown and a lis
 
 PDF has no date field, so **Date** draws a text field that shows its value as a date, in the month/day/year pattern. Choose another pattern under **Format**. PDF/A allows no formats, so on a PDF/A file Lamina PDF won't draw a date field, and a notice says why.
 
+## Turn a flat form into a fillable one
+
+**Detect fields** on the toolbar turns a flat form, one whose boxes and lines are only drawings, into suggested fields. It looks at each page for ruled lines, boxes, runs of underscores and the labels beside them, and suggests a field for each. Detection runs in your browser, and nothing goes over the network. On a file that already has fields, it skips the areas they cover.
+
+A dashed outline marks each suggestion on the page, tagged with its type, and the **Fields** tab lists them. Nothing is added to your file until you accept a suggestion. While you review, the field tools pause and the toolbar counts the page's suggestions.
+
+- Select a suggestion to see why Lamina PDF suggests it, such as "A ruled line beside the label 'Date of birth'". Change its type, its name or its accessible label there, then choose **Accept**. Accepting adds the field and selects the next suggestion.
+- Choose **Reject** for a suggestion that isn't a field. Its outline disappears, and **Restore** brings it back.
+- **Accept all on this page** adds every pending suggestion on the page as one undo step.
+- Check boxes that answer one question, such as "Phone" and "Letter" under "Contact", show a hint. **Group as one radio group** makes them one radio group with an option for each box. To get a dropdown instead, change the group's type.
+
+In the list, the up and down arrows move between suggestions, Enter accepts and Delete rejects. Undo takes an accepted field back and returns it to the list. If you leave Form design with suggestions you haven't reviewed, Lamina PDF asks first, and the ones you leave aren't added.
+
 ## Select, move and resize
 
 With **Select**, click a field to select it, and Shift-click to add another. Drag a field to move it, and drag one of its eight handles to resize it. A chip under the field shows its size in points. The whole drag is one undo step.

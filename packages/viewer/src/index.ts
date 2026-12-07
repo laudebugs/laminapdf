@@ -59,6 +59,7 @@ export {
   type DesignWords,
   FormDesignLayer,
   type FormDesignOptions,
+  type SuggestionMark,
 } from "./layers/form-design-layer.js";
 export {
   type EntryVerdict,
