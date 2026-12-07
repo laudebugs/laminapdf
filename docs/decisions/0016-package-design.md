@@ -299,6 +299,8 @@ As a data point for #889: putting validation in the extract and text modules cos
 
 **Amendment (2026-12-03, [E12b](../todos/done/E12b-mark-and-review.md), the routine raise):** measured gzipped with main merged: base 1,444,570, extract 2,544,576 and text 2,982,228 (CI before the merge: 1,442,145, 2,525,360 and 2,954,273), so the budgets become 1,445,100, 2,547,300 and 2,982,800; the extract glue 7,700 and the worker entry 33,900. Redaction selection adds about 91 KB to extract: ICU's NFKC tables about 33 KB and its word segmenter about 26 KB, the rest the selection, Type 3 boxes and bindings. [#981](https://github.com/laudebugs/laminapdf/issues/981) looks at reducing it.
 
+**Amendment (2026-12-07, [bug `extract-cover-grid-out-of-memory`](../bugs/extract-cover-grid-out-of-memory/resolution.md), the routine raise):** serde_json 1.0.157, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650, grows the text module past its budget. CI measured it at 3,053,940 bytes gzipped against a budget of 3,053,600, so the budget becomes 3,054,500. Base (1,453,699) and extract (2,618,168) stay within theirs.
+
 ## Alternatives considered
 
 - **One module with everything** (≈ 937 KB): every user pays for shaping and ICU4X data. Rejected; the split is the point of the per-module budget.
