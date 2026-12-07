@@ -4,11 +4,11 @@
 
 ## What was seen
 
-The `extract` leg of the Full lane's fuzz smoke failed on `main` at b837cbe3 (run 47155198565): `libFuzzer: out-of-memory`, 2,080 MB against a 2,048 MB limit, after 4,601 units. No unit was slow, and the report's largest live groups were millions of small allocations. The issue guessed that memory was kept across runs; it wasn't.
+The `extract` leg of the Full lane's fuzz smoke failed on `main` at b837cbe3 (run 47155198565): `libFuzzer: out-of-memory`, 2,080 MB against a 2,048 MB limit, after 4,601 units. No unit was slow, and the report's largest live groups were millions of small allocations.
 
 ## How to reproduce it
 
-The run saved its input, `oom-ba45e85c49c1e2e498b7810995ea3e45f5387dc0` (5,334 bytes), now `fixtures/regressions/extract/oom-ba45e85c49c1e2e498b7810995ea3e45f5387dc0`. Replayed alone through the target's entry point (`crates/laminapdf-extract/tests/regressions.rs`, release build), one call climbed past 13.9 GB before the kernel killed it. One input is enough; nothing builds up across runs.
+The run saved its input, `oom-ba45e85c49c1e2e498b7810995ea3e45f5387dc0` (5,334 bytes), now `fixtures/regressions/extract/oom-ba45e85c49c1e2e498b7810995ea3e45f5387dc0`. One call through the target's entry point climbed past 13.9 GB before the kernel killed it (replayed alone by `crates/laminapdf-extract/tests/regressions.rs`, release build). One input is enough, so nothing builds up across runs, as the issue had guessed.
 
 ## What the input is
 
@@ -22,4 +22,4 @@ Under a 3 GB address-space limit, `gdb` stopped at `rust_oom`. The allocation ca
 
 ## The cause
 
-The grid assumes a page is a few thousand points across. Nothing bounds the cells one cover may fill, and a page's size has no bound: `/UserUnit`, or a matrix that stretches a path, can make a rectangle any size. `Covers` is the only grid index of this kind in the extractor and the text crate.
+Nothing bounds the cells one cover may fill, though the grid assumes a page a few thousand points across. A page's size has no bound: `/UserUnit`, or a matrix that stretches a path, can make a rectangle any size. `Covers` is the only grid index of this kind in the extractor and the text crate.

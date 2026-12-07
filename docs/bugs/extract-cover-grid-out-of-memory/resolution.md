@@ -4,9 +4,9 @@
 
 ## The fix
 
-`Covers::new` now files a cover under its grid cells only when it spans at most `MAX_CELLS` (4,096) of them, which is a square 4,096 pt across. It keeps a larger cover in a separate `wide` list, and `covers_box` tests that list for every glyph beside the covers in the glyph's own cell. Memory is now linear in the number of covers, whatever the page's size. Lookups don't change for ordinary pages: a Letter page spans 130 cells.
+`Covers::new` now files a cover under its grid cells only when it spans at most `MAX_CELLS` (4,096) of them: a square 4,096 pt across. It keeps a larger cover in a separate `wide` list, and `covers_box` tests that list for every glyph beside the covers in the glyph's own cell. Memory is now linear in the number of covers, whatever the page's size. Ordinary pages are looked up as before: a Letter page spans 130 cells, well under the 4,096 bound.
 
-A cover's result doesn't change either: the same test (the glyph's centre, and at least half its box) runs on the same covers. Only the cells a large cover is found through change.
+A cover's result doesn't change either: the same test (the glyph's centre, and at least half its box) runs on the same covers.
 
 ## How it was checked
 
