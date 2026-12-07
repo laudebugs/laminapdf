@@ -237,8 +237,8 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 
 **As built (E9c, web).** Departures from the board, each for a reason:
 
-- **Entry.** Edit's toolbar gains **Tools ▾** with Form design as its one item, next to the palette's `form-design.open`. The Fields-tab empty state says to pick a field tool; its Detect fields button waits for [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md). Form design is a mode that the switcher shows as Edit pressed, and **Done** returns to Edit.
-- **Toolbar.** Detect fields is not drawn: it belongs to E9i. Tab order came with [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md). The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
+- **Entry.** Edit's toolbar gains **Tools ▾** with Form design as its one item, next to the palette's `form-design.open`. The Fields-tab empty state says to pick a field tool; its Detect fields button came with [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md). Form design is a mode that the switcher shows as Edit pressed, and **Done** returns to Edit.
+- **Toolbar.** Detect fields was not drawn: it came with [E9i](../../todos/ongoing/E9i-field-detection-review-ui.md). Tab order came with [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md). The keys hint sits in the toolbar's own live region, not the status bar. **Date** is drawn disabled, naming why: a date field is a text field with a date format, and no op writes a format until [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 - **Select.** Its command is `form-design.select`, since `tool.select` already switches to Edit. The option commands (`form-design.add-option`, `move-option-up`, `remove-option`) are inspector buttons, not palette commands.
 - **Inspector.** Hidden when printed is not offered, since no op changes a widget's print flag. Button text is not shown or edited, since a field's caption is not read back; a copy of a button gets the caption "Button" (both in [E9m](../../todos/done/E9m-form-design-gaps.md)). The accessible label is a one-line input. A signature field offers the lock (every field, only those ticked, or all but those ticked) and not seed values. Position changes the field's first widget, and is out of the inspector when several fields are selected.
 - **On the page.** A locked field is hatched, not marked with a lock icon, and its name says "locked". Snap to grid switches off snapping to other fields' edges as well, as the artboard's label says, and holding Alt does so for one drag.
@@ -325,6 +325,16 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 **Accessibility.** Row buttons are named “Accept Room”, “Reject Room”; states use words in badges; the selected suggestion has `aria-current`. Focus ring drawn on the inspector’s Accept button. ↑ ↓ in the list, Enter accepts, Delete rejects (list or page focus only, never in inputs; single-key shortcuts follow Settings › Shortcuts).
 
 **Platform differences.** Desktop (drawn) and web identical. Not on the phone.
+
+**As built (E9i, web).** Departures from the board, each for a reason:
+
+- **Restore** is a button on the rejected row, not an item in a row menu: the rows have no menu, and one button is one less step.
+- **Accepted suggestions** become ordinary design-style fields, named as P05 names them, without an “Accepted · Text” tag: once accepted, a field is edited like any other, and its row's badge says it was accepted.
+- **No status-bar note.** The notice already says detection ran on this device, so the status bar keeps its keys hint.
+- **Entry.** The Fields-tab empty state's Detect fields button runs it. The review's commands in the palette start detection when no review is running.
+- **The grouping hint** names the first two boxes and counts the rest (“‘Newsletter’, ‘Events’ and 1 more look like one choice.”) when three or more boxes look like one choice.
+- **Toolbar.** The design toolbar's toggles have less padding, so Detect fields fits at 1400 px.
+- **Leaving** asks through a `canLeave` hook every mode can have; the switch waits for the answer, whichever control asked for it.
 
 **Artboards.** `P07-field-detection.dc.html`.
 

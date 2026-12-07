@@ -2694,7 +2694,6 @@ const EN = {
   "form.suggest.notice":
     "lamina looked for lines, boxes and labels on this device. Nothing is added until you accept a suggestion.",
   "form.suggest.covered": "Areas that already have fields were skipped.",
-  "form.suggest.onDevice": "Detection ran on this device",
   "form.suggest.running": "Looking for fields on {count} pages…",
   "form.suggest.none": "No fields found",
   "form.suggest.noneHelp": "Draw fields with the field tools instead.",
