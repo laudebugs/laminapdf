@@ -369,3 +369,63 @@ fn the_inspector_and_extraction_should_read_an_indirect_base_encoding_alike() {
         )
     );
 }
+
+/// The page-space box around a quad's corners.
+fn bounds(quad: &laminapdf_text::Quad) -> [f64; 4] {
+    let xs = quad.iter().map(|p| p.x.get());
+    let ys = quad.iter().map(|p| p.y.get());
+    [
+        xs.clone().fold(f64::INFINITY, f64::min),
+        ys.clone().fold(f64::INFINITY, f64::min),
+        xs.fold(f64::NEG_INFINITY, f64::max),
+        ys.fold(f64::NEG_INFINITY, f64::max),
+    ]
+}
+
+#[test]
+fn an_embedded_truetype_glyph_has_the_box_of_its_own_outline() {
+    let sample = common::samples::latin();
+    let (pages, _doc) = pages_text(sample.bytes);
+    let glyphs: Vec<_> = pages.iter().flat_map(|p| p.glyphs.iter()).collect();
+    let letters: Vec<_> = glyphs
+        .iter()
+        .filter(|g| g.text.chars().all(char::is_alphanumeric))
+        .collect();
+    assert_ne!(letters.len(), 0);
+    for glyph in letters {
+        let ink = glyph
+            .ink
+            .as_ref()
+            .unwrap_or_else(|| panic!("{:?} has no ink box", glyph.text));
+        let (ink, quad) = (bounds(ink), bounds(&glyph.quad));
+        // A letter's ink is narrower than its em and sits inside the ascent and descent the
+        // quad spans, give or take the overhang of an italic or an accent.
+        assert!(ink[2] > ink[0] && ink[3] > ink[1], "{:?}: {ink:?}", glyph.text);
+        assert!(
+            ink[3] - ink[1] <= (quad[3] - quad[1]) * 1.6,
+            "{:?}: {ink:?} in {quad:?}",
+            glyph.text
+        );
+    }
+}
+
+#[test]
+fn an_overhanging_glyph_has_ink_outside_its_advance_box() {
+    let mut pdf = common::TestPdf::new();
+    let key = pdf.add_font(common::font("NotoSans-Regular.ttf")).expect("font");
+    pdf.line(key, 100.0, "fj").expect("line");
+    let (bytes, _, _) = pdf.finish().expect("pdf");
+    let (pages, _doc) = pages_text(bytes);
+    let glyphs = &pages[0].glyphs;
+    let boxes = |g: &laminapdf_text::Glyph| (bounds(g.ink.as_ref().expect("ink")), bounds(&g.quad));
+    let (f_ink, f_quad) = boxes(&glyphs[0]);
+    let (j_ink, j_quad) = boxes(&glyphs[1]);
+    assert!(
+        f_ink[2] > f_quad[2],
+        "f reaches past its advance on the right: {f_ink:?} in {f_quad:?}"
+    );
+    assert!(
+        j_ink[0] < j_quad[0],
+        "j reaches past its advance on the left: {j_ink:?} in {j_quad:?}"
+    );
+}
