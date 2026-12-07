@@ -333,7 +333,7 @@ Other states: import with no matching names shows a notice in the Fields tab (�
 - **No status-bar note.** The notice already says detection ran on this device, so the status bar keeps its keys hint.
 - **Entry.** The Fields-tab empty state's Detect fields button runs detection. The review's commands in the palette start detection when no review is running.
 - **The grouping hint** names the first two boxes and counts the rest (“‘Newsletter’, ‘Events’ and 1 more look like one choice.”) when three or more boxes look like one choice.
-- **Toolbar.** The design toolbar's toggles have less padding, so Detect fields fits at 1400 px.
+- **Toolbar.** The design toolbar's toggles have less padding and 4 px between them, so Detect fields fits on one row at 1400 px.
 - **Leaving** asks through a `canLeave` hook every mode can have; the switch waits for the answer, whichever control asked for the switch.
 
 **Artboards.** `P07-field-detection.dc.html`.

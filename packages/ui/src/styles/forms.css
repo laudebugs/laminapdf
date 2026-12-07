@@ -616,6 +616,12 @@
   }
 
   /* Twelve tools and toggles share the row with Done: a tighter inset keeps them on one line at 1400 px. */
+  /* Nine field tools, Tab order, Detect fields, Snap to grid, the count and Done share one row at
+     1400 px, with room for wider text than the bundled font draws. */
+  .paper-design-toolbar {
+    column-gap: var(--paper-space-4);
+  }
+
   .paper-design-toolbar .paper-tool-toggle {
     padding-inline: var(--paper-space-6);
   }

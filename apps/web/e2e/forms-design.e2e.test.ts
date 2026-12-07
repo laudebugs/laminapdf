@@ -230,6 +230,13 @@ describe(`Form design (${BROWSER})`, () => {
   it("[cap E.01 web round-trip] [cap E.02 web round-trip] [cap E.03 web round-trip] [cap E.04 web round-trip] [cap E.15 web round-trip] draws a field of every type, changes each from the inspector, the keys and the handles, and the saved form holds each in Lamina and in pdf.js", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
+    // At 1400 px the tools, toggles and Done share one row, so the page sits where the drags expect.
+    const rowOf = async (name: string) =>
+      (await toolbar(page).getByRole("button", { name, exact: true }).boundingBox())?.y;
+    // Done is a little taller than the tools: on one row, their tops are within a few pixels.
+    const done = (await rowOf("Done")) ?? 0;
+    const select = (await rowOf("Select")) ?? 0;
+    expect(Math.abs(done - select)).toBeLessThan(8);
     // Form design is a tool of Edit: the switcher shows Edit selected.
     expect(await page.getByRole("button", { name: "Edit", exact: true }).getAttribute("aria-pressed")).toBe("true");
 
