@@ -165,6 +165,26 @@ describe("ModeRegistry", () => {
     expect([modes.getState().current, leave.mock.calls.length]).toEqual(["read", 0]);
   });
 
+  it("holds a switch the current mode won't leave for, until the mode resumes it", () => {
+    const modes = new ModeRegistry();
+    let resume: (() => void) | undefined;
+    let ask = true;
+    modes.register({
+      id: "design",
+      title: "Form design",
+      canLeave: (go) => {
+        resume = go;
+        return !ask;
+      },
+    });
+    modes.register({ id: "edit", title: "Edit" });
+    modes.switchTo("edit");
+    const held = modes.getState().current;
+    ask = false;
+    resume?.();
+    expect([held, modes.getState().current]).toEqual(["design", "edit"]);
+  });
+
   it("refuses a second mode with the same id", () => {
     const modes = new ModeRegistry();
     modes.register({ id: "read", title: "Read" });

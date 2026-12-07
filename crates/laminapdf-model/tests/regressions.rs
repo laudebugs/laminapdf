@@ -36,9 +36,10 @@ fn every_regressions_folder_is_a_fuzz_target() {
     };
     for dir in dirs {
         let name = dir.unwrap().file_name().to_string_lossy().into_owned();
-        // `content`, the save targets (`ops_json`, `save_roundtrip`, `copy_pages`), `extract_text`, `markdown`
-        // and `engine_protocol_decode` are replayed by laminapdf-content's, laminapdf-save's,
-        // laminapdf-text's, laminapdf-build's and laminapdf-desktop-protocol's own
+        // `content`, the save targets (`ops_json`, `save_roundtrip`, `copy_pages`), `extract_text`, `markdown`,
+        // `engine_protocol_decode` and the extractor's targets (`extract`, `extract_images`,
+        // `field_suggest`) are replayed by laminapdf-content's, laminapdf-save's, laminapdf-text's,
+        // laminapdf-build's, laminapdf-desktop-protocol's and laminapdf-extract's own
         // `tests/regressions.rs`; `content_append_scan` by laminapdf-content's `tests/append.rs`,
         // `content_ir` by its `tests/ir.rs`; `xfdf` and `fdf` by laminapdf-interchange's
         // `tests/regressions.rs`, `sign_cert`, `signature_parse` and `revision_diff` by laminapdf-sign's, `redact` by laminapdf-ops' `tests/redact_regressions.rs`.
@@ -50,6 +51,9 @@ fn every_regressions_folder_is_a_fuzz_target() {
                 | "ops_json"
                 | "save_roundtrip"
                 | "copy_pages"
+                | "extract"
+                | "extract_images"
+                | "field_suggest"
                 | "extract_text"
                 | "markdown"
                 | "engine_protocol_decode"

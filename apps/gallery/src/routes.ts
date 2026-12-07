@@ -278,6 +278,9 @@ export const ROUTES: readonly Route[] = [
       "CalculationOrderDialog",
       "DesignTabOrderPanel",
       "DesignLabelTools",
+      "SuggestionsPanel",
+      "SuggestionInspector",
+      "SuggestionsLeaveDialog",
     ],
   },
   {

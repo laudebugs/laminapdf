@@ -7,3 +7,6 @@ export const FORM_DESIGN = "form-design";
 
 /** Form design's inspector, as the shell's layout holds it. */
 export const FORM_DESIGN_INSPECTOR = "form-design";
+
+/** The rail's Fields tab, which lists the fields or the suggestions under review. */
+export const FIELDS_TAB = "fields";
