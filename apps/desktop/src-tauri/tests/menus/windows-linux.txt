@@ -78,7 +78,7 @@
   Forward [Alt+ArrowRight] (disabled)  <cmd:nav.forward>
 &Tools
   Command palette [Ctrl+K] (disabled)  <cmd:palette.open>
-  Reader mode (disabled)  <cmd:view.reader-mode>
+  Reader mode ☐ (disabled)  <cmd:view.reader-mode>
   Network activity (disabled)  <cmd:privacy.network-activity>
 &Window
   (Minimize)
