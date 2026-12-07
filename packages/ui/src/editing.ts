@@ -111,9 +111,12 @@ export {
   CONTENT_TEXT_SIZES,
   CONTENT_TOOLS,
   type ContentColour,
+  type ContentPaint,
   type ContentShape,
   type ContentTool,
+  type CustomColour,
   contentCommands,
+  isCustomColour,
   registerContentCommands,
 } from "./content/commands.js";
 export {

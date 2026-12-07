@@ -11,7 +11,14 @@ import type {
   ContentInspectorProps,
   ContentShapeFields,
 } from "@laminapdf/ui/editing";
-import { CONTENT_COLOURS, type ContentColour, laterMessage } from "@laminapdf/ui/editing";
+import {
+  CONTENT_COLOURS,
+  type ContentColour,
+  type ContentPaint,
+  type CustomColour,
+  isCustomColour,
+  laterMessage,
+} from "@laminapdf/ui/editing";
 import { COMPUTER_FONT, type ContentController } from "./controller.ts";
 import { fallbackChain } from "./fonts/fallback.ts";
 import { covers } from "./fonts/ranges.ts";
@@ -23,19 +30,44 @@ import { colour, type Rgb, rgbOf, strokeOf, textOf } from "./ops.ts";
 import type { Look } from "./text-look.ts";
 
 /** The content colour nearest `rgb`, when one is close (a colour this reader wrote). */
-export function colourIdOf(rgb: Rgb | undefined): ContentColour | undefined {
+export function colourIdOf(rgb: Rgb | undefined, tolerance = 0.03): ContentColour | undefined {
   if (rgb === undefined) return undefined;
   let best: { id: ContentColour; distance: number } | undefined;
   for (const c of CONTENT_COLOURS) {
     const distance = Math.hypot(c.rgb[0] - rgb[0], c.rgb[1] - rgb[1], c.rgb[2] - rgb[2]);
     if (best === undefined || distance < best.distance) best = { id: c.id, distance };
   }
-  return best !== undefined && best.distance < 0.03 ? best.id : undefined;
+  return best !== undefined && best.distance < tolerance ? best.id : undefined;
 }
 
 /** A content colour's value. */
 export function rgbOfColour(id: ContentColour): Rgb {
   return CONTENT_COLOURS.find((c) => c.id === id)?.rgb ?? CONTENT_COLOURS[0].rgb;
+}
+
+/** How near a colour must be to a palette colour, per channel and as a share of full scale, to be shown as it: a byte's rounding, not a different colour. */
+const SAME_COLOUR = 0.001;
+
+/** The colour of `rgb` as the swatches hold it: a palette colour when it is that colour, else the colour itself as hex. */
+export function paintOf(rgb: Rgb | undefined): ContentPaint | undefined {
+  if (rgb === undefined) return undefined;
+  return colourIdOf(rgb, SAME_COLOUR) ?? hexOf(rgb);
+}
+
+/** The value of a palette colour or of one the person chose. */
+export function rgbOfPaint(paint: ContentPaint): Rgb {
+  if (!isCustomColour(paint)) return rgbOfColour(paint);
+  const channel = (at: number) => Number.parseInt(paint.slice(at, at + 2), 16) / 255;
+  return [channel(1), channel(3), channel(5)];
+}
+
+/** `rgb` as `#rrggbb`. */
+function hexOf(rgb: Rgb): CustomColour {
+  const part = (v: number) =>
+    Math.round(Math.min(1, Math.max(0, v)) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${part(rgb[0])}${part(rgb[1])}${part(rgb[2])}`;
 }
 
 /** The characters of `text` that `font` lacks, each once, at most `limit`. */
@@ -232,12 +264,12 @@ function shapeFields(
       stroke: strokeOf({ color: strokeRgb, width: stroke?.width ?? 1.5, dash: stroke?.dash ?? "solid", ...change }),
     });
   return {
-    fill: choice(fill === undefined ? "none" : colourIdOf(rgbOf(fill)), (id) => {
-      if (id !== undefined) controller.change({ fill: id === "none" ? null : colour(rgbOfColour(id)) });
+    fill: choice(fill === undefined ? "none" : paintOf(rgbOf(fill)), (id) => {
+      if (id !== undefined) controller.change({ fill: id === "none" ? null : colour(rgbOfPaint(id)) });
     }),
-    stroke: choice(stroke === undefined ? "none" : colourIdOf(rgbOf(stroke.color)), (id) => {
+    stroke: choice(stroke === undefined ? "none" : paintOf(rgbOf(stroke.color)), (id) => {
       if (id === "none") controller.change({ stroke: null });
-      else if (id !== undefined) outline({ color: rgbOfColour(id) });
+      else if (id !== undefined) outline({ color: rgbOfPaint(id) });
     }),
     dash: choice(stroke?.dash ?? "solid", (dash) => outline({ dash })),
     width: choice(stroke?.width ?? 1.5, (width) => outline({ width })),
@@ -329,7 +361,7 @@ function textFields(
     bold: block.runs.every((r) => r.bold === true),
     italic: block.runs.every((r) => r.italic === true),
     align,
-    colour: colourIdOf(rgb),
+    colour: paintOf(rgb),
     text,
     apply: (change) => void controller.changeText(change),
     addFont,
@@ -345,7 +377,7 @@ export function textLook(
     readonly bold: boolean;
     readonly italic: boolean;
     readonly align: Look["align"];
-    readonly colour: ContentColour | undefined;
+    readonly colour: ContentPaint | undefined;
     readonly text: string;
     readonly apply: (change: Partial<Look>) => void;
     readonly addFont: (() => void) | undefined;
@@ -363,7 +395,7 @@ export function textLook(
     bold: choice(look.bold, (bold) => look.apply({ bold })),
     italic: choice(look.italic, (italic) => look.apply({ italic })),
     align: choice(look.align, (align) => look.apply({ align })),
-    colour: choice(look.colour, (id) => id !== undefined && look.apply({ color: rgbOfColour(id) })),
+    colour: choice(look.colour, (id) => id !== undefined && look.apply({ color: rgbOfPaint(id) })),
     fontNote: fontNote(controller, look.fontId, look.text),
     onInsertSymbol: () => controller.pickSymbol(true),
     ...(look.addFont === undefined ? {} : { onAddFont: look.addFont }),

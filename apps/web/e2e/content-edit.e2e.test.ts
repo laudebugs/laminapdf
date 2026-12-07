@@ -414,6 +414,57 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("fills a rectangle with a colour from the picker, which the saved file keeps to the byte and the inspector shows again", async () => {
+    const watched = await edit(TEXT);
+    const { page } = watched;
+    await toolbar(page).getByRole("button", { name: "Choose shape", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Rectangle" }).click();
+    await drag(page, [100, 100], [220, 160]);
+    const inspector = inspectorOf(page);
+    await inspector.getByRole("heading", { name: "Rectangle" }).waitFor();
+    await changes(page, 1);
+    // "Custom…" opens the picker; the hex field takes the colour when Enter is pressed.
+    const fill = inspector.getByRole("group", { name: "Fill" });
+    await fill.getByRole("button", { name: "Custom…" }).click();
+    const picker = page.getByRole("dialog", { name: "Custom colour" });
+    expect(await serious(page)).toEqual([]);
+    const hex = picker.getByRole("textbox", { name: "Hex value" });
+    await hex.fill("#12ab9f");
+    await hex.press("Enter");
+    // One colour is one change: the fill is the second.
+    await changes(page, 2);
+    await page.keyboard.press("Escape");
+    const custom = fill.getByRole("button", { name: "Custom…" });
+    await expect.poll(() => custom.getAttribute("data-selected")).toBe("");
+    expect(
+      await fill
+        .getByRole("button", { name: "Custom…" })
+        .evaluate((e) => getComputedStyle(e).getPropertyValue("--swatch")),
+    ).toBe("#12ab9f");
+
+    const bytes = await save(page);
+    // pdf.js reads the fill back as the colour that was typed.
+    const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+    const doc = await task.promise;
+    try {
+      const list = await (await doc.getPage(1)).getOperatorList();
+      const colours = list.fnArray.flatMap((op, i) => (op === OPS.setFillRGBColor ? [list.argsArray[i]] : []));
+      expect(colours.map((c) => String(c).toLowerCase())).toContain("#12ab9f");
+    } finally {
+      await task.destroy();
+    }
+
+    // Opened again, the fill reads as the custom colour, not as one of the four.
+    const again = await reopen(bytes);
+    await selectByClick(again.page, [110, 130], "Rectangle");
+    const reopened = inspectorOf(again.page)
+      .getByRole("group", { name: "Fill" })
+      .getByRole("button", { name: "Custom…" });
+    await expect.poll(() => reopened.getAttribute("data-selected")).toBe("");
+    await clean(again);
+    await clean(watched);
+  });
+
   it("keeps typed text in its box while a font it needs can't be downloaded, and saves it once it can", async () => {
     // Issue #974. Blocked service workers: the page's own fetch of the font is the one made to fail.
     const watched = await edit(TEXT, { serviceWorkers: "block" });
