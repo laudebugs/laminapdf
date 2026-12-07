@@ -945,7 +945,11 @@ export class Builder extends Handle<BaseGlue> {
     const withText = options.text ?? text !== undefined;
     // Without text, the reading module (text, extract, then base): the built document can then
     // extract text whenever a module that extracts is loaded.
-    super("Builder", (withText && text !== undefined ? text : readingModule()) as unknown as Instance<BaseGlue>);
+    const instance = (withText && text !== undefined ? text : readingModule()) as unknown as Instance<BaseGlue>;
+    // A builder made just after a trap is the first call into the fresh instance: replace the
+    // trapped one before the handle keeps its generation, or the builder would belong to the old one.
+    instance.live();
+    super("Builder", instance);
     this.#text = withText;
     const init = rest(options, ["text", "id"]) ?? {};
     const record = options.id === undefined ? init : { ...init, id: hexId(options.id) };

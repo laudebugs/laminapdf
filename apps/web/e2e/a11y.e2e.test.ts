@@ -115,13 +115,14 @@ describe(`accessibility in ${BROWSER}`, () => {
     await page.getByRole("dialog").getByRole("combobox").waitFor();
     // Reduced motion removes movement and keeps fades (design language §7.0): no keyframe
     // animation, and no transition of anything that moves or resizes; colour and opacity may fade.
+    // Whole property names: `border-right-color` is a colour that fades, not a `right` that moves.
     const moving = await page.evaluate(() =>
       document
         .getAnimations()
         .filter(
           (a) =>
             !(a instanceof CSSTransition) ||
-            /transform|translate|scale|rotate|inset|top|left|right|bottom|width|height|size|margin/.test(
+            /^(transform|translate|scale|rotate|top|left|right|bottom)$|^(inset|margin)|(width|height|size)$/.test(
               a.transitionProperty,
             ),
         )

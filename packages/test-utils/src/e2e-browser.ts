@@ -10,6 +10,15 @@ const BROWSERS: Record<string, BrowserType> = { chromium, firefox, webkit };
 /** This run's browser's name. */
 export const BROWSER = env.LAMINA_PDF_E2E_BROWSER ?? "chromium";
 
+/**
+ * The `expect` options every e2e suite's config sets: `expect.poll` waits up to 30 s, as long as
+ * Playwright's own waits, rather than Vitest's 1 s default. An e2e poll waits on the app (a worker's
+ * answer, a render, a lazily loaded module), and on a busy macOS runner WebKit often takes more than
+ * a second where Chromium takes less: polls that left the default failed there, on the first run
+ * and the retry.
+ */
+export const E2E_EXPECT = { poll: { timeout: 30_000 } } as const;
+
 /** What a suite adds to the launch, for one engine or the other. */
 export interface LaunchExtras {
   /** Chromium's command-line switches. */
