@@ -762,7 +762,9 @@ impl Op {
     /// Creating a field needs `/Add`, a signature field too (Table 260's `/Signature [/Modify]`
     /// covers only signing a field that exists), and deleting one `/Delete`. Every other
     /// authoring op needs a right no UR3 signature grants, and is judged by its class. No op
-    /// shipped other than [`CreateField`] and [`DeleteField`] needs one.
+    /// shipped other than [`CreateField`] and [`DeleteField`] needs one. A `CreateField` with a
+    /// format also writes the scripts [`SetFieldBehaviour`] would, which `/Add` doesn't cover, so
+    /// it is judged by its class too.
     ///
     /// [E9 plan §5]: https://github.com/laudebugs/laminapdf/blob/main/docs/plans/editor/e9-form-authoring.md#5-saving-and-the-save-constraint
     ///
@@ -770,7 +772,7 @@ impl Op {
     #[must_use]
     pub const fn form_right(&self) -> Option<FormRight> {
         match self {
-            Self::CreateField(_) => Some(FormRight::Add),
+            Self::CreateField(op) if op.format.is_none() => Some(FormRight::Add),
             Self::DeleteField(_) => Some(FormRight::Delete),
             #[cfg(feature = "test-support")]
             Self::Declared(op) => op.form_right,

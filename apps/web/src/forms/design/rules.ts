@@ -1,17 +1,18 @@
 // Form design's rules, with nothing to draw (Paper P05): the field tools' sizes and names, the ops
 // one tool, key or inspector change makes, a field's name checked against the form's, and what the
-// layer and the inspector are given. They import no package value but the page frame's arithmetic,
-// so they run in Node with the app's tests.
+// layer and the inspector are given. They import no package value but the page frame's arithmetic
+// and the Format section's date patterns, and run in Node with the app's tests.
 
 import type { FormField, Op } from "@laminapdf/sdk";
-import type {
-  DesignFieldView,
-  DesignKind,
-  DesignLock,
-  DesignOption,
-  DesignRow,
-  DesignSeed,
-  DesignTool,
+import {
+  DATE_PATTERNS,
+  type DesignFieldView,
+  type DesignKind,
+  type DesignLock,
+  type DesignOption,
+  type DesignRow,
+  type DesignSeed,
+  type DesignTool,
 } from "@laminapdf/ui/editing";
 import type { DesignItem, DesignRect } from "@laminapdf/viewer";
 
@@ -228,6 +229,8 @@ export function createOp(
       name,
       ...(tagged ? {} : { tagged: false }),
       kind: specOf(tool, words),
+      // A date field is a text field with a date format, made in the same op so it is one step.
+      ...(tool === "date" ? { format: { type: "date", pattern: DATE_PATTERNS[0] } } : {}),
       widgets: widgets.map((w, i) => ({
         page: w.page,
         rect: w.rect,

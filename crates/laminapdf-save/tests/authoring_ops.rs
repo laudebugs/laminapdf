@@ -10,7 +10,9 @@ use common::fixture;
 use common::save::editable;
 use laminapdf_build::AnnotationAppearances;
 use laminapdf_model::{FieldKind, UserSpaceRect};
-use laminapdf_ops::{CreateField, DeleteField, Document, FieldSpec, ModificationClass, Op, Origin, WidgetSpec};
+use laminapdf_ops::{
+    CreateField, DeleteField, Document, FieldSpec, FormatSpec, ModificationClass, Op, Origin, WidgetSpec,
+};
 use laminapdf_save::{ConstraintKind, DocMdpPermission, Restriction, Save, SaveOptions, SavePlanner};
 
 fn signed(name: &str) -> Document {
@@ -20,6 +22,8 @@ fn signed(name: &str) -> Document {
 #[derive(Debug, Clone, Copy)]
 enum Real {
     Create(&'static str),
+    /// A text field made with a date format, in the one op.
+    CreateDated(&'static str),
     Delete(&'static str),
 }
 
@@ -29,6 +33,16 @@ fn op(doc: &Document, real: Real) -> Op {
             let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
             let rect = UserSpaceRect::from_corners(50.0, 40.0, 200.0, 60.0);
             CreateField::new(name, FieldSpec::text(), vec![WidgetSpec::new(page, rect)]).into()
+        }
+        CreateDated(name) => {
+            let page = doc.pages().unwrap().iter().next().unwrap().id().clone();
+            let rect = UserSpaceRect::from_corners(50.0, 40.0, 200.0, 60.0);
+            let date = FormatSpec::Date {
+                pattern: "mm/dd/yyyy".into(),
+            };
+            CreateField::new(name, FieldSpec::text(), vec![WidgetSpec::new(page, rect)])
+                .with_format(date)
+                .into()
         }
         Delete(name) => {
             let id = doc.form().unwrap().field_named(name).unwrap().id.clone();
@@ -59,7 +73,7 @@ fn check(name: &str, cases: &[(Real, Vec<Restriction>)]) {
     assert!(wrong.is_empty(), "{name}:\n{}", wrong.join("\n"));
 }
 
-use Real::{Create, Delete};
+use Real::{Create, CreateDated, Delete};
 use Restriction::{FieldMdp, SignedWidget, UsageRights};
 
 #[test]
@@ -148,6 +162,13 @@ fn form_add_rights_allow_only_creating_fields() {
         "usage-rights-form-add.pdf",
         &[(Create("extra"), vec![]), (Delete("Name"), vec![UsageRights])],
     );
+}
+
+/// `/Form /Add` covers a new field, not the scripts a format writes: a field made with one is
+/// refused as `SetFieldBehaviour` after the creation would be.
+#[test]
+fn form_add_rights_do_not_cover_a_new_field_with_a_format() {
+    check("usage-rights-form-add.pdf", &[(CreateDated("when"), vec![UsageRights])]);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! `CreateField` and `DeleteField` (todo E9b): each kind of field on `forms/blank-page.pdf`, names
 //! and their clashes on `forms/nested-names.pdf`, the form's creation, appearances, tagging on
-//! `forms/tagged-form.pdf`, deletion with its parents and `/CO`, undo and redo, and the frozen
-//! wire samples.
+//! `forms/tagged-form.pdf`, deletion with its parents and `/CO`, undo and redo, a field made with
+//! a format, and the frozen wire samples.
 #![expect(clippy::unwrap_used, reason = "tests: a panic is a test failure")]
 
 mod common;
@@ -9,10 +9,10 @@ mod common;
 use common::{open, snapshot};
 use laminapdf_build::AnnotationAppearances;
 use laminapdf_cos::Object;
-use laminapdf_model::{FieldKind, FieldValue, PageId, TerminalField, UserSpaceRect};
+use laminapdf_model::{FieldBehaviour, FieldKind, FieldValue, PageId, TerminalField, UserSpaceRect};
 use laminapdf_ops::{
     ButtonAction, CreateField, DeleteField, Document, Error, FieldOption, FieldSpec, FieldTextStyle, FormRight,
-    ModificationClass, Op, Origin, SubmitEncoding, UndoOutcome, WidgetSpec,
+    FormatSpec, ModificationClass, Op, Origin, SubmitEncoding, UndoOutcome, WidgetSpec,
 };
 use laminapdf_test_fixtures::fixture;
 
@@ -504,6 +504,56 @@ fn a_comb_field_needs_a_maximum_length() {
     assert_eq!(error_code(create(&mut doc, op)), "invalid-op");
 }
 
+fn date(pattern: &str) -> FormatSpec {
+    FormatSpec::Date {
+        pattern: pattern.into(),
+    }
+}
+
+/// The date pattern `doc`'s field `name` shows its value in, if any.
+fn date_pattern(doc: &Document, name: &str) -> Option<String> {
+    match doc.field_behaviour(&field(doc, name)).unwrap().format {
+        Some(FieldBehaviour::DateFormat(d)) => Some(d.pattern),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_field_made_with_a_format_is_one_step_and_keeps_it_through_a_save() {
+    let mut doc = blank();
+    let before = snapshot(&doc);
+    let op = CreateField::new("visit", FieldSpec::text(), vec![at(700.0)]).with_format(date("mm/dd/yyyy"));
+    create(&mut doc, op).unwrap();
+    let made = date_pattern(&doc, "visit");
+    doc.undo().unwrap();
+    let undone = snapshot(&doc) == before;
+    doc.redo().unwrap();
+    let mut out = Vec::new();
+    laminapdf_save::Save::save(&mut doc, &mut out, &laminapdf_save::SaveOptions::new()).unwrap();
+    let reopened = date_pattern(&open(&out), "visit");
+    assert_eq!(
+        (made.as_deref(), reopened.as_deref(), undone),
+        (Some("mm/dd/yyyy"), Some("mm/dd/yyyy"), true)
+    );
+}
+
+#[test]
+fn a_format_the_field_or_the_file_cannot_take_is_refused_before_anything_is_written() {
+    let mut doc = blank();
+    let check = CreateField::new("agree", FieldSpec::CheckBox, vec![square(140.0, 600.0)]).with_format(date("d/m"));
+    let empty = CreateField::new("when", FieldSpec::text(), vec![at(700.0)]).with_format(date(""));
+    let mut pdfa = open(&fixture("forms/pdfa-form.pdf")).with_appearances(AnnotationAppearances);
+    let on_pdfa = CreateField::new("when", FieldSpec::text(), vec![at(700.0)]).with_format(date("d/m"));
+    assert_eq!(
+        (
+            [error_code(create(&mut doc, check)), error_code(create(&mut doc, empty))],
+            error_code(create(&mut pdfa, on_pdfa)),
+            doc.overlay().is_empty() && pdfa.overlay().is_empty()
+        ),
+        (["invalid-op", "invalid-op"], "pdfa-field-actions", true)
+    );
+}
+
 #[test]
 fn undo_leaves_the_overlay_empty_and_redo_makes_the_same_bytes() {
     let mut doc = blank();
@@ -674,7 +724,12 @@ fn both_ops_are_class_document_judged_by_the_form_rights_and_need_no_rewrite() {
 fn the_frozen_samples_apply() {
     let sample = |name: &str| -> Op { serde_json::from_slice(&fixture(&format!("ops/v1/{name}.json"))).unwrap() };
     let mut doc = blank();
-    for name in ["create-field", "create-field-radio", "create-field-push-button"] {
+    for name in [
+        "create-field",
+        "create-field-radio",
+        "create-field-push-button",
+        "create-field-date",
+    ] {
         doc.apply_all(Origin::Local, [sample(name)]).unwrap();
     }
     let names: Vec<String> = doc.form().unwrap().fields.iter().map(|f| f.name.clone()).collect();
@@ -683,7 +738,12 @@ fn the_frozen_samples_apply() {
     assert_eq!(
         (names, nested.form().unwrap().field_named("address.geo.lat").is_none()),
         (
-            vec!["contact.email".to_owned(), "country".to_owned(), "send".to_owned()],
+            vec![
+                "contact.email".to_owned(),
+                "country".to_owned(),
+                "send".to_owned(),
+                "visit.date".to_owned()
+            ],
             true
         )
     );

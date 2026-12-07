@@ -223,6 +223,7 @@ export {
   type ResetFormDialogProps,
 } from "./forms/data-dialogs.js";
 export {
+  DATE_PATTERNS,
   DesignBehaviour,
   type DesignBehaviourProps,
   type DesignBehaviourView,
