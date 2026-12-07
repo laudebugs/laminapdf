@@ -263,7 +263,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 - **Dark mode.** An e2e runs axe over form design in the dark theme with handles shown, in place of a gallery state: gallery routes show only `@laminapdf/ui`, and the layer is the viewer's.
 - **Date** moves to [E9n](../../todos/ongoing/E9n-date-field-tool.md): drawing a date field as one step needs an op that makes a field with its format.
 
-**As built (E9n, web).** **Date** is on. It draws a text field that shows its value in the first date pattern Format offers (`mm/dd/yyyy`), named `date_1`, in one undo step. On a PDF/A file the engine refuses the field, and the edit's own notice says why, as it does for a reset button.
+**As built (E9n, web).** **Date** is on. It draws a text field named `date_1` that shows its value in the first date pattern Format offers (`mm/dd/yyyy`), as one undo step. On a PDF/A file the engine refuses the field, and the edit's own notice says why, as it does for a reset button.
 
 **Todos:** [E9c](../../todos/done/E9c-form-design-mode.md), [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9m](../../todos/done/E9m-form-design-gaps.md) (print, button text, seed values, phone and touch), [E9n](../../todos/ongoing/E9n-date-field-tool.md) (the Date tool), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 
