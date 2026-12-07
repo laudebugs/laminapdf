@@ -75,6 +75,11 @@ body {
   --lamina-page-paper: Canvas;
 }
 
+/* Under reader mode's column: laid out, so leaving reader mode can scroll it at once, but unseen. */
+.desktop-viewer[data-covered] {
+  visibility: hidden;
+}
+
 /* A button inside a notice that reads as a link: "Reopen". */
 .desktop-link {
   padding: 0;

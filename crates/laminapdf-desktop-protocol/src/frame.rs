@@ -205,6 +205,7 @@ mod tests {
                     .into(),
             },
             Query::PageMarks,
+            Query::Reflow,
             Query::Metadata,
         ];
         let asked = queries

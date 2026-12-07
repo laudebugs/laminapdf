@@ -1,11 +1,11 @@
 // Reader mode (R14) in a reader, the web's or the desktop's. The Reader toggle swaps the page view
-// for a reading column of the open document's reflow, which the host reads once per document.
+// for a reading column of the open document's reflow, which the host reads.
 // The mode keeps the place both ways, draws figures, formulas and tables as crops of their page,
 // and keeps the reader's settings (text size, line spacing, line length) in platform storage, for
 // every document. What differs between the readers (the reflow, the crops' pixels, loading the
 // column's code) is the host's.
 
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBarItem } from "../components/status-bar.js";
 import { message } from "../messages.js";
 import type { Platform } from "../platform/types.js";
@@ -62,7 +62,7 @@ export interface ReaderModeViewer extends OriginViewer {
 
 /** What reader mode reads through the reader's engine. */
 export interface ReaderModeHost {
-  /** The open document's reflow: read once per document, rejected when it can't be read. */
+  /** The open document's reflow, rejected when it can't be read; the host may keep it for the document. */
   reflow(): Promise<ReaderReflow>;
   /** Draws `clip` (pixels at `scale`) of `page`; the caller closes the bitmap. */
   renderPart(
@@ -302,7 +302,7 @@ function columnOf(reflow: ReaderReflow, point: { page: number; y: number } | und
 
 const UNAVAILABLE: Column = { content: { view: { status: "unavailable" }, blocks: [], startAt: 0 }, topPage: 0 };
 
-/** The column of the open document's reflow (read once per document by the worker), or why there is none. */
+/** The column of the open document's reflow, as the host reads it, or why there is none. */
 function readColumn(host: ReaderModeHost, point: { page: number; y: number } | undefined): Promise<Column> {
   return host.reflow().then(
     (reflow) => columnOf(reflow, point),
@@ -461,15 +461,16 @@ function viewOf(reflow: ReaderReflow, blocks: readonly Block[]): ReaderViewConte
 
 /** The handlers of reader mode's commands. */
 function readerActions(
-  reader: ReaderContent,
+  toggleNow: { readonly current: () => void },
+  on: boolean,
   layout: ShellLayout,
   settings: ReaderSettings,
   setSettings: (next: ReaderSettings) => void,
 ): ReaderMode["actions"] {
   const set = (patch: Partial<ReaderSettings>) => setSettings({ ...settings, ...patch });
-  const toggle = { "view.reader-mode": () => reader.toggle() };
+  const toggle = { "view.reader-mode": () => toggleNow.current() };
   // The settings' commands have handlers, so the palette offers them, only while reader mode is on.
-  if (!reader.on) return toggle;
+  if (!on) return toggle;
   return {
     ...toggle,
     "view.reader-settings": () =>
@@ -503,6 +504,13 @@ export function useReaderMode(
   const [settings, setSettings] = useReaderSettings(platform);
   const settingsOpen = useStoreState(layout, (s) => s.inspector?.id === READER_SETTINGS_PANEL);
   const { on, parts, content, leave } = reader;
+  // The handlers stay the same object until what they act on changes: a reader's commands and
+  // menus are rebuilt when they change.
+  const toggleNow = useLatest(reader.toggle);
+  const actions = useMemo(
+    () => readerActions(toggleNow, on, layout, settings, setSettings),
+    [toggleNow, on, layout, settings, setSettings],
+  );
   const view =
     on && parts !== undefined ? (
       <parts.ReaderView
@@ -539,6 +547,6 @@ export function useReaderMode(
     inspector,
     status,
     topBar: { readerMode: on, readerSettingsOpen: settingsOpen },
-    actions: readerActions(reader, layout, settings, setSettings),
+    actions,
   };
 }

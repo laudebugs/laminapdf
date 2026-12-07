@@ -37,7 +37,7 @@ e2e = ["laminapdf-desktop-protocol/debug-crash", "laminapdf-desktop-crash/debug-
 # about 740 KB to the gzipped engine, for which the owner raised the installer's budget to 18 MB
 # (#938, desktop plan §4). `text`: Edit mode lays out an added text box, and an edited line's
 # characters its font lacks, in a font given by its bytes (E6j).
-laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract", "content-edit", "text"] }
+laminapdf = { workspace = true, features = ["saslprep", "page-checks", "extract", "reflow", "content-edit", "text"] }
 # Native crash capture, and the minidump reader for its `--summarize-dump` mode (ADR 0014 §10): the
 # engine, not the main process, links the minidump parser.
 laminapdf-desktop-crash = { workspace = true, features = ["summary"] }

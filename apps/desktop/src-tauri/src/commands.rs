@@ -411,6 +411,17 @@ pub(crate) async fn page_marks(
     query(window, &engines, doc, Query::PageMarks).await
 }
 
+/// The document for reader mode, with its edits: the engine's `Reflow` JSON (its blocks in
+/// reading order, or why the column can't be shown).
+#[tauri::command]
+pub(crate) async fn reflow(
+    window: tauri::WebviewWindow,
+    engines: tauri::State<'_, Arc<Engines>>,
+    doc: u32,
+) -> Result<String, DesktopError> {
+    query(window, &engines, doc, Query::Reflow).await
+}
+
 /// The document's metadata with its edits, Info and XMP read together, for Edit mode's PDF/A and
 /// PDF/UA claims: the engine's `DocumentMetadataData` JSON. Unlike `document_properties`, it reads
 /// no other object.

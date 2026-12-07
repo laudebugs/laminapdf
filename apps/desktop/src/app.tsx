@@ -7,7 +7,7 @@
 // document whose file changes on disk reloads in place (file-changes.tsx); Settings holds the Files
 // choices.
 
-import type { KeyPlatform, Platform, ReaderError, ReaderState } from "@laminapdf/ui";
+import type { KeyPlatform, Platform, ReaderError, ReaderMode, ReaderState } from "@laminapdf/ui";
 import {
   type CommandContext,
   type CommandRegistry,
@@ -56,6 +56,7 @@ import { DesktopOrganiseMode, useOrganising } from "./organise.tsx";
 import { NotYetSupportedError } from "./platform/desktop.ts";
 import { useOutput } from "./properties.tsx";
 import { useDesktopRail } from "./rail.tsx";
+import { useDesktopReaderMode } from "./reader-mode.ts";
 import { type DesktopRecent, useDesktopRecent } from "./recent.tsx";
 import { useDesktopSaving } from "./saving.tsx";
 import { type DesktopSettings, useDesktopSettings } from "./settings.tsx";
@@ -118,7 +119,7 @@ function useMergedActions(
   saves: CommandActions,
   network: CommandActions,
   history: CommandActions,
-  find: CommandActions,
+  viewing: CommandActions,
   organise: CommandActions,
 ): CommandActions {
   // Organise's page commands come last: while it is the mode, they act on the grid's selection.
@@ -132,10 +133,10 @@ function useMergedActions(
       ...saves,
       ...network,
       ...history,
-      ...find,
+      ...viewing,
       ...organise,
     }),
-    [sidebar, home, tabs, print, edits, saves, network, history, find, organise],
+    [sidebar, home, tabs, print, edits, saves, network, history, viewing, organise],
   );
 }
 
@@ -155,6 +156,8 @@ interface WindowStatusProps {
   readonly layout: ShellLayout;
   /** The app's version, when known. */
   readonly info: AppInfo | undefined;
+  /** Reader mode's "Reader mode · from tags", while it is on. */
+  readonly reading: ReactNode;
 }
 
 /**
@@ -163,9 +166,19 @@ interface WindowStatusProps {
  * @param props - See {@link WindowStatusProps}.
  * @returns The items.
  */
-function WindowStatus({ network, repaired, toasts, print, updates, layout, info }: WindowStatusProps): ReactNode {
+function WindowStatus({
+  network,
+  repaired,
+  toasts,
+  print,
+  updates,
+  layout,
+  info,
+  reading,
+}: WindowStatusProps): ReactNode {
   return (
     <>
+      {reading}
       {network}
       {repaired ? (
         <RepairedNotice
@@ -253,10 +266,9 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
   const viewer = open && lost === undefined ? engine?.viewer : undefined;
   const navigation = useDesktopHistory(viewer);
   const shown = open && lost === undefined;
-  // Another tab or document closes find: its search belongs to the document that was shown.
-  const find = useFind(viewer?.find, shown ? engine?.client.current?.doc : undefined);
   const { actions: paging, ...organising } = useOrganising(platform, engine, shown, toasts, saving.copies);
   const sidebar = useDesktopRail(engine, organising.shell, toasts, shown);
+  const { find, reading, actions: viewing } = useViewing(platform, engine, organising, viewer, shown);
   const content = useDesktopContent(engine?.shell, viewer, organising.shell, toasts, keys);
   const edits = useMemo(() => ({ ...editing.actions, ...content.actions }), [editing.actions, content.actions]);
   const network = useDesktopNetwork(
@@ -276,7 +288,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     saving.actions,
     network.actions,
     navigation.actions,
-    find.actions,
+    viewing,
     paging,
   );
   const shows = useShownParts(state.phase, tabs);
@@ -289,6 +301,7 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     viewer,
     edits: editing.edits,
     layout: organising.shell.layout,
+    readerMode: reading.on,
   });
   useNativeMenus(engine?.shell, commands.registry, commands.context);
   return {
@@ -305,7 +318,25 @@ function useDesktopWindow(platform: Platform, keys: KeyPlatform, engine: Desktop
     commands,
     repaired: open && engine?.client.current?.repaired === true,
     content,
+    reading,
   };
+}
+
+/** Find and reader mode over the shown document, and their commands' handlers. */
+function useViewing(
+  platform: Platform,
+  engine: DesktopEngine | undefined,
+  organising: Omit<ReturnType<typeof useOrganising>, "actions">,
+  viewer: Viewer | undefined,
+  shown: boolean,
+) {
+  const doc = shown ? engine?.client.current?.doc : undefined;
+  // Another tab or document closes find: its search belongs to the document that was shown.
+  const find = useFind(viewer?.find, doc);
+  const pages = organising.mode.organise?.pages;
+  const reading = useDesktopReaderMode(engine?.client, pages, organising.shell.layout, platform, viewer, doc);
+  const actions = useMemo(() => ({ ...find.actions, ...reading.actions }), [find.actions, reading.actions]);
+  return { find, reading, actions };
 }
 
 /** Leaves focus mode once the window no longer shows a document (and is not mid-switch between tabs). */
@@ -339,7 +370,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
         {...w.organising.shell}
         {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
         rail={w.sidebar.rail}
-        inspector={w.content.inspector ?? w.output.inspector ?? w.network.inspector}
+        inspector={w.reading.inspector ?? w.content.inspector ?? w.output.inspector ?? w.network.inspector}
         tabs={w.strip.strip}
         notice={w.crashes.notice ?? w.strip.notice}
         topBar={
@@ -351,6 +382,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
             organising={w.organising.topBar}
             layout={w.organising.shell.layout}
             settings={w.home.settings}
+            reading={w.reading.topBar}
           />
         }
         status={
@@ -362,6 +394,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
             updates={w.home.updates}
             layout={w.organising.shell.layout}
             info={info}
+            reading={w.reading.status}
           />
         }
       >
@@ -382,7 +415,8 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           />
         ) : null}
         {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
-        <ViewerHost viewer={engine?.viewer} visible={w.shows.viewer && w.lost === undefined} />
+        <ViewerHost viewer={engine?.viewer} visible={w.shows.viewer && w.lost === undefined} covered={w.reading.on} />
+        {w.open && w.lost === undefined ? w.reading.view : null}
         <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
         <DesktopContentMode
           client={engine?.client}
@@ -412,6 +446,7 @@ function DesktopTopBar({
   organising,
   layout,
   settings,
+  reading,
 }: {
   reader: ReaderController;
   viewer: Viewer | undefined;
@@ -420,6 +455,8 @@ function DesktopTopBar({
   organising: ReturnType<typeof useOrganising>["topBar"];
   layout: ShellLayout;
   settings: DesktopSettings;
+  /** Reader mode's state, for the Reader toggle and its settings button. */
+  reading: ReaderMode["topBar"];
 }): ReactNode {
   const sidebarOpen = useStoreState(layout, (s) => s.rail.open);
   return (
@@ -429,6 +466,7 @@ function DesktopTopBar({
       {...(history === undefined ? {} : { history })}
       keys={keys}
       sidebarOpen={sidebarOpen}
+      {...reading}
       {...organising}
       home={<span className="desktop-wordmark">Lamina PDF</span>}
       view={settings.viewButton}
@@ -487,6 +525,7 @@ function useCommands({
   viewer,
   edits,
   layout,
+  readerMode,
 }: {
   platform: Platform;
   reader: ReaderController;
@@ -495,6 +534,8 @@ function useCommands({
   viewer: Viewer | undefined;
   edits: EditControls | undefined;
   layout: ShellLayout;
+  /** Whether reader mode is on, which ticks View ▸ Reader mode. */
+  readerMode: boolean;
 }): { registry: CommandRegistry; context: CommandContext; palette: ReactNode } {
   const [registry] = useState(() => {
     // The menus' accelerators and the web view's shortcuts can both see one key press.
@@ -517,11 +558,11 @@ function useCommands({
         "palette.open": () => setOpen(true),
         "help.shortcuts": () => setShortcutsOpen(true),
       },
-      checked,
+      checked: { ...checked, "view.reader-mode": readerMode },
       ...(viewer === undefined ? {} : { viewer }),
       ...(viewer === undefined || edits === undefined ? {} : { edits }),
     }),
-    [platform, reader, layout, actions, checked, viewer, edits],
+    [platform, reader, layout, actions, checked, viewer, edits, readerMode],
   );
   return {
     registry,
@@ -744,11 +785,25 @@ function useShownParts(
   };
 }
 
-/** Mounts `viewer` into a box that fills the canvas, and shows it while `visible`. */
-function ViewerHost({ viewer, visible }: { viewer: Viewer | undefined; visible: boolean }): ReactNode {
+/**
+ * Mounts `viewer` into a box that fills the canvas, and shows it while `visible`. While
+ * `covered` (reader mode's column is over it) it keeps its size and place, unseen and inert, so
+ * leaving reader mode can move it at once.
+ */
+function ViewerHost({
+  viewer,
+  visible,
+  covered,
+}: {
+  viewer: Viewer | undefined;
+  visible: boolean;
+  covered: boolean;
+}): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (viewer !== undefined && host.current !== null) viewer.mount(host.current);
   }, [viewer]);
-  return <div ref={host} className="desktop-viewer" hidden={!visible} />;
+  return (
+    <div ref={host} className="desktop-viewer" hidden={!visible} inert={covered} data-covered={covered || undefined} />
+  );
 }

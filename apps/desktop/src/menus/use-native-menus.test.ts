@@ -1,5 +1,6 @@
 import {
   type CommandContext,
+  type CommandId,
   createWebPlatform,
   ModeRegistry,
   ShellLayout,
@@ -67,6 +68,31 @@ describe("menuState", () => {
     expect(states("open").map((s) => [s.id, s.enabled])).toEqual(ids.map((id) => [id, true]));
     // No document: nothing to search, handled or not.
     expect(states("empty").map((s) => [s.id, s.enabled])).toEqual(ids.map((id) => [id, false]));
+  });
+
+  it("enables Reader mode and its settings once the window handles them and a document is open, and ticks it while on", () => {
+    const ids: CommandId[] = [
+      "view.reader-mode",
+      "view.reader-settings",
+      "view.reader-text-smaller",
+      "view.reader-text-larger",
+      "view.reader-line-spacing",
+      "view.reader-line-length",
+      "view.reader-reset",
+    ];
+    const handlers = Object.fromEntries(ids.map((id) => [id, () => undefined]));
+    const registry = desktopRegistry();
+    const ctx = (phase: "empty" | "open", on = false) =>
+      context(handlers, { phase, checked: { "view.reader-mode": on } });
+    // Only Reader mode is in the native menus; the settings run from the panel and the palette.
+    const states = (phase: "empty" | "open") => ids.map((id) => [id, registry.availability(id, ctx(phase)).state]);
+    const reader = (on: boolean) => menuState(registry, ctx("open", on)).find((s) => s.id === "view.reader-mode");
+    expect([states("open"), states("empty"), reader(false), reader(true)]).toEqual([
+      ids.map((id) => [id, "available"]),
+      ids.map((id) => [id, "disabled"]),
+      { id: "view.reader-mode", enabled: true, checked: false },
+      { id: "view.reader-mode", enabled: true, checked: true },
+    ]);
   });
 
   it("enables nav.back and nav.forward only when the viewer's history has an entry on that side", async () => {

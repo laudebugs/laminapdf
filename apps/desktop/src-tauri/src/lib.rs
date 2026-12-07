@@ -331,6 +331,7 @@ macro_rules! app_commands {
             commands::path_details,
             commands::text_runs,
             commands::page_marks,
+            commands::reflow,
             commands::document_metadata,
             pictures::take_picture,
             pictures::clipboard_picture,
