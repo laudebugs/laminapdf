@@ -156,14 +156,15 @@ impl ExtractFont {
         }
     }
 
-    /// A Type 3 glyph's own box in thousandths of text space (its `d1` box, else what its
-    /// procedure draws); `None` for other fonts and a glyph with no box.
+    /// A glyph's own box in thousandths of text space: a Type 3 glyph's `d1` box (else what its
+    /// procedure draws), or the bounds of an embedded TrueType program's outline; `None` for
+    /// other fonts and a glyph with no box.
     pub(crate) fn ink_box(&self, code: Code) -> Option<[f64; 4]> {
         match &self.kind {
             Kind::Simple(s) => usize::try_from(code.value)
                 .ok()
                 .and_then(|i| s.ink.get(i).copied().flatten()),
-            Kind::Composite(_) => None,
+            Kind::Composite(c) => c.ink(code),
         }
     }
 

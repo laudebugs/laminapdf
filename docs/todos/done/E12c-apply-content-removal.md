@@ -67,7 +67,7 @@ The first part of `ApplyRedactions`, behind a compiler `cfg`: turn the accepted 
 - [ ] `StripHiddenContent`'s covered glyphs (#926): split out to [E12q](../ready/E12q-strip-covered-placeholder.md), since the sanitiser ships and the layout it needs is gated here
 - [x] The `cfg` gate, its lint declaration and its CI step
 - [x] Fixtures: the plan §10 text set (width pairs, justified, split `BT`, `Td` words, centred, right, right to left, columns, white, `BX … EX`; area marks on the width pairs; E12b's line, Type 3 and OCR files reused). Not written: `text-short-terms` (E12d's), `text-type0` (an embedded Identity-H font)
-- [ ] Per-glyph ink boxes for outline fonts in `Glyph::ink` before any removal ships ([#969](https://github.com/laudebugs/laminapdf/issues/969)): split out to [E12p](../ready/E12p-glyph-ink-boxes.md), which [E12o](../ready/E12o-ungate-and-sdk.md) now waits for, so no removal ships without it
+- [ ] Per-glyph ink boxes for outline fonts in `Glyph::ink` before any removal ships ([#969](https://github.com/laudebugs/laminapdf/issues/969)): split out to [E12p](../done/E12p-glyph-ink-boxes.md), which [E12o](../ready/E12o-ungate-and-sdk.md) now waits for, so no removal ships without it
 - [x] The word-boundary decision ([#973](https://github.com/laudebugs/laminapdf/issues/973)): the most leak-resistant option, whole whitespace tokens, built behind the `cfg` only (the shipped preview keeps UAX #29) and marked proposed, pending the owner's decision
 - [x] Refuse a page whose selection warns `UnreadableText` (`redaction-incomplete`, plan §3.1)
 
