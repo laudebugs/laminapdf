@@ -253,7 +253,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 - **Validation** offers a range only. ADR 0021 Â§2's helpers have a range check but no check against a list, and a dropdown's options already limit its value.
 - **Format** lists the special formats the helpers have (ZIP code, ZIP+4 code, phone number, social security number), not a postcode.
 - **Scripts.** A trigger whose action isn't one of the helpers shows a warning that a setting replaces the script.
-- **Date** stays disabled: a text field with a date format does the same, and the tool is [E9n](../../todos/ready/E9n-date-field-tool.md)'s.
+- **Date** stays disabled: a text field with a date format does the same, and the tool is [E9n](../../todos/ongoing/E9n-date-field-tool.md)'s.
 
 **As built (E9m, web).** The gaps E9c left, closed:
 
@@ -261,7 +261,7 @@ Other states: import with no matching names shows a notice in the Fields tab (â€
 - **Phone.** Form design is withdrawn from the phone as Redact is: Tools has no Form design, and More shows "Form design on a larger screen", off, with the reason. A window narrowed to a phone while the mode is on goes back to Edit.
 - **Touch.** On a coarse pointer each handle's target grows to 44 px and moves out of the field, with the 8 px square still on the handle's point, so a finger on the field moves it.
 - **Dark mode.** An e2e runs axe over form design in the dark theme with handles shown, in place of a gallery state: gallery routes show only `@laminapdf/ui`, and the layer is the viewer's.
-- **Date** moves to [E9n](../../todos/ready/E9n-date-field-tool.md): drawing a date field as one step needs an op that makes a field with its format.
+- **Date** moves to [E9n](../../todos/ongoing/E9n-date-field-tool.md): drawing a date field as one step needs an op that makes a field with its format.
 
 **Todos:** [E9c](../../todos/done/E9c-form-design-mode.md), [E9h](../../todos/done/E9h-behaviour-and-tab-order-ui.md) (Format, Validation, Calculation and Calculation order), [E9m](../../todos/done/E9m-form-design-gaps.md) (print, button text, seed values, phone and touch), [E9b](../../todos/done/E9b-field-creation-ops.md), [E9e](../../todos/done/E9e-field-configuration-ops.md), [E9f](../../todos/done/E9f-signature-fields.md), [E9g](../../todos/done/E9g-behaviour-and-order-ops.md).
 

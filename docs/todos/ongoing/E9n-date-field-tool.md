@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E9n` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [E9 plan §7](../../plans/editor/e9-form-authoring.md#7-todos) |
 | Round / milestone | Editor phase 5 (E8–E10) — M8 Forms and signing |
 | Depends on | [E9m](../done/E9m-form-design-gaps.md) |
@@ -31,7 +31,7 @@ Turn on form design's **Date** tool. A date field is a text field with a date fo
 
 **Out of scope**
 
-- Detection of date fields → [E9l](E9l-detection-on-third-party-forms.md).
+- Detection of date fields → [E9l](../ready/E9l-detection-on-third-party-forms.md).
 
 ## Tasks
 
