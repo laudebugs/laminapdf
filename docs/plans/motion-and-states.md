@@ -37,7 +37,7 @@ This section summarises the [research notes](../research/product/motion-and-stat
 
 ### 2.3 Motion
 
-- **Four animations in all**, two of them on layout: the inspector animates `inline-size` (`shell.css:58-68`) and the phone top bar `margin` (`phone.css:26-36`), both at a hard-coded 160 ms. The others are the indeterminate progress bar (`progress.css:39-55`, on the tokens) and the "View original page" outline's 2 s fade (`apps/web/src/app.css:130-153`, its duration also in `reader-origin.ts`).
+- **Four animations in all**, two of them on layout: the inspector animates `inline-size` (`shell.css:58-68`) and the phone top bar `margin` (`phone.css:26-36`), both at a hard-coded 160 ms. The others are the indeterminate progress bar (`progress.css:39-55`, on the tokens) and the "View original page" outline's 2 s fade (`packages/ui/src/styles/reader.css:945-963`, its duration also in `packages/ui/src/reader/reader-origin.ts`).
 - **No hover transitions, no overlay enter or exit.** No overlay uses React Aria's `data-entering` or `data-exiting`; menus, popovers, tooltips, dialogs, the palette, toasts and link previews pop in and out. The drawer and its scrim appear at once; the switch knob jumps. Pages and thumbnails swap from placeholder to picture in one frame.
 - **No smooth scrolling.** Every jump sets `scrollTop` directly, which this plan keeps: a jump to a page or a search result should land at once.
 - **Tokens.** The `motion` group has four timings (toast 4 s, pill fade 1.5 s, progress cycle 1.2 s, tooltip delay 500 ms), no state durations and no easings; `duration-pill-fade` is unused.

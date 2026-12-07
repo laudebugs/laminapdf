@@ -130,7 +130,7 @@ describe(`reader mode in ${BROWSER}`, () => {
     await block.getByRole("button", { name: /View original page \(page 1\)/ }).click();
     await expect.poll(() => column(page).count()).toBe(0);
     // Back on the page, the block's box is outlined for a moment.
-    await page.locator(".web-reader-origin").waitFor({ state: "attached" });
+    await page.locator(".paper-reader-origin").waitFor({ state: "attached" });
     await clean(watched);
   });
 

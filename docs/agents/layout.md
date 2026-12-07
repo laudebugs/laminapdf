@@ -290,6 +290,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   PlatformProvider, usePlatform, useCapability), src/state/ (ReaderController over the reader machine,
 │                        #   useStoreState, useReaderState), src/reader/ (ReaderShell, ReaderTopBar (Back and Forward), PageInput, OutlineTree, FindBar, FindResults, ExternalLinkDialog, ZoomControl,
 │                        #   ReaderView and ReaderSettingsPanel (reader-view.tsx: R14's column, crops, settings; U4b),
+│                        #   useReaderMode (use-reader-mode.tsx: the Reader toggle over a host's reflow, the place kept both ways, settings;
+│                        #   reader-origin.ts outlines a block for View original page, reader-crop.ts a crop's clip, reader-start.ts the first block),
 │                        #   PrintDialog and PrintProgressDialog (print-pages.ts: ranges of numbers and labels), PropertiesDialog (properties.ts:
 │                        #   XMP via DOMParser, page sizes by paper, Copy all text); platform/print.ts: the web print frame (named @page rules
 │                        #   in an adopted stylesheet, CSP-safe),
@@ -345,8 +347,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   properties with their dialogs and toasts; properties-editing.tsx, lazily loaded: the properties form's edits), src/download-name.ts (a safe file name),
 │                        #   src/network/ (U4a: page-feed.ts, main.tsx's first import; classify.ts, the one classifier of app files,
 │                        #   document traffic and unexpected sites; monitor.ts, the log and its summary; panel.tsx, R13's indicator and panel);
-│                        #   src/reader-mode.tsx (U4b: the Reader toggle, the column over the reflow, crops, the place kept both ways, settings;
-│                        #   U4c: reader-origin.ts outlines a block on its page for View original page, reader-crop.ts a crop's clip);
+│                        #   src/reader-mode.ts (reader mode's host: the worker's reflow and crops for
+│                        #   `useReaderMode` in @laminapdf/ui);
 │                        #   src/initial-view-editing.tsx, threads-tab.tsx and thread-parts.ts (E3d: the Initial view dialog over the edit session, the Threads tab, the part followed last; the file's opening page and zoom in session.ts, after the first paint; its panel and the thread-part commands' handlers in editing-runtime.tsx);
 │                        #   src/documents.tsx (E2m: DocumentsController: Insert from a file, Replace, Merge, Split, Extract over the worker's sources
 │                        #   and parts; outputs to a chosen folder, one or two saves, or a zip), src/several.tsx (several files opened from the OS);

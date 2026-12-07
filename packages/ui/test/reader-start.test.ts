@@ -1,11 +1,9 @@
 // Where reader mode's column starts, from the point at the top of the page view.
 import { describe, expect, it } from "vitest";
-import { blockAt } from "./reader-start.ts";
-import type { DocumentReflow } from "./session.ts";
+import { blockAt, type ReaderReflowBlock } from "../src/reader/reader-start.js";
 
-type Block = DocumentReflow["blocks"][number];
+type Block = ReaderReflowBlock;
 
-// A whole paragraph block, so a change to the block type fails the typecheck here.
 const block = (page: number, bbox: Block["bbox"]): Block => ({ kind: "paragraph", text: "", page, bbox });
 
 // Page 0: a heading at the top and a paragraph below it; page 1: a crop with no box, then a paragraph.

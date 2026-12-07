@@ -365,6 +365,7 @@ export {
   readerRailTabs,
   useCloseAfterJump,
 } from "./reader/rail-tabs.js";
+export type { OriginBox, OriginViewer, ReaderPageLayer } from "./reader/reader-origin.js";
 export {
   DEFAULT_READER_SETTINGS,
   READER_TEXT_SIZES,
@@ -373,6 +374,7 @@ export {
   type ReaderSettings,
   readerTextSize,
 } from "./reader/reader-settings.js";
+export type { ReaderReflowBlock } from "./reader/reader-start.js";
 export type {
   ReaderApproximation,
   ReaderBlock,
@@ -420,6 +422,15 @@ export { ShortcutsDialog, type ShortcutsDialogProps } from "./reader/shortcuts-d
 export { stepThreadPart, type ThreadData, type ThreadPartRef } from "./reader/threads.js";
 export { ReaderTopBar, type ReaderTopBarProps } from "./reader/top-bar.js";
 export { type Find, type FindActions, type FindSession, useFind } from "./reader/use-find.js";
+export {
+  type ReaderMode,
+  type ReaderModeHost,
+  type ReaderModeParts,
+  type ReaderModeViewer,
+  type ReaderPage,
+  type ReaderReflow,
+  useReaderMode,
+} from "./reader/use-reader-mode.js";
 export {
   MAX_ZOOM,
   MIN_ZOOM,
