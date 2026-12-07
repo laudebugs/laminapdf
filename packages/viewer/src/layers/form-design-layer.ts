@@ -64,6 +64,14 @@ export interface DesignWords {
   readonly ghostAt: (x: number, y: number) => string;
 }
 
+/** A widget's mark in tab order mode: its place in the order, and a note such as "No label". */
+export interface DesignBadge {
+  /** 1-based. */
+  readonly stop: number;
+  /** Drawn beside the number when present. */
+  readonly note?: string | undefined;
+}
+
 /** A field's new place, made by a drag or a key. */
 export interface DesignChange {
   readonly widget: string;
@@ -101,6 +109,8 @@ export interface FormDesignOptions {
   readonly onDelete: () => void;
   /** Escape: the host clears the selection or puts the tool down. */
   readonly onEscape: () => void;
+  /** In tab order mode, a widget was clicked: the host makes it the next stop. */
+  readonly onPick?: (widget: string) => void;
 }
 
 /** What the layer needs of the viewer it sits in. */
@@ -126,6 +136,8 @@ interface PageView {
   readonly handles: Map<DesignHandle, HTMLElement>;
   readonly chip: HTMLElement;
   readonly marks: HTMLElement;
+  /** The tab order badges: outside the widgets' buttons, so a button's text stays its name. */
+  readonly badges: HTMLElement;
   /** The placement a tool in hand shows for the keyboard. */
   readonly ghost: HTMLButtonElement;
   size: PageBox | undefined;
@@ -135,6 +147,25 @@ interface PageView {
 const DRAG_START = 3;
 /** The least size of a handle's hit area, in CSS px (WCAG 2.5.8). */
 const HANDLE_TARGET = 24;
+/** A handle's hit area under a finger, in CSS px: the touch target (design language §8.7). */
+const HANDLE_TARGET_TOUCH = 44;
+
+/** The side of the drawn square a handle's hit area keeps over its point, in CSS px. */
+const HANDLE_SQUARE = 8;
+
+/** A handle's hit area now: larger while the main pointer is a finger. */
+function handleTarget(): number {
+  const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return coarse ? HANDLE_TARGET_TOUCH : HANDLE_TARGET;
+}
+
+/** Which way a handle faces out of the field: -1, 0 or 1 across and down. */
+function outward(handle: DesignHandle): readonly [number, number] {
+  return [
+    handle.includes("w") ? -1 : handle.includes("e") ? 1 : 0,
+    handle.includes("n") ? -1 : handle.includes("s") ? 1 : 0,
+  ];
+}
 /** The arrow keys and the screen vector each moves by. */
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
@@ -163,6 +194,8 @@ export class FormDesignLayer implements PageLayer {
   #endDrag: (() => void) | undefined;
   /** The widget that takes the focus once its page is drawn again. */
   #refocus: string | undefined;
+  /** Each widget's badge while tab order mode is on; undefined while it is off. */
+  #badges: ReadonlyMap<string, DesignBadge> | undefined;
 
   constructor(viewer: DesignViewer, options: FormDesignOptions) {
     this.#viewer = viewer;
@@ -211,6 +244,18 @@ export class FormDesignLayer implements PageLayer {
     return { page, rect: insidePage([72, 72, 72 + size[0], 72 + size[1]], points) };
   }
 
+  /**
+   * Tab order mode on with each widget's badge, or off (undefined). While it is on, a click on a
+   * widget selects it and is handed to `onPick`, and nothing moves or resizes.
+   */
+  setTabOrder(badges: ReadonlyMap<string, DesignBadge> | undefined): void {
+    this.#badges = badges;
+    for (const [page, view] of this.#pages) {
+      view.box.classList.toggle("lamina-design-tab-order", badges !== undefined);
+      this.#layout(page, view);
+    }
+  }
+
   /** Snapping to the grid and other fields' edges on or off. */
   setSnap(on: boolean): void {
     this.#snap = on;
@@ -238,6 +283,7 @@ export class FormDesignLayer implements PageLayer {
     const box = document.createElement("div");
     box.className = "lamina-design-layer";
     box.classList.toggle("lamina-design-placing", this.#placing);
+    box.classList.toggle("lamina-design-tab-order", this.#badges !== undefined);
     Object.assign(box.style, {
       position: "absolute",
       left: "0",
@@ -249,6 +295,9 @@ export class FormDesignLayer implements PageLayer {
     surface.className = "lamina-design-surface";
     const marks = document.createElement("div");
     marks.className = "lamina-design-marks";
+    const badges = document.createElement("div");
+    badges.className = "lamina-design-badges";
+    badges.setAttribute("aria-hidden", "true");
     const ghost = document.createElement("button");
     ghost.type = "button";
     ghost.className = "lamina-design-ghost";
@@ -265,9 +314,20 @@ export class FormDesignLayer implements PageLayer {
       el.setAttribute("aria-hidden", "true");
       handles.set(handle, el);
     }
-    box.append(surface, marks, ghost, ...handles.values(), chip);
+    box.append(surface, marks, badges, ghost, ...handles.values(), chip);
     slot.append(box);
-    const view: PageView = { slot, box, surface, widgets: new Map(), handles, chip, marks, ghost, size: undefined };
+    const view: PageView = {
+      slot,
+      box,
+      surface,
+      widgets: new Map(),
+      handles,
+      chip,
+      marks,
+      badges,
+      ghost,
+      size: undefined,
+    };
     box.addEventListener("pointerdown", (event) => this.#down(page, view, event));
     box.addEventListener("keydown", (event) => this.#key(event));
     box.addEventListener("click", (event) => this.#click(event));
@@ -325,6 +385,7 @@ export class FormDesignLayer implements PageLayer {
     const scale = this.#scale(view);
     view.box.style.setProperty("--lamina-px", `${1 / scale}px`);
     const rects = this.#rectsOn(page);
+    view.badges.replaceChildren();
     for (const item of this.#items) {
       const button = view.widgets.get(item.widget);
       if (button === undefined) continue;
@@ -333,6 +394,8 @@ export class FormDesignLayer implements PageLayer {
       button.dataset.selected = selected ? "true" : "false";
       button.dataset.locked = item.locked ? "true" : "false";
       button.setAttribute("aria-label", this.#nameOf(item, selected));
+      const mark = this.#badges?.get(item.widget);
+      if (mark !== undefined) view.badges.append(badge(rects.get(item.widget) ?? item.rect, mark));
     }
     this.#layoutHandles(view, rects, scale);
     this.#layoutMarks(page, view);
@@ -355,14 +418,22 @@ export class FormDesignLayer implements PageLayer {
 
   /** The handles and the size chip of the one selected widget on the page; hidden otherwise. */
   #layoutHandles(view: PageView, rects: ReadonlyMap<string, DesignRect>, scale: number): void {
-    const [only] = this.#selected.length === 1 ? this.#selected : [];
+    // Nothing resizes in tab order mode.
+    const [only] = this.#selected.length === 1 && this.#badges === undefined ? this.#selected : [];
     const rect = only === undefined ? undefined : rects.get(only);
-    const target = HANDLE_TARGET / scale;
+    const target = handleTarget() / scale;
+    // A target larger than the desktop's would cover a short field and its neighbours, so it moves
+    // out of the field, keeping only the drawn square over the handle's point: a finger on the field
+    // still moves it.
+    const shift = target > HANDLE_TARGET / scale ? (target - HANDLE_SQUARE / scale) / 2 : 0;
     for (const [handle, el] of view.handles) {
       el.hidden = rect === undefined;
       if (rect === undefined) continue;
       const [x, y] = handlePoint(rect, handle);
+      const [dx, dy] = outward(handle);
       Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${target}px`, height: `${target}px` });
+      el.style.setProperty("--lamina-handle-shift-x", `${dx * shift}px`);
+      el.style.setProperty("--lamina-handle-shift-y", `${dy * shift}px`);
     }
     view.chip.hidden = rect === undefined;
     if (rect === undefined) return;
@@ -451,6 +522,13 @@ export class FormDesignLayer implements PageLayer {
     const target = event.target as HTMLElement;
     const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle as DesignHandle | undefined;
     const widget = target.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+    if (this.#badges !== undefined) {
+      event.preventDefault();
+      if (widget === undefined) return;
+      this.#select([widget]);
+      this.#options.onPick?.(widget);
+      return;
+    }
     if (this.#placing || (widget === undefined && handle === undefined)) {
       event.preventDefault();
       if (this.#placing) this.#startDraw(page, view, event);
@@ -640,6 +718,11 @@ export class FormDesignLayer implements PageLayer {
       return;
     }
     const arrow = ARROWS[event.key];
+    if (this.#badges !== undefined) {
+      // Tab order mode moves and deletes nothing: Escape is the one key it takes.
+      if (event.key === "Escape") this.#options.onEscape();
+      return;
+    }
     if (arrow === undefined) {
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
@@ -703,6 +786,24 @@ export class FormDesignLayer implements PageLayer {
       this.#options.onAnnounce(this.#options.words.ghostAt(Math.round(rect[0]), Math.round(rect[1])));
     }
   }
+}
+
+/** The badge of `mark`, on the top-left corner of widget box `rect`. Decoration: the order is the list's. */
+function badge([x0, y0]: DesignRect, mark: DesignBadge): HTMLElement {
+  const el = document.createElement("span");
+  el.className = "lamina-design-badge";
+  Object.assign(el.style, { left: `${x0}px`, top: `${y0}px` });
+  const stop = document.createElement("span");
+  stop.className = "lamina-design-badge-stop";
+  stop.textContent = String(mark.stop);
+  el.append(stop);
+  if (mark.note !== undefined) {
+    const note = document.createElement("span");
+    note.className = "lamina-design-badge-note";
+    note.textContent = mark.note;
+    el.append(note);
+  }
+  return el;
 }
 
 /** Puts `el` at `rect` in the page's box. */

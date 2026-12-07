@@ -46,7 +46,7 @@ export function PageMarksDialogs({ controller }: { controller: PageMarksControll
       <ManagePageMarksDialog
         isOpen={opened !== undefined}
         marks={manage ?? []}
-        onEdit={(mark) => controller.edit(mark.id)}
+        onEdit={(mark) => void controller.edit(mark.id)}
         onRemove={(mark) => void controller.remove(mark.id)}
         onClose={() => controller.close()}
       />

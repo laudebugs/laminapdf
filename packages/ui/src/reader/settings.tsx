@@ -279,11 +279,16 @@ export interface ViewSettingsButtonProps extends AppearanceFieldsProps {
   readonly onOpenChange: (open: boolean) => void;
   /** Opens the Settings dialog ("More settings…"). */
   readonly onMoreSettings: () => void;
-  /** The Page appearance section (`PageAppearanceFields`), after theme and accent. */
+  /** The Page layout field (`PageLayoutField`), after theme and accent. */
+  readonly layout?: ReactNode;
+  /** The Page appearance section (`PageAppearanceFields`), after the page layout. */
   readonly page?: ReactNode;
 }
 
-/** The top bar's View button and its popover (R10): theme, accent, page appearance, then "More settings…". */
+/**
+ * The top bar's View button and its popover (R10): theme, accent, page layout, page appearance,
+ * then "More settings…".
+ */
 export function ViewSettingsButton(props: ViewSettingsButtonProps): ReactNode {
   return (
     <PopoverTrigger isOpen={props.isOpen} onOpenChange={props.onOpenChange}>
@@ -292,6 +297,7 @@ export function ViewSettingsButton(props: ViewSettingsButtonProps): ReactNode {
         <div className="paper-view-settings">
           <h2 className="paper-view-settings-title">{message("view.title")}</h2>
           <AppearanceFields appearance={props.appearance} onChange={props.onChange} />
+          {props.layout}
           {props.page}
           <div className="paper-view-settings-footer">
             <span className="paper-field-help">{message("view.local")}</span>

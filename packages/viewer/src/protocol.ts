@@ -599,6 +599,8 @@ export interface Methods {
   addedObjects: { params: [index: number, document: number]; result: AddedObject[] };
   /** Every page's page marks of document `document`, as its edits leave them: one list for each page, in page order. */
   pageMarks: { params: [document: number]; result: PageMarkInfo[][] };
+  /** The file of the picture the page mark `id` on page `index` of document `document` shows, or `undefined` when it keeps none. */
+  pageMarkPicture: { params: [index: number, id: string, document: number]; result: Uint8Array | undefined };
   /** The objects page `index` of document `document` draws, in painting order, as its edits leave them, with their boxes in page space. */
   contentObjects: { params: [index: number, document: number]; result: PageObject[] };
   /** The points and the paint of the path `object` on page `index` of document `document`, as its edits leave them (the edit points inspector). */
@@ -737,6 +739,7 @@ export interface Methods {
   submitRequest: { params: [id: string, index: number]; result: SubmitRequest };
   /** What each text and combo field's helper calls do, by field ID; only fields that have any. */
   formBehaviours: { params: []; result: Record<string, FieldBehaviour> };
+  calculationOrder: { params: []; result: string[] };
   /** What each formatted text field shows for its value, by field ID. */
   formShown: { params: []; result: Record<string, ShownText> };
   /** `text` checked as field `id` would commit it, and what it would show; nothing changes. */

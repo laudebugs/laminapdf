@@ -1,3 +1,4 @@
+import { E2E_EXPECT } from "@laminapdf/test-utils/e2e-browser";
 import { retryOnceAndReport } from "@laminapdf/test-utils/flaky";
 import { defineConfig } from "vitest/config";
 
@@ -9,6 +10,7 @@ export default defineConfig({
   test: {
     ...retryOnceAndReport(),
     environment: "node",
+    expect: E2E_EXPECT,
     include: ["e2e/*.e2e.test.ts"],
     globalSetup: ["e2e/server.ts"],
     testTimeout: 120_000,

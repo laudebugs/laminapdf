@@ -200,6 +200,10 @@ pub(crate) struct Private {
     /// `/Mark`: what a page mark (a watermark, a header, a Bates number) was made from, which
     /// `UpdatePageMark` replaces; `None` for an object `AddContentObject` or `AddText` added.
     pub(crate) mark: Option<PageMark>,
+    /// `/Picture`: a stream holding the bytes of the image a watermark or background shows, as
+    /// they were given, so an editor can give the picture back after a save and reopen (the
+    /// mark's JSON names it only by its hash).
+    pub(crate) picture: Option<ObjRef>,
 }
 
 impl Private {
@@ -212,7 +216,15 @@ impl Private {
             alt: None,
             layer: mark.layer(),
             mark: Some(mark),
+            picture: None,
         }
+    }
+
+    /// This, with the picture kept in the stream `picture`.
+    #[must_use]
+    pub(super) const fn with_picture(mut self, picture: Option<ObjRef>) -> Self {
+        self.picture = picture;
+        self
     }
 
     /// `/Private`'s dictionary.
@@ -231,6 +243,9 @@ impl Private {
             && let Ok(json) = serde_json::to_string(mark)
         {
             d.insert("Mark", PdfString::literal(json.into_bytes()));
+        }
+        if let Some(picture) = self.picture {
+            d.insert("Picture", Object::Ref(picture));
         }
         if self.layer == ContentLayer::Behind {
             d.insert("Layer", Object::name("Behind"));
@@ -271,6 +286,10 @@ impl Private {
             (None, Some(Object::Bool(true))) => Some(Alt::Decorative),
             _ => None,
         };
+        let picture = match d.get("Picture") {
+            Some(Object::Ref(r)) => Some(*r),
+            _ => None,
+        };
         Some(Self {
             id,
             kind,
@@ -278,6 +297,7 @@ impl Private {
             alt,
             layer,
             mark,
+            picture,
         })
     }
 }

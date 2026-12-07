@@ -547,6 +547,12 @@ export class Engine implements ExternalStore<EngineState> {
     return session.client.pageMarks();
   }
 
+  /** The file of the picture the page mark `id` on page `index` shows, as the open document keeps it. */
+  async pageMarkPicture(index: number, id: string): Promise<Uint8Array | undefined> {
+    const session = await this.#session;
+    return session.client.pageMarkPicture(index, id);
+  }
+
   /** The runs of text page `index` shows as the open document's edits leave them, for the page marks dialog's overlap notice. */
   async textRuns(index: number): Promise<ContentTextRun[]> {
     const session = await this.#session;

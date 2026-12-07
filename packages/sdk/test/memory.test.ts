@@ -113,6 +113,14 @@ describe("a trap", () => {
     before.free();
   });
 
+  it("leaves a builder made as the first call after it working, in the fresh instance", () => {
+    trapWith(new WebAssembly.RuntimeError("unreachable"));
+    using builder = new Builder();
+    builder.page("A6").finish();
+    using built = builder.finish();
+    expect(built.pageCount).toBe(1);
+  });
+
   it("is also what a stack overflow inside the module is", () => {
     const v8 = trapWith(new RangeError("Maximum call stack size exceeded"));
     const firefox = trapWith(Object.assign(new Error("too much recursion"), { name: "InternalError" }));

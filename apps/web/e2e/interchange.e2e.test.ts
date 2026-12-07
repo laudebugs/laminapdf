@@ -331,10 +331,27 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
       .click();
     const second = page.locator('.lamina-page[data-page-index="1"]');
     await second.scrollIntoViewIfNeeded();
-    const box = await second.boundingBox();
-    if (box === null) throw new Error("page 2 isn't drawn");
-    // Page 2 may start above the window: click inside the part in view.
-    await page.mouse.click(box.x + 100, Math.max(box.y, 0) + 100);
+    // The middle of the 300 pt page, clear of its own note at its top left: a click a fixed distance
+    // from the window's top landed on that note wherever the scroll left the page there (macOS
+    // WebKit), and selected it instead of placing a second.
+    const middle = async () => {
+      const box = await second.boundingBox();
+      if (box === null) throw new Error("page 2 isn't drawn");
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const viewer = await page.locator(".web-viewer").boundingBox();
+    if (viewer === null) throw new Error("no viewer");
+    let point = await middle();
+    const off = point.y - (viewer.y + viewer.height / 2);
+    if (Math.abs(off) > viewer.height / 4) {
+      await page.mouse.move(viewer.x + viewer.width / 2, viewer.y + viewer.height / 2);
+      await page.mouse.wheel(0, off);
+      await soon(async () => Math.abs((await middle()).y - (viewer.y + viewer.height / 2))).toBeLessThan(
+        viewer.height / 4,
+      );
+      point = await middle();
+    }
+    await page.mouse.click(point.x, point.y);
     // The note is added after the click returns, which can take a while beside the toolbar's count.
     await soon(async () => notes(await savedPages(page))).toBe(own + 1);
     const before = await savedPages(page);

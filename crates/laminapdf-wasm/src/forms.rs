@@ -120,6 +120,10 @@ pub(crate) struct FormWidgetJs {
     /// The state it shows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+    /// The text a push button shows (document text). For a check box or radio button it is the
+    /// symbol's `ZapfDingbats` character, such as `4` for a tick.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 
 /// The order Tab visits a page's widgets in.
@@ -190,6 +194,7 @@ fn widget(w: WidgetInfo) -> FormWidgetJs {
         flags: w.flags,
         on_state: w.on_state,
         state: w.state,
+        caption: w.caption,
     }
 }
 

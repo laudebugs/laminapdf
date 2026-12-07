@@ -14,6 +14,7 @@ use super::{Behaviour, FieldBehaviour, FieldTrigger, recognise};
 use crate::disclosure::{Owner, Trigger};
 use crate::document::Document;
 use crate::forms::TerminalField;
+use crate::id::FieldId;
 use crate::outline::ActionKind;
 
 /// Scripts listed at most, so a file with a huge `/Next` graph stays bounded.
@@ -141,6 +142,49 @@ impl Document {
             return Ok(false);
         };
         Ok(self.inherited_action(start, FieldTrigger::Calculate.key())?.is_some())
+    }
+
+    /// The form's calculated fields in the order their calculations run: those `/AcroForm /CO`
+    /// lists first, in its order, then any it misses, in the form's order ([ISO 32000-2]
+    /// §12.7.3, Table 224). A field `/CO` names that has no calculation is left out, so the list
+    /// is exactly what [`SetCalculationOrder`] takes.
+    ///
+    /// [ISO 32000-2]: https://www.iso.org/standard/75839.html
+    /// [`SetCalculationOrder`]: https://docs.rs/laminapdf-ops/latest/laminapdf_ops/struct.SetCalculationOrder.html
+    ///
+    /// # Errors
+    /// As [`Document::form`] and [`Document::calculates`].
+    ///
+    /// Added in 0.10.0.
+    pub fn calculation_order(&self) -> Result<Vec<FieldId>> {
+        let form = self.form()?;
+        let mut calculated = Vec::new();
+        for field in &form.fields {
+            if self.calculates(field)?
+                && let Some(at) = field.id.as_lamina_id().obj_ref()
+            {
+                calculated.push((at, field.id.clone()));
+            }
+        }
+        let acro = match self.catalog()?.get("AcroForm") {
+            Some(v) => self.read(v)?.and_then(|o| o.as_dict().cloned()),
+            None => None,
+        };
+        let listed = match acro.as_ref().and_then(|a| a.get("CO")) {
+            Some(v) => match self.read(v)?.as_deref() {
+                Some(Object::Array(items)) => items.iter().filter_map(Object::as_ref).collect(),
+                _ => Vec::new(),
+            },
+            None => Vec::new(),
+        };
+        let mut order = Vec::with_capacity(calculated.len());
+        for at in listed {
+            if let Some(i) = calculated.iter().position(|(r, _)| *r == at) {
+                order.push(calculated.remove(i).1);
+            }
+        }
+        order.extend(calculated.into_iter().map(|(_, id)| id));
+        Ok(order)
     }
 
     /// The triggers (`K`, `F`, `V`, `C`) the object `object` holds in its own `/AA`, each with

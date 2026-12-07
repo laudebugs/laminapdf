@@ -57,9 +57,25 @@ export function designCommands(): Command<undefined>[] {
     designCommand("form-design.select", { icon: "select", keywords: ["pointer", "move"] }),
     ...DESIGN_TOOLS.map((tool) => {
       const item = DESIGN_TOOL_ITEMS[tool];
-      const command = designCommand(item.command, { icon: item.icon, keywords: item.keywords });
-      // A date field is a text field with a date format, which no op writes yet: the command says so.
-      return tool === "date" ? { ...command, enabled: () => laterMessage("form.design.dateLater") } : command;
+      return designCommand(item.command, { icon: item.icon, keywords: item.keywords });
+    }),
+    // A phone isn't offered Form design (P05): More says so instead.
+    {
+      ...designCommand("form-design.on-larger-screen", { icon: "text-field", keywords: ["phone"] }),
+      home: ["edit-menu"],
+      enabled: () => laterMessage("form.design.phone.reason"),
+    },
+    designCommand("form-design.edit-calculation-order", { keywords: ["calculation", "order", "total", "sum"] }),
+    designCommand("form-design.toggle-tab-order", {
+      icon: "tab-order",
+      keywords: ["tab", "order", "keyboard", "focus"],
+    }),
+    designCommand("form-design.set-tab-order", { keywords: ["tab", "order", "rows", "columns"] }),
+    designCommand("form-design.move-tab-stop-up", { keywords: ["tab", "order", "earlier"] }),
+    designCommand("form-design.move-tab-stop-down", { keywords: ["tab", "order", "later"] }),
+    designCommand("form-design.use-nearby-text", { home: ["inspector"], keywords: ["label", "accessible", "tooltip"] }),
+    designCommand("form-design.focus-next-unlabelled-field", {
+      keywords: ["label", "accessible", "screen reader", "missing"],
     }),
     designCommand("form-design.toggle-snap", { icon: "snap-to-grid", keywords: ["grid", "align", "guides"] }),
     designCommand("form-design.rename-field", { home: ["inspector"], keywords: ["name"] }),

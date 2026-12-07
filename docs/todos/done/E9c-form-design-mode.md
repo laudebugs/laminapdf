@@ -35,7 +35,7 @@ P05 in the web reader: the `formDesign` mode, its field tools (text, check box, 
 
 **Out of scope** (and which todo covers it)
 
-- Format, Validation, Calculation, the Calculation order dialog, tab order and labels → [E9h](../ready/E9h-behaviour-and-tab-order-ui.md)
+- Format, Validation, Calculation, the Calculation order dialog, tab order and labels → [E9h](../done/E9h-behaviour-and-tab-order-ui.md)
 - Detection → [E9i](../ready/E9i-field-detection-review-ui.md)
 - The desktop → [E9j](../ready/E9j-desktop-form-design.md)
 
@@ -94,6 +94,6 @@ None.
 ## Outcome and deviations
 
 - **Built.** The `form-design` mode (a tool of Edit, opened from Tools ▾ or the palette), `FormDesignLayer` in `@laminapdf/viewer`, the toolbar, the Fields tab's list and the inspector, with every change one undo step. A shared conflict gate asks about a certification once and about a lock every time; the banner is for a certification only.
-- **Deviations** are under "As built (E9c, web)" in [forms.md](../../design/paper/forms.md#p05-form-design-mode): Date is disabled until a format can be written; Hidden when printed, button text and seed values are not offered; Form design isn't withdrawn on a phone. [E9m](../ready/E9m-form-design-gaps.md) holds them.
+- **Deviations** are under "As built (E9c, web)" in [forms.md](../../design/paper/forms.md#p05-form-design-mode): Date is disabled until a format can be written; Hidden when printed, button text and seed values are not offered; Form design isn't withdrawn on a phone. [E9m](../done/E9m-form-design-gaps.md) holds them.
 - **Also fixed: an engine bug.** Undo after a save restored only part of a change, because the rebase read numbers and a stream's `/Length` back as written ([`record.rs`](../../../crates/laminapdf-ops/src/record.rs), `equivalent()`).
 - **Not run by anyone:** touch, real devices, screen readers, Acrobat, and the gallery screenshots.

@@ -35,4 +35,25 @@ impl WasmDocument {
         let marks = self.shared().borrow().page_marks(page).map_err(|e| lamina_error(&e))?;
         Ok(to_js(&marks))
     }
+
+    /// The bytes of the picture the page mark `id` on page `page` shows, as they were given when
+    /// it was added or last updated (a JPEG or PNG file); `undefined` for a mark with no picture
+    /// kept, or an `id` that is not a content ID.
+    ///
+    /// # Errors
+    /// `page-index-out-of-range`; reading errors.
+    #[wasm_bindgen(js_name = pageMarkPicture, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+    pub fn page_mark_picture(&self, page: u32, id: &str) -> JsResult<JsValue> {
+        let Some(id) = laminapdf::ContentId::new(id) else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let picture = self
+            .shared()
+            .borrow()
+            .page_mark_picture(page, &id)
+            .map_err(|e| lamina_error(&e))?;
+        Ok(picture.map_or(JsValue::UNDEFINED, |bytes| {
+            js_sys::Uint8Array::from(bytes.as_slice()).into()
+        }))
+    }
 }

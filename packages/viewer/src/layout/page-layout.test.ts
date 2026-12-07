@@ -42,6 +42,102 @@ describe("PageLayout", () => {
   });
 });
 
+describe("PageLayout, two pages side by side", () => {
+  it("pairs (1), (2, 3), (4, 5) by default and (1, 2), (3, 4) without the cover alone", () => {
+    const book = new PageLayout(sizes(5), { scale: 1, arrangement: "two-up" });
+    expect([0, 1, 2, 3, 4].map((i) => book.rowOf(i))).toEqual([
+      { first: 0, last: 0 },
+      { first: 1, last: 2 },
+      { first: 1, last: 2 },
+      { first: 3, last: 4 },
+      { first: 3, last: 4 },
+    ]);
+    const pairs = new PageLayout(sizes(5), { scale: 1, arrangement: "two-up", coverAlone: false });
+    expect([0, 2, 4].map((i) => pairs.rowOf(i))).toEqual([
+      { first: 0, last: 1 },
+      { first: 2, last: 3 },
+      { first: 4, last: 4 },
+    ]);
+  });
+
+  it("puts a pair side by side, the gap between them, centred in the viewport and in their row's height", () => {
+    const layout = new PageLayout([LETTER, LETTER, LANDSCAPE], { scale: 1, gap: 10, arrangement: "two-up" });
+    // Row 2: a letter page (612 × 792) and a landscape one (792 × 612), 1,414 px wide.
+    expect(layout.maxWidth).toBe(612 + 10 + 792);
+    const viewport = 2000;
+    const left = (viewport - (612 + 10 + 792)) / 2;
+    expect([layout.leftOf(1, viewport), layout.leftOf(2, viewport)]).toEqual([left, left + 612 + 10]);
+    const rowTop = 10 + 792 + 10;
+    expect([layout.offsetOf(1), layout.offsetOf(2)]).toEqual([rowTop, rowTop + (792 - 612) / 2]);
+    expect(layout.height).toBe(rowTop + 792 + 10);
+  });
+
+  it("finds a row's first page at an offset, and ranges over whole rows", () => {
+    const layout = new PageLayout([LETTER, LETTER, LETTER, LETTER], { scale: 1, gap: 10, arrangement: "two-up" });
+    const second = 10 + 792 + 10;
+    expect(layout.pageAt(second + 1)).toBe(1);
+    expect(layout.pageAt(second + 792 + 10 + 1)).toBe(3);
+    expect(layout.rangeIn(0, second + 1)).toEqual({ first: 0, last: 2 });
+    expect(layout.rangeIn(second, second + 100)).toEqual({ first: 1, last: 2 });
+  });
+
+  it("leaves an odd last page alone in its row, centred", () => {
+    const layout = new PageLayout([LETTER, LETTER], { scale: 1, gap: 10, arrangement: "two-up", coverAlone: false });
+    const alone = new PageLayout([LETTER, LETTER, LETTER], {
+      scale: 1,
+      gap: 10,
+      arrangement: "two-up",
+      coverAlone: false,
+    });
+    expect(alone.rowOf(2)).toEqual({ first: 2, last: 2 });
+    expect(alone.leftOf(2, 2000)).toBe((2000 - 612) / 2);
+    expect(layout.leftOf(0, 2000)).toBe((2000 - (612 + 10 + 612)) / 2);
+  });
+
+  it("builds 10,000 pages in n steps and finds a row in log2(n / 2) steps", () => {
+    const layout = new PageLayout(sizes(10_000), { scale: 1, arrangement: "two-up" });
+    expect(layout.operations).toBe(10_000);
+    layout.operations = 0;
+    layout.pageAt(layout.height / 2);
+    expect(layout.operations).toBeLessThanOrEqual(Math.ceil(Math.log2(5_001)));
+  });
+
+  it("gives every offset in a page's box to that page's row", () => {
+    const layout = new PageLayout(sizes(41), { scale: 1.3, gap: 12, rotation: 90, arrangement: "two-up" });
+    for (let i = 0; i < layout.pageCount; i++) {
+      const row = layout.rowOf(i);
+      for (const at of [0, 0.5, 0.999]) {
+        const y = layout.offsetOf(i) + at * (layout.heights[i] as number);
+        expect(layout.pageAt(y)).toBe(row.first);
+        const range = layout.rangeIn(y, y + 1);
+        expect(range.first <= i && i <= range.last).toBe(true);
+      }
+    }
+  });
+});
+
+describe("PageLayout, one page at a time", () => {
+  it("holds only the page shown, the others above the scroll area", () => {
+    const layout = new PageLayout([LETTER, LANDSCAPE, LETTER], { scale: 1, gap: 10, arrangement: "single", page: 1 });
+    expect(layout.height).toBe(10 + 612 + 10);
+    expect(layout.offsetOf(1)).toBe(10);
+    expect(layout.offsetOf(0) + (layout.heights[0] as number)).toBeLessThan(0);
+    expect(layout.offsetOf(2) + (layout.heights[2] as number)).toBeLessThan(0);
+    expect(layout.maxWidth).toBe(792);
+  });
+
+  it("finds the page shown at every offset, and only it in range", () => {
+    const layout = new PageLayout(sizes(7), { scale: 1, arrangement: "single", page: 4 });
+    expect([layout.pageAt(-100), layout.pageAt(0), layout.pageAt(1e9)]).toEqual([4, 4, 4]);
+    expect(layout.rangeIn(0, 1e9)).toEqual({ first: 4, last: 4 });
+  });
+
+  it("clamps the page shown into the document", () => {
+    expect(new PageLayout(sizes(3), { scale: 1, arrangement: "single", page: 9 }).pageAt(0)).toBe(2);
+    expect(new PageLayout(sizes(3), { scale: 1, arrangement: "single", page: -1 }).pageAt(0)).toBe(0);
+  });
+});
+
 describe("keptTop", () => {
   const four = [LETTER, LETTER, LETTER, LETTER];
   // Page 1 turned a quarter: 612 pt tall instead of 792.

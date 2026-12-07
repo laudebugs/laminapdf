@@ -2,6 +2,7 @@
 
 - Status: Accepted (2026-10-31, when C2a's PR merges)
 - Date: 2026-10-31
+- Amended 2026-12-06 ([D9h](../todos/done/D9h-viewer-two-page-and-continuous-layouts.md)): §1's page virtualiser lays pages out in rows, not in one column. A row holds one page (Continuous, the column it was), two side by side (Two pages: the first page alone, then pairs, each page centred in its row's height) or the one page shown (Single page, with the others above the scroll area). Row tops are prefix sums, so the page at a scroll offset is still a binary search, now over rows, and a zoom costs one pass. The visible range is every page of the rows the viewport crosses, and the current page is the first page of the row under the viewport's centre.
 
 ## Context
 
@@ -35,7 +36,7 @@ The [C1b spike](../../spikes/pdfium-wasm/README.md) measured the worker on one m
 
 - **`@laminapdf/viewer`** is framework-free TypeScript with no React import. That is enforced by a dependency check in `cargo xtask check ts` (C3a). It holds:
   - the worker RPC client;
-  - the prefix-sum page virtualiser with zoom anchoring;
+  - the prefix-sum page virtualiser with zoom anchoring, which lays pages out in rows (amended 2026-12-06);
   - the canvas pool;
   - the tile scheduler (low-resolution pass, then sharp 256–512 px tiles, cancelled on scroll and zoom);
   - the DOM text layer, the find controller and the link layer;

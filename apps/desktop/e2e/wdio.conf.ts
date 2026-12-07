@@ -85,6 +85,7 @@ export const config: WebdriverIO.Config = {
     "sidebar",
     "find",
     "navigation",
+    "page-layout",
     "settings",
     "print",
     "edit-session",

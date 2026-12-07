@@ -30,7 +30,7 @@ import type { ProtectFlow } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { EditMenuId } from "./edit-menu.ts";
-import { FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
+import { FORM_DESIGN, FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
 import { REDACT_INSPECTOR } from "./redact/ids.ts";
 import type { SaveFlow } from "./save-flow.ts";
@@ -368,8 +368,13 @@ function useActions(
 ): EditActions {
   const { engine, layout, viewer, flow, modes, toasts, organise, organising, protectActions } = parts;
   const { unsaved, threads, claimsAtRisk } = parts.session;
-  // A phone isn't offered Redact (G08): its commands say so instead.
+  // A phone isn't offered Redact (G08) or Form design (P05): their commands say so instead.
   const phone = usePhone();
+  // Form design's commands leave a phone, so a window narrowed to one while the mode is on goes back
+  // to Edit rather than keep a mode whose Done and tools no longer run.
+  useEffect(() => {
+    if (phone && modes.getState().current === FORM_DESIGN) modes.switchTo("edit");
+  }, [phone, modes]);
   return useMemo(
     () =>
       later === undefined || viewer === undefined || flow === undefined
@@ -377,7 +382,7 @@ function useActions(
         : {
             ...later.editActions(engine, layout, viewer, flow, { unsaved, threads, claimsAtRisk }),
             ...later.commentActions(viewer, modes),
-            ...later.fieldActions(viewer, modes, layout),
+            ...later.fieldActions(viewer, modes, layout, phone),
             ...later.contentActions(viewer, modes),
             ...later.sanitiseActions(engine, viewer, modes, toasts),
             ...later.redactActions(viewer, modes, phone),

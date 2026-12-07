@@ -42,6 +42,24 @@
     background-color: var(--swatch);
   }
 
+  /* "Custom…": a dashed circle with a plus until a custom colour is chosen, then that colour. */
+  .paper-swatch[data-custom] .paper-swatch-dot {
+    background-color: var(--swatch);
+  }
+
+  .paper-swatch[data-empty] .paper-swatch-dot {
+    display: grid;
+    place-items: center;
+    border-style: dashed;
+    color: var(--paper-muted);
+    font: var(--paper-type-caption);
+    line-height: 1;
+  }
+
+  .paper-swatch[data-empty] .paper-swatch-dot::after {
+    content: "+";
+  }
+
   .paper-swatch[data-selected] .paper-swatch-dot {
     outline: var(--ui-ring-outline) solid var(--paper-text);
     outline-offset: var(--paper-focus-ring-offset-tight);
@@ -52,6 +70,35 @@
 
   .paper-swatch-group[data-size="28"] .paper-swatch[data-selected] .paper-swatch-dot {
     outline-offset: var(--paper-focus-ring-offset);
+  }
+
+  .paper-colour-picker {
+    display: grid;
+    gap: var(--paper-space-8);
+    padding: var(--paper-space-8);
+    inline-size: 14rem;
+  }
+
+  .paper-colour-area {
+    block-size: 8rem;
+    border-radius: var(--paper-radius-6);
+  }
+
+  .paper-colour-slider .paper-colour-track {
+    block-size: var(--paper-space-16);
+    border-radius: var(--paper-radius-pill);
+  }
+
+  .paper-colour-thumb {
+    inline-size: var(--paper-space-16);
+    block-size: var(--paper-space-16);
+    border: calc(2 * var(--paper-border-width)) solid var(--paper-surface);
+    border-radius: var(--paper-radius-pill);
+    box-shadow: 0 0 0 var(--paper-border-width) var(--paper-text);
+  }
+
+  .paper-colour-thumb[data-focus-visible] {
+    outline: var(--ui-ring-outline) solid var(--paper-text);
   }
 
   @media (forced-colors: active) {

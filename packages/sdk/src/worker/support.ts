@@ -85,6 +85,7 @@ export const DOCUMENT_METHODS = {
   validateField: 2,
   fieldAccepts: 2,
   calculate: 0,
+  calculationOrder: 0,
   fillForm: 2,
   importFormData: 2,
   exportFormData: 2,

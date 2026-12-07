@@ -647,6 +647,39 @@ fn the_calculation_order_takes_exactly_the_calculated_fields_in_any_order() {
 }
 
 #[test]
+fn the_calculation_order_reads_back_as_set_and_lists_a_field_co_misses_last() {
+    let mut doc = scripts();
+    let names = |doc: &Document| -> Vec<String> {
+        let form = doc.form().unwrap();
+        doc.calculation_order()
+            .unwrap()
+            .iter()
+            .map(|id| form.field(id).unwrap().name.clone())
+            .collect()
+    };
+    let read = names(&doc);
+    let listed = calculation_order(&doc);
+    let mut expected = listed.clone();
+    expected.extend(read.iter().filter(|n| !listed.contains(n)).cloned());
+    assert_eq!(
+        read, expected,
+        "/CO's order first, then the calculated fields it misses"
+    );
+    let mut rotated: Vec<_> = read.iter().map(|n| field(&doc, n).id).collect();
+    rotated.rotate_left(1);
+    apply(&mut doc, SetCalculationOrder::new(rotated.clone())).unwrap();
+    assert_eq!(doc.calculation_order().unwrap(), rotated);
+    // A new calculation joins the end, as the op appends it to /CO.
+    let qty = field(&doc, "qty").id;
+    apply(
+        &mut doc,
+        SetFieldBehaviour::new(qty.clone()).with_calculate(Some(CalculateSpec::new(FunctionSpec::Sum, ["euros"]))),
+    )
+    .unwrap();
+    assert_eq!(doc.calculation_order().unwrap().last(), Some(&qty));
+}
+
+#[test]
 fn a_form_without_calculations_takes_an_empty_order_and_loses_its_entry() {
     let mut doc = scripts();
     let calculated: Vec<_> = calculation_order(&doc).iter().map(|n| field(&doc, n).id).collect();

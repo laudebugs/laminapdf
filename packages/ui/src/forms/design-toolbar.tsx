@@ -1,5 +1,6 @@
-// Form design's toolbar (Paper P05), under the top bar while the mode is on: "Form design", Select
-// and the eight field tools, then Snap to grid, the field count and Done. Each control is its
+// Form design's toolbar (Paper P05, P06), under the top bar while the mode is on: "Form design",
+// Select and the eight field tools (a note while Tab order is on), then Tab order, Snap to grid,
+// the fields without a label (in tab order mode), the field count and Done. Each control is its
 // command's view, so it is disabled, with the reason, when the command can't run. The hint under
 // it names the keys, and what the tool in hand does.
 
@@ -21,6 +22,10 @@ export interface FormDesignToolbarProps {
   readonly count: number;
   /** The keys, or what the tool in hand does, for a polite live region. */
   readonly hint: string;
+  /** Tab order mode is on: the field tools pause. */
+  readonly tabOrder?: boolean;
+  /** How many fields have no accessible label. */
+  readonly unlabelled?: number;
 }
 
 /** One tool's toggle, bound to its command: disabled with the command's reason. */
@@ -43,26 +48,49 @@ function ToolButton({ tool, on }: { tool: DesignTool; on: boolean }): ReactNode 
 }
 
 /** Form design's toolbar. */
-export function FormDesignToolbar({ tool, snap, count, hint }: FormDesignToolbarProps): ReactNode {
+export function FormDesignToolbar({
+  tool,
+  snap,
+  count,
+  hint,
+  tabOrder = false,
+  unlabelled = 0,
+}: FormDesignToolbarProps): ReactNode {
   const select = useCommand("form-design.select");
+  const tabs = useCommand("form-design.toggle-tab-order");
+  const next = useCommand("form-design.focus-next-unlabelled-field");
   const toggle = useCommand("form-design.toggle-snap");
   const done = useCommand("form-design.close-tool");
   return (
     <Toolbar className="paper-form-toolbar paper-design-toolbar" aria-label={laterMessage("form.design.toolbar")}>
       <span className="paper-design-title">{laterMessage("form.design.title")}</span>
-      <ToolToggle
-        icon="select"
-        isSelected={tool === undefined}
-        isDisabled={select.availability.state !== "available"}
-        data-tool="select"
-        onChange={() => select.run()}
-      >
-        {laterMessage("form.design.tool.select")}
-      </ToolToggle>
-      {DESIGN_TOOLS.map((id) => (
-        <ToolButton key={id} tool={id} on={tool === id} />
-      ))}
+      {tabOrder ? (
+        <span className="paper-design-paused">{laterMessage("form.tabs.paused")}</span>
+      ) : (
+        <>
+          <ToolToggle
+            icon="select"
+            isSelected={tool === undefined}
+            isDisabled={select.availability.state !== "available"}
+            data-tool="select"
+            onChange={() => select.run()}
+          >
+            {laterMessage("form.design.tool.select")}
+          </ToolToggle>
+          {DESIGN_TOOLS.map((id) => (
+            <ToolButton key={id} tool={id} on={tool === id} />
+          ))}
+        </>
+      )}
       <span className="paper-form-toolbar-sep" aria-hidden="true" />
+      <ToolToggle
+        icon="tab-order"
+        isSelected={tabOrder}
+        isDisabled={tabs.availability.state !== "available"}
+        onChange={() => tabs.run()}
+      >
+        {laterMessage("form.tabs.toggle")}
+      </ToolToggle>
       <ToolToggle
         icon="snap-to-grid"
         isSelected={snap}
@@ -71,6 +99,17 @@ export function FormDesignToolbar({ tool, snap, count, hint }: FormDesignToolbar
       >
         {laterMessage("form.design.snap")}
       </ToolToggle>
+      {tabOrder && unlabelled > 0 ? (
+        // Only in tab order mode, where the paused tools leave room: the palette has the command too.
+        <Button
+          size={30}
+          icon="warning"
+          isDisabled={next.availability.state !== "available"}
+          onPress={() => next.run()}
+        >
+          {laterCountMessage(unlabelled, { one: "form.tabs.unlabelled.one", many: "form.tabs.unlabelled.many" })}
+        </Button>
+      ) : null}
       <span className="paper-design-count">
         {laterCountMessage(count, { one: "form.design.count.one", many: "form.design.count.many" })}
       </span>
