@@ -14,6 +14,7 @@
 - Amended 2026-11-15 ([D6d](../todos/done/D6d-windows-signing.md)): §10 records how the Windows installers register for PDFs without Tauri's association, which would make Lamina PDF the default.
 - Amended 2026-12-02 ([#938](https://github.com/laudebugs/laminapdf/issues/938)): §3 records that the engine links content editing, and the installer budget it costs.
 - Amended 2026-12-06 ([E6j](../todos/done/E6j-desktop-content-tools.md)): §2 and §10. A picture dropped on a window or pasted from the OS clipboard goes to Edit mode through the main process, which reads it and hands the webview its bytes. A picture the clipboard holds as pixels is the only file the main process decodes, through `arboard`.
+- Amended 2026-12-07 ([D9c](../todos/done/D9c-desktop-find-in-document.md)): §3. The engine answers `Query::PageText`, a page's text runs and every glyph's quad, read with the extractor the web reader's worker runs, and find searches those pages in the webview. Any answer too large for one frame is refused with `TooLarge`, as an oversized tile is, rather than dropped with no reply.
 
 ## Context
 

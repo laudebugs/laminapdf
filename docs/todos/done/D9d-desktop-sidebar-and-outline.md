@@ -32,7 +32,7 @@ Give the desktop a sidebar that opens with View ▸ Toggle sidebar and holds the
 - Extract the rail and its Thumbnails and Outline tabs into a shared package; the web uses them from there with no change in behaviour.
 - The desktop's outline read in the engine and client, and the tabs in the desktop, with click-to-go-to-page and the current page highlighted.
 - `view.toggle-sidebar` enabled in the desktop through `shellActions` with `rail: true` while a document is open, and ticked while the sidebar is open; the rail's width and open state remembered per window.
-- The Results tab shows once [D9c](../ongoing/D9c-desktop-find-in-document.md) has landed, as a follow-up line in that PR or this one, whichever merges second.
+- The Results tab shows once [D9c](../done/D9c-desktop-find-in-document.md) has landed, as a follow-up line in that PR or this one, whichever merges second.
 
 **Out of scope**
 
@@ -76,7 +76,7 @@ Give the desktop a sidebar that opens with View ▸ Toggle sidebar and holds the
 
 ## Risks and open questions
 
-- **Soft dependency on D9c.** The Results tab shares the find results of [D9c](../ongoing/D9c-desktop-find-in-document.md). Whichever merges second adds the tab; the rest of this todo does not wait.
+- **Soft dependency on D9c.** The Results tab shares the find results of [D9c](../done/D9c-desktop-find-in-document.md). Whichever merges second adds the tab; the rest of this todo does not wait.
 - **The move.** The rail leans on web-only types; the interface may need two PRs. The first moves it with no desktop change.
 - **Thumbnails at scale.** Reuse the Organise mode's thumbnail path and its cancel rules.
 - **Outline destinations.** Named destinations and actions need the engine's reads; unsupported ones go to the page or do nothing, and the PR says which.
