@@ -15,7 +15,8 @@ use serde::Serialize;
 use crate::content_data::{PageObjectData, PathDetailsData, TextRunData};
 use crate::navigation_data::{AttachmentData, InitialViewData, NamedDestinationData, OutlineData, TargetData, XmpData};
 
-/// Room left in a frame for an answer's header and fixed fields.
+/// Room left in a frame for its header and fixed fields, below `MAX_FRAME`: every answer, tile
+/// and file read the engine sends stays this far under it.
 pub(crate) const FRAME_SLACK: usize = 4096;
 
 /// The error code of an answer too large for one frame.
