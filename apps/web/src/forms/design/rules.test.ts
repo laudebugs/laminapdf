@@ -126,6 +126,19 @@ describe("the ops", () => {
     });
   });
 
+  it("makes a date field a text field with the first date pattern, in the one op", () => {
+    const rect = userRect(toUser, [10, 20, 160, 40]);
+    expect(createOp("date", "date_1", [{ page: "p1.0", rect }], WORDS)).toEqual({
+      op: "createField",
+      args: {
+        name: "date_1",
+        kind: { type: "text" },
+        format: { type: "date", pattern: "mm/dd/yyyy" },
+        widgets: [{ page: "p1.0", rect }],
+      },
+    });
+  });
+
   it("gives a dropdown options, a radio group an export value for each button and a button a caption", () => {
     const rect = userRect(toUser, [10, 20, 110, 40]);
     const widgets = [

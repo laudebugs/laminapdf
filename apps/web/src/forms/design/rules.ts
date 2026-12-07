@@ -1,7 +1,7 @@
 // Form design's rules, with nothing to draw (Paper P05): the field tools' sizes and names, the ops
 // one tool, key or inspector change makes, a field's name checked against the form's, and what the
-// layer and the inspector are given. They import no package value but the page frame's arithmetic,
-// so they run in Node with the app's tests.
+// layer and the inspector are given. They import no package value but the page frame's arithmetic
+// and the Format section's date patterns, and run in Node with the app's tests.
 
 import type { FormField, Op } from "@laminapdf/sdk";
 import {
