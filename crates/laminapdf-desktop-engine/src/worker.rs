@@ -20,11 +20,9 @@ use laminapdf_render::{
 
 use crate::limits;
 use crate::outbox::Outbox;
+use crate::query::FRAME_SLACK;
 use crate::queue::{Job, Queue};
 use crate::remote::{Ranges, RemoteSource};
-
-/// Room left in a tile's frame for its header and fixed fields.
-const TILE_FRAME_SLACK: usize = 4096;
 
 /// A document the engine holds.
 enum Doc {
@@ -347,7 +345,7 @@ impl Worker {
             opened.facts = None;
         }
         // Room in the frame for the header besides the bytes.
-        let max_read = MAX_FRAME.saturating_sub(u32::try_from(TILE_FRAME_SLACK).unwrap_or(u32::MAX));
+        let max_read = MAX_FRAME.saturating_sub(u32::try_from(FRAME_SLACK).unwrap_or(u32::MAX));
         match crate::save::run(opened, self.backend.as_deref(), &self.limits, call, max_read) {
             Ok((answer, payload)) => self.send_payload(
                 &FromEngine::Saved {
@@ -405,7 +403,7 @@ impl Worker {
             Err(error) => return self.error(req, kind_of(error.code()), error.code().into()),
         };
         let len = plan.byte_len();
-        if len.saturating_add(TILE_FRAME_SLACK) > MAX_FRAME as usize {
+        if len.saturating_add(FRAME_SLACK) > MAX_FRAME as usize {
             return self.error(req, FailureKind::TooLarge, "the tile is larger than one frame".into());
         }
         let mut pixels = vec![0_u8; len];
@@ -554,7 +552,7 @@ pub(crate) fn kind_of(code: &str) -> FailureKind {
     match code {
         "wrong-password" | "password-required" => FailureKind::WrongPassword,
         "limit-exceeded" => FailureKind::Limit,
-        "render-too-large" => FailureKind::TooLarge,
+        "render-too-large" | crate::query::ANSWER_TOO_LARGE => FailureKind::TooLarge,
         "page-index-out-of-range" => FailureKind::PageOutOfRange,
         "source" | "data-pending" => FailureKind::Io,
         "cancelled" => FailureKind::Cancelled,

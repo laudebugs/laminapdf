@@ -9,18 +9,38 @@ use laminapdf::extract::{PageText, TextOptions};
 use laminapdf::{
     Document, EditText, ModificationClass, OpLog, PageGeometry, Restriction, SignatureInfo, UserSpaceRect, Violation,
 };
-use laminapdf_desktop_protocol::Query;
+use laminapdf_desktop_protocol::{MAX_FRAME, Query};
 use serde::Serialize;
 
 use crate::content_data::{PageObjectData, PathDetailsData, TextRunData};
 use crate::navigation_data::{AttachmentData, InitialViewData, NamedDestinationData, OutlineData, TargetData, XmpData};
 
+/// Room left in a frame for an answer's header and fixed fields.
+pub(crate) const FRAME_SLACK: usize = 4096;
+
+/// The error code of an answer too large for one frame.
+pub(crate) const ANSWER_TOO_LARGE: &str = "answer-too-large";
+
 /// The answer to `query` on `doc`, as JSON.
 ///
 /// # Errors
 /// The read's error code: `invalid-op-log` for a log that isn't one, `page-index-out-of-range`,
-/// the reading errors.
+/// the reading errors, and [`ANSWER_TOO_LARGE`] for an answer one frame can't carry (a page of
+/// hundreds of thousands of glyphs), which the pipe would otherwise drop with no reply.
 pub(crate) fn answer(doc: &Document, query: &Query) -> Result<String, String> {
+    within_frame(read(doc, query)?, usize::try_from(MAX_FRAME).unwrap_or(usize::MAX))
+}
+
+/// `json`, or [`ANSWER_TOO_LARGE`] when it and the frame's other fields pass `max` bytes.
+fn within_frame(json: String, max: usize) -> Result<String, String> {
+    if json.len().saturating_add(FRAME_SLACK) > max {
+        return Err(ANSWER_TOO_LARGE.to_owned());
+    }
+    Ok(json)
+}
+
+/// The answer to `query` on `doc`, as JSON, however large.
+fn read(doc: &Document, query: &Query) -> Result<String, String> {
     let code = |error: laminapdf::Error| error.code().to_owned();
     let json = match query {
         Query::WouldViolate { log } => {
@@ -369,6 +389,16 @@ mod tests {
                 vec!["dash", "fill", "lineWidth", "path", "stroke"],
                 vec!["bounds", "fontName", "fontSize", "line", "run", "text"],
             )
+        );
+    }
+
+    #[test]
+    fn an_answer_past_one_frame_should_answer_its_code() {
+        let page = answer(&open("golden/hello.pdf"), &Query::PageText { index: 0 }).expect("answers");
+        // The same answer, with a frame just too small to carry it.
+        assert_eq!(
+            within_frame(page.clone(), page.len() + FRAME_SLACK - 1),
+            Err(ANSWER_TOO_LARGE.to_owned())
         );
     }
 
