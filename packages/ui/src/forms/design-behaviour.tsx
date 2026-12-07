@@ -96,7 +96,13 @@ const SEPARATORS: readonly DesignSeparator[] = ["commaDot", "dot", "dotComma", "
 const NEGATIVES: readonly DesignNegative[] = ["minus", "red", "parentheses", "redParentheses"];
 const FUNCTIONS: readonly DesignFunction[] = ["sum", "average", "product", "minimum", "maximum"];
 /** Acrobat's date and time patterns, as its own Format tab offers them; the Date tool uses the first. */
-export const DATE_PATTERNS: readonly string[] = ["mm/dd/yyyy", "dd/mm/yyyy", "yyyy-mm-dd", "d mmm yyyy", "mmmm d, yyyy"];
+export const DATE_PATTERNS: readonly string[] = [
+  "mm/dd/yyyy",
+  "dd/mm/yyyy",
+  "yyyy-mm-dd",
+  "d mmm yyyy",
+  "mmmm d, yyyy",
+];
 const TIME_PATTERNS = ["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"];
 
 /** What the Format select shows for `format`. */

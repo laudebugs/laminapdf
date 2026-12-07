@@ -715,7 +715,7 @@ describe(`Form design (${BROWSER})`, () => {
     // One undo takes back the field and its format together.
     await page.getByRole("button", { name: /^Undo / }).click();
     await changes(page, 0);
-    expect(await widget(page, "date_1").count()).toBe(0);
+    await expect.poll(() => widget(page, "date_1").count()).toBe(0);
     await page.getByRole("button", { name: /^Redo / }).click();
     await widget(page, "date_1").waitFor();
     await changes(page, 1);
