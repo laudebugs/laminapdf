@@ -46,7 +46,7 @@ Let a person choose how the desktop reader looks: the theme (Light, Dark, High c
 **Out of scope**
 
 - Page layout (Single, Two pages, Continuous): [D9h](../done/D9h-viewer-two-page-and-continuous-layouts.md). Its menu items stay disabled until that todo lands.
-- Reader mode's own text settings: [D9e](../ready/D9e-desktop-reader-mode.md).
+- Reader mode's own text settings: [D9e](../ongoing/D9e-desktop-reader-mode.md).
 - New themes or accents the web lacks.
 
 ## Tasks
