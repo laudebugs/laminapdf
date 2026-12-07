@@ -3,7 +3,7 @@
 // useSyncExternalStore with a selector, so a component re-renders only when its slice changes,
 // not on every scroll frame.
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReaderController } from "./reader-controller.js";
 import type { ReaderState } from "./reader-machine.js";
 
@@ -46,4 +46,17 @@ export function useMediaQuery(query: string): boolean {
     return () => list.removeEventListener("change", update);
   }, [query]);
   return matches;
+}
+
+/**
+ * A ref that holds `value` from the latest render, for handlers and effects that run later:
+ * written in a layout effect after each commit (a render must not write a ref), so before any
+ * passive effect or later handler reads it.
+ */
+export function useLatest<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
 }

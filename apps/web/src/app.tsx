@@ -33,6 +33,7 @@ import {
   type RailTab,
   type ReaderController,
   type ReaderError,
+  type ReaderMode,
   ReaderShell,
   type ReaderState,
   ReaderTopBar,
@@ -48,6 +49,7 @@ import {
   ToastRegion,
   useFind,
   useGatedEntries,
+  useReaderMode,
   useReaderState,
   useShell,
   useStoreState,
@@ -72,7 +74,7 @@ import { type Output, type OutputCommand, useOutput } from "./output.tsx";
 import { usePageAppearance } from "./page-appearance.tsx";
 import { usePageLayout } from "./page-layout.ts";
 import { type OutlineEditor, railTabs } from "./rail.tsx";
-import { type ReaderMode, useReaderMode } from "./reader-mode.tsx";
+import { readerModeHost } from "./reader-mode.ts";
 import { type Recent, useRecent } from "./recent.tsx";
 import { useReplace } from "./replace.ts";
 import type { SelectionSurfaces } from "./selection.tsx";
@@ -732,7 +734,8 @@ function useDocumentChrome(options: {
   const rail = tabs.length > 0;
   const history = useHistory(shown, pages);
   const selection = useSelection(shown, find, platform, KEYS);
-  const reading = useReaderMode(engine, shell.layout, platform, shown, open ? state.file : undefined);
+  const readerHost = useMemo(() => readerModeHost(engine), [engine]);
+  const reading = useReaderMode(readerHost, pages, shell.layout, platform, shown, open ? state.file : undefined);
   const actions = {
     ...find.actions,
     ...history.actions,

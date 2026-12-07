@@ -1,39 +1,83 @@
-// Reader mode (R14) in the web reader: the Reader toggle swaps the page view for the reading
-// column of the open document's reflow (read once per document by the worker), keeps the place
-// both ways, draws figures, formulas and tables as crops of their page, and keeps the reader's
-// settings (text size, line spacing, line length) in platform storage, for every document.
+// Reader mode (R14) in a reader, the web's or the desktop's. The Reader toggle swaps the page view
+// for a reading column of the open document's reflow, which the host reads once per document.
+// The mode keeps the place both ways, draws figures, formulas and tables as crops of their page,
+// and keeps the reader's settings (text size, line spacing, line length) in platform storage, for
+// every document. What differs between the readers (the reflow, the crops' pixels, loading the
+// column's code) is the host's.
 
-import {
-  DEFAULT_READER_SETTINGS,
-  Inspector,
-  message,
-  type Platform,
-  pageLabel,
-  type ReaderBlock,
-  type ReaderSettings,
-  type ReaderViewContent,
-  readerTextSize,
-  type ShellLayout,
-  StatusBarItem,
-  switchView,
-  useStoreState,
-} from "@laminapdf/ui";
-import type * as ReaderModeParts from "@laminapdf/ui/reader-mode";
-import type { Viewer } from "@laminapdf/viewer";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { StatusBarItem } from "../components/status-bar.js";
+import { message } from "../messages.js";
+import type { Platform } from "../platform/types.js";
+import { Inspector } from "../shell/inspector.js";
+import type { ShellLayout } from "../shell/layout.js";
+import { useLatest, useStoreState } from "../state/hooks.js";
+import { switchView } from "../view-switch.js";
+import { pageLabel } from "./outline-model.js";
+import { cropClip, cropScale } from "./reader-crop.js";
+import { type OriginBox, type OriginViewer, outlineOrigin } from "./reader-origin.js";
+import { DEFAULT_READER_SETTINGS, type ReaderSettings, readerTextSize } from "./reader-settings.js";
+import { blockAt, type ReaderReflowBlock } from "./reader-start.js";
+import type { ReaderBlock, ReaderSettingsPanel, ReaderView, ReaderViewContent } from "./reader-view.js";
 
 /**
- * The column and its settings panel, loaded when reader mode first turns on, so they aren't in the
- * startup script (#380). They are loaded before the view switches, not by `lazy`, so the view
- * transition never captures an empty fallback for the column.
+ * The column and its settings panel, which a reader loads when reader mode first turns on, so they
+ * aren't in its startup script (#380): `@laminapdf/ui/reader-mode` fits it. They are loaded before
+ * the view switches, not by `lazy`, so the view transition never captures an empty fallback.
  */
-type Parts = Pick<typeof ReaderModeParts, "ReaderView" | "ReaderSettingsPanel">;
-const loadParts = (): Promise<Parts> => import("./later.ts");
+export interface ReaderModeParts {
+  /** The reading column. */
+  readonly ReaderView: typeof ReaderView;
+  /** The settings panel: text size, line spacing and line length. */
+  readonly ReaderSettingsPanel: typeof ReaderSettingsPanel;
+}
 
-import { cropClip, cropScale } from "./reader-crop.ts";
-import { type OriginBox, outlineOrigin } from "./reader-origin.ts";
-import { blockAt } from "./reader-start.ts";
-import type { DocumentReflow, Engine } from "./session.ts";
+/**
+ * A document's reflow as reader mode reads it: the SDK's `Reflow` fits it. `available` false
+ * means the document can't be read as a column; `source` `approximate` means the column is the
+ * extractor's guess rather than the document's tags, and `reason` says why.
+ */
+export interface ReaderReflow {
+  readonly available: boolean;
+  readonly source: string;
+  readonly reason?: string;
+  readonly lang?: string;
+  readonly blocks: readonly ReaderReflowBlock[];
+}
+
+/** A page as reader mode names and crops it: its size in points and its label, if any. */
+export interface ReaderPage {
+  readonly width: number;
+  readonly height: number;
+  readonly label?: string;
+}
+
+/** What reader mode needs of the page view: `Viewer` from `@laminapdf/viewer` fits it. */
+export interface ReaderModeViewer extends OriginViewer {
+  /** The point of the page under (`x`, `y`) CSS px from the viewport's top-left, `y` in shares of the page's height. */
+  pointAt(x: number, y: number): { readonly page: number; readonly y: number } | undefined;
+  /** Scrolls `page`'s point `y` (points from its top) to the viewport's top. */
+  goToDestination(target: { page: number; view: { kind: "at"; y: number } }): void;
+}
+
+/** What reader mode reads through the reader's engine. */
+export interface ReaderModeHost {
+  /** The open document's reflow: read once per document, rejected when it can't be read. */
+  reflow(): Promise<ReaderReflow>;
+  /** Draws `clip` (pixels at `scale`) of `page`; the caller closes the bitmap. */
+  renderPart(
+    request: {
+      page: number;
+      scale: number;
+      clip: { x: number; y: number; width: number; height: number };
+    },
+    signal: AbortSignal,
+  ): Promise<{ readonly bitmap: ImageBitmap }>;
+  /** Loads the column and its settings panel. */
+  loadParts(): Promise<ReaderModeParts>;
+}
+
+type Parts = ReaderModeParts;
 
 /** The inspector content id of the reader settings panel. */
 const READER_SETTINGS_PANEL = "reader-settings";
@@ -42,7 +86,7 @@ const READER_SETTINGS_PANEL = "reader-settings";
 const SETTINGS_KEY = "reader-settings";
 
 /** One block of the open document's reflow. */
-type Block = DocumentReflow["blocks"][number];
+type Block = ReaderReflowBlock;
 
 /** The settings stored under `SETTINGS_KEY`, or the defaults where they are missing or wrong. */
 function settingsFrom(value: unknown): ReaderSettings {
@@ -114,10 +158,18 @@ function useNearView(target: RefObject<HTMLElement | null>): boolean {
 }
 
 /**
- * A crop: the block's part of its page, drawn by the document worker at twice the device's pixels
+ * A crop: the block's part of its page, drawn through the host's `renderPart` at twice the device's pixels
  * per point (less for a crop too big for the renderer's limits), while it is near the view.
  */
-function Crop({ engine, block }: { engine: Engine; block: Block }): ReactNode {
+function Crop({
+  host,
+  pages,
+  block,
+}: {
+  host: ReaderModeHost;
+  pages: { readonly current: readonly ReaderPage[] };
+  block: Block;
+}): ReactNode {
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNearView(canvas);
   const bbox = block.bbox;
@@ -132,8 +184,8 @@ function Crop({ engine, block }: { engine: Engine; block: Block }): ReactNode {
     }
     const controller = new AbortController();
     const scale = cropScale(bbox, 2 * Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
-    const clip = cropClip(bbox, scale, engine.getState().pages[block.page]);
-    void engine.renderPart({ page: block.page, scale, clip }, controller.signal).then(
+    const clip = cropClip(bbox, scale, pages.current[block.page]);
+    void host.renderPart({ page: block.page, scale, clip }, controller.signal).then(
       ({ bitmap }) => {
         if (!controller.signal.aborted) {
           target.width = bitmap.width;
@@ -145,7 +197,7 @@ function Crop({ engine, block }: { engine: Engine; block: Block }): ReactNode {
       () => undefined,
     );
     return () => controller.abort();
-  }, [engine, block.page, bbox, near]);
+  }, [host, pages, block.page, bbox, near]);
   if (bbox === null) return null;
   // Shown at the page's own size (96 CSS px per 72 pt), never wider than the column.
   return (
@@ -199,7 +251,7 @@ interface JumpTarget {
  * while it was hidden isn't reported in every browser, so its page would be wrong), and the
  * canvas takes the focus the column took with it.
  */
-function useJumpBack(on: boolean, viewer: Viewer | undefined): (to: JumpTarget | undefined) => void {
+function useJumpBack(on: boolean, viewer: ReaderModeViewer | undefined): (to: JumpTarget | undefined) => void {
   const jump = useRef<JumpTarget>(undefined);
   useEffect(() => {
     const to = jump.current;
@@ -219,8 +271,8 @@ function useJumpBack(on: boolean, viewer: Viewer | undefined): (to: JumpTarget |
 /** Calls `leave` when another document, or none, takes `document`'s place, and closes the settings panel. */
 function useLeaveOnNewDocument(document: unknown, layout: ShellLayout, leave: () => void): void {
   const shownFor = useRef(document);
-  const latest = useRef(leave);
-  latest.current = leave;
+  const latest = useLatest(leave);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `latest` is a ref (useLatest), read when the effect runs
   useEffect(() => {
     if (shownFor.current === document) return;
     shownFor.current = document;
@@ -239,7 +291,7 @@ interface Column {
 }
 
 /** The column for `reflow`, starting at the block at `point` (the view's top-left, in points). */
-function columnOf(reflow: DocumentReflow, point: { page: number; y: number } | undefined): Column {
+function columnOf(reflow: ReaderReflow, point: { page: number; y: number } | undefined): Column {
   const blocks = reflow.available ? reflow.blocks : [];
   const startAt = blockAt(blocks, point);
   return {
@@ -251,8 +303,8 @@ function columnOf(reflow: DocumentReflow, point: { page: number; y: number } | u
 const UNAVAILABLE: Column = { content: { view: { status: "unavailable" }, blocks: [], startAt: 0 }, topPage: 0 };
 
 /** The column of the open document's reflow (read once per document by the worker), or why there is none. */
-function readColumn(engine: Engine, point: { page: number; y: number } | undefined): Promise<Column> {
-  return engine.reflow().then(
+function readColumn(host: ReaderModeHost, point: { page: number; y: number } | undefined): Promise<Column> {
+  return host.reflow().then(
     (reflow) => columnOf(reflow, point),
     () => UNAVAILABLE,
   );
@@ -267,20 +319,24 @@ function readColumn(engine: Engine, point: { page: number; y: number } | undefin
  * can't be loaded.
  */
 function showColumn(
+  host: ReaderModeHost,
   current: () => boolean,
   reading: Promise<Column>,
   show: (parts: Parts, column: Column | undefined) => void,
 ): Promise<void> {
   const waited = new Promise<undefined>((done) => setTimeout(done, TEXT_WAIT_MS));
-  return Promise.all([loadParts(), Promise.race([reading, waited])]).then(([parts, column]) => {
+  return Promise.all([host.loadParts(), Promise.race([reading, waited])]).then(([parts, column]) => {
     if (current()) switchView(() => show(parts, column));
   });
 }
 
 /** The view's top-left as a point on its page, in points from the page's top. */
-function viewTop(viewer: Viewer | undefined, engine: Engine): { page: number; y: number } | undefined {
+function viewTop(
+  viewer: ReaderModeViewer | undefined,
+  pages: readonly ReaderPage[],
+): { page: number; y: number } | undefined {
   const at = viewer?.pointAt(16, 16);
-  const height = at === undefined ? undefined : engine.getState().pages[at.page]?.height;
+  const height = at === undefined ? undefined : pages[at.page]?.height;
   return at === undefined || height === undefined ? undefined : { page: at.page, y: at.y * height };
 }
 
@@ -289,17 +345,17 @@ function viewTop(viewer: Viewer | undefined, engine: Engine): { page: number; y:
  * outlines it there; a page image's "Open page n" leaves at the top of `page`.
  */
 function useLeavingAt(
-  engine: Engine,
+  pages: { readonly current: readonly ReaderPage[] },
   leaveTo: (to: JumpTarget | undefined) => void,
 ): Pick<ReaderContent, "leaveAt" | "openPage"> {
   const leaveAt = useCallback(
     (block: Block) => {
-      const size = engine.getState().pages[block.page];
+      const size = pages.current[block.page];
       if (block.bbox === null) return leaveTo({ page: block.page, y: 0 });
       const outline = size === undefined ? {} : { outline: { page: block.page, bbox: block.bbox, size } };
       leaveTo({ page: block.page, y: block.bbox[1], ...outline });
     },
-    [engine, leaveTo],
+    [pages, leaveTo],
   );
   const openPage = useCallback((page: number) => leaveTo({ page, y: 0 }), [leaveTo]);
   return { leaveAt, openPage };
@@ -311,9 +367,10 @@ function useLeavingAt(
  * (`document`), or none, leaves reader mode.
  */
 function useReaderContent(
-  engine: Engine,
+  host: ReaderModeHost,
+  pages: { readonly current: readonly ReaderPage[] },
   layout: ShellLayout,
-  viewer: Viewer | undefined,
+  viewer: ReaderModeViewer | undefined,
   document: unknown,
 ): ReaderContent {
   const [parts, setParts] = useState<Parts>();
@@ -336,16 +393,16 @@ function useReaderContent(
     entering.current = true;
     const mine = turn.current;
     const current = () => mine === turn.current;
-    const point = viewTop(viewer, engine);
+    const point = viewTop(viewer, pages.current);
     setContent(undefined);
     const show = (column: Column) => {
       top.current = column.content.startAt;
       setTopPage(column.topPage);
       setContent(column.content);
     };
-    const reading = readColumn(engine, point);
+    const reading = readColumn(host, point);
     void reading.then((column) => current() && show(column));
-    showColumn(current, reading, (loaded, column) => {
+    showColumn(host, current, reading, (loaded, column) => {
       setParts(loaded);
       if (column !== undefined) show(column);
     })
@@ -353,7 +410,7 @@ function useReaderContent(
       .finally(() => {
         if (current()) entering.current = false;
       });
-  }, [engine, viewer]);
+  }, [host, pages, viewer]);
   const jump = useJumpBack(on, viewer);
   const leaveTo = useCallback(
     (to: JumpTarget | undefined) => {
@@ -371,7 +428,7 @@ function useReaderContent(
     const block = content?.blocks[top.current];
     leaveTo(block?.bbox ? { page: block.page, y: block.bbox[1] } : undefined);
   }, [content, leaveTo]);
-  const { leaveAt, openPage } = useLeavingAt(engine, leaveTo);
+  const { leaveAt, openPage } = useLeavingAt(pages, leaveTo);
   const onTopBlock = useCallback(
     (index: number) => {
       top.current = index;
@@ -390,7 +447,7 @@ function useReaderContent(
 }
 
 /** The view's content for `reflow`: its blocks, and why it is approximate when it is. */
-function viewOf(reflow: DocumentReflow, blocks: readonly Block[]): ReaderViewContent {
+function viewOf(reflow: ReaderReflow, blocks: readonly Block[]): ReaderViewContent {
   if (!reflow.available) return { status: "unavailable" };
   const approximate =
     reflow.source === "approximate" ? (reflow.reason === "untagged" ? "untagged" : "tree") : undefined;
@@ -427,16 +484,22 @@ function readerActions(
   };
 }
 
-/** Reader mode over `engine`'s open `document`, shown by `viewer` when it is off. */
+/**
+ * Reader mode over the open `document`, read through `host`, with `pages` its pages and `viewer`
+ * the page view it replaces while on. `document` is anything that changes when another document
+ * shows (or none): reader mode leaves.
+ */
 export function useReaderMode(
-  engine: Engine,
+  host: ReaderModeHost,
+  pages: readonly ReaderPage[],
   layout: ShellLayout,
   platform: Platform,
-  viewer: Viewer | undefined,
+  viewer: ReaderModeViewer | undefined,
   document: unknown,
 ): ReaderMode {
-  const pages = useStoreState(engine, (s) => s.pages);
-  const reader = useReaderContent(engine, layout, viewer, document);
+  // The latest pages, for what runs later (a crop's clip, the place to leave at).
+  const pagesNow = useLatest(pages);
+  const reader = useReaderContent(host, pagesNow, layout, viewer, document);
   const [settings, setSettings] = useReaderSettings(platform);
   const settingsOpen = useStoreState(layout, (s) => s.inspector?.id === READER_SETTINGS_PANEL);
   const { on, parts, content, leave } = reader;
@@ -447,7 +510,7 @@ export function useReaderMode(
         settings={settings}
         pageName={pageLabel(pages, reader.topPage)}
         onBack={leave}
-        renderCrop={(block: ReaderBlock) => <Crop engine={engine} block={block as Block} />}
+        renderCrop={(block: ReaderBlock) => <Crop host={host} pages={pagesNow} block={block as Block} />}
         {...(content === undefined ? {} : { startAt: content.startAt })}
         onTopBlock={reader.onTopBlock}
         onViewOriginal={(block: ReaderBlock) => reader.leaveAt(block as Block)}

@@ -90,7 +90,7 @@ Let a person press Cmd+F or Ctrl+F in the desktop, type, and see every match hig
 - **Size.** The engine read is most of the work. If the PR passes 800 lines, split it: the engine read and client first, the bar and menu second.
 - **Text quality.** PDFium's text order and the library's can differ; the match positions must come from the same source as the highlights.
 - **Memory on huge files.** Search runs page by page with a cancel, as the web's does; confirm the engine does not hold the whole text.
-- **Reader mode needs the same text.** [D9e](../ready/D9e-desktop-reader-mode.md) depends on this read.
+- **Reader mode needs the same text.** [D9e](../ongoing/D9e-desktop-reader-mode.md) depends on this read.
 
 ## Definition of done
 

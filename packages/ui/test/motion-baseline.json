@@ -1,3 +1,3 @@
 {
-  "apps/web/src/app.css": ["duration: animation: 2s", "easing: animation: ease-out"]
+  "packages/ui/src/styles/reader.css": ["duration: animation: 2s", "easing: animation: ease-out"]
 }

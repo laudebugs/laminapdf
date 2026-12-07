@@ -1,7 +1,7 @@
 // A crop's clip in pixels (the box's pixels, rounded outwards, kept inside the page's) and its
 // scale (lowered to stay inside the renderer's limits).
 import { describe, expect, it } from "vitest";
-import { cropClip, cropScale } from "./reader-crop.ts";
+import { cropClip, cropScale } from "../src/reader/reader-crop.js";
 
 const A4 = { width: 595.28, height: 841.89 };
 
