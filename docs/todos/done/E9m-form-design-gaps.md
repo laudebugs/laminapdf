@@ -73,7 +73,7 @@ Reading a caption back needs a field of `FormField`, which is in the wasm DTO.
 - **Phone.** Form design's commands leave a phone; More shows "Form design on a larger screen", off, with the reason, and a window narrowed to a phone while the mode is on goes back to Edit.
 - **Touch.** On a coarse pointer the handles' targets are 44 px and sit outside the field, so a finger on the field still moves it. The e2e runs on a touch profile (1180×820, `hasTouch`).
 - **Dark mode.** The gallery shows only `@laminapdf/ui`, and the page layer is the viewer's, so it has no gallery state. An e2e runs axe over form design in the dark theme with handles shown instead.
-- **Date tool.** It needs a field made with its format in one step, which no op does: moved to [E9n](../ongoing/E9n-date-field-tool.md).
+- **Date tool.** It needs a field made with its format in one step, which no op does: moved to [E9n](../done/E9n-date-field-tool.md).
 - **Browsers and screen readers.** The form design e2e passed locally in Chromium; CI's reader e2e runs it in Chromium, Firefox and WebKit. No screen reader run was possible in this session's container. The new controls are labelled switches and text areas in named groups, and axe passes in both themes.
 - **Found on the way.** `CommittedText`'s `area` prop rendered a one-line input; it now renders a text area.
 
