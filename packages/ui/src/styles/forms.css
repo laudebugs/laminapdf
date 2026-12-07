@@ -411,10 +411,7 @@
     --lamina-handle-shift-y: calc(0 * var(--lamina-px));
 
     position: absolute;
-    transform: translate(
-      calc(-50% + var(--lamina-handle-shift-x)),
-      calc(-50% + var(--lamina-handle-shift-y))
-    );
+    transform: translate(calc(-50% + var(--lamina-handle-shift-x)), calc(-50% + var(--lamina-handle-shift-y)));
     pointer-events: auto;
     touch-action: none;
   }
