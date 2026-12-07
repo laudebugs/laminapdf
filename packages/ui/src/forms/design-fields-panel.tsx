@@ -42,13 +42,7 @@ export interface DesignFieldsPanelProps {
 }
 
 /** The Fields tab while Form design is the mode. */
-export function DesignFieldsPanel({
-  rows,
-  selected,
-  pageName,
-  onSelect,
-  onDetect,
-}: DesignFieldsPanelProps): ReactNode {
+export function DesignFieldsPanel({ rows, selected, pageName, onSelect, onDetect }: DesignFieldsPanelProps): ReactNode {
   const list = useRef<HTMLDivElement>(null);
   const first = rows.findIndex((r) => selected.has(r.field));
   const index = Math.max(0, first);
