@@ -10,6 +10,7 @@ import type {
   DesignLock,
   DesignOption,
   DesignRow,
+  DesignSeed,
   DesignTool,
 } from "@laminapdf/ui/editing";
 import type { DesignItem, DesignRect } from "@laminapdf/viewer";
@@ -62,7 +63,10 @@ type StepId =
   | "validate"
   | "calculate"
   | "calculationOrder"
-  | "tabOrder";
+  | "tabOrder"
+  | "print"
+  | "caption"
+  | "seed";
 
 /** A rectangle in the page's user space, as the ops take it. */
 export interface UserRect {
@@ -249,7 +253,7 @@ function copySpec(field: FormField, words: FieldWords): Record<string, unknown> 
     case "listBox":
       return { type: "listBox", options, ...((field.flags & FLAGS.multiSelect) === 0 ? {} : { multiSelect: true }) };
     case "pushButton":
-      return { type: "pushButton", caption: words.button };
+      return { type: "pushButton", caption: field.widgets[0]?.caption ?? words.button };
     case "signature":
       return {
         type: "signature",
@@ -274,6 +278,7 @@ export function copyOp(field: FormField, name: string, widgets: readonly NewWidg
         ...(field.kind === "radioGroup"
           ? { export: w.export ?? field.widgets[i]?.onState ?? words.option(i + 1) }
           : {}),
+        ...(printed(field) ? {} : { print: false }),
       })),
       ...(field.tooltip === undefined ? {} : { tooltip: field.tooltip }),
       flags: field.flags & ~KIND_BITS,
@@ -311,6 +316,40 @@ export function optionsOp(options: readonly DesignOption[]): { options: { export
 export function lockOp(lock: DesignLock): { lock: Record<string, unknown> | null } {
   if (lock.action === "none") return { lock: null };
   return { lock: { action: lock.action, ...(lock.action === "all" ? {} : { fields: lock.fields }) } };
+}
+
+/** Annotation flag Print (`/F` bit 3, ISO 32000-2 Table 167). */
+const PRINT = 1 << 2;
+
+/** Whether every widget of `field` prints. */
+export function printed(field: FormField): boolean {
+  return field.widgets.every((w) => (w.flags & PRINT) !== 0);
+}
+
+/** A signature field's seed values as the inspector edits them. */
+function seedView(seed: FormField["seed"]): DesignSeed {
+  return { reasons: seed?.reasons ?? [], reasonsRequired: seed?.required?.includes("reasons") ?? false };
+}
+
+/**
+ * The seed values as `updateFieldDef` takes them: `change` over what `field` asks already, so the
+ * entries the inspector doesn't show stay, and a change to the reasons and one to whether one is
+ * required, made in quick succession, don't undo each other. `null` removes the seed values once
+ * they ask for nothing.
+ */
+export function seedOp(field: FormField, change: Partial<DesignSeed>): { seed: Record<string, unknown> | null } {
+  const seed = { ...seedView(field.seed), ...change };
+  const was = field.seed ?? {};
+  const required: string[] = (was.required ?? []).filter((r) => r !== "reasons");
+  if (seed.reasonsRequired && seed.reasons.length > 0) required.push("reasons");
+  const next: Record<string, unknown> = { ...was, reasons: [...seed.reasons], required };
+  const empty =
+    seed.reasons.length === 0 &&
+    required.length === 0 &&
+    was.filter === undefined &&
+    (was.subFilters ?? []).length === 0 &&
+    was.mdp === undefined;
+  return { seed: empty ? null : next };
 }
 
 /** The widgets the layer draws: every field's, off-page and hidden ones left out. */
@@ -377,8 +416,10 @@ export function inspectorField(
     multiline: (field.flags & FLAGS.multiline) !== 0,
     required: field.required,
     readOnly: field.readOnly,
+    printed: printed(field),
+    ...(field.kind === "pushButton" ? { caption: widget.caption ?? "" } : {}),
     geometry: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
-    ...(field.kind === "signature" ? { lock: lockView(lock) } : {}),
+    ...(field.kind === "signature" ? { lock: lockView(lock), seed: seedView(field.seed) } : {}),
     others: fields.filter((f) => f.id !== field.id).map((f) => f.name),
     ...(held === undefined ? (field.signed ? { locked: words.signed } : {}) : { locked: held }),
     page: widget.page,

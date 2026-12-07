@@ -50,9 +50,14 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
             {
                 found.off_intent.push(annot.id.to_string());
             }
+            let breaks_pdfa_flags =
+                pdfa_part.is_some() && (!annot.flags.has(AnnotFlags::PRINT) || annot.flags.0 & PDFA_FORBIDDEN != 0);
             if annot.subtype == AnnotSubtype::Widget {
                 let faults = widget_faults(doc, r, &dict, claims_ua, pdfa_part.is_some())?;
                 let id = annot.id.to_string();
+                if breaks_pdfa_flags {
+                    found.flags.push(id.clone());
+                }
                 if faults.unembedded {
                     found.unembedded.push(id.clone());
                 }
@@ -82,7 +87,7 @@ pub(crate) fn warnings(doc: &laminapdf_model::Document) -> Result<Vec<Conformanc
                     found.untagged.push(id.clone());
                 }
             }
-            if pdfa_part.is_some() && (!annot.flags.has(AnnotFlags::PRINT) || annot.flags.0 & PDFA_FORBIDDEN != 0) {
+            if breaks_pdfa_flags {
                 found.flags.push(id.clone());
             }
             // A text box or a dynamic stamp whose drawing uses a font that isn't embedded, as a

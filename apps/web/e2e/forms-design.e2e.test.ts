@@ -4,7 +4,10 @@
 // renamed, moved and resized from the inspector, the keys and the handles, each change one undo
 // step; saved, it is a form pdf.js lists with every field and fills. On a file certified at P2 the
 // first change asks first, and on one whose signature locks a field a change to that field does.
-// The mode passes axe with a field selected.
+// The mode passes axe with a field selected, and in the dark theme with handles shown. A button's
+// text, Hidden when printed and a signer's reasons survive save and reopen, and a copy of a button
+// keeps its text. A phone gets no Form design, only a More item that says why; on a touch screen a
+// handle's target is 44 px, outside the field, and dragging it resizes.
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,26 +25,34 @@ const HELLO = new URL("../../../fixtures/corpus/hello.pdf", import.meta.url);
 const LOCKED = new URL("../../../fixtures/signed/form-locked-include.pdf", import.meta.url);
 const CERTIFIED_P2 = new URL("../../../fixtures/signed/certified-p2.pdf", import.meta.url);
 
-/** The reader with `file` open in Form design: Edit, then Tools ▾ › Form design. */
-async function design(file: URL): Promise<Watched> {
+/** The reader with `file` open, with no file pickers of the browser's own, in `theme`. */
+async function opened(file: URL, options: Parameters<Browser["newPage"]>[0] = {}, theme = "light"): Promise<Watched> {
   const watched = await load(
     browser,
     origin,
     "/",
     {
-      script: () => {
+      script: (appearance: string) => {
         Reflect.deleteProperty(window, "showOpenFilePicker");
         Reflect.deleteProperty(window, "showSaveFilePicker");
+        localStorage.setItem("lamina.appearance", appearance);
       },
-      arg: undefined,
+      arg: JSON.stringify({ theme }),
     } as never,
-    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1000 }, bypassCSP: true },
+    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1000 }, bypassCSP: true, ...options },
   );
   const { page } = watched;
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
+  return watched;
+}
+
+/** The reader with `file` open in Form design: Edit, then Tools ▾ › Form design. */
+async function design(file: URL, options: Parameters<Browser["newPage"]>[0] = {}, theme = "light"): Promise<Watched> {
+  const watched = await opened(file, options, theme);
+  const { page } = watched;
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("toolbar", { name: "Edit tools" }).waitFor();
   await page.getByRole("button", { name: "Tools", exact: true }).click();
@@ -638,5 +649,109 @@ describe(`Form design (${BROWSER})`, () => {
     }
     expect(await next.getByRole("region", { name: "Certified file" }).count()).toBe(0);
     await clean(again);
+  });
+  it("sets a button's text, Hidden when printed and the reasons a signer gives, each one step, and the saved file keeps them", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Button").click();
+    await click(page, 300, 250);
+    await widget(page, "button_1").waitFor();
+    await changes(page, 1);
+    const text = inspector(page).getByLabel("Button text");
+    expect(await text.inputValue()).toBe("Button");
+    await text.fill("Send the form");
+    await text.press("Enter");
+    await changes(page, 2);
+    // A button takes no value, so it has no Required or Read-only; it can still stay off paper.
+    expect(await inspector(page).getByRole("switch", { name: "Required" }).count()).toBe(0);
+    await inspector(page).getByText("Hidden when printed", { exact: true }).click();
+    await changes(page, 3);
+
+    await tool(page, "Signature").click();
+    await drag(page, [72, 300], [252, 346]);
+    await widget(page, "signature_1").waitFor();
+    await changes(page, 4);
+    const reasons = inspector(page).getByLabel("Reasons for signing");
+    await reasons.fill("I agree to the repair\nI am the tenant");
+    // The list commits when the focus leaves it: Enter starts a new line.
+    await inspector(page).getByLabel("Field name").focus();
+    await changes(page, 5);
+    await inspector(page).getByText("The signer must give one of these reasons", { exact: true }).click();
+    await changes(page, 6);
+
+    const bytes = await save(page);
+    await clean(watched);
+    const again = await design(keep(bytes));
+    const next = again.page;
+    await widget(next, "button_1").click();
+    expect(await inspector(next).getByLabel("Button text").inputValue()).toBe("Send the form");
+    expect(await inspector(next).getByRole("switch", { name: "Hidden when printed" }).isChecked()).toBe(true);
+    await widget(next, "signature_1").click();
+    expect(await inspector(next).getByLabel("Reasons for signing").inputValue()).toBe(
+      "I agree to the repair\nI am the tenant",
+    );
+    expect(
+      await inspector(next).getByRole("switch", { name: "The signer must give one of these reasons" }).isChecked(),
+    ).toBe(true);
+    // A copy of the button keeps its text, not the word "Button".
+    await widget(next, "button_1").click();
+    await next.getByRole("button", { name: "Duplicate field" }).click();
+    await widget(next, "button_2").waitFor();
+    expect(await inspector(next).getByLabel("Button text").inputValue()).toBe("Send the form");
+    await clean(again);
+  });
+
+  it("isn't offered on a phone: Edit has no Tools, and More says Form design needs a larger screen", async () => {
+    const watched = await opened(HELLO, { viewport: { width: 390, height: 844 }, hasTouch: true });
+    const { page } = watched;
+    expect(await page.getByRole("button", { name: "Tools", exact: true }).count()).toBe(0);
+    // The phone's top bar and its bottom bar each have a More; the edit items are in the top bar's.
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    const item = page.getByRole("menuitem", { name: /Form design on a larger screen/ });
+    await item.waitFor();
+    expect(await item.getAttribute("aria-disabled")).toBe("true");
+    expect(await item.textContent()).toContain("Form design needs a larger screen.");
+    await clean(watched);
+  });
+
+  it("draws 44 px handles under a finger, and a drag of one resizes the field", async () => {
+    const watched = await design(HELLO, { viewport: { width: 1180, height: 820 }, hasTouch: true });
+    const { page } = watched;
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    await tool(page, "Text field").click();
+    await drag(page, [72, 100], [290, 120]);
+    await widget(page, "text_1").waitFor();
+    const handle = page.locator('.lamina-design-handle[data-handle="e"]').first();
+    const box = await handle.boundingBox();
+    expect(Math.round(box?.width ?? 0)).toBeGreaterThanOrEqual(44);
+    const [, , width = 0] = await placeOf(widget(page, "text_1"));
+    if (box === null) throw new Error("no handle");
+    // The targets sit outside the field, so a finger in its middle, even near an edge, moves it.
+    const field = await widget(page, "text_1").boundingBox();
+    if (field === null) throw new Error("no field");
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className ?? "", [
+      field.x + field.width - 12,
+      field.y + field.height / 2,
+    ] as const);
+    expect(under).not.toContain("lamina-design-handle");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => ((await placeOf(widget(page, "text_1")))[2] ?? 0) > width).toBe(true);
+    await changes(page, 2);
+    await clean(watched);
+  });
+
+  it("passes axe in the dark theme with a field selected and its handles shown", async () => {
+    const watched = await design(HELLO, {}, "dark");
+    const { page } = watched;
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await tool(page, "Text field").click();
+    await drag(page, [72, 100], [290, 120]);
+    await widget(page, "text_1").waitFor();
+    await page.locator(".lamina-design-handle").first().waitFor();
+    expect(await serious(page)).toEqual([]);
+    await clean(watched);
   });
 });

@@ -2302,6 +2302,7 @@ const DESIGN_FIELD: DesignFieldView = {
   multiline: false,
   required: true,
   readOnly: false,
+  printed: true,
   geometry: { x: 72, y: 140, width: 218, height: 20 },
   others: ["repair_type", "contact"],
   page: 0,
@@ -2317,6 +2318,9 @@ const DESIGN_HANDLERS: Omit<DesignInspectorProps, "count"> = {
   onReadOnly: noop,
   onGeometry: noop,
   onLock: noop,
+  onPrinted: noop,
+  onCaption: noop,
+  onSeed: noop,
   onDuplicate: noop,
   onDelete: noop,
 };
@@ -2434,7 +2438,31 @@ const design: Example[] = [
           kind: "signature",
           name: "tenant_signature",
           lock: { action: "include", fields: ["contact"] },
+          seed: { reasons: ["I agree to the repair", "I am the tenant"], reasonsRequired: true },
         }}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a push button, hidden when printed",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={{ ...DESIGN_FIELD, kind: "pushButton", name: "send", caption: "Send the form", printed: false }}
+      />
+    ),
+  },
+  {
+    component: "DesignInspector",
+    state: "a PDF/A file, which prints every field",
+    element: () => (
+      <DesignInspector
+        {...DESIGN_HANDLERS}
+        count={1}
+        field={DESIGN_FIELD}
+        printDisabled="This file is PDF/A, which prints every field."
       />
     ),
   },

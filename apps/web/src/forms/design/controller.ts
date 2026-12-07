@@ -18,6 +18,7 @@ import {
   type DesignLock,
   type DesignOption,
   type DesignRow,
+  type DesignSeed,
   type DesignTabStop,
   type DesignTool,
   laterMessage,
@@ -63,6 +64,7 @@ import {
   nameProblem,
   optionsOp,
   type Place,
+  seedOp,
   sharedFlags,
   stillThere,
   updateOp,
@@ -622,6 +624,34 @@ export class FormDesignController {
     if (field === undefined) return;
     const op = updateOp(field.id, lockOp(lock));
     await this.#change([op], WORDS.step("lock", { name: field.name }), field.name);
+  }
+
+  /** Prints the selected field, or hides it when the page is printed. A PDF/A file prints every field. */
+  async setPrinted(print: boolean): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    // PDF/A prints every field (ISO 19005-2 §6.3.2): a field there may be made to print, not hidden.
+    if (field === undefined || (this.#state.pdfa && !print)) return;
+    const op = updateOp(field.id, { print });
+    await this.#change([op], WORDS.step("print", { name: field.name }), field.name);
+  }
+
+  /** Sets the selected push button's text. */
+  async setCaption(caption: string): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    if (field?.kind !== "pushButton") return;
+    const op = updateOp(field.id, { caption: caption === "" ? null : caption });
+    await this.#change([op], WORDS.step("caption", { name: field.name }), field.name);
+  }
+
+  /** Sets what the selected signature field asks its signer for. */
+  async setSeed(seed: Partial<DesignSeed>): Promise<void> {
+    await this.#burst.flush();
+    const field = this.#only();
+    if (field?.kind !== "signature") return;
+    const op = updateOp(field.id, seedOp(field, seed));
+    await this.#change([op], WORDS.step("seed", { name: field.name }), field.name);
   }
 
   /** Sets or removes the selected field's format, validation or calculation. */

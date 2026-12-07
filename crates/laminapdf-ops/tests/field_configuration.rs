@@ -932,3 +932,79 @@ fn a_flag_that_cannot_change_the_value_is_set_on_a_field_whose_value_was_already
     let cut = UpdateFieldDef::new(code_field.id).with_max_len(Some(2));
     assert_eq!(code(apply(&mut doc, cut)), "field-value-invalid");
 }
+
+/// The Print flag of every widget of `name`.
+fn prints(doc: &Document, name: &str) -> Vec<bool> {
+    field(doc, name)
+        .widgets
+        .iter()
+        .map(|w| w.flags.has(laminapdf_model::AnnotFlags::PRINT))
+        .collect()
+}
+
+#[test]
+fn print_clears_and_sets_the_print_flag_of_every_widget() {
+    let mut doc = blank();
+    let f = text(&mut doc, "name", 700.0);
+    apply(&mut doc, AddWidget::new(f.id, at(600.0))).unwrap();
+    assert_eq!(prints(&doc, "name"), [true, true]);
+    // Adding a widget splits the field from the one it was written with, so it has a new ID.
+    let f = field(&doc, "name");
+    apply(&mut doc, UpdateFieldDef::new(f.id.clone()).with_print(false)).unwrap();
+    assert_eq!(prints(&doc, "name"), [false, false]);
+    apply(&mut doc, UpdateFieldDef::new(f.id).with_print(true)).unwrap();
+    assert_eq!(prints(&doc, "name"), [true, true]);
+}
+
+#[test]
+fn a_signature_field_takes_print() {
+    let mut doc = blank();
+    apply(
+        &mut doc,
+        CreateField::new("sign", FieldSpec::signature(), vec![at(700.0)]),
+    )
+    .unwrap();
+    let f = field(&doc, "sign");
+    apply(&mut doc, UpdateFieldDef::new(f.id).with_print(false)).unwrap();
+    assert_eq!(prints(&doc, "sign"), [false]);
+}
+
+#[test]
+fn print_is_one_undo_step() {
+    let mut doc = blank();
+    let f = text(&mut doc, "name", 700.0);
+    apply(&mut doc, UpdateFieldDef::new(f.id).with_print(false)).unwrap();
+    doc.undo().unwrap();
+    assert_eq!(prints(&doc, "name"), [true]);
+}
+
+#[test]
+fn a_push_buttons_caption_reads_back() {
+    let mut doc = blank();
+    let spec = FieldSpec::PushButton {
+        caption: "Go".into(),
+        action: None,
+    };
+    apply(&mut doc, CreateField::new("go", spec, vec![at(700.0)])).unwrap();
+    assert_eq!(field(&doc, "go").widgets[0].caption.as_deref(), Some("Go"));
+    let f = field(&doc, "go");
+    apply(&mut doc, UpdateFieldDef::new(f.id.clone()).with_caption("Send")).unwrap();
+    assert_eq!(field(&doc, "go").widgets[0].caption.as_deref(), Some("Send"));
+    let mut remove = UpdateFieldDef::new(f.id);
+    remove.caption = Some(None);
+    apply(&mut doc, remove).unwrap();
+    assert_eq!(field(&doc, "go").widgets[0].caption, None);
+}
+
+#[test]
+fn a_field_that_wont_print_in_a_pdfa_file_is_reported() {
+    let mut doc = open(&fixture("forms/pdfa-form.pdf")).with_appearances(AnnotationAppearances);
+    let f = doc.form().unwrap().fields.first().cloned().unwrap();
+    apply(&mut doc, UpdateFieldDef::new(f.id).with_print(false)).unwrap();
+    let codes: Vec<&str> = laminapdf_ops::pending_conformance_warnings(&doc, doc.pending_changes())
+        .unwrap()
+        .iter()
+        .map(laminapdf_ops::ConformanceWarning::code)
+        .collect();
+    assert!(codes.contains(&"pdfa-annot-flags"), "{codes:?}");
+}

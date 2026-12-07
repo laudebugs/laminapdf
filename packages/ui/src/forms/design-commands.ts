@@ -61,6 +61,12 @@ export function designCommands(): Command<undefined>[] {
       // A date field is a text field with a date format, which no op writes yet: the command says so.
       return tool === "date" ? { ...command, enabled: () => laterMessage("form.design.dateLater") } : command;
     }),
+    // A phone isn't offered Form design (P05): More says so instead.
+    {
+      ...designCommand("form-design.on-larger-screen", { icon: "text-field", keywords: ["phone"] }),
+      home: ["edit-menu"],
+      enabled: () => laterMessage("form.design.phone.reason"),
+    },
     designCommand("form-design.edit-calculation-order", { keywords: ["calculation", "order", "total", "sum"] }),
     designCommand("form-design.toggle-tab-order", {
       icon: "tab-order",
