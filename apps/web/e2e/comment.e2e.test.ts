@@ -131,9 +131,11 @@ async function drag(page: Page, points: readonly (readonly [number, number])[], 
 /**
  * A click on page 1 at (`x`, `y`) points, with that point scrolled into the viewer first. The
  * Comment toolbar wraps to two rows in a narrower window, or with wider fonts (Linux), and the
- * page's lower points then sit under the bars below the viewer.
+ * page's lower points then sit under the bars below the viewer. `count` 2 is a double-click: both
+ * clicks go in one action, as a person's do, where two calls could land further apart than the
+ * 500 ms a polygon's closing click must come within on a slow runner.
  */
-async function click(page: Page, x: number, y: number): Promise<void> {
+async function click(page: Page, x: number, y: number, count = 1): Promise<void> {
   const viewer = await page.locator(".web-viewer").boundingBox();
   if (viewer === null) throw new Error("no viewer");
   let point = await at(page, x, y);
@@ -146,7 +148,7 @@ async function click(page: Page, x: number, y: number): Promise<void> {
     await expect.poll(async () => (await at(page, x, y)).y, { timeout: 5_000 }).not.toBe(point.y);
     point = await at(page, x, y);
   }
-  await page.mouse.click(point.x, point.y);
+  await page.mouse.click(point.x, point.y, { clickCount: count });
 }
 
 /** The box of page 1's text span `index`, in page points. */
@@ -335,22 +337,22 @@ describe(`Comment mode in ${BROWSER}`, () => {
     ]);
     await changes(page, 8);
     await tool(page, "Shapes", "Polygon");
+    // A click at each corner, and a double-click on the last one ends the shape.
     for (const [x, y] of [
       [400, 260],
       [450, 260],
-      [425, 300],
-      [425, 300],
     ] as const)
       await click(page, x, y);
+    await click(page, 425, 300, 2);
     await changes(page, 9);
     await tool(page, "Shapes", "Polyline");
+    // A click at each corner, and a double-click on the last one ends the shape.
     for (const [x, y] of [
       [200, 325],
       [250, 310],
-      [300, 325],
-      [300, 325],
     ] as const)
       await click(page, x, y);
+    await click(page, 300, 325, 2);
     await changes(page, 10);
     await tool(page, "Note");
     await click(page, 520, 230);
