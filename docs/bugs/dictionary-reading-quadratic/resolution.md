@@ -6,7 +6,9 @@
 
 `Dict` still keeps its entries in a `Vec`, in the order they were added, and a small dictionary still searches it from the start. Once a dictionary has 32 entries, it also keeps an index from each key to its position, and every lookup, insert and replacement goes through the index. Reading or building a dictionary of n keys now makes O(n log n) key comparisons. The fix is in `Dict` itself rather than only in the parser, so dictionaries built in code with `insert` or `FromIterator` gain too.
 
-The index is an ordered map (`BTreeMap`), not a hash map. The keys come from untrusted files, and an ordered map's cost doesn't depend on a hash seed that a file could be built against. A removal drops its key from the index and moves the positions after it down by one, so it costs O(n), as removing from the `Vec` already did; below 32 entries the index goes. The index holds a copy of each key, so a large dictionary takes about twice the memory for its keys. Equality and `Debug` look at the entries alone.
+The index is an ordered map (`BTreeMap`), not a hash map. The keys come from untrusted files, and an ordered map's cost doesn't depend on a hash seed that a file could be built against.
+
+Keeping the index costs a little on removal and in memory. A removal drops its key from the index and moves the positions after it down by one, so it costs O(n), as removing from the `Vec` already did. A dictionary that drops below 32 entries discards its index. The index holds a copy of each key, so a large dictionary takes about twice the memory for its keys. Equality and `Debug` look at the entries alone.
 
 The same dictionaries after the fix:
 

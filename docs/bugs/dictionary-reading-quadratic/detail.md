@@ -17,10 +17,8 @@ Parse one dictionary of n keys with `laminapdf_syntax::parse_object`, nothing el
 | 40,000 | 525 KB | 4.8 s | 1.9 s |
 | 100,000 | 1.3 MB | 32.7 s | 17.6 s |
 
-Ten times the keys took about a hundred times as long. The test that found it also built its dictionary with the same `insert`, so these numbers are the reader's share alone, which the issue left unmeasured.
+Ten times the keys took about a hundred times as long. The test that found the bug built its dictionary with the same `insert`, so its 120 s covered building as well as reading. These numbers measure reading alone.
 
 ## Cause
 
-`laminapdf_syntax::Dict` kept its entries in a `Vec` and searched it from the start for every lookup. The parser adds each key it reads with `Dict::insert`, which first looks for the key among those already read, so that a repeated key replaces the earlier value (the last one wins). Reading n keys therefore made about n²/2 key comparisons. No limit in `Limits` (ADR 0003) caps a dictionary's entries, so a file's dictionary can be as large as the file.
-
-Building a dictionary in code costs the same, since `FromIterator` and every builder use `insert` too.
+`laminapdf_syntax::Dict` kept its entries in a `Vec` and searched it from the start for every lookup. The parser adds each key it reads with `Dict::insert`, which first looks for the key among those already read, so that a repeated key replaces the earlier value (the last one wins). Reading n keys therefore made about n²/2 key comparisons. Building a dictionary in code costs the same, since `FromIterator` and every builder use `insert` too. No limit in `Limits` (ADR 0003) caps a dictionary's entries, so a file's dictionary can be as large as the file.

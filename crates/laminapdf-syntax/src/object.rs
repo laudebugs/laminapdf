@@ -107,21 +107,22 @@ impl From<&str> for Name {
     }
 }
 
-/// A dictionary with this many entries keeps an index of its keys: below it, a linear search is
-/// faster than the index costs to build and keep.
+/// A dictionary with this many entries keeps an index of its keys: below it, a linear search costs
+/// less than building and keeping the index.
 const INDEXED_FROM: usize = 32;
 
 /// An insertion-ordered dictionary. Lookups in a small one are linear, which is faster than an
-/// index for the handful of keys real PDF dictionaries carry. A large one also keeps an ordered
-/// index of its keys, so reading or building a dictionary of n keys takes O(n log n)
-/// comparisons rather than O(n²): a file's dictionaries can be as large as the file.
+/// index for the handful of keys real PDF dictionaries carry. A file's dictionary can be as large
+/// as the file, so a large one also keeps an ordered index of its keys: reading or building one of
+/// n keys takes O(n log n) comparisons rather than O(n²).
 ///
 /// Added in 0.2.0.
 #[derive(Clone, Default)]
 pub struct Dict {
     entries: Vec<(Name, Object)>,
     /// Each key's position in `entries`, once there are [`INDEXED_FROM`] of them. An ordered map,
-    /// not a hash map: the keys come from untrusted files, and its cost doesn't depend on a seed.
+    /// not a hash map: the keys come from untrusted files, and an ordered map's cost depends on no
+    /// hash seed a file could be built against.
     index: Option<BTreeMap<Vec<u8>, usize>>,
 }
 
