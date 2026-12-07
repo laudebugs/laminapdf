@@ -17,7 +17,7 @@ import { useMemo } from "react";
 import type { DesktopEngineClient } from "./engine/desktop-engine-client.ts";
 
 /** Reader mode's reads through `client`. */
-export function readerModeHost(client: DesktopEngineClient): ReaderModeHost {
+function readerModeHost(client: DesktopEngineClient): ReaderModeHost {
   return {
     reflow: () => client.reflow(),
     renderPart: (request, signal) => client.render(request, { signal }),
