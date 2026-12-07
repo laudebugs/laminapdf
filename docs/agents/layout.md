@@ -413,7 +413,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   `page_info`, `close_document`; `debug_kill_engine` with
 │                        #   feature `e2e`), startup.rs (feature `e2e`: the cold-start marks, logged by the first
 │                        #   `app_info`), engine/ (D2b: Engines = one supervised engine per window, engine://restarted and
-│                        #   engine://failed to that window; documents.rs DocumentRegistry, a window reads only its own docs;
+│                        #   engine://failed to that window; documents.rs DocumentRegistry, a window reads only its own docs, each doc's kept password and files picked to attach (given again on a restart, #1005);
 │                        #   bytesource.rs FileSource, positioned reads, no mmap, on Windows the path reopened for each read and checked (D3c); secret.rs SessionPassword, locked and wiped),
 │                        #   open.rs (D3a: the OS's opens (argv, single-instance, macOS RunEvent::Opened, drops) through
 │                        #   route_open, queued in PendingOpens until the webview's take_pending_opens; open://document,

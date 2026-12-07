@@ -16,8 +16,9 @@ homepage.workspace = true
 layer = "app"
 
 [features]
-# `supervisor::fake`: an in-process fake engine for the main process's tests.
-test-support = []
+# `supervisor::fake`: an in-process fake engine for the main process's tests. It reads an edit's
+# op log as JSON to check the files the ops name.
+test-support = ["dep:serde_json"]
 # `ToEngine::DebugPanic` and `DebugSegv`: the end-to-end tests' forced engine panic and native
 # fault. Only the e2e builds of the main process and the engine turn it on, so no shipped engine
 # understands either message.
@@ -31,6 +32,7 @@ app-sandbox = []
 backtrace = { workspace = true }
 postcard = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
 thiserror = { workspace = true }
 zeroize = { workspace = true }
 
