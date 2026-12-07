@@ -1159,10 +1159,6 @@
     "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:hayro: pixels changed outside the edited boxes"
   },
-  "pdfjs/test/pdfs/issue11555.pdf": {
-    "note": "The edited text's glyphs lie outside its reported box in the pictures: beside it (the box's width is off for this font or spacing), above or below it (accents, descenders), or in the wrong direction (vertical writing, rotation). The interpreter sizes a text run from the font size, a fixed 0.8 / -0.2 em and the advance it can compute, and reads no font metrics. The edit is right; the box is an estimate.",
-    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
-  },
   "pdfjs/test/pdfs/issue11713.pdf": {
     "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
     "outcome": "fail:pdfium: pixels changed outside the edited boxes, hayro: pixels changed outside the edited boxes"
@@ -1506,6 +1502,10 @@
   "pdfjs/test/pdfs/named_dest_collision_for_editor.pdf": {
     "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
     "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/noembed-identity-2.pdf": {
+    "note": "Four pixels lie just past the right edge of the edited text's box (2 px beyond it): the glyphs of a font the file does not embed reach past the box, which the interpreter sizes at a fixed 0.8 / -0.2 em. The nightly's Linux runner sees this on both nights since the table was first run (6 and 7 December), where the first run of the table had it pass; the stand-in for an unembedded font is the likely difference, and the runner is the authority. The edit is right; the box is an estimate. issue11555.pdf went the other way on the runner (it passes there on both nights), so its entry is gone.",
+    "outcome": "fail:pdfium: pixels changed outside the edited boxes"
   },
   "pdfjs/test/pdfs/nonembedded_type1_tounicode.pdf": {
     "note": "The stray pixels lie within 6 px of the edited object's box: the glyphs reach past the box, which the content interpreter sizes at a fixed 0.8 / -0.2 em (it reads no font metrics). Tall marks (Bengali, Arabic, accents) and overshoot are outside it. The edit is right; the box is an estimate. (Seen in the pictures for HelloWorld.pdf; the rest are classed by distance only.)",
