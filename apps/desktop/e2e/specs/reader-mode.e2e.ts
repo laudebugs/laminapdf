@@ -1,10 +1,9 @@
-// Reader mode (D9e): Tools ▸ Reader mode is available with a document open and not without; it
-// swaps the page view for the reading column of the document's reflow, which the engine reads,
-// ticks the menu item and says where the column comes from in the status bar; choosing it again
-// leaves. The R key enters too, with focus in the page view. A larger text size stays for the
-// next time until Reset. An untagged file reads approximately, and a block's View original
-// page leaves at its place. This runs the engine's read, the shared column and the menus in the
-// built app on each OS.
+// Reader mode: Tools ▸ Reader mode is available only with a document open. Choosing it swaps the
+// page view for the reading column of the engine's reflow, ticks the menu item and shows in the
+// status bar where the column comes from. Choosing it again leaves. The R key enters too, with
+// focus in the page view. A larger text size stays for the next time until Reset. An untagged file
+// reads approximately, and a block's View original page leaves at its place. This runs the engine's
+// read, the shared column and the menus in the built app on each OS.
 import { $, browser, expect } from "@wdio/globals";
 import { closeAll, fixture, focusWindow, menuClick, openAndWait, waitForMenus, withText } from "../app.ts";
 

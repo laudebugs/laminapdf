@@ -812,8 +812,8 @@ export class DesktopEngineClient implements ViewerEngine {
 
   /**
    * The document for reader mode as the edits leave it: its blocks in reading order, or why it
-   * can't be read as a column. The engine reads a whole document for it, so the answer is kept
-   * until an edit changes the document; a read that failed is tried again next time.
+   * can't be read as a column. The engine reads a whole document for it, so the client keeps the
+   * answer until an edit changes the document, and tries a failed read again next time.
    */
   reflow(): ReturnType<ViewerClient["reflow"]> {
     const doc = this.#current?.doc;
