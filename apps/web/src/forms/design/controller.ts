@@ -453,8 +453,6 @@ export class FormDesignController {
 
   /** Takes `tool` in hand, or Select (undefined); the tool already in hand is put down. */
   useTool(tool: DesignTool | undefined): void {
-    // A date field is a text field with a date format, which nothing writes yet: ignored, whatever is in hand.
-    if (tool === "date") return;
     const next = tool === this.#state.tool ? undefined : tool;
     if (next !== undefined && this.#state.tabOrder) this.toggleTabOrder();
     this.#layer?.setPlacing(next !== undefined, next === undefined ? undefined : defaultSize(next));

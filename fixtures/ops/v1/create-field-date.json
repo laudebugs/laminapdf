@@ -1,0 +1,10 @@
+{
+  "op": "createField",
+  "args": {
+    "name": "visit.date",
+    "kind": { "type": "text" },
+    "widgets": [{ "page": "p3.0", "rect": { "x0": 140, "y0": 640, "x1": 290, "y1": 660 } }],
+    "tooltip": "Date of visit",
+    "format": { "type": "date", "pattern": "mm/dd/yyyy" }
+  }
+}

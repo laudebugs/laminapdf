@@ -7,6 +7,7 @@ use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, FieldFlags, FieldId, FieldKind, FieldValue};
 use serde::{Deserialize, Serialize};
 
+use super::behaviour::{FormatSpec, SetFieldBehaviour};
 use super::signature::{LockSpec, SeedValue, check_certification};
 use super::spec::{ButtonAction, FieldSpec, FieldTextStyle, WidgetSpec};
 use super::{build, draw, names};
@@ -35,6 +36,10 @@ use crate::wire;
 /// WebAssembly module with `appearance-needs-text` where the text needs layout. A push button's
 /// `ResetForm` action on a file that claims PDF/A fails with `pdfa-field-actions` (ISO 19005-2
 /// §6.6.1).
+///
+/// A `format` gives a text field or combo box how it shows its value, as
+/// [`SetFieldBehaviour`] writes it, in the same op: a date field is one step. A format on another
+/// kind fails with `invalid-op`, and on a file that claims PDF/A with `pdfa-field-actions`.
 ///
 /// The new field's ID is in [`Applied::created_fields`](crate::Applied::created_fields), its
 /// widgets' in [`Applied::created_annotations`](crate::Applied::created_annotations). With
@@ -98,6 +103,13 @@ pub struct CreateField {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "string[]"))]
     pub fonts: Vec<BlobId>,
+    /// How a text field or combo box shows its value (`F` and `K`), as
+    /// [`SetFieldBehaviour::format`] sets it.
+    ///
+    /// Added in 0.10.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub format: Option<FormatSpec>,
 }
 
 fn is_default(style: &FieldTextStyle) -> bool {
@@ -122,7 +134,17 @@ impl CreateField {
             value: None,
             tagged: None,
             fonts: Vec::new(),
+            format: None,
         }
+    }
+
+    /// The same op giving the field `format`, as [`SetFieldBehaviour::with_format`] would.
+    ///
+    /// Added in 0.10.0.
+    #[must_use]
+    pub fn with_format(mut self, format: FormatSpec) -> Self {
+        self.format = Some(format);
+        self
     }
 
     /// The same op with `tooltip` as the field's `/TU`.
@@ -319,6 +341,12 @@ impl CreateField {
         {
             action.check()?;
         }
+        if let Some(format) = &self.format {
+            if !matches!(self.kind, FieldSpec::Text { .. } | FieldSpec::ComboBox { .. }) {
+                return invalid("only text fields and combo boxes have a format");
+            }
+            format.check()?;
+        }
         Ok(())
     }
 
@@ -330,15 +358,14 @@ impl CreateField {
     ) -> Result<Effect> {
         self.check(blobs)?;
         let pdfa = build::pdfa_claimed(doc)?;
-        if pdfa
-            && matches!(
-                &self.kind,
-                FieldSpec::PushButton {
-                    action: Some(ButtonAction::ResetForm { .. }),
-                    ..
-                }
-            )
-        {
+        let resets = matches!(
+            &self.kind,
+            FieldSpec::PushButton {
+                action: Some(ButtonAction::ResetForm { .. }),
+                ..
+            }
+        );
+        if pdfa && (resets || self.format.is_some()) {
             return Err(Error::PdfaFieldActions);
         }
         let form = doc.form()?;
@@ -369,9 +396,16 @@ impl CreateField {
         if self.tagged.unwrap_or(true) {
             build::tag(doc, &pages, &made.widgets)?;
         }
+        let field = FieldId::object(made.field);
+        if let Some(format) = &self.format {
+            // The one writer of a format, so a field made with one is the field the op would give.
+            SetFieldBehaviour::new(field.clone())
+                .with_format(Some(format.clone()))
+                .apply_to(doc, appearances, blobs)?;
+        }
         Ok(Effect {
             pages: touched,
-            created_fields: vec![FieldId::object(made.field)],
+            created_fields: vec![field],
             created_annotations: made.widgets.iter().copied().map(AnnotId::object).collect(),
             ..Effect::default()
         })

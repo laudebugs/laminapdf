@@ -171,6 +171,7 @@ mod samples {
             "create-field",
             "create-field-radio",
             "create-field-push-button",
+            "create-field-date",
             "delete-field",
             "update-field-def",
             "update-field-def-remove",

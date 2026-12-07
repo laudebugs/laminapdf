@@ -57,9 +57,7 @@ export function designCommands(): Command<undefined>[] {
     designCommand("form-design.select", { icon: "select", keywords: ["pointer", "move"] }),
     ...DESIGN_TOOLS.map((tool) => {
       const item = DESIGN_TOOL_ITEMS[tool];
-      const command = designCommand(item.command, { icon: item.icon, keywords: item.keywords });
-      // A date field is a text field with a date format, which no op writes yet: the command says so.
-      return tool === "date" ? { ...command, enabled: () => laterMessage("form.design.dateLater") } : command;
+      return designCommand(item.command, { icon: item.icon, keywords: item.keywords });
     }),
     // A phone isn't offered Form design (P05): More says so instead.
     {

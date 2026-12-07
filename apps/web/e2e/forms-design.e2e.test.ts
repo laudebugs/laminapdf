@@ -1,12 +1,13 @@
 // Form design (Paper P05), in this run's browser, with the real mouse and keyboard and no file
 // pickers of the browser's own, so every save is a download. A form is designed with a field of
-// each type but a date (which needs the format settings), each drawn with its tool, selected,
+// each type, each drawn with its tool, selected,
 // renamed, moved and resized from the inspector, the keys and the handles, each change one undo
 // step; saved, it is a form pdf.js lists with every field and fills. On a file certified at P2 the
 // first change asks first, and on one whose signature locks a field a change to that field does.
 // The mode passes axe with a field selected, and in the dark theme with handles shown. A button's
 // text, Hidden when printed and a signer's reasons survive save and reopen, and a copy of a button
-// keeps its text. A phone gets no Form design, only a More item that says why; on a touch screen a
+// keeps its text. The Date tool draws a text field with a date format in one step, which an undo
+// takes back whole and a save keeps. A phone gets no Form design, only a More item that says why; on a touch screen a
 // handle's target is 44 px, outside the field, and dragging it resizes.
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -231,8 +232,6 @@ describe(`Form design (${BROWSER})`, () => {
     const { page } = watched;
     // Form design is a tool of Edit: the switcher shows Edit selected.
     expect(await page.getByRole("button", { name: "Edit", exact: true }).getAttribute("aria-pressed")).toBe("true");
-    // The date tool waits for the format settings: it is listed, and says why it can't be used.
-    expect(await tool(page, "Date").isDisabled()).toBe(true);
 
     // One field of each type, drawn by dragging (a click places the default size).
     await tool(page, "Text field").click();
@@ -698,6 +697,36 @@ describe(`Form design (${BROWSER})`, () => {
     await next.getByRole("button", { name: "Duplicate field" }).click();
     await widget(next, "button_2").waitFor();
     expect(await inspector(next).getByLabel("Button text").inputValue()).toBe("Send the form");
+    await clean(again);
+  });
+
+  it("draws a date field in one step, which one undo takes back, and the saved file keeps its date format", async () => {
+    const watched = await design(HELLO);
+    const { page } = watched;
+    await tool(page, "Date").click();
+    await drag(page, [72, 100], [222, 120]);
+    await widget(page, "date_1").waitFor();
+    await changes(page, 1);
+    // A date field is a text field that shows its value as a date, in the first pattern Format offers.
+    expect(await widget(page, "date_1").getAttribute("aria-label")).toBe("date_1, text field, selected");
+    await expect.poll(() => inspector(page).getByLabel("Show the value as").inputValue()).toBe("date");
+    expect(await inspector(page).getByLabel("Pattern").inputValue()).toBe("mm/dd/yyyy");
+
+    // One undo takes back the field and its format together.
+    await page.getByRole("button", { name: /^Undo / }).click();
+    await changes(page, 0);
+    expect(await widget(page, "date_1").count()).toBe(0);
+    await page.getByRole("button", { name: /^Redo / }).click();
+    await widget(page, "date_1").waitFor();
+    await changes(page, 1);
+
+    const bytes = await save(page);
+    await clean(watched);
+    const again = await design(keep(bytes));
+    const next = again.page;
+    await widget(next, "date_1").click();
+    await expect.poll(() => inspector(next).getByLabel("Show the value as").inputValue()).toBe("date");
+    expect(await inspector(next).getByLabel("Pattern").inputValue()).toBe("mm/dd/yyyy");
     await clean(again);
   });
 

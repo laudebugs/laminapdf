@@ -2496,7 +2496,6 @@ const EN = {
   "form.design.tool.button": "Button",
   "form.design.tool.signature": "Signature",
   "form.design.tool.date": "Date",
-  "form.design.dateLater": "A date field needs the format settings, which are not in this version yet.",
   "form.design.snap": "Snap to grid",
   "form.design.count.one": "1 field",
   "form.design.count.many": "{count} fields",
