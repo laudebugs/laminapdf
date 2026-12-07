@@ -56,6 +56,8 @@ interface BookmarkPanelProps {
   readonly onNavigate: (id: string) => void;
   /** How the move shortcuts are written: ⌘ on Apple, Ctrl elsewhere. */
   readonly keys: KeyPlatform;
+  /** Why the file's limits forbid changing the outline (bit 11). */
+  readonly locked: string | undefined;
 }
 
 /**
@@ -252,7 +254,7 @@ function ContentsPage({
 }
 
 /** The Outline tab's editor and its named destinations and contents page dialogs. */
-function BookmarkPanel({ engine, items, current, onNavigate, keys }: BookmarkPanelProps): ReactNode {
+function BookmarkPanel({ engine, items, current, onNavigate, keys, locked }: BookmarkPanelProps): ReactNode {
   const { viewer } = engine.getState();
   // Edits in flight: moves wait until the outline is read again after them.
   const [inFlight, setInFlight] = useState(0);
@@ -286,6 +288,7 @@ function BookmarkPanel({ engine, items, current, onNavigate, keys }: BookmarkPan
         {...(current === undefined ? {} : { current })}
         repaired={wasRepaired(engine)}
         readOnly={viewer?.edits.getState().blocked !== undefined}
+        {...(locked === undefined ? {} : { locked })}
         busy={inFlight > 0}
         {...(failure === undefined ? {} : { failure })}
         apple={keys === "mac"}
@@ -345,6 +348,10 @@ export function OutlineEditing(props: OutlineEditingProps): ReactNode {
   const items = typeof outline === "object" ? outline.items : [];
   const [on, setOn] = useState(false);
   const step = useEditStep(viewer);
+  // Bit 11 (assembling the document) covers outline items as well as pages: ISO 32000-2, Table 22.
+  const locked = useStoreState(viewer.edits, (s) =>
+    s.forbidden?.includes("organise") === true ? bookmarkWords("bookmarks.forbidden") : undefined,
+  );
   useEffect(() => {
     void engine.loadOutline(true);
   }, [engine, step]);
@@ -357,6 +364,7 @@ export function OutlineEditing(props: OutlineEditingProps): ReactNode {
           current={props.current}
           onNavigate={props.onNavigate}
           keys={KEYS}
+          locked={locked}
         />
       ) : (
         props.view

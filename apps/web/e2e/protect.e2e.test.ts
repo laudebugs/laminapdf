@@ -39,6 +39,10 @@ const SIGNED = fixture("signed/approval.pdf");
 const PDFA = fixture("forms/pdfa-form.pdf");
 /** Thirteen pages, for a reorder. */
 const PAGES = fixture("golden/examples/flowing_report.pdf");
+/** Two attached files: notes.txt and readings.csv. */
+const ATTACHED = fixture("attachments/associated.pdf");
+/** An outline of bookmarks. */
+const OUTLINED = fixture("golden/links-and-outlines.pdf");
 /** The fixtures' passwords, which the dialogs are given and nothing else may show or keep. */
 const SECRETS = [OPEN, OWNER];
 
@@ -243,11 +247,12 @@ function noPasswordIn(path: string): void {
 }
 
 /**
- * A copy of the thirteen-page file protected with the permissions password alone, whose limits
- * forbid changing its content, its pages and its comments: it opens with no password, bound by them.
+ * A copy of `source` (the thirteen-page file unless named) protected with the permissions password
+ * alone, whose limits forbid changing its content, its pages and its comments: it opens with no
+ * password, bound by them.
  */
-function limitedPages(): string {
-  using doc = Document.open(readFileSync(PAGES));
+function limitedPages(source = PAGES): string {
+  using doc = Document.open(readFileSync(source));
   doc.setEncryption({ user: "", owner: OWNER, permissions: { assemble: false, comment: false } });
   const path = join(mkdtempSync(join(tmpdir(), "protect-")), "limited-pages.pdf");
   writeFileSync(path, doc.save());
@@ -532,6 +537,62 @@ describe("protect", () => {
     await page.keyboard.press("Delete");
     await expect.poll(() => saveState(page)).toBe("1 unsaved change");
     expect((await order()).length).toBe(before.length - 1);
+    await nothingLeaked(page, heard);
+    await clean(watched);
+  });
+
+  it("disables the bookmarks' and the attachments' changes a file's limits forbid, until Enter the permissions password… lifts them", async () => {
+    // Attachments: limits always forbid changing the content, which adding, describing and deleting
+    // a file is.
+    const attached = await reader(limitedPages(ATTACHED));
+    await attached.page.getByRole("button", { name: "Protected · AES-256 · opened without a password" }).waitFor();
+    await attached.page.getByRole("button", { name: "Organise", exact: true }).click();
+    if ((await attached.page.getByRole("tab", { name: "Attachments" }).count()) === 0) {
+      await attached.page.getByRole("button", { name: "Sidebar" }).click();
+    }
+    await attached.page.getByRole("tab", { name: "Attachments" }).click();
+    const files = attached.page.getByRole("region", { name: "Attachments" });
+    await files.getByText("This file's permissions don't allow changing its content.", { exact: false }).waitFor();
+    expect(
+      await Promise.all([
+        files.getByRole("button", { name: "Add file…" }).isDisabled(),
+        files.getByRole("button", { name: "Delete attachment" }).isDisabled(),
+        files.getByLabel("Description", { exact: true }).isDisabled(),
+        files.getByLabel("Relationship", { exact: true }).isDisabled(),
+      ]),
+    ).toEqual([true, true, true, true]);
+    expect(await serious(attached.page)).toEqual([]);
+    await shot(attached.page, "attachments-limited");
+    await clean(attached.watched);
+
+    // Bookmarks: the limits forbid assembling the document, which changing its outline is.
+    const { watched, page, heard } = await reader(limitedPages(OUTLINED));
+    const item = page.getByRole("button", { name: "Protected · AES-256 · opened without a password" });
+    await item.waitFor();
+    if ((await page.getByRole("tab", { name: "Outline" }).getAttribute("aria-selected")) !== "true") {
+      if ((await page.getByRole("tab", { name: "Outline" }).count()) === 0) {
+        await page.getByRole("button", { name: "Sidebar" }).click();
+      }
+      await page.getByRole("tab", { name: "Outline" }).click();
+    }
+    await page.getByRole("button", { name: "Edit bookmarks" }).click();
+    const reason = page.getByText("This file's permissions don't allow changing its bookmarks.", { exact: false });
+    await reason.waitFor();
+    const add = page.getByRole("button", { name: "Add bookmark" });
+    expect([await add.isDisabled(), await page.locator(".paper-outline-grip").count()]).toEqual([true, 0]);
+    expect(await serious(page)).toEqual([]);
+    await shot(page, "bookmarks-limited");
+    // Enter the permissions password…, from the protection panel, lifts the limits.
+    await item.click();
+    const panel = page.getByRole("complementary", { name: "Protection" });
+    await panel.getByRole("button", { name: "Enter the permissions password…" }).click();
+    const permit = page.getByRole("dialog", { name: "Enter the permissions password" });
+    await permit.getByLabel("Permissions password", { exact: true }).fill(OWNER);
+    await permit.getByRole("button", { name: "Lift the limits" }).click();
+    await permit.waitFor({ state: "hidden" });
+    await reason.waitFor({ state: "detached" });
+    await add.click();
+    await expect.poll(() => saveState(page)).toBe("1 unsaved change");
     await nothingLeaked(page, heard);
     await clean(watched);
   });

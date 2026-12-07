@@ -54,6 +54,11 @@ export interface BookmarkEditorProps {
   /** Edits can't be made now (an encrypted file, say): the tree is read-only. */
   readonly readOnly?: boolean;
   /**
+   * Why the outline can't change: the file's limits forbid assembling it (bit 11). The tree is
+   * read-only, under the reason.
+   */
+  readonly locked?: string;
+  /**
    * An edit is being applied and the tree read again: moves wait, since a move worked out from the
    * tree as it was would put the bookmark in the wrong place.
    */
@@ -84,6 +89,11 @@ export interface BookmarkEditorProps {
   readonly onContentsPage?: () => void;
 }
 
+/** Whether the tree is read-only: edits can't be made now, or the file's limits forbid them. */
+function frozen(props: BookmarkEditorProps): boolean {
+  return props.readOnly === true || props.locked !== undefined;
+}
+
 type ColourId = "default" | "grey" | "red" | "blue" | "green";
 
 /**
@@ -94,6 +104,7 @@ type ColourId = "default" | "grey" | "red" | "blue" | "green";
 export type BookmarkStep =
   | "bookmarks.failed"
   | "bookmarks.noPage"
+  | "bookmarks.forbidden"
   | "bookmarks.start"
   | "bookmarks.done"
   | "bookmark.add"
@@ -144,7 +155,7 @@ function Details({ item, props }: { item: BookmarkItem; props: BookmarkEditorPro
   };
   // While an edit is applied, the style shown may be the one before it: a change made from it
   // would undo that edit, so the controls wait.
-  const still = props.readOnly === true || props.busy === true;
+  const still = frozen(props) || props.busy === true;
   const set = (change: Partial<BookmarkStyle>) => {
     if (!still) props.onStyle(item.id, { ...style, ...change });
   };
@@ -268,7 +279,7 @@ function Header({ props, selected }: { props: BookmarkEditorProps; selected: str
       <IconButton
         icon="bookmark"
         label={laterMessage("bookmarks.add")}
-        isDisabled={props.readOnly === true}
+        isDisabled={frozen(props)}
         onPress={() => props.onAdd(selected)}
       />
       <IconButton icon="list-box" label={laterMessage("bookmarks.named")} onPress={props.onNamedDestinations} />
@@ -276,7 +287,7 @@ function Header({ props, selected }: { props: BookmarkEditorProps; selected: str
         <IconButton
           icon="list"
           label={laterMessage("bookmarks.contents")}
-          isDisabled={props.readOnly === true || props.items.length === 0}
+          isDisabled={frozen(props) || props.items.length === 0}
           onPress={props.onContentsPage}
         />
       )}
@@ -292,7 +303,7 @@ function Empty({ props }: { props: BookmarkEditorProps }): ReactNode {
       headingLevel={4}
       icon="bookmark"
       actions={
-        <Button variant="primary" size={26} isDisabled={props.readOnly === true} onPress={() => props.onAdd(undefined)}>
+        <Button variant="primary" size={26} isDisabled={frozen(props)} onPress={() => props.onAdd(undefined)}>
           {laterMessage("bookmarks.add")}
         </Button>
       }
@@ -314,7 +325,7 @@ function useBookmarkDrops(props: BookmarkEditorProps) {
           : dropMove(props.items, String(dragged), String(e.target.key), e.target.dropPosition);
       if (move !== undefined) props.onMove(move);
     },
-    isDisabled: props.readOnly === true || props.busy === true,
+    isDisabled: frozen(props) || props.busy === true,
   });
   return dragAndDropHooks;
 }
@@ -325,7 +336,7 @@ function rowParts(
   renaming: string | undefined,
   setRenaming: (id: string | undefined) => void,
 ): Pick<OutlineTreeEditing, "row" | "title" | "after"> {
-  const readOnly = props.readOnly === true;
+  const readOnly = frozen(props);
   return {
     row: (item) => ({
       onDoubleClick: () => {
@@ -366,7 +377,7 @@ function useEditing(props: BookmarkEditorProps): {
   const { items, apple } = props;
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [renaming, setRenaming] = useState<string | undefined>(undefined);
-  const readOnly = props.readOnly === true;
+  const readOnly = frozen(props);
   const dragAndDropHooks = useBookmarkDrops(props);
   // The keys reach the focused row, which React Aria marks with its key. While a row is renamed,
   // its keys type into the field; while the editor is busy, a move is taken but not acted on.
@@ -391,7 +402,9 @@ function useEditing(props: BookmarkEditorProps): {
         const [first] = keys === "all" ? [] : [...keys];
         setSelected(first === undefined ? undefined : String(first));
       },
-      ...(readOnly ? {} : { dragAndDropHooks }),
+      // Always given, and disabled while read-only: the tree calls the drag hooks only when it has
+      // them, so adding them as the limits lift would change its hooks between renders.
+      dragAndDropHooks,
     },
     ...rowParts(props, renaming, setRenaming),
   };
@@ -407,6 +420,7 @@ export function BookmarkEditor(props: BookmarkEditorProps): ReactNode {
   return (
     <div className="paper-bookmarks">
       <Header props={props} selected={selected} />
+      {props.locked === undefined ? null : <Notice tone="warning" title={props.locked} />}
       {props.repaired === true ? <Notice tone="warning" title={laterMessage("bookmarks.repaired")} /> : null}
       {props.failure === undefined ? null : <Notice tone="danger" title={props.failure} />}
       {items.length === 0 ? (
@@ -421,7 +435,7 @@ export function BookmarkEditor(props: BookmarkEditorProps): ReactNode {
           />
         </div>
       )}
-      {items.length === 0 || props.readOnly === true ? null : (
+      {items.length === 0 || frozen(props) ? null : (
         <p className="paper-bookmark-hint">{laterMessage(apple ? "bookmarks.keys.apple" : "bookmarks.keys.other")}</p>
       )}
       {chosen === undefined ? null : <Details item={chosen} props={props} />}
