@@ -76,6 +76,17 @@ function declarationsOf(style) {
 }
 
 /**
+ * Whether two styles declare the same things, in the same order: a trailing semicolon and the
+ * spaces around declarations don't count, so a dependency's markup can drop one and still match.
+ *
+ * @param {string} a
+ * @param {string} b
+ */
+function sameDeclarations(a, b) {
+  return declarationsOf(a).join(";") === declarationsOf(b).join(";");
+}
+
+/**
  * The rule that gives `className` what `style` declares, each declaration !important.
  *
  * @param {string} className
@@ -130,7 +141,7 @@ export function moveInlineStyles(html, scripted = []) {
     const attribute = token.attributes.find((a) => a.name === "style");
     if (attribute === undefined) return token.text;
     const style = decodeReferences(attribute.value).trim();
-    const known = scripted.find((s) => s.tag === token.name && s.style.trim() === style);
+    const known = scripted.find((s) => s.tag === token.name && sameDeclarations(s.style, style));
     let className = known?.className;
     if (className === undefined) {
       className = classFor(style);

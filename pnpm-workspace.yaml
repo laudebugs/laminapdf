@@ -28,7 +28,7 @@ catalog:
   # Pinned to a release at least two weeks old when added.
   "@microsoft/api-extractor": 7.60.1
   "@arethetypeswrong/cli": 0.18.5
-  "@biomejs/biome": 2.6.4
+  "@biomejs/biome": 2.6.8
   # Versioning (ADR 0017): the npm half of the lockstep version; `cargo xtask version sync` does
   # the crates. Dev-only, MIT (its @changesets/*, @manypkg/*, cac, semver, tinyexec: MIT/ISC).
   "@changesets/cli": 3.0.3
@@ -37,15 +37,15 @@ catalog:
   # its check of the chrome's components. Dev-only, MIT (@babel/* and their dependencies: MIT).
   # Each pinned to a release at least two weeks old when added.
   "@babel/core": 7.29.7
-  "@rolldown/plugin-babel": 0.3.0
+  "@rolldown/plugin-babel": 0.3.1
   "@types/babel__core": 7.20.5
-  "@vitejs/plugin-react": 6.2.1
+  "@vitejs/plugin-react": 6.3.0
   babel-plugin-react-compiler: 1.0.0
   # @laminapdf/icons' React entry (an optional peer) and its browser tests; React 19 per ADR 0009.
   # MIT. Each pinned to a release at least two weeks old when added.
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0
-  "@vitest/browser-playwright": 5.1.0
+  "@vitest/browser-playwright": 5.1.1
   # JSON Schema 2020-12 validation of LaminaPdfError.toJSON() against laminapdf.error/1 (tests only).
   # MIT (fast-deep-equal, json-schema-traverse, require-from-string: MIT; fast-uri: BSD-3-Clause)
   ajv: 8.20.0
@@ -55,19 +55,19 @@ catalog:
   aws4fetch: 1.0.20
   # Accessibility checks in browser tests (@laminapdf/icons' gallery). MPL-2.0, dev-only: never
   # shipped (ADR 0019).
-  axe-core: 4.14.0
+  axe-core: 4.14.1
   # The gallery's screenshot and axe tests (apps/gallery, todo U6f). Dev-only: @playwright/test is
   # Apache-2.0 and matches `playwright` below; @axe-core/playwright is MPL-2.0 and matches axe-core.
   "@axe-core/playwright": 4.14.0
   # Lighthouse CI for the reader's release gate (apps/web/lighthouserc.json, todo C7c). Apache-2.0,
   # as is lighthouse itself; dev-only. Pinned to a release at least two weeks old when added.
-  "@lhci/cli": 0.16.0
+  "@lhci/cli": 0.16.1
   "@playwright/test": 1.64.1
   bun: 1.4.4
   # The desktop reader's shell (ADR 0008): the same minor as the tauri crate (2.12). MIT OR
   # Apache-2.0. Each pinned to a release at least two weeks old when added.
-  "@tauri-apps/api": 2.12.4
-  "@tauri-apps/cli": 2.12.4
+  "@tauri-apps/api": 2.12.5
+  "@tauri-apps/cli": 2.12.5
   # The desktop reader's end-to-end tests (D2e): WebdriverIO with the Tauri service and its
   # frontend plugin, pinned to the WebdriverIO versions @wdio/tauri-service 1.5.1 depends on, so
   # one copy is installed. MIT. Dev-only; the plugin is bundled only into e2e builds.
@@ -83,14 +83,14 @@ catalog:
   # Maintainability checks in `cargo xtask check ts` (Q2u): import cycles and cross-package
   # imports, duplicated blocks, unused exports and files. Dev-only. dependency-cruiser and jscpd:
   # MIT; knip: ISC. Each pinned to a release at least two weeks old when added.
-  dependency-cruiser: 18.7.2
+  dependency-cruiser: 18.8.0
   esbuild: 0.28.2
-  jscpd: 5.4.2
-  knip: 6.44.1
+  jscpd: 5.4.3
+  knip: 6.45.1
   # The update Worker's workerd tests (apps/updates). A beta because it is exactly the Miniflare that
-  # wrangler 4.157.0 depends on (Miniflare 5 is published only as betas so far), so one copy installs;
+  # wrangler 4.166.0 depends on (Miniflare 5 is published only as betas so far), so one copy installs;
   # pinned exactly and dev-only. MIT.
-  miniflare: 5.20261103.0-beta
+  miniflare: 5.20261119.0-beta
   playwright: 1.64.1
   # pdf.js, which the reader's save e2e tests reopen saved files with (todo E1f), at the version the
   # round-trip and differential tools pin. Apache-2.0. Dev-only.
@@ -105,9 +105,9 @@ catalog:
   # installs.
   shiki: 4.6.0
   typescript: 7.0.2
-  vite: 8.3.5
-  vitest: 5.1.0
-  wrangler: 4.157.0
+  vite: 8.3.8
+  vitest: 5.1.1
+  wrangler: 4.166.0
 
 # Named catalogs: versions one package needs apart from the default catalog's.
 catalogs:

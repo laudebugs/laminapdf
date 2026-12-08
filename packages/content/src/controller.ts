@@ -11,7 +11,7 @@ import { pickedFile } from "@laminapdf/comment/picked-file";
 import type { ContentChanges, Op, PathSpec, TextBlock } from "@laminapdf/sdk";
 import type { Platform, ShellLayout, SystemFont, ToastHandle, ToastQueue, ToolModule } from "@laminapdf/ui";
 import { type ContentShape, type ContentTool, laterMessage, type ToolRegistry } from "@laminapdf/ui/editing";
-import type { Viewer } from "@laminapdf/viewer";
+import type { EditHistory, Viewer } from "@laminapdf/viewer";
 import { handleFrame, movedFrame } from "./drag.ts";
 import { excerptOf } from "./excerpt.ts";
 import { DocumentFonts, type TextFonts } from "./fonts/document-fonts.ts";
@@ -94,6 +94,11 @@ const NUDGE_MS = 400;
 
 /** How long edits are quiet before what the file drew is read again, in milliseconds. */
 const READ_AFTER_MS = 800;
+/**
+ * How many pages from the current one a page changed out of view keeps its objects, marked old;
+ * further away they are forgotten, and read again if the page is pressed or comes into view.
+ */
+const KEEP_READ_WITHIN = 10;
 
 /** The fonts of a session: the registry names them, and each document takes their bytes once. */
 const registry = new FontRegistry();
@@ -159,6 +164,18 @@ export interface ContentHost {
   readonly flow: ContentFlow;
 }
 
+/**
+ * The pages, in `after`'s numbering, of the steps done in one history and undone in the other: an
+ * undo, a redo or a move to a step crosses one step or many. A step in only one of them (the depth
+ * limit dropped it, or a new edit cleared it while undone) is left out: neither changed the pages.
+ */
+function pagesOfStepsBetween(before: EditHistory, after: EditHistory): number[] {
+  const doneBefore = new Set(before.steps.slice(0, before.position).map((step) => step.id));
+  const doneAfter = new Set(after.steps.slice(0, after.position).map((step) => step.id));
+  const crossed = after.steps.filter((step) => doneBefore.has(step.id) !== doneAfter.has(step.id));
+  return [...new Set(crossed.flatMap((step) => step.pages))];
+}
+
 /** The hint under the toolbar for `tool` (and `shape`, when it is the Shape tool). Pure, so a render that reads it is redone when they change. */
 export function hintFor(tool: ContentTool, shape: ContentShape): string {
   return laterMessage(tool === "shape" ? `content.hint.${shape}` : (`content.hint.${tool}` as "content.hint.text"));
@@ -217,14 +234,27 @@ export class ContentController {
   #fontToast: ToastHandle | undefined;
   /** The changes in flight, in the order they were asked for. */
   #queue: Promise<void> = Promise.resolve();
-  #measured = 0;
+  /**
+   * The edit history the pages read were last brought up to date with; kept when the mode is left,
+   * so entering it again catches up with the steps made meanwhile.
+   */
+  #followed: EditHistory | undefined;
+  /** How many of the controller's own edits are being made: the steps seen meanwhile wait for them. */
+  #ownEditsInFlight = 0;
+  /** The pages of the steps seen while the controller's own edit was being made, which it reads with its own. */
+  readonly #touchedMeanwhile = new Set<number>();
+  /** Whether a step inserted, deleted or moved pages since the history was last followed: every page read is renumbered. */
+  #reordered = false;
   /** Pages whose objects are to be read again once the edits stop, and the timer that does it. */
   readonly #later: number[] = [];
   #laterTimer: ReturnType<typeof setTimeout> | undefined;
   #answerAlt: ((alt: AltAnswer | undefined) => void) | undefined;
   /** What had the focus when the context menu opened, which gets it back. */
   #menuOpener: Element | null = null;
-  /** Pages whose last read failed: what they held may have changed, so the next press reads them again. */
+  /**
+   * Pages whose objects may have changed since they were read: their last read failed, or a step
+   * changed them out of view. Scrolling them into view or pressing on them reads them again.
+   */
   readonly #stale = new Set<number>();
 
   constructor(engine: ContentEngine, viewer: Viewer, tools: ToolRegistry, layout: ShellLayout, host: ContentHost) {
@@ -478,8 +508,14 @@ export class ContentController {
       () => element.removeEventListener("dragover", over),
       () => document.removeEventListener("paste", paste),
       this.#viewer.subscribe(() => this.#prefetch()),
-      this.#viewer.edits.subscribe(() => this.#refreshSoon()),
+      this.#viewer.on("reorder", () => {
+        this.#reordered = true;
+      }),
+      this.#viewer.edits.subscribe(() => this.#followHistory()),
     );
+    // Steps made in another mode while this one was off: every page read is read again, or marked
+    // old, since a page moved or deleted there renumbered them out of this mode's sight.
+    this.#followHistory({ rereadAll: true });
     // Text goes through the text-laying copy of the document, as Comment mode's text boxes do.
     this.#textCopy ??= this.#engine.editInTextCopy().catch((error: unknown) => {
       this.#textCopy = undefined;
@@ -844,6 +880,7 @@ export class ContentController {
 
   /** `#tryApply` without waiting its turn: for work already running in the queue. */
   async #applyNow(ops: readonly Op[], label: string, pages: readonly number[]): Promise<string | undefined> {
+    this.#ownEditsInFlight += 1;
     try {
       await this.#viewer.edits.apply(ops, label);
     } catch (error) {
@@ -854,10 +891,22 @@ export class ContentController {
         const reason = error instanceof Error ? error.message : code;
         this.#host.toasts.add({ message: laterMessage("content.failed", { reason }) });
       }
+      // The edit was refused and made no step: only the steps seen meanwhile changed pages.
+      void this.#readOrMarkOld(this.#takeTouchedMeanwhile());
       return code;
+    } finally {
+      this.#ownEditsInFlight -= 1;
     }
-    await this.#refresh(pages);
+    // The step it made was seen meanwhile and names these pages too: each is read once.
+    await this.#readOrMarkOld([...new Set([...pages, ...this.#takeTouchedMeanwhile()])]);
     return undefined;
+  }
+
+  /** The pages of the steps seen while an own edit was being made, which are then no longer waiting. */
+  #takeTouchedMeanwhile(): number[] {
+    const pages = [...this.#touchedMeanwhile];
+    this.#touchedMeanwhile.clear();
+    return pages;
   }
 
   /** Runs `work` once the changes before it are done; a failure of one doesn't stop the next. */
@@ -1403,31 +1452,131 @@ export class ContentController {
 
   #prefetch(): void {
     if (this.#state.tool === "edit-text") this.#text.prefetch();
-    const current = this.#viewer.getState().currentPage;
+    const { currentPage: current, visibleRange } = this.#viewer.getState();
     for (const page of [current - 1, current, current + 1]) {
-      if (page >= 0 && !this.#items.has(page) && this.sizeOf(page) !== undefined) void this.#refresh([page]);
+      const needsRead = !this.#items.has(page) || this.#stale.has(page);
+      if (page >= 0 && needsRead && this.sizeOf(page) !== undefined) void this.#refresh([page]);
+    }
+    this.#readOldPagesInView(current, visibleRange);
+    this.#forgetFarPages(current);
+  }
+
+  /**
+   * Reads the pages marked old in view: one still draws what it held, however far from the current
+   * page it is (zoomed out, or two pages a row). The current page and its neighbours are read above.
+   */
+  #readOldPagesInView(current: number, inView: { readonly first: number; readonly last: number }): void {
+    const old = [...this.#stale].filter(
+      (page) => page >= inView.first && page <= inView.last && Math.abs(page - current) > 1,
+    );
+    if (old.length > 0) void this.#refresh(old);
+  }
+
+  /** Forgets what was read of the pages far from `current`, so it doesn't grow with the scroll. */
+  #forgetFarPages(current: number): void {
+    for (const page of [...this.#items.keys()]) {
+      if (Math.abs(page - current) > KEEP_READ_WITHIN && !this.#isWatched(page)) this.#forget(page);
     }
   }
 
-  /** Marks what the file drew on `pages` as old and reads it again once nothing has changed for a moment. */
+  /** Forgets what was read of `page`: the next look at it reads it. */
+  #forget(page: number): void {
+    this.#items.delete(page);
+    this.#stale.delete(page);
+  }
+
+  /**
+   * Brings what was read of `pages`, which a step changed, up to date: the pages in view, or
+   * holding the selection or a pick, are read again; the rest are marked old, and those far from
+   * view are forgotten, so what is kept doesn't grow with the pages scrolled through.
+   */
+  async #readOrMarkOld(pages: readonly number[]): Promise<void> {
+    const now: number[] = [];
+    const away: number[] = [];
+    for (const page of pages) {
+      if (this.#isWatched(page)) now.push(page);
+      else away.push(page);
+    }
+    if (away.length > 0) this.#markOldOrForget(away);
+    if (now.length > 0) await this.#refresh(now);
+  }
+
+  /**
+   * Whether `page` is in view or something on it is picked: a step's change to it is read at once,
+   * and the delayed read of what the file drew covers it.
+   */
+  #isWatched(page: number): boolean {
+    const { first, last } = this.#viewer.getState().visibleRange;
+    const current = this.#viewer.getState().currentPage;
+    // The pages next to the current one count as in view, as `#prefetch` reads them.
+    const inView = (page >= first && page <= last) || Math.abs(page - current) <= 1;
+    const picked = [
+      this.#state.selected?.page,
+      this.#originals.pick?.page,
+      this.#text.editor.pick?.page,
+      this.#text.editor.typing?.page,
+    ];
+    return inView || picked.includes(page);
+  }
+
+  /** Marks what was read of `pages` as old, and forgets the objects added to the pages far from view. */
+  #markOldOrForget(pages: readonly number[]): void {
+    this.#originals.invalidate(pages);
+    this.#text.editor.invalidate(pages);
+    const current = this.#viewer.getState().currentPage;
+    for (const page of pages) {
+      if (!this.#items.has(page)) continue;
+      if (Math.abs(page - current) > KEEP_READ_WITHIN) {
+        this.#forget(page);
+      } else {
+        this.#stale.add(page);
+      }
+    }
+  }
+
+  /**
+   * Marks what the file drew on `pages` as old and reads it again once nothing has changed for a
+   * moment, if the page is still in view then.
+   */
   #readLater(pages: readonly number[]): void {
     this.#originals.invalidate(pages);
     this.#later.push(...pages);
     if (this.#laterTimer !== undefined) clearTimeout(this.#laterTimer);
     this.#laterTimer = setTimeout(() => {
       this.#laterTimer = undefined;
-      const due = [...new Set(this.#later.splice(0))];
+      // A page scrolled out of view meanwhile stays marked old: the next press on it reads it.
+      const due = [...new Set(this.#later.splice(0))].filter((page) => this.#isWatched(page));
       if (this.#on && due.length > 0) void this.#originals.read(due);
       if (this.#on && this.#state.tool === "edit-text" && due.length > 0) void this.#text.editor.read(due);
     }, READ_AFTER_MS);
   }
 
-  #refreshSoon(): void {
-    // Undo and redo change the pages' objects without going through `apply`.
-    const steps = this.#viewer.edits.getState().history;
-    if (steps.position === this.#measured) return;
-    this.#measured = steps.position;
-    void this.#refresh([...this.#items.keys()]);
+  /**
+   * Brings the pages up to date with the steps done or undone since the history was last followed:
+   * an undo, a redo, a move to a step, or another mode's edit. The controller's own edit reads its
+   * pages itself, once it is made.
+   */
+  #followHistory({ rereadAll = false } = {}): void {
+    const history = this.#viewer.edits.getState().history;
+    const before = this.#followed;
+    this.#followed = history;
+    // The first look has nothing read to bring up to date: it only notes where the history stands.
+    if (before === undefined || before === history) return;
+    const pages = new Set(pagesOfStepsBetween(before, history));
+    // An emptied history (the worker restarted and lost the edits) names no steps it undid.
+    const emptied = history.steps.length === 0 && before.steps.length > 0;
+    if (this.#reordered || emptied || rereadAll) {
+      // Every page read is numbered afresh, or holds what may be gone: all of them are read
+      // again, or marked old.
+      this.#reordered = false;
+      for (const page of this.#items.keys()) pages.add(page);
+    }
+    if (pages.size === 0) return;
+    if (this.#ownEditsInFlight > 0) {
+      for (const page of pages) this.#touchedMeanwhile.add(page);
+      return;
+    }
+    void this.#readOrMarkOld([...pages]);
   }
 
   async #refresh(pages: readonly number[], options?: ContentRead): Promise<void> {
@@ -1529,10 +1678,9 @@ export class ContentController {
 
   /** A press with Select: picks what it is on, an object added or the file's own, and starts moving it. */
   #downSelect(page: number, point: Point, event: PointerEvent): boolean {
-    // A page not read yet: read it, then select what the press was on. The person waits on these
-    // reads, so they don't wait for the page's tiles.
-    if (this.#stale.has(page)) void this.#refresh([page], URGENT_READ);
-    if (!this.#items.has(page)) {
+    // A page not read yet, or marked old: read it, then select what the press was on. The person
+    // waits on these reads, so they don't wait for the page's tiles.
+    if (!this.#items.has(page) || this.#stale.has(page)) {
       void this.#refresh([page], URGENT_READ).then(async () => {
         const found = this.#hit(page, point);
         if (found !== undefined) {
