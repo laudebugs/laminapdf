@@ -5,7 +5,7 @@
 | ID | `E19e` |
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
-| Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
+| Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
 | Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19e-edit-renders` |
@@ -20,12 +20,11 @@ Each edit renders the reader's root at least three times, and the top bar, the b
 ## Context
 
 - `packages/viewer/src/edit/session.ts` `#run` and `#took`: three notifications per call (`busy`, the result, `busy`)
-- `apps/web/src/editing.tsx` (`useEditing`, read by `App`), `apps/desktop/src/editing.tsx`: the whole session state; the edit menu and `lastMs` rebuilt per render
+- `apps/web/src/editing.tsx` (`useEditing`, read by `App`): the whole session state; the edit menu and `lastMs` rebuilt per render
 - `apps/web/src/app.tsx`: the whole engine state; `actions` in `useDocumentChrome` a new object per render
 - `packages/content/src/inspector-props.ts` `fontOptions`, `fonts/registry.ts` `selectable` and `get`: rebuilt per build of the inspector's props
 - `packages/content/src/mode.tsx`: `InspectorBody` and `PickedInspector` select the whole controller state; `originalInspectorProps` isn't passed `revision`
 - `packages/ui/src/commands/react.tsx` `useCommand`: five subscriptions per instance
-- `apps/desktop/src/editing.tsx` `useUnsavedMark`: `set_unsaved` on every notification
 - `packages/ui/test/compiler.test.ts`: the React Compiler's bail-outs, checked for `packages/ui/src` only
 
 ## Scope
@@ -37,26 +36,26 @@ Each edit renders the reader's root at least three times, and the top bar, the b
 - The font options built once per change of the session's fonts or the computer's list, sorted with one `Intl.Collator`
 - The inspectors select the fields they show; the point fields follow a drag at one update a frame, with `revision` passed so a memoised call can't go stale
 - `useCommand` shares one subscription per command context
-- The desktop sends `set_unsaved` when the value changes
-- The compiler bail-out test covers `packages/content` and the two apps' Edit mode files
+- The compiler bail-out test covers `packages/content` and the web reader's Edit mode files
 
 **Out of scope** (and which todo covers it)
 
 - The overlay: E19d
+- The desktop's own `editing.tsx` and `set_unsaved`: E19g, which takes this todo's selectors
 - A virtualised font select: only if the option count still shows in E19a's figures
 
 **Editor facts**
 
-- **Crates and packages:** `@laminapdf/ui`, `@laminapdf/content`, `@laminapdf/viewer`, `apps/web`, `apps/desktop`
+- **Crates and packages:** `@laminapdf/ui`, `@laminapdf/content`, `@laminapdf/viewer`, `apps/web`
 - **`SaveConstraint`:** none
-- **Web vs desktop:** the same components; `set_unsaved` is the desktop's
+- **Web vs desktop:** the shared components here; the desktop's root in E19g
 - **Server features:** none
 - **Capability-matrix rows to flip:** none
 
 ## Tasks
 
-- [ ] Load the `write-readable-code` skill before writing
-- [ ] `editing.tsx` (web and desktop): narrow selectors; `EditMenu`, `LastEditTime` and the History tab as leaf readers
+- [ ] Load `/write-readable-code` before writing
+- [ ] `apps/web/src/editing.tsx`: narrow selectors; `EditMenu`, `LastEditTime` and the History tab as leaf readers
 - [ ] `app.tsx`: select `pages.length` and the fields the root shows; a stable `actions`
 - [ ] `inspector-props.ts` and `registry.ts`: the cached options, `get` by a map
 - [ ] `mode.tsx`: per-field selectors; `revision` into `originalInspectorProps`
@@ -70,8 +69,7 @@ Each edit renders the reader's root at least three times, and the top bar, the b
 - [ ] One edit commits the reader's root at most once (E19a's asserted count), and `ReaderTopBar`, `BottomBar` and `LeftRail` only when what they show changed (render-count tests)
 - [ ] Selecting a text box builds the font options zero times after the first (unit test with a counting registry)
 - [ ] Dragging a path's point updates the point's X and Y fields, at most once a frame
-- [ ] One `set_unsaved` per change of the unsaved mark (desktop unit test)
-- [ ] Checked by hand in both apps: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before
+- [ ] Checked by hand in the web reader: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before
 
 ## Post-merge checks
 
@@ -96,6 +94,6 @@ None.
 
 - [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
 - [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `write-readable-code` skill's readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
 - [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

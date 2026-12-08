@@ -5,7 +5,7 @@
 | ID | `E19d` |
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
-| Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
+| Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
 | Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19d-overlay-frames` |
@@ -49,7 +49,7 @@ Every pointer move in Edit mode empties and rebuilds the SVG of every mounted pa
 
 ## Tasks
 
-- [ ] Load the `write-readable-code` skill before writing
+- [ ] Load `/write-readable-code` before writing
 - [ ] `layer.ts`: split `#draw` into one updater per part, each holding its node and the view it last drew
 - [ ] `layer.ts`: the frame scheduler and `flush()`; `typed()`, `typedHeight()`, `focusEditor()` and `focusRunEditor()` flush first
 - [ ] `controller.ts`: a gesture's page rectangle cached from pointer down; `#hover` skips a move within the same frame
@@ -63,7 +63,7 @@ Every pointer move in Edit mode empties and rebuilds the SVG of every mounted pa
 - [ ] A drag touches no node of a page it isn't on (the same test)
 - [ ] No forced layout inside a pointer-move handler during a drag (a layout count per frame, which this PR adds to E19a's drag scenario, is one)
 - [ ] The box being typed into keeps its focus, caret and text across an edit on its page
-- [ ] E19a's drag frame times: the 95th percentile under one frame at 60 Hz (16.7 ms) in this PR's CI run, in all three browsers; checked once here, not added as a gate (ADR 0018 tier 11)
+- [ ] E19a's drag frame times, before and after, in the PR description for all three browsers (report-only, ADR 0018 tier 11; the mutation and layout counts above are the lasting guard)
 - [ ] Checked by hand in the built web reader and the desktop app: drag, resize, turn, marquee, Edit points, the snap guides and typing look as before
 
 ## Post-merge checks
@@ -89,6 +89,6 @@ None.
 
 - [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
 - [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `write-readable-code` skill's readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
 - [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

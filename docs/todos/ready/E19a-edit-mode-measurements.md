@@ -5,7 +5,7 @@
 | ID | `E19a` |
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
-| Round / milestone | Editor phase 4 (E6–E7) — M7 Content editor |
+| Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
 | Depends on | [E6f](../done/E6f-reload-budget.md), [E7k](../done/E7k-select-transform-ui.md), [E7l](../done/E7l-inline-text-editor.md) |
 | ADRs | Follows [0018](../../decisions/0018-test-strategy.md) (tier 11: a gate compares with a recorded baseline, never an absolute duration) |
 | Branch | `perf/e19a-edit-mode-measurements` |
@@ -28,7 +28,7 @@ Edit mode feels slow on the web and the desktop, and no figure says where. The t
 
 **In scope**
 
-- Harness scenarios that run the built reader (`apps/web`) with Edit mode on, not the bare viewer
+- Harness scenarios that run the built reader (`apps/web`) with Edit mode on, not the bare viewer: the harness serves the reader's production build as it serves its demo page, so `@laminapdf/viewer` gains no dependency on the app
 - The figures below, per browser, in the report and the nightly history
 - The web's reload baselines in `reload.json`, recorded from CI runs, which turns the existing web gate on
 
@@ -54,8 +54,9 @@ Edit mode feels slow on the web and the desktop, and no figure says where. The t
 - [ ] The same figure after 50 pages were scrolled through in Edit mode
 - [ ] The count of worker calls one edit causes, by method, read from the client: a figure that needs no clock and so can be asserted
 - [ ] The count of React commits of the reader's root one edit causes (React's profiler in a perf build): asserted too
+- [ ] `perf/run.ts`: `--only edit-mode`; `perf/serve.ts`: serve `apps/web/dist` (built by `cargo xtask web build` before the run)
 - [ ] `benches/reload.rs`: the twentieth edit and the edit after a placed picture
-- [ ] Record the web's reload baselines in `reload.json` from three CI runs; add the new timed figures to the history as report-only until they have baselines
+- [ ] Record the web's reload baselines in `reload.json` from three CI runs; add the new timed figures to the history as report-only until they have baselines, then record those too, so the twentieth edit and the placed picture are gated like the first edit
 
 ## Acceptance criteria
 
@@ -88,6 +89,6 @@ Edit mode feels slow on the web and the desktop, and no figure says where. The t
 
 - [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
 - [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `write-readable-code` skill's readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
 - [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

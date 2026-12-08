@@ -89,7 +89,7 @@ Phase 1 (core viewer: open, render, zoom, search, text selection, thumbnails, do
 
 Editor rounds are larger than reader rounds. Each starts with a short **feature-plan PR** (scope, op list, tests, any ADR) and then lands as a stack of implementation PRs, each mergeable on its own ([git workflow §5](../guidelines/git-workflow.md#5-pull-requests); [architecture §5](architecture.md#5-rounds): "each feature group gets its own plan and pull requests").
 
-**Todos.** Each feature-plan PR and implementation PR is one todo file on the [todo board](../todos/README.md) (`ready/` → `ongoing/` → `done/`), with explicit dependencies. Rounds that introduce an ADR (E7, E8, E10, E13, E18) start with an ADR todo (`a`), then the feature plan (`b`); the others start with the feature plan (`a`). The hosted-service foundation (accounts, cloud storage, sync) is todos H1–H4. Links below point at `ready/` and are updated as todos move.
+**Todos.** Each feature-plan PR and implementation PR is one todo file on the [todo board](../todos/README.md) (`ready/` → `ongoing/` → `done/`), with explicit dependencies. Rounds that introduce an ADR (E7, E8, E10, E13, E18) start with an ADR todo (`a`), then the feature plan (`b`); the others start with the feature plan (`a`). E19, a round of fixes that adds no feature, starts with its measurements (`a`) instead: its plan is its entry below, and its decision todo (E19f) writes an ADR only if the redraw changes. The hosted-service foundation (accounts, cloud storage, sync) is todos H1–H4. Links below point at `ready/` and are updated as todos move.
 
 ### Phase 2: page organisation, navigation and metadata
 
@@ -167,7 +167,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `@laminapdf/content`, `@laminapdf/comment`, `@laminapdf/viewer`, `@laminapdf/sdk`, `@laminapdf/ui`, `laminapdf` (a page's content IR kept per revision), `laminapdf-desktop-engine` (the queue's order), both apps.
 - **Save:** unchanged. E19f may change the copy PDFium reads after an edit, never what a save writes.
 - **Web vs desktop:** the same shared code; each engine's queue gets the same order: visible tiles before Edit mode's reads.
-- **Todos:** [E19a](../todos/ready/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/ready/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/ready/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ready/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large.
+- **Todos:** [E19a](../todos/ready/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/ready/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/ready/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ready/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/ready/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history.
 
 ### Phase 5: forms and signatures
 
@@ -483,6 +483,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [ ] The overlay draws once a frame and changes only what moved ([E19d](../todos/ready/E19d-overlay-frames.md))
 - [ ] An edit renders only the components that show what changed ([E19e](../todos/ready/E19e-edit-renders.md))
 - [ ] Decide how an edit is redrawn when the unsaved work is large ([E19f](../todos/ready/E19f-redraw-decision.md))
+- [ ] The desktop's part: its engine's queue, its reads, its root's renders and one redraw per move through the history ([E19g](../todos/ready/E19g-desktop-responsiveness.md))
 
 ### Hosted service: accounts, cloud storage and sync
 Todos: [H1](../todos/done/H1-auth-spike.md), [H2](../todos/ready/H2-accounts-and-login.md), [H3](../todos/ready/H3-cloud-document-storage.md), [H4](../todos/ready/H4-document-sync.md)
