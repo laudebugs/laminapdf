@@ -76,7 +76,7 @@ const settled = (page: Page) => workersQuiet(page, QUIET_MS);
  * Draws a rectangle on page `index` (zero-based) by a drag, and counts what it set off until the
  * worker settles: the edit itself, its redraw and every read that follows it.
  */
-async function drawAndCount(page: Page, index: number, changes: number): Promise<EditCosts> {
+async function drawAndCount(page: Page, index: number, expectedChanges: number): Promise<EditCosts> {
   const sheet = page.locator(`.lamina-page[data-page-index="${index}"]`);
   await sheet.scrollIntoViewIfNeeded();
   await settled(page);
@@ -92,7 +92,7 @@ async function drawAndCount(page: Page, index: number, changes: number): Promise
   await page.mouse.down();
   await page.mouse.move(from.x + 60 * scale, from.y + 40 * scale, { steps: 6 });
   await page.mouse.up();
-  const text = changes === 1 ? "1 unsaved change" : `${changes} unsaved changes`;
+  const text = expectedChanges === 1 ? "1 unsaved change" : `${expectedChanges} unsaved changes`;
   await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent(), { timeout: 30_000 }).toBe(text);
   await settled(page);
   return readCosts(page);

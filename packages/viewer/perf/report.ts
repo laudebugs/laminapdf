@@ -101,8 +101,8 @@ export interface BrowserResult {
     readonly budgetBytes: number;
   } | null;
   /**
-   * Edit mode in the built reader, report-only: drags and a hover sweep, and the time from
-   * an edit's release to its last worker answer; null when the reader wasn't built.
+   * Edit mode in the built reader, report-only: drags and a hover sweep, and the times from an
+   * edit's release to its redraw and to its last read; null when the reader wasn't built.
    */
   readonly editMode: EditModeResult | null;
 }
@@ -271,11 +271,13 @@ function editChecks({ edit }: BrowserResult): Check[] {
  * never fails.
  */
 function reloadChecks({ reload, machine }: BrowserResult): Check[] {
-  const elsewhere = machine.cpu !== WEB_BASELINE_CPU;
+  const onBaselineCpu = machine.cpu === WEB_BASELINE_CPU;
   return reload.map((r) => {
-    const baseline = elsewhere ? null : webBaselineMs(r.megabytes);
-    let target = baseline === null ? "no baseline yet" : `≤ ${ms(limitMs(baseline))}`;
-    if (elsewhere) target = `the baseline is ${WEB_BASELINE_CPU}'s`;
+    const baseline = onBaselineCpu ? webBaselineMs(r.megabytes) : null;
+    let target: string;
+    if (!onBaselineCpu) target = `the baseline is ${WEB_BASELINE_CPU}'s`;
+    else if (baseline === null) target = "no baseline yet";
+    else target = `≤ ${ms(limitMs(baseline))}`;
     return {
       name: `Content edit, ${r.megabytes} MB file (${mb(r.actualBytes)}): new pixels drawn`,
       target,

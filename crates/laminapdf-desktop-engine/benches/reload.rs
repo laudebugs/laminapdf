@@ -61,7 +61,7 @@ const RUNS: usize = 3;
 /// The file the twentieth edit and the placed picture are measured on, by its size in MB.
 const CHAINED_FILE_MB: u64 = 10;
 
-/// Turns in a row before the one the twentieth-edit case times.
+/// Turns in a row in the twentieth-edit case; the last one is timed.
 const EDITS_IN_A_ROW: u32 = 20;
 
 /// The placed picture's side in pixels: opaque noise, so about 2 MB of PNG.
@@ -184,7 +184,7 @@ fn tile(engine: &Supervisor, doc: DocId) -> Result<(), String> {
     }
 }
 
-/// An engine running on `file`, opened, with its page ids and page 1 drawn.
+/// An engine running on `file`, opened, with page 1's id kept and page 1 drawn.
 struct Opened {
     engine: Supervisor,
     doc: DocId,
@@ -278,7 +278,7 @@ fn twentieth(engine_path: &Path, file: &Path) -> Result<f64, String> {
     Ok(drawn)
 }
 
-/// The picture at `path` placed on page 1, then a turn: the ms until the page was drawn after it.
+/// `picture` (PNG bytes) placed on page 1, then a turn: the ms until the page was drawn after it.
 fn after_picture(engine_path: &Path, file: &Path, picture: &[u8]) -> Result<f64, String> {
     let opened = open(engine_path, file)?;
     let (reply, _) = opened

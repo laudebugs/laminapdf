@@ -100,6 +100,7 @@ export function installEditModeProbe(): void {
         open.set(call.id, call.method);
         lastActivityAt = performance.now();
       }
+      // Identical calls: the branch only narrows the type, so TypeScript can pick Worker's overload.
       if (Array.isArray(transferOrOptions)) super.postMessage(message, transferOrOptions);
       else super.postMessage(message, transferOrOptions);
     }

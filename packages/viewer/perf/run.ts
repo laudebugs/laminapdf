@@ -90,9 +90,9 @@ try {
         await context.close();
         continue;
       }
-      const editing = reader === null ? null : await editMode(browser, reader.url, fixtures);
+      const editModeResult = reader === null ? null : await editMode(browser, reader.url, fixtures);
       if (values.only === "edit-mode") {
-        console.log(JSON.stringify(editing, null, 2));
+        console.log(JSON.stringify(editModeResult, null, 2));
         continue;
       }
       const measured = await runScenarios(browser, name, url, values.quick);
@@ -102,7 +102,7 @@ try {
         quick: values.quick,
         machine,
         ...measured,
-        editMode: editing,
+        editMode: editModeResult,
       };
       results.push(result);
       const json = { ...result, history: historyEntries(result) };

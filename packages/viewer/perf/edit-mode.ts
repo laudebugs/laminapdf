@@ -86,7 +86,12 @@ const PICTURE_SIDE = 816;
 /** Pages scrolled through in Edit mode before an edit. */
 const SCROLLED_PAGES = 50;
 
+/** A point on a page, in points from its top-left. */
 type Point = readonly [x: number, y: number];
+/** A point in the viewport, in CSS pixels: where the mouse goes. */
+type ViewportPoint = { readonly x: number; readonly y: number };
+
+const median = (values: readonly number[]) => percentile(values, 0.5);
 
 function percentile(values: readonly number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -94,7 +99,7 @@ function percentile(values: readonly number[], p: number): number {
 }
 
 /** The reader with the fixture open in Edit mode, the probe installed and the workers quiet. */
-async function editing(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<Page> {
+async function openInEditMode(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<Page> {
   const page = await context.newPage();
   // The probe also removes the File System Access pickers, so the file chooser below opens.
   await page.addInitScript(installEditModeProbe);
@@ -111,7 +116,7 @@ async function editing(context: BrowserContext, readerUrl: string, fixtures: URL
 }
 
 /** The viewport position of `point` (in points from page `index`'s top-left), the page scrolled into view. */
-async function on(page: Page, [x, y]: Point, index = 0): Promise<{ x: number; y: number }> {
+async function viewportPoint(page: Page, [x, y]: Point, index = 0): Promise<ViewportPoint> {
   const sheet = page.locator(`.lamina-page[data-page-index="${index}"]`);
   await sheet.scrollIntoViewIfNeeded();
   const box = await sheet.boundingBox();
@@ -124,13 +129,13 @@ const tool = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "Edit tools" }).getByRole("button", { name, exact: true }).click();
 
 /** Waits until the top bar counts `count` unsaved changes. */
-async function changes(page: Page, count: number): Promise<void> {
+async function untilUnsavedChanges(page: Page, count: number): Promise<void> {
   const text = count === 1 ? "1 unsaved change" : `${count} unsaved changes`;
   await page.locator(".paper-top-bar-save-state", { hasText: text }).waitFor({ timeout: 60_000 });
 }
 
 /** Moves the pointer from `from` to `to` in `DRAG_STEPS` moves about a frame apart, pressed or not. */
-async function sweep(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, pressed: boolean) {
+async function sweep(page: Page, from: ViewportPoint, to: ViewportPoint, pressed: boolean) {
   await page.mouse.move(from.x, from.y);
   if (pressed) await page.mouse.down();
   for (let step = 1; step <= DRAG_STEPS; step++) {
@@ -141,7 +146,7 @@ async function sweep(page: Page, from: { x: number; y: number }, to: { x: number
   if (pressed) await page.mouse.up();
 }
 
-/** The frames of one `sweep`. */
+/** The frames, long tasks and pointer moves while `move` runs. */
 async function framesOf(page: Page, move: () => Promise<void>): Promise<PointerFigures> {
   await startFrames(page);
   await move();
@@ -156,14 +161,14 @@ async function framesOf(page: Page, move: () => Promise<void>): Promise<PointerF
 async function drawRectangle(page: Page, at: Point, count: number, index = 0): Promise<EditCosts> {
   await tool(page, "Choose shape");
   await page.getByRole("menuitemradio", { name: "Rectangle" }).click();
-  const from = await on(page, at, index);
-  const to = await on(page, [at[0] + 60, at[1] + 40], index);
+  const from = await viewportPoint(page, at, index);
+  const to = await viewportPoint(page, [at[0] + 60, at[1] + 40], index);
   await markCosts(page);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 6 });
   await page.mouse.up();
-  await changes(page, count);
+  await untilUnsavedChanges(page, count);
   await workersQuiet(page, QUIET_MS);
   return readCosts(page);
 }
@@ -171,42 +176,37 @@ async function drawRectangle(page: Page, at: Point, count: number, index = 0): P
 /** The times `drawRectangle` reports, failing loudly when the probe saw no render or answer after the release. */
 function timesOf(costs: EditCosts, what: string): EditTimes {
   const { releaseToLastRenderMs: drawnMs, releaseToLastAnswerMs: settledMs } = costs;
-  if (drawnMs === null || settledMs === null) throw new Error(`${what}: no render came back after the release`);
+  if (drawnMs === null || settledMs === null)
+    throw new Error(`${what}: no render or no answer came back after the release`);
   return { drawnMs, settledMs };
 }
 
 /** Twenty rectangles in a row on page 1, in a grid so none is drawn over another. */
-async function edits(page: Page): Promise<{ first: EditCosts; edit: EditTimes; twentiethEdit: EditTimes }> {
+async function edits(page: Page): Promise<{ firstEditCosts: EditCosts; edit: EditTimes; twentiethEdit: EditTimes }> {
   const runs: EditCosts[] = [];
   for (let i = 0; i < EDITS; i++) {
     const at: Point = [80 + (i % 5) * 90, 120 + Math.floor(i / 5) * 60];
     runs.push(await drawRectangle(page, at, i + 1));
   }
-  const [first] = runs;
+  const [firstEditCosts] = runs;
   const last = runs.at(-1);
-  if (first === undefined || last === undefined) throw new Error("no edit was made");
+  if (firstEditCosts === undefined || last === undefined) throw new Error("no edit was made");
   const firstFive = runs.slice(0, 5).map((run, i) => timesOf(run, `edit ${i + 1}`));
   const edit = {
-    drawnMs: percentile(
-      firstFive.map((times) => times.drawnMs),
-      0.5,
-    ),
-    settledMs: percentile(
-      firstFive.map((times) => times.settledMs),
-      0.5,
-    ),
+    drawnMs: median(firstFive.map((times) => times.drawnMs)),
+    settledMs: median(firstFive.map((times) => times.settledMs)),
   };
-  return { first, edit, twentiethEdit: timesOf(last, `edit ${EDITS}`) };
+  return { firstEditCosts, edit, twentiethEdit: timesOf(last, `edit ${EDITS}`) };
 }
 
 /** A rectangle drawn, then pressed and dragged across the page. */
 async function dragAdded(page: Page): Promise<PointerFigures> {
   await drawRectangle(page, [100, 400], 1);
   await tool(page, "Select");
-  const from = await on(page, [130, 420]);
-  const to = await on(page, [430, 600]);
+  const from = await viewportPoint(page, [130, 420]);
+  const to = await viewportPoint(page, [430, 600]);
   const figures = await framesOf(page, () => sweep(page, from, to, true));
-  await changes(page, 2);
+  await untilUnsavedChanges(page, 2);
   return figures;
 }
 
@@ -217,7 +217,7 @@ async function dragAdded(page: Page): Promise<PointerFigures> {
  */
 async function dragOriginal(page: Page): Promise<PointerFigures> {
   await tool(page, "Select");
-  const heading = await on(page, HEADING);
+  const heading = await viewportPoint(page, HEADING);
   const picked = page.getByRole("complementary", { name: "Page content" }).getByRole("heading").first();
   for (let tries = 0; !(await picked.isVisible()); tries++) {
     if (tries === 30) throw new Error("Edit mode never picked the page's heading");
@@ -228,15 +228,15 @@ async function dragOriginal(page: Page): Promise<PointerFigures> {
   if (grip === null) throw new Error("the picked heading has no corner handle");
   const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
   const figures = await framesOf(page, () => sweep(page, from, { x: from.x + 300, y: from.y + 120 }, true));
-  await changes(page, 1);
+  await untilUnsavedChanges(page, 1);
   return figures;
 }
 
 /** The pointer swept down the page's text, unpressed, with Edit text on: it outlines each line. */
 async function hoverEditText(page: Page): Promise<PointerFigures> {
   await tool(page, "Edit text");
-  const from = await on(page, [100, 100]);
-  const to = await on(page, [500, 740]);
+  const from = await viewportPoint(page, [100, 100]);
+  const to = await viewportPoint(page, [500, 740]);
   return framesOf(page, () => sweep(page, from, to, false));
 }
 
@@ -244,9 +244,10 @@ async function hoverEditText(page: Page): Promise<PointerFigures> {
 async function afterPicture(page: Page): Promise<EditTimes> {
   const chooser = page.waitForEvent("filechooser");
   await tool(page, "Image");
+  // The harness's logo recipe at 816 px: seeded noise, so about 2 MB.
   const buffer = Buffer.from(logoPng(PICTURE_SIDE));
   await (await chooser).setFiles({ name: "noise.png", mimeType: "image/png", buffer });
-  await changes(page, 1);
+  await untilUnsavedChanges(page, 1);
   await workersQuiet(page, QUIET_MS);
   return timesOf(await drawRectangle(page, [300, 700], 2), "the edit after the picture");
 }
@@ -282,14 +283,14 @@ export async function editMode(browser: Browser, readerUrl: string, fixtures: UR
 
 async function scenarios(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<EditModeResult> {
   const fresh = async <T>(scenario: (page: Page) => Promise<T>): Promise<T> => {
-    const page = await editing(context, readerUrl, fixtures);
+    const page = await openInEditMode(context, readerUrl, fixtures);
     try {
       return await scenario(page);
     } finally {
       await page.close();
     }
   };
-  const { first, edit, twentiethEdit } = await fresh(edits);
+  const { firstEditCosts, edit, twentiethEdit } = await fresh(edits);
   return {
     dragAdded: await fresh(dragAdded),
     dragOriginal: await fresh(dragOriginal),
@@ -298,7 +299,7 @@ async function scenarios(context: BrowserContext, readerUrl: string, fixtures: U
     twentiethEdit,
     afterPicture: await fresh(afterPicture),
     afterScroll: await fresh(afterScroll),
-    firstEdit: first,
+    firstEdit: firstEditCosts,
   };
 }
 
