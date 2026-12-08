@@ -5,7 +5,8 @@
 use laminapdf_content::{Brush, ContentObjectKind, ContentOps, ContentOwner, NotEditable, PaintColour};
 use laminapdf_model::{PointPt, RectPt};
 use laminapdf_ops::{
-    AnnotColor, ContentTextRun, EditText, ObjectRef, PaintSetting, PathOutline, ReplaceText, TextEditReport,
+    AnnotColor, ContentTextRun, EditText, ObjectRef, PageReading, PaintSetting, PathOutline, ReplaceText,
+    TextEditReport,
 };
 
 use crate::{Document, Error, Result};
@@ -86,32 +87,30 @@ impl Document {
     ///
     /// Added in 0.5.0.
     pub fn content_objects(&self, index: u32) -> Result<Vec<PageObject>> {
-        let ir = self.content_ir(index)?;
-        let page = match ir.owner() {
-            ContentOwner::Page(page) => page.clone(),
-            _ => return Ok(Vec::new()),
-        };
-        let mut alts = laminapdf_ops::figure_alts(self.ops(), &page, &ir)?;
-        Ok(ir
-            .objects()
-            .iter()
-            .filter_map(|object| {
-                let name = ir.reference(object.id())?;
-                let alt = alts
-                    .iter()
-                    .position(|(id, _)| *id == object.id())
-                    .map(|i| alts.swap_remove(i).1);
-                Some(PageObject {
-                    object: ObjectRef::from(&name),
-                    kind: object.kind(),
-                    bounds: object.bounds(),
-                    read_only: ir.edit_refusal(object.id()),
-                    alt,
-                    clipped: !ir.clipping_objects(object.id()).is_empty(),
-                    masked: self.is_masked(&ir, object),
+        self.with_reading(index, |reading| {
+            let ir = reading.content();
+            let mut alts = laminapdf_ops::figure_alts(self.ops(), reading.page(), ir)?;
+            Ok(ir
+                .objects()
+                .iter()
+                .filter_map(|object| {
+                    let name = ir.reference(object.id())?;
+                    let alt = alts
+                        .iter()
+                        .position(|(id, _)| *id == object.id())
+                        .map(|i| alts.swap_remove(i).1);
+                    Some(PageObject {
+                        object: ObjectRef::from(&name),
+                        kind: object.kind(),
+                        bounds: object.bounds(),
+                        read_only: ir.edit_refusal(object.id()),
+                        alt,
+                        clipped: !ir.clipping_objects(object.id()).is_empty(),
+                        masked: self.is_masked(ir, object),
+                    })
                 })
-            })
-            .collect())
+                .collect())
+        })
     }
 
     /// The points and the paint of the path `object` on page `index` (0-based), for an editor to
@@ -134,20 +133,6 @@ impl Document {
     ///
     /// Added in 0.8.0.
     pub fn path_details(&self, index: u32, object: ObjectRef) -> Result<PathDetails> {
-        let ir = self.content_ir(index)?;
-        let ContentOwner::Page(page) = ir.owner().clone() else {
-            return Err(Error::from(laminapdf_ops::Error::ContentObjectStale {
-                ordinal: object.ordinal,
-            }));
-        };
-        let reference = laminapdf_content::ContentObjectRef {
-            owner: ContentOwner::Page(page),
-            ordinal: object.ordinal,
-            hash: object.hash,
-        };
-        let id = ir.find(&reference).ok_or(laminapdf_ops::Error::ContentObjectStale {
-            ordinal: object.ordinal,
-        })?;
         let frame = {
             let pages = self.ops().pages()?;
             usize::try_from(index)
@@ -159,15 +144,26 @@ impl Document {
                 })?
                 .frame()?
         };
-        let not_editable = |reason| Error::from(laminapdf_ops::Error::ContentNotEditable { reason });
-        let path = ir.path(id, &frame).map_err(not_editable)?;
-        let paint = ir.paint(id, &frame).map_err(not_editable)?;
-        Ok(PathDetails {
-            path: PathOutline::from(&path),
-            fill: setting(paint.fill),
-            stroke: setting(paint.stroke),
-            line_width: paint.line_width,
-            dash: paint.dash,
+        self.with_reading(index, |reading| {
+            let ir = reading.content();
+            let reference = laminapdf_content::ContentObjectRef {
+                owner: ContentOwner::Page(reading.page().clone()),
+                ordinal: object.ordinal,
+                hash: object.hash,
+            };
+            let id = ir.find(&reference).ok_or(laminapdf_ops::Error::ContentObjectStale {
+                ordinal: object.ordinal,
+            })?;
+            let not_editable = |reason| Error::from(laminapdf_ops::Error::ContentNotEditable { reason });
+            let path = ir.path(id, &frame).map_err(not_editable)?;
+            let paint = ir.paint(id, &frame).map_err(not_editable)?;
+            Ok(PathDetails {
+                path: PathOutline::from(&path),
+                fill: setting(paint.fill),
+                stroke: setting(paint.stroke),
+                line_width: paint.line_width,
+                dash: paint.dash,
+            })
         })
     }
 
@@ -186,8 +182,10 @@ impl Document {
     ///
     /// Added in 0.5.0.
     pub fn hit_test(&self, index: u32, at: PointPt) -> Result<Vec<ObjectRef>> {
-        let ir = self.content_ir(index)?;
-        Ok(names(&ir, ir.hit_test(at)))
+        self.with_reading(index, |reading| {
+            let ir = reading.content();
+            Ok(names(ir, ir.hit_test(at)))
+        })
     }
 
     /// The objects of page `index` whose box meets `rect`, topmost first.
@@ -197,8 +195,10 @@ impl Document {
     ///
     /// Added in 0.5.0.
     pub fn hit_test_rect(&self, index: u32, rect: &RectPt) -> Result<Vec<ObjectRef>> {
-        let ir = self.content_ir(index)?;
-        Ok(names(&ir, ir.hit_test_rect(rect)))
+        self.with_reading(index, |reading| {
+            let ir = reading.content();
+            Ok(names(ir, ir.hit_test_rect(rect)))
+        })
     }
 
     /// The runs of text page `index` (0-based) shows, in the order the page draws them: each
@@ -212,19 +212,7 @@ impl Document {
     ///
     /// Added in 0.5.0.
     pub fn text_runs(&self, index: u32) -> Result<Vec<ContentTextRun>> {
-        let doc = self.ops();
-        let page = {
-            let pages = doc.pages()?;
-            usize::try_from(index)
-                .ok()
-                .and_then(|i| pages.get(i))
-                .map(|p| p.id().clone())
-                .ok_or(Error::PageIndexOutOfRange {
-                    index,
-                    count: u32::try_from(pages.len()).unwrap_or(u32::MAX),
-                })?
-        };
-        Ok(laminapdf_ops::text_runs(doc, &page)?)
+        self.with_reading(index, |reading| Ok(reading.text_runs(self.ops())?))
     }
 
     /// What [`EditText`] would do, without doing it: the characters the run's font can't draw,
@@ -240,7 +228,11 @@ impl Document {
     /// Added in 0.7.0.
     pub fn plan_edit_text(&self, op: &EditText) -> Result<TextEditReport> {
         let doc = self.ops();
-        Ok(laminapdf_ops::plan_edit_text(doc, op, doc.blobs())?)
+        self.readings.borrow_mut().with(
+            &op.page,
+            || Ok(PageReading::read(doc, &op.page)?),
+            |reading| Ok(reading.plan_edit_text(doc, op, doc.blobs())?),
+        )
     }
 
     /// What each match of a [`ReplaceText`] would do, without doing it: for every edit, in the
@@ -262,23 +254,27 @@ impl Document {
             .collect())
     }
 
-    /// Page `index`'s content IR, each object's state and box recorded.
-    fn content_ir(&self, index: u32) -> Result<ContentOps> {
+    /// Runs `read` over page `index` as read for editing: interpreted once, then kept until an
+    /// edit touches the page.
+    fn with_reading<T>(&self, index: u32, read: impl FnOnce(&mut PageReading) -> Result<T>) -> Result<T> {
         let doc = self.ops();
-        let pages = doc.pages()?;
-        let page = usize::try_from(index)
+        let page = self.page_id(index)?;
+        self.readings
+            .borrow_mut()
+            .with(&page, || Ok(PageReading::read(doc, &page)?), read)
+    }
+
+    /// The [`PageId`](laminapdf_model::PageId) of page `index`.
+    fn page_id(&self, index: u32) -> Result<laminapdf_model::PageId> {
+        let pages = self.ops().pages()?;
+        usize::try_from(index)
             .ok()
             .and_then(|i| pages.get(i))
+            .map(|p| p.id().clone())
             .ok_or(Error::PageIndexOutOfRange {
                 index,
                 count: u32::try_from(pages.len()).unwrap_or(u32::MAX),
-            })?;
-        let mut ir = ContentOps::read_page(doc, page.cos(), ContentOwner::Page(page.id().clone()))?;
-        let mut recorder = ir.recorder(page.frame()?);
-        // The extractor measures each text show's glyphs and passes the page's events on, so
-        // text objects get their width.
-        laminapdf_text::TextExtractor::new().page_with(doc, &page, &mut recorder)?;
-        Ok(ir)
+            })
     }
 }
 
