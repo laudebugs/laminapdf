@@ -159,7 +159,7 @@ export function FormDesignToolbar({
       >
         {laterMessage("form.design.done")}
       </Button>
-      <span className="paper-content-hint" role="status">
+      <span className="paper-content-hint" role="status" title={hint}>
         {hint}
       </span>
     </Toolbar>
