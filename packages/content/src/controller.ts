@@ -207,6 +207,14 @@ export class ContentController {
   #guides: { page: number; guides: readonly Guide[] } | undefined;
   #draft: Draft | undefined;
   #polygon: { page: number; points: Point[]; hover: Point | undefined } | undefined;
+  /**
+   * The page a gesture is on and its rectangle on screen, read at its first pointer event and kept
+   * until the next press, a scroll or a change of the view: reading it on every move would lay the
+   * page out again after each move's drawing.
+   */
+  #pageRect: { readonly page: number; readonly rect: DOMRect } | undefined;
+  /** The latest pointer move over the page, not hit-tested yet: a frame is asked for while there is one. */
+  #hoverMove: PointerEvent | undefined;
   #nudge: { item: Item; dx: number; dy: number; timer: ReturnType<typeof setTimeout> } | undefined;
   #textCopy: Promise<void> | undefined;
   /** The attempt to end typing that is waiting for its fonts, and the box it is for. */
@@ -458,10 +466,15 @@ export class ContentController {
     element.addEventListener("dblclick", dblclick);
     element.addEventListener("pointermove", hover);
     const leave = () => {
+      this.#hoverMove = undefined;
       this.#originals.unhover();
       this.#text.editor.unhover();
     };
     element.addEventListener("pointerleave", leave);
+    const forgetPageRect = () => {
+      this.#pageRect = undefined;
+    };
+    element.addEventListener("scroll", forgetPageRect, { passive: true });
     element.addEventListener("contextmenu", menu);
     document.addEventListener("keydown", key);
     element.addEventListener("drop", drop);
@@ -473,6 +486,10 @@ export class ContentController {
       () => element.removeEventListener("pointermove", hover),
       () => element.removeEventListener("dblclick", dblclick),
       () => element.removeEventListener("pointerleave", leave),
+      () => element.removeEventListener("scroll", forgetPageRect),
+      // A zoom, a turn or an edit that resizes a page moves the pages without a scroll.
+      this.#viewer.subscribe(forgetPageRect),
+      this.#viewer.on("invalidate", forgetPageRect),
       () => element.removeEventListener("contextmenu", menu),
       () => element.removeEventListener("drop", drop),
       () => element.removeEventListener("dragover", over),
@@ -525,6 +542,8 @@ export class ContentController {
     this.#draft = undefined;
     this.#polygon = undefined;
     this.#guides = undefined;
+    this.#pageRect = undefined;
+    this.#hoverMove = undefined;
     this.#layout.closeInspector();
     this.closeMenu(false);
     this.#originals.clear();
@@ -1474,7 +1493,7 @@ export class ContentController {
 
   /** The page-space point under a pointer, on `page`, whatever the view's turn. */
   #pagePoint(page: number, event: { readonly clientX: number; readonly clientY: number }): Point | undefined {
-    const rect = this.#layer.rectOf(page);
+    const rect = this.#pageRectOf(page);
     const size = this.sizeOf(page);
     if (rect === undefined || size === undefined || rect.width === 0 || rect.height === 0) return undefined;
     const [x, y] = unturn(
@@ -1483,6 +1502,14 @@ export class ContentController {
       this.#viewer.getState().rotation,
     );
     return { x: x * size.width, y: y * size.height };
+  }
+
+  /** Page `page`'s rectangle on screen, read once a gesture (`#pageRect`). */
+  #pageRectOf(page: number): DOMRect | undefined {
+    if (this.#pageRect?.page === page) return this.#pageRect.rect;
+    const rect = this.#layer.rectOf(page);
+    this.#pageRect = rect === undefined ? undefined : { page, rect };
+    return rect;
   }
 
   #hit(page: number, at: Point): Item | undefined {
@@ -1500,6 +1527,7 @@ export class ContentController {
   #down(event: PointerEvent): boolean {
     if (event.button !== 0 || event.pointerType === "touch") return false;
     this.#asked += 1;
+    this.#pageRect = undefined;
     const target = event.target as Element | null;
     if (target?.closest("[data-content-handle], .lamina-content-editor") != null) return false;
     const at = pointOn(this.#viewer, this.#engine, event);
@@ -1837,9 +1865,28 @@ export class ContentController {
 
   // The context menu and what Select says of the objects the file had.
 
-  /** The hover outline: what a press at the pointer would pick, while nothing is held. */
+  /**
+   * The hover outline: what a press at the pointer would pick, while nothing is held. Pointer moves
+   * can come faster than frames, so only a frame's latest is hit-tested, at the frame's start.
+   */
   #hover(event: PointerEvent): void {
     if (event.buttons !== 0 || this.#state.typing !== undefined) return;
+    const waiting = this.#hoverMove !== undefined;
+    this.#hoverMove = event;
+    if (!waiting) requestAnimationFrame(() => this.#hoverFrame());
+  }
+
+  /** Hit-tests the frame's latest pointer move, and draws its outline in the same frame. */
+  #hoverFrame(): void {
+    const event = this.#hoverMove;
+    this.#hoverMove = undefined;
+    if (event === undefined || this.#state.typing !== undefined) return;
+    this.#hoverAt(event);
+    this.#layer.flush();
+  }
+
+  /** Outlines what a press at `event` would pick: a line with Edit text, an object of the file's with Select. */
+  #hoverAt(event: PointerEvent): void {
     if (this.#state.tool === "edit-text") {
       const over = pointOn(this.#viewer, this.#engine, event);
       if (over === undefined) this.#text.editor.unhover();
@@ -2074,6 +2121,7 @@ export class ContentController {
   }
 
   #startHandle(handle: HandleName | "turn", event: PointerEvent): void {
+    this.#pageRect = undefined;
     const item = this.#state.selected;
     const pick = this.#originals.pick;
     const page = item?.page ?? pick?.page;
@@ -2088,6 +2136,7 @@ export class ContentController {
   /** A press on an anchor or a handle of the path whose points are being edited. */
   #startPoint(kind: "anchor" | "in" | "out", step: number): void {
     if (this.#locked() || this.#originals.pick === undefined) return;
+    this.#pageRect = undefined;
     this.#originals.startPoint(kind, step);
     this.#followPointer();
   }
