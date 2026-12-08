@@ -467,7 +467,13 @@ export {
   usePhone,
 } from "./shell/phone.js";
 export { useShell } from "./shell/use-shell.js";
-export { type ExternalStore, useMediaQuery, useReaderState, useStoreState } from "./state/hooks.js";
+export {
+  type ExternalStore,
+  useMediaQuery,
+  useReaderState,
+  useStoreState,
+  useStoreStateEachFrame,
+} from "./state/hooks.js";
 export { type CloseGuard, type OpenedDocument, type Opener, ReaderController } from "./state/reader-controller.js";
 export {
   EMPTY,
