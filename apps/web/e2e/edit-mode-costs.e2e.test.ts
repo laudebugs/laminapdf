@@ -141,13 +141,12 @@ describe("what one edit in Edit mode costs", () => {
     expect(scrolled.calls.applyEdit).toBe(1);
     // The rest are ceilings at what main sets off today (2026-12-08), so nothing grows unseen;
     // the todo that lowers one lowers its ceiling here.
-    // Edit mode reads the added objects and what the file drew on every page it has read, after
-    // every edit: 31 and 30 reads once the 30 pages were seen, against 3 and 2 on a fresh file.
-    // E19b reads only the edited page.
-    expect(scrolled.calls.addedObjects ?? 0).toBeLessThanOrEqual(31);
-    expect(scrolled.calls.contentObjects ?? 0).toBeLessThanOrEqual(30);
-    expect(fresh.calls.addedObjects ?? 0).toBeLessThanOrEqual(3);
-    expect(fresh.calls.contentObjects ?? 0).toBeLessThanOrEqual(2);
+    // Edit mode reads the added objects and what the file drew on the edited page only, once,
+    // however many pages it read before the edit.
+    expect(scrolled.calls.addedObjects ?? 0).toBeLessThanOrEqual(1);
+    expect(scrolled.calls.contentObjects ?? 0).toBeLessThanOrEqual(1);
+    expect(fresh.calls.addedObjects ?? 0).toBeLessThanOrEqual(1);
+    expect(fresh.calls.contentObjects ?? 0).toBeLessThanOrEqual(1);
     // Each page in view reads its links again after an edit, whichever page changed: no todo
     // aims at this; it fell from 14 to 8 with the root's fewer draws.
     expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(8);
