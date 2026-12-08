@@ -32,6 +32,7 @@ import {
   type Point,
   reshaped,
 } from "./geometry.ts";
+import type { ContentRead } from "./host.ts";
 import type { PointsView } from "./layer.ts";
 import type { Item } from "./objects.ts";
 import {
@@ -58,7 +59,7 @@ import {
 /** What Select over existing objects needs of Edit mode. */
 export interface OriginalsHost {
   /** The objects page `page` draws. */
-  readonly contentObjects: (page: number) => Promise<PageObject[]>;
+  readonly contentObjects: (page: number, read?: ContentRead) => Promise<PageObject[]>;
   /** The points and paint of the path `ref` names on page `page`. */
   readonly pathDetails: (page: number, ref: Original["ref"]) => Promise<PathDetails>;
   /** The objects Lamina PDF added to `page`. */
@@ -241,10 +242,10 @@ export class Originals {
   }
 
   /** Reads `pages` again; the pick keeps the objects it has, or those named by the change that asked. */
-  async read(pages: readonly number[]): Promise<void> {
+  async read(pages: readonly number[], read?: ContentRead): Promise<void> {
     const follow = this.#follow;
     this.#follow = undefined;
-    await Promise.all(pages.map((page) => this.#readPage(page)));
+    await Promise.all(pages.map((page) => this.#readPage(page, read)));
     // What the pick is now, not what it was before the page was read: a newer pick stays.
     const keep = follow ?? this.#pick?.objects.map((o) => ordinalOf(o.ref));
     const page = this.#pick?.page;
@@ -258,8 +259,8 @@ export class Originals {
     void this.#loadPaint();
   }
 
-  async #readPage(page: number): Promise<void> {
-    const objects = await this.#host.contentObjects(page).catch((error: unknown) => {
+  async #readPage(page: number, read: ContentRead | undefined): Promise<void> {
+    const objects = await this.#host.contentObjects(page, read).catch((error: unknown) => {
       console.error("contentObjects failed", error);
       return undefined;
     });

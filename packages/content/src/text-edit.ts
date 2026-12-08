@@ -8,6 +8,7 @@
 import type { ContentTextRun, Op, PageObject } from "@laminapdf/sdk";
 import { laterMessage } from "@laminapdf/ui/editing";
 import type { Box, Point } from "./geometry.ts";
+import { type ContentRead, PRESSED } from "./host.ts";
 import {
   cycleRuns,
   editTextOp,
@@ -31,7 +32,7 @@ import {
 /** What Edit text needs of Edit mode. */
 export interface TextEditHost extends PlanHost {
   /** The runs of text page `page` shows. */
-  readonly textRuns: (page: number) => Promise<ContentTextRun[]>;
+  readonly textRuns: (page: number, read?: ContentRead) => Promise<ContentTextRun[]>;
   readonly pageId: (page: number) => string;
   /** Applies `ops` as one step named `label` and reads `pages` again; whether it was made. */
   readonly apply: (ops: readonly Op[], label: string, pages: readonly number[]) => Promise<boolean>;
@@ -123,8 +124,8 @@ export class TextEditor {
   }
 
   /** Reads `pages` again; the pick keeps its runs, found by where they stand. */
-  async read(pages: readonly number[]): Promise<void> {
-    await Promise.all(pages.map((page) => this.#readPage(page)));
+  async read(pages: readonly number[], read?: ContentRead): Promise<void> {
+    await Promise.all(pages.map((page) => this.#readPage(page, read)));
     const pick = this.#pick;
     if (pick !== undefined && pages.includes(pick.page)) {
       const now = followRuns(pick.runs, this.on(pick.page));
@@ -139,12 +140,12 @@ export class TextEditor {
   }
 
   /** Reads `page` unless it is read already. */
-  async ensure(page: number): Promise<void> {
-    if (!this.has(page)) await this.read([page]);
+  async ensure(page: number, read?: ContentRead): Promise<void> {
+    if (!this.has(page)) await this.read([page], read);
   }
 
-  async #readPage(page: number): Promise<void> {
-    const runs = await this.#host.textRuns(page).catch((error: unknown) => {
+  async #readPage(page: number, read: ContentRead | undefined): Promise<void> {
+    const runs = await this.#host.textRuns(page, read).catch((error: unknown) => {
       console.error("textRuns failed", error);
       return undefined;
     });
@@ -220,7 +221,7 @@ export class TextEditor {
       this.#host.say(laterMessage("content.text.finishFirst"));
       return;
     }
-    await this.ensure(page);
+    await this.ensure(page, PRESSED);
     const hit = hitRun(this.on(page), point);
     this.#hover = undefined;
     if (hit === undefined) {
@@ -239,7 +240,7 @@ export class TextEditor {
 
   /** A double-click with Select: types into the run under `point`; whether there was one. */
   async open(page: number, point: Point): Promise<boolean> {
-    await this.ensure(page);
+    await this.ensure(page, PRESSED);
     const hit = hitRun(this.on(page), point);
     if (hit === undefined) return false;
     this.choose(page, [hit]);
