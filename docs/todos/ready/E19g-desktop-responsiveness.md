@@ -19,7 +19,7 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 
 ## Context
 
-- [E19c](../ongoing/E19c-reads-after-tiles.md) and [E19e](./E19e-edit-renders.md): the rules this PR follows on the desktop
+- [E19c](../done/E19c-reads-after-tiles.md) and [E19e](./E19e-edit-renders.md): the rules this PR follows on the desktop
 - `crates/laminapdf-desktop-engine/src/queue.rs` `Job::class`: Query, Edit and AddBlob at 2, visible tiles at 1; `query.rs`: reads can't be cancelled
 - `apps/desktop/src/engine/desktop-engine-client.ts` `#read`: no joining of reads in flight; `desktop-text.ts` `forget`: every page's text
 - `apps/desktop/src/engine/desktop-edits.ts` `goTo`: one engine call, and one redraw, per step
