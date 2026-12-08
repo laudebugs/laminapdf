@@ -41,7 +41,7 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 
 **Editor facts**
 
-- **Crates and packages:** `@laminapdf/viewer`, `@laminapdf/sdk` (worker client options only), `laminapdf` (façade), `laminapdf-desktop-engine`, `apps/desktop`
+- **Crates and packages:** `@laminapdf/viewer`, `@laminapdf/content` (`ContentEngine`'s `urgent` flag, the controller), `@laminapdf/sdk` (worker client options only), `laminapdf` (façade), `laminapdf-desktop-engine`, `apps/desktop`
 - **`SaveConstraint`:** none
 - **Web vs desktop:** the same rule in two queues
 - **Server features:** none

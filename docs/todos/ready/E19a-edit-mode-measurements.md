@@ -15,7 +15,7 @@
 
 ## Goal
 
-Edit mode feels slow on the web and the desktop, and no figure says where. The one edit figure today (E6f) times a single edit on a freshly opened file with Edit mode off. This PR adds the figures a person feels in Edit mode to the viewer's performance harness, records the web's baselines, and so gives every later todo of the round a number to move.
+Edit mode feels slow on the web and the desktop, and no figure says where. The two edit figures today time the bare viewer with Edit mode off: E1g's turn of a page (up to twenty in a row) and E6f's one placed picture on a freshly opened file. This PR adds the figures a person feels in Edit mode to the viewer's performance harness, records the web's baselines, and so gives every later todo of the round a number to move.
 
 ## Context
 
