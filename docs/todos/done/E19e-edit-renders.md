@@ -69,7 +69,7 @@ Each edit renders the reader's root at least three times, and the top bar, the b
 - [x] One edit commits the reader's root at most once (E19a's asserted count), and `ReaderTopBar`, `BottomBar` and `LeftRail` only when what they show changed (render-count tests). A session's first edit draws the root twice, since it starts the session and leaves the first unsaved change; a later one draws it not at all. The probe counts the top bar and the rail; the phone's bottom bar isn't shown at the e2e test's size and reads the same edit menu as the top bar.
 - [x] Selecting a text box builds the font options zero times after the first (unit test with a counting registry)
 - [x] Dragging a path's point updates the point's X and Y fields, at most once a frame
-- [ ] Checked by hand in the web reader: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before
+- [ ] Checked by hand in the web reader: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before (the built reader in Chromium, against E19a's build: the unsaved mark counts an edit and its undo, Undo and Redo enable as on main, and the History tab lists the step; the status items and the font select are not yet checked by hand)
 
 ## Post-merge checks
 
