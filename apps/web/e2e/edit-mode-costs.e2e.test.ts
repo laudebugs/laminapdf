@@ -149,12 +149,13 @@ describe("what one edit in Edit mode costs", () => {
     expect(fresh.calls.addedObjects ?? 0).toBeLessThanOrEqual(3);
     expect(fresh.calls.contentObjects ?? 0).toBeLessThanOrEqual(2);
     // Each page in view reads its links again after an edit, whichever page changed: no todo
-    // lowers this yet.
-    expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(14);
-    // React: one edit commits 15 times and renders the reader's root 6 times. E19e renders the
-    // root once at most.
-    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(15);
-    expect(Math.max(fresh.appRenders, scrolled.appRenders)).toBeLessThanOrEqual(6);
+    // aims at this; it fell from 14 to 8 with the root's fewer draws.
+    expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(8);
+    // React: the reader's root draws only for what it shows. A session's first edit starts the
+    // session and leaves the first unsaved change, one draw each; a later edit changes neither.
+    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(12);
+    expect(fresh.appRenders).toBeLessThanOrEqual(2);
+    expect(scrolled.appRenders).toBeLessThanOrEqual(1);
     await clean(watched);
   });
 });
