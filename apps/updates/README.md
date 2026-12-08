@@ -143,7 +143,7 @@ pnpm --filter @laminapdf/updates dev         # the Worker on wrangler dev with l
 
 Unit tests sit beside their sources (`src/*.test.ts`, `scripts/edits.test.ts`); `test/` holds the integration tests: the request handler in Node, and the bundled Worker in workerd. Together they cover every branch in ADR 0014: 204 and 200, the rollout with the install ID present, absent and malformed, `previous`, bridges, the pause, the 30-second cache bound and bad paths. `test/crash.test.ts` covers `POST /crash` and holds `src/crash.ts` to the report's schema. A log-leak test fails if an install ID, a crash report's text or a client's IP reaches any log.
 
-The workerd tests run through Miniflare `5.20261103.0-beta`, pinned exactly: it is the Miniflare that the workspace's Wrangler 4.157.0 depends on, and Miniflare 5 has so far been published only as betas. `@cloudflare/vitest-pool-workers` would run every test in workerd, but its current release needs Vitest 4, and the workspace is on Vitest 5.
+The workerd tests run through Miniflare `5.20261119.0-beta`, pinned exactly: it is the Miniflare that the workspace's Wrangler 4.166.0 depends on, and Miniflare 5 has so far been published only as betas. `@cloudflare/vitest-pool-workers` would run every test in workerd, but its current release needs Vitest 4, and the workspace is on Vitest 5.
 
 ## Design notes
 
