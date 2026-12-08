@@ -17,6 +17,11 @@
 //! pass, so that is what the web calls the new pixels. The medians go to
 //! `<out>/desktop-reload.json`, and the table to `<out>/reload.md`.
 //!
+//! On the 10 MB file two more cases run, each the median of `RUNS` fresh engines (todo E19a): the
+//! twentieth turn in a row, after nineteen that each appended a revision PDFium reads on every
+//! later open, and a turn after a 2 MB picture was placed, whose bytes every later save writes
+//! again. They go to `desktop-reload.json` as `twentiethMs` and `afterPictureMs`, report-only.
+//!
 //! The edit turns the page a quarter, where the web harness places a picture: when this bench was
 //! written the engine had no appearance writer and refused `addContentObject`. It has one now
 //! (`content-edit`), but a turn writes the same appended revision and reopens PDFium the same way,
@@ -45,12 +50,22 @@ use laminapdf_desktop_protocol::{
 };
 use laminapdf_desktop_sandbox::{SandboxConfig, SandboxSpawner, SystemFonts};
 use laminapdf_test_fixtures::Rng;
+use laminapdf_test_fixtures::image::{Bitmap, write_png};
 
 /// The files and the baselines, shared with the web harness and the gate.
 const SHAPES: &str = include_str!("../../../packages/viewer/perf/reload.json");
 
 /// Fresh opens of each file, one edit each: the median is reported.
 const RUNS: usize = 3;
+
+/// The file the twentieth edit and the placed picture are measured on, by its size in MB.
+const CHAINED_FILE_MB: u64 = 10;
+
+/// Turns in a row before the one the twentieth-edit case times.
+const EDITS_IN_A_ROW: u32 = 20;
+
+/// The placed picture's side in pixels: opaque noise, so about 2 MB of PNG.
+const PICTURE_SIDE: u32 = 820;
 
 /// Bumped when the way the files are written changes, so files written by the old way are replaced.
 const RECIPE: &str = "v1";
@@ -169,9 +184,14 @@ fn tile(engine: &Supervisor, doc: DocId) -> Result<(), String> {
     }
 }
 
-/// One run on `file`: a new engine, the file opened and the page drawn, then the edit. Returns the
-/// ms the edit call took and the ms until the page was drawn again, both from the call.
-fn measure(engine_path: &Path, file: &Path) -> Result<(f64, f64), String> {
+/// An engine running on `file`, opened, with its page ids and page 1 drawn.
+struct Opened {
+    engine: Supervisor,
+    doc: DocId,
+    first_page: String,
+}
+
+fn open(engine_path: &Path, file: &Path) -> Result<Opened, String> {
     let handle = File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let len = handle.metadata().map_err(|e| e.to_string())?.len();
     let spawner = SandboxSpawner::new(
@@ -199,26 +219,105 @@ fn measure(engine_path: &Path, file: &Path) -> Result<(f64, f64), String> {
         return Err("no page info".to_owned());
     };
     tile(&engine, doc)?;
-    let log = format!(
-        r#"{{"v":1,"ops":[{{"op":"rotatePage","args":{{"page":"{}","rotate":90}}}}]}}"#,
-        ids[0]
-    );
+    let first_page = ids.into_iter().next().ok_or("the file has no pages")?;
+    Ok(Opened {
+        engine,
+        doc,
+        first_page,
+    })
+}
+
+/// Applies `log` and returns the ms the call took.
+fn apply(opened: &Opened, log: &str) -> Result<f64, String> {
     let start = Instant::now();
-    let (edited, _) = engine
+    let (edited, _) = opened
+        .engine
         .request(|req| ToEngine::Edit {
             req,
-            doc,
-            call: EditCall::Apply { log: log.clone() },
+            doc: opened.doc,
+            call: EditCall::Apply { log: log.to_owned() },
         })
         .map_err(|e| e.to_string())?;
-    let call = start.elapsed();
     if !matches!(edited, FromEngine::Edited { .. }) {
         return Err(format!("the edit: {edited:?}"));
     }
-    tile(&engine, doc)?;
-    let drawn = start.elapsed();
-    engine.shutdown();
-    Ok((call.as_secs_f64() * 1000.0, drawn.as_secs_f64() * 1000.0))
+    Ok(start.elapsed().as_secs_f64() * 1000.0)
+}
+
+/// Turns page 1 to `degrees` and draws it again: the ms the edit call took and the ms until the
+/// page was drawn, both from the call.
+fn turn(opened: &Opened, degrees: u32) -> Result<(f64, f64), String> {
+    let log = format!(
+        r#"{{"v":1,"ops":[{{"op":"rotatePage","args":{{"page":"{}","rotate":{degrees}}}}}]}}"#,
+        opened.first_page
+    );
+    let start = Instant::now();
+    let call = apply(opened, &log)?;
+    tile(&opened.engine, opened.doc)?;
+    Ok((call, start.elapsed().as_secs_f64() * 1000.0))
+}
+
+/// One run on `file`: a new engine, the file opened and the page drawn, then the edit. Returns the
+/// ms the edit call took and the ms until the page was drawn again, both from the call.
+fn measure(engine_path: &Path, file: &Path) -> Result<(f64, f64), String> {
+    let opened = open(engine_path, file)?;
+    let figures = turn(&opened, 90)?;
+    opened.engine.shutdown();
+    Ok(figures)
+}
+
+/// `EDITS_IN_A_ROW` turns of page 1 in one engine: the ms until the last one was drawn.
+fn twentieth(engine_path: &Path, file: &Path) -> Result<f64, String> {
+    let opened = open(engine_path, file)?;
+    let mut drawn = 0.0;
+    for edit in 1..=EDITS_IN_A_ROW {
+        // A quarter further each time, so every turn changes the page.
+        (_, drawn) = turn(&opened, edit % 4 * 90)?;
+    }
+    opened.engine.shutdown();
+    Ok(drawn)
+}
+
+/// The picture at `path` placed on page 1, then a turn: the ms until the page was drawn after it.
+fn after_picture(engine_path: &Path, file: &Path, picture: &[u8]) -> Result<f64, String> {
+    let opened = open(engine_path, file)?;
+    let (reply, _) = opened
+        .engine
+        .request_with_payload(|req| ToEngine::AddBlob { req, doc: opened.doc }, picture)
+        .map_err(|e| e.to_string())?;
+    let FromEngine::BlobAdded { blob, .. } = reply else {
+        return Err(format!("the picture: {reply:?}"));
+    };
+    let log = format!(
+        r#"{{"v":1,"ops":[{{"op":"addContentObject","args":{{"id":"pic","page":"{}","object":{{"image":{{"blob":"{blob}"}}}},"matrix":[200,0,0,200,300,500],"alt":"decorative","modified":"D:20261207120000Z"}}}}]}}"#,
+        opened.first_page
+    );
+    apply(&opened, &log)?;
+    tile(&opened.engine, opened.doc)?;
+    let (_, drawn) = turn(&opened, 90)?;
+    opened.engine.shutdown();
+    Ok(drawn)
+}
+
+/// A PNG of `PICTURE_SIDE` square opaque noise, written under `out` and read back.
+fn picture(out: &Path) -> Result<Vec<u8>, String> {
+    let mut rng = Rng::new(0x2b0b);
+    let mut rgba = vec![255_u8; (PICTURE_SIDE * PICTURE_SIDE * 4) as usize];
+    for [r, g, b, _] in rgba.as_chunks_mut::<4>().0 {
+        let [x, y, z, ..] = rng.next_u64().to_le_bytes();
+        (*r, *g, *b) = (x, y, z);
+    }
+    let path = out.join("picture.png");
+    fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    write_png(
+        &path,
+        &Bitmap {
+            width: PICTURE_SIDE,
+            height: PICTURE_SIDE,
+            rgba,
+        },
+    );
+    fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn median(values: &mut [f64]) -> f64 {
@@ -232,6 +331,7 @@ fn run() -> Result<(), String> {
     let shapes: serde_json::Value = serde_json::from_str(SHAPES).map_err(|e| e.to_string())?;
     let files = shapes["files"].as_array().ok_or("reload.json has no files")?;
     let mut medians = serde_json::Map::new();
+    let mut chained = None;
     let mut table =
         String::from("| File | Pages | Edit call (ms) | Page drawn again (ms) |\n| --- | --- | --- | --- |\n");
     for file in files {
@@ -258,10 +358,31 @@ fn run() -> Result<(), String> {
             shape.pages,
         );
         medians.insert(shape.megabytes.to_string(), serde_json::json!(shown));
+        if shape.megabytes == CHAINED_FILE_MB {
+            chained = Some(path);
+        }
     }
+    let chained = chained.ok_or(format!("reload.json has no {CHAINED_FILE_MB} MB file"))?;
+    let png = picture(&out)?;
+    let (mut twentieths, mut after) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        twentieths.push(twentieth(&engine, &chained)?);
+        after.push(after_picture(&engine, &chained, &png)?);
+    }
+    let (twentieth_ms, after_picture_ms) = (median(&mut twentieths), median(&mut after));
+    let _ = writeln!(
+        table,
+        "\n{CHAINED_FILE_MB} MB file, page drawn again: the twentieth turn in a row {twentieth_ms:.0} ms; \
+         a turn after a {:.1} MiB picture was placed {after_picture_ms:.0} ms",
+        png.len() as f64 / 1_048_576.0
+    );
     print!("{table}");
     fs::write(out.join("reload.md"), &table).map_err(|e| e.to_string())?;
-    let json = serde_json::json!({ "medianMs": medians });
+    let json = serde_json::json!({
+        "medianMs": medians,
+        "twentiethMs": twentieth_ms,
+        "afterPictureMs": after_picture_ms,
+    });
     fs::write(out.join("desktop-reload.json"), format!("{json:#}\n")).map_err(|e| e.to_string())?;
     Ok(())
 }
