@@ -630,6 +630,7 @@
     margin-inline-start: 0;
     flex-basis: 100%;
     max-inline-size: none;
+    white-space: normal;
   }
 
   .paper-design-rows {

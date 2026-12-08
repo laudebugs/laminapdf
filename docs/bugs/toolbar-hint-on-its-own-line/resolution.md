@@ -6,7 +6,7 @@
 
 The hint now starts at no width (`flex: 1 1 0`, `min-inline-size: 0`), so it never makes the row wrap. It grows up to its text's width (`max-inline-size: max-content`) where the row has room, and cuts off with an ellipsis where it hasn't. Capping its growth at its text keeps the auto margins working in Redact, which centre the mark count and Done. Its `title` gives the whole hint on hover, and screen readers still read the whole status.
 
-The form design toolbar keeps its hint on a row of its own, as before: there it spans the toolbar's width under the tools.
+The form design toolbar keeps its hint on a row of its own, as before: there it spans the toolbar's width under the tools and wraps across lines.
 
 The Edit, Redact and form design toolbars share the class, so all three change.
 
