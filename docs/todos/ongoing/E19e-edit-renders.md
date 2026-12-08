@@ -11,7 +11,7 @@
 | Branch | `perf/e19e-edit-renders` |
 | PR title | `perf(ui): render only what an edit changed in the reader's chrome` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1041](https://github.com/laudebugs/laminapdf/pull/1041) |
 
 ## Goal
 
