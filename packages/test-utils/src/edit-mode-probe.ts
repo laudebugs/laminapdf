@@ -1,0 +1,219 @@
+// What an edit in the reader's Edit mode sets off, seen from inside the page (todo E19a): the calls
+// the page sends its workers, React's commits and the renders of the reader's root, the frames
+// while a pointer moves, and when the last answer of an edit's work came back. The reader's e2e
+// suite asserts the counts (apps/web/e2e/edit-mode-costs.e2e.test.ts) and the viewer's perf
+// harness reports the times (packages/viewer/perf/edit-mode.ts). The probe goes in as an init
+// script, before the reader's own code, so the reader carries no test code.
+
+import type { Page } from "playwright";
+
+/** What one edit set off, counted from the last `mark()`. */
+export interface EditCosts {
+  /** The calls sent to a worker, by method. */
+  readonly calls: Readonly<Record<string, number>>;
+  /** React's commits. */
+  readonly commits: number;
+  /** The commits in which the reader's root component (`App`) rendered. */
+  readonly appRenders: number;
+  /**
+   * From the first `pointerup` to the last worker answer, in ms: the edit, its redraw and every
+   * read that followed it. Null when no pointer was released, or nothing was answered after it.
+   */
+  readonly releaseToLastAnswerMs: number | null;
+}
+
+/** The frames drawn between `startFrames()` and `stopFrames()`. */
+export interface Frames {
+  /** The time between consecutive frames, in ms. */
+  readonly frameMs: readonly number[];
+  /** Tasks over 50 ms, or null in a browser without the Long Tasks API (Firefox, WebKit). */
+  readonly longTasks: number | null;
+  /** The `pointermove` events the page received: browsers coalesce moves differently. */
+  readonly pointerMoves: number;
+}
+
+/** What the probe puts on `globalThis.__editModeProbe`. */
+interface EditModeProbe {
+  mark(): void;
+  read(): EditCosts;
+  settled(quietMs: number): Promise<void>;
+  startFrames(): void;
+  stopFrames(): Frames;
+}
+
+declare global {
+  var __editModeProbe: EditModeProbe;
+}
+
+/**
+ * The init script: pass it to `page.addInitScript` (or `context.addInitScript`). It must stay
+ * self-contained, because Playwright sends its source to the page.
+ *
+ * It wraps `Worker`, so every call to a worker and every answer is seen (the SDK's protocol: a
+ * call is `{ kind: "call", id, method }`, its answer `{ kind: "result", id }`), and stands in for
+ * React DevTools' hook, which React calls on every commit, also in a production build. The
+ * reader's root component is found by its props (`engine` and `updates`), whose names
+ * minification keeps; a function component's fiber carries React's PerformedWork flag (1) after a
+ * commit in which it rendered, as React DevTools reads it.
+ */
+export function installEditModeProbe(): void {
+  const calls: string[] = [];
+  const open = new Set<number>();
+  let lastActivityAt = performance.now();
+  let lastAnswerAt: number | null = null;
+  let releasedAt: number | null = null;
+  let commits = 0;
+  let appRenders = 0;
+  let since = { calls: 0, commits: 0, appRenders: 0 };
+
+  const NativeWorker = globalThis.Worker;
+  class CountingWorker extends NativeWorker {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      this.addEventListener("message", (event: MessageEvent<{ kind?: string; id?: number }>) => {
+        if (event.data?.kind !== "result" || event.data.id === undefined) return;
+        open.delete(event.data.id);
+        lastActivityAt = performance.now();
+        lastAnswerAt = lastActivityAt;
+      });
+    }
+    // One signature for both of Worker's: (message, transfer) and (message, options).
+    override postMessage(message: unknown, transferOrOptions?: Transferable[] | StructuredSerializeOptions): void {
+      const call = message as { kind?: string; id?: number; method?: string } | null;
+      if (call?.kind === "call" && call.id !== undefined && call.method !== undefined) {
+        calls.push(call.method);
+        open.add(call.id);
+        lastActivityAt = performance.now();
+      }
+      if (Array.isArray(transferOrOptions)) super.postMessage(message, transferOrOptions);
+      else super.postMessage(message, transferOrOptions);
+    }
+  }
+  globalThis.Worker = CountingWorker;
+
+  type Fiber = { child: Fiber | null; alternate: Fiber | null; flags: number; memoizedProps: unknown };
+  const PERFORMED_WORK = 1;
+  const isApp = (fiber: Fiber) => {
+    const props = fiber.memoizedProps;
+    return props !== null && typeof props === "object" && "engine" in props && "updates" in props;
+  };
+  Reflect.set(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__", {
+    supportsFiber: true,
+    isDisabled: false,
+    renderers: new Map(),
+    inject: () => 1,
+    checkDCE: () => undefined,
+    onCommitFiberRoot: (_id: number, root: { current: Fiber }) => {
+      commits += 1;
+      for (let fiber = root.current.child; fiber !== null; fiber = fiber.child) {
+        if (!isApp(fiber)) continue;
+        // A fiber without an alternate mounted in this commit; a re-render is what is counted.
+        const rendered = (fiber.flags & PERFORMED_WORK) === PERFORMED_WORK;
+        if (fiber.alternate !== null && rendered) appRenders += 1;
+        break;
+      }
+    },
+    onCommitFiberUnmount: () => undefined,
+    onPostCommitFiberRoot: () => undefined,
+  });
+
+  addEventListener(
+    "pointerup",
+    (event) => {
+      releasedAt ??= event.timeStamp;
+    },
+    { capture: true },
+  );
+
+  let frameMs: number[] = [];
+  let lastFrameAt: number | null = null;
+  let recording = false;
+  let longTasks = 0;
+  let pointerMoves = 0;
+  const longTasksKnown = PerformanceObserver.supportedEntryTypes.includes("longtask");
+  if (longTasksKnown) {
+    new PerformanceObserver((list) => {
+      if (recording) longTasks += list.getEntries().length;
+    }).observe({ type: "longtask" });
+  }
+  addEventListener(
+    "pointermove",
+    () => {
+      if (recording) pointerMoves += 1;
+    },
+    { capture: true },
+  );
+  const onFrame = (at: number) => {
+    if (!recording) return;
+    if (lastFrameAt !== null) frameMs.push(at - lastFrameAt);
+    lastFrameAt = at;
+    requestAnimationFrame(onFrame);
+  };
+
+  globalThis.__editModeProbe = {
+    mark: () => {
+      since = { calls: calls.length, commits, appRenders };
+      releasedAt = null;
+      lastAnswerAt = null;
+    },
+    read: () => {
+      const byMethod: Record<string, number> = {};
+      for (const method of calls.slice(since.calls)) byMethod[method] = (byMethod[method] ?? 0) + 1;
+      let releaseToLastAnswerMs: number | null = null;
+      if (releasedAt !== null && lastAnswerAt !== null && lastAnswerAt > releasedAt) {
+        releaseToLastAnswerMs = lastAnswerAt - releasedAt;
+      }
+      return {
+        calls: byMethod,
+        commits: commits - since.commits,
+        appRenders: appRenders - since.appRenders,
+        releaseToLastAnswerMs,
+      };
+    },
+    settled: (quietMs) =>
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (open.size === 0 && performance.now() - lastActivityAt >= quietMs) resolve();
+          else setTimeout(check, 50);
+        };
+        check();
+      }),
+    startFrames: () => {
+      frameMs = [];
+      lastFrameAt = null;
+      longTasks = 0;
+      pointerMoves = 0;
+      recording = true;
+      requestAnimationFrame(onFrame);
+    },
+    stopFrames: () => {
+      recording = false;
+      return { frameMs, longTasks: longTasksKnown ? longTasks : null, pointerMoves };
+    },
+  };
+}
+
+/** Starts counting what the page sets off from now. */
+export function markCosts(page: Page): Promise<void> {
+  return page.evaluate(() => globalThis.__editModeProbe.mark());
+}
+
+/** What the page set off since the last {@link markCosts}. */
+export function readCosts(page: Page): Promise<EditCosts> {
+  return page.evaluate(() => globalThis.__editModeProbe.read());
+}
+
+/** Resolves once no worker call is open and none was sent or answered for `quietMs`. */
+export function workersQuiet(page: Page, quietMs: number): Promise<void> {
+  return page.evaluate((ms) => globalThis.__editModeProbe.settled(ms), quietMs);
+}
+
+/** Starts recording frames, long tasks and pointer moves. */
+export function startFrames(page: Page): Promise<void> {
+  return page.evaluate(() => globalThis.__editModeProbe.startFrames());
+}
+
+/** Stops recording and returns what {@link startFrames} recorded. */
+export function stopFrames(page: Page): Promise<Frames> {
+  return page.evaluate(() => globalThis.__editModeProbe.stopFrames());
+}
