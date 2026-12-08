@@ -16,8 +16,11 @@ use crate::text_edit::TextEditReport;
 /// glyphs its text shows. Each read of the page made through it, and each plan of an
 /// [`EditText`] on it, reuses that interpretation, and the fonts it loads stay loaded.
 ///
-/// It holds the page as it was read: once an op touches the page (an `Applied`'s or a
-/// `Reverted`'s `touched_pages` holds it), read the page again.
+/// It holds the page as it was read: once an op touches the page (an [`Applied`]'s or a
+/// [`Reverted`]'s `touched_pages` holds it), read the page again.
+///
+/// [`Applied`]: crate::Applied
+/// [`Reverted`]: crate::Reverted
 ///
 /// Added in 0.10.0.
 pub struct PageReading {

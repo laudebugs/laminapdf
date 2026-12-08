@@ -2,7 +2,7 @@
 // a press, a drag and a marquee do to the pick, and the one `EditContent` op each change makes.
 // The content controller owns the pointer and the layer; this owns the picks. Each change reads
 // the page again, because an edit renames the objects it touches, and the pick follows its
-// objects by their place in the painting order. What the page can't say (how an image was cut) is
+// objects by their place in the painting order. What the page can't say (options an image was cut) is
 // kept per step of the history, so Undo and Redo bring it back with the page.
 
 import type { ContentEdit, Op, PageObject, PaintSetting, PathDetails, PathOutline } from "@laminapdf/sdk";
@@ -59,7 +59,7 @@ import {
 /** What Select over existing objects needs of Edit mode. */
 export interface OriginalsHost {
   /** The objects page `page` draws. */
-  readonly contentObjects: (page: number, how?: ContentRead) => Promise<PageObject[]>;
+  readonly contentObjects: (page: number, options?: ContentRead) => Promise<PageObject[]>;
   /**
    * The points and paint of the path `ref` names on page `page`. Never urgent: the pick is made
    * without them, and the inspector fills in once the page's tiles are drawn.
@@ -123,7 +123,7 @@ interface Memory {
 /** An object's key in what is remembered: its page and ordinal. */
 const keyOf = (page: number, ordinal: number): string => `${page}:${ordinal}`;
 
-/** What one change makes: its edits, the step's name, the ordinals the pick takes, and how it moves what is remembered. */
+/** What one change makes: its edits, the step's name, the ordinals the pick takes, and options it moves what is remembered. */
 interface Change {
   readonly edits: readonly ContentEdit[];
   readonly label: string;
@@ -245,10 +245,10 @@ export class Originals {
   }
 
   /** Reads `pages` again; the pick keeps the objects it has, or those named by the change that asked. */
-  async read(pages: readonly number[], how?: ContentRead): Promise<void> {
+  async read(pages: readonly number[], options?: ContentRead): Promise<void> {
     const follow = this.#follow;
     this.#follow = undefined;
-    await Promise.all(pages.map((page) => this.#readPage(page, how)));
+    await Promise.all(pages.map((page) => this.#readPage(page, options)));
     // What the pick is now, not what it was before the page was read: a newer pick stays.
     const keep = follow ?? this.#pick?.objects.map((o) => ordinalOf(o.ref));
     const page = this.#pick?.page;
@@ -262,8 +262,8 @@ export class Originals {
     void this.#loadPaint();
   }
 
-  async #readPage(page: number, how: ContentRead | undefined): Promise<void> {
-    const objects = await this.#host.contentObjects(page, how).catch((error: unknown) => {
+  async #readPage(page: number, options: ContentRead | undefined): Promise<void> {
+    const objects = await this.#host.contentObjects(page, options).catch((error: unknown) => {
       console.error("contentObjects failed", error);
       return undefined;
     });
@@ -495,7 +495,7 @@ export class Originals {
     return { page: points.page, outline, anchors: anchorsOf(outline), selected: points.selected };
   }
 
-  /** The selected anchor, as the inspector's fields hold it, and how many there are. */
+  /** The selected anchor, as the inspector's fields hold it, and options many there are. */
   pointInfo(): { anchor: Anchor; position: number; total: number } | undefined {
     const points = this.#points;
     if (points === undefined) return undefined;

@@ -255,7 +255,7 @@ export class ContentController {
     };
     this.#layer = new ContentLayer(viewer, this.#layerHost());
     this.#originals = new Originals({
-      contentObjects: (page, how) => engine.contentObjects(page, how),
+      contentObjects: (page, options) => engine.contentObjects(page, options),
       pathDetails: (page, ref) => engine.pathDetails(page, ref),
       itemsOn: (page) => this.itemsOn(page),
       pageId: (page) => this.#pageId(page),
@@ -1062,7 +1062,7 @@ export class ContentController {
   arrangeSelection(how: Arrange): void {
     const item = this.#state.selected;
     if (item === undefined) {
-      void this.#originals.arrange(how);
+      void this.#originals.arrange(options);
       return;
     }
     const layer = this.itemsOn(item.page).filter((i) => i.added.layer === item.added.layer);
@@ -1430,10 +1430,10 @@ export class ContentController {
     void this.#refresh([...this.#items.keys()]);
   }
 
-  async #refresh(pages: readonly number[], how?: ContentRead): Promise<void> {
+  async #refresh(pages: readonly number[], options?: ContentRead): Promise<void> {
     await Promise.all(
       pages.map(async (page) => {
-        const added = await this.#engine.addedObjects(page, how).catch((error: unknown) => {
+        const added = await this.#engine.addedObjects(page, options).catch((error: unknown) => {
           console.error("addedObjects failed", error);
           return undefined;
         });

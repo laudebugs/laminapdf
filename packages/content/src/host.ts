@@ -18,7 +18,7 @@ import type {
 } from "@laminapdf/sdk";
 import type { ExternalStore } from "@laminapdf/ui";
 import type { ClaimsView } from "@laminapdf/ui/editing";
-import type { OpenedDocument, RenderedBitmap } from "@laminapdf/viewer";
+import type { OpenedDocument, PageReadOptions, RenderedBitmap } from "@laminapdf/viewer";
 
 /** One page of the open document, as the engine lists it (its ID, size and label). */
 export type ContentPage = OpenedDocument["pages"][number];
@@ -30,13 +30,13 @@ export interface ContentEngine {
   /** Keeps `bytes` (a picture or a font) in the document's session and answers the ID an edit names them by. */
   addBlob(bytes: Uint8Array): Promise<string>;
   /** The objects Edit mode added to page `index`, as the edits so far leave them. */
-  addedObjects(index: number, how?: ContentRead): Promise<AddedObject[]>;
+  addedObjects(index: number, options?: ContentRead): Promise<AddedObject[]>;
   /** The objects page `index` draws, the file's own and those added. */
-  contentObjects(index: number, how?: ContentRead): Promise<PageObject[]>;
+  contentObjects(index: number, options?: ContentRead): Promise<PageObject[]>;
   /** The points and paint of the path `object` on page `index`. */
-  pathDetails(index: number, object: ObjectRef, how?: ContentRead): Promise<PathDetails>;
+  pathDetails(index: number, object: ObjectRef, options?: ContentRead): Promise<PathDetails>;
   /** The runs of text page `index` draws, for Edit text. */
-  textRuns(index: number, how?: ContentRead): Promise<ContentTextRun[]>;
+  textRuns(index: number, options?: ContentRead): Promise<ContentTextRun[]>;
   /** What an edit of `run` to `text` would do, without doing it. A person waits on it, so it never waits for the page's tiles. */
   planEditText(index: number, run: TextRunRef, text: string, fonts?: readonly AnnotFont[]): Promise<TextEditReport>;
   /** The page marks (headers, footers, watermarks, Bates numbers) on each page, page by page. */
@@ -60,9 +60,7 @@ export interface ContentEngine {
  * How Edit mode asks for a read of a page. A read waits for the page's tiles to draw, unless it is
  * `urgent`: a person waits on it, as on a press on a page not read yet.
  */
-export interface ContentRead {
-  readonly urgent?: boolean;
-}
+export type ContentRead = Pick<PageReadOptions, "urgent">;
 
 /** A read a person waits on, as on a press on a page not read yet: it runs before the page's tiles. */
 export const URGENT_READ: ContentRead = Object.freeze({ urgent: true });
