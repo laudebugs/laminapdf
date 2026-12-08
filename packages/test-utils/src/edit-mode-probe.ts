@@ -171,6 +171,9 @@ export function installEditModeProbe(): void {
       inMove = true;
       // Added now, so it runs after every listener the page added to the window for the bubbling.
       addEventListener("pointermove", endMove, { once: true });
+      // A handler that stops the move's propagation keeps it from the window's bubbling: the next
+      // task ends the move then.
+      setTimeout(endMove, 0);
     },
     { capture: true },
   );
