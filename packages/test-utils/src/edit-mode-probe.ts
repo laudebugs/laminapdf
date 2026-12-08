@@ -20,6 +20,11 @@ export interface EditCosts {
    * read that followed it. Null when no pointer was released, or nothing was answered after it.
    */
   readonly releaseToLastAnswerMs: number | null;
+  /**
+   * From the first `pointerup` to the last `render` answer: the page drawn as the edit left it,
+   * without the reads Edit mode makes 800 ms later. Null as above.
+   */
+  readonly releaseToLastRenderMs: number | null;
 }
 
 /** The frames drawn between `startFrames()` and `stopFrames()`. */
@@ -55,12 +60,20 @@ declare global {
  * reader's root component is found by its props (`engine` and `updates`), whose names
  * minification keeps; a function component's fiber carries React's PerformedWork flag (1) after a
  * commit in which it rendered, as React DevTools reads it.
+ *
+ * It also removes the File System Access pickers, as the reader's e2e suite does: the reader then
+ * opens files and pictures through an `<input type=file>`, whose chooser Playwright answers in
+ * every browser.
  */
 export function installEditModeProbe(): void {
+  Reflect.deleteProperty(globalThis, "showOpenFilePicker");
+  Reflect.deleteProperty(globalThis, "showSaveFilePicker");
   const calls: string[] = [];
-  const open = new Set<number>();
+  /** The calls not yet answered, by id: their methods. */
+  const open = new Map<number, string>();
   let lastActivityAt = performance.now();
   let lastAnswerAt: number | null = null;
+  let lastRenderAt: number | null = null;
   let releasedAt: number | null = null;
   let commits = 0;
   let appRenders = 0;
@@ -72,9 +85,11 @@ export function installEditModeProbe(): void {
       super(url, options);
       this.addEventListener("message", (event: MessageEvent<{ kind?: string; id?: number }>) => {
         if (event.data?.kind !== "result" || event.data.id === undefined) return;
+        const method = open.get(event.data.id);
         open.delete(event.data.id);
         lastActivityAt = performance.now();
         lastAnswerAt = lastActivityAt;
+        if (method === "render") lastRenderAt = lastActivityAt;
       });
     }
     // One signature for both of Worker's: (message, transfer) and (message, options).
@@ -82,7 +97,7 @@ export function installEditModeProbe(): void {
       const call = message as { kind?: string; id?: number; method?: string } | null;
       if (call?.kind === "call" && call.id !== undefined && call.method !== undefined) {
         calls.push(call.method);
-        open.add(call.id);
+        open.set(call.id, call.method);
         lastActivityAt = performance.now();
       }
       if (Array.isArray(transferOrOptions)) super.postMessage(message, transferOrOptions);
@@ -155,19 +170,19 @@ export function installEditModeProbe(): void {
       since = { calls: calls.length, commits, appRenders };
       releasedAt = null;
       lastAnswerAt = null;
+      lastRenderAt = null;
     },
     read: () => {
       const byMethod: Record<string, number> = {};
       for (const method of calls.slice(since.calls)) byMethod[method] = (byMethod[method] ?? 0) + 1;
-      let releaseToLastAnswerMs: number | null = null;
-      if (releasedAt !== null && lastAnswerAt !== null && lastAnswerAt > releasedAt) {
-        releaseToLastAnswerMs = lastAnswerAt - releasedAt;
-      }
+      const sinceRelease = (at: number | null) =>
+        releasedAt !== null && at !== null && at > releasedAt ? at - releasedAt : null;
       return {
         calls: byMethod,
         commits: commits - since.commits,
         appRenders: appRenders - since.appRenders,
-        releaseToLastAnswerMs,
+        releaseToLastAnswerMs: sinceRelease(lastAnswerAt),
+        releaseToLastRenderMs: sinceRelease(lastRenderAt),
       };
     },
     settled: (quietMs) =>

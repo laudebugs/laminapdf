@@ -6,7 +6,7 @@
 // reader's root component, through the shared probe (@laminapdf/test-utils/edit-mode-probe). The
 // counts are today's; each todo of round E19 that lowers one changes it here, with the reason.
 
-import { Builder } from "@laminapdf/sdk";
+import { Builder, init } from "@laminapdf/sdk";
 import {
   type EditCosts,
   installEditModeProbe,
@@ -98,17 +98,27 @@ async function drawAndCount(page: Page, index: number, changes: number): Promise
   return readCosts(page);
 }
 
-/** Scrolls the view through every page and back to the top, so Edit mode has read most of them. */
+/**
+ * Scrolls the view a screen at a time to the end of the file and back to the top, so Edit mode has
+ * read every page. The viewer mounts only the pages near the view, so the view itself is scrolled.
+ */
 async function scrollThrough(page: Page): Promise<void> {
-  for (let index = 0; index < PAGES; index += 3) {
-    await page.locator(`.lamina-page[data-page-index="${index}"]`).scrollIntoViewIfNeeded();
+  const viewer = page.locator(".lamina-viewer").first();
+  for (;;) {
+    const atEnd = await viewer.evaluate((element) => {
+      element.scrollBy({ top: element.clientHeight });
+      return element.scrollTop + element.clientHeight >= element.scrollHeight - 1;
+    });
     await settled(page);
+    if (atEnd) break;
   }
-  await page.locator('.lamina-page[data-page-index="0"]').scrollIntoViewIfNeeded();
+  await viewer.evaluate((element) => element.scrollTo({ top: 0 }));
+  await page.locator('.lamina-page[data-page-index="0"]').waitFor();
 }
 
 describe("what one edit in Edit mode costs", () => {
   beforeAll(async () => {
+    await init();
     browser = await launch();
   });
 
@@ -116,7 +126,9 @@ describe("what one edit in Edit mode costs", () => {
     await browser.close();
   });
 
-  it("counts the worker calls and React's renders one rectangle sets off, before and after a scroll through the file", async () => {
+  it("counts the worker calls and React's renders one rectangle sets off, before and after a scroll through the file", {
+    timeout: 180_000,
+  }, async () => {
     const watched = await editing();
     const { page } = watched;
     const fresh = await drawAndCount(page, 0, 1);
@@ -127,13 +139,22 @@ describe("what one edit in Edit mode costs", () => {
     // The edit itself: one call, whatever was read before it.
     expect(fresh.calls.applyEdit).toBe(1);
     expect(scrolled.calls.applyEdit).toBe(1);
-    // Today Edit mode reads the added objects of every page it has read, after every edit, and
-    // then what the file drew on those pages: the more pages a person has looked at, the more an
-    // edit costs. E19b makes it read the edited page only, and these become equal.
-    expect(scrolled.calls.addedObjects ?? 0).toBeGreaterThan(fresh.calls.addedObjects ?? 0);
-    expect(scrolled.calls.contentObjects ?? 0).toBeGreaterThan(fresh.calls.contentObjects ?? 0);
-    // Today one edit renders the reader's root more than once. E19e makes it once at most.
-    expect(fresh.appRenders).toBeGreaterThan(1);
+    // The rest are ceilings at what main sets off today (2026-12-08), so nothing grows unseen;
+    // the todo that lowers one lowers its ceiling here.
+    // Edit mode reads the added objects and what the file drew on every page it has read, after
+    // every edit: 31 and 30 reads once the 30 pages were seen, against 3 and 2 on a fresh file.
+    // E19b reads only the edited page.
+    expect(scrolled.calls.addedObjects ?? 0).toBeLessThanOrEqual(31);
+    expect(scrolled.calls.contentObjects ?? 0).toBeLessThanOrEqual(30);
+    expect(fresh.calls.addedObjects ?? 0).toBeLessThanOrEqual(3);
+    expect(fresh.calls.contentObjects ?? 0).toBeLessThanOrEqual(2);
+    // Each page in view reads its links again after an edit, whichever page changed: no todo
+    // lowers this yet.
+    expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(14);
+    // React: one edit commits 15 times and renders the reader's root 6 times. E19e renders the
+    // root once at most.
+    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(15);
+    expect(Math.max(fresh.appRenders, scrolled.appRenders)).toBeLessThanOrEqual(6);
     await clean(watched);
   });
 });

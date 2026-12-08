@@ -84,7 +84,7 @@ try {
         console.log(JSON.stringify(await reload(context, url, values.quick), null, 2));
         continue;
       }
-      const editing = reader === null ? null : await editMode(context, reader.url, fixtures);
+      const editing = reader === null ? null : await editMode(browser, reader.url, fixtures);
       if (values.only === "edit-mode") {
         console.log(JSON.stringify(editing, null, 2));
         continue;

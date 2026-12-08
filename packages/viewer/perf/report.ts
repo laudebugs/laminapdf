@@ -2,7 +2,7 @@
 // (docs/plans/web-app.md, "Non-functional"), the Markdown summary, and the figures the nightly
 // history keeps (`cargo xtask viewer-perf --record`). The checks inform; nothing here fails a run.
 
-import type { EditModeResult, PointerFigures } from "./edit-mode.ts";
+import type { EditModeResult, EditTimes, PointerFigures } from "./edit-mode.ts";
 import { limitMs, WEB_BASELINE_CPU, webBaselineMs } from "./reload.ts";
 import type { Counters, EditTiming, FindTiming, HideTiming, MemorySample, PageEditKind, Recording } from "./types.ts";
 
@@ -328,16 +328,17 @@ function editModeChecks({ editMode }: BrowserResult): Check[] {
     f === undefined
       ? NO_READER
       : `${ms(f.frameP50Ms)} median, ${ms(f.frameP95Ms)} p95, ${f.longTasks === null ? "long tasks not counted" : `${f.longTasks} long tasks`}, ${f.pointerMoves} moves`;
-  const settled = (value: number | undefined) => (value === undefined ? NO_READER : ms(value));
+  const times = (t: EditTimes | undefined) =>
+    t === undefined ? NO_READER : `drawn ${ms(t.drawnMs)}, every read answered ${ms(t.settledMs)}`;
   const row = (name: string, value: string): Check => ({ name, target: "—", value, pass: null });
   return [
     row("Edit mode: an added rectangle dragged, frames", frames(editMode?.dragAdded)),
-    row("Edit mode: the file's own heading dragged, frames", frames(editMode?.dragOriginal)),
+    row("Edit mode: the file's own heading scaled by a corner, frames", frames(editMode?.dragOriginal)),
     row("Edit mode: Edit text's hover across a page, frames", frames(editMode?.hoverEditText)),
-    row("Edit mode: release to the edit's last answer", settled(editMode?.editMs)),
-    row("Edit mode: the same, the twentieth edit", settled(editMode?.twentiethEditMs)),
-    row("Edit mode: the same, after a 2 MB picture", settled(editMode?.afterPictureMs)),
-    row("Edit mode: the same, after 50 pages scrolled", settled(editMode?.afterScrollMs)),
+    row("Edit mode: a rectangle drawn, from the release", times(editMode?.edit)),
+    row("Edit mode: the same, the twentieth edit", times(editMode?.twentiethEdit)),
+    row("Edit mode: the same, after a 2 MB picture", times(editMode?.afterPicture)),
+    row("Edit mode: the same, after 50 pages scrolled", times(editMode?.afterScroll)),
   ];
 }
 
@@ -412,10 +413,16 @@ export function historyEntries(result: BrowserResult): Record<string, number> {
     entries["edit-mode-drag-added-frame-p95"] = ns(dragAdded.frameP95Ms);
     entries["edit-mode-drag-original-frame-p95"] = ns(dragOriginal.frameP95Ms);
     entries["edit-mode-hover-frame-p95"] = ns(hoverEditText.frameP95Ms);
-    entries["edit-mode-edit"] = ns(result.editMode.editMs);
-    entries["edit-mode-edit-20th"] = ns(result.editMode.twentiethEditMs);
-    entries["edit-mode-edit-after-picture"] = ns(result.editMode.afterPictureMs);
-    entries["edit-mode-edit-after-scroll"] = ns(result.editMode.afterScrollMs);
+    const cases = {
+      edit: result.editMode.edit,
+      "edit-20th": result.editMode.twentiethEdit,
+      "edit-after-picture": result.editMode.afterPicture,
+      "edit-after-scroll": result.editMode.afterScroll,
+    };
+    for (const [name, { drawnMs, settledMs }] of Object.entries(cases)) {
+      entries[`edit-mode-${name}-drawn`] = ns(drawnMs);
+      entries[`edit-mode-${name}-settled`] = ns(settledMs);
+    }
   }
   if (result.mobile !== null) {
     entries["mobile-memory-peak-bytes"] = Math.round(

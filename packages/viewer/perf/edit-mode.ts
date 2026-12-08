@@ -20,7 +20,7 @@ import {
   stopFrames,
   workersQuiet,
 } from "@laminapdf/test-utils/edit-mode-probe";
-import type { BrowserContext, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { logoPng } from "./fixtures.ts";
 
 /** A drag or a hover sweep: the frames while the pointer moved. */
@@ -35,29 +35,39 @@ export interface PointerFigures {
   readonly pointerMoves: number;
 }
 
+/** One edit's times from the pointer's release, in ms. */
+export interface EditTimes {
+  /** To the last render the edit set off: the page drawn as the edit left it. */
+  readonly drawnMs: number;
+  /**
+   * To the last worker answer: also the reads that follow an edit, among them what the file drew,
+   * which Edit mode reads 800 ms after an edit (READ_AFTER_MS), so this is never under 800 ms.
+   */
+  readonly settledMs: number;
+}
+
 /** Edit mode's figures in one browser (`BrowserResult["editMode"]`). */
 export interface EditModeResult {
   /** A rectangle the person added, dragged across the page. */
   readonly dragAdded: PointerFigures;
-  /** The page's "Page 1" heading, which the file already had, dragged across the page. */
+  /** The page's "Page 1" heading, which the file already had, scaled by a corner handle across the page. */
   readonly dragOriginal: PointerFigures;
   /** The pointer swept across the page's text with the Edit text tool on. */
   readonly hoverEditText: PointerFigures;
-  /**
-   * From the pointer's release to the last worker answer the edit set off (its redraw and the
-   * reads after it), for a rectangle drawn: the median of the first five edits.
-   */
-  readonly editMs: number;
-  /** The same for the twentieth edit in a row. */
-  readonly twentiethEditMs: number;
-  /** The same for a rectangle drawn after a 2 MB picture was placed. */
-  readonly afterPictureMs: number;
-  /** The same after 50 pages were scrolled through in Edit mode. */
-  readonly afterScrollMs: number;
+  /** A rectangle drawn: each time's median over the first five edits in a row. */
+  readonly edit: EditTimes;
+  /** The twentieth edit in a row. */
+  readonly twentiethEdit: EditTimes;
+  /** A rectangle drawn after a 2 MB picture was placed. */
+  readonly afterPicture: EditTimes;
+  /** A rectangle drawn after 50 pages were scrolled through in Edit mode. */
+  readonly afterScroll: EditTimes;
   /** What the first edit set off: the worker calls by method and React's commits. */
   readonly firstEdit: EditCosts;
 }
 
+/** Tall enough for a whole page at the reader's opening zoom, so every point a scenario presses is on screen (as in the reader's e2e suite). */
+const VIEWPORT = { width: 1400, height: 1600 } as const;
 /** The file every scenario edits: 100 A4 pages of text, "Page N" at the top of each. */
 const FIXTURE = "hundred";
 /** A4's width in points: the fixture's page width. */
@@ -86,6 +96,7 @@ function percentile(values: readonly number[], p: number): number {
 /** The reader with the fixture open in Edit mode, the probe installed and the workers quiet. */
 async function editing(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<Page> {
   const page = await context.newPage();
+  // The probe also removes the File System Access pickers, so the file chooser below opens.
   await page.addInitScript(installEditModeProbe);
   await page.goto(readerUrl);
   const chooser = page.waitForEvent("filechooser");
@@ -157,14 +168,15 @@ async function drawRectangle(page: Page, at: Point, count: number, index = 0): P
   return readCosts(page);
 }
 
-/** The time `drawRectangle` reports, failing loudly when the probe saw no answer after the release. */
-function settledMs(costs: EditCosts, what: string): number {
-  if (costs.releaseToLastAnswerMs === null) throw new Error(`${what}: no worker answer came after the release`);
-  return costs.releaseToLastAnswerMs;
+/** The times `drawRectangle` reports, failing loudly when the probe saw no render or answer after the release. */
+function timesOf(costs: EditCosts, what: string): EditTimes {
+  const { releaseToLastRenderMs: drawnMs, releaseToLastAnswerMs: settledMs } = costs;
+  if (drawnMs === null || settledMs === null) throw new Error(`${what}: no render came back after the release`);
+  return { drawnMs, settledMs };
 }
 
 /** Twenty rectangles in a row on page 1, in a grid so none is drawn over another. */
-async function edits(page: Page): Promise<{ first: EditCosts; editMs: number; twentiethEditMs: number }> {
+async function edits(page: Page): Promise<{ first: EditCosts; edit: EditTimes; twentiethEdit: EditTimes }> {
   const runs: EditCosts[] = [];
   for (let i = 0; i < EDITS; i++) {
     const at: Point = [80 + (i % 5) * 90, 120 + Math.floor(i / 5) * 60];
@@ -173,8 +185,18 @@ async function edits(page: Page): Promise<{ first: EditCosts; editMs: number; tw
   const [first] = runs;
   const last = runs.at(-1);
   if (first === undefined || last === undefined) throw new Error("no edit was made");
-  const firstFive = runs.slice(0, 5).map((run, i) => settledMs(run, `edit ${i + 1}`));
-  return { first, editMs: percentile(firstFive, 0.5), twentiethEditMs: settledMs(last, `edit ${EDITS}`) };
+  const firstFive = runs.slice(0, 5).map((run, i) => timesOf(run, `edit ${i + 1}`));
+  const edit = {
+    drawnMs: percentile(
+      firstFive.map((times) => times.drawnMs),
+      0.5,
+    ),
+    settledMs: percentile(
+      firstFive.map((times) => times.settledMs),
+      0.5,
+    ),
+  };
+  return { first, edit, twentiethEdit: timesOf(last, `edit ${EDITS}`) };
 }
 
 /** A rectangle drawn, then pressed and dragged across the page. */
@@ -188,7 +210,11 @@ async function dragAdded(page: Page): Promise<PointerFigures> {
   return figures;
 }
 
-/** The "Page 1" heading pressed until Edit mode has read it and picks it, then dragged. */
+/**
+ * The "Page 1" heading clicked until Edit mode has read it and picks it, then scaled by its
+ * south-east handle across the page: what Edit mode offers for a text block the file already had
+ * ("Dragging a corner scales it").
+ */
 async function dragOriginal(page: Page): Promise<PointerFigures> {
   await tool(page, "Select");
   const heading = await on(page, HEADING);
@@ -198,8 +224,10 @@ async function dragOriginal(page: Page): Promise<PointerFigures> {
     await page.mouse.click(heading.x, heading.y);
     await page.waitForTimeout(500);
   }
-  const to = await on(page, [HEADING[0] + 300, HEADING[1] + 400]);
-  const figures = await framesOf(page, () => sweep(page, heading, to, true));
+  const grip = await page.locator('[data-content-handle="se"]:not([hidden])').first().boundingBox();
+  if (grip === null) throw new Error("the picked heading has no corner handle");
+  const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
+  const figures = await framesOf(page, () => sweep(page, from, { x: from.x + 300, y: from.y + 120 }, true));
   await changes(page, 1);
   return figures;
 }
@@ -213,31 +241,46 @@ async function hoverEditText(page: Page): Promise<PointerFigures> {
 }
 
 /** A 2 MB picture placed from the file picker, then a rectangle drawn. */
-async function afterPicture(page: Page): Promise<number> {
+async function afterPicture(page: Page): Promise<EditTimes> {
   const chooser = page.waitForEvent("filechooser");
   await tool(page, "Image");
   const buffer = Buffer.from(logoPng(PICTURE_SIDE));
   await (await chooser).setFiles({ name: "noise.png", mimeType: "image/png", buffer });
   await changes(page, 1);
   await workersQuiet(page, QUIET_MS);
-  return settledMs(await drawRectangle(page, [300, 700], 2), "the edit after the picture");
+  return timesOf(await drawRectangle(page, [300, 700], 2), "the edit after the picture");
 }
 
 /** The view scrolled through 50 pages, a page at a time, then back to page 1, and a rectangle drawn. */
-async function afterScroll(page: Page): Promise<number> {
+async function afterScroll(page: Page): Promise<EditTimes> {
   for (let index = 1; index <= SCROLLED_PAGES; index++) {
     await page.locator(`.lamina-page[data-page-index="${index}"]`).scrollIntoViewIfNeeded();
     await page.waitForTimeout(STEP_MS * 5);
   }
+  // The viewer keeps only the pages near the view, so page 1 comes back by scrolling to the top.
+  await page
+    .locator(".lamina-viewer")
+    .first()
+    .evaluate((viewer) => viewer.scrollTo({ top: 0 }));
+  await page.locator('.lamina-page[data-page-index="0"]').waitFor();
   await workersQuiet(page, QUIET_MS);
-  return settledMs(await drawRectangle(page, [300, 300], 1), "the edit after the scroll");
+  return timesOf(await drawRectangle(page, [300, 300], 1), "the edit after the scroll");
 }
 
 /**
  * Every Edit mode scenario against the reader served at `readerUrl`, each on a page of its own
  * (`fixtures` is where the harness's PDFs are).
  */
-export async function editMode(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<EditModeResult> {
+export async function editMode(browser: Browser, readerUrl: string, fixtures: URL): Promise<EditModeResult> {
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+  try {
+    return await scenarios(context, readerUrl, fixtures);
+  } finally {
+    await context.close();
+  }
+}
+
+async function scenarios(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<EditModeResult> {
   const fresh = async <T>(scenario: (page: Page) => Promise<T>): Promise<T> => {
     const page = await editing(context, readerUrl, fixtures);
     try {
@@ -246,15 +289,15 @@ export async function editMode(context: BrowserContext, readerUrl: string, fixtu
       await page.close();
     }
   };
-  const { first, editMs, twentiethEditMs } = await fresh(edits);
+  const { first, edit, twentiethEdit } = await fresh(edits);
   return {
     dragAdded: await fresh(dragAdded),
     dragOriginal: await fresh(dragOriginal),
     hoverEditText: await fresh(hoverEditText),
-    editMs,
-    twentiethEditMs,
-    afterPictureMs: await fresh(afterPicture),
-    afterScrollMs: await fresh(afterScroll),
+    edit,
+    twentiethEdit,
+    afterPicture: await fresh(afterPicture),
+    afterScroll: await fresh(afterScroll),
     firstEdit: first,
   };
 }

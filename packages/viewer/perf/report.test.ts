@@ -273,24 +273,32 @@ describe("historyEntries", () => {
       dragAdded: frames(30),
       dragOriginal: frames(40),
       hoverEditText: frames(25),
-      editMs: 300,
-      twentiethEditMs: 450,
-      afterPictureMs: 600,
-      afterScrollMs: 900,
-      firstEdit: { calls: { applyEdit: 1 }, commits: 4, appRenders: 3, releaseToLastAnswerMs: 300 },
+      edit: { drawnMs: 100, settledMs: 900 },
+      twentiethEdit: { drawnMs: 150, settledMs: 950 },
+      afterPicture: { drawnMs: 200, settledMs: 1000 },
+      afterScroll: { drawnMs: 120, settledMs: 1200 },
+      firstEdit: {
+        calls: { applyEdit: 1 },
+        commits: 4,
+        appRenders: 3,
+        releaseToLastAnswerMs: 900,
+        releaseToLastRenderMs: 100,
+      },
     };
     expect(historyEntries(result({ editMode }))).toMatchObject({
       "edit-mode-drag-added-frame-p95": 30_000_000,
       "edit-mode-drag-original-frame-p95": 40_000_000,
       "edit-mode-hover-frame-p95": 25_000_000,
-      "edit-mode-edit": 300_000_000,
-      "edit-mode-edit-20th": 450_000_000,
-      "edit-mode-edit-after-picture": 600_000_000,
-      "edit-mode-edit-after-scroll": 900_000_000,
+      "edit-mode-edit-drawn": 100_000_000,
+      "edit-mode-edit-settled": 900_000_000,
+      "edit-mode-edit-20th-drawn": 150_000_000,
+      "edit-mode-edit-after-picture-settled": 1_000_000_000,
+      "edit-mode-edit-after-scroll-drawn": 120_000_000,
     });
     const rows = checks(result({ editMode })).filter((check) => check.name.startsWith("Edit mode"));
     expect(rows.map((row) => row.pass)).toEqual(Array(7).fill(null));
     expect(rows[0]?.value).toBe("17 ms median, 30 ms p95, 2 long tasks, 60 moves");
+    expect(rows[3]?.value).toBe("drawn 100 ms, every read answered 900 ms");
     const unbuilt = checks(result()).filter((check) => check.name.startsWith("Edit mode"));
     expect(new Set(unbuilt.map((row) => row.value))).toEqual(new Set(["not measured (no reader build)"]));
   });
