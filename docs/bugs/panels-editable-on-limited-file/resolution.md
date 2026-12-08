@@ -4,13 +4,13 @@
 
 ## The fix
 
-Both panels take a `locked` reason, as Edit mode's inspector does. When it is set, they keep their controls, disabled, and show the reason above them in a warning notice, which tells people to enter the permissions password.
+The two panels and the Named destinations dialog take a `locked` reason, as Edit mode's inspector does. When it is set, they keep their controls, disabled, and show the reason above them in a warning notice, which tells people to enter the permissions password.
 
 - **Attachments:** the shared Attachments tab reads the edit session from the view it is given. In Organise, a session that is blocked, or a file that forbids `edit`, disables Add file…, the description and relationship fields, and Delete attachment. It also hides the drop zone. The web reader and the desktop app share this tab, and both tell their edit session what the file forbids, so both lock it.
-- **Bookmarks:** the web reader's Outline editing reads `organise` from the session's `forbidden` and passes the bookmark editor its own reason ("This file's permissions don't allow changing its bookmarks"). The editor treats `locked` as read-only: Add bookmark, Create a contents page and the selected bookmark's style controls are disabled, rows lose their drag handles, and keys and double clicks change nothing. Its read-only state now also follows a session that becomes blocked, which it read only when it last rendered. The desktop app has no bookmark editor yet.
+- **Bookmarks:** the web reader's Outline editing reads `organise` from the session's `forbidden` and passes the bookmark editor its own reason ("This file's permissions don't allow changing its bookmarks"). The editor treats `locked` as read-only. Add bookmark, Create a contents page and the style controls are disabled; rows lose their drag handles, and keys and double clicks change nothing. The editor's read-only state now also follows a session that becomes blocked; before, the web reader read that state only when the editor rendered. The desktop app has no bookmark editor yet.
 - **Named destinations:** their changes need bit 4, so on any limited file the dialog keeps Go to and disables Rename, Delete and Add, under the reason that the content can't change.
 
-Both follow the session as it changes, so Enter the permissions password… unlocks them at once. That exposed a second bug. The bookmark tree passed React Aria its drag hooks only while it was editable, and the tree calls those hooks only when it has them. A tree that became editable while shown therefore changed its hooks between renders, and React stopped with error #311. The editor now always passes the drag hooks, which are disabled while it is read-only.
+Both follow the session as it changes, so Enter the permissions password… unlocks them at once. Unlocking a shown bookmark editor exposed a second bug. The bookmark tree passed React Aria its drag hooks only while it was editable, and the tree calls those hooks only when it has them. A tree that became editable while shown therefore changed its hooks between renders, and React stopped with error #311. The editor now always passes the drag hooks, which are disabled while it is read-only.
 
 ## The tests that prove it
 

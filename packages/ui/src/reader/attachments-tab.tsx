@@ -142,7 +142,7 @@ const NO_EDITS: ExternalStore<Pick<EditSlice, "blocked" | "forbidden">> = {
 
 /**
  * Why Organise can't change the files: the edit session is blocked, or the file's limits forbid
- * changing its content (bit 4), which adding, describing and deleting a file need.
+ * changing its content (bit 4), which adding, describing or deleting a file needs.
  */
 function useLocked(edits: ExternalStore<Pick<EditSlice, "blocked" | "forbidden">> | undefined) {
   return useStoreState(edits ?? NO_EDITS, (s) => blockedReason(s.blocked) ?? forbiddenReason(s.forbidden, "edit"));
