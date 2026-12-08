@@ -11,7 +11,7 @@
 | Branch | `perf/e19d-overlay-frames` |
 | PR title | `perf(content): draw Edit mode's overlay once a frame and keep its nodes` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1040](https://github.com/laudebugs/laminapdf/pull/1040) |
 
 ## Goal
 
