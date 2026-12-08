@@ -1,6 +1,7 @@
-import type { AddedObject, Op } from "@laminapdf/sdk";
+import type { AddedObject, Op, PageObject } from "@laminapdf/sdk";
 import type { EditHistory, EditStep } from "@laminapdf/viewer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContentRead } from "../src/host.ts";
 
 // What Edit mode reads again after a step: the pages the step touched, once, and of those
 // only the ones in view; the rest are marked old, or forgotten when far from view.
@@ -39,6 +40,13 @@ function picture(id: string): AddedObject {
   } as unknown as AddedObject;
 }
 
+/** An object the file drew around the middle of the page, where `press` lands. */
+const FILE_RECTANGLE = {
+  object: { ordinal: 0, hash: "v0" },
+  kind: "image",
+  bounds: [200, 300, 400, 500],
+} as unknown as PageObject;
+
 /** The history as the document opens: no steps. */
 const EMPTY: EditHistory = { steps: [], position: 0, dropped: 0, unsaved: 0, diverged: false };
 
@@ -48,21 +56,25 @@ async function world() {
   /** What each page holds now: picture `a<page>` until a test says otherwise. */
   const objects = new Map<number, AddedObject[]>();
   const objectsOn = (page: number) => objects.get(page) ?? [picture(`a${page}`)];
-  /** The pages each engine read was for, in order. */
-  const reads = { added: [] as number[], drawn: [] as number[] };
+  /** The pages each engine read was for, in order, and those a person waited on (`urgent`). */
+  const reads = { added: [] as number[], drawn: [] as number[], urgent: [] as string[] };
+  /** What the file drew on each page: nothing until a test says otherwise. */
+  const drawn = new Map<number, PageObject[]>();
   const engine = {
     getState: () => ({
       pages: Array.from({ length: PAGES }, (_, page) => ({ id: `p${page}`, width: 612, height: 792 })),
       fileName: "test.pdf",
     }),
     addBlob: async () => "blob-1",
-    addedObjects: async (page: number) => {
+    addedObjects: async (page: number, options?: ContentRead) => {
       reads.added.push(page);
+      if (options?.urgent === true) reads.urgent.push(`added ${page}`);
       return objectsOn(page);
     },
-    contentObjects: async (page: number) => {
+    contentObjects: async (page: number, options?: ContentRead) => {
       reads.drawn.push(page);
-      return [];
+      if (options?.urgent === true) reads.urgent.push(`drawn ${page}`);
+      return drawn.get(page) ?? [];
     },
     textRuns: async () => [],
     editInTextCopy: async () => undefined,
@@ -171,7 +183,7 @@ async function world() {
   };
   /** The history empties, as when the worker restarts and loses the edits. */
   const empty = () => follow(EMPTY);
-  return { controller, viewer, reads, objects, step, scrollTo, show, press, empty, reorderListeners };
+  return { controller, viewer, reads, objects, drawn, step, scrollTo, show, press, empty, reorderListeners };
 }
 
 /** Everything queued has run. */
@@ -352,6 +364,38 @@ describe("a page a step changed out of view", () => {
 
     expect(reads.added).toContain(5);
     expect(controller.itemsOn(5).map((item) => item.id)).toEqual(["new5"]);
+  });
+});
+
+describe("a press with Select on a page not read yet", () => {
+  it("reads the page once, urgently, and selects the object added under the press", async () => {
+    const { controller, reads, scrollTo, press } = await world();
+    await scrollTo(0);
+    reads.added.length = 0;
+    reads.urgent.length = 0;
+
+    press(20);
+    await settled();
+
+    expect(reads.added).toEqual([20]);
+    expect(reads.urgent).toEqual(["added 20"]);
+    expect(controller.getState().selected?.id).toBe("a20");
+  });
+
+  it("reads what the file drew there urgently too, when no added object is under the press", async () => {
+    const { controller, reads, objects, drawn, scrollTo, press } = await world();
+    await scrollTo(0);
+    objects.set(20, []);
+    drawn.set(20, [FILE_RECTANGLE]);
+    reads.urgent.length = 0;
+
+    press(20);
+    await settled();
+    await settled();
+
+    expect(reads.urgent).toEqual(["added 20", "drawn 20"]);
+    expect(reads.drawn.filter((page) => page === 20)).toEqual([20]);
+    expect(controller.getState().selected).toBeUndefined();
   });
 });
 
