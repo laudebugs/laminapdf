@@ -10,7 +10,6 @@ const BLOCK: usize = 16;
 
 /// An AES key of either size the handler uses. Short-lived and on the stack, so the size
 /// difference between the variants doesn't matter.
-#[expect(clippy::large_enum_variant, reason = "built per call and dropped immediately")]
 enum Key {
     Aes128(Aes128),
     Aes256(Aes256),

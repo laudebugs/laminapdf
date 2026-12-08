@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19d-overlay-frames` |
 | PR title | `perf(content): draw Edit mode's overlay once a frame and keep its nodes` |

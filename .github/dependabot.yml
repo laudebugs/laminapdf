@@ -24,6 +24,13 @@ updates:
       # tauri-plugin-wdio and @wdio/tauri-* (npm) are one release across two ecosystems, which
       # Dependabot can't update in one PR: bump both by hand.
       - dependency-name: "tauri-plugin-wdio*"
+      # skrifa is pinned to the version subsetter builds on, and harfrust to the one on the same
+      # read-fonts (see Cargo.toml), so the graph keeps one read-fonts. They move by hand when a
+      # subsetter release moves its skrifa.
+      - dependency-name: "skrifa"
+      - dependency-name: "harfrust"
+      - dependency-name: "read-fonts"
+      - dependency-name: "font-types"
     groups:
       # Tauri, its plugins and muda (Tauri's menu crate) move together (ADR 0008): one PR,
       # checked by the desktop build.
@@ -33,9 +40,6 @@ updates:
       # type, so one PR carries the code change.
       hayro:
         patterns: ["hayro", "hayro-*"]
-      # skrifa and harfrust both build on read-fonts, which must be one version.
-      fontations:
-        patterns: ["skrifa", "read-fonts", "font-types", "harfrust"]
       # The wasm-bindgen crates release together; CI installs wasm-bindgen-cli at the version in
       # Cargo.lock (tools/xtask/src/doctor.rs).
       wasm-bindgen:
@@ -59,6 +63,11 @@ updates:
       - dependency-name: "pdfjs-dist"
       # One release with the tauri-plugin-wdio crate (see the cargo entry).
       - dependency-name: "@wdio/tauri-*"
+      # The React Compiler's Babel plugin reads Babel 7's AST: under Babel 8 it gives up on any
+      # component with a default in its destructured props (packages/ui/test/compiler.test.ts).
+      # Take Babel's next major once the compiler supports it.
+      - dependency-name: "@babel/core"
+        update-types: ["version-update:semver-major"]
     groups:
       # The desktop app's @tauri-apps/api and cli, in step with the tauri crate (ADR 0008).
       tauri:
