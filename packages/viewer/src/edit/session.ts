@@ -149,6 +149,14 @@ export class EditSession {
   /** The calls waiting, the newest last: each starts when the one before it settles. */
   #queue: Promise<unknown> = Promise.resolve();
   #waiting = 0;
+  /**
+   * A call of `#run` is waiting for its host. The viewer's `edit` event hands the session the
+   * call's history (`follow`) just before the call answers with the same: the listeners hear of
+   * both with the answer, in one notification.
+   */
+  #answering = false;
+  /** The state changed and the listeners haven't heard yet. */
+  #untold = false;
   /** Counts documents, so an answer for one since replaced changes nothing. */
   #turn = 0;
   /** The ids of the steps that removed values from the file and are not saved yet. */
@@ -238,7 +246,9 @@ export class EditSession {
     // A replay may number its steps afresh: a removal it no longer names is assumed still done.
     const listed = new Set(history.steps.map((step) => step.id));
     if ([...this.#removals].some((id) => !listed.has(id))) this.#lostRemoval = true;
-    this.#set({ history, ...(history.diverged ? { blocked: "diverged" as const } : {}) });
+    const next = { history, ...(history.diverged ? { blocked: "diverged" as const } : {}) };
+    if (this.#answering) this.#keep(next);
+    else this.#set(next);
   }
 
   /**
@@ -421,10 +431,12 @@ export class EditSession {
       if (blocked !== undefined) throw new Error(`the document can't be edited: ${blocked}`);
       const started = this.#now();
       try {
-        const result = await call();
+        const result = await this.#answer(call);
         if (result !== undefined && turn === this.#turn) this.#took(result, clears, this.#now() - started);
+        else this.#tell();
         return result;
       } catch (error) {
+        this.#tell();
         await this.#failedCall(turn, { ...what, error });
         throw error;
       }
@@ -435,6 +447,16 @@ export class EditSession {
     });
     this.#queue = settled.catch(() => undefined);
     return run;
+  }
+
+  /** Runs `call`, `#answering` until it settles. */
+  async #answer<R>(call: () => Promise<R> | R): Promise<R> {
+    this.#answering = true;
+    try {
+      return await call();
+    } finally {
+      this.#answering = false;
+    }
   }
 
   /** After a failed call: the worker's history read again, and the failure told to the listeners. */
@@ -460,14 +482,32 @@ export class EditSession {
     this.#set({
       history: result.history,
       lastMs: ms,
+      // The last call waiting goes idle with its answer, in the same notification.
+      busy: this.#waiting > 1,
       ...(clears ? { notice: undefined } : notice === undefined ? {} : { notice }),
       ...(result.history.diverged ? { blocked: "diverged" as const } : {}),
     });
     if (reverted.length > 0) for (const listener of [...this.#reverted]) listener(reverted);
   }
 
+  /** Takes the fields of `next` that differ, and tells the listeners unless nothing did. */
   #set(next: Partial<EditSessionState>): void {
+    this.#keep(next);
+    this.#tell();
+  }
+
+  /** Takes the fields of `next` that differ, and leaves telling the listeners to `#tell`. */
+  #keep(next: Partial<EditSessionState>): void {
+    const changed = (Object.keys(next) as (keyof EditSessionState)[]).some((key) => next[key] !== this.#state[key]);
+    if (!changed) return;
     this.#state = { ...this.#state, ...next };
+    this.#untold = true;
+  }
+
+  /** Tells the listeners of the changes they haven't heard of, if there are any. */
+  #tell(): void {
+    if (!this.#untold) return;
+    this.#untold = false;
     for (const listener of [...this.#listeners]) listener();
   }
 }

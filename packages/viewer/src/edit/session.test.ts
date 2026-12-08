@@ -23,6 +23,8 @@ class FakeWorker implements EditSessionHost {
   copies = 0;
   /** The mode each plan, copy and save asked for, in order. */
   readonly modes: (SaveOptions["mode"] | "none")[] = [];
+  /** Hears each edit's history before the call answers, as the viewer's `edit` event does. */
+  announce: (history: EditHistory) => void = () => undefined;
 
   history(): EditHistory {
     const steps = this.labels.map((label, i) => ({ id: i + 1, label, pages: [0], pageIds: ["p1.0"], at: 0 }));
@@ -61,7 +63,9 @@ class FakeWorker implements EditSessionHost {
     if (this.fail) throw new Error("the edit failed");
     this.labels = [...this.labels.slice(0, this.position), label];
     this.position += 1;
-    return { pages: [], history: this.history() };
+    const history = this.history();
+    this.announce(history);
+    return { pages: [], history };
   }
 
   async createContentsPage(_placement: unknown, _font: unknown, options: { label: string }): Promise<EditResult> {
@@ -174,6 +178,29 @@ describe("the edit session store", () => {
     const busy = session.getState().busy;
     await running;
     expect([busy, session.getState().busy]).toEqual([true, false]);
+  });
+
+  it("tells its listeners twice an edit: busy, then the answer with busy over", async () => {
+    const { session, worker } = open();
+    worker.announce = (history) => session.follow(history);
+    const heard: { busy: boolean; steps: number; lastMs: number | undefined }[] = [];
+    session.subscribe(() => {
+      const { busy, history, lastMs } = session.getState();
+      heard.push({ busy, steps: history.steps.length, lastMs });
+    });
+    await session.apply([], "a");
+    expect(heard).toEqual([
+      { busy: true, steps: 0, lastMs: undefined },
+      { busy: false, steps: 1, lastMs: 0 },
+    ]);
+  });
+
+  it("stays busy, without telling its listeners again, while calls follow one another", async () => {
+    const { session } = open();
+    const busy: boolean[] = [];
+    session.subscribe(() => busy.push(session.getState().busy));
+    await Promise.all([session.apply([], "a"), session.apply([], "b")]);
+    expect(busy).toEqual([true, true, false]);
   });
 
   it("redoes a step an undo just queued, however quickly the keys come", async () => {
