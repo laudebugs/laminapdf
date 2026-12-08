@@ -3,11 +3,29 @@ import { transformAsync } from "@babel/core";
 import reactCompiler from "babel-plugin-react-compiler";
 import { describe, expect, it } from "vitest";
 
-/** Every source file the demo's build compiles: components, overlays, the reader, hooks. */
-const sources = readdirSync(new URL("../src/", import.meta.url), { recursive: true, encoding: "utf8" })
-  .filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".d.ts"))
-  .map((name) => `src/${name}`)
-  .sort();
+/** The TypeScript sources under `folder` (from this package), each as a path from this package. */
+function sourcesIn(folder: string): string[] {
+  return readdirSync(new URL(`../${folder}/`, import.meta.url), { recursive: true, encoding: "utf8" })
+    .filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".d.ts"))
+    .map((name) => `${folder}/${name}`)
+    .sort();
+}
+
+/**
+ * Every source file the demo's build compiles (components, overlays, the reader, hooks); and what
+ * the apps' builds compile of Edit mode: its package, and the web reader's root and edit session,
+ * which choose what an edit draws again (round E19).
+ */
+const sources = [
+  ...sourcesIn("src"),
+  ...sourcesIn("../content/src"),
+  "../../apps/web/src/app.tsx",
+  "../../apps/web/src/editing.tsx",
+  "../../apps/web/src/editing-runtime.tsx",
+  "../../apps/web/src/edit-menu.ts",
+  "../../apps/web/src/edit-tools.tsx",
+  "../../apps/web/src/content/mode.tsx",
+];
 
 /** A compiler event: what happened to one function, where it starts, and why when it gave up. */
 interface CompilerEvent {
