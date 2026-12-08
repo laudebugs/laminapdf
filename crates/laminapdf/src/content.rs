@@ -134,7 +134,7 @@ impl Document {
     /// Added in 0.8.0.
     pub fn path_details(&self, index: u32, object: ObjectRef) -> Result<PathDetails> {
         // The frame is the page's as it is now; the reading holds only what its content draws.
-        let (page, frame) = self.on_page(index, |p| Ok((p.id().clone(), p.frame()?)))?;
+        let (page, frame) = self.with_page(index, |p| Ok((p.id().clone(), p.frame()?)))?;
         self.with_reading_of(&page, |reading| {
             let ir = reading.content();
             let reference = laminapdf_content::ContentObjectRef {
@@ -262,11 +262,11 @@ impl Document {
 
     /// The [`PageId`](laminapdf_model::PageId) of page `index`.
     fn page_id(&self, index: u32) -> Result<laminapdf_model::PageId> {
-        self.on_page(index, |p| Ok(p.id().clone()))
+        self.with_page(index, |p| Ok(p.id().clone()))
     }
 
     /// Runs `read` over page `index`, or fails with `PageIndexOutOfRange`.
-    fn on_page<T>(&self, index: u32, read: impl FnOnce(laminapdf_model::Page<'_>) -> Result<T>) -> Result<T> {
+    fn with_page<T>(&self, index: u32, read: impl FnOnce(laminapdf_model::Page<'_>) -> Result<T>) -> Result<T> {
         let pages = self.ops().pages()?;
         let page = usize::try_from(index)
             .ok()

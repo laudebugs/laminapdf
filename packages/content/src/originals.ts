@@ -2,7 +2,7 @@
 // a press, a drag and a marquee do to the pick, and the one `EditContent` op each change makes.
 // The content controller owns the pointer and the layer; this owns the picks. Each change reads
 // the page again, because an edit renames the objects it touches, and the pick follows its
-// objects by their place in the painting order. What the page can't say (options an image was cut) is
+// objects by their place in the painting order. What the page can't say (how an image was cut) is
 // kept per step of the history, so Undo and Redo bring it back with the page.
 
 import type { ContentEdit, Op, PageObject, PaintSetting, PathDetails, PathOutline } from "@laminapdf/sdk";
@@ -123,7 +123,7 @@ interface Memory {
 /** An object's key in what is remembered: its page and ordinal. */
 const keyOf = (page: number, ordinal: number): string => `${page}:${ordinal}`;
 
-/** What one change makes: its edits, the step's name, the ordinals the pick takes, and options it moves what is remembered. */
+/** What one change makes: its edits, the step's name, the ordinals the pick takes, and how it moves what is remembered. */
 interface Change {
   readonly edits: readonly ContentEdit[];
   readonly label: string;
@@ -495,7 +495,7 @@ export class Originals {
     return { page: points.page, outline, anchors: anchorsOf(outline), selected: points.selected };
   }
 
-  /** The selected anchor, as the inspector's fields hold it, and options many there are. */
+  /** The selected anchor, as the inspector's fields hold it, and how many there are. */
   pointInfo(): { anchor: Anchor; position: number; total: number } | undefined {
     const points = this.#points;
     if (points === undefined) return undefined;

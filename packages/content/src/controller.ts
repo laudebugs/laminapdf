@@ -1062,7 +1062,7 @@ export class ContentController {
   arrangeSelection(how: Arrange): void {
     const item = this.#state.selected;
     if (item === undefined) {
-      void this.#originals.arrange(options);
+      void this.#originals.arrange(how);
       return;
     }
     const layer = this.itemsOn(item.page).filter((i) => i.added.layer === item.added.layer);
