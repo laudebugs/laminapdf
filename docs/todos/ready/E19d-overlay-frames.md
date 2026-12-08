@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../ongoing/E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19d-overlay-frames` |
 | PR title | `perf(content): draw Edit mode's overlay once a frame and keep its nodes` |
@@ -22,7 +22,7 @@ Every pointer move in Edit mode empties and rebuilds the SVG of every mounted pa
 - `packages/content/src/layer.ts` `show` and `#draw`: `replaceChildren` on each slot's SVG and labels for every render, the Edit text outlines included
 - `packages/content/src/controller.ts` `#render`, `#move`, `#hover`, `#pagePoint`; `packages/comment/src/page-points.ts` `pointOn`: `getBoundingClientRect`, `clientWidth` and the scroll offsets read on every move
 - `packages/viewer/src/view/viewer.ts` `#remountLayers`: an edit unmounts and mounts the layer's slot, the box being typed into with it
-- [E19a](../ongoing/E19a-edit-mode-measurements.md): the drag and hover frame times
+- [E19a](../done/E19a-edit-mode-measurements.md): the drag and hover frame times
 
 ## Scope
 
