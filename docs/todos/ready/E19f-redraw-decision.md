@@ -22,7 +22,7 @@ Every edit, undo and redo writes all the changes since the last save as one revi
 - `packages/viewer/src/worker/edit.ts` `redraw` and `crates/laminapdf-desktop-engine/src/edit.rs` `redraw`: the save and the reopen
 - `crates/laminapdf-save/src/incremental.rs`: the whole overlay written per copy; `planner.rs`: `RepairedBase` and `NoBase` make every redraw a full rewrite
 - [E1 plan](../../plans/editor/e1-editing-foundation.md) (the 150 ms budget and why reloading was accepted), [E6 plan §6a](../../plans/editor/e6-adding-content.md#6a-reload-after-a-content-edit-measured-and-gated), [architecture §6](../../plans/architecture.md#6-risks) (the two-parsers risk)
-- [E19a](./E19a-edit-mode-measurements.md): the twentieth edit and the edit after a placed picture
+- [E19a](../ongoing/E19a-edit-mode-measurements.md): the twentieth edit and the edit after a placed picture
 
 ## Scope
 
