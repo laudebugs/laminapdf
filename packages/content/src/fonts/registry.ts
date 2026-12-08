@@ -81,7 +81,7 @@ export class FontRegistry {
   readonly #added = new Map<string, { readonly choice: FontChoice; readonly bytes: Uint8Array }>();
   readonly #fetched = new Map<string, Promise<Uint8Array>>();
   #sequence = 0;
-  /** What `list()`, `get` and `selectable()` answer: made again when a font comes or goes (`#listChanged`). */
+  /** What `list()`, `get` and `selectable()` answer: made again when a font comes or goes (`#rebuildList`). */
   #list: readonly FontChoice[] = [];
   #byId = new Map<string, FontChoice>();
   #selectable: readonly FontChoice[] = [];
@@ -99,7 +99,7 @@ export class FontRegistry {
       href: font.href,
     }));
     this.#fetch = options.fetch ?? fetchFont;
-    this.#listChanged();
+    this.#rebuildList();
   }
 
   /**
@@ -185,17 +185,17 @@ export class FontRegistry {
       preferred: true,
     };
     this.#added.set(id, { choice, bytes });
-    this.#listChanged();
+    this.#rebuildList();
     return choice;
   }
 
   /** Takes a font the user added off the list. */
   remove(id: string): void {
-    if (this.#added.delete(id)) this.#listChanged();
+    if (this.#added.delete(id)) this.#rebuildList();
   }
 
   /** Makes `list()`, `selectable()` and the lookup by id again after a font came or went. */
-  #listChanged(): void {
+  #rebuildList(): void {
     this.#list = [...STANDARD_FONTS, ...this.#bundled, ...[...this.#added.values()].map((a) => a.choice)];
     this.#byId = new Map(this.#list.map((font) => [font.id, font]));
     this.#selectable = this.#list.filter((font) => !font.fallbackOnly);

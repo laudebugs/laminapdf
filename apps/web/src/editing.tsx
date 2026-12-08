@@ -477,7 +477,7 @@ export function useEditing(options: {
 }
 
 /** The More menu's edit items before the edit commands load: none. */
-const NO_EDIT_ITEMS = "[]";
+const NO_EDIT_ITEMS_JSON = "[]";
 
 /**
  * The More menu's edit items, in the commands' context, and how to run one; none until later.ts
@@ -490,9 +490,10 @@ export function useEditMenu(later: Later | undefined): {
   readonly run: (id: EditMenuId) => void;
 } {
   const { registry, context, subscribe } = useCommands();
-  const read = () => (later === undefined ? NO_EDIT_ITEMS : JSON.stringify(later.editMenuItems(registry, context)));
-  const shown = useSyncExternalStore(subscribe, read, read);
-  const items = useMemo(() => JSON.parse(shown) as GatedEntry<EditMenuId>[], [shown]);
+  const read = () =>
+    later === undefined ? NO_EDIT_ITEMS_JSON : JSON.stringify(later.editMenuItems(registry, context));
+  const itemsJson = useSyncExternalStore(subscribe, read, read);
+  const items = useMemo(() => JSON.parse(itemsJson) as GatedEntry<EditMenuId>[], [itemsJson]);
   const run = useCallback(
     (id: EditMenuId) => later?.runEditMenuItem(registry, context, id),
     [later, registry, context],

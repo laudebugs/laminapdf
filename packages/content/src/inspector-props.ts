@@ -103,12 +103,12 @@ const madeOptions = new WeakMap<ContentController, FontOptionsMade>();
  */
 export function fontOptions(controller: ContentController, current: string | undefined): readonly ContentFontOption[] {
   // Asks for the computer's list the first time, which bumps `known` once it comes.
-  const computer = controller.computerFonts();
+  const computerFaces = controller.computerFonts();
   const known = controller.getState().known;
   const version = controller.registry.version;
   let made = madeOptions.get(controller);
   if (made === undefined || made.known !== known || made.version !== version) {
-    const options = sessionAndComputerOptions(controller, computer);
+    const options = sessionAndComputerOptions(controller, computerFaces);
     made = {
       known,
       version,
@@ -126,8 +126,8 @@ function sessionAndComputerOptions(
   computerFonts: readonly SystemFont[],
 ): ContentFontOption[] {
   const registry = controller.registry;
-  const computer = computerOptions(controller, computerFonts);
-  const listed = new Set(computer.map((option) => option.id));
+  const computerChoices = computerOptions(controller, computerFonts);
+  const listed = new Set(computerChoices.map((option) => option.id));
   // A font picked from the computer is listed there; while the list is missing, among the session's.
   const session = registry.selectable().filter((font) => font.source !== "system" || !listed.has(font.id));
   const options: ContentFontOption[] = session.map((font) => {
@@ -141,7 +141,7 @@ function sessionAndComputerOptions(
     };
   });
   const added = session.findIndex((font) => font.source === "added");
-  options.splice(added === -1 ? options.length : added, 0, ...computer);
+  options.splice(added === -1 ? options.length : added, 0, ...computerChoices);
   return options;
 }
 

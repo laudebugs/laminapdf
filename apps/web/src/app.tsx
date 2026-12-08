@@ -494,7 +494,7 @@ function useDocumentMenu(
 ): {
   labels: readonly string[] | undefined;
   output: Output;
-  moreItems: ReaderMore;
+  moreMenu: ReaderMore;
   recent: Recent;
   /** The capability page (O05), over the reader at /capabilities. */
   capabilities: CapabilityRoute;
@@ -556,7 +556,7 @@ function useDocumentMenu(
   return {
     labels,
     output: { ...output, dialogs: [output.dialogs, install.dialog] },
-    moreItems: { items, onAction, later: editing.later },
+    moreMenu: { items, onAction, later: editing.later },
     inspecting,
     cover,
     recent,
@@ -572,7 +572,10 @@ function useDocumentMenu(
   };
 }
 
-/** The More menu's own items, what each does, and later.ts, which makes the edit items once it has loaded. */
+/**
+ * The More menu's own items, what each does, and later.ts, which makes the edit items once it has
+ * loaded: the bars turn it into the whole menu with `useMoreItems`.
+ */
 interface ReaderMore {
   readonly items: readonly MenuEntry<ReaderMoreId>[];
   readonly onAction: (id: ReaderMoreId) => void;
@@ -595,8 +598,11 @@ function useMoreItems(more: ReaderMore): MoreItems<MoreId> {
   }, [edit, more]);
 }
 
-/** The top bar, with the More menu's items read here (`useMoreItems`). */
-function TopBar({ more, ...props }: Omit<ReaderTopBarProps<MoreId>, "more"> & { more: ReaderMore }): ReactNode {
+/** The top bar, with the edit items added to its More menu here (`useMoreItems`). */
+function ReaderTopBarWithEditItems({
+  more,
+  ...props
+}: Omit<ReaderTopBarProps<MoreId>, "more"> & { more: ReaderMore }): ReactNode {
   return <ReaderTopBar {...props} more={useMoreItems(more)} />;
 }
 
@@ -837,7 +843,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
         {...(find.bar === undefined ? {} : { secondaryToolbar: find.bar })}
         notice={both(notice, editing.notice)}
         topBar={
-          <TopBar
+          <ReaderTopBarWithEditItems
             reader={engine.reader}
             {...(shown === undefined ? {} : { viewer: shown })}
             editArea={editing.topBar}
@@ -851,11 +857,11 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
             home={<span className="web-wordmark">{APP_NAME}</span>}
             debug={debug ? <EngineDebugMenu engine={engine} /> : undefined}
             view={settings.viewButton}
-            more={menu.moreItems}
+            more={menu.moreMenu}
           />
         }
         rail={<LeftRail layout={layout} tabs={tabs} />}
-        bottomBar={selection.bar ?? <BottomBar layout={layout} modes={modes} rail={rail} more={menu.moreItems} />}
+        bottomBar={selection.bar ?? <BottomBar layout={layout} modes={modes} rail={rail} more={menu.moreMenu} />}
         {...(inspector === undefined ? {} : { inspector })}
         status={status}
       >

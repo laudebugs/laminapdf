@@ -3,7 +3,7 @@
 // useSyncExternalStore with a selector, so a component re-renders only when its slice changes,
 // not on every scroll frame.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReaderController } from "./reader-controller.js";
 import type { ReaderState } from "./reader-machine.js";
 
@@ -68,7 +68,7 @@ export function useStoreStateEachFrame<State, Slice>(
   store: ExternalStore<State>,
   select: (state: State) => Slice,
 ): Slice {
-  const subscribe = useCallback((listener: () => void) => eachFrame((l) => store.subscribe(l))(listener), [store]);
+  const subscribe = useMemo(() => eachFrame((listener) => store.subscribe(listener)), [store]);
   return useSyncExternalStore(
     subscribe,
     () => select(store.getState()),

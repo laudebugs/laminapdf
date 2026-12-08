@@ -247,7 +247,7 @@ export class EditSession {
     const listed = new Set(history.steps.map((step) => step.id));
     if ([...this.#removals].some((id) => !listed.has(id))) this.#lostRemoval = true;
     const next = { history, ...(history.diverged ? { blocked: "diverged" as const } : {}) };
-    if (this.#answering) this.#keep(next);
+    if (this.#answering) this.#setQuietly(next);
     else this.#set(next);
   }
 
@@ -431,8 +431,9 @@ export class EditSession {
       if (blocked !== undefined) throw new Error(`the document can't be edited: ${blocked}`);
       const started = this.#now();
       try {
-        const result = await this.#answer(call);
+        const result = await this.#whileAnswering(call);
         if (result !== undefined && turn === this.#turn) this.#took(result, clears, this.#now() - started);
+        // What `follow` held back while the call ran, when `#took` didn't tell it.
         else this.#tell();
         return result;
       } catch (error) {
@@ -450,7 +451,7 @@ export class EditSession {
   }
 
   /** Runs `call`, `#answering` until it settles. */
-  async #answer<R>(call: () => Promise<R> | R): Promise<R> {
+  async #whileAnswering<R>(call: () => Promise<R> | R): Promise<R> {
     this.#answering = true;
     try {
       return await call();
@@ -482,7 +483,8 @@ export class EditSession {
     this.#set({
       history: result.history,
       lastMs: ms,
-      // The last call waiting goes idle with its answer, in the same notification.
+      // `#waiting` still counts this call (`#run`'s finally takes it off): the last call waiting
+      // goes idle with its answer, in the same notification.
       busy: this.#waiting > 1,
       ...(clears ? { notice: undefined } : notice === undefined ? {} : { notice }),
       ...(result.history.diverged ? { blocked: "diverged" as const } : {}),
@@ -492,12 +494,12 @@ export class EditSession {
 
   /** Takes the fields of `next` that differ, and tells the listeners unless nothing did. */
   #set(next: Partial<EditSessionState>): void {
-    this.#keep(next);
+    this.#setQuietly(next);
     this.#tell();
   }
 
   /** Takes the fields of `next` that differ, and leaves telling the listeners to `#tell`. */
-  #keep(next: Partial<EditSessionState>): void {
+  #setQuietly(next: Partial<EditSessionState>): void {
     const changed = (Object.keys(next) as (keyof EditSessionState)[]).some((key) => next[key] !== this.#state[key]);
     if (!changed) return;
     this.#state = { ...this.#state, ...next };

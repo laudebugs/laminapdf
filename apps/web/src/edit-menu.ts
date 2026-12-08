@@ -26,7 +26,7 @@ export type EditMenuId = keyof typeof EDIT_MENU;
 
 /**
  * The More menu's edit items, from their registered commands (ADR 0024 §3): the title, the
- * shortcut and whether each can run now.
+ * shortcut and whether each can run now. Plain data only: `useEditMenu` keeps them as JSON.
  */
 export function editMenuItems(registry: CommandRegistry, context: CommandContext): GatedEntry<EditMenuId>[] {
   return (Object.entries(EDIT_MENU) as [EditMenuId, CommandId][]).flatMap(([id, commandId]) => {
