@@ -177,6 +177,7 @@ function Details({ item, props }: { item: BookmarkItem; props: BookmarkEditorPro
       </div>
       <SwatchGroup
         label={laterMessage("bookmarks.colour")}
+        isDisabled={still}
         swatches={COLOURS}
         value={colourOf(item.color)}
         onChange={(id) => set({ color: COLOURS.find((c) => c.id === id)?.hex ?? null })}

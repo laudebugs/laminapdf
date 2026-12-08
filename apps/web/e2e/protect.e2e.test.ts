@@ -569,17 +569,25 @@ describe("protect", () => {
     const { watched, page, heard } = await reader(limitedPages(OUTLINED));
     const item = page.getByRole("button", { name: "Protected · AES-256 · opened without a password" });
     await item.waitFor();
-    if ((await page.getByRole("tab", { name: "Outline" }).getAttribute("aria-selected")) !== "true") {
-      if ((await page.getByRole("tab", { name: "Outline" }).count()) === 0) {
-        await page.getByRole("button", { name: "Sidebar" }).click();
-      }
-      await page.getByRole("tab", { name: "Outline" }).click();
+    if ((await page.getByRole("tab", { name: "Outline" }).count()) === 0) {
+      await page.getByRole("button", { name: "Sidebar" }).click();
     }
+    await page.getByRole("tab", { name: "Outline" }).click();
     await page.getByRole("button", { name: "Edit bookmarks" }).click();
     const reason = page.getByText("This file's permissions don't allow changing its bookmarks.", { exact: false });
     await reason.waitFor();
     const add = page.getByRole("button", { name: "Add bookmark" });
     expect([await add.isDisabled(), await page.locator(".paper-outline-grip").count()]).toEqual([true, 0]);
+    // Named destinations: Go to works, but a name can't be added, renamed or deleted.
+    await page.getByRole("button", { name: "Named destinations" }).click();
+    const names = page.getByRole("dialog", { name: "Named destinations" });
+    await names.getByText("This file's permissions don't allow changing its content.", { exact: false }).waitFor();
+    expect(
+      await names
+        .getByRole("button", { name: /^(Rename|Delete) / })
+        .evaluateAll((all) => all.every((b) => (b as HTMLButtonElement).disabled)),
+    ).toBe(true);
+    await names.getByRole("button", { name: "Done" }).click();
     expect(await serious(page)).toEqual([]);
     await shot(page, "bookmarks-limited");
     // Enter the permissions password…, from the protection panel, lifts the limits.

@@ -435,8 +435,11 @@ export function AttachmentsPanel(props: AttachmentsPanelProps): ReactNode {
           </Button>
         </div>
       )}
-      {organise && props.onDrop !== undefined && props.locked === undefined ? (
-        <DropZone onDrop={props.onDrop} />
+      {organise ? (
+        // Locked, the notice above says why nothing can be dropped.
+        props.onDrop === undefined || props.locked !== undefined ? null : (
+          <DropZone onDrop={props.onDrop} />
+        )
       ) : (
         <p className="paper-attachments-note">{laterMessage("attachments.note")}</p>
       )}

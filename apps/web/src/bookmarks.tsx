@@ -16,6 +16,7 @@ import {
   type ContentsChoice,
   ContentsPageDialog,
   type ContentsPreviewEntry,
+  forbiddenReason,
   type NamedDestinationRow,
   NamedDestinationsDialog,
   placeOf,
@@ -56,8 +57,12 @@ interface BookmarkPanelProps {
   readonly onNavigate: (id: string) => void;
   /** How the move shortcuts are written: ⌘ on Apple, Ctrl elsewhere. */
   readonly keys: KeyPlatform;
+  /** The edit session is blocked: nothing can change. */
+  readonly blocked: boolean;
   /** Why the file's limits forbid changing the outline (bit 11). */
   readonly locked: string | undefined;
+  /** Why the file's limits forbid changing its named destinations (bit 4). */
+  readonly namesLocked: string | undefined;
 }
 
 /**
@@ -254,8 +259,8 @@ function ContentsPage({
 }
 
 /** The Outline tab's editor and its named destinations and contents page dialogs. */
-function BookmarkPanel({ engine, items, current, onNavigate, keys, locked }: BookmarkPanelProps): ReactNode {
-  const { viewer } = engine.getState();
+function BookmarkPanel(props: BookmarkPanelProps): ReactNode {
+  const { engine, items, current, onNavigate, keys, locked } = props;
   // Edits in flight: moves wait until the outline is read again after them.
   const [inFlight, setInFlight] = useState(0);
   // Why the last change failed, until the next one.
@@ -287,7 +292,7 @@ function BookmarkPanel({ engine, items, current, onNavigate, keys, locked }: Boo
         items={items}
         {...(current === undefined ? {} : { current })}
         repaired={wasRepaired(engine)}
-        readOnly={viewer?.edits.getState().blocked !== undefined}
+        readOnly={props.blocked}
         {...(locked === undefined ? {} : { locked })}
         busy={inFlight > 0}
         {...(failure === undefined ? {} : { failure })}
@@ -306,6 +311,7 @@ function BookmarkPanel({ engine, items, current, onNavigate, keys, locked }: Boo
           if (!open) names.close();
         }}
         destinations={names.named ?? []}
+        locked={props.namesLocked}
         onGoTo={(name) => {
           names.close();
           void goToName(engine, name);
@@ -349,9 +355,11 @@ export function OutlineEditing(props: OutlineEditingProps): ReactNode {
   const [on, setOn] = useState(false);
   const step = useEditStep(viewer);
   // Bit 11 (assembling the document) covers outline items as well as pages: ISO 32000-2, Table 22.
+  const blocked = useStoreState(viewer.edits, (s) => s.blocked !== undefined);
   const locked = useStoreState(viewer.edits, (s) =>
     s.forbidden?.includes("organise") === true ? bookmarkWords("bookmarks.forbidden") : undefined,
   );
+  const namesLocked = useStoreState(viewer.edits, (s) => forbiddenReason(s.forbidden, "edit"));
   useEffect(() => {
     void engine.loadOutline(true);
   }, [engine, step]);
@@ -364,7 +372,9 @@ export function OutlineEditing(props: OutlineEditingProps): ReactNode {
           current={props.current}
           onNavigate={props.onNavigate}
           keys={KEYS}
+          blocked={blocked}
           locked={locked}
+          namesLocked={namesLocked}
         />
       ) : (
         props.view
