@@ -303,6 +303,8 @@ As a data point for #889: putting validation in the extract and text modules cos
 
 **Amendment (2026-12-08, [bug `dictionary-reading-quadratic`](../bugs/dictionary-reading-quadratic/resolution.md), the routine raise):** the index that reads a dictionary of n keys in O(n log n) (#1033) put every module over its budget. It is a `BTreeMap` from key to position, and its search, insert and remove add about 13 KB gzipped to each module. Keeping `Dict::insert`'s work out of its generic signature, and building and cloning the index without the map's bulk build and subtree clone, took back about 1.7 KB. CI measured base 1,466,973 (budget 1,456,800, now 1,467,500), extract 2,629,641 (2,621,500, now 2,630,200) and text 3,066,970 (3,054,500, now 3,067,500), with about 500 bytes of headroom.
 
+**Amendment (2026-12-08, the dependency updates of Dependabot's #1032, #945, #950, #944, #943, #941, #978 and #921, the routine raise):** the text module's budget rises from 3,067,500 to 3,071,500 bytes, gzipped. Measured locally after the updates: base 1,467,011, extract 2,629,523 and text 3,070,944, against CI's 1,466,973, 2,629,641 and 3,066,970 on `main` before them. Of the updated crates only `aes` (0.9.3 to 0.9.4) and `zeroize` (1.9.1 to 1.9.2) reach the modules, and they reach all three, yet only the text module grew, by about 4 KB. The growth wasn't traced with twiggy. The new budget leaves about 500 bytes of headroom.
+
 ## Alternatives considered
 
 - **One module with everything** (≈ 937 KB): every user pays for shaping and ICU4X data. Rejected; the split is the point of the per-module budget.
