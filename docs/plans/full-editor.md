@@ -168,7 +168,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `@laminapdf/content`, `@laminapdf/comment`, `@laminapdf/viewer`, `@laminapdf/sdk`, `@laminapdf/ui`, `laminapdf` (a page's content IR kept per revision), `laminapdf-desktop-engine` (the queue's order), both apps.
 - **Save:** unchanged. E19f may change the copy PDFium reads after an edit, never what a save writes.
 - **Web vs desktop:** the same shared code; each engine's queue gets the same order: visible tiles before Edit mode's reads.
-- **Todos:** [E19a](../todos/done/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/ready/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/ready/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ready/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/ready/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history.
+- **Todos:** [E19a](../todos/done/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/done/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/ready/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ready/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/ready/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history.
 
 ### Phase 5: forms and signatures
 
@@ -479,7 +479,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 
 ### E19. Editor responsiveness
 - [x] Measure Edit mode's drags, edits and follow-up reads; record the web's reload baselines ([E19a](../todos/done/E19a-edit-mode-measurements.md))
-- [ ] An edit reads its touched pages once ([E19b](../todos/ready/E19b-touched-page-reads.md))
+- [x] An edit reads its touched pages once ([E19b](../todos/done/E19b-touched-page-reads.md)): one added-object and one object-list read per rectangle drawn on the 30-page file, fresh or after a scroll through it, against 3 and 2 fresh and 31 and 30 scrolled before
 - [ ] The edited page draws before the editor's reads; a page's objects are read once per revision ([E19c](../todos/ready/E19c-reads-after-tiles.md))
 - [ ] The overlay draws once a frame and changes only what moved ([E19d](../todos/ready/E19d-overlay-frames.md))
 - [ ] An edit renders only the components that show what changed ([E19e](../todos/ready/E19e-edit-renders.md))
