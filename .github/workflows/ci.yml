@@ -319,7 +319,9 @@ jobs:
     # run passing. The release workflow gives it 45 for the same reason. Chromium and Firefox now
     # take 22 to 25 minutes on a good run and hit the old 30 minute limit on a slow runner (every
     # test they had run passing, on a change that only touched lockfiles), so they get 40.
-    timeout-minutes: ${{ matrix.group == 'webkit' && 45 || matrix.group == 'servers' && 30 || 40 }}
+    # WebKit then took 41 minutes, and Edit mode's cost test (a 30-page scroll, twice) took it past
+    # 45 with every test passing, so it gets 55.
+    timeout-minutes: ${{ matrix.group == 'webkit' && 55 || matrix.group == 'servers' && 30 || 40 }}
     strategy:
       fail-fast: false
       matrix:
