@@ -26,22 +26,10 @@ export type EditMenuId = keyof typeof EDIT_MENU;
 
 /**
  * The More menu's edit items, from their registered commands (ADR 0024 §3): the title, the
- * shortcut and whether each can run now; and how to run one.
+ * shortcut and whether each can run now.
  */
-export function editMenu(
-  registry: CommandRegistry,
-  context: CommandContext,
-  /**
-   * The registry's version and the session's state. The items read both through `registry` and
-   * `context.edits`, which stay the same objects while they change, so the React Compiler, which
-   * memoises this call on its arguments, would keep stale items. Passing the values themselves is
-   * the dependency it can see; the function needn't read them.
-   */
-  _changesWith: { readonly version: number; readonly state: unknown },
-): { readonly items: GatedEntry<EditMenuId>[]; readonly run: (id: EditMenuId) => void } {
-  // Through the registry, so a command that can't run now doesn't; a failure is the session's to say.
-  const run = (id: EditMenuId) => void registry.run(EDIT_MENU[id], context).catch(() => undefined);
-  const items = (Object.entries(EDIT_MENU) as [EditMenuId, CommandId][]).flatMap(([id, commandId]) => {
+export function editMenuItems(registry: CommandRegistry, context: CommandContext): GatedEntry<EditMenuId>[] {
+  return (Object.entries(EDIT_MENU) as [EditMenuId, CommandId][]).flatMap(([id, commandId]) => {
     const command = registry.get(commandId);
     const availability = registry.availability(commandId, context);
     if (command === undefined || availability.state === "hidden") return [];
@@ -56,5 +44,10 @@ export function editMenu(
       },
     ];
   });
-  return { items, run };
+}
+
+/** Runs the edit item `id`'s command through the registry, so one that can't run now doesn't. */
+export function runEditMenuItem(registry: CommandRegistry, context: CommandContext, id: EditMenuId): void {
+  // A failure is the session's to say.
+  void registry.run(EDIT_MENU[id], context).catch(() => undefined);
 }
