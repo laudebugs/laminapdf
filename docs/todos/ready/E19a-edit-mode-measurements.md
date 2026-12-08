@@ -35,7 +35,7 @@ Edit mode feels slow on the web and the desktop, and no figure says where. The o
 **Out of scope** (and which todo covers it)
 
 - Any fix: E19b, E19c, E19d and E19e
-- A desktop interaction harness in the webview: the desktop's engine figures stay in `cargo xtask desktop-reload`; this PR adds the Nth-edit case to that bench only
+- A desktop interaction harness in the webview: the desktop's engine figures stay in `cargo xtask desktop-reload`; this PR adds only the twentieth-edit and placed-picture cases to that bench
 
 **Editor facts**
 
@@ -49,7 +49,7 @@ Edit mode feels slow on the web and the desktop, and no figure says where. The o
 
 - [ ] A scenario that enters Edit mode on the 100-page fixture and drags an added shape across the page with real pointer events: the median and the 95th percentile frame time, and the count of long tasks over 50 ms
 - [ ] The same drag for an object the file already had, and for a hover sweep across a page with the Edit text tool on
-- [ ] Edit to sharp pixels with Edit mode on: from the pointer's release to `whenDrawn`, so the follow-up reads are in the figure
+- [ ] The time from an edit to sharp pixels with Edit mode on: from the pointer's release to `whenDrawn`, so the follow-up reads are in the figure
 - [ ] The same figure for the twentieth edit in a row, and for the edit after a 2 MB picture was placed
 - [ ] The same figure after 50 pages were scrolled through in Edit mode
 - [ ] The count of worker calls one edit causes, by method, read from the client: a figure that needs no clock and so can be asserted

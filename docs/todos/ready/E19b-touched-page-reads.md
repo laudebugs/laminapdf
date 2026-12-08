@@ -28,9 +28,9 @@ After every edit, Edit mode reads the added objects of the touched page and then
 
 **In scope**
 
-- An edit made through the controller refreshes its own pages once; the session's subscription refreshes only for a step the controller did not make (undo, redo, go to step, another mode's edit), and then only the pages that step names
+- An edit made through the controller refreshes its touched pages once; the session's subscription refreshes only for a step the controller did not make (undo, redo, go to step, another mode's edit), and then only the pages that step names
 - Pages outside the edit are marked old, not read: the next press, hover or scroll into view reads them
-- The delayed read of what the file drew covers the touched pages in view only
+- The delayed read of the full object list covers only the touched pages in view
 - The desktop forgets the text of the touched pages, not of every page
 
 **Out of scope** (and which todo covers it)
@@ -50,7 +50,7 @@ After every edit, Edit mode reads the added objects of the touched page and then
 
 - [ ] Load the `write-readable-code` skill before writing
 - [ ] `controller.ts`: tell the controller's own steps from others (the position it expects after its own `apply`), and refresh from the step's pages (`history.steps[position - 1].pages`, both ways for an undo)
-- [ ] `controller.ts`: `#readLater` takes the pages in view; the rest are invalidated
+- [ ] `controller.ts`: `#readLater` takes the pages in view; the rest are marked old
 - [ ] Evict `#items` for pages marked old and far from view, so the map stops growing with the scroll
 - [ ] `desktop-engine-client.ts` and `desktop-text.ts`: `forget(pages)`
 - [ ] Lower the asserted worker-call count from E19a's test

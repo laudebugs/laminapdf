@@ -15,7 +15,7 @@
 
 ## Goal
 
-Both engines run one call at a time, and both rank Edit mode's reads above the tiles of the page in view. So after an edit the worker interprets pages for the inspector while the person waits for the pixels. This PR draws first: the reads that follow an edit queue behind visible tiles, repeat reads of one page join, and a page's objects are read once per revision.
+Both engines run one call at a time, and both rank Edit mode's reads above the tiles of the page in view. So after an edit the worker interprets pages for the inspector while the person waits for the pixels. This PR draws first: the reads that follow an edit queue behind visible tiles, repeat reads of one page share one call, and a page's objects are read once per revision.
 
 ## Context
 
@@ -29,7 +29,7 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 
 **In scope**
 
-- Web: Edit mode's reads take a priority and a key (page and edit revision), so they queue with the tiles and join
+- Web: Edit mode's reads take a priority and a key (page and edit revision), so they queue behind the tiles and repeats share one call
 - Desktop: a read class below visible tiles for the same calls; the client joins reads in flight for one page
 - A read a person waits on (a press on an unread page, the plan of typed text) keeps the high priority
 - The façade keeps a page's content IR for the revision it was read at, so `content_objects`, `text_runs`, `path_details` and `plan_edit_text` of one page interpret it once between edits
@@ -50,7 +50,7 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 ## Tasks
 
 - [ ] Load `rust-best-practices`, `tauri-v2` and `write-readable-code` before writing
-- [ ] `client.ts`: `ViewerCallOptions` on the four reads default to a `visible`-level priority below tiles of the same level, with `key`; `ContentEngine` gains an `urgent` flag the controller sets on a press
+- [ ] `client.ts`: the four reads pass a `key` and a priority at the `visible` level, after the tiles of that level; `ContentEngine` gains an `urgent` flag the controller sets on a press
 - [ ] `queue.rs`: the class for follow-up reads; a test of the order
 - [ ] `desktop-engine-client.ts`: one promise per (method, page, revision) in flight
 - [ ] `laminapdf/src/content.rs`: the IR cached per page, dropped for the pages an edit touched (not by `bump` for all)

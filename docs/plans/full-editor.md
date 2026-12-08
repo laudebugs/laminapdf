@@ -162,11 +162,11 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 
 #### E19. Editor responsiveness
 
-- **Ships:** no new feature. Edit mode answers the pointer within a frame and shows an edit as fast as the bare viewer does, on the web and the desktop, and figures in CI hold it there.
-- **Why now:** an audit of Edit mode (December 2026) read four causes of lag in the code, none of them measured yet. First, after each edit Edit mode reads the added objects of every page it has read, then every one of those pages' full object lists, and both engines rank those reads above the tiles of the page in view. Second, every pointer move rebuilds the overlay of every mounted page and forces a layout. Third, each edit renders the reader's root three times and rebuilds the font list. Fourth, every edit writes all the unsaved work again and reopens PDFium, which E1g and E6f measured only for small edits on a fresh file.
+- **Ships:** no new feature. Edit mode answers the pointer within a frame and shows an edit as fast as the bare viewer does, on the web and the desktop, and gates in CI keep it there.
+- **Why now:** an audit of Edit mode's code (December 2026) found four causes of lag, none of them measured yet. First, after each edit Edit mode reads the added objects of every page it has read, then every one of those pages' full object lists, and both engines rank those reads above the tiles of the page in view. Second, every pointer move rebuilds the overlay of every mounted page and forces a layout. Third, each edit renders the reader's root at least three times and rebuilds the font list. Fourth, every edit writes all the unsaved work again and reopens PDFium, which E1g and E6f measured only for small edits on a fresh file.
 - **Crates:** `@laminapdf/content`, `@laminapdf/viewer`, `@laminapdf/ui`, `laminapdf` (a page's content IR kept per revision), `laminapdf-desktop-engine` (the queue's order), both apps.
 - **Save:** unchanged. E19f may change the copy PDFium reads after an edit, never what a save writes.
-- **Web vs desktop:** the same shared code; each engine's queue gets the same rule.
+- **Web vs desktop:** the same shared code; each engine's queue gets the same order: visible tiles before Edit mode's reads.
 - **Todos:** [E19a](../todos/ready/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/ready/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/ready/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ready/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large.
 
 ### Phase 5: forms and signatures

@@ -15,7 +15,7 @@
 
 ## Goal
 
-Every edit, undo and redo writes all the changes since the last save as one revision and opens the file again in PDFium. E1g and E6f measured that path as fast for a page turn and for one small picture on a fresh file, and #913 took the base's hash out of every edit but the first. Nobody has measured it when the unsaved work is large: after a placed photograph or an embedded font, on a repaired file, or over many steps at once. This todo reads E19a's figures for those cases and decides, with the owner, whether the path stays.
+Every edit, undo and redo writes all the changes since the last save as one revision and opens the file again in PDFium. This is the redraw, which E19a's harness measures as the reload. E1g and E6f measured that path as fast for rotating a page and for placing one small picture on a fresh file, and since #913 only the first edit hashes the file as last saved. Nobody has measured it when the unsaved work is large: after a placed photograph or an embedded font, on a repaired file, or when a person goes back many steps in the history at once. This todo reads E19a's figures for those cases and decides, with the owner, whether the path stays.
 
 ## Context
 
@@ -29,7 +29,7 @@ Every edit, undo and redo writes all the changes since the last save as one revi
 
 **In scope**
 
-- A table of E19a's figures for: the Nth edit, an edit after a 2 MB and a 20 MB picture, an edit on a repaired file, the first edit on a 100 MB file, and a move over 20 steps on the desktop
+- A table of E19a's figures for: the twentieth edit, an edit after a 2 MB and a 20 MB picture, an edit on a repaired file, the first edit on a 100 MB file, and going 20 steps through the history on the desktop
 - The decision, as an ADR if the path changes, among the options below
 - The todos the decision needs, added to the board
 

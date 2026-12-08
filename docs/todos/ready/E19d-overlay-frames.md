@@ -81,7 +81,7 @@ None.
 
 ## Risks and open questions
 
-- **A frame's delay between state and pixels** can break a test, or code, that reads the overlay straight after a change. `flush()` is the one way to ask for it now; find the callers with the browser tests.
+- **A frame's delay between state and pixels** can break a test, or code, that reads the overlay straight after a change. `flush()` is the only way to draw at once; the browser tests find the callers that need it.
 - **A cached rectangle goes stale** if the page scrolls under a held drag (auto-scroll, a wheel). The scroll listener refreshes it.
 
 ## Definition of done
