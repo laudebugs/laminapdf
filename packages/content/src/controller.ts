@@ -1893,9 +1893,9 @@ export class ContentController {
    */
   #hover(event: PointerEvent): void {
     if (event.buttons !== 0 || this.#state.typing !== undefined) return;
-    const waiting = this.#hoverMove !== undefined;
+    const frameAsked = this.#hoverMove !== undefined;
     this.#hoverMove = event;
-    if (!waiting) requestAnimationFrame(() => this.#hoverFrame());
+    if (!frameAsked) requestAnimationFrame(() => this.#hoverFrame());
   }
 
   /** Hit-tests the frame's latest pointer move, and draws its outline in the same frame. */

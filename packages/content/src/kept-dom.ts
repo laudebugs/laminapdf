@@ -1,16 +1,19 @@
 // Writing to elements that stay from one frame to the next: only a value that differs from what
 // was written last is written again. Writing a value an element already has still counts as a DOM
 // change, and Edit mode's overlay redraws on every pointer move, so the values are compared here,
-// in JavaScript, before anything is written. The last values are kept beside the element rather
-// than read back from it, because a style read back comes out normalised ("0 0" as "0px 0px").
+// in JavaScript, before anything is written. The last attribute and style values are kept beside
+// the element rather than read back from it, because a style read back comes out normalised ("0 0"
+// as "0px 0px"); so an attribute or style written here must only ever be written here, or the kept
+// value goes stale. `hidden` and text are compared with the element itself, which keeps them as set.
 
-const SVG = "http://www.w3.org/2000/svg";
+/** The SVG namespace, for `createElementNS`. */
+export const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** What was last written to each element, by attribute name or by `style:` and the property name. */
 const written = new WeakMap<Element, Map<string, string>>();
 
 /** Writes `value` to `key` of `element` with `write`, unless it was the last value written there. */
-function writeOnce(element: Element, key: string, value: string, write: () => void): boolean {
+function writeIfChanged(element: Element, key: string, value: string, write: () => void): boolean {
   let values = written.get(element);
   if (values === undefined) {
     values = new Map();
@@ -24,12 +27,12 @@ function writeOnce(element: Element, key: string, value: string, write: () => vo
 
 /** Sets the attribute `name` of `element` to `value`; whether it changed. */
 export function writeAttribute(element: Element, name: string, value: string): boolean {
-  return writeOnce(element, name, value, () => element.setAttribute(name, value));
+  return writeIfChanged(element, name, value, () => element.setAttribute(name, value));
 }
 
 /** Sets the CSS `property` (as written in CSS: `font-size`) of `element` to `value`; whether it changed. */
 export function writeStyle(element: HTMLElement, property: string, value: string): boolean {
-  return writeOnce(element, `style:${property}`, value, () => element.style.setProperty(property, value));
+  return writeIfChanged(element, `style:${property}`, value, () => element.style.setProperty(property, value));
 }
 
 /** Sets each CSS property of `styles` on `element` (see `writeStyle`); whether any changed. */
@@ -72,7 +75,7 @@ export class ShapeGroup {
 
   /** Adds the group to `svg`, after the groups already there: it paints over them. */
   constructor(svg: SVGSVGElement) {
-    this.#group = document.createElementNS(SVG, "g");
+    this.#group = document.createElementNS(SVG_NS, "g");
     svg.append(this.#group);
   }
 
@@ -101,7 +104,7 @@ export class ShapeGroup {
   /** `element` if it is a `tag`, or a new `tag` in its place (or at the end, without one). */
   #kept(element: Element | undefined, tag: Shape["tag"]): Element {
     if (element?.localName === tag) return element;
-    const made = document.createElementNS(SVG, tag);
+    const made = document.createElementNS(SVG_NS, tag);
     if (element === undefined) this.#group.append(made);
     else element.replaceWith(made);
     return made;

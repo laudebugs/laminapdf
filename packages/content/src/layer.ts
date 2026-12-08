@@ -22,7 +22,16 @@ import {
   type Point,
   turnPoint,
 } from "./geometry.ts";
-import { type Shape, ShapeGroup, writeAttribute, writeHidden, writeStyle, writeStyles, writeText } from "./kept-dom.ts";
+import {
+  type Shape,
+  ShapeGroup,
+  SVG_NS,
+  writeAttribute,
+  writeHidden,
+  writeStyle,
+  writeStyles,
+  writeText,
+} from "./kept-dom.ts";
 import { lineWidth } from "./text-measure.ts";
 
 /** What the layer asks of Edit mode. */
@@ -130,12 +139,19 @@ export interface LayerView {
   readonly points?: PointsView;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
-
 /** A page's size: in points as the document has it, or in CSS px as the viewer shows it. */
 interface Size {
   readonly width: number;
   readonly height: number;
+}
+
+/** The size drawn with on a page whose size isn't known: its view is empty, so nothing asks for a point of it. */
+const NO_SIZE: Size = { width: 0, height: 0 };
+
+/** A line between two points of the page as shown: a stem, a snap guide. */
+interface Segment {
+  readonly from: Point;
+  readonly to: Point;
 }
 
 /** The SVG of one page's overlay, part by part in painting order, each kept from frame to frame. */
@@ -342,7 +358,7 @@ export class ContentLayer {
   onMount(page: number, element: HTMLElement): void {
     const root = document.createElement("div");
     root.className = "lamina-content";
-    const svg = document.createElementNS(SVG, "svg");
+    const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "lamina-content-svg");
     svg.setAttribute("viewBox", "0 0 1 1");
     svg.setAttribute("preserveAspectRatio", "none");
@@ -498,9 +514,9 @@ export class ContentLayer {
 
   #draw(page: number, slot: Slot): void {
     const size = this.#host.pageSize(page);
-    // Without the page's size, nothing is drawn on it, so nothing below asks for a point of it.
+    // Without the page's size, nothing is drawn on it.
     const parts = partsOn(size === undefined ? {} : this.#view, page);
-    const pageSize = size ?? { width: 0, height: 0 };
+    const pageSize = size ?? NO_SIZE;
     const rotation = this.#viewer.getState().rotation;
     if (rotation !== slot.rotation) {
       slot.rotation = rotation;
@@ -534,7 +550,7 @@ export class ContentLayer {
     selection: NonNullable<LayerView["selection"]>,
     size: Size,
     at: (p: Point) => Point,
-  ): { readonly from: Point; readonly to: Point } | undefined {
+  ): Segment | undefined {
     if (selection.locked || !selection.turn) return undefined;
     const beyond = turnPoint(selection.frame, 24 / (this.#scale(slot, size) || 1));
     return { from: at(handlePoint(selection.frame, "n")), to: at(beyond) };
@@ -569,6 +585,7 @@ export class ContentLayer {
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
+      // #placeMarks writes `data-point`, always a PointKind.
       this.#host.onPoint(mark.dataset.point as PointKind, Number(mark.dataset.step), event);
     });
     slot.points[n] = mark;
@@ -642,10 +659,7 @@ export class ContentLayer {
     const turn = this.#viewer.getState().rotation;
     writeHidden(e, false);
     const restyled = writeStyles(e, {
-      "transform-origin": "0 0",
-      transform: turn === 0 ? "" : `rotate(${turn}deg)`,
-      left: `${origin.x * 100}%`,
-      top: `${origin.y * 100}%`,
+      ...turnedAt(origin, turn),
       "inline-size": `${(x1 - x0) * scale}px`,
       "font-family": editor.style.family,
       "font-size": `${editor.style.size * scale}px`,
@@ -678,10 +692,7 @@ export class ContentLayer {
     const turn = this.#viewer.getState().rotation;
     writeHidden(e, false);
     writeStyles(e, {
-      "transform-origin": "0 0",
-      transform: turn === 0 ? "" : `rotate(${turn}deg)`,
-      left: `${origin.x * 100}%`,
-      top: `${origin.y * 100}%`,
+      ...turnedAt(origin, turn),
       "block-size": `${Math.max((y1 - y0) * scale, 4)}px`,
       "line-height": `${Math.max((y1 - y0) * scale - 2, 2)}px`,
       "font-family": editor.family,
@@ -738,7 +749,11 @@ function pagesOf(view: LayerView): number[] {
   return pages.filter((page) => page !== undefined);
 }
 
-/** What of `view` is on `page`. */
+/**
+ * What of `view` is on `page`. Edit text's outlines keep their array while the page's runs stand
+ * (TextEditor keeps it), so their group skips them; the other parts are new objects each render,
+ * and their groups write only the attributes that changed.
+ */
 function partsOn(view: LayerView, page: number): PageParts {
   const on = <T extends { readonly page: number }>(part: T | undefined): T | undefined =>
     part?.page === page ? part : undefined;
@@ -760,7 +775,7 @@ function partsOn(view: LayerView, page: number): PageParts {
 /** The selection's frame, and the turning handle's stem when it has one. */
 function selectionShapes(
   selection: NonNullable<LayerView["selection"]>,
-  turn: { readonly from: Point; readonly to: Point } | undefined,
+  turn: Segment | undefined,
   at: (p: Point) => Point,
 ): Shape[] {
   const frame = polygon(corners(selection.frame).map(at), "lamina-content-frame");
@@ -791,7 +806,7 @@ function pointShapes(view: PointsView, at: (p: Point) => Point): Shape[] {
 }
 
 /** Where a snap guide runs across the page, as shown. */
-function guideEnds(guide: Guide, size: Size, at: (p: Point) => Point): { readonly from: Point; readonly to: Point } {
+function guideEnds(guide: Guide, size: Size, at: (p: Point) => Point): Segment {
   const across = guide.axis === "x";
   return {
     from: at(across ? { x: guide.at, y: 0 } : { x: 0, y: guide.at }),
@@ -893,6 +908,16 @@ function line(from: Point, to: Point, className: string): Shape {
 /** The thin line from `from` to `to` that ties a handle to what it turns or bends. */
 function stem(from: Point, to: Point): Shape {
   return line(from, to, "lamina-content-stem");
+}
+
+/** The styles that put a typing box's top-left corner at `origin`, turned `turn` degrees with the view about that corner. */
+function turnedAt(origin: Point, turn: number): Record<string, string> {
+  return {
+    "transform-origin": "0 0",
+    transform: turn === 0 ? "" : `rotate(${turn}deg)`,
+    left: `${origin.x * 100}%`,
+    top: `${origin.y * 100}%`,
+  };
 }
 
 /** Puts `element` at the fraction `at` of the page and shows it. */

@@ -39,7 +39,7 @@ pub(crate) const SUITES: [Suite; 13] = [
     suite("fonts", "@laminapdf/fonts", "packages/fonts/", &[]),
     suite("icons", "@laminapdf/icons", "packages/icons/", &[]),
     suite("ui", "@laminapdf/ui", "packages/ui/", &[]),
-    // Edit mode's overlay: what a drag writes to the DOM a frame at a time (E19d).
+    // Edit mode's overlay: what a drag writes to the DOM a frame at a time.
     suite("content", "@laminapdf/content", "packages/content/", &[]),
     suite("site-kit", "@laminapdf/site-kit", "packages/site-kit/", &[]),
     // The capability page bundles the matrix `cargo xtask capabilities` writes.

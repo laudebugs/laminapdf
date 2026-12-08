@@ -1,3 +1,4 @@
+import type { Viewer } from "@laminapdf/viewer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HANDLES, type Matrix } from "../../src/geometry.ts";
 import { ContentLayer, type EditorView, type LayerHost, type LayerView } from "../../src/layer.ts";
@@ -49,7 +50,8 @@ beforeEach(() => {
     onRunKey: () => undefined,
     onRunBlur: () => undefined,
   };
-  layer = new ContentLayer(viewer as never, layerHost);
+  // A stub of the two members the layer reads.
+  layer = new ContentLayer(viewer as unknown as Viewer, layerHost);
   layer.attach();
 });
 
@@ -85,19 +87,33 @@ function watch(): { readonly records: MutationRecord[]; stop(): void } {
   };
 }
 
-describe("a drag", () => {
-  it("writes the DOM once a frame, however many moves the frame brings", async () => {
-    const outlines = [[72, 72, 300, 90] as const];
-    layer.show(dragView(0, outlines));
+const OUTLINES = [[72, 72, 300, 90] as const];
+
+/** Draws the drag's start, then shows its 200 next moves within one frame; the DOM changes after the start, by the frame's end. */
+async function dragWithinAFrame(): Promise<MutationRecord[]> {
+  layer.show(dragView(0, OUTLINES));
+  await frame();
+  const changes = watch();
+  for (let step = 1; step <= 200; step++) layer.show(dragView(step, OUTLINES));
+  await frame();
+  changes.stop();
+  return changes.records;
+}
+
+describe("ContentLayer during a drag", () => {
+  it("writes nothing until the frame", async () => {
+    layer.show(dragView(0, OUTLINES));
     await frame();
     const changes = watch();
 
-    for (let step = 1; step <= 200; step++) layer.show(dragView(step, outlines));
+    for (let step = 1; step <= 200; step++) layer.show(dragView(step, OUTLINES));
     await Promise.resolve();
-    expect(changes.records).toEqual([]);
-    await frame();
     changes.stop();
-    const { records } = changes;
+    expect(changes.records).toEqual([]);
+  });
+
+  it("writes each attribute of each node once a frame, however many moves the frame brings", async () => {
+    const records = await dragWithinAFrame();
 
     expect(records.length).toBeGreaterThan(0);
     // Each attribute of each node written at most once: the frame drew only the last move.
@@ -107,35 +123,36 @@ describe("a drag", () => {
     }
     const twice = [...written.values()].filter((writes) => new Set(writes).size !== writes.length);
     expect(twice).toEqual([]);
-    // Edit text's outlines didn't move, so their path wasn't written.
+  });
+
+  it("leaves alone a part whose view is the same: Edit text's outlines", async () => {
+    const records = await dragWithinAFrame();
+
     const outlinePath = pageElements[1]?.querySelector(".lamina-content-run-outline");
     expect(outlinePath).not.toBeNull();
-    expect(written.has(outlinePath as Element)).toBe(false);
+    expect(records.filter((r) => r.target === outlinePath)).toEqual([]);
   });
 
   it("touches no node of a page it isn't on", async () => {
-    const outlines = [[72, 72, 300, 90] as const];
-    layer.show(dragView(0, outlines));
-    await frame();
-    const changes = watch();
-
-    for (let step = 1; step <= 200; step++) layer.show(dragView(step, outlines));
-    await frame();
-    changes.stop();
-    const { records } = changes;
+    const records = await dragWithinAFrame();
     expect(records.length).toBeGreaterThan(0);
 
     const onPage1 = (node: Node) => pageElements[1]?.contains(node) === true;
     expect(records.filter((r) => !onPage1(r.target))).toEqual([]);
   });
 
-  it("keeps its nodes, and takes off the marks of a view that no longer shows them", async () => {
+  it("keeps its nodes from move to move", async () => {
     layer.show(dragView(0, []));
     await frame();
     const shown = pageElements[1]?.querySelector(".lamina-content-frame");
     layer.show(dragView(5, []));
     await frame();
     expect(pageElements[1]?.querySelector(".lamina-content-frame")).toBe(shown);
+  });
+
+  it("takes off the marks once the view no longer shows them", async () => {
+    layer.show(dragView(0, []));
+    await frame();
 
     layer.show({});
     await frame();
@@ -145,10 +162,9 @@ describe("a drag", () => {
   });
 });
 
-describe("a turn of the view", () => {
+describe("ContentLayer when the view turns", () => {
   it("draws again what the same view shows, though no page changed size", async () => {
-    const outlines = [[72, 72, 300, 90] as const];
-    const view = dragView(0, outlines);
+    const view = dragView(0, OUTLINES);
     layer.show(view);
     await frame();
     const path = pageElements[1]?.querySelector(".lamina-content-run-outline");
@@ -162,7 +178,7 @@ describe("a turn of the view", () => {
 });
 
 /** The box text is typed into on page 0, in Helvetica at `size` points. */
-function typing(rect: EditorView["rect"], size: number): LayerView {
+function typingView(rect: EditorView["rect"], size: number): LayerView {
   return {
     editor: {
       page: 0,
@@ -174,17 +190,17 @@ function typing(rect: EditorView["rect"], size: number): LayerView {
   };
 }
 
-describe("the box being typed into", () => {
+describe("ContentLayer's box being typed into", () => {
   it("is measured as the view stands, not as the last frame drew it", async () => {
     const rect = [72, 72, 300, 90] as const;
-    layer.show(typing(rect, 12));
+    layer.show(typingView(rect, 12));
     const box = pageElements[0]?.querySelector("textarea") as HTMLTextAreaElement;
     box.value = "Several words, enough of them to wrap onto more than one line of the box";
     box.dispatchEvent(new Event("input"));
     const small = layer.typedHeight(0);
 
     // The same box, its text four times the size: drawn in the next frame, unless measuring draws it.
-    layer.show(typing(rect, 48));
+    layer.show(typingView(rect, 48));
     expect(layer.typedHeight(0)).toBeGreaterThan(small * 2);
   });
 
@@ -215,7 +231,7 @@ describe("the box being typed into", () => {
   });
 
   it("keeps its focus, caret and text across an edit of its page", async () => {
-    layer.show(typing([72, 72, 300, 90], 12));
+    layer.show(typingView([72, 72, 300, 90], 12));
     layer.focusEditor();
     const box = pageElements[0]?.querySelector("textarea") as HTMLTextAreaElement;
     box.value = "Typed so far";
