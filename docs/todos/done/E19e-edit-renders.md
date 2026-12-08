@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19e-edit-renders` |
 | PR title | `perf(ui): render only what an edit changed in the reader's chrome` |
