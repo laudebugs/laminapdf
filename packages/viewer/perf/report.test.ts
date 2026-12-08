@@ -305,7 +305,9 @@ describe("historyEntries", () => {
     ).toBe(false);
     const rows = checks(result({ editMode })).filter((check) => check.name.startsWith("Edit mode"));
     expect(rows.map((row) => row.pass)).toEqual(Array(7).fill(null));
-    expect(rows[0]?.value).toBe("17 ms median, 30 ms p95, 2 long tasks, 60 moves, 0.00 layout reads per frame in moves");
+    expect(rows[0]?.value).toBe(
+      "17 ms median, 30 ms p95, 2 long tasks, 60 moves, 0.00 layout reads per frame in moves",
+    );
     expect(rows[3]?.value).toBe("drawn 100 ms, every read answered 900 ms");
     const unbuilt = checks(result()).filter((check) => check.name.startsWith("Edit mode"));
     expect(new Set(unbuilt.map((row) => row.value))).toEqual(new Set(["not measured (no reader build)"]));
