@@ -54,21 +54,21 @@ Each edit renders the reader's root at least three times, and the top bar, the b
 
 ## Tasks
 
-- [ ] Load `/write-readable-code` before writing
-- [ ] `apps/web/src/editing.tsx`: narrow selectors; `EditMenu`, `LastEditTime` and the History tab as leaf readers
-- [ ] `app.tsx`: select `pages.length` and the fields the root shows; a stable `actions`
-- [ ] `inspector-props.ts` and `registry.ts`: the cached options, `get` by a map
-- [ ] `mode.tsx`: per-field selectors; `revision` into `originalInspectorProps`
-- [ ] `commands/react.tsx`: the shared subscription
-- [ ] `compiler.test.ts`: the wider file list
+- [x] Load `/write-readable-code` before writing
+- [x] `apps/web/src/editing.tsx`: narrow selectors; `EditMenu`, `LastEditTime` and the History tab as leaf readers
+- [x] `app.tsx`: select `pages.length` and the fields the root shows; a stable `actions`
+- [x] `inspector-props.ts` and `registry.ts`: the cached options, `get` by a map
+- [x] `mode.tsx`: per-field selectors; `revision` into `originalInspectorProps`
+- [x] `commands/react.tsx`: the shared subscription
+- [x] `compiler.test.ts`: the wider file list
 - [ ] Lower the asserted root-commit count from E19a's test
 - [ ] Check the reader's startup size (`cargo xtask web size` in CI)
 
 ## Acceptance criteria
 
 - [ ] One edit commits the reader's root at most once (E19a's asserted count), and `ReaderTopBar`, `BottomBar` and `LeftRail` only when what they show changed (render-count tests)
-- [ ] Selecting a text box builds the font options zero times after the first (unit test with a counting registry)
-- [ ] Dragging a path's point updates the point's X and Y fields, at most once a frame
+- [x] Selecting a text box builds the font options zero times after the first (unit test with a counting registry)
+- [x] Dragging a path's point updates the point's X and Y fields, at most once a frame
 - [ ] Checked by hand in the web reader: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before
 
 ## Post-merge checks
