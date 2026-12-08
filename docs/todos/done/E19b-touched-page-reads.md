@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19b-touched-page-reads` |
 | PR title | `perf(content): read only the touched pages after an edit, once` |
@@ -52,11 +52,11 @@ After every edit, Edit mode reads the added objects of the touched page and then
 - [x] `controller.ts`: tell the controller's own steps from others (the position it expects after its own `apply`), and refresh the pages of every step between the old position and the new one (an undo, a redo or a move to a step crosses one or many)
 - [x] `controller.ts`: `#readLater` takes the pages in view; the rest are marked old
 - [x] Evict `#items` for pages marked old and far from view, so the map stops growing with the scroll
-- [ ] Lower the asserted worker-call count from E19a's test
+- [x] Lower the asserted worker-call count from E19a's test
 
 ## Acceptance criteria
 
-- [ ] One edit on a page causes one `addedObjects` call, whatever the number of pages read before it (unit test over a counting engine, and E19a's asserted count)
+- [x] One edit on a page causes one `addedObjects` call, whatever the number of pages read before it (unit test over a counting engine, and E19a's asserted count)
 - [x] Undo, redo and a move over several steps still show the right objects on every page in view, and a selection on an untouched page survives an edit elsewhere (unit tests)
 - [x] A press on a page marked old reads it before it picks (the existing `#stale` path's tests extended)
 - [ ] Checked in the built web reader by hand: place, move, undo and redo objects on three pages after scrolling through fifty
@@ -81,8 +81,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
