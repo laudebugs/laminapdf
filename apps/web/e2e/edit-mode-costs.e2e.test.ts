@@ -157,7 +157,7 @@ describe("what one edit in Edit mode costs", () => {
     expect(fresh.appRenders).toBeLessThanOrEqual(2);
     expect(scrolled.appRenders).toBeLessThanOrEqual(1);
     // The top bar draws for what it shows: the edit's busy state, then the unsaved count (and on a
-    // session's first edit, the session's start); on main it drew with the root, 6 and 5 times.
+    // session's first edit, the session's start); before E19e it drew with the root, 6 and 5 times.
     // The rail shows nothing an edit changes.
     expect(fresh.barRenders.topBar).toBeLessThanOrEqual(3);
     expect(scrolled.barRenders.topBar).toBeLessThanOrEqual(2);

@@ -14,6 +14,9 @@ export function sourcesIn(base: URL, folder: string): string[] {
     .sort();
 }
 
+/** How far into a function its "use no memo" directive may be, in lines from its first. */
+const DIRECTIVE_WITHIN_LINES = 6;
+
 /** A compiler event: what happened to one function, where it starts, and why when it gave up. */
 interface CompilerEvent {
   kind: string;
@@ -41,7 +44,9 @@ export async function compilerBailOuts(base: URL, path: string): Promise<string[
   });
   // The directive opens the function's body: within its first lines, and inside the function.
   const optedOut = ({ start, end }: { start: { line: number }; end: { line: number } }) =>
-    lines.slice(start.line - 1, Math.min(start.line + 6, end.line)).some((l) => l.trim() === '"use no memo";');
+    lines
+      .slice(start.line - 1, Math.min(start.line + DIRECTIVE_WITHIN_LINES, end.line))
+      .some((l) => l.trim() === '"use no memo";');
   return events
     .filter((event) => event.kind === "CompileError" || event.kind === "PipelineError")
     .filter((event) => event.fnLoc == null || !optedOut(event.fnLoc))

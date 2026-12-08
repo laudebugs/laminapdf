@@ -132,12 +132,7 @@ export function installEditModeProbe(): void {
     return props !== null && typeof props === "object" && "engine" in props && "updates" in props;
   };
   /** The component fiber that drew each bar's element at the last commit, by the element. */
-  const drewBar = new Map<unknown, Fiber>();
-  /**
-   * Counts the bars whose component rendered in this commit. A component that rendered is the
-   * other of its two fibers (React swaps them each render) and performed work; one in a subtree
-   * React skipped is the same fiber as before, with the flags of the commit that last drew it.
-   */
+  const lastOwnerByBar = new Map<unknown, Fiber>();
   /** The key in BARS of the bar `fiber` draws, if it is a bar's element. */
   const barOf = (fiber: Fiber): string | undefined => {
     const className = (fiber.memoizedProps as { className?: unknown } | null)?.className;
@@ -155,8 +150,8 @@ export function installEditModeProbe(): void {
   const noteBar = (bar: string, element: Fiber) => {
     const owner = ownerOf(element);
     if (owner === null) return;
-    const before = drewBar.get(element.stateNode);
-    drewBar.set(element.stateNode, owner);
+    const before = lastOwnerByBar.get(element.stateNode);
+    lastOwnerByBar.set(element.stateNode, owner);
     const rendered = (owner.flags & PERFORMED_WORK) === PERFORMED_WORK;
     if (before !== undefined && before !== owner && rendered) barRenders[bar] = (barRenders[bar] ?? 0) + 1;
   };
