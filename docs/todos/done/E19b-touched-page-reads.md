@@ -59,7 +59,7 @@ After every edit, Edit mode reads the added objects of the touched page and then
 - [x] One edit on a page causes one `addedObjects` call, whatever the number of pages read before it (unit test over a counting engine, and E19a's asserted count)
 - [x] Undo, redo and a move over several steps still show the right objects on every page in view, and a selection on an untouched page survives an edit elsewhere (unit tests)
 - [x] A press on a page marked old reads it before it picks (the existing `#stale` path's tests extended)
-- [ ] Checked in the built web reader by hand: place, move, undo and redo objects on three pages after scrolling through fifty
+- [x] Checked in the built web reader by hand: place, move, undo and redo objects on three pages after scrolling through fifty (Chromium, a 60-page file: rectangles on pages 26 and 51 after scrolling to page 53 and back; the move, its undo, the placement's undo and redo on page 51 draw as main does)
 
 ## Post-merge checks
 
