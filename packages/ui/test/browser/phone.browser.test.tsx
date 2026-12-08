@@ -221,6 +221,30 @@ describe("the phone's top bar", () => {
     ]);
   });
 
+  it("cuts a short but wide file name too, which the desktop bar keeps whole, so More stays on screen", async () => {
+    // 15 characters, so the desktop bar would keep it whole; at the phone's 17 px it is about 220 px.
+    const name = "年度報告書草案最終版二.pdf";
+    const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 3 }));
+    await reader.open(fakeFile(name));
+    await page.viewport(320, 800);
+    renderIn(
+      <CommandsProvider
+        registry={registered()}
+        context={{ platform: fakePlatform(), reader, actions: { "file.close": () => undefined } }}
+        keys="other"
+      >
+        <ReaderTopBar reader={reader} keys="other" more={{ items: [], onAction: () => undefined }} />
+      </CommandsProvider>,
+      { density: "touch" },
+    );
+    const header = document.querySelector("header") as HTMLElement;
+    const off = targets(header)
+      .filter((el) => el.getBoundingClientRect().right > 320.5)
+      .map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    const title = header.querySelector<HTMLElement>(".paper-top-bar-name") as HTMLElement;
+    expect({ off, cut: title.scrollWidth > title.clientWidth }).toEqual({ off: [], cut: true });
+  });
+
   it("slides away while the document scrolls down, and comes back as soon as it scrolls up", async () => {
     const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 3 }) as never);
     let state = { pageCount: 3, currentPage: 0, zoom: "fit-width" as const, percent: 100, scrollTop: 0 };
