@@ -182,6 +182,8 @@ interface Slot {
   shown: number;
   /** The page's CSS width as the viewer last gave it (0 before it has): the scale is read from it, not from the layout. */
   width: number;
+  /** The view's turn the slot was last drawn at: a turn that keeps the page's size draws every part again too. */
+  rotation: number;
 }
 
 /** What of a view is on one page. */
@@ -304,12 +306,16 @@ export class ContentLayer {
   }
 
   /**
-   * Draws `view` in the next animation frame. A box to type into that opens or closes does so at
-   * once: the focus must leave a box that closes before another key reaches it.
+   * Draws `view` in the next animation frame. A box to type into that opens, closes or moves to
+   * another line does so at once: the next key must reach the box, and the text, the view now has.
    */
   show(view: LayerView): void {
+    const [line, drawnLine] = [view.text?.editor, this.#drawn.text?.editor];
     const typingChanged =
-      view.editor?.rect !== this.#drawn.editor?.rect || view.text?.editor?.page !== this.#drawn.text?.editor?.page;
+      view.editor?.rect !== this.#drawn.editor?.rect ||
+      line?.page !== drawnLine?.page ||
+      line?.version !== drawnLine?.version ||
+      String(line?.box) !== String(drawnLine?.box);
     this.#view = view;
     this.#askFrame();
     if (typingChanged) this.flush();
@@ -377,6 +383,7 @@ export class ContentLayer {
       box: undefined,
       shown: -1,
       width: 0,
+      rotation: 0,
     };
     this.#slots.set(page, slot);
     this.#stale.add(page);
@@ -495,6 +502,10 @@ export class ContentLayer {
     const parts = partsOn(size === undefined ? {} : this.#view, page);
     const pageSize = size ?? { width: 0, height: 0 };
     const rotation = this.#viewer.getState().rotation;
+    if (rotation !== slot.rotation) {
+      slot.rotation = rotation;
+      for (const group of Object.values(slot.shapes)) group.forget();
+    }
     const at = (p: Point) => shownFraction(p, pageSize, rotation);
     const { selection, points } = parts;
     const turn = selection === undefined ? undefined : this.#turnStem(slot, selection, pageSize, at);

@@ -14,6 +14,8 @@ const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => r
 let host: HTMLElement;
 let pageElements: HTMLElement[];
 let layer: ContentLayer;
+/** The view's turn, as the stub viewer gives it. */
+let rotation = 0;
 
 /** A layer over three Letter pages at 100 %, as the viewer mounts it. */
 beforeEach(() => {
@@ -26,7 +28,7 @@ beforeEach(() => {
     return page;
   });
   const viewer = {
-    getState: () => ({ rotation: 0 }),
+    getState: () => ({ rotation }),
     addLayer: (added: ContentLayer) => {
       for (const page of PAGES) {
         const element = pageElements[page] as HTMLElement;
@@ -52,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  rotation = 0;
   layer.detach();
   host.remove();
 });
@@ -142,6 +145,22 @@ describe("a drag", () => {
   });
 });
 
+describe("a turn of the view", () => {
+  it("draws again what the same view shows, though no page changed size", async () => {
+    const outlines = [[72, 72, 300, 90] as const];
+    const view = dragView(0, outlines);
+    layer.show(view);
+    await frame();
+    const path = pageElements[1]?.querySelector(".lamina-content-run-outline");
+    const before = path?.getAttribute("d");
+
+    rotation = 180;
+    layer.show(view);
+    await frame();
+    expect(path?.getAttribute("d")).not.toBe(before);
+  });
+});
+
 /** The box text is typed into on page 0, in Helvetica at `size` points. */
 function typing(rect: EditorView["rect"], size: number): LayerView {
   return {
@@ -167,6 +186,32 @@ describe("the box being typed into", () => {
     // The same box, its text four times the size: drawn in the next frame, unless measuring draws it.
     layer.show(typing(rect, 48));
     expect(layer.typedHeight(0)).toBeGreaterThan(small * 2);
+  });
+
+  it("shows the next line's text at once when typing moves to another line of the page", () => {
+    const line = (box: readonly [number, number, number, number], text: string, version: number): LayerView => ({
+      text: {
+        outlines: new Map(),
+        picked: [],
+        editor: {
+          page: 0,
+          box,
+          text,
+          version,
+          label: "Line",
+          family: "Helvetica",
+          size: 12,
+          bold: false,
+          italic: false,
+        },
+      },
+    });
+    layer.show(line([72, 72, 300, 86], "First line", 1));
+    const input = pageElements[0]?.querySelector<HTMLInputElement>(".lamina-content-run-editor");
+    expect(input?.value).toBe("First line");
+
+    layer.show(line([72, 90, 300, 104], "Second line", 2));
+    expect(input?.value).toBe("Second line");
   });
 
   it("keeps its focus, caret and text across an edit of its page", async () => {
