@@ -110,9 +110,9 @@ Shared packages run in browsers, Cloudflare Workers, Deno, Bun, Node, React Nati
 
 ## Reading stores in React
 
-A component draws again whenever the value it reads from a store changes, so it reads only the fields it shows. Round E19 found the web reader's root reading the whole edit session and the whole engine state: each edit drew it, and the top bar, the bottom bar and the rail with it, three times or more.
+A component draws again whenever the value it reads from a store changes, so it reads only the fields it shows. A root that reads a whole store draws again, with every bar and panel under it, on each change of any field: in the web reader, several times for every edit.
 
-- **MUST:** read a store (`getState`/`subscribe`) through `useStoreState(store, (s) => s.field)` with a selector of the fields shown: a primitive, or a value that stays the same object while it is unchanged. A selector that returns the whole state, or a new object each call, draws on every change.
+- **MUST:** read a store (`getState`/`subscribe`) through `useStoreState(store, (s) => s.field)` with a selector of the fields shown: a primitive, or a value that stays the same object while it is unchanged. A selector that returns the whole state, or a new object each call, draws on every change. A store that may be absent (the edit session before a document is open) is read with `useSyncExternalStore` and a subscribe that does nothing, under the same rule for its selector.
 - **MUST:** a value that changes with every edit (Undo's step, the last edit's time, `busy`) is read by the component that shows it, not by a root that passes it down.
 - **SHOULD:** a store tells its listeners only when its state changed, once for changes made together.
 - **SHOULD:** a field that follows a drag is read with `useStoreStateEachFrame`, which draws its change at most once a frame.

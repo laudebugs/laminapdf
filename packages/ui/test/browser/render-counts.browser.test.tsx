@@ -1,4 +1,4 @@
-// How often the commands' views draw again as the edit session changes (round E19): a button
+// How often the commands' views draw again as the edit session changes: a button
 // draws when what it shows changed, and every button shares one subscription to the session.
 
 import { Profiler } from "react";
