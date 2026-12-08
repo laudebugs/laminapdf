@@ -101,7 +101,7 @@ export interface BrowserResult {
     readonly budgetBytes: number;
   } | null;
   /**
-   * Edit mode in the built reader (E19a), report-only: drags and a hover sweep, and the time from
+   * Edit mode in the built reader, report-only: drags and a hover sweep, and the time from
    * an edit's release to its last worker answer; null when the reader wasn't built.
    */
   readonly editMode: EditModeResult | null;
@@ -322,7 +322,7 @@ function hideChecks({ hideAnnotation }: BrowserResult): Check[] {
 
 const NO_READER = "not measured (no reader build)";
 
-/** Edit mode's figures (E19a), reported with no target until the nightly's history shows their spread. */
+/** Edit mode's figures, reported with no target until the nightly's history shows their spread. */
 function editModeChecks({ editMode }: BrowserResult): Check[] {
   const frames = (f: PointerFigures | undefined) =>
     f === undefined
@@ -409,10 +409,8 @@ export function historyEntries(result: BrowserResult): Record<string, number> {
   for (const { kind, firstPixelsMs } of result.pageEdits) entries[`page-edit-first-pixels-${kind}`] = ns(firstPixelsMs);
   entries["annotation-hide"] = ns(result.hideAnnotation.hideMs);
   if (result.editMode !== null) {
-    const { dragAdded, dragOriginal, hoverEditText } = result.editMode;
-    entries["edit-mode-drag-added-frame-p95"] = ns(dragAdded.frameP95Ms);
-    entries["edit-mode-drag-original-frame-p95"] = ns(dragOriginal.frameP95Ms);
-    entries["edit-mode-hover-frame-p95"] = ns(hoverEditText.frameP95Ms);
+    // The frame times stay out: they come in steps of a frame (16.7 ms at 60 Hz), so one late
+    // frame reads as a 100 % regression under the history's 10 % rule.
     const cases = {
       edit: result.editMode.edit,
       "edit-20th": result.editMode.twentiethEdit,

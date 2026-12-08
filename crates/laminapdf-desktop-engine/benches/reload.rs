@@ -17,7 +17,7 @@
 //! pass, so that is what the web calls the new pixels. The medians go to
 //! `<out>/desktop-reload.json`, and the table to `<out>/reload.md`.
 //!
-//! On the 10 MB file two more cases run, each the median of `RUNS` fresh engines (todo E19a): the
+//! On the 10 MB file two more cases run, each the median of `RUNS` fresh engines: the
 //! twentieth turn in a row, after nineteen that each appended a revision PDFium reads on every
 //! later open, and a turn after a 2 MB picture was placed, whose bytes every later save writes
 //! again. They go to `desktop-reload.json` as `twentiethMs` and `afterPictureMs`, report-only.
@@ -65,7 +65,7 @@ const CHAINED_FILE_MB: u64 = 10;
 const EDITS_IN_A_ROW: u32 = 20;
 
 /// The placed picture's side in pixels: opaque noise, so about 2 MB of PNG.
-const PICTURE_SIDE: u32 = 820;
+const PICTURE_SIDE: u32 = 816;
 
 /// Bumped when the way the files are written changes, so files written by the old way are replaced.
 const RECIPE: &str = "v1";

@@ -1,4 +1,4 @@
-// What an edit in the reader's Edit mode sets off, seen from inside the page (todo E19a): the calls
+// What an edit in the reader's Edit mode sets off, seen from inside the page: the calls
 // the page sends its workers, React's commits and the renders of the reader's root, the frames
 // while a pointer moves, and when the last answer of an edit's work came back. The reader's e2e
 // suite asserts the counts (apps/web/e2e/edit-mode-costs.e2e.test.ts) and the viewer's perf

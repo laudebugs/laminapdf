@@ -136,12 +136,14 @@ if (import.meta.filename === argv[1]) {
     (file) => JSON.parse(readFileSync(file, "utf8")) as { history: Record<string, number>; machine: { cpu: string } },
   );
   const runs = results.map((result) => result.history);
-  const cpu = results[0]?.machine.cpu ?? "";
+  // Every run on the baselines' CPU, or the reload isn't gated: one run elsewhere moves the median.
+  const cpus = [...new Set(results.map((result) => result.machine.cpu))];
+  const onBaselineCpu = cpus.length === 1 && cpus[0] === WEB_BASELINE_CPU;
   const waivers = JSON.parse(readFileSync(new URL("waivers.json", import.meta.url), "utf8")).waivers as Waiver[];
-  const { rows, pass } = gate(runs, waivers, gatedOn(cpu));
+  const { rows, pass } = gate(runs, waivers, gatedOn(cpus.length === 1 ? (cpus[0] ?? "") : ""));
   let table = gateTable(rows, runs.length);
-  if (cpu !== WEB_BASELINE_CPU) {
-    table += `\nThe reload isn't gated on this runner's ${cpu}: its baselines are ${WEB_BASELINE_CPU}'s (reload.json).\n`;
+  if (!onBaselineCpu) {
+    table += `\nThe reload isn't gated: these runs ran on ${cpus.join(", ") || "no known CPU"}, and its baselines are ${WEB_BASELINE_CPU}'s (reload.json).\n`;
   }
   console.log(table);
   const out = argv[argv.indexOf("--out") + 1];

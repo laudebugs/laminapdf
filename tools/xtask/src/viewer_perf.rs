@@ -266,6 +266,10 @@ fn gate(ws: &Workspace) -> Result<()> {
             &dir_arg,
             "--browsers",
             "chromium",
+            // Edit mode is reported, never gated. It would run in apps/web/dist, which is the
+            // release's own build in the release job and may be stale anywhere else; rebuilding it
+            // here would replace the build the release deploys.
+            "--no-edit-mode",
         ])?;
         files.push(dir.join("chromium.json").to_string_lossy().into_owned());
     }

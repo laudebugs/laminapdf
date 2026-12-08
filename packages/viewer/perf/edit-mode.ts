@@ -1,4 +1,4 @@
-// Edit mode in the built reader (todo E19a): what a person feels while editing, which the viewer's
+// Edit mode in the built reader: what a person feels while editing, which the viewer's
 // own scenarios can't show, because they drive the bare viewer with Edit mode off. The harness
 // serves the reader's production build (`apps/web/dist`, from `cargo xtask web build`) beside its
 // own page, opens the 100-page fixture in it as a person does (the file picker), turns Edit mode

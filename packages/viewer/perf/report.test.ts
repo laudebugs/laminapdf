@@ -267,7 +267,7 @@ describe("historyEntries", () => {
     );
   });
 
-  it("records Edit mode's frames and edit times when the reader was built, and reports them without a target", () => {
+  it("records Edit mode's edit times when the reader was built, keeps its frame times out of the history, and reports them without a target", () => {
     const frames = (p95: number) => ({ frameP50Ms: 17, frameP95Ms: p95, longTasks: 2, pointerMoves: 60 });
     const editMode = {
       dragAdded: frames(30),
@@ -286,15 +286,17 @@ describe("historyEntries", () => {
       },
     };
     expect(historyEntries(result({ editMode }))).toMatchObject({
-      "edit-mode-drag-added-frame-p95": 30_000_000,
-      "edit-mode-drag-original-frame-p95": 40_000_000,
-      "edit-mode-hover-frame-p95": 25_000_000,
       "edit-mode-edit-drawn": 100_000_000,
       "edit-mode-edit-settled": 900_000_000,
       "edit-mode-edit-20th-drawn": 150_000_000,
       "edit-mode-edit-after-picture-settled": 1_000_000_000,
       "edit-mode-edit-after-scroll-drawn": 120_000_000,
     });
+    expect(
+      Object.keys(historyEntries(result({ editMode }))).some(
+        (key) => key.startsWith("edit-mode") && key.includes("frame"),
+      ),
+    ).toBe(false);
     const rows = checks(result({ editMode })).filter((check) => check.name.startsWith("Edit mode"));
     expect(rows.map((row) => row.pass)).toEqual(Array(7).fill(null));
     expect(rows[0]?.value).toBe("17 ms median, 30 ms p95, 2 long tasks, 60 moves");

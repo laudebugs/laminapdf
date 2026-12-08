@@ -32,7 +32,10 @@ const { values } = parseArgs({
     // `--only reload` or `--only edit-mode`: that scenario alone, printed as JSON (no summary, no history).
     only: { type: "string" },
     out: { type: "string", default: fileURLToPath(here("../../../target/viewer-perf/")) },
+    // `--no-edit-mode`: leave Edit mode out even when the reader is built (the release gate's runs).
+    "edit-mode": { type: "boolean", default: true },
   },
+  allowNegative: true,
 });
 const names = values.browsers.split(",").filter((name) => name !== "");
 for (const name of names) if (BROWSERS[name] === undefined) throw new Error(`unknown browser ${name}`);
@@ -51,11 +54,13 @@ const { url } = server;
 const ONLY = ["reload", "edit-mode"];
 if (values.only !== undefined && !ONLY.includes(values.only))
   throw new Error(`--only ${values.only}: only ${ONLY.map((o) => `"${o}"`).join(" and ")} are known`);
-const readerBuilt = existsSync(`${READER_DIST}index.html`);
+const readerBuilt = values["edit-mode"] && existsSync(`${READER_DIST}index.html`);
 if (values.only === "edit-mode" && !readerBuilt)
   throw new Error(`--only edit-mode needs the reader's build in ${READER_DIST}: run \`cargo xtask web build\` first`);
 const reader = readerBuilt ? await serve(READER_DIST) : null;
-if (reader === null) console.log(`viewer perf: no reader in ${READER_DIST}, so Edit mode isn't measured`);
+if (reader === null && values["edit-mode"]) {
+  console.log(`viewer perf: no reader in ${READER_DIST}, so Edit mode isn't measured`);
+}
 
 const machine: Machine = {
   cpu: cpus()[0]?.model.trim() ?? "unknown CPU",
@@ -79,9 +84,10 @@ try {
     const browser = await launcher.launch(options);
     try {
       console.log(`viewer perf: ${name} ${browser.version()}`);
-      const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
       if (values.only === "reload") {
+        const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
         console.log(JSON.stringify(await reload(context, url, values.quick), null, 2));
+        await context.close();
         continue;
       }
       const editing = reader === null ? null : await editMode(browser, reader.url, fixtures);
