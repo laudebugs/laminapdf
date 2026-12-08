@@ -166,7 +166,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   packages share, exported as TypeScript source: render-contract (the RenderBackend suite both
 │                        #   adapters run, Node + browsers), browser-harness, browser-config (renderBrowserConfig),
 │                        #   firefox (firefoxProvider, firefoxEnv), flaky (retryOnceAndReport: one retry and the flaky report, ADR 0018 §4),
-│                        #   root (fromRoot), wrangler-dev (the sites' e2e server over HTTPS, getLocal)
+│                        #   root (fromRoot), wrangler-dev (the sites' e2e server over HTTPS, getLocal), edit-mode-probe
+│                        #   (E19a: the init script counting worker calls, React commits and frames in the built reader)
 ├── packages/render-pdfium/  # @laminapdf/render-pdfium: @embedpdf/pdfium 2.15.1 (pdfium.wasm SHA-256 checked by
 │                        #   scripts/verify-pdfium.mjs) behind RenderBackend; THIRD_PARTY_NOTICES.md
 ├── packages/render-hayro/   # @laminapdf/render-hayro: lamina_pdf_render_hayro behind RenderBackend
@@ -216,7 +217,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   render/, zoom/), demo/viewer-demo.html, examples/show-a-pdf.ts (the docs site's example); test/browser/ (Chromium, Firefox, WebKit);
 │                        #   C3c: perf/ (the performance harness: seeded fixtures, page/ with globalThis.__laminaPerf,
 │                        #   Playwright scenarios (T5a's link-previews: 20 citations hovered, reported), report.ts against
-│                        #   web-app §4, serve.ts gzip server; `pnpm … perf`)
+│                        #   web-app §4, serve.ts gzip server; `pnpm … perf`); E19a: perf/edit-mode.ts (Edit mode in the built
+│                        #   reader, apps/web/dist, served beside the page)
 ├── packages/content/    # @laminapdf/content (private, workspace-only, outside Changesets; E6j): Edit mode with no shell in it (exports ./mode, ./host, ./inspector-id and ./layer.css), which the web
 │                        #   reader and the desktop mount: src/host.ts (what it needs of the app: ContentEngine, the document's reads, blobs,
 │                        #   thumbnails, its PDF/A and PDF/UA claims and wouldViolate; ContentFlow, the file's claims and Fix it), src/layer.css (exported as ./layer.css: the marks over the
