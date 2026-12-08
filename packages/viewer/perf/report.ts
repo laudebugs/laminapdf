@@ -2,7 +2,8 @@
 // (docs/plans/web-app.md, "Non-functional"), the Markdown summary, and the figures the nightly
 // history keeps (`cargo xtask viewer-perf --record`). The checks inform; nothing here fails a run.
 
-import { limitMs, webBaselineMs } from "./reload.ts";
+import type { EditModeResult, PointerFigures } from "./edit-mode.ts";
+import { limitMs, WEB_BASELINE_CPU, webBaselineMs } from "./reload.ts";
 import type { Counters, EditTiming, FindTiming, HideTiming, MemorySample, PageEditKind, Recording } from "./types.ts";
 
 /** The §4 targets. */
@@ -99,6 +100,11 @@ export interface BrowserResult {
     /** The canvases and bitmap cache the viewer's budgets allow on that device, in bytes. */
     readonly budgetBytes: number;
   } | null;
+  /**
+   * Edit mode in the built reader (E19a), report-only: drags and a hover sweep, and the time from
+   * an edit's release to its last worker answer; null when the reader wasn't built.
+   */
+  readonly editMode: EditModeResult | null;
 }
 
 /** One row of the report: `pass` is null where nothing was measured or there is no target. */
@@ -185,6 +191,7 @@ export function checks(result: BrowserResult): Check[] {
     ...reloadChecks(result),
     ...pageEditChecks(result),
     ...hideChecks(result),
+    ...editModeChecks(result),
     mobileMemory(result),
     {
       name: "Zoom bursts: longest frame, slowest to sharp",
@@ -260,14 +267,18 @@ function editChecks({ edit }: BrowserResult): Check[] {
 
 /**
  * A content edit's new pixels per file size against the baseline of the CI runner (reload.json): a
- * file with no baseline recorded yet is reported and never fails.
+ * file with no baseline recorded yet, or a run on another CPU than the baseline's, is reported and
+ * never fails.
  */
-function reloadChecks({ reload }: BrowserResult): Check[] {
+function reloadChecks({ reload, machine }: BrowserResult): Check[] {
+  const elsewhere = machine.cpu !== WEB_BASELINE_CPU;
   return reload.map((r) => {
-    const baseline = webBaselineMs(r.megabytes);
+    const baseline = elsewhere ? null : webBaselineMs(r.megabytes);
+    let target = baseline === null ? "no baseline yet" : `≤ ${ms(limitMs(baseline))}`;
+    if (elsewhere) target = `the baseline is ${WEB_BASELINE_CPU}'s`;
     return {
       name: `Content edit, ${r.megabytes} MB file (${mb(r.actualBytes)}): new pixels drawn`,
-      target: baseline === null ? "no baseline yet" : `≤ ${ms(limitMs(baseline))}`,
+      target,
       value: `${ms(r.firstPixelsMs)} (call answered in ${ms(r.applyMs)}, of which the save ${ms(r.saveCopyMs)}; sharp after ${ms(r.sharpMs)})`,
       pass: baseline === null ? null : r.firstPixelsMs <= limitMs(baseline),
     };
@@ -306,6 +317,27 @@ function hideChecks({ hideAnnotation }: BrowserResult): Check[] {
       value: ms(hideAnnotation.showMs),
       pass: hideAnnotation.showMs <= TARGETS.editFirstPixelsMs,
     },
+  ];
+}
+
+const NO_READER = "not measured (no reader build)";
+
+/** Edit mode's figures (E19a), reported with no target until the nightly's history shows their spread. */
+function editModeChecks({ editMode }: BrowserResult): Check[] {
+  const frames = (f: PointerFigures | undefined) =>
+    f === undefined
+      ? NO_READER
+      : `${ms(f.frameP50Ms)} median, ${ms(f.frameP95Ms)} p95, ${f.longTasks === null ? "long tasks not counted" : `${f.longTasks} long tasks`}, ${f.pointerMoves} moves`;
+  const settled = (value: number | undefined) => (value === undefined ? NO_READER : ms(value));
+  const row = (name: string, value: string): Check => ({ name, target: "—", value, pass: null });
+  return [
+    row("Edit mode: an added rectangle dragged, frames", frames(editMode?.dragAdded)),
+    row("Edit mode: the file's own heading dragged, frames", frames(editMode?.dragOriginal)),
+    row("Edit mode: Edit text's hover across a page, frames", frames(editMode?.hoverEditText)),
+    row("Edit mode: release to the edit's last answer", settled(editMode?.editMs)),
+    row("Edit mode: the same, the twentieth edit", settled(editMode?.twentiethEditMs)),
+    row("Edit mode: the same, after a 2 MB picture", settled(editMode?.afterPictureMs)),
+    row("Edit mode: the same, after 50 pages scrolled", settled(editMode?.afterScrollMs)),
   ];
 }
 
@@ -375,6 +407,16 @@ export function historyEntries(result: BrowserResult): Record<string, number> {
     entries[`reload-first-pixels-${megabytes}mb`] = ns(firstPixelsMs);
   for (const { kind, firstPixelsMs } of result.pageEdits) entries[`page-edit-first-pixels-${kind}`] = ns(firstPixelsMs);
   entries["annotation-hide"] = ns(result.hideAnnotation.hideMs);
+  if (result.editMode !== null) {
+    const { dragAdded, dragOriginal, hoverEditText } = result.editMode;
+    entries["edit-mode-drag-added-frame-p95"] = ns(dragAdded.frameP95Ms);
+    entries["edit-mode-drag-original-frame-p95"] = ns(dragOriginal.frameP95Ms);
+    entries["edit-mode-hover-frame-p95"] = ns(hoverEditText.frameP95Ms);
+    entries["edit-mode-edit"] = ns(result.editMode.editMs);
+    entries["edit-mode-edit-20th"] = ns(result.editMode.twentiethEditMs);
+    entries["edit-mode-edit-after-picture"] = ns(result.editMode.afterPictureMs);
+    entries["edit-mode-edit-after-scroll"] = ns(result.editMode.afterScrollMs);
+  }
   if (result.mobile !== null) {
     entries["mobile-memory-peak-bytes"] = Math.round(
       result.mobile.peakMemory.canvases + result.mobile.peakMemory.bitmaps,

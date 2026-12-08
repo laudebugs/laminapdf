@@ -1,11 +1,12 @@
 // `pnpm --filter @laminapdf/viewer perf [-- --browsers chromium,firefox,webkit] [--quick] [--out <dir>]`:
 // the viewer's performance harness. It builds the fixtures (fixtures.ts) and the harness page
 // (page/, with Vite, over the built package: run `cargo xtask wasm` first), serves it (serve.ts), runs
-// the scenarios (scenarios.ts) in each browser and writes `<out>/<browser>.json` and
+// the scenarios (scenarios.ts) in each browser, and Edit mode's (edit-mode.ts) in the built reader
+// when `apps/web/dist` holds one (`cargo xtask web build`), and writes `<out>/<browser>.json` and
 // `<out>/summary.md` (default out: the repository's target/viewer-perf/). It reports the targets
 // it misses and never fails on one (ADR 0018: no wall-clock assertions).
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { cpus, release, totalmem, type } from "node:os";
 import process, { argv } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -13,9 +14,10 @@ import { parseArgs } from "node:util";
 import { firefoxEnv } from "@laminapdf/test-utils/firefox";
 import { type BrowserType, chromium, firefox, webkit } from "playwright";
 import { build } from "vite";
+import { editMode, READER_DIST } from "./edit-mode.ts";
 import { ensureFixtures } from "./fixtures.ts";
 import { type BrowserResult, historyEntries, type Machine, summary } from "./report.ts";
-import { reload, runScenarios } from "./scenarios.ts";
+import { reload, runScenarios, VIEWPORT } from "./scenarios.ts";
 import { serve } from "./serve.ts";
 
 const here = (path: string) => new URL(path, import.meta.url);
@@ -27,7 +29,7 @@ const { values } = parseArgs({
   options: {
     browsers: { type: "string", default: "chromium,firefox,webkit" },
     quick: { type: "boolean", default: false },
-    // `--only reload`: just the content edit's reload, printed as JSON (no summary, no history).
+    // `--only reload` or `--only edit-mode`: that scenario alone, printed as JSON (no summary, no history).
     only: { type: "string" },
     out: { type: "string", default: fileURLToPath(here("../../../target/viewer-perf/")) },
   },
@@ -46,8 +48,14 @@ await build({
 const server = await serve(dist);
 const { url } = server;
 
-if (values.only !== undefined && values.only !== "reload")
-  throw new Error(`--only ${values.only}: only "reload" is known`);
+const ONLY = ["reload", "edit-mode"];
+if (values.only !== undefined && !ONLY.includes(values.only))
+  throw new Error(`--only ${values.only}: only ${ONLY.map((o) => `"${o}"`).join(" and ")} are known`);
+const readerBuilt = existsSync(`${READER_DIST}index.html`);
+if (values.only === "edit-mode" && !readerBuilt)
+  throw new Error(`--only edit-mode needs the reader's build in ${READER_DIST}: run \`cargo xtask web build\` first`);
+const reader = readerBuilt ? await serve(READER_DIST) : null;
+if (reader === null) console.log(`viewer perf: no reader in ${READER_DIST}, so Edit mode isn't measured`);
 
 const machine: Machine = {
   cpu: cpus()[0]?.model.trim() ?? "unknown CPU",
@@ -71,9 +79,14 @@ try {
     const browser = await launcher.launch(options);
     try {
       console.log(`viewer perf: ${name} ${browser.version()}`);
+      const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
       if (values.only === "reload") {
-        const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
         console.log(JSON.stringify(await reload(context, url, values.quick), null, 2));
+        continue;
+      }
+      const editing = reader === null ? null : await editMode(context, reader.url, fixtures);
+      if (values.only === "edit-mode") {
+        console.log(JSON.stringify(editing, null, 2));
         continue;
       }
       const measured = await runScenarios(browser, name, url, values.quick);
@@ -83,6 +96,7 @@ try {
         quick: values.quick,
         machine,
         ...measured,
+        editMode: editing,
       };
       results.push(result);
       const json = { ...result, history: historyEntries(result) };
@@ -93,6 +107,7 @@ try {
   }
 } finally {
   await server.close();
+  await reader?.close();
 }
 if (values.only !== undefined) process.exit(0);
 const report = summary(results);

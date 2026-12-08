@@ -1,12 +1,13 @@
 {
-  "$comment": "The files the touched-page reload is measured on, and its baselines. Read by the viewer's harness (fixtures.ts, report.ts, gate.ts) and by the desktop's bench (crates/laminapdf-desktop-engine/benches/reload.rs) and gate (tools/xtask/src/desktop_reload.rs), so the sizes have one home. Each file is `pages` pages of text with one image of seeded noise of `side` by `side` pixels. A baseline is the median of the first runs on the CI runner, in ms (the desktop's: three runs of the bench on hosted ubuntu-24.04, 2026-11-27, medians 3 / 6 / 4, 8 / 13 / 10 and 109 / 219 / 158); null until it is recorded, and a figure with no baseline is reported, never gated. A gated figure fails over max(1.2 x baseline, baseline + 10 ms).",
+  "$comment": "The files the touched-page reload is measured on, and its baselines. Read by the viewer's harness (fixtures.ts, report.ts, gate.ts) and by the desktop's bench (crates/laminapdf-desktop-engine/benches/reload.rs) and gate (tools/xtask/src/desktop_reload.rs), so the sizes have one home. Each file is `pages` pages of text with one image of seeded noise of `side` by `side` pixels. A baseline is the median of the first runs on the CI runner, in ms (the desktop's: three runs of the bench on hosted ubuntu-24.04, 2026-11-27, medians 3 / 6 / 4, 8 / 13 / 10 and 109 / 219 / 158; the web's: the release gate of web v0.1.14, v0.1.15, v0.1.16 and v0.1.18, each the median of three Chromium runs, 68 / 77 / 78 / 69, 96 / 101 / 105 / 98 and 412 / 413 / 415 / 416); null until it is recorded, and a figure with no baseline is reported, never gated. A gated figure fails over max(1.2 x baseline, baseline + 10 ms). The web's baselines hold on `webCpu` only: hosted ubuntu-24.04 also hands out an AMD EPYC 7763, about a third slower (v0.1.17: 99 / 134 / 575), and a run there reports the reload without gating it.",
   "files": [
     { "megabytes": 1, "fixture": "ten", "pages": 10, "side": 184 },
     { "megabytes": 10, "fixture": "mb10", "pages": 40, "side": 290 },
     { "megabytes": 100, "fixture": "mb100", "pages": 100, "side": 590 }
   ],
+  "webCpu": "Intel(R) Xeon(R) 6975P-C",
   "baselinesMs": {
-    "web": { "1": null, "10": null, "100": null },
+    "web": { "1": 73, "10": 100, "100": 414 },
     "desktop": { "1": 4, "10": 10, "100": 158 }
   }
 }

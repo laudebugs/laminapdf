@@ -142,8 +142,9 @@ fn regression_report(found: &[(String, u64, u64)], runner: &str) -> String {
 }
 
 /// `cargo xtask viewer-perf [browser…] [--quick] [--history <dir> --runner <label> [--record] [--dry-run]]`:
-/// needs `cargo xtask wasm` first; builds the viewer over it and installs the Playwright browsers
-/// it runs (`playwright install`, a no-op when they are present).
+/// needs `cargo xtask wasm` first; builds the viewer over it and the reader (`cargo xtask web
+/// build`, for Edit mode's scenarios) and installs the Playwright browsers it runs (`playwright
+/// install`, a no-op when they are present).
 pub(crate) fn run(ws: &Workspace, args: &Args) -> Result<()> {
     if args.mode == Mode::Gate {
         return gate(ws);
@@ -155,6 +156,8 @@ pub(crate) fn run(ws: &Workspace, args: &Args) -> Result<()> {
     };
     require_builds(ws)?;
     ws.pnpm(&["--filter", "@laminapdf/viewer", "build:wasm"])?;
+    // Edit mode's scenarios (perf/edit-mode.ts) drive the reader's production build.
+    crate::web::build(ws)?;
     for browser in &browsers {
         ws.pnpm(&[
             "--filter",
