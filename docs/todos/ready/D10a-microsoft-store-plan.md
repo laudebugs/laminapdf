@@ -15,7 +15,7 @@
 
 ## Goal
 
-The owner asked what shipping to the Microsoft Store takes (2026-12-08). This todo answers it for the repository: it records the owner's choices, writes the channel's rules into ADR 0014, and plans the build and the listing as round D10, the way [D8a](../done/D8a-mac-app-store-plan.md) did for the Mac App Store. It changes no code.
+The owner asked what shipping to the Microsoft Store takes, and on 2026-12-08 decided to ship (see the answers under Risks and open questions). This todo records those choices, writes the channel's rules into ADR 0014, and plans the build and the listing as round D10, the way [D8a](../done/D8a-mac-app-store-plan.md) did for the Mac App Store. It changes no code.
 
 ## Context
 
@@ -29,7 +29,7 @@ The owner asked what shipping to the Microsoft Store takes (2026-12-08). This to
 
 **In scope**
 
-- The owner's choices, each recorded with its date: whether the Store is worth shipping at all, which packaging route to take, and which Partner Center account type to open.
+- The owner's choices, each recorded with its date: ship to the Store, submit the existing signed installer, open an individual Partner Center account.
 - An ADR 0014 section for the channel: the packaging route and why, the build without the updater, how the Store signs the package, how versions map to the Store's four-part number, crash reports, and what the website's installers keep doing.
 - Desktop plan round D10, with its to-dos and the answer to open question 1.
 - The follow-on todos, written once the route is chosen: the Store build and its upload, then the listing and first certification.
@@ -42,8 +42,8 @@ The owner asked what shipping to the Microsoft Store takes (2026-12-08). This to
 
 ## Tasks
 
-- [ ] Ask the owner the three questions in Risks and open questions, and record the answers with the date
-- [ ] Read Microsoft's current documentation for the chosen route; note the date it was checked, and the fees, review rules and package requirements the ADR depends on
+- [x] Ask the owner the three questions in Risks and open questions, and record the answers with the date (answered 2026-12-08)
+- [ ] Read Microsoft's current documentation for submitting an installer; note the date it was checked, and the fees, review rules and package requirements the ADR depends on
 - [ ] ADR 0014: the Microsoft Store section (route, build, signing, versions, updater off, crash reports, listing owner)
 - [ ] ADR 0008 §1: the distribution line points at the new section, if it changes
 - [ ] Desktop plan: round D10, its to-dos, and the answer to open question 1; the non-goal line points at D10
@@ -69,11 +69,11 @@ The ADR, the desktop plan and its to-do list, and `docs/agents/decisions.md` (it
 
 ## Risks and open questions
 
-Questions only the owner can answer:
+Answered by the owner on 2026-12-08:
 
-1. **Is the Microsoft Store worth shipping?** The website installers are signed already, but SmartScreen may warn on early downloads because a new certificate has no reputation yet (ADR 0014 §6). A Store install may avoid that warning; D10a checks Microsoft's documentation before the ADR says so. The cost is a second build to maintain.
-2. **Which route?** Package the app as MSIX. That needs a packaging step beyond the NSIS and MSI targets we build today, an app manifest, logo assets and a `.pdf` file association, and the Store signs the result. Or submit the existing signed installer from a stable versioned URL. That takes far less work, but we stay responsible for the installer and its update path. The choice sets the size of D10b.
-3. **Which Partner Center account?** An individual account in the owner's name, as for Azure Artifact Signing, or a company account. D10a checks which publisher name the package must carry and records it.
+1. **Is the Microsoft Store worth shipping?** *Yes.* The website installers are signed already, but SmartScreen may warn on early downloads because a new certificate has no reputation yet (ADR 0014 §6). A Store install may avoid that warning; D10a checks Microsoft's documentation before the ADR says so. The cost is a second build to maintain.
+2. **Which route?** *Submit the existing signed installer* from a stable versioned URL. This takes far less work than packaging the app as MSIX, which would need a packaging step beyond the NSIS and MSI targets, an app manifest, logo assets and a `.pdf` file association. The cost is that we stay responsible for the installer and its update path. D10b is sized for this route.
+3. **Which Partner Center account?** *An individual account in the owner's name*, as for Azure Artifact Signing. Microsoft's page on opening a developer account (checked 2026-12-08) says the new onboarding flow has no registration fee for either account type; the legacy entry points (Partner Center, Xbox, Visual Studio) may charge, so the owner signs up through the Store developer marketing page. D10a checks which publisher name the listing must carry and records it.
 
 Open technical questions to settle during the work:
 

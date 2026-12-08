@@ -29,7 +29,7 @@ A native **PDF reader for macOS, Windows and Linux** built with Tauri 2. It reus
 
 **Non-goals (for now)**
 
-- Flathub and Snap. The Mac App Store is in scope as a second way to install on macOS (D8). The Microsoft Store awaits the owner's decision, planned as D10.
+- Flathub and Snap. The Mac App Store is in scope as a second way to install on macOS (D8). The Microsoft Store is in scope as a second install option on Windows, planned as D10.
 - Editing and save (arrives with [full-editor.md](full-editor.md) rounds).
 - Mobile (Tauri mobile vs UniFFI is an [architecture open question](architecture.md#8-open-questions-for-the-team)).
 - Electron. It is the documented fallback for Linux if WebKitGTK fails ([architecture §6](architecture.md#6-risks)), not a plan.
@@ -165,10 +165,10 @@ Owner decision 2026-11-24: the beta ships on Windows and Linux first and macOS f
 
 ### D10. Microsoft Store
 
-**Todos:** [D10a](../todos/ready/D10a-microsoft-store-plan.md); the build and the listing follow once the owner has chosen the route.
+**Todos:** [D10a](../todos/ready/D10a-microsoft-store-plan.md); the submission and the listing todos follow from D10a.
 
-**Deliverable:** if the owner agrees, a second way to install the desktop reader on Windows, beside the signed NSIS and MSI downloads. D10a records the choices (whether to ship, which packaging route, which Partner Center account) and writes the rules into ADR 0014.
-**Accepted when:** D10a's ADR section is merged and the build and listing todos are written. Shipping to the Store needs its own acceptance, which D10a sets.
+**Deliverable:** a second way to install the desktop reader on Windows, beside the signed NSIS and MSI downloads. The owner chose on 2026-12-08 to submit the existing signed installer from an individual Partner Center account; D10a writes the rules into ADR 0014.
+**Accepted when:** D10a's ADR section is merged and the build and listing todos are written. D10a sets the acceptance for shipping to the Store.
 
 ## 7. Risks
 
@@ -183,7 +183,7 @@ Owner decision 2026-11-24: the beta ships on Windows and Linux first and macOS f
 
 ## 8. Open questions
 
-1. Mac App Store, Microsoft Store, Flathub: in scope, and when? *Mac App Store answered 2026-11-19 (owner):* in scope as a second install option on macOS, round D8 ([ADR 0014 §11](../decisions/0014-desktop-distribution.md#11-the-mac-app-store-build)). The Microsoft Store is planned as round D10, whose first todo records the owner's choices ([D10a](../todos/ready/D10a-microsoft-store-plan.md)); Flathub and Snap stay open.
+1. Mac App Store, Microsoft Store, Flathub: in scope, and when? *Mac App Store answered 2026-11-19 (owner):* in scope as a second install option on macOS, round D8 ([ADR 0014 §11](../decisions/0014-desktop-distribution.md#11-the-mac-app-store-build)). *Microsoft Store answered 2026-12-08 (owner):* in scope, by submitting the existing signed installer from an individual Partner Center account, as round D10 ([D10a](../todos/ready/D10a-microsoft-store-plan.md)); Flathub and Snap stay open.
 2. Crash backend: own Worker + R2, or Sentry (self-hosted or SaaS)? *Answered by D7a:* the update Worker's `POST /crash` and a private R2 bucket, with reports built and scrubbed on the computer and sent only with consent ([ADR 0014 §10](../decisions/0014-desktop-distribution.md#10-crash-reports)).
 3. One engine process per window, or a shared pool with per-document isolation? *Answered by D2b:* one per window; an engine uses 11–12 MiB with a small document, and D4a measured about 14 MiB per extra window with up to 20 documents ([ADR 0008 §2](../decisions/0008-desktop-shell.md#2-process-model-a-main-process-that-owns-files-and-a-sandboxed-engine-per-window)).
 4. Default channel for new installs: stable only, or beta during 0.x? *Answered 2026-11-12 (owner):* an install follows the channel of the build it came from; the download page offers stable once a stable release exists, and Settings switches between stable and beta ([ADR 0014 §1](../decisions/0014-desktop-distribution.md#1-channels)).
@@ -284,5 +284,5 @@ Ticked by the PR that completes them.
 ### D10. Microsoft Store
 
 - [ ] Decide the channel and its rules: amend ADR 0014 ([D10a](../todos/ready/D10a-microsoft-store-plan.md))
-- [ ] The Store build and its upload (written by D10a once the route is chosen)
+- [ ] The installer's Store submission: stable versioned URL, updater off, upload (written by D10a)
 - [ ] The Store listing and first certification (written by D10a)
