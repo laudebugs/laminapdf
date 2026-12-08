@@ -703,7 +703,8 @@ function useRailTabs(
   editor: OutlineEditor | undefined,
   attachments: AttachmentsContext,
 ) {
-  const { strip, viewer } = useStoreState(engine, (s) => s);
+  const strip = useStoreState(engine, (s) => s.strip);
+  const viewer = useStoreState(engine, (s) => s.viewer);
   const threaded = useStoreState(engine, (s) => s.threads.length > 0);
   const attached = useStoreState(engine, (s) => s.attachments.length > 0);
   return useMemo(() => {

@@ -421,6 +421,11 @@ export function textLook(
     readonly text: string;
     readonly apply: (change: Partial<Look>) => void;
     readonly addFont: (() => void) | undefined;
+    /**
+     * The session's `known`, unread here: the font select's options change with it, so a call the
+     * React Compiler memoises on its arguments is made again when it does.
+     */
+    readonly known?: number;
   },
 ) {
   return {

@@ -269,6 +269,7 @@ function InspectorBody({ controller, viewer }: { controller: ContentController; 
           text: typing.text,
           apply: (change) => controller.setLook(change),
           addFont: () => void controller.addFont(),
+          known,
         })}
         onDone={() => controller.done()}
         {...(locked === undefined ? {} : { locked })}
