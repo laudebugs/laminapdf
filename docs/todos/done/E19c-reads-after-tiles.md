@@ -48,7 +48,7 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 ## Tasks
 
 - [x] Load `rust-best-practices` and `/write-readable-code` before writing
-- [x] `client.ts`: the four reads pass a `key` and a priority at the `visible` level, after the tiles of that level; `ContentEngine` gains an `urgent` flag the controller sets on a press (a `read` level of its own in `PRIORITY`, between `visible` and `prefetch`, so a read waits for every visible tile and goes before the tiles just off screen; an urgent read goes at the `visible` level)
+- [x] `client.ts`: the four reads pass a `key` and a priority at the `visible` level, after the tiles of that level; `ContentEngine` gains an `urgent` flag the controller sets on a press (a `read` level of its own in `PRIORITY`, between `visible` and `prefetch`, so a read waits for every visible tile and goes before the tiles just off screen; an urgent read goes at the `document` level, ahead of the tiles)
 - [x] `laminapdf/src/content.rs`: the IR cached per page, dropped for the pages an edit touched (not by `bump` for all) (`page_readings.rs`)
 - [x] Check the wasm size budgets (`cargo xtask size` in CI) (extract and text raised by about 1 KB; the startup JavaScript by 5 bytes over, to 302150)
 
