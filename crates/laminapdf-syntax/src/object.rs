@@ -199,8 +199,12 @@ impl Dict {
     ///
     /// Added in 0.2.0.
     pub fn insert(&mut self, key: impl Into<Name>, value: impl Into<Object>) {
-        let key = key.into();
-        let value = value.into();
+        self.insert_entry(key.into(), value.into());
+    }
+
+    /// `insert`'s work, kept out of its generic signature so each caller's copy is only the
+    /// conversions: the index adds code that every instance would otherwise repeat.
+    fn insert_entry(&mut self, key: Name, value: Object) {
         if let Some(slot) = self.position(&key.0).and_then(|at| self.entries.get_mut(at)) {
             slot.1 = value;
             return;
