@@ -57,7 +57,7 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 - [x] With reads queued, a visible tile of the edited page starts before them (a worker queue test) (`rpc.browser.test.ts`)
 - [x] Two reads of one page between edits interpret the page once (a counting test in the façade) (`page_readings.rs`: the cache's own tests in the façade crate)
 - [x] E19a's edit-to-sharp-pixels figure with Edit mode on, before and after, in the PR description; the gap to the bare viewer's figure that is left belongs to E19f: the edited page drawn 226 → 70 ms in Chromium, 259 → 86 in Firefox, 247 → 83 in WebKit; no bare-viewer figure exists yet to measure the gap against, which E19f takes
-- [ ] A press on an unread page still picks within one read (unit test: the urgent path)
+- [x] A press on an unread page still picks within one read (unit test: the urgent path): `controller-reads.test.ts` for Select, `text-edit.test.ts` for Edit text
 
 ## Post-merge checks
 
