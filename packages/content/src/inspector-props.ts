@@ -83,14 +83,53 @@ export function lacking(font: FontChoice | undefined, text: string, limit = 6): 
   return out;
 }
 
-/** The fonts the select offers, with what fetching a bundled one costs, then the computer's. */
-export function fontOptions(controller: ContentController, current: string | undefined): ContentFontOption[] {
+/** The font select's options for a controller, and what they were made from. */
+interface FontOptionsMade {
+  /** The controller's `known` and its registry's `version` when they were made. */
+  readonly known: number;
+  readonly version: number;
+  readonly options: readonly ContentFontOption[];
+  /** `options` with "Other font in the file" first, for text in a font the select doesn't list. */
+  readonly withFileFont: readonly ContentFontOption[];
+}
+
+/** The options last made for each controller: an inspector is drawn far more often than its fonts change. */
+const madeOptions = new WeakMap<ContentController, FontOptionsMade>();
+
+/**
+ * The fonts the select offers, with what fetching a bundled one costs, then the computer's; made
+ * again only when the session learns of fonts (`known`: the computer's list came, a face of it was
+ * picked) or its registry changes (`version`).
+ */
+export function fontOptions(controller: ContentController, current: string | undefined): readonly ContentFontOption[] {
+  // Asks for the computer's list the first time, which bumps `known` once it comes.
+  const computer = controller.computerFonts();
+  const known = controller.getState().known;
+  const version = controller.registry.version;
+  let made = madeOptions.get(controller);
+  if (made === undefined || made.known !== known || made.version !== version) {
+    const options = sessionAndComputerOptions(controller, computer);
+    made = {
+      known,
+      version,
+      options,
+      withFileFont: [{ id: "file", label: laterMessage("inspector.font.other") }, ...options],
+    };
+    madeOptions.set(controller, made);
+  }
+  return current === undefined ? made.withFileFont : made.options;
+}
+
+/** The session's fonts, with the computer's after the bundled ones and before the files the user added (Paper A01). */
+function sessionAndComputerOptions(
+  controller: ContentController,
+  computerFonts: readonly SystemFont[],
+): ContentFontOption[] {
   const registry = controller.registry;
-  const computer = computerOptions(controller);
+  const computer = computerOptions(controller, computerFonts);
+  const listed = new Set(computer.map((option) => option.id));
   // A font picked from the computer is listed there; while the list is missing, among the session's.
-  const session = registry
-    .selectable()
-    .filter((font) => font.source !== "system" || !computer.some((option) => option.id === font.id));
+  const session = registry.selectable().filter((font) => font.source !== "system" || !listed.has(font.id));
   const options: ContentFontOption[] = session.map((font) => {
     const pending = registry.toFetch([font.id]).length > 0;
     return {
@@ -101,17 +140,15 @@ export function fontOptions(controller: ContentController, current: string | und
         : {}),
     };
   });
-  // The computer's come after the bundled fonts and before the files the user added (Paper A01).
-  const added = options.findIndex((option) => registry.get(option.id)?.source === "added");
+  const added = session.findIndex((font) => font.source === "added");
   options.splice(added === -1 ? options.length : added, 0, ...computer);
-  if (current === undefined) options.unshift({ id: "file", label: laterMessage("inspector.font.other") });
   return options;
 }
 
 /** One option per family on the computer, under "On this Mac" or the like. */
-function computerOptions(controller: ContentController): ContentFontOption[] {
+function computerOptions(controller: ContentController, faces: readonly SystemFont[]): ContentFontOption[] {
   const group = laterMessage(`content.font.computer.${controller.computer}`);
-  return familyFaces(controller.computerFonts()).map((face) => {
+  return familyFaces(faces).map((face) => {
     const refused = !face.embeddable
       ? laterMessage("content.fontRefused.not-embeddable")
       : face.size > MAX_FONT_BYTES
@@ -131,6 +168,9 @@ function usable(face: SystemFont): boolean {
   return face.embeddable && face.size <= MAX_FONT_BYTES;
 }
 
+/** Sorts family names: one collator for the whole list, rather than `localeCompare` making one per pair. */
+const FAMILY_ORDER = new Intl.Collator();
+
 /** Each family's regular face, or the usable one nearest it, by family name. */
 export function familyFaces(faces: readonly SystemFont[]): SystemFont[] {
   const distance = (face: SystemFont) =>
@@ -140,7 +180,7 @@ export function familyFaces(faces: readonly SystemFont[]): SystemFont[] {
     const kept = best.get(face.family);
     if (kept === undefined || distance(face) < distance(kept)) best.set(face.family, face);
   }
-  return [...best.values()].sort((a, b) => a.family.localeCompare(b.family));
+  return [...best.values()].sort((a, b) => FAMILY_ORDER.compare(a.family, b.family));
 }
 
 /** The note under the font select: where the font is from, and what falls back. */
