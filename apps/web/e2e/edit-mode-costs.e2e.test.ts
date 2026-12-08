@@ -153,7 +153,8 @@ describe("what one edit in Edit mode costs", () => {
     expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(8);
     // React: the reader's root draws only for what it shows. A session's first edit starts the
     // session and leaves the first unsaved change, one draw each; a later edit changes neither.
-    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(12);
+    // An edit commits 12 times at most (13 in WebKit).
+    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(13);
     expect(fresh.appRenders).toBeLessThanOrEqual(2);
     expect(scrolled.appRenders).toBeLessThanOrEqual(1);
     // The top bar draws for what it shows: the edit's busy state, then the unsaved count (and on a
