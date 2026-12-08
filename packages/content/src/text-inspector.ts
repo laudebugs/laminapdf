@@ -23,6 +23,12 @@ import {
 export interface TextInspectorOptions {
   readonly typing: TextTyping | undefined;
   readonly locked: string | undefined;
+  /**
+   * The controller's `known`, which changes with the fonts the font select lists. They are read
+   * through `controller`, so the React Compiler, which memoises this call on its arguments, would
+   * keep a stale list without it; the function needn't read it.
+   */
+  readonly known: number;
 }
 
 /** The words that say why text can't be edited in place: the engine's reason, in the catalogue's sentence. */
