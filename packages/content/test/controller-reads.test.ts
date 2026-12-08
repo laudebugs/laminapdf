@@ -1,0 +1,297 @@
+import type { AddedObject, Op } from "@laminapdf/sdk";
+import type { EditHistory, EditStep } from "@laminapdf/viewer";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// What Edit mode reads again after a step (E19b): the pages the step touched, once, and of those
+// only the ones in view; the rest are marked old, or forgotten when far from view.
+
+const PAGES = 60;
+
+/** Just enough of an element for the content layer to build its overlay. */
+class FakeElement {
+  readonly dataset: Record<string, string> = {};
+  readonly style: Record<string, string> = {};
+  className = "";
+  hidden = false;
+  setAttribute(): void {}
+  append(): void {}
+  remove(): void {}
+  replaceChildren(): void {}
+  focus(): void {}
+  getContext(): null {
+    return null;
+  }
+  getBoundingClientRect() {
+    return { left: 0, top: 0, width: 612, height: 792, right: 612, bottom: 792 };
+  }
+  addEventListener(): void {}
+  removeEventListener(): void {}
+}
+
+/** A picture called `id` that covers the whole page, so any press on the page lands on it. */
+function picture(id: string): AddedObject {
+  return {
+    id,
+    object: { image: { blob: "blob-1" } },
+    matrix: [612, 0, 0, 792, 0, 0],
+    opacity: 1,
+    layer: "above",
+  } as unknown as AddedObject;
+}
+
+/** The history as the document opens: no steps. */
+const EMPTY: EditHistory = { steps: [], position: 0, dropped: 0, unsaved: 0, diverged: false };
+
+async function world() {
+  vi.resetModules();
+  const { ContentController } = await import("../src/controller.ts");
+  /** What each page holds now: picture `a<page>` until a test says otherwise. */
+  const objects = new Map<number, AddedObject[]>();
+  const objectsOn = (page: number) => objects.get(page) ?? [picture(`a${page}`)];
+  /** The pages each engine read was for, in order. */
+  const reads = { added: [] as number[], drawn: [] as number[] };
+  const engine = {
+    getState: () => ({
+      pages: Array.from({ length: PAGES }, (_, page) => ({ id: `p${page}`, width: 612, height: 792 })),
+      fileName: "test.pdf",
+    }),
+    addBlob: async () => "blob-1",
+    addedObjects: async (page: number) => {
+      reads.added.push(page);
+      return objectsOn(page);
+    },
+    contentObjects: async (page: number) => {
+      reads.drawn.push(page);
+      return [];
+    },
+    textRuns: async () => [],
+    editInTextCopy: async () => undefined,
+  };
+  vi.stubGlobal("document", {
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    activeElement: null,
+    createElement: () => new FakeElement(),
+    createElementNS: () => new FakeElement(),
+  });
+
+  /** The page under the pointer. */
+  let pressed = 0;
+  let view = { currentPage: 0, rotation: 0, visibleRange: { first: 0, last: 1 } };
+  const viewListeners = new Set<() => void>();
+  const reorderListeners = new Set<() => void>();
+  let history = EMPTY;
+  const editListeners = new Set<() => void>();
+  /** The session takes a new history and tells its listeners, before the call that made it resolves. */
+  const follow = (next: EditHistory) => {
+    history = next;
+    for (const listener of [...editListeners]) listener();
+  };
+  let nextId = 1;
+  /** A new step on `pages`, as an edit by any mode makes it: the steps undone go. */
+  const step = (pages: readonly number[]) => {
+    const made: EditStep = { id: nextId, label: "step", pages, pageIds: pages.map((p) => `p${p}`), at: 0 };
+    nextId += 1;
+    follow({ ...history, steps: [...history.steps.slice(0, history.position), made], position: history.position + 1 });
+  };
+  const goTo = async (position: number) => follow({ ...history, position });
+  const viewer = {
+    element: new FakeElement(),
+    addLayer: () => () => undefined,
+    subscribe: (listener: () => void) => {
+      viewListeners.add(listener);
+      return () => viewListeners.delete(listener);
+    },
+    on: (event: string, listener: () => void) => {
+      if (event === "reorder") reorderListeners.add(listener);
+      return () => reorderListeners.delete(listener);
+    },
+    getState: () => view,
+    pointAt: (x: number, y: number) => ({ page: pressed, x: x / 612, y: y / 792 }),
+    edits: {
+      subscribe: (listener: () => void) => {
+        editListeners.add(listener);
+        return () => editListeners.delete(listener);
+      },
+      getState: () => ({ history, blocked: undefined, forbidden: [] }),
+      apply: async (ops: readonly Op[]) => {
+        await Promise.resolve();
+        const pages = ops.map((op) => Number((op as unknown as { args: { page: string } }).args.page.slice(1)));
+        step(pages);
+      },
+      undo: async () => goTo(history.position - 1),
+      redo: async () => goTo(history.position + 1),
+      goTo,
+    },
+  };
+  const tools: { pointerDown?: (event: unknown) => boolean }[] = [];
+  const layout = { openInspector: () => undefined, closeInspector: () => undefined, getState: () => ({}) };
+  const toasts = { add: () => ({ dismiss: () => undefined }) };
+  const registry = {
+    register: (tool: (typeof tools)[number]) => {
+      tools.push(tool);
+      return () => undefined;
+    },
+    use: () => undefined,
+  };
+  const controller = new ContentController(
+    engine as never,
+    viewer as never,
+    registry as never,
+    layout as never,
+    { toasts } as never,
+  );
+  controller.enter();
+  await settled();
+
+  /** Scrolls so `page` is the current page, with the one after it also in view. */
+  const scrollTo = async (page: number) => {
+    view = { ...view, currentPage: page, visibleRange: { first: page, last: page + 1 } };
+    for (const listener of [...viewListeners]) listener();
+    await settled();
+  };
+  /** Presses the middle of `page` with Select. */
+  const press = (page: number) => {
+    pressed = page;
+    return tools[0]?.pointerDown?.({
+      button: 0,
+      pointerType: "mouse",
+      target: null,
+      clientX: 306,
+      clientY: 396,
+      altKey: false,
+      shiftKey: false,
+    });
+  };
+  return { controller, viewer, reads, objects, step, scrollTo, press, reorderListeners };
+}
+
+/** Everything queued has run. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** The edits have been quiet long enough for what the file drew to be read again (`READ_AFTER_MS`). */
+const afterQuiet = () => new Promise((resolve) => setTimeout(resolve, 900));
+
+vi.setConfig({ testTimeout: 30_000 });
+beforeAll(async () => {
+  await import("../src/controller.ts");
+}, 60_000);
+
+beforeEach(() => {
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => setTimeout(run, 0));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("an edit made in Edit mode", () => {
+  it("reads its page's added objects once, whatever the pages read before it", async () => {
+    const { controller, reads, scrollTo } = await world();
+    for (let page = 0; page <= 50; page += 1) await scrollTo(page);
+    await scrollTo(0);
+    // The delayed read the scroll asked for is done before the edit.
+    await afterQuiet();
+    controller.select(0, "a0");
+    reads.added.length = 0;
+    reads.drawn.length = 0;
+
+    controller.deleteSelection();
+    await settled();
+    await settled();
+
+    expect(reads.added).toEqual([0]);
+    // What the file drew is read again once the edits stop, on the touched page only.
+    await afterQuiet();
+    expect(reads.drawn).toEqual([0]);
+  });
+});
+
+describe("a step Edit mode didn't make", () => {
+  it("reads only the pages of every step an undo, a redo or a move crosses", async () => {
+    const { controller, viewer, reads, objects, step, scrollTo } = await world();
+    await scrollTo(0);
+    step([0]);
+    step([1]);
+    await settled();
+    reads.added.length = 0;
+
+    objects.set(0, [picture("undone0")]);
+    objects.set(1, [picture("undone1")]);
+    await viewer.edits.goTo(0);
+    await settled();
+    expect(reads.added.sort()).toEqual([0, 1]);
+    expect(controller.itemsOn(0).map((item) => item.id)).toEqual(["undone0"]);
+    expect(controller.itemsOn(1).map((item) => item.id)).toEqual(["undone1"]);
+
+    reads.added.length = 0;
+    objects.set(0, [picture("redone0")]);
+    await viewer.edits.redo();
+    await settled();
+    expect(reads.added).toEqual([0]);
+    expect(controller.itemsOn(0).map((item) => item.id)).toEqual(["redone0"]);
+    expect(controller.itemsOn(1).map((item) => item.id)).toEqual(["undone1"]);
+  });
+
+  it("keeps the selection on a page it didn't touch", async () => {
+    const { controller, reads, step, scrollTo } = await world();
+    await scrollTo(0);
+    controller.select(1, "a1");
+    reads.added.length = 0;
+
+    step([0]);
+    await settled();
+
+    expect(reads.added).toEqual([0]);
+    expect(controller.getState().selected?.id).toBe("a1");
+  });
+
+  it("reads every page read before when it moved pages", async () => {
+    const { reads, step, scrollTo, reorderListeners } = await world();
+    await scrollTo(0);
+    reads.added.length = 0;
+
+    for (const listener of reorderListeners) listener();
+    step([0]);
+    await settled();
+
+    expect(reads.added.sort()).toEqual([0, 1]);
+  });
+});
+
+describe("a page a step changed out of view", () => {
+  it("is marked old, not read, and a press on it reads it before it picks", async () => {
+    const { controller, reads, objects, step, scrollTo, press } = await world();
+    await scrollTo(5);
+    await scrollTo(0);
+    reads.added.length = 0;
+
+    objects.set(5, [picture("new5")]);
+    step([5]);
+    await settled();
+    expect(reads.added).toEqual([]);
+    expect(controller.itemsOn(5).map((item) => item.id)).toEqual(["a5"]);
+
+    press(5);
+    await settled();
+    await settled();
+    expect(reads.added).toEqual([5]);
+    expect(controller.getState().selected?.id).toBe("new5");
+  });
+
+  it("is forgotten when far from view, and read again when it comes into view", async () => {
+    const { controller, reads, step, scrollTo } = await world();
+    await scrollTo(30);
+    await scrollTo(0);
+    reads.added.length = 0;
+
+    step([30]);
+    await settled();
+    expect(reads.added).toEqual([]);
+    expect(controller.itemsOn(30)).toEqual([]);
+
+    await scrollTo(30);
+    expect(reads.added).toContain(30);
+    expect(controller.itemsOn(30).map((item) => item.id)).toEqual(["a30"]);
+  });
+});
