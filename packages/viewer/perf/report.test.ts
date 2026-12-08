@@ -268,7 +268,13 @@ describe("historyEntries", () => {
   });
 
   it("records Edit mode's edit times when the reader was built, keeps its frame times out of the history, and reports them without a target", () => {
-    const frames = (p95: number) => ({ frameP50Ms: 17, frameP95Ms: p95, longTasks: 2, pointerMoves: 60 });
+    const frames = (p95: number) => ({
+      frameP50Ms: 17,
+      frameP95Ms: p95,
+      longTasks: 2,
+      pointerMoves: 60,
+      layoutReadsPerFrame: 0,
+    });
     const editMode = {
       dragAdded: frames(30),
       dragOriginal: frames(40),
@@ -299,7 +305,7 @@ describe("historyEntries", () => {
     ).toBe(false);
     const rows = checks(result({ editMode })).filter((check) => check.name.startsWith("Edit mode"));
     expect(rows.map((row) => row.pass)).toEqual(Array(7).fill(null));
-    expect(rows[0]?.value).toBe("17 ms median, 30 ms p95, 2 long tasks, 60 moves");
+    expect(rows[0]?.value).toBe("17 ms median, 30 ms p95, 2 long tasks, 60 moves, 0.0 layout reads in moves a frame");
     expect(rows[3]?.value).toBe("drawn 100 ms, every read answered 900 ms");
     const unbuilt = checks(result()).filter((check) => check.name.startsWith("Edit mode"));
     expect(new Set(unbuilt.map((row) => row.value))).toEqual(new Set(["not measured (no reader build)"]));

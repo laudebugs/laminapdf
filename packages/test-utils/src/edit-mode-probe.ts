@@ -35,6 +35,11 @@ export interface Frames {
   readonly longTasks: number | null;
   /** The `pointermove` events the page received: browsers coalesce moves differently. */
   readonly pointerMoves: number;
+  /**
+   * The reads of layout (an element's box, size or scroll, a computed style) made while a
+   * `pointermove` was dispatched: each one after a write to the page lays it out at once.
+   */
+  readonly layoutReadsInMoves: number;
 }
 
 /** What the probe puts on `globalThis.__editModeProbe`. */
@@ -152,13 +157,67 @@ export function installEditModeProbe(): void {
       if (recording) longTasks += list.getEntries().length;
     }).observe({ type: "longtask" });
   }
+  let layoutReadsInMoves = 0;
+  /** Whether a `pointermove` is being dispatched: from the window's capture to its bubbling. */
+  let inMove = false;
+  const endMove = () => {
+    inMove = false;
+  };
   addEventListener(
     "pointermove",
     () => {
-      if (recording) pointerMoves += 1;
+      if (!recording) return;
+      pointerMoves += 1;
+      inMove = true;
+      // Added now, so it runs after every listener the page added to the window for the bubbling.
+      addEventListener("pointermove", endMove, { once: true });
     },
     { capture: true },
   );
+  const countRead = () => {
+    if (inMove) layoutReadsInMoves += 1;
+  };
+  for (const name of ["getBoundingClientRect", "getClientRects"] as const) {
+    const read = Element.prototype[name];
+    Element.prototype[name] = function (this: Element) {
+      countRead();
+      return read.call(this);
+    } as never;
+  }
+  const getters: [object, string][] = [
+    ...[
+      "clientWidth",
+      "clientHeight",
+      "clientTop",
+      "clientLeft",
+      "scrollTop",
+      "scrollLeft",
+      "scrollWidth",
+      "scrollHeight",
+    ].map((name): [object, string] => [Element.prototype, name]),
+    ...["offsetWidth", "offsetHeight", "offsetTop", "offsetLeft"].map((name): [object, string] => [
+      // The probe runs in the reader's page: the offset sizes are HTMLElement's own.
+      globalThis.HTMLElement.prototype,
+      name,
+    ]),
+  ];
+  for (const [proto, name] of getters) {
+    const property = Object.getOwnPropertyDescriptor(proto, name);
+    const get = property?.get;
+    if (property === undefined || get === undefined) continue;
+    Object.defineProperty(proto, name, {
+      ...property,
+      get(this: Element) {
+        countRead();
+        return get.call(this);
+      },
+    });
+  }
+  const computedStyle = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (element, pseudo) => {
+    countRead();
+    return computedStyle(element, pseudo);
+  };
   const onFrame = (at: number) => {
     if (!recording) return;
     if (lastFrameAt !== null) frameMs.push(at - lastFrameAt);
@@ -199,12 +258,14 @@ export function installEditModeProbe(): void {
       lastFrameAt = null;
       longTasks = 0;
       pointerMoves = 0;
+      layoutReadsInMoves = 0;
       recording = true;
       requestAnimationFrame(onFrame);
     },
     stopFrames: () => {
       recording = false;
-      return { frameMs, longTasks: longTasksKnown ? longTasks : null, pointerMoves };
+      inMove = false;
+      return { frameMs, longTasks: longTasksKnown ? longTasks : null, pointerMoves, layoutReadsInMoves };
     },
   };
 }
