@@ -178,7 +178,7 @@ serde = { version = "1.0.229", default-features = false, features = ["std", "der
 # MIT OR Apache-2.0
 serde_json = "1.0.154"
 # The desktop engine's entropy seed for a save that encrypts (E11 plan §6): the OS's random source.
-getrandom = "0.3.4"
+getrandom = "0.4.3"
 # The JSON Pointer of the value a laminapdf.document/1 document gets wrong (laminapdf-build's `serde`).
 serde_path_to_error = "0.1.20"
 # The desktop reader's shell (ADR 0008): Tauri 2.12, pinned (its config schema, IPC and permission
