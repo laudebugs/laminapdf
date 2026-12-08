@@ -11,7 +11,7 @@
 | Branch | `perf/e19b-touched-page-reads` |
 | PR title | `perf(content): read only the touched pages after an edit, once` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1039](https://github.com/laudebugs/laminapdf/pull/1039) |
 
 ## Goal
 
@@ -48,17 +48,17 @@ After every edit, Edit mode reads the added objects of the touched page and then
 
 ## Tasks
 
-- [ ] Load `/write-readable-code` before writing
-- [ ] `controller.ts`: tell the controller's own steps from others (the position it expects after its own `apply`), and refresh the pages of every step between the old position and the new one (an undo, a redo or a move to a step crosses one or many)
-- [ ] `controller.ts`: `#readLater` takes the pages in view; the rest are marked old
-- [ ] Evict `#items` for pages marked old and far from view, so the map stops growing with the scroll
+- [x] Load `/write-readable-code` before writing
+- [x] `controller.ts`: tell the controller's own steps from others (the position it expects after its own `apply`), and refresh the pages of every step between the old position and the new one (an undo, a redo or a move to a step crosses one or many)
+- [x] `controller.ts`: `#readLater` takes the pages in view; the rest are marked old
+- [x] Evict `#items` for pages marked old and far from view, so the map stops growing with the scroll
 - [ ] Lower the asserted worker-call count from E19a's test
 
 ## Acceptance criteria
 
 - [ ] One edit on a page causes one `addedObjects` call, whatever the number of pages read before it (unit test over a counting engine, and E19a's asserted count)
-- [ ] Undo, redo and a move over several steps still show the right objects on every page in view, and a selection on an untouched page survives an edit elsewhere (unit tests)
-- [ ] A press on a page marked old reads it before it picks (the existing `#stale` path's tests extended)
+- [x] Undo, redo and a move over several steps still show the right objects on every page in view, and a selection on an untouched page survives an edit elsewhere (unit tests)
+- [x] A press on a page marked old reads it before it picks (the existing `#stale` path's tests extended)
 - [ ] Checked in the built web reader by hand: place, move, undo and redo objects on three pages after scrolling through fifty
 
 ## Post-merge checks
