@@ -3,6 +3,7 @@
 // shape and the history's units.
 
 import { describe, expect, it } from "vitest";
+import { WEB_BASELINE_CPU } from "./reload.ts";
 import { type BrowserResult, checks, historyEntries, summary, TARGETS } from "./report.ts";
 import type { MemorySample, Recording } from "./types.ts";
 
@@ -54,6 +55,7 @@ function result(over: Partial<BrowserResult> = {}): BrowserResult {
       { kind: "insert", applyMs: 72, firstPixelsMs: 112, sharpMs: 162 },
     ],
     hideAnnotation: { hideMs: 40, showMs: 5 },
+    editMode: null,
     mobile: {
       device: "Pixel 8",
       peakMemory: { ...memory(150 * MB), canvases: 80 * MB, bitmaps: 60 * MB },
@@ -96,13 +98,16 @@ describe("edit check", () => {
     expect(historyEntries(result())["annotation-hide"]).toBe(40e6);
   });
 
-  it("reports a content edit's new pixels per file size, and gates none until a baseline is recorded", () => {
-    const rows = checks(result()).filter((c) => c.name.startsWith("Content edit"));
-    expect(rows.map((c) => [c.name, c.target, c.pass])).toEqual([
-      ["Content edit, 1 MB file (1 MB): new pixels drawn", "no baseline yet", null],
-      ["Content edit, 10 MB file (10 MB): new pixels drawn", "no baseline yet", null],
-      ["Content edit, 100 MB file (100 MB): new pixels drawn", "no baseline yet", null],
+  it("checks a content edit's new pixels per file size against the baselines on their CPU, and only reports them elsewhere", () => {
+    const on = (cpu: string) =>
+      checks(result({ machine: { ...result().machine, cpu } })).filter((c) => c.name.startsWith("Content edit"));
+    expect(on(WEB_BASELINE_CPU).map((c) => [c.name, c.target, c.pass])).toEqual([
+      ["Content edit, 1 MB file (1 MB): new pixels drawn", "≤ 88 ms", true],
+      ["Content edit, 10 MB file (10 MB): new pixels drawn", "≤ 120 ms", true],
+      ["Content edit, 100 MB file (100 MB): new pixels drawn", "≤ 497 ms", true],
     ]);
+    const rows = on("Test CPU");
+    expect(rows.map((c) => [c.target, c.pass])).toEqual(Array(3).fill([`the baseline is ${WEB_BASELINE_CPU}'s`, null]));
     expect(rows[2]?.value).toContain("the save 500 ms");
     expect(historyEntries(result())["reload-first-pixels-100mb"]).toBe(140e6);
   });
@@ -260,5 +265,43 @@ describe("historyEntries", () => {
     expect(historyEntries(result({ firstPage: { warmMs: 1, coldMs: null, coldLinkMs: null } }))).not.toHaveProperty(
       "first-page-cold",
     );
+  });
+
+  it("records Edit mode's edit times when the reader was built, keeps its frame times out of the history, and reports them without a target", () => {
+    const frames = (p95: number) => ({ frameP50Ms: 17, frameP95Ms: p95, longTasks: 2, pointerMoves: 60 });
+    const editMode = {
+      dragAdded: frames(30),
+      dragOriginal: frames(40),
+      hoverEditText: frames(25),
+      edit: { drawnMs: 100, settledMs: 900 },
+      twentiethEdit: { drawnMs: 150, settledMs: 950 },
+      afterPicture: { drawnMs: 200, settledMs: 1000 },
+      afterScroll: { drawnMs: 120, settledMs: 1200 },
+      firstEdit: {
+        calls: { applyEdit: 1 },
+        commits: 4,
+        appRenders: 3,
+        releaseToLastAnswerMs: 900,
+        releaseToLastRenderMs: 100,
+      },
+    };
+    expect(historyEntries(result({ editMode }))).toMatchObject({
+      "edit-mode-edit-drawn": 100_000_000,
+      "edit-mode-edit-settled": 900_000_000,
+      "edit-mode-edit-20th-drawn": 150_000_000,
+      "edit-mode-edit-after-picture-settled": 1_000_000_000,
+      "edit-mode-edit-after-scroll-drawn": 120_000_000,
+    });
+    expect(
+      Object.keys(historyEntries(result({ editMode }))).some(
+        (key) => key.startsWith("edit-mode") && key.includes("frame"),
+      ),
+    ).toBe(false);
+    const rows = checks(result({ editMode })).filter((check) => check.name.startsWith("Edit mode"));
+    expect(rows.map((row) => row.pass)).toEqual(Array(7).fill(null));
+    expect(rows[0]?.value).toBe("17 ms median, 30 ms p95, 2 long tasks, 60 moves");
+    expect(rows[3]?.value).toBe("drawn 100 ms, every read answered 900 ms");
+    const unbuilt = checks(result()).filter((check) => check.name.startsWith("Edit mode"));
+    expect(new Set(unbuilt.map((row) => row.value))).toEqual(new Set(["not measured (no reader build)"]));
   });
 });

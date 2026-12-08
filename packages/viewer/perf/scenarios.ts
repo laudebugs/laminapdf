@@ -373,13 +373,13 @@ async function pageEdits(context: BrowserContext, url: string, quick: boolean): 
   return out;
 }
 
-/** Every scenario in `browser`, against the harness served at `url`. */
+/** Every scenario in `browser`, against the harness served at `url`; Edit mode's run against the reader (edit-mode.ts). */
 export async function runScenarios(
   browser: Browser,
   name: string,
   url: string,
   quick: boolean,
-): Promise<Omit<BrowserResult, "browser" | "version" | "quick" | "machine">> {
+): Promise<Omit<BrowserResult, "browser" | "version" | "quick" | "machine" | "editMode">> {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   try {
     const warmMs = await firstPageWarm(context, url);
