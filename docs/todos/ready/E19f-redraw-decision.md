@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md); may write one |
 | Branch | `docs/e19f-redraw-decision` |
 | PR title | `docs(decisions): how an edit is redrawn when the unsaved work is large` |
@@ -22,7 +22,7 @@ Every edit, undo and redo writes all the changes since the last save as one revi
 - `packages/viewer/src/worker/edit.ts` `redraw` and `crates/laminapdf-desktop-engine/src/edit.rs` `redraw`: the save and the reopen
 - `crates/laminapdf-save/src/incremental.rs`: the whole overlay written per copy; `planner.rs`: `RepairedBase` and `NoBase` make every redraw a full rewrite
 - [E1 plan](../../plans/editor/e1-editing-foundation.md) (the 150 ms budget and why reloading was accepted), [E6 plan §6a](../../plans/editor/e6-adding-content.md#6a-reload-after-a-content-edit-measured-and-gated), [architecture §6](../../plans/architecture.md#6-risks) (the two-parsers risk)
-- [E19a](./E19a-edit-mode-measurements.md): the twentieth edit and the edit after a placed picture
+- [E19a](../done/E19a-edit-mode-measurements.md): the twentieth edit and the edit after a placed picture
 
 ## Scope
 

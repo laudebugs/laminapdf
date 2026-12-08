@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](./E19a-edit-mode-measurements.md), [E19c](../ongoing/E19c-reads-after-tiles.md), [E19e](./E19e-edit-renders.md) |
+| Depends on | [E19a](../done/E19a-edit-mode-measurements.md), [E19c](./E19c-reads-after-tiles.md), [E19e](./E19e-edit-renders.md) |
 | ADRs | Follows [0008](../../decisions/0008-desktop-shell.md) |
 | Branch | `perf/e19g-desktop-responsiveness` |
 | PR title | `perf(desktop): draw the edited page first and render only what an edit changed` |

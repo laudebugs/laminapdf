@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19b-touched-page-reads` |
 | PR title | `perf(content): read only the touched pages after an edit, once` |
@@ -22,7 +22,7 @@ After every edit, Edit mode reads the added objects of the touched page and then
 - `packages/content/src/controller.ts`: `#applyNow` refreshes the edit's pages; `#refreshSoon`, subscribed to the edit session, refreshes every key of `#items` when the history's position moves, which every edit does; `#refresh` passes its pages to `#readLater`
 - `packages/content/src/originals.ts` and `text-edit.ts`: `read`, `invalidate`, `has`
 - `packages/viewer/src/view/viewer.ts` `#remountLayers`: what else an edit reads again
-- [E19a](./E19a-edit-mode-measurements.md): the worker calls per edit, which this PR lowers
+- [E19a](../done/E19a-edit-mode-measurements.md): the worker calls per edit, which this PR lowers
 
 ## Scope
 

@@ -5,7 +5,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import process, { argv } from "node:process";
-import { limitMs, RELOAD_FILES, webBaselineMs } from "./reload.ts";
+import { limitMs, RELOAD_FILES, WEB_BASELINE_CPU, webBaselineMs } from "./reload.ts";
 import { TARGETS } from "./report.ts";
 
 /** How far over its target a median may be before it fails: a hosted runner's noise. */
@@ -18,14 +18,14 @@ export type GatedFigures = Readonly<
   Record<string, { readonly name: string; readonly target: number; readonly limit?: number }>
 >;
 
-export const GATED: GatedFigures = {
+/** The figures gated against §4's targets, on any runner. */
+const TARGET_GATED: GatedFigures = {
   "first-page-warm": { name: "First page, warm", target: ns(TARGETS.firstPageWarmMs) },
   "first-page-cold": { name: "First page, cold on Fast 4G", target: ns(TARGETS.firstPageColdMs) },
   "to-sharp": { name: "Sharp after scrolling", target: ns(TARGETS.toSharpMs) },
   "find-first-result": { name: "Find: first result", target: ns(TARGETS.findFirstResultMs) },
   "find-full-pass": { name: "Find: every page", target: ns(TARGETS.findFullMs) },
   "memory-peak-bytes": { name: "Memory, 1,000 pages", target: TARGETS.memoryBytes },
-  ...reloadGates(),
 };
 
 /**
@@ -47,6 +47,18 @@ export function reloadGates(baselineOf: (megabytes: number) => number | null = w
       ];
     }),
   );
+}
+
+/** Every gated figure on the CPU the reload's baselines were recorded on. */
+export const GATED: GatedFigures = { ...TARGET_GATED, ...reloadGates() };
+
+/**
+ * The figures gated for runs on `cpu`: the reload against its baselines only on the CPU they were
+ * recorded on (reload.json's `webCpu`), since a hosted runner of another CPU is slower by more
+ * than the gate's margin; §4's targets everywhere.
+ */
+export function gatedOn(cpu: string): GatedFigures {
+  return cpu === WEB_BASELINE_CPU ? GATED : TARGET_GATED;
 }
 
 /** A miss the owner accepted for a release: the figure, the issue and the version that fixes it. */
@@ -82,8 +94,9 @@ const median = (values: readonly number[]): number | null => {
 export function gate(
   runs: readonly Readonly<Record<string, number>>[],
   waivers: readonly Waiver[],
+  gated: GatedFigures = GATED,
 ): { rows: GateRow[]; pass: boolean } {
-  const rows = Object.entries(GATED).map(([figure, { target, limit: own }]) => {
+  const rows = Object.entries(gated).map(([figure, { target, limit: own }]) => {
     const value = median(runs.flatMap((run) => (run[figure] === undefined ? [] : [run[figure] as number])));
     const limit = own ?? target * (1 + MARGIN);
     const pass = value !== null && value <= limit;
@@ -119,12 +132,19 @@ export function gateTable(rows: readonly GateRow[], runs: number): string {
 // Run as a script: the runs' JSON files (run.ts's <browser>.json) and an optional --out file.
 if (import.meta.filename === argv[1]) {
   const files = argv.slice(2).filter((arg) => arg !== "--" && arg.endsWith(".json"));
-  const runs = files.map(
-    (file) => (JSON.parse(readFileSync(file, "utf8")) as { history: Record<string, number> }).history,
+  const results = files.map(
+    (file) => JSON.parse(readFileSync(file, "utf8")) as { history: Record<string, number>; machine: { cpu: string } },
   );
+  const runs = results.map((result) => result.history);
+  // Every run on the baselines' CPU, or the reload isn't gated: one run elsewhere moves the median.
+  const cpus = [...new Set(results.map((result) => result.machine.cpu))];
+  const onBaselineCpu = cpus.length === 1 && cpus[0] === WEB_BASELINE_CPU;
   const waivers = JSON.parse(readFileSync(new URL("waivers.json", import.meta.url), "utf8")).waivers as Waiver[];
-  const { rows, pass } = gate(runs, waivers);
-  const table = gateTable(rows, runs.length);
+  const { rows, pass } = gate(runs, waivers, gatedOn(cpus.length === 1 ? (cpus[0] ?? "") : ""));
+  let table = gateTable(rows, runs.length);
+  if (!onBaselineCpu) {
+    table += `\nThe reload isn't gated: these runs ran on ${cpus.join(", ") || "no known CPU"}, and its baselines are ${WEB_BASELINE_CPU}'s (reload.json).\n`;
+  }
   console.log(table);
   const out = argv[argv.indexOf("--out") + 1];
   if (argv.includes("--out") && out !== undefined) writeFileSync(out, table);
