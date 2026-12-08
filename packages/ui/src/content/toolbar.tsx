@@ -240,7 +240,7 @@ export function ContentToolbar({ tool, shape, hint }: ContentToolbarProps): Reac
       <CommandButton id="redact.open" icon="redact" label={laterMessage("content.redact")} />
       <CommandButton id="security.protect" icon="lock" label={laterMessage("content.protect")} />
       <ToolsMenu />
-      <span className="paper-content-hint" role="status">
+      <span className="paper-content-hint" role="status" title={hint}>
         {hint}
       </span>
     </Toolbar>

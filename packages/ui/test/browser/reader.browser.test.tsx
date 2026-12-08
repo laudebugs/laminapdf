@@ -157,6 +157,20 @@ describe("ReaderTopBar", () => {
     });
   });
 
+  it("never cuts a long name below about ten characters: a narrower bar wraps its tools instead", async () => {
+    const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 3 }));
+    await reader.open(fakeFile("Quarterly housing trust board report - final draft.pdf"));
+    const host = renderIn(<TopBar reader={reader} viewer={new FakeViewer()} actions={{ "file.close": () => {} }} />);
+    const name = host.querySelector(".paper-top-bar-name") as HTMLElement;
+    const floor = Number.parseFloat(getComputedStyle(name).minInlineSize);
+    const narrowest: number[] = [];
+    for (let width = 1400; width >= 500; width -= 25) {
+      host.style.inlineSize = `${width}px`;
+      narrowest.push(Math.floor(name.getBoundingClientRect().width));
+    }
+    expect({ floor, narrowest: Math.min(...narrowest) >= floor }).toEqual({ floor: 96, narrowest: true });
+  });
+
   it("shows the × while a document opens or asks for a password, never without one or without a handler", async () => {
     const actions = { "file.close": () => {} };
     renderIn(<TopBar reader={await openedController("opening")} actions={actions} />);
