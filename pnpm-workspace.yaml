@@ -62,7 +62,7 @@ catalog:
   # Lighthouse CI for the reader's release gate (apps/web/lighthouserc.json, todo C7c). Apache-2.0,
   # as is lighthouse itself; dev-only. Pinned to a release at least two weeks old when added.
   "@lhci/cli": 0.16.1
-  "@playwright/test": 1.65.1
+  "@playwright/test": 1.64.1
   bun: 1.4.4
   # The desktop reader's shell (ADR 0008): the same minor as the tauri crate (2.12). MIT OR
   # Apache-2.0. Each pinned to a release at least two weeks old when added.
@@ -91,7 +91,7 @@ catalog:
   # wrangler 4.166.0 depends on (Miniflare 5 is published only as betas so far), so one copy installs;
   # pinned exactly and dev-only. MIT.
   miniflare: 5.20261119.0-beta
-  playwright: 1.65.1
+  playwright: 1.64.1
   # pdf.js, which the reader's save e2e tests reopen saved files with (todo E1f), at the version the
   # round-trip and differential tools pin. Apache-2.0. Dev-only.
   pdfjs-dist: 6.4.299
