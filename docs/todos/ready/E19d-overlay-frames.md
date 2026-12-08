@@ -54,15 +54,16 @@ Every pointer move in Edit mode empties and rebuilds the SVG of every mounted pa
 - [ ] `layer.ts`: the frame scheduler and `flush()`; `typed()`, `typedHeight()`, `focusEditor()` and `focusRunEditor()` flush first
 - [ ] `controller.ts`: a gesture's page rectangle cached from pointer down; `#hover` skips a move within the same frame
 - [ ] `viewer.ts`: a layer may say it keeps its slot across `invalidate` (an optional `onInvalidate` in place of unmount and mount)
+- [ ] `packages/viewer/perf/`: the drag scenario counts layouts per frame
 - [ ] The gallery and the e2e suites that read the overlay wait a frame where they assumed a synchronous draw
 
 ## Acceptance criteria
 
 - [ ] A drag of 200 pointer moves inside one frame writes the DOM once (a browser test that counts mutations)
 - [ ] A drag touches no node of a page it isn't on (the same test)
-- [ ] No forced layout inside a pointer-move handler during a drag (the harness's layout count per frame is one)
+- [ ] No forced layout inside a pointer-move handler during a drag (a layout count per frame, which this PR adds to E19a's drag scenario, is one)
 - [ ] The box being typed into keeps its focus, caret and text across an edit on its page
-- [ ] E19a's drag frame times: the 95th percentile under one frame at 60 Hz on the CI runner, in all three browsers
+- [ ] E19a's drag frame times: the 95th percentile under one frame at 60 Hz (16.7 ms) in this PR's CI run, in all three browsers; checked once here, not added as a gate (ADR 0018 tier 11)
 - [ ] Checked by hand in the built web reader and the desktop app: drag, resize, turn, marquee, Edit points, the snap guides and typing look as before
 
 ## Post-merge checks
