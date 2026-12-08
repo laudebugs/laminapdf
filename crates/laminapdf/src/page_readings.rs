@@ -69,11 +69,8 @@ mod tests {
 
     /// A two-page document whose pages show text.
     fn two_pages() -> Document {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../fixtures/golden/examples/duplicate_pages.pdf"
-        );
-        let doc = Document::open_bytes(std::fs::read(path).unwrap(), OpenOptions::default()).unwrap();
+        let bytes = include_bytes!("../../../fixtures/golden/examples/duplicate_pages.pdf");
+        let doc = Document::open_bytes(bytes.to_vec(), OpenOptions::default()).unwrap();
         assert!(doc.page_count().unwrap() >= 2);
         doc
     }
