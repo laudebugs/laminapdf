@@ -138,10 +138,10 @@ async function world(objects: AddedObject[] = [], platform?: unknown) {
     },
     subscribe: () => () => undefined,
     on: () => () => undefined,
-    getState: () => ({ currentPage: 0, rotation: 0 }),
+    getState: () => ({ currentPage: 0, rotation: 0, visibleRange: { first: 0, last: 0 } }),
     edits: {
       subscribe: () => () => undefined,
-      getState: () => ({ history: { position: 0 }, blocked: undefined, forbidden: [] }),
+      getState: () => ({ history: { steps: [], position: 0 }, blocked: undefined, forbidden: [] }),
       apply: async (step: Op[]) => {
         await refusal.after;
         if (refusal.error !== undefined) throw refusal.error;
