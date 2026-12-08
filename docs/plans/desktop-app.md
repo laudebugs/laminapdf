@@ -29,7 +29,7 @@ A native **PDF reader for macOS, Windows and Linux** built with Tauri 2. It reus
 
 **Non-goals (for now)**
 
-- Microsoft Store, Flathub, Snap. The Mac App Store is in scope as a second way to install on macOS (D8).
+- Flathub and Snap. The Mac App Store is in scope as a second way to install on macOS (D8). The Microsoft Store is in scope as a second install option on Windows, planned as D10.
 - Editing and save (arrives with [full-editor.md](full-editor.md) rounds).
 - Mobile (Tauri mobile vs UniFFI is an [architecture open question](architecture.md#8-open-questions-for-the-team)).
 - Electron. It is the documented fallback for Linux if WebKitGTK fails ([architecture §6](architecture.md#6-risks)), not a plan.
@@ -163,6 +163,13 @@ Owner decision 2026-11-24: the beta ships on Windows and Linux first and macOS f
 **Not a beta gate:** D9 does not gate the desktop beta ([D7c](../todos/ongoing/D7c-desktop-beta-release.md), [D7g](../todos/ready/D7g-macos-joins-the-desktop-beta.md)); D7g's release notes list these gaps as known issues.
 **Accepted when:** each of the View, Find, Go and Privacy menu items that D9a to D9g name (Theme, Accent, Page appearance, Focus mode, Find, Find Next, Find Previous, Toggle sidebar, Reader mode, Back, Forward, Network activity) is enabled and works in the real app on macOS, Windows and Linux, in the direct build and the store build, and Page layout does once D9h lands. Each has a test that its command is available (`use-native-menus.test.ts`) and a browser check from the user's side. The web and the desktop share one implementation of each feature's interface, and the desktop adds only its storage and engine reads.
 
+### D10. Microsoft Store
+
+**Todos:** [D10a](../todos/ready/D10a-microsoft-store-plan.md); the submission and the listing todos follow from D10a.
+
+**Deliverable:** a second way to install the desktop reader on Windows, beside the signed NSIS and MSI downloads. The owner chose on 2026-12-08 to submit the existing signed installer from an individual Partner Center account; D10a writes the rules into ADR 0014.
+**Accepted when:** D10a's ADR section is merged and the build and listing todos are written. D10a sets the acceptance for shipping to the Store.
+
 ## 7. Risks
 
 | Risk | Mitigation |
@@ -176,7 +183,7 @@ Owner decision 2026-11-24: the beta ships on Windows and Linux first and macOS f
 
 ## 8. Open questions
 
-1. Mac App Store, Microsoft Store, Flathub: in scope, and when? *Mac App Store answered 2026-11-19 (owner):* in scope as a second install option on macOS, round D8 ([ADR 0014 §11](../decisions/0014-desktop-distribution.md#11-the-mac-app-store-build)). The Microsoft Store, Flathub and Snap stay open.
+1. Mac App Store, Microsoft Store, Flathub: in scope, and when? *Mac App Store answered 2026-11-19 (owner):* in scope as a second install option on macOS, round D8 ([ADR 0014 §11](../decisions/0014-desktop-distribution.md#11-the-mac-app-store-build)). *Microsoft Store answered 2026-12-08 (owner):* in scope, by submitting the existing signed installer from an individual Partner Center account, as round D10 ([D10a](../todos/ready/D10a-microsoft-store-plan.md)); Flathub and Snap stay open.
 2. Crash backend: own Worker + R2, or Sentry (self-hosted or SaaS)? *Answered by D7a:* the update Worker's `POST /crash` and a private R2 bucket, with reports built and scrubbed on the computer and sent only with consent ([ADR 0014 §10](../decisions/0014-desktop-distribution.md#10-crash-reports)).
 3. One engine process per window, or a shared pool with per-document isolation? *Answered by D2b:* one per window; an engine uses 11–12 MiB with a small document, and D4a measured about 14 MiB per extra window with up to 20 documents ([ADR 0008 §2](../decisions/0008-desktop-shell.md#2-process-model-a-main-process-that-owns-files-and-a-sandboxed-engine-per-window)).
 4. Default channel for new installs: stable only, or beta during 0.x? *Answered 2026-11-12 (owner):* an install follows the channel of the build it came from; the download page offers stable once a stable release exists, and Settings switches between stable and beta ([ADR 0014 §1](../decisions/0014-desktop-distribution.md#1-channels)).
@@ -273,3 +280,9 @@ Ticked by the PR that completes them.
 - [x] Back and Forward through the reading history ([D9f](../todos/done/D9f-desktop-back-and-forward.md))
 - [x] The network activity panel ([D9g](../todos/done/D9g-desktop-network-activity-panel.md))
 - [x] Two-page and continuous page layouts in the viewer, and the Page layout menu on both apps ([D9h](../todos/done/D9h-viewer-two-page-and-continuous-layouts.md))
+
+### D10. Microsoft Store
+
+- [ ] Decide the channel and its rules: amend ADR 0014 ([D10a](../todos/ready/D10a-microsoft-store-plan.md))
+- [ ] The installer's Store submission: stable versioned URL, updater off, upload (written by D10a)
+- [ ] The Store listing and first certification (written by D10a)
