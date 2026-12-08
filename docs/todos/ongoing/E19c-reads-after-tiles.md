@@ -11,7 +11,7 @@
 | Branch | `perf/e19c-reads-after-tiles` |
 | PR title | `perf(viewer): draw the edited page before Edit mode's reads` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1042](https://github.com/laudebugs/laminapdf/pull/1042) |
 
 ## Goal
 
