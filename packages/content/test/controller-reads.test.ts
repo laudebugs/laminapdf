@@ -2,7 +2,7 @@ import type { AddedObject, Op } from "@laminapdf/sdk";
 import type { EditHistory, EditStep } from "@laminapdf/viewer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-// What Edit mode reads again after a step (E19b): the pages the step touched, once, and of those
+// What Edit mode reads again after a step: the pages the step touched, once, and of those
 // only the ones in view; the rest are marked old, or forgotten when far from view.
 
 const PAGES = 60;
@@ -169,6 +169,12 @@ async function world() {
 /** Everything queued has run. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** The edit asked for has been made, and the read that follows it is done: two turns of the queue. */
+async function editedAndRead() {
+  await settled();
+  await settled();
+}
+
 /** The edits have been quiet long enough for what the file drew to be read again (`READ_AFTER_MS`). */
 const afterQuiet = () => new Promise((resolve) => setTimeout(resolve, 900));
 
@@ -197,8 +203,7 @@ describe("an edit made in Edit mode", () => {
     reads.drawn.length = 0;
 
     controller.deleteSelection();
-    await settled();
-    await settled();
+    await editedAndRead();
 
     expect(reads.added).toEqual([0]);
     // What the file drew is read again once the edits stop, on the touched page only.
@@ -255,6 +260,7 @@ describe("a step Edit mode didn't make", () => {
     step([0]);
     await settled();
 
+    // Pages 0 and 1 were read as the pages around the current one.
     expect(reads.added.sort()).toEqual([0, 1]);
   });
 });
@@ -273,8 +279,7 @@ describe("a page a step changed out of view", () => {
     expect(controller.itemsOn(5).map((item) => item.id)).toEqual(["a5"]);
 
     press(5);
-    await settled();
-    await settled();
+    await editedAndRead();
     expect(reads.added).toEqual([5]);
     expect(controller.getState().selected?.id).toBe("new5");
   });
