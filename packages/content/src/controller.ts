@@ -515,7 +515,7 @@ export class ContentController {
     );
     // Steps made in another mode while this one was off: every page read is read again, or marked
     // old, since a page moved or deleted there renumbered them out of this mode's sight.
-    this.#followHistory({ everyPageRead: true });
+    this.#followHistory({ rereadAll: true });
     // Text goes through the text-laying copy of the document, as Comment mode's text boxes do.
     this.#textCopy ??= this.#engine.editInTextCopy().catch((error: unknown) => {
       this.#textCopy = undefined;
@@ -1457,19 +1457,32 @@ export class ContentController {
       const needsRead = !this.#items.has(page) || this.#stale.has(page);
       if (page >= 0 && needsRead && this.sizeOf(page) !== undefined) void this.#refresh([page]);
     }
-    // A page marked old still draws what it held: one scrolled into view is read, however far
-    // from the current page it is (zoomed out, or two pages a row).
-    const oldInView = [...this.#stale].filter(
-      (page) => page >= visibleRange.first && page <= visibleRange.last && Math.abs(page - current) > 1,
+    this.#readOldPagesInView(current, visibleRange);
+    this.#forgetFarPages(current);
+  }
+
+  /**
+   * Reads the pages marked old in view: one still draws what it held, however far from the current
+   * page it is (zoomed out, or two pages a row). The current page and its neighbours are read above.
+   */
+  #readOldPagesInView(current: number, inView: { readonly first: number; readonly last: number }): void {
+    const old = [...this.#stale].filter(
+      (page) => page >= inView.first && page <= inView.last && Math.abs(page - current) > 1,
     );
-    if (oldInView.length > 0) void this.#refresh(oldInView);
-    // What was read of pages scrolled far away is forgotten, so it doesn't grow with the scroll.
-    for (const page of this.#items.keys()) {
-      if (Math.abs(page - current) > KEEP_READ_WITHIN && !this.#isWatched(page)) {
-        this.#items.delete(page);
-        this.#stale.delete(page);
-      }
+    if (old.length > 0) void this.#refresh(old);
+  }
+
+  /** Forgets what was read of the pages far from `current`, so it doesn't grow with the scroll. */
+  #forgetFarPages(current: number): void {
+    for (const page of [...this.#items.keys()]) {
+      if (Math.abs(page - current) > KEEP_READ_WITHIN && !this.#isWatched(page)) this.#forget(page);
     }
+  }
+
+  /** Forgets what was read of `page`: the next look at it reads it. */
+  #forget(page: number): void {
+    this.#items.delete(page);
+    this.#stale.delete(page);
   }
 
   /**
@@ -1514,8 +1527,7 @@ export class ContentController {
     for (const page of pages) {
       if (!this.#items.has(page)) continue;
       if (Math.abs(page - current) > KEEP_READ_WITHIN) {
-        this.#items.delete(page);
-        this.#stale.delete(page);
+        this.#forget(page);
       } else {
         this.#stale.add(page);
       }
@@ -1544,7 +1556,7 @@ export class ContentController {
    * an undo, a redo, a move to a step, or another mode's edit. The controller's own edit reads its
    * pages itself, once it is made.
    */
-  #followHistory({ everyPageRead = false } = {}): void {
+  #followHistory({ rereadAll = false } = {}): void {
     const history = this.#viewer.edits.getState().history;
     const before = this.#followed;
     this.#followed = history;
@@ -1553,7 +1565,7 @@ export class ContentController {
     const pages = new Set(pagesOfStepsBetween(before, history));
     // An emptied history (the worker restarted and lost the edits) names no steps it undid.
     const emptied = history.steps.length === 0 && before.steps.length > 0;
-    if (this.#reordered || emptied || everyPageRead) {
+    if (this.#reordered || emptied || rereadAll) {
       // Every page read is numbered afresh, or holds what may be gone: all of them are read
       // again, or marked old.
       this.#reordered = false;

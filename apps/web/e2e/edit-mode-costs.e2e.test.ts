@@ -142,8 +142,7 @@ describe("what one edit in Edit mode costs", () => {
     // The rest are ceilings at what main sets off today (2026-12-08), so nothing grows unseen;
     // the todo that lowers one lowers its ceiling here.
     // Edit mode reads the added objects and what the file drew on the edited page only, once,
-    // however many pages it read before the edit (31 and 30 reads before E19b, once the 30 pages
-    // were seen).
+    // however many pages it read before the edit.
     expect(scrolled.calls.addedObjects ?? 0).toBeLessThanOrEqual(1);
     expect(scrolled.calls.contentObjects ?? 0).toBeLessThanOrEqual(1);
     expect(fresh.calls.addedObjects ?? 0).toBeLessThanOrEqual(1);

@@ -164,7 +164,7 @@ async function world() {
     });
   };
   /** Shows `first` to `last` with `current` the current page, as a zoomed-out view does. */
-  const show = async (current: number, first: number, last: number) => {
+  const show = async ({ current, first, last }: { current: number; first: number; last: number }) => {
     view = { ...view, currentPage: current, visibleRange: { first, last } };
     for (const listener of [...viewListeners]) listener();
     await settled();
@@ -348,7 +348,7 @@ describe("a page a step changed out of view", () => {
     await settled();
     reads.added.length = 0;
 
-    await show(0, 0, 6);
+    await show({ current: 0, first: 0, last: 6 });
 
     expect(reads.added).toContain(5);
     expect(controller.itemsOn(5).map((item) => item.id)).toEqual(["new5"]);
