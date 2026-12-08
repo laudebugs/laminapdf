@@ -24,12 +24,13 @@ import {
   sessionStarted,
   type ToastQueue,
   useCommands,
+  useLatest,
   usePhone,
   useStoreState,
 } from "@laminapdf/ui";
 import type { ProtectFlow } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN, FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
@@ -55,9 +56,14 @@ export type { EditMenuId } from "./edit-menu.ts";
 function useLater(open: boolean): Later | undefined {
   const [later, setLater] = useState<Later | undefined>(undefined);
   useEffect(() => {
-    if (open && later === undefined) void import("./later.ts").then(setLater, reportError);
+    if (open && later === undefined) void loadLater().then(setLater, reportError);
   }, [open, later]);
   return later;
+}
+
+/** Loads later.ts: outside the hook, as the React Compiler can't compile a function with an `import()` in it. */
+function loadLater(): Promise<Later> {
+  return import("./later.ts");
 }
 
 /** A store's subscribe with nothing to hear, for the session while no document is open. */
@@ -145,14 +151,13 @@ function useSaveFlow(
   later: Later | undefined,
 ): SaveFlow | undefined {
   const { engine, viewer, platform, toasts } = reader;
-  const name = useRef(reader.fileName);
-  name.current = reader.fileName;
+  const name = useLatest(reader.fileName);
   return useMemo(
     () =>
       later === undefined || viewer === undefined
         ? undefined
         : new later.SaveFlow({ engine, viewer, platform, toasts, fileName: () => name.current ?? "" }),
-    [engine, viewer, platform, toasts, later],
+    [engine, viewer, platform, toasts, later, name],
   );
 }
 

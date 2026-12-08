@@ -469,6 +469,7 @@ export {
 export { useShell } from "./shell/use-shell.js";
 export {
   type ExternalStore,
+  useLatest,
   useMediaQuery,
   useReaderState,
   useStoreState,
