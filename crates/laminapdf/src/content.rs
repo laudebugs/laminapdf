@@ -133,18 +133,15 @@ impl Document {
     ///
     /// Added in 0.8.0.
     pub fn path_details(&self, index: u32, object: ObjectRef) -> Result<PathDetails> {
-        let frame = {
-            let pages = self.ops().pages()?;
-            usize::try_from(index)
-                .ok()
-                .and_then(|i| pages.get(i))
-                .ok_or(Error::PageIndexOutOfRange {
-                    index,
-                    count: u32::try_from(pages.len()).unwrap_or(u32::MAX),
-                })?
-                .frame()?
-        };
-        self.with_reading(index, |reading| {
+        // The frame is the page's as it is now; the reading holds only what its content draws.
+        let page = self.page_id(index)?;
+        let frame = self
+            .ops()
+            .pages()?
+            .by_id(&page)
+            .ok_or(laminapdf_ops::Error::UnknownPage(page.clone()))?
+            .frame()?;
+        self.with_reading_of(&page, |reading| {
             let ir = reading.content();
             let reference = laminapdf_content::ContentObjectRef {
                 owner: ContentOwner::Page(reading.page().clone()),
@@ -228,11 +225,7 @@ impl Document {
     /// Added in 0.7.0.
     pub fn plan_edit_text(&self, op: &EditText) -> Result<TextEditReport> {
         let doc = self.ops();
-        self.readings.borrow_mut().with(
-            &op.page,
-            || Ok(PageReading::read(doc, &op.page)?),
-            |reading| Ok(reading.plan_edit_text(doc, op, doc.blobs())?),
-        )
+        self.with_reading_of(&op.page, |reading| Ok(reading.plan_edit_text(doc, op, doc.blobs())?))
     }
 
     /// What each match of a [`ReplaceText`] would do, without doing it: for every edit, in the
@@ -254,14 +247,23 @@ impl Document {
             .collect())
     }
 
-    /// Runs `read` over page `index` as read for editing: interpreted once, then kept until an
-    /// edit touches the page.
-    fn with_reading<T>(&self, index: u32, read: impl FnOnce(&mut PageReading) -> Result<T>) -> Result<T> {
+    /// Runs `use_reading` over page `index` as read for editing: interpreted once, then kept
+    /// until an edit touches the page.
+    fn with_reading<T>(&self, index: u32, use_reading: impl FnOnce(&mut PageReading) -> Result<T>) -> Result<T> {
+        self.with_reading_of(&self.page_id(index)?, use_reading)
+    }
+
+    /// As [`Document::with_reading`], for the page `page` names. The kept readings stay borrowed
+    /// while `use_reading` runs, so it must not read the document through them again.
+    fn with_reading_of<T>(
+        &self,
+        page: &laminapdf_model::PageId,
+        use_reading: impl FnOnce(&mut PageReading) -> Result<T>,
+    ) -> Result<T> {
         let doc = self.ops();
-        let page = self.page_id(index)?;
         self.readings
             .borrow_mut()
-            .with(&page, || Ok(PageReading::read(doc, &page)?), read)
+            .kept_or_read(page, || Ok(PageReading::read(doc, page)?), use_reading)
     }
 
     /// The [`PageId`](laminapdf_model::PageId) of page `index`.

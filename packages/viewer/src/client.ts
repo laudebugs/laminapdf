@@ -89,7 +89,8 @@ import {
   PRIORITY,
   type PrintOptions,
   type Priority,
-  pageReadQueueing,
+  pageReadKey,
+  pageReadPriority,
   type RenderedBitmap,
   type Result,
   renderKey,
@@ -264,7 +265,10 @@ export class ViewerClient {
   #drawing: string | undefined;
   /** The render that was drawing when the worker crashed or was stopped: it isn't sent again. */
   #lost: string | undefined;
-  /** Document calls sent so far: any may change a page, so a page read after one never shares a call with one before. */
+  /**
+   * Document calls sent so far, read-only ones too: any may change a page, so a page read sent
+   * after one never shares a worker call with one sent before.
+   */
   #documentCalls = 0;
 
   private constructor(pdf: WorkerClient, options: ViewerOptions) {
@@ -375,12 +379,11 @@ export class ViewerClient {
     target: { readonly page: number; readonly object?: ObjectRef },
     options: PageReadOptions = {},
   ): Promise<Result<M>> {
-    const read = { method, document: this.#document?.id ?? 0, changes: this.#documentCalls, ...target };
-    const { priority, key } = pageReadQueueing(read, options.urgent === true);
+    const read = { method, document: this.#document?.id ?? 0, documentCalls: this.#documentCalls, ...target };
     try {
       return (await this.#pdf.request(method, params, {
-        priority,
-        key,
+        priority: pageReadPriority(options),
+        key: pageReadKey(read),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       })) as Result<M>;
     } catch (e) {
@@ -697,9 +700,9 @@ export class ViewerClient {
   }
 
   /** The objects Lamina PDF added to page `index` as page content, in painting order, as the open document's edits leave them. */
-  async addedObjects(index: number, call?: PageReadOptions): Promise<AddedObject[]> {
+  async addedObjects(index: number, options?: PageReadOptions): Promise<AddedObject[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.#readPage("addedObjects", [index, this.#document?.id ?? 0], { page: index }, call);
+    return this.#readPage("addedObjects", [index, this.#document?.id ?? 0], { page: index }, options);
   }
 
   /** The page marks on every page of the open document, as its edits leave them: one list for each page, in page order. */
@@ -715,21 +718,21 @@ export class ViewerClient {
   }
 
   /** The objects page `index` draws, in painting order, as the open document's edits leave them, with their boxes in page space. */
-  async contentObjects(index: number, call?: PageReadOptions): Promise<PageObject[]> {
+  async contentObjects(index: number, options?: PageReadOptions): Promise<PageObject[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.#readPage("contentObjects", [index, this.#document?.id ?? 0], { page: index }, call);
+    return this.#readPage("contentObjects", [index, this.#document?.id ?? 0], { page: index }, options);
   }
 
   /** The points and the paint of the path `object` on page `index`, as the open document's edits leave them. */
-  async pathDetails(index: number, object: ObjectRef, call?: PageReadOptions): Promise<PathDetails> {
+  async pathDetails(index: number, object: ObjectRef, options?: PageReadOptions): Promise<PathDetails> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.#readPage("pathDetails", [index, object, this.#document?.id ?? 0], { page: index, object }, call);
+    return this.#readPage("pathDetails", [index, object, this.#document?.id ?? 0], { page: index, object }, options);
   }
 
   /** The runs of text page `index` shows, as the open document's edits leave them, with their boxes in page space. */
-  async textRuns(index: number, call?: PageReadOptions): Promise<ContentTextRun[]> {
+  async textRuns(index: number, options?: PageReadOptions): Promise<ContentTextRun[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.#readPage("textRuns", [index, this.#document?.id ?? 0], { page: index }, call);
+    return this.#readPage("textRuns", [index, this.#document?.id ?? 0], { page: index }, options);
   }
 
   /**

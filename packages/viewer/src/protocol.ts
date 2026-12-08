@@ -1080,7 +1080,7 @@ export const PRIORITY: { readonly [P in Priority | "read" | "document"]: number 
   background: 1,
 });
 
-/** Edit mode's reads of one page, which queue as {@link pageReadQueueing} says. */
+/** Edit mode's reads of one page, which queue by {@link pageReadPriority} and {@link pageReadKey}. */
 export type PageReadMethod = "addedObjects" | "contentObjects" | "textRuns" | "pathDetails";
 
 /** One of Edit mode's reads of a page, as the client sends it. */
@@ -1091,20 +1091,28 @@ export interface PageRead {
   readonly page: number;
   /** The path `pathDetails` reads. */
   readonly object?: ObjectRef;
-  /** How many document calls the client had sent before this read: any of them may have changed the page. */
-  readonly changes: number;
+  /**
+   * How many document calls the client had sent before this read. Every call at document priority
+   * counts, read-only ones too: any of them may have changed the page.
+   */
+  readonly documentCalls: number;
 }
 
 /**
- * How `read` queues in the worker. It waits for the visible tiles (`PRIORITY.read`) unless a
- * person waits on it (`urgent`: a press on a page not read yet), when it runs before them. Its key
- * is shared by the same read of the same page until the client sends another document call, so
- * repeats run once and none answers with the page as it was before an edit.
+ * Where a page read queues: after the visible tiles (`PRIORITY.read`), or before them when a
+ * person waits on it (`urgent`: a press on a page not read yet).
  */
-export function pageReadQueueing(read: PageRead, urgent: boolean): { readonly priority: number; readonly key: string } {
-  const priority = urgent ? PRIORITY.document : PRIORITY.read;
-  const key = JSON.stringify([read.method, read.document, read.page, read.changes, read.object ?? null]);
-  return { priority, key };
+export function pageReadPriority(options: { readonly urgent?: boolean }): number {
+  return options.urgent === true ? PRIORITY.document : PRIORITY.read;
+}
+
+/**
+ * The coalescing key of a page read: the same read of the same page shares it until the client
+ * sends another document call, so repeats run once and none answers with the page as it was
+ * before an edit.
+ */
+export function pageReadKey(read: PageRead): string {
+  return JSON.stringify([read.method, read.document, read.page, read.documentCalls, read.object ?? null]);
 }
 
 /** The fields of a render key that say which pixels it holds (see {@link renderKey}). */

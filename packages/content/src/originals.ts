@@ -59,8 +59,11 @@ import {
 /** What Select over existing objects needs of Edit mode. */
 export interface OriginalsHost {
   /** The objects page `page` draws. */
-  readonly contentObjects: (page: number, read?: ContentRead) => Promise<PageObject[]>;
-  /** The points and paint of the path `ref` names on page `page`. */
+  readonly contentObjects: (page: number, how?: ContentRead) => Promise<PageObject[]>;
+  /**
+   * The points and paint of the path `ref` names on page `page`. Never urgent: the pick is made
+   * without them, and the inspector fills in once the page's tiles are drawn.
+   */
   readonly pathDetails: (page: number, ref: Original["ref"]) => Promise<PathDetails>;
   /** The objects Lamina PDF added to `page`. */
   readonly itemsOn: (page: number) => readonly Item[];
@@ -242,10 +245,10 @@ export class Originals {
   }
 
   /** Reads `pages` again; the pick keeps the objects it has, or those named by the change that asked. */
-  async read(pages: readonly number[], read?: ContentRead): Promise<void> {
+  async read(pages: readonly number[], how?: ContentRead): Promise<void> {
     const follow = this.#follow;
     this.#follow = undefined;
-    await Promise.all(pages.map((page) => this.#readPage(page, read)));
+    await Promise.all(pages.map((page) => this.#readPage(page, how)));
     // What the pick is now, not what it was before the page was read: a newer pick stays.
     const keep = follow ?? this.#pick?.objects.map((o) => ordinalOf(o.ref));
     const page = this.#pick?.page;
@@ -259,8 +262,8 @@ export class Originals {
     void this.#loadPaint();
   }
 
-  async #readPage(page: number, read: ContentRead | undefined): Promise<void> {
-    const objects = await this.#host.contentObjects(page, read).catch((error: unknown) => {
+  async #readPage(page: number, how: ContentRead | undefined): Promise<void> {
+    const objects = await this.#host.contentObjects(page, how).catch((error: unknown) => {
       console.error("contentObjects failed", error);
       return undefined;
     });

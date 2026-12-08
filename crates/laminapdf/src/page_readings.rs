@@ -1,5 +1,5 @@
 //! The pages an editor read lately, each kept as it was read until an edit touches it, so the
-//! reads of one page between edits interpret it once (E19 plan).
+//! reads of one page between edits interpret it once.
 
 use laminapdf_model::PageId;
 
@@ -22,17 +22,18 @@ impl<R> Default for PageReadings<R> {
 }
 
 impl<R> PageReadings<R> {
-    /// Runs `use_reading` over `page`'s reading, read with `read` unless it is kept, and keeps it
-    /// as the newest. A failed read keeps nothing.
-    pub(crate) fn with<T>(
+    /// Runs `use_reading` over `page`'s reading, loaded with `load` unless it is kept, and keeps it
+    /// as the newest. A failed load keeps nothing; a reading `use_reading` failed on is kept, since
+    /// a failed read or plan leaves it as the page is.
+    pub(crate) fn kept_or_read<T>(
         &mut self,
         page: &PageId,
-        read: impl FnOnce() -> Result<R>,
+        load: impl FnOnce() -> Result<R>,
         use_reading: impl FnOnce(&mut R) -> Result<T>,
     ) -> Result<T> {
         let mut reading = match self.kept.iter().position(|(kept, _)| kept == page) {
             Some(at) => self.kept.remove(at).1,
-            None => read()?,
+            None => load()?,
         };
         let used = use_reading(&mut reading);
         if self.kept.len() == KEPT_PAGES {
@@ -105,7 +106,7 @@ mod tests {
         let mut readings = PageReadings::default();
         for _ in 0..2 {
             readings
-                .with(
+                .kept_or_read(
                     &page(1),
                     || {
                         reads.set(reads.get() + 1);
@@ -122,7 +123,7 @@ mod tests {
     fn only_the_pages_read_last_are_kept() {
         let mut readings = PageReadings::default();
         for number in 0..=u32::try_from(KEPT_PAGES).unwrap() {
-            readings.with(&page(number), || Ok(()), |()| Ok(())).unwrap();
+            readings.kept_or_read(&page(number), || Ok(()), |()| Ok(())).unwrap();
         }
         assert_eq!(readings.kept.len(), KEPT_PAGES);
         assert!(readings.kept.iter().all(|(kept, ())| *kept != page(0)));

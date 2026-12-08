@@ -859,7 +859,7 @@ impl Document {
     }
 
     /// Starts a new revision after a change that names no pages (a save, a rebase): every cache
-    /// is dropped.
+    /// is dropped, the pages read for editing too.
     pub(crate) fn bump(&mut self) {
         self.bump_revision();
         #[cfg(feature = "content-edit")]
