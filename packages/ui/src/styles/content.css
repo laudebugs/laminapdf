@@ -11,10 +11,19 @@
     padding-inline: var(--paper-space-12);
   }
 
+  /* The context note at the toolbar row's end (A01): it starts at no width, so it never wraps onto
+     a line of its own, grows to its text's width where there is room and ends in an ellipsis where
+     there isn't. Its title gives the whole note on hover; screen readers read the status whole. */
   .paper-content-hint {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    max-inline-size: max-content;
     margin-inline-start: auto;
+    overflow: hidden;
     color: var(--paper-text-2);
     font: var(--paper-type-control);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .paper-content-geometry,

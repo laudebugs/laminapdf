@@ -77,7 +77,7 @@ export function RedactToolbar({ tool, preview, count, hint }: RedactToolbarProps
       >
         {laterMessage("redact.done")}
       </Button>
-      <span className="paper-content-hint" role="status">
+      <span className="paper-content-hint" role="status" title={hint}>
         {hint}
       </span>
     </Toolbar>
