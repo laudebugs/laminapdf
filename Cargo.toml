@@ -237,7 +237,7 @@ uuid = { version = "1.29.0", default-features = false, features = ["std", "v4"] 
 muda = { version = "=0.20.0", default-features = false }  # MIT OR Apache-2.0; Tauri's menus (the desktop app's tests)
 # The desktop reader's file watching (D3b): the OS's change events (FSEvents, inotify,
 # ReadDirectoryChangesW). CC0-1.0
-notify = { version = "=8.2.1", default-features = false, features = ["macos_fsevent"] }
+notify = { version = "=9.0.0", default-features = false, features = ["macos_fsevent"] }
 # A file's identity (inode, or Windows' file index), so a replaced file reads as changed. MIT OR Apache-2.0
 file-id = "=0.2.3"
 # The desktop reader's OS recent lists (laminapdf-desktop-os, D3b), at the versions Tauri already uses: AppKit's
