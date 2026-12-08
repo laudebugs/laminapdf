@@ -11,6 +11,7 @@ import {
   type AnnotationInspectorProps,
   BookmarkEditor,
   type BookmarkItem,
+  bookmarkWords,
   CalculationOrderDialog,
   ClaimBadges,
   ClaimsCheckDialog,
@@ -39,6 +40,7 @@ import {
   FlattenFormDialog,
   FormDesignToolbar,
   FormToolbar,
+  forbiddenReason,
   HistoryPanel,
   ImportErrorDialog,
   InvalidEntriesDialog,
@@ -824,6 +826,20 @@ const attachments: Example[] = [
   },
   {
     component: "AttachmentsPanel",
+    state: "Organise, a file whose permissions forbid changing its content",
+    element: () => (
+      <AttachmentsPanel
+        files={FILES}
+        organise
+        selected="e12.0"
+        checksum="matches"
+        locked={forbiddenReason(["edit"], "edit")}
+        {...FILE_ACTIONS}
+      />
+    ),
+  },
+  {
+    component: "AttachmentsPanel",
     state: "Organise, no files",
     element: () => <AttachmentsPanel files={[]} organise selected={undefined} {...FILE_ACTIONS} />,
   },
@@ -908,6 +924,13 @@ const bookmarks: Example[] = [
     component: "BookmarkEditor",
     state: "no bookmarks yet",
     element: () => <BookmarkEditor items={[]} {...BOOKMARK_ACTIONS} />,
+  },
+  {
+    component: "BookmarkEditor",
+    state: "a file whose permissions forbid changing its bookmarks",
+    element: () => (
+      <BookmarkEditor items={BOOKMARKS} locked={bookmarkWords("bookmarks.forbidden")} {...BOOKMARK_ACTIONS} />
+    ),
   },
 ];
 

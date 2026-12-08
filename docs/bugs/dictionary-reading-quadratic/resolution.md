@@ -8,7 +8,7 @@
 
 The index is an ordered map (`BTreeMap`), not a hash map. The keys come from untrusted files, and an ordered map's cost doesn't depend on a hash seed that a file could be built against.
 
-Keeping the index costs a little on removal and in memory. A removal drops its key from the index and moves the positions after it down by one, so it costs O(n), as removing from the `Vec` already did. A dictionary that drops below 32 entries discards its index. The index holds a copy of each key, so a large dictionary takes about twice the memory for its keys. Equality and `Debug` look at the entries alone.
+Keeping the index costs a little on removal and in memory. A removal drops its key from the index and moves the positions after it down by one, so it costs O(n), as removing from the `Vec` already did. A dictionary that drops below 32 entries discards its index. The index holds a copy of each key, so a large dictionary takes about twice the memory for its keys. Equality and `Debug` look at the entries alone. The index costs about 11 KB gzipped in each WASM module, after trimming; [ADR 0016](../../decisions/0016-package-design.md)'s amendment of 2026-12-08 raised the budgets for it.
 
 The same dictionaries after the fix:
 

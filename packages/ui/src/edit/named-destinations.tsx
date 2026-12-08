@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { Input } from "react-aria-components";
 import { Button, IconButton } from "../components/button.js";
 import { TextInput } from "../components/field.js";
+import { Notice } from "../components/notice.js";
 import { laterCountMessage, laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import { QuestionDialog } from "../overlays/question-dialog.js";
@@ -36,6 +37,11 @@ export interface NamedDestinationsDialogProps {
   readonly onDelete: (name: string) => void;
   /** Add `name` for the current view. */
   readonly onAdd: (name: string) => void;
+  /**
+   * Why the names can't change: the file's limits forbid changing its content (bit 4). Go to still
+   * works; Rename, Delete and Add are disabled, under the reason.
+   */
+  readonly locked?: string | undefined;
 }
 
 /** One row's name: as text, or the rename field. */
@@ -124,11 +130,13 @@ function Row({
         <IconButton
           icon="rename"
           label={laterMessage("named.rename", { name: row.name })}
+          isDisabled={props.locked !== undefined}
           onPress={() => setRenaming(row.name)}
         />
         <IconButton
           icon="delete"
           label={laterMessage("named.delete", { name: row.name })}
+          isDisabled={props.locked !== undefined}
           onPress={() => remove(row)}
         />
       </td>
@@ -181,10 +189,15 @@ function AddName({ props }: { props: NamedDestinationsDialogProps }): ReactNode 
   const usable = name !== "" && !props.destinations.some((d) => d.name === name);
   return (
     <div className="paper-named-add">
-      <TextInput label={laterMessage("named.newName")} value={adding} onChange={setAdding} />
+      <TextInput
+        label={laterMessage("named.newName")}
+        value={adding}
+        onChange={setAdding}
+        isDisabled={props.locked !== undefined}
+      />
       <Button
         icon="bookmark"
-        isDisabled={!usable}
+        isDisabled={!usable || props.locked !== undefined}
         onPress={() => {
           props.onAdd(name);
           setAdding("");
@@ -245,6 +258,7 @@ export function NamedDestinationsDialog(props: NamedDestinationsDialogProps): Re
           </Button>
         }
       >
+        {props.locked === undefined ? null : <Notice tone="warning" title={props.locked} />}
         <Table props={props} remove={remove} />
         <AddName props={props} />
       </Dialog>

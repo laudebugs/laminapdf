@@ -14,6 +14,7 @@ import { Button } from "../components/button.js";
 import { EmptyState } from "../components/empty-state.js";
 import { Select, TextArea } from "../components/field.js";
 import { keyTarget } from "../components/list-keys.js";
+import { Notice } from "../components/notice.js";
 import { laterMessage } from "../later-messages.js";
 import { QuestionDialog } from "../overlays/question-dialog.js";
 import {
@@ -48,6 +49,11 @@ export interface AttachmentsPanelProps {
   readonly files: readonly AttachmentData[];
   /** Organise mode: the files can be added, described and deleted. */
   readonly organise: boolean;
+  /**
+   * Why the files can't change in Organise: the file's limits forbid changing its content (bit 4).
+   * The controls stay, disabled, under the reason.
+   */
+  readonly locked?: string | undefined;
   /** The selected file's ID. */
   readonly selected: string | undefined;
   /** Select a file by its ID, to show its details. */
@@ -237,6 +243,7 @@ function DescriptionField({ file, props }: { file: AttachmentData; props: Attach
   return (
     <TextArea
       label={laterMessage("attachments.description")}
+      isDisabled={props.locked !== undefined}
       value={description}
       onChange={setDescription}
       onBlur={commit}
@@ -263,6 +270,7 @@ function RelationshipField({ file, props }: { file: AttachmentData; props: Attac
     <Select
       label={laterMessage("attachments.relationship")}
       description={meaning}
+      isDisabled={props.locked !== undefined}
       value={EDITABLE_RELATIONSHIPS.includes(relationship) ? relationship : "unspecified"}
       options={EDITABLE_RELATIONSHIPS.map((r) => ({ value: r, label: relationshipName(r) }))}
       onChange={(value) => props.onChange?.(file, { relationship: value })}
@@ -334,7 +342,13 @@ function Actions({ file, props }: { file: AttachmentData; props: AttachmentsPane
         {props.saveLabel}
       </Button>
       {props.organise && props.onDelete !== undefined ? (
-        <Button variant="danger" size={32} icon="delete" onPress={() => props.onDelete?.(file)}>
+        <Button
+          variant="danger"
+          size={32}
+          icon="delete"
+          isDisabled={props.locked !== undefined}
+          onPress={() => props.onDelete?.(file)}
+        >
           {laterMessage("attachments.delete")}
         </Button>
       ) : props.onEditInOrganise === undefined ? null : (
@@ -395,7 +409,7 @@ export function AttachmentsPanel(props: AttachmentsPanelProps): ReactNode {
       <header className="paper-attachments-header">
         <span className="paper-attachments-summary">{attachmentsSummary(files)}</span>
         {organise && props.onAdd !== undefined ? (
-          <Button variant="ghost" size={26} icon="plus" onPress={props.onAdd}>
+          <Button variant="ghost" size={26} icon="plus" isDisabled={props.locked !== undefined} onPress={props.onAdd}>
             {laterMessage("attachments.add")}
           </Button>
         ) : props.onEditInOrganise === undefined ? null : (
@@ -404,6 +418,7 @@ export function AttachmentsPanel(props: AttachmentsPanelProps): ReactNode {
           </Button>
         )}
       </header>
+      {organise && props.locked !== undefined ? <Notice tone="warning" title={props.locked} /> : null}
       {files.length === 0 ? (
         <EmptyState title={laterMessage("attachments.empty.title")} headingLevel={3} icon="paperclip">
           {laterMessage("attachments.empty.body")}
@@ -420,8 +435,11 @@ export function AttachmentsPanel(props: AttachmentsPanelProps): ReactNode {
           </Button>
         </div>
       )}
-      {organise && props.onDrop !== undefined ? (
-        <DropZone onDrop={props.onDrop} />
+      {organise ? (
+        // Locked, the notice above says why nothing can be dropped.
+        props.onDrop === undefined || props.locked !== undefined ? null : (
+          <DropZone onDrop={props.onDrop} />
+        )
       ) : (
         <p className="paper-attachments-note">{laterMessage("attachments.note")}</p>
       )}

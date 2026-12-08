@@ -7,6 +7,8 @@
 // Each reader hands this panel that part as `io`. Attachments never leave the device.
 
 import { type ReactNode, useEffect, useState } from "react";
+import type { EditSlice } from "../edit/edit-controls.js";
+import { blockedReason, forbiddenReason } from "../edit/outcome.js";
 import { laterMessage } from "../later-messages.js";
 import { message } from "../messages.js";
 import type { ToastQueue } from "../overlays/toast-region.js";
@@ -56,6 +58,8 @@ export interface AttachmentsTabState {
     | {
         /** Goes to page `index` (0-based). */
         goToPage(index: number): void;
+        /** The edit session, for whether the file's limits let Organise change its files. */
+        readonly edits?: ExternalStore<Pick<EditSlice, "blocked" | "forbidden">>;
       }
     | undefined;
 }
@@ -130,6 +134,20 @@ function useChecksum(
   return checksum?.id === file.id ? checksum.state : undefined;
 }
 
+/** An edit session with nothing blocked or forbidden, for a view that has none. */
+const NO_EDITS: ExternalStore<Pick<EditSlice, "blocked" | "forbidden">> = {
+  getState: () => ({ blocked: undefined }),
+  subscribe: () => () => undefined,
+};
+
+/**
+ * Why Organise can't change the files: the edit session is blocked, or the file's limits forbid
+ * changing its content (bit 4), which adding, describing or deleting a file needs.
+ */
+function useLocked(edits: ExternalStore<Pick<EditSlice, "blocked" | "forbidden">> | undefined) {
+  return useStoreState(edits ?? NO_EDITS, (s) => blockedReason(s.blocked) ?? forbiddenReason(s.forbidden, "edit"));
+}
+
 /** The kinds of portfolio column a row shows under its name: those the row doesn't show already. */
 const COLUMN_KINDS = new Set(["text", "date", "number", "created"]);
 
@@ -179,6 +197,7 @@ export function AttachmentsTab(props: AttachmentsTabProps): ReactNode {
   const collection = useStoreState(engine, (s) => s.collection);
   const pages = useStoreState(engine, (s) => s.pages);
   const viewer = useStoreState(engine, (s) => s.viewer);
+  const locked = useLocked(viewer?.edits);
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [program, setProgram] = useState<AttachmentData | undefined>(undefined);
   const [deleted, setDeleted] = useState(false);
@@ -206,6 +225,7 @@ export function AttachmentsTab(props: AttachmentsTabProps): ReactNode {
       <AttachmentsPanel
         files={files}
         organise={organising}
+        locked={organising ? locked : undefined}
         selected={shown?.id}
         onSelect={setSelected}
         pageName={(index) => pageLabel(pages, index)}

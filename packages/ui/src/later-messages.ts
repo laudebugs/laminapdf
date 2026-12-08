@@ -433,6 +433,8 @@ const EN = {
   "initialView.failed": "The initial view couldn't be changed. Nothing in the file changed.",
   "edit.bookmarks.failed": "Couldn’t change the bookmarks. Try again.",
   "edit.bookmarks.noPage": "No page is in view to point the bookmark at.",
+  "edit.bookmarks.forbidden":
+    "This file's permissions don't allow changing its bookmarks. Enter its permissions password (Protection in the status bar) to lift its limits.",
   "named.confirmDelete.none": "Links to {name}, in this file or from other files, will stop working.",
   "edit.bookmarks.start": "Edit bookmarks",
   "edit.bookmarks.done": "Done editing",
