@@ -34,6 +34,7 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 - The text of the touched pages forgotten after an edit, not of every page
 - `goTo` as one engine call over every step crossed, with one redraw, as the web's `goToStep` is
 - The root's narrow selectors and leaf readers, as E19e has them; `set_unsaved` sent when the value changes
+- `apps/desktop/src/editing.tsx` added to E19e's compiler bail-out test
 
 **Out of scope** (and which todo covers it)
 
@@ -56,6 +57,7 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 - [ ] `desktop-text.ts`: `forget(pages)`
 - [ ] The engine: undo or redo over N steps in one job, then one redraw; `desktop-edits.ts` `goTo` calls it
 - [ ] `editing.tsx`: E19e's selectors; `useUnsavedMark` sends on a change only
+- [ ] `compiler.test.ts`: the desktop's `editing.tsx`
 - [ ] The engine's bench: a move over 20 steps
 
 ## Acceptance criteria
@@ -80,7 +82,7 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 ## Docs to update
 
 - [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness): tick the to-do, record the bench's figure
-- `docs/agents/api-bindings.md` or `layout.md`: the read class and the batched move, where the desktop engine is described
+- `docs/agents/layout.md`: the read class and the batched move, where the desktop engine is described
 
 ## Risks and open questions
 
