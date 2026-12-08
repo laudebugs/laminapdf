@@ -151,9 +151,9 @@ describe("what one edit in Edit mode costs", () => {
     // Each page in view reads its links again after an edit, whichever page changed: no todo
     // lowers this yet.
     expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(14);
-    // React: one edit commits 15 times and renders the reader's root 6 times. E19e renders the
-    // root once at most.
-    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(15);
+    // React: one edit commits 15 times (16 in WebKit) and renders the reader's root 6 times.
+    // E19e renders the root once at most.
+    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(16);
     expect(Math.max(fresh.appRenders, scrolled.appRenders)).toBeLessThanOrEqual(6);
     await clean(watched);
   });
