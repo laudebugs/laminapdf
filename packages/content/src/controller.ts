@@ -240,7 +240,7 @@ export class ContentController {
    */
   #followed: EditHistory | undefined;
   /** How many of the controller's own edits are being made: the steps seen meanwhile wait for them. */
-  #applying = 0;
+  #ownEditsInFlight = 0;
   /** The pages of the steps seen while the controller's own edit was being made, which it reads with its own. */
   readonly #touchedMeanwhile = new Set<number>();
   /** Whether a step inserted, deleted or moved pages since the history was last followed: every page read is renumbered. */
@@ -513,8 +513,9 @@ export class ContentController {
       }),
       this.#viewer.edits.subscribe(() => this.#followHistory()),
     );
-    // Steps made in another mode while this one was off: their pages are read again, or marked old.
-    this.#followHistory();
+    // Steps made in another mode while this one was off: every page read is read again, or marked
+    // old, since a page moved or deleted there renumbered them out of this mode's sight.
+    this.#followHistory({ everyPageRead: true });
     // Text goes through the text-laying copy of the document, as Comment mode's text boxes do.
     this.#textCopy ??= this.#engine.editInTextCopy().catch((error: unknown) => {
       this.#textCopy = undefined;
@@ -879,7 +880,7 @@ export class ContentController {
 
   /** `#tryApply` without waiting its turn: for work already running in the queue. */
   async #applyNow(ops: readonly Op[], label: string, pages: readonly number[]): Promise<string | undefined> {
-    this.#applying += 1;
+    this.#ownEditsInFlight += 1;
     try {
       await this.#viewer.edits.apply(ops, label);
     } catch (error) {
@@ -894,7 +895,7 @@ export class ContentController {
       void this.#readOrMarkOld(this.#takeTouchedMeanwhile());
       return code;
     } finally {
-      this.#applying -= 1;
+      this.#ownEditsInFlight -= 1;
     }
     // The step it made was seen meanwhile and names these pages too: each is read once.
     await this.#readOrMarkOld([...new Set([...pages, ...this.#takeTouchedMeanwhile()])]);
@@ -1451,10 +1452,23 @@ export class ContentController {
 
   #prefetch(): void {
     if (this.#state.tool === "edit-text") this.#text.prefetch();
-    const current = this.#viewer.getState().currentPage;
+    const { currentPage: current, visibleRange } = this.#viewer.getState();
     for (const page of [current - 1, current, current + 1]) {
       const needsRead = !this.#items.has(page) || this.#stale.has(page);
       if (page >= 0 && needsRead && this.sizeOf(page) !== undefined) void this.#refresh([page]);
+    }
+    // A page marked old still draws what it held: one scrolled into view is read, however far
+    // from the current page it is (zoomed out, or two pages a row).
+    const oldInView = [...this.#stale].filter(
+      (page) => page >= visibleRange.first && page <= visibleRange.last && Math.abs(page - current) > 1,
+    );
+    if (oldInView.length > 0) void this.#refresh(oldInView);
+    // What was read of pages scrolled far away is forgotten, so it doesn't grow with the scroll.
+    for (const page of this.#items.keys()) {
+      if (Math.abs(page - current) > KEEP_READ_WITHIN && !this.#isWatched(page)) {
+        this.#items.delete(page);
+        this.#stale.delete(page);
+      }
     }
   }
 
@@ -1530,20 +1544,23 @@ export class ContentController {
    * an undo, a redo, a move to a step, or another mode's edit. The controller's own edit reads its
    * pages itself, once it is made.
    */
-  #followHistory(): void {
+  #followHistory({ everyPageRead = false } = {}): void {
     const history = this.#viewer.edits.getState().history;
     const before = this.#followed;
     this.#followed = history;
     // The first look has nothing read to bring up to date: it only notes where the history stands.
     if (before === undefined || before === history) return;
     const pages = new Set(pagesOfStepsBetween(before, history));
-    if (this.#reordered) {
-      // Every page read is numbered afresh: all of them are read again, or marked old.
+    // An emptied history (the worker restarted and lost the edits) names no steps it undid.
+    const emptied = history.steps.length === 0 && before.steps.length > 0;
+    if (this.#reordered || emptied || everyPageRead) {
+      // Every page read is numbered afresh, or holds what may be gone: all of them are read
+      // again, or marked old.
       this.#reordered = false;
       for (const page of this.#items.keys()) pages.add(page);
     }
     if (pages.size === 0) return;
-    if (this.#applying > 0) {
+    if (this.#ownEditsInFlight > 0) {
       for (const page of pages) this.#touchedMeanwhile.add(page);
       return;
     }

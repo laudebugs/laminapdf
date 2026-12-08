@@ -163,7 +163,15 @@ async function world() {
       shiftKey: false,
     });
   };
-  return { controller, viewer, reads, objects, step, scrollTo, press, reorderListeners };
+  /** Shows `first` to `last` with `current` the current page, as a zoomed-out view does. */
+  const show = async (current: number, first: number, last: number) => {
+    view = { ...view, currentPage: current, visibleRange: { first, last } };
+    for (const listener of [...viewListeners]) listener();
+    await settled();
+  };
+  /** The history empties, as when the worker restarts and loses the edits. */
+  const empty = () => follow(EMPTY);
+  return { controller, viewer, reads, objects, step, scrollTo, show, press, empty, reorderListeners };
 }
 
 /** Everything queued has run. */
@@ -263,6 +271,37 @@ describe("a step Edit mode didn't make", () => {
     // Pages 0 and 1 were read as the pages around the current one.
     expect(reads.added.sort()).toEqual([0, 1]);
   });
+
+  it("reads every page read before when it was made while Edit mode was off", async () => {
+    const { controller, reads, objects, step, scrollTo } = await world();
+    await scrollTo(0);
+    controller.leave();
+    reads.added.length = 0;
+
+    // Another mode moved pages: Edit mode heard no reorder, and the step names page 3 only.
+    objects.set(1, [picture("moved1")]);
+    step([3]);
+    controller.enter();
+    await settled();
+
+    expect(reads.added.sort()).toEqual([0, 1]);
+    expect(controller.itemsOn(1).map((item) => item.id)).toEqual(["moved1"]);
+  });
+
+  it("reads every page read before when the history empties", async () => {
+    const { controller, reads, objects, step, scrollTo, empty } = await world();
+    await scrollTo(0);
+    step([0]);
+    await settled();
+    reads.added.length = 0;
+
+    objects.set(1, [picture("lost1")]);
+    empty();
+    await settled();
+
+    expect(reads.added.sort()).toEqual([0, 1]);
+    expect(controller.itemsOn(1).map((item) => item.id)).toEqual(["lost1"]);
+  });
 });
 
 describe("a page a step changed out of view", () => {
@@ -298,5 +337,32 @@ describe("a page a step changed out of view", () => {
     await scrollTo(30);
     expect(reads.added).toContain(30);
     expect(controller.itemsOn(30).map((item) => item.id)).toEqual(["a30"]);
+  });
+
+  it("is read when a zoomed-out view shows it, away from the current page", async () => {
+    const { controller, reads, objects, step, scrollTo, show } = await world();
+    await scrollTo(5);
+    await scrollTo(0);
+    objects.set(5, [picture("new5")]);
+    step([5]);
+    await settled();
+    reads.added.length = 0;
+
+    await show(0, 0, 6);
+
+    expect(reads.added).toContain(5);
+    expect(controller.itemsOn(5).map((item) => item.id)).toEqual(["new5"]);
+  });
+});
+
+describe("a page scrolled far away", () => {
+  it("is forgotten though no step touched it", async () => {
+    const { controller, scrollTo } = await world();
+    await scrollTo(20);
+    expect(controller.itemsOn(20).map((item) => item.id)).toEqual(["a20"]);
+
+    await scrollTo(0);
+
+    expect(controller.itemsOn(20)).toEqual([]);
   });
 });
