@@ -47,6 +47,7 @@
     "@laminapdf/test-utils": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
     "react": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

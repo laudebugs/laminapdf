@@ -22,6 +22,7 @@ import {
   type Point,
   turnPoint,
 } from "./geometry.ts";
+import { type Shape, ShapeGroup, writeAttribute, writeHidden, writeStyle, writeStyles, writeText } from "./kept-dom.ts";
 import { lineWidth } from "./text-measure.ts";
 
 /** What the layer asks of Edit mode. */
@@ -129,29 +130,76 @@ export interface LayerView {
   readonly points?: PointsView;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+
+/** A page's size: in points as the document has it, or in CSS px as the viewer shows it. */
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The SVG of one page's overlay, part by part in painting order, each kept from frame to frame. */
+interface Shapes {
+  /** The selection's frame and the turning handle's stem. */
+  readonly selection: ShapeGroup;
+  /** The outline of the path whose points are edited, and the selected anchor's stems. */
+  readonly points: ShapeGroup;
+  readonly hover: ShapeGroup;
+  readonly guides: ShapeGroup;
+  readonly draft: ShapeGroup;
+  /** Edit text's dashed outlines of the lines that can be edited. */
+  readonly outlines: ShapeGroup;
+  readonly textHover: ShapeGroup;
+  readonly picks: ShapeGroup;
+}
+
+/** The font a line of the page's own text is typed in, and the line's width: what the box is fitted to. */
+interface RunFit {
+  /** In CSS px, as are `least`. */
+  readonly size: number;
+  readonly family: string;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  /** The line's width: the box is never narrower. */
+  readonly least: number;
+}
+
 /** One page's overlay. */
 interface Slot {
   readonly root: HTMLElement;
-  readonly svg: SVGSVGElement;
+  readonly shapes: Shapes;
   readonly handles: Map<HandleName | "turn", HTMLElement>;
   /** The marks for the anchors and handles of the points being edited, made as they are needed. */
   readonly points: HTMLElement[];
   readonly editor: HTMLTextAreaElement;
   /** The box a line of the page's own text is typed into. */
   readonly runEditor: HTMLInputElement;
+  runFit: RunFit | undefined;
   readonly labels: HTMLElement;
   /** The rectangle of the added box the editor last showed: another one is another box. */
   box: EditorView["rect"] | undefined;
   /** The version of the text the run editor last showed. */
   shown: number;
+  /** The page's CSS width as the viewer last gave it (0 before it has): the scale is read from it, not from the layout. */
   width: number;
-  height: number;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
+/** What of a view is on one page. */
+interface PageParts {
+  readonly selection: LayerView["selection"];
+  readonly points: PointsView | undefined;
+  readonly hover: Box | undefined;
+  readonly guides: readonly Guide[] | undefined;
+  readonly draft: Draft | undefined;
+  readonly editor: EditorView | undefined;
+  readonly outlines: readonly Box[] | undefined;
+  readonly textHover: Box | undefined;
+  readonly picks: readonly Box[];
+  readonly runEditor: RunEditorView | undefined;
+}
 
 /** A point of the page (page space) as a fraction of the page as shown, in a view turned by `rotation`. */
-function shownFraction(point: Point, size: { width: number; height: number }, rotation: number): Point {
+function shownFraction(point: Point, size: Size, rotation: number): Point {
   const x = point.x / size.width;
   const y = point.y / size.height;
   switch (rotation) {
@@ -166,13 +214,25 @@ function shownFraction(point: Point, size: { width: number; height: number }, ro
   }
 }
 
-/** The layer's DOM, one overlay per mounted page. */
+/**
+ * The layer's DOM, one overlay per mounted page. A view is drawn in the next animation frame, so
+ * the many pointer moves a frame can bring write the DOM once; `flush` draws at once. Only the
+ * pages the view names, or the last view drawn named, are drawn, and each part of a page's overlay
+ * keeps its nodes and writes only what changed.
+ */
 export class ContentLayer {
   readonly name = "content";
   readonly #viewer: Viewer;
   readonly #host: LayerHost;
   readonly #slots = new Map<number, Slot>();
+  /** The view to draw. */
   #view: LayerView = {};
+  /** The view the overlays show: the pages it names are drawn again to take its marks off. */
+  #drawn: LayerView = {};
+  /** Pages mounted, zoomed or invalidated since the last frame: drawn whatever the views name. */
+  readonly #stale = new Set<number>();
+  /** The animation frame that draws the view, while one is asked for. */
+  #frame: number | undefined;
   #stop: (() => void) | undefined;
 
   constructor(viewer: Viewer, host: LayerHost) {
@@ -189,7 +249,11 @@ export class ContentLayer {
   detach(): void {
     this.#stop?.();
     this.#stop = undefined;
+    if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+    this.#frame = undefined;
     this.#slots.clear();
+    this.#stale.clear();
+    this.#drawn = {};
   }
 
   /** The page's overlay element, to measure it against the pointer. */
@@ -199,12 +263,14 @@ export class ContentLayer {
 
   /** The text being typed, as it stands in the box. */
   typed(): string {
+    this.flush();
     for (const slot of this.#slots.values()) if (slot.root.dataset.typing === "") return slot.editor.value;
     return "";
   }
 
   /** The box text is typed into measured, in page points: its content's height. */
   typedHeight(page: number): number {
+    this.flush();
     const slot = this.#slots.get(page);
     const size = this.#host.pageSize(page);
     if (slot === undefined || size === undefined) return 0;
@@ -214,6 +280,7 @@ export class ContentLayer {
 
   /** Puts the caret in the box. */
   focusEditor(): void {
+    this.flush();
     for (const slot of this.#slots.values()) {
       if (slot.root.dataset.typing === "") {
         slot.editor.focus({ preventScroll: true });
@@ -225,6 +292,7 @@ export class ContentLayer {
 
   /** Puts `text` into the box at the caret. */
   insertAtCaret(text: string): void {
+    this.flush();
     for (const slot of this.#slots.values()) {
       if (slot.root.dataset.typing !== "") continue;
       const e = slot.editor;
@@ -235,10 +303,34 @@ export class ContentLayer {
     }
   }
 
-  /** Draws `view`. */
+  /**
+   * Draws `view` in the next animation frame. A box to type into that opens or closes does so at
+   * once: the focus must leave a box that closes before another key reaches it.
+   */
   show(view: LayerView): void {
+    const typingChanged =
+      view.editor?.rect !== this.#drawn.editor?.rect || view.text?.editor?.page !== this.#drawn.text?.editor?.page;
     this.#view = view;
-    for (const [page, slot] of this.#slots) this.#draw(page, slot);
+    this.#askFrame();
+    if (typingChanged) this.flush();
+  }
+
+  /** Draws the view now, if a frame was to draw it: for what must be on screen, or measured, at once. */
+  flush(): void {
+    if (this.#frame === undefined) return;
+    cancelAnimationFrame(this.#frame);
+    this.#frame = undefined;
+    const pages = new Set([...pagesOf(this.#view), ...pagesOf(this.#drawn), ...this.#stale]);
+    this.#stale.clear();
+    this.#drawn = this.#view;
+    for (const page of pages) {
+      const slot = this.#slots.get(page);
+      if (slot !== undefined) this.#draw(page, slot);
+    }
+  }
+
+  #askFrame(): void {
+    this.#frame ??= requestAnimationFrame(() => this.flush());
   }
 
   onMount(page: number, element: HTMLElement): void {
@@ -252,26 +344,7 @@ export class ContentLayer {
     const labels = document.createElement("div");
     labels.className = "lamina-content-labels";
     labels.setAttribute("aria-hidden", "true");
-    const editor = document.createElement("textarea");
-    editor.className = "lamina-content-editor";
-    editor.spellcheck = true;
-    editor.rows = 1;
-    editor.addEventListener("input", () => {
-      this.#host.onType(editor.value);
-      this.#fit(slot);
-    });
-    editor.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        this.#host.onTypeEnd("escape", null);
-      }
-    });
-    editor.addEventListener("focus", () => this.#host.onTypeResume());
-    editor.addEventListener("blur", (event) => {
-      // A box taken off the page loses the focus too; there is nothing of its to end.
-      if (!editor.hidden) this.#host.onTypeEnd("away", event.relatedTarget as Element | null);
-    });
+    const editor = this.#makeEditor(() => this.#fit(slot));
     const handles = new Map<HandleName | "turn", HTMLElement>();
     root.append(svg, labels);
     for (const name of [...HANDLES, "turn" as const]) {
@@ -289,28 +362,55 @@ export class ContentLayer {
       handles.set(name, handle);
       root.append(handle);
     }
-    const runEditor = this.#makeRunEditor();
+    const runEditor = this.#makeRunEditor(() => this.#fitRun(slot));
     root.append(editor, runEditor);
     element.append(root);
     const slot: Slot = {
       root,
-      svg,
+      shapes: makeShapes(svg),
       handles,
       points: [],
       editor,
       runEditor,
+      runFit: undefined,
       labels,
       box: undefined,
       shown: -1,
       width: 0,
-      height: 0,
     };
     this.#slots.set(page, slot);
-    this.#draw(page, slot);
+    this.#stale.add(page);
+    this.#askFrame();
   }
 
-  /** The one-line box for typing into the page's own text; its keys end or move the typing. */
-  #makeRunEditor(): HTMLInputElement {
+  /** The box for typing an added text box's text; `fit` grows it to what is typed. */
+  #makeEditor(fit: () => void): HTMLTextAreaElement {
+    const editor = document.createElement("textarea");
+    editor.className = "lamina-content-editor";
+    editor.spellcheck = true;
+    editor.rows = 1;
+    editor.hidden = true;
+    editor.addEventListener("input", () => {
+      this.#host.onType(editor.value);
+      fit();
+    });
+    editor.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.#host.onTypeEnd("escape", null);
+      }
+    });
+    editor.addEventListener("focus", () => this.#host.onTypeResume());
+    editor.addEventListener("blur", (event) => {
+      // A box taken off the page loses the focus too; there is nothing of its to end.
+      if (!editor.hidden) this.#host.onTypeEnd("away", event.relatedTarget as Element | null);
+    });
+    return editor;
+  }
+
+  /** The one-line box for typing into the page's own text; its keys end or move the typing, and `fit` widens it to what is typed. */
+  #makeRunEditor(fit: () => void): HTMLInputElement {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "lamina-content-editor lamina-content-run-editor";
@@ -320,7 +420,7 @@ export class ContentLayer {
     input.setAttribute("aria-describedby", "lamina-text-notice");
     input.addEventListener("input", () => {
       this.#host.onRunType(input.value);
-      this.#fitRun(input);
+      fit();
     });
     input.addEventListener("keydown", (event) => {
       const key = runKeyOf(event);
@@ -335,21 +435,16 @@ export class ContentLayer {
   }
 
   /** Widens the box to its text, never narrower than the line it covers. */
-  #fitRun(input: HTMLInputElement): void {
-    const least = Number(input.dataset.least ?? 0);
-    const size = Number.parseFloat(input.style.fontSize);
-    const wide = lineWidth(
-      input.value,
-      size,
-      input.style.fontFamily,
-      input.style.fontWeight === "700",
-      input.style.fontStyle === "italic",
-    );
-    input.style.inlineSize = `${Math.max(least, Math.ceil(wide) + 6)}px`;
+  #fitRun(slot: Slot): void {
+    const fit = slot.runFit;
+    if (fit === undefined) return;
+    const wide = lineWidth(slot.runEditor.value, fit.size, fit.family, fit.bold, fit.italic);
+    writeStyle(slot.runEditor, "inline-size", `${Math.max(fit.least, Math.ceil(wide) + 6)}px`);
   }
 
   /** Puts the caret in the box typed into a line of the page's own text. */
   focusRunEditor(): void {
+    this.flush();
     for (const slot of this.#slots.values()) {
       if (slot.runEditor.hidden) continue;
       slot.runEditor.focus({ preventScroll: true });
@@ -360,17 +455,32 @@ export class ContentLayer {
   onUnmount(page: number): void {
     this.#slots.get(page)?.root.remove();
     this.#slots.delete(page);
+    this.#stale.delete(page);
   }
 
-  onZoom(page: number): void {
+  onZoom(page: number, _element: HTMLElement, size: Size): void {
     const slot = this.#slots.get(page);
-    if (slot !== undefined) this.#draw(page, slot);
+    if (slot === undefined) return;
+    slot.width = size.width;
+    for (const group of Object.values(slot.shapes)) group.forget();
+    this.#stale.add(page);
+    this.#askFrame();
+  }
+
+  /**
+   * The page's content changed (an edit). The overlay draws the view, not the page, so the slot
+   * stays, and with it the box being typed into, its focus and its caret; a new size is a zoom.
+   */
+  onInvalidate(page: number, element: HTMLElement, size: Size): void {
+    this.onZoom(page, element, size);
   }
 
   /** CSS px per point on `slot`'s page. */
-  #scale(slot: Slot, size: { width: number; height: number }): number {
+  #scale(slot: Slot, size: Size): number {
     const shownWidth = this.#viewer.getState().rotation % 180 === 0 ? size.width : size.height;
-    return shownWidth === 0 ? 0 : slot.root.clientWidth / shownWidth;
+    // Before the viewer has given the page's size, the layout has it.
+    const cssWidth = slot.width > 0 ? slot.width : slot.root.clientWidth;
+    return shownWidth === 0 ? 0 : cssWidth / shownWidth;
   }
 
   /** Grows the box to the text typed in it, up to the bottom of the page. */
@@ -381,107 +491,61 @@ export class ContentLayer {
 
   #draw(page: number, slot: Slot): void {
     const size = this.#host.pageSize(page);
-    const view = this.#view;
+    // Without the page's size, nothing is drawn on it, so nothing below asks for a point of it.
+    const parts = partsOn(size === undefined ? {} : this.#view, page);
+    const pageSize = size ?? { width: 0, height: 0 };
     const rotation = this.#viewer.getState().rotation;
-    slot.svg.replaceChildren();
-    slot.labels.replaceChildren();
-    for (const handle of slot.handles.values()) handle.hidden = true;
-    for (const mark of slot.points) mark.hidden = true;
-    delete slot.root.dataset.typing;
-    if (size === undefined) return;
-    const at = (p: Point) => shownFraction(p, size, rotation);
-    const selection = view.selection?.page === page ? view.selection : undefined;
-    if (selection !== undefined) this.#drawSelection(slot, selection, size, at);
-    if (view.points?.page === page) this.#drawPoints(slot, view.points, at);
-    if (view.hover?.page === page) this.#drawHover(slot, view.hover.box, at);
-    if (view.guides?.page === page) this.#drawGuides(slot, view.guides.guides, size, at);
-    const draft = view.draft?.page === page ? view.draft : undefined;
-    if (draft !== undefined) this.#drawDraft(slot, draft, at);
-    const editor = view.editor?.page === page ? view.editor : undefined;
-    if (editor !== undefined) this.#place(slot, editor, size, at);
-    else if (!slot.editor.hidden) {
-      slot.editor.hidden = true;
-      // At once, not when the browser gets to it: a box opened next must be given its own text.
-      slot.editor.blur();
-    }
-    this.#drawText(slot, view.text, page, size, at);
+    const at = (p: Point) => shownFraction(p, pageSize, rotation);
+    const { selection, points } = parts;
+    const turn = selection === undefined ? undefined : this.#turnStem(slot, selection, pageSize, at);
+    slot.shapes.selection.draw(selection, () => (selection === undefined ? [] : selectionShapes(selection, turn, at)));
+    this.#placeHandles(slot, selection, turn, at);
+    slot.shapes.points.draw(points, () => (points === undefined ? [] : pointShapes(points, at)));
+    this.#placeMarks(slot, points, at);
+    slot.shapes.hover.draw(parts.hover, () =>
+      parts.hover === undefined ? [] : [boxShape(parts.hover, "lamina-content-hover", at)],
+    );
+    slot.shapes.guides.draw(parts.guides, () => (parts.guides ?? []).map((guide) => guideShape(guide, pageSize, at)));
+    this.#placeGuideLabels(slot, parts.guides ?? [], pageSize, at);
+    slot.shapes.draft.draw(parts.draft, () => (parts.draft === undefined ? [] : [draftShape(parts.draft, at)]));
+    slot.shapes.outlines.draw(parts.outlines, () => outlineShapes(parts.outlines ?? [], at));
+    slot.shapes.textHover.draw(parts.textHover, () =>
+      parts.textHover === undefined ? [] : [boxShape(parts.textHover, "lamina-content-hover", at)],
+    );
+    slot.shapes.picks.draw(parts.picks, () => parts.picks.map((box) => boxShape(box, "lamina-content-frame", at)));
+    this.#showEditor(slot, parts.editor, pageSize, at);
+    this.#showRunEditor(slot, parts.runEditor, pageSize, at);
   }
 
-  /** Edit text's marks on one page: the dashed outlines, the picked lines and the box typed into. */
-  #drawText(
-    slot: Slot,
-    text: TextView | undefined,
-    page: number,
-    size: { width: number; height: number },
-    at: (p: Point) => Point,
-  ): void {
-    const outlines = text?.outlines.get(page) ?? [];
-    if (outlines.length > 0) {
-      const d = outlines.map((box) => `M${quad(box, at)}Z`).join("");
-      slot.svg.append(shape("path", { d, class: "lamina-content-run-outline" }));
-    }
-    if (text?.hover?.page === page) this.#drawHover(slot, text.hover.box, at);
-    for (const pick of text?.picked ?? []) {
-      if (pick.page !== page) continue;
-      slot.svg.append(shape("polygon", { points: quad(pick.box, at, " ", ","), class: "lamina-content-frame" }));
-    }
-    const editor = text?.editor?.page === page ? text.editor : undefined;
-    if (editor === undefined) slot.runEditor.hidden = true;
-    else this.#placeRun(slot, editor, size, at);
-  }
-
-  /** Shows the box a line is typed into: over the line, at its size at this zoom, in its look. */
-  #placeRun(slot: Slot, editor: RunEditorView, size: { width: number; height: number }, at: (p: Point) => Point): void {
-    const [x0, y0, x1, y1] = editor.box;
-    const origin = at({ x: x0, y: y0 });
-    const e = slot.runEditor;
-    const scale = this.#scale(slot, size);
-    const turn = this.#viewer.getState().rotation;
-    e.hidden = false;
-    e.style.transformOrigin = "0 0";
-    e.style.transform = turn === 0 ? "" : `rotate(${turn}deg)`;
-    e.style.left = `${origin.x * 100}%`;
-    e.style.top = `${origin.y * 100}%`;
-    e.style.blockSize = `${Math.max((y1 - y0) * scale, 4)}px`;
-    e.style.lineHeight = `${Math.max((y1 - y0) * scale - 2, 2)}px`;
-    e.style.fontFamily = editor.family;
-    e.style.fontSize = `${editor.size * scale}px`;
-    e.style.fontWeight = editor.bold ? "700" : "400";
-    e.style.fontStyle = editor.italic ? "italic" : "normal";
-    e.dataset.least = String((x1 - x0) * scale);
-    e.setAttribute("aria-label", editor.label);
-    // The box shows the text the controller holds when it is set from outside (Revert) or is new.
-    if (slot.shown !== editor.version || (e.value !== editor.text && document.activeElement !== e)) {
-      e.value = editor.text;
-      slot.shown = editor.version;
-    }
-    this.#fitRun(e);
-  }
-
-  /** The selection's frame, its handles and the turning handle on its stem. */
-  #drawSelection(
+  /** Where the turning handle's stem runs, when the selection has one: 24 points beyond the top edge, which is 24 CSS px at 100 %. */
+  #turnStem(
     slot: Slot,
     selection: NonNullable<LayerView["selection"]>,
-    size: { width: number; height: number },
+    size: Size,
+    at: (p: Point) => Point,
+  ): { readonly from: Point; readonly to: Point } | undefined {
+    if (selection.locked || !selection.turn) return undefined;
+    const beyond = turnPoint(selection.frame, 24 / (this.#scale(slot, size) || 1));
+    return { from: at(handlePoint(selection.frame, "n")), to: at(beyond) };
+  }
+
+  /** The selection's handles and the turning handle at the end of `turn`; the rest hidden. */
+  #placeHandles(
+    slot: Slot,
+    selection: LayerView["selection"],
+    turn: { readonly to: Point } | undefined,
     at: (p: Point) => Point,
   ): void {
-    const points = corners(selection.frame).map(at);
-    slot.svg.append(
-      shape("polygon", { points: points.map((p) => `${p.x},${p.y}`).join(" "), class: "lamina-content-frame" }),
-    );
-    if (selection.locked) return;
-    for (const name of selection.handles) {
-      const handle = slot.handles.get(name);
-      if (handle !== undefined) place(handle, at(handlePoint(selection.frame, name)));
+    const shown = new Map<HandleName | "turn", Point>();
+    if (selection !== undefined && !selection.locked) {
+      for (const name of selection.handles) shown.set(name, at(handlePoint(selection.frame, name)));
     }
-    const turn = slot.handles.get("turn");
-    if (!selection.turn || turn === undefined) return;
-    // The turning handle sits 24 points beyond the top edge, which is 24 CSS px at 100 %.
-    const beyond = turnPoint(selection.frame, 24 / (this.#scale(slot, size) || 1));
-    const from = at(handlePoint(selection.frame, "n"));
-    const to = at(beyond);
-    slot.svg.append(stem(from, to));
-    place(turn, to);
+    if (turn !== undefined) shown.set("turn", turn.to);
+    for (const [name, handle] of slot.handles) {
+      const point = shown.get(name);
+      if (point === undefined) writeHidden(handle, true);
+      else place(handle, point);
+    }
   }
 
   /** The mark number `n` for an anchor or a handle, made the first time it is needed. */
@@ -501,166 +565,279 @@ export class ContentLayer {
     return mark;
   }
 
-  /** The dashed outline of the path being edited, its anchors as squares and the selected anchor's handles as circles on stems. */
-  #drawPoints(slot: Slot, view: PointsView, at: (p: Point) => Point): void {
-    const through = (x: number, y: number): string => {
-      const p = at({ x, y });
-      return `${p.x} ${p.y}`;
-    };
-    const d = view.outline.steps
-      .map((step) => {
-        if (typeof step === "string") return "Z";
-        if ("move" in step) return `M ${through(...step.move)}`;
-        if ("line" in step) return `L ${through(...step.line)}`;
-        const [x1, y1, x2, y2, x, y] = step.curve;
-        return `C ${through(x1, y1)} ${through(x2, y2)} ${through(x, y)}`;
-      })
-      .join(" ");
-    slot.svg.append(shape("path", { d, class: "lamina-content-path" }));
+  /** The anchors of the path being edited as squares and the selected anchor's handles as circles; marks left over hidden. */
+  #placeMarks(slot: Slot, view: PointsView | undefined, at: (p: Point) => Point): void {
     let n = 0;
     const put = (kind: PointKind, step: number, to: Point, selected: boolean): void => {
       const mark = this.#mark(slot, n);
       n += 1;
-      mark.className = `lamina-content-point lamina-content-point-${kind}${selected ? " is-selected" : ""}`;
-      mark.dataset.point = kind;
-      mark.dataset.step = String(step);
+      writeAttribute(
+        mark,
+        "class",
+        `lamina-content-point lamina-content-point-${kind}${selected ? " is-selected" : ""}`,
+      );
+      writeAttribute(mark, "data-point", kind);
+      writeAttribute(mark, "data-step", String(step));
       place(mark, at(to));
     };
-    for (const anchor of view.anchors) {
-      const selected = anchor.step === view.selected;
+    for (const anchor of view?.anchors ?? []) {
+      const selected = anchor.step === view?.selected;
       if (selected) {
-        for (const [kind, handle] of [
-          ["in", anchor.inHandle],
-          ["out", anchor.outHandle],
-        ] as const) {
-          if (handle === undefined) continue;
-          const [from, to] = [at(anchor.at), at(handle)];
-          slot.svg.append(stem(from, to));
-          put(kind, anchor.step, handle, false);
-        }
+        if (anchor.inHandle !== undefined) put("in", anchor.step, anchor.inHandle, false);
+        if (anchor.outHandle !== undefined) put("out", anchor.step, anchor.outHandle, false);
       }
       put("anchor", anchor.step, anchor.at, selected);
     }
+    for (const mark of slot.points.slice(n)) writeHidden(mark, true);
   }
 
-  /** The outline of the object under the pointer. */
-  #drawHover(slot: Slot, [x0, y0, x1, y1]: Box, at: (p: Point) => Point): void {
-    const points = [
-      { x: x0, y: y0 },
-      { x: x1, y: y0 },
-      { x: x1, y: y1 },
-      { x: x0, y: y1 },
-    ].map(at);
-    slot.svg.append(
-      shape("polygon", { points: points.map((p) => `${p.x},${p.y}`).join(" "), class: "lamina-content-hover" }),
-    );
+  /** The label of each snap guide a drag is on, in the margin where the guide starts. */
+  #placeGuideLabels(slot: Slot, guides: readonly Guide[], size: Size, at: (p: Point) => Point): void {
+    // The labels box holds only the labels made here.
+    const kept = [...slot.labels.children] as HTMLElement[];
+    guides.forEach((guide, i) => {
+      let label = kept[i];
+      if (label === undefined) {
+        label = document.createElement("span");
+        label.className = "lamina-content-guide-label";
+        slot.labels.append(label);
+      }
+      writeText(label, laterMessage(`content.guide.${guide.kind}`));
+      place(label, guideEnds(guide, size, at).from);
+    });
+    for (const extra of kept.slice(guides.length)) extra.remove();
   }
 
-  /** The snap guides a drag is on, each with its label in the margin. */
-  #drawGuides(
-    slot: Slot,
-    guides: readonly Guide[],
-    size: { width: number; height: number },
-    at: (p: Point) => Point,
-  ): void {
-    for (const guide of guides) {
-      const across = guide.axis === "x";
-      const from = at(across ? { x: guide.at, y: 0 } : { x: 0, y: guide.at });
-      const to = at(across ? { x: guide.at, y: size.height } : { x: size.width, y: guide.at });
-      slot.svg.append(
-        shape("line", {
-          x1: String(from.x),
-          y1: String(from.y),
-          x2: String(to.x),
-          y2: String(to.y),
-          class: "lamina-content-guide",
-        }),
-      );
-      const label = document.createElement("span");
-      label.className = "lamina-content-guide-label";
-      label.textContent = laterMessage(`content.guide.${guide.kind}`);
-      place(label, from);
-      slot.labels.append(label);
+  /** Shows the box text is typed into, sized to the page's scale, or hides it. */
+  #showEditor(slot: Slot, editor: EditorView | undefined, size: Size, at: (p: Point) => Point): void {
+    const e = slot.editor;
+    const typing = editor !== undefined;
+    if ((slot.root.dataset.typing === "") !== typing) {
+      if (typing) slot.root.dataset.typing = "";
+      else delete slot.root.dataset.typing;
     }
-  }
-
-  #drawDraft(slot: Slot, draft: Draft, at: (p: Point) => Point): void {
-    const attrs = { class: "lamina-content-draft" };
-    switch (draft.kind) {
-      case "box": {
-        const [x0, y0, x1, y1] = draft.box;
-        const points = [
-          { x: x0, y: y0 },
-          { x: x1, y: y0 },
-          { x: x1, y: y1 },
-          { x: x0, y: y1 },
-        ].map(at);
-        slot.svg.append(shape("polygon", { ...attrs, points: points.map((p) => `${p.x},${p.y}`).join(" ") }));
-        break;
+    if (editor === undefined) {
+      if (!e.hidden) {
+        e.hidden = true;
+        // At once, not when the browser gets to it: a box opened next must be given its own text.
+        e.blur();
       }
-      case "ellipse": {
-        const [x0, y0, x1, y1] = draft.box;
-        const a = at({ x: x0, y: y0 });
-        const b = at({ x: x1, y: y1 });
-        slot.svg.append(
-          shape("ellipse", {
-            ...attrs,
-            cx: String((a.x + b.x) / 2),
-            cy: String((a.y + b.y) / 2),
-            rx: String(Math.abs(b.x - a.x) / 2),
-            ry: String(Math.abs(b.y - a.y) / 2),
-          }),
-        );
-        break;
-      }
-      case "line": {
-        const a = at(draft.from);
-        const b = at(draft.to);
-        slot.svg.append(
-          shape("line", { ...attrs, x1: String(a.x), y1: String(a.y), x2: String(b.x), y2: String(b.y) }),
-        );
-        break;
-      }
-      case "polygon": {
-        const points = draft.points
-          .map(at)
-          .map((p) => `${p.x},${p.y}`)
-          .join(" ");
-        slot.svg.append(shape(draft.closed ? "polygon" : "polyline", { ...attrs, points }));
-        break;
-      }
+      return;
     }
-  }
-
-  /** Shows the box text is typed into, sized to the page's scale. */
-  #place(slot: Slot, editor: EditorView, size: { width: number; height: number }, at: (p: Point) => Point): void {
     const [x0, y0, x1] = editor.rect;
     const origin = at({ x: x0, y: y0 });
-    const e = slot.editor;
     const scale = this.#scale(slot, size);
-    slot.root.dataset.typing = "";
-    e.hidden = false;
     // A view turned a quarter or more turns the typed text with the page: about the box's top-left corner.
     const turn = this.#viewer.getState().rotation;
-    e.style.transformOrigin = "0 0";
-    e.style.transform = turn === 0 ? "" : `rotate(${turn}deg)`;
-    e.style.left = `${origin.x * 100}%`;
-    e.style.top = `${origin.y * 100}%`;
-    e.style.inlineSize = `${(x1 - x0) * scale}px`;
-    e.style.fontFamily = editor.style.family;
-    e.style.fontSize = `${editor.style.size * scale}px`;
-    e.style.color = editor.style.color;
-    e.style.fontWeight = editor.style.bold ? "700" : "400";
-    e.style.fontStyle = editor.style.italic ? "italic" : "normal";
-    e.style.textAlign = editor.style.align;
-    e.setAttribute("aria-label", editor.label);
+    writeHidden(e, false);
+    const restyled = writeStyles(e, {
+      "transform-origin": "0 0",
+      transform: turn === 0 ? "" : `rotate(${turn}deg)`,
+      left: `${origin.x * 100}%`,
+      top: `${origin.y * 100}%`,
+      "inline-size": `${(x1 - x0) * scale}px`,
+      "font-family": editor.style.family,
+      "font-size": `${editor.style.size * scale}px`,
+      color: editor.style.color,
+      "font-weight": editor.style.bold ? "700" : "400",
+      "font-style": editor.style.italic ? "italic" : "normal",
+      "text-align": editor.style.align,
+    });
+    writeAttribute(e, "aria-label", editor.label);
     // Another box takes its own text, focused or not; the same one keeps what it holds, which is
     // what was typed, even without the focus (the inspector or the symbol picker has it) and even
     // when the keys came without an input event, as WebKitGTK's and WebView2's WebDriver send them.
-    if (slot.box !== editor.rect) e.value = editor.text;
+    const another = slot.box !== editor.rect;
+    if (another) e.value = editor.text;
     slot.box = editor.rect;
-    this.#fit(slot);
+    // Fitting reads the box's layout, so only a box whose look or text changed is fitted again.
+    if (restyled || another) this.#fit(slot);
   }
+
+  /** Shows the box a line is typed into: over the line, at its size at this zoom, in its look; or hides it. */
+  #showRunEditor(slot: Slot, editor: RunEditorView | undefined, size: Size, at: (p: Point) => Point): void {
+    const e = slot.runEditor;
+    if (editor === undefined) {
+      writeHidden(e, true);
+      return;
+    }
+    const [x0, y0, x1, y1] = editor.box;
+    const origin = at({ x: x0, y: y0 });
+    const scale = this.#scale(slot, size);
+    const turn = this.#viewer.getState().rotation;
+    writeHidden(e, false);
+    writeStyles(e, {
+      "transform-origin": "0 0",
+      transform: turn === 0 ? "" : `rotate(${turn}deg)`,
+      left: `${origin.x * 100}%`,
+      top: `${origin.y * 100}%`,
+      "block-size": `${Math.max((y1 - y0) * scale, 4)}px`,
+      "line-height": `${Math.max((y1 - y0) * scale - 2, 2)}px`,
+      "font-family": editor.family,
+      "font-size": `${editor.size * scale}px`,
+      "font-weight": editor.bold ? "700" : "400",
+      "font-style": editor.italic ? "italic" : "normal",
+    });
+    writeAttribute(e, "aria-label", editor.label);
+    slot.runFit = {
+      size: editor.size * scale,
+      family: editor.family,
+      bold: editor.bold,
+      italic: editor.italic,
+      least: (x1 - x0) * scale,
+    };
+    // The box shows the text the controller holds when it is set from outside (Revert) or is new.
+    if (slot.shown !== editor.version || (e.value !== editor.text && document.activeElement !== e)) {
+      e.value = editor.text;
+      slot.shown = editor.version;
+    }
+    this.#fitRun(slot);
+  }
+}
+
+/** The parts of a page's SVG, made in painting order. */
+function makeShapes(svg: SVGSVGElement): Shapes {
+  return {
+    selection: new ShapeGroup(svg),
+    points: new ShapeGroup(svg),
+    hover: new ShapeGroup(svg),
+    guides: new ShapeGroup(svg),
+    draft: new ShapeGroup(svg),
+    outlines: new ShapeGroup(svg),
+    textHover: new ShapeGroup(svg),
+    picks: new ShapeGroup(svg),
+  };
+}
+
+/** The pages `view` draws on. */
+function pagesOf(view: LayerView): number[] {
+  const { text } = view;
+  const pages = [
+    view.selection?.page,
+    view.points?.page,
+    view.hover?.page,
+    view.guides?.page,
+    view.draft?.page,
+    view.editor?.page,
+    ...(text?.outlines.keys() ?? []),
+    ...(text?.picked.map((pick) => pick.page) ?? []),
+    text?.hover?.page,
+    text?.editor?.page,
+  ];
+  return pages.filter((page) => page !== undefined);
+}
+
+/** What of `view` is on `page`. */
+function partsOn(view: LayerView, page: number): PageParts {
+  const on = <T extends { readonly page: number }>(part: T | undefined): T | undefined =>
+    part?.page === page ? part : undefined;
+  const { text } = view;
+  return {
+    selection: on(view.selection),
+    points: on(view.points),
+    hover: on(view.hover)?.box,
+    guides: on(view.guides)?.guides,
+    draft: on(view.draft),
+    editor: on(view.editor),
+    outlines: text?.outlines.get(page),
+    textHover: on(text?.hover)?.box,
+    picks: (text?.picked ?? []).filter((pick) => pick.page === page).map((pick) => pick.box),
+    runEditor: on(text?.editor),
+  };
+}
+
+/** The selection's frame, and the turning handle's stem when it has one. */
+function selectionShapes(
+  selection: NonNullable<LayerView["selection"]>,
+  turn: { readonly from: Point; readonly to: Point } | undefined,
+  at: (p: Point) => Point,
+): Shape[] {
+  const frame = polygon(corners(selection.frame).map(at), "lamina-content-frame");
+  return turn === undefined ? [frame] : [frame, stem(turn.from, turn.to)];
+}
+
+/** The dashed outline of the path being edited, and the stems of the selected anchor's handles. */
+function pointShapes(view: PointsView, at: (p: Point) => Point): Shape[] {
+  const through = (x: number, y: number): string => {
+    const p = at({ x, y });
+    return `${p.x} ${p.y}`;
+  };
+  const d = view.outline.steps
+    .map((step) => {
+      if (typeof step === "string") return "Z";
+      if ("move" in step) return `M ${through(...step.move)}`;
+      if ("line" in step) return `L ${through(...step.line)}`;
+      const [x1, y1, x2, y2, x, y] = step.curve;
+      return `C ${through(x1, y1)} ${through(x2, y2)} ${through(x, y)}`;
+    })
+    .join(" ");
+  const shapes: Shape[] = [{ tag: "path", attributes: { d, class: "lamina-content-path" } }];
+  const selected = view.anchors.find((anchor) => anchor.step === view.selected);
+  for (const handle of [selected?.inHandle, selected?.outHandle]) {
+    if (selected !== undefined && handle !== undefined) shapes.push(stem(at(selected.at), at(handle)));
+  }
+  return shapes;
+}
+
+/** Where a snap guide runs across the page, as shown. */
+function guideEnds(guide: Guide, size: Size, at: (p: Point) => Point): { readonly from: Point; readonly to: Point } {
+  const across = guide.axis === "x";
+  return {
+    from: at(across ? { x: guide.at, y: 0 } : { x: 0, y: guide.at }),
+    to: at(across ? { x: guide.at, y: size.height } : { x: size.width, y: guide.at }),
+  };
+}
+
+/** A snap guide a drag is on: a dashed line across the page. */
+function guideShape(guide: Guide, size: Size, at: (p: Point) => Point): Shape {
+  const { from, to } = guideEnds(guide, size, at);
+  return line(from, to, "lamina-content-guide");
+}
+
+/** The outline of what a tool is drawing. */
+function draftShape(draft: Draft, at: (p: Point) => Point): Shape {
+  const className = "lamina-content-draft";
+  switch (draft.kind) {
+    case "box":
+      return boxShape(draft.box, className, at);
+    case "ellipse": {
+      const [x0, y0, x1, y1] = draft.box;
+      const a = at({ x: x0, y: y0 });
+      const b = at({ x: x1, y: y1 });
+      return {
+        tag: "ellipse",
+        attributes: {
+          class: className,
+          cx: String((a.x + b.x) / 2),
+          cy: String((a.y + b.y) / 2),
+          rx: String(Math.abs(b.x - a.x) / 2),
+          ry: String(Math.abs(b.y - a.y) / 2),
+        },
+      };
+    }
+    case "line":
+      return line(at(draft.from), at(draft.to), className);
+    case "polygon": {
+      const points = draft.points.map(at);
+      return draft.closed
+        ? polygon(points, className)
+        : { tag: "polyline", attributes: { class: className, points: pointList(points) } };
+    }
+  }
+}
+
+/** Edit text's dashed outlines of `boxes`, as one path; none without a box. */
+function outlineShapes(boxes: readonly Box[], at: (p: Point) => Point): Shape[] {
+  if (boxes.length === 0) return [];
+  const d = boxes
+    .map(
+      (box) =>
+        `M${boxCorners(box, at)
+          .map((p) => `${p.x} ${p.y}`)
+          .join("L")}Z`,
+    )
+    .join("");
+  return [{ tag: "path", attributes: { d, class: "lamina-content-run-outline" } }];
 }
 
 /** The key that ends or moves typing in a line of the page's own text, if `event` is one. */
@@ -671,40 +848,44 @@ function runKeyOf(event: KeyboardEvent): "enter" | "escape" | "tab" | "shift-tab
   return undefined;
 }
 
-/** The four corners of `box` as shown, written as path or polygon points. */
-function quad([x0, y0, x1, y1]: Box, at: (p: Point) => Point, between = "L", within = " "): string {
+/** The four corners of `box` as shown. */
+function boxCorners([x0, y0, x1, y1]: Box, at: (p: Point) => Point): Point[] {
   return [
     { x: x0, y: y0 },
     { x: x1, y: y0 },
     { x: x1, y: y1 },
     { x: x0, y: y1 },
-  ]
-    .map(at)
-    .map((p) => `${p.x}${within}${p.y}`)
-    .join(between);
+  ].map(at);
 }
 
-/** Puts `element` at the fraction `at` of the page. */
-function place(element: HTMLElement, at: Point): void {
-  element.style.left = `${at.x * 100}%`;
-  element.style.top = `${at.y * 100}%`;
-  element.hidden = false;
+/** `box` outlined, as shown. */
+function boxShape(box: Box, className: string, at: (p: Point) => Point): Shape {
+  return polygon(boxCorners(box, at), className);
 }
 
-/** An SVG element with `attributes`. */
-function shape(tag: string, attributes: Readonly<Record<string, string>>): SVGElement {
-  const element = document.createElementNS(SVG, tag);
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  return element;
+/** Points written as an SVG `points` list. */
+function pointList(points: readonly Point[]): string {
+  return points.map((p) => `${p.x},${p.y}`).join(" ");
+}
+
+function polygon(points: readonly Point[], className: string): Shape {
+  return { tag: "polygon", attributes: { class: className, points: pointList(points) } };
+}
+
+function line(from: Point, to: Point, className: string): Shape {
+  return {
+    tag: "line",
+    attributes: { class: className, x1: String(from.x), y1: String(from.y), x2: String(to.x), y2: String(to.y) },
+  };
 }
 
 /** The thin line from `from` to `to` that ties a handle to what it turns or bends. */
-function stem(from: Point, to: Point): SVGElement {
-  return shape("line", {
-    x1: String(from.x),
-    y1: String(from.y),
-    x2: String(to.x),
-    y2: String(to.y),
-    class: "lamina-content-stem",
-  });
+function stem(from: Point, to: Point): Shape {
+  return line(from, to, "lamina-content-stem");
+}
+
+/** Puts `element` at the fraction `at` of the page and shows it. */
+function place(element: HTMLElement, at: Point): void {
+  writeStyles(element, { left: `${at.x * 100}%`, top: `${at.y * 100}%` });
+  writeHidden(element, false);
 }

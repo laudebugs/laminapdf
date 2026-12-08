@@ -15,7 +15,12 @@ const BOX: [number, number, number, number] = [72, 72, 300, 90];
 /** Just enough of an element for the content layer to build its overlay and its typing box. */
 class FakeElement {
   readonly dataset: Record<string, string> = {};
-  readonly style: Record<string, string> = {};
+  readonly style: Record<string, unknown> = {
+    setProperty(this: Record<string, string>, name: string, value: string) {
+      this[name] = value;
+    },
+  };
+  readonly children: FakeElement[] = [];
   readonly listeners = new Map<string, (event: unknown) => void>();
   className = "";
   value = "";
@@ -28,8 +33,13 @@ class FakeElement {
   constructor(tag: string) {
     this.tag = tag;
   }
+  get localName(): string {
+    return this.tag;
+  }
   setAttribute(): void {}
-  append(): void {}
+  append(...nodes: FakeElement[]): void {
+    this.children.push(...nodes);
+  }
   remove(): void {}
   replaceChildren(): void {}
   /** A line of the page's own text is selected when it opens. */
@@ -127,6 +137,7 @@ async function world(objects: AddedObject[] = [], platform?: unknown) {
       return () => undefined;
     },
     subscribe: () => () => undefined,
+    on: () => () => undefined,
     getState: () => ({ currentPage: 0, rotation: 0 }),
     edits: {
       subscribe: () => () => undefined,
@@ -194,6 +205,7 @@ beforeEach(() => {
   // The failures under test are logged.
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => setTimeout(run, 0));
+  vi.stubGlobal("cancelAnimationFrame", (frame: ReturnType<typeof setTimeout>) => clearTimeout(frame));
   vi.stubGlobal("fetch", async () => {
     if (held !== undefined) await new Promise<void>((release) => held?.push(release));
     if (!online) throw new TypeError("Failed to fetch");

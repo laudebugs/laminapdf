@@ -25,7 +25,7 @@ pub(crate) struct Suite {
 }
 
 /// Every suite, in the order a browser leg runs them. `examples` is the one the server leg runs.
-pub(crate) const SUITES: [Suite; 12] = [
+pub(crate) const SUITES: [Suite; 13] = [
     suite("examples", "@laminapdf/sdk", "packages/sdk/", &[]),
     suite(
         "render-pdfium",
@@ -39,6 +39,8 @@ pub(crate) const SUITES: [Suite; 12] = [
     suite("fonts", "@laminapdf/fonts", "packages/fonts/", &[]),
     suite("icons", "@laminapdf/icons", "packages/icons/", &[]),
     suite("ui", "@laminapdf/ui", "packages/ui/", &[]),
+    // Edit mode's overlay: what a drag writes to the DOM a frame at a time (E19d).
+    suite("content", "@laminapdf/content", "packages/content/", &[]),
     suite("site-kit", "@laminapdf/site-kit", "packages/site-kit/", &[]),
     // The capability page bundles the matrix `cargo xtask capabilities` writes.
     suite("web", "@laminapdf/web", "apps/web/", &["docs/capabilities/matrix.json"]),
@@ -248,15 +250,18 @@ mod tests {
     }
 
     #[test]
-    fn a_change_to_the_ui_components_should_reach_them_and_the_reader() {
-        assert_eq!(reach(&["packages/ui/src/components/button.tsx"]), ["ui", "web"]);
+    fn a_change_to_the_ui_components_should_reach_them_edit_mode_and_the_reader() {
+        assert_eq!(
+            reach(&["packages/ui/src/components/button.tsx"]),
+            ["ui", "content", "web"]
+        );
     }
 
     #[test]
     fn a_change_to_a_core_crate_should_reach_every_suite_that_reads_the_webassembly() {
         assert_eq!(
             reach(&["crates/laminapdf-cos/src/lib.rs"]),
-            ["examples", "render-hayro", "viewer", "web", "docs"]
+            ["examples", "render-hayro", "viewer", "content", "web", "docs"]
         );
     }
 
@@ -269,7 +274,7 @@ mod tests {
     fn a_viewer_example_should_reach_the_docs_site_that_shows_it() {
         assert_eq!(
             reach(&["packages/viewer/examples/show-a-pdf.ts"]),
-            ["viewer", "web", "docs"]
+            ["viewer", "content", "web", "docs"]
         );
     }
 
