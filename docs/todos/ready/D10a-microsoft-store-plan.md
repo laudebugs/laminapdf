@@ -38,7 +38,7 @@ The owner asked what shipping to the Microsoft Store takes (2026-12-08). This to
 
 - Any build, workflow or code change (the D10 todos that follow).
 - Flathub and Snap (still open).
-- The Store's effect on the beta channel ([D7c](../ongoing/D7c-desktop-beta-release.md)); the Store build ships after the beta.
+- The Store build's timing against the beta ([D7c](../ongoing/D7c-desktop-beta-release.md)): D10a states it, and the D10 todos carry it out.
 
 ## Tasks
 
@@ -71,9 +71,9 @@ The ADR, the desktop plan and its to-do list, and `docs/agents/decisions.md` (it
 
 Questions only the owner can answer:
 
-1. **Is the Microsoft Store worth shipping?** The website installers are signed already, but SmartScreen may warn on early downloads because a new certificate has no reputation yet (ADR 0014 §6). A Store install avoids that warning, which is the main benefit; the cost is a second build to maintain.
-2. **Which route?** An MSIX package, which needs a packaging step that Tauri does not provide, an app manifest, logo assets and a file association for `.pdf`; the Store signs it. Or submitting the existing signed installer from a stable versioned URL, which needs far less work but keeps us responsible for the installer and the update path. The choice decides the size of D10b.
-3. **Which Partner Center account?** An individual account in the owner's name, as for Azure Artifact Signing, or a company account. The publisher name in the manifest has to match it.
+1. **Is the Microsoft Store worth shipping?** The website installers are signed already, but SmartScreen may warn on early downloads because a new certificate has no reputation yet (ADR 0014 §6). A Store install may avoid that warning; D10a checks Microsoft's documentation before the ADR says so. The cost is a second build to maintain.
+2. **Which route?** Package the app as MSIX. That needs a packaging step beyond the NSIS and MSI targets we build today, an app manifest, logo assets and a `.pdf` file association, and the Store signs the result. Or submit the existing signed installer from a stable versioned URL. That takes far less work, but we stay responsible for the installer and its update path. The choice sets the size of D10b.
+3. **Which Partner Center account?** An individual account in the owner's name, as for Azure Artifact Signing, or a company account. D10a checks which publisher name the package must carry and records it.
 
 Open technical questions to settle during the work:
 
