@@ -117,13 +117,28 @@ const INDEXED_FROM: usize = 32;
 /// n keys takes O(n log n) comparisons rather than O(n²).
 ///
 /// Added in 0.2.0.
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Dict {
     entries: Vec<(Name, Object)>,
     /// Each key's position in `entries`, once there are [`INDEXED_FROM`] of them. An ordered map,
     /// not a hash map: the keys come from untrusted files, and an ordered map's cost depends on no
     /// hash seed a file could be built against.
     index: Option<BTreeMap<Vec<u8>, usize>>,
+}
+
+/// The entries, with the index built again from them: cloning the map would bring in its own
+/// clone, more code in every WASM module for the same work.
+impl Clone for Dict {
+    fn clone(&self) -> Self {
+        let mut dict = Self {
+            entries: self.entries.clone(),
+            index: None,
+        };
+        if self.index.is_some() {
+            dict.reindex();
+        }
+        dict
+    }
 }
 
 /// The entries alone: the index follows from them.
@@ -159,15 +174,14 @@ impl Dict {
         }
     }
 
-    /// Builds the index from the entries.
+    /// Builds the index from the entries, one insert at a time: `collect` would bring in the
+    /// map's bulk build, more code in every WASM module for no faster read of a file.
     fn reindex(&mut self) {
-        self.index = Some(
-            self.entries
-                .iter()
-                .enumerate()
-                .map(|(at, (k, _))| (k.0.clone(), at))
-                .collect(),
-        );
+        let mut index = BTreeMap::new();
+        for (at, (k, _)) in self.entries.iter().enumerate() {
+            index.insert(k.0.clone(), at);
+        }
+        self.index = Some(index);
     }
 
     /// Looks up `key` (without the leading `/`).
