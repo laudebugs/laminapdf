@@ -48,6 +48,14 @@ describe("moveInlineStyles", () => {
     expect(styles.size).toBe(0);
   });
 
+  it("knows a scripted style whatever its trailing semicolon and spaces", () => {
+    const scripted = [{ tag: "kbd", style: "display: none;", className: "shortcut" }];
+    for (const written of ["display: none", " display: none ; ", "display: none;"]) {
+      const { html, styles } = moveInlineStyles(`<kbd style="${written}">K</kbd>`, scripted);
+      expect({ html, classes: styles.size }, written).toEqual({ html: `<kbd class="shortcut">K</kbd>`, classes: 0 });
+    }
+  });
+
   it("leaves another attribute's value alone, though it holds markup", () => {
     // Expressive Code's copy button keeps the raw code in data-code, `<` and `'` unescaped.
     const page = `<button data-code="a <span style='color:red'> b" class="copy">c</button>`;
