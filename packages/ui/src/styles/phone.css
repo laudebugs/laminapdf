@@ -17,6 +17,14 @@
     justify-content: center;
   }
 
+  /* The phone's bar never wraps, so the name has no floor and no length keeps it whole: it shrinks
+     to an ellipsis rather than push More off the screen (reader.css gives the desktop bar both). */
+  .paper-top-bar[data-phone] .paper-top-bar-name {
+    flex: 1 1 0;
+    inline-size: 0;
+    min-inline-size: 0;
+  }
+
   /* More keeps its 44 px beside a long file name; the name shrinks instead. */
   .paper-top-bar[data-phone] > .paper-icon-button {
     flex-shrink: 0;

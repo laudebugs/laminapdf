@@ -94,6 +94,19 @@
     white-space: nowrap;
   }
 
+  /* A long name never shrinks below about ten characters and the ellipsis: that floor counts in the
+     file area's least width, so a crowded bar wraps its tools onto a second row instead of cutting
+     the name to a letter. A short name keeps its whole width and so needs no floor, which would
+     leave a gap before the ×. */
+  .paper-top-bar-name[data-long] {
+    min-inline-size: var(--paper-top-bar-name-min-width);
+  }
+
+  .paper-top-bar-name:not([data-long]) {
+    flex: none;
+    inline-size: auto;
+  }
+
   /* R19: the × that closes the document follows the name 8 px after it (the name's 4 px end padding
      and 4 px more) and keeps its size; a long name shrinks first. */
   .paper-top-bar-name + .paper-icon-button {

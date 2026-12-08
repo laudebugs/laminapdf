@@ -94,6 +94,10 @@ const HIDE_AFTER = 24;
  */
 const SETTLE_MS = 400;
 
+/** A name of more than this many characters shrinks, down to a floor of about ten characters and the
+    ellipsis (styles/reader.css); a shorter one keeps its whole width, which is near the floor anyway. */
+const LONG_NAME = 16;
+
 /** Whether the phone's top bar is out of the way: hidden while `viewer` scrolls down, back on the way up. */
 function useHiddenWhileScrolling(viewer: ViewerControls | undefined, phone: boolean): boolean {
   const top = useStoreState<{ readonly scrollTop?: number }, number>(viewer ?? STILL, (s) => s.scrollTop ?? 0);
@@ -337,7 +341,11 @@ function FileArea({
     state.phase === "needs-password" ? message("reader.locked") : loading ? message("reader.loadingPages") : undefined;
   return (
     <>
-      <span className="paper-top-bar-name" title={state.file.name}>
+      <span
+        className="paper-top-bar-name"
+        title={state.file.name}
+        data-long={state.file.name.length > LONG_NAME ? true : undefined}
+      >
         {state.file.name}
       </span>
       {closable ? <CloseButton name={state.file.name} /> : null}
