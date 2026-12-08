@@ -481,7 +481,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [ ] An edit reads its touched pages once ([E19b](../todos/ready/E19b-touched-page-reads.md))
 - [ ] The edited page draws before the editor's reads; a page's objects are read once per revision ([E19c](../todos/ready/E19c-reads-after-tiles.md))
 - [ ] The overlay draws once a frame and changes only what moved ([E19d](../todos/ready/E19d-overlay-frames.md))
-- [ ] An edit renders only the components that show what changed ([E19e](../todos/ongoing/E19e-edit-renders.md))
+- [x] An edit renders only the components that show what changed ([E19e](../todos/ongoing/E19e-edit-renders.md)); the root-commit figures before and after are recorded once E19a's count lands
 - [ ] Decide how an edit is redrawn when the unsaved work is large ([E19f](../todos/ready/E19f-redraw-decision.md))
 - [ ] The desktop's part: its engine's queue, its reads, its root's renders and one redraw per move through the history ([E19g](../todos/ready/E19g-desktop-responsiveness.md))
 
