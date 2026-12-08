@@ -160,6 +160,15 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Web vs desktop:** identical; desktop font substitution can use system fonts.
 - **Todos:** [E7a](../todos/done/E7a-adr-0022-content-editing.md) ADR 0022: content-stream editing model for existing content · [E7b](../todos/done/E7b-editing-existing-content-feature-plan.md) feature plan · [E7c](../todos/done/E7c-content-ir.md) Content IR with object identity and encoder · [E7d](../todos/done/E7d-select-transform-existing.md) Select, move, resize, rotate, delete and replace existing objects; stacking order · [E7e](../todos/done/E7e-text-runs-and-inline-edit.md) Text-run detection and in-place text editing with the existing subset · [E7f](../todos/done/E7f-font-handling-and-styling.md) Font handling: re-subset, substitution, font/size/colour/style, alignment and spacing · [E7g](../todos/done/E7g-search-and-replace.md) Search and replace across the document · [E7h](../todos/done/E7h-vector-clipping-masks.md) Vector path editing, fills, strokes, clipping paths and masks · [E7i](../todos/done/E7i-structure-and-conformance-maintenance.md) Struct-tree and MCID maintenance; PDF/A and PDF/UA re-checks on save · [E7j](../todos/ongoing/E7j-edit-corpus.md) Edit-corpus tests and E7 round close · [E7k](../todos/done/E7k-select-transform-ui.md) Select and transform existing objects in the reader · [E7l](../todos/done/E7l-inline-text-editor.md) Edit existing text inline in the reader.
 
+#### E19. Editor responsiveness
+
+- **Ships:** no new feature. Edit mode answers the pointer within a frame and shows an edit as fast as the bare viewer does, on the web and the desktop, and figures in CI hold it there.
+- **Why now:** an audit of Edit mode (December 2026) read four causes of lag in the code, none of them measured yet. First, after each edit Edit mode reads the added objects of every page it has read, then every one of those pages' full object lists, and both engines rank those reads above the tiles of the page in view. Second, every pointer move rebuilds the overlay of every mounted page and forces a layout. Third, each edit renders the reader's root three times and rebuilds the font list. Fourth, every edit writes all the unsaved work again and reopens PDFium, which E1g and E6f measured only for small edits on a fresh file.
+- **Crates:** `@laminapdf/content`, `@laminapdf/viewer`, `@laminapdf/ui`, `laminapdf` (a page's content IR kept per revision), `laminapdf-desktop-engine` (the queue's order), both apps.
+- **Save:** unchanged. E19f may change the copy PDFium reads after an edit, never what a save writes.
+- **Web vs desktop:** the same shared code; each engine's queue gets the same rule.
+- **Todos:** [E19a](../todos/ready/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/ready/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/ready/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ready/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large.
+
 ### Phase 5: forms and signatures
 
 #### E8. Form filling and data
@@ -466,6 +475,14 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [ ] Durable Object with SQLite storage and WebSocket hibernation; R2 base revisions; D1 index
 - [ ] Presence, sharing links, offline sync on desktop
 - [ ] Load test: 50 concurrent reviewers on one document
+
+### E19. Editor responsiveness
+- [ ] Measure Edit mode's drags, edits and follow-up reads; record the web's reload baselines ([E19a](../todos/ready/E19a-edit-mode-measurements.md))
+- [ ] An edit reads its touched pages once ([E19b](../todos/ready/E19b-touched-page-reads.md))
+- [ ] The edited page draws before the editor's reads; a page's objects are read once per revision ([E19c](../todos/ready/E19c-reads-after-tiles.md))
+- [ ] The overlay draws once a frame and changes only what moved ([E19d](../todos/ready/E19d-overlay-frames.md))
+- [ ] An edit renders only the components that show what changed ([E19e](../todos/ready/E19e-edit-renders.md))
+- [ ] Decide how an edit is redrawn when the unsaved work is large ([E19f](../todos/ready/E19f-redraw-decision.md))
 
 ### Hosted service: accounts, cloud storage and sync
 Todos: [H1](../todos/done/H1-auth-spike.md), [H2](../todos/ready/H2-accounts-and-login.md), [H3](../todos/ready/H3-cloud-document-storage.md), [H4](../todos/ready/H4-document-sync.md)
