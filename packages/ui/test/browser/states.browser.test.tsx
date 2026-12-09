@@ -289,3 +289,54 @@ describe("Button's base look (design language §7.4)", () => {
     expect(ghost && getComputedStyle(ghost).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 });
+
+describe("An inspector's actions (design language §7.11)", () => {
+  it("puts the main action across the panel and the others in equal parts beneath, Delete outlined", () => {
+    renderIn(
+      <div style={{ width: 320 }}>
+        <div className="paper-comment-inspector-actions">
+          <Button size={30} variant="primary">
+            Done
+          </Button>
+          <Button size={30}>Revert text</Button>
+          <Button size={30} variant="danger">
+            Delete text
+          </Button>
+        </div>
+      </div>,
+    );
+    const [done, revert, remove] = [...document.querySelectorAll<HTMLElement>(".paper-button")].map((b) =>
+      b.getBoundingClientRect(),
+    );
+    if (done === undefined || revert === undefined || remove === undefined) throw new Error("three buttons");
+    expect(done.width).toBe(320);
+    expect(revert.top).toBeGreaterThan(done.bottom);
+    expect(remove.top).toBe(revert.top);
+    expect(Math.abs(revert.width - remove.width)).toBeLessThan(1);
+    const deleteButton = document.querySelectorAll<HTMLElement>(".paper-button")[2] as HTMLElement;
+    expect(getComputedStyle(deleteButton).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("wraps an action whose label wouldn't fit its part, rather than clipping it", () => {
+    renderIn(
+      <div style={{ width: 320 }}>
+        <div className="paper-comment-inspector-actions">
+          <Button size={30} variant="primary">
+            Done
+          </Button>
+          <Button size={30}>Edit text</Button>
+          <Button size={30}>Duplicate</Button>
+          <Button size={30} variant="danger">
+            Delete shape
+          </Button>
+        </div>
+      </div>,
+    );
+    for (const button of document.querySelectorAll<HTMLElement>(".paper-button")) {
+      expect(button.scrollWidth, button.textContent ?? "").toBeLessThanOrEqual(button.clientWidth);
+      expect(button.getBoundingClientRect().right, button.textContent ?? "").toBeLessThanOrEqual(
+        (button.parentElement as HTMLElement).getBoundingClientRect().right + 0.5,
+      );
+    }
+  });
+});
