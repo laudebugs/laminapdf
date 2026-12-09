@@ -276,7 +276,9 @@ export class OrganiseController implements ExternalStore<OrganiseState> {
   rotate(delta: 90 | -90): void {
     const indices = this.selectedIndices();
     if (indices.length === 0) return;
-    const op = { op: "rotatePages", args: { pages: this.#ids(indices), angle: delta, mode: "turn" } };
+    // The engine takes an angle of 0, 90, 180 or 270 and refuses -90, so a turn left is 270.
+    const angle = delta === -90 ? 270 : 90;
+    const op = { op: "rotatePages", args: { pages: this.#ids(indices), angle, mode: "turn" } };
     this.#guarded([op], "rotate", indices, () =>
       this.#apply([op], stepLabel("rotate", this.#names(indices), indices.length)),
     );
