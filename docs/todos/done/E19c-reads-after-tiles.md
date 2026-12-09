@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19c` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19c-reads-after-tiles` |
 | PR title | `perf(viewer): draw the edited page before Edit mode's reads` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1042](https://github.com/laudebugs/laminapdf/pull/1042) |
 
 ## Goal
 
@@ -47,17 +47,17 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 
 ## Tasks
 
-- [ ] Load `rust-best-practices` and `/write-readable-code` before writing
-- [ ] `client.ts`: the four reads pass a `key` and a priority at the `visible` level, after the tiles of that level; `ContentEngine` gains an `urgent` flag the controller sets on a press
-- [ ] `laminapdf/src/content.rs`: the IR cached per page, dropped for the pages an edit touched (not by `bump` for all)
-- [ ] Check the wasm size budgets (`cargo xtask size` in CI)
+- [x] Load `rust-best-practices` and `/write-readable-code` before writing
+- [x] `client.ts`: the four reads pass a `key` and a priority at the `visible` level, after the tiles of that level; `ContentEngine` gains an `urgent` flag the controller sets on a press (a `read` level of its own in `PRIORITY`, between `visible` and `prefetch`, so a read waits for every visible tile and goes before the tiles just off screen; an urgent read goes at the `document` level, ahead of the tiles)
+- [x] `laminapdf/src/content.rs`: the IR cached per page, dropped for the pages an edit touched (not by `bump` for all) (`page_readings.rs`)
+- [x] Check the wasm size budgets (`cargo xtask size` in CI) (extract and text raised by about 1 KB; the startup JavaScript by 5 bytes over, to 302150)
 
 ## Acceptance criteria
 
-- [ ] With reads queued, a visible tile of the edited page starts before them (a worker queue test)
-- [ ] Two reads of one page between edits interpret the page once (a counting test in the façade)
-- [ ] E19a's edit-to-sharp-pixels figure with Edit mode on, before and after, in the PR description; the gap to the bare viewer's figure that is left belongs to E19f
-- [ ] A press on an unread page still picks within one read (unit test: the urgent path)
+- [x] With reads queued, a visible tile of the edited page starts before them (a worker queue test) (`rpc.browser.test.ts`)
+- [x] Two reads of one page between edits interpret the page once (a counting test in the façade) (`page_readings.rs`: the cache's own tests in the façade crate)
+- [x] E19a's edit-to-sharp-pixels figure with Edit mode on, before and after, in the PR description; the gap to the bare viewer's figure that is left belongs to E19f: the edited page drawn 226 → 70 ms in Chromium, 259 → 86 in Firefox, 247 → 83 in WebKit; no bare-viewer figure exists yet to measure the gap against, which E19f takes
+- [x] A press on an unread page still picks within one read (unit test: the urgent path): `controller-reads.test.ts` for Select, `text-edit.test.ts` for Edit text
 
 ## Post-merge checks
 
@@ -80,8 +80,8 @@ Both engines run one call at a time, and both rank Edit mode's reads above the t
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

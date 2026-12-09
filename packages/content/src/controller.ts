@@ -36,7 +36,7 @@ import {
   sizeOf,
   TEXT_HANDLES,
 } from "./geometry.ts";
-import type { ContentEngine, ContentFlow } from "./host.ts";
+import { type ContentEngine, type ContentFlow, type ContentRead, URGENT_READ } from "./host.ts";
 import { fittedSize, type ReadImage, readImage, stemOf } from "./images.ts";
 import { CONTENT_INSPECTOR } from "./inspector-id.ts";
 import { ContentLayer, type Draft, type LayerHost } from "./layer.ts";
@@ -293,7 +293,7 @@ export class ContentController {
     };
     this.#layer = new ContentLayer(viewer, this.#layerHost());
     this.#originals = new Originals({
-      contentObjects: (page) => engine.contentObjects(page),
+      contentObjects: (page, options) => engine.contentObjects(page, options),
       pathDetails: (page, ref) => engine.pathDetails(page, ref),
       itemsOn: (page) => this.itemsOn(page),
       pageId: (page) => this.#pageId(page),
@@ -1591,10 +1591,10 @@ export class ContentController {
     void this.#readOrMarkOld([...pages]);
   }
 
-  async #refresh(pages: readonly number[]): Promise<void> {
+  async #refresh(pages: readonly number[], options?: ContentRead): Promise<void> {
     await Promise.all(
       pages.map(async (page) => {
-        const added = await this.#engine.addedObjects(page).catch((error: unknown) => {
+        const added = await this.#engine.addedObjects(page, options).catch((error: unknown) => {
           console.error("addedObjects failed", error);
           return undefined;
         });
@@ -1728,15 +1728,16 @@ export class ContentController {
 
   /** A press with Select: picks what it is on, an object added or the file's own, and starts moving it. */
   #downSelect(page: number, point: Point, event: PointerEvent): boolean {
-    // A page not read yet, or marked old: read it, then select what the press was on.
+    // A page not read yet, or marked old: read it, then select what the press was on. The person
+    // waits on these reads, so they don't wait for the page's tiles.
     if (!this.#items.has(page) || this.#stale.has(page)) {
-      void this.#refresh([page]).then(async () => {
+      void this.#refresh([page], URGENT_READ).then(async () => {
         const found = this.#hit(page, point);
         if (found !== undefined) {
           this.select(page, found.id);
           return;
         }
-        await this.#originals.read([page]);
+        await this.#originals.read([page], URGENT_READ);
         const original = hitOriginal(this.#originals.on(page), point);
         if (original !== undefined) this.#originals.choose(page, [original]);
       });
@@ -1747,7 +1748,7 @@ export class ContentController {
       this.select(0);
       if (this.#originals.has(page)) return this.#originals.down(page, point, event.shiftKey, event.altKey);
       // What the file drew is old: read it, then pick what the press was on.
-      void this.#originals.read([page]).then(() => {
+      void this.#originals.read([page], URGENT_READ).then(() => {
         const original = hitOriginal(this.#originals.on(page), point, event.altKey);
         if (original !== undefined) this.#originals.choose(page, [original]);
       });

@@ -56,6 +56,7 @@ import {
   type LinkLayerOptions,
   type LinkWords,
   type OpenableLink,
+  type PageReadOptions,
   type PrintedPage,
   type PrintOptions,
   type RenderedBitmap,
@@ -524,21 +525,21 @@ export class Engine implements ExternalStore<EngineState> {
   }
 
   /** The objects Lamina PDF added to page `index` as page content, as the open document's edits leave them (Edit mode's handles). */
-  async addedObjects(index: number): Promise<AddedObject[]> {
+  async addedObjects(index: number, read?: PageReadOptions): Promise<AddedObject[]> {
     const session = await this.#session;
-    return session.client.addedObjects(index);
+    return session.client.addedObjects(index, read);
   }
 
   /** The objects page `index` draws, in painting order, as the open document's edits leave them (what Select picks that the file already had). */
-  async contentObjects(index: number): Promise<PageObject[]> {
+  async contentObjects(index: number, read?: PageReadOptions): Promise<PageObject[]> {
     const session = await this.#session;
-    return session.client.contentObjects(index);
+    return session.client.contentObjects(index, read);
   }
 
   /** The points and the paint of the path `object` on page `index`, as the open document's edits leave them (the Edit points inspector). */
-  async pathDetails(index: number, object: ObjectRef): Promise<PathDetails> {
+  async pathDetails(index: number, object: ObjectRef, read?: PageReadOptions): Promise<PathDetails> {
     const session = await this.#session;
-    return session.client.pathDetails(index, object);
+    return session.client.pathDetails(index, object, read);
   }
 
   /** Every page's page marks as the open document's edits leave them (Manage page marks). */
@@ -554,9 +555,9 @@ export class Engine implements ExternalStore<EngineState> {
   }
 
   /** The runs of text page `index` shows as the open document's edits leave them, for the page marks dialog's overlap notice. */
-  async textRuns(index: number): Promise<ContentTextRun[]> {
+  async textRuns(index: number, read?: PageReadOptions): Promise<ContentTextRun[]> {
     const session = await this.#session;
-    return session.client.textRuns(index);
+    return session.client.textRuns(index, read);
   }
 
   /**

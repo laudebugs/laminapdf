@@ -39,7 +39,7 @@ export class TextTool {
   constructor(host: TextToolHost) {
     this.#host = host;
     this.editor = new TextEditor({
-      textRuns: (page) => host.engine.textRuns(page),
+      textRuns: (page, options) => host.engine.textRuns(page, options),
       plan: (page, run, text, fonts) => host.engine.planEditText(page, run, text, fonts as AnnotFont[] | undefined),
       chain: async (primary, text) => {
         const plan = await host.fonts.forText(primary, text);

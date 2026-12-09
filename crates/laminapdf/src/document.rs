@@ -53,6 +53,9 @@ pub struct Document {
     /// The text extractor (its font cache), kept for the revision it was made at.
     #[cfg(feature = "extract")]
     extractor: RefCell<Option<(u64, laminapdf_text::TextExtractor)>>,
+    /// The pages an editor read lately, each kept until an edit touches it.
+    #[cfg(feature = "content-edit")]
+    pub(crate) readings: RefCell<crate::page_readings::PageReadings<laminapdf_ops::PageReading>>,
     /// `!Sync` whatever the inner document becomes: the lock lives in the edge (ADR 0028 §2).
     _not_sync: PhantomData<Cell<()>>,
 }
@@ -586,7 +589,7 @@ impl Document {
         // the document is unchanged, so running jobs stay valid.
         let changed = !applied.undo.is_empty();
         if changed {
-            self.bump();
+            self.bump_touched(&applied.touched_pages);
         }
         Edited {
             touched_pages: applied.touched_pages.into_iter().collect(),
@@ -670,8 +673,8 @@ impl Document {
     /// Added in 0.2.0.
     pub fn undo(&mut self) -> Result<Option<Reverted>> {
         let reverted = self.inner.undo()?;
-        if reverted.is_some() {
-            self.bump();
+        if let Some(reverted) = &reverted {
+            self.bump_touched(&reverted.touched_pages);
         }
         Ok(reverted)
     }
@@ -685,8 +688,8 @@ impl Document {
     /// Added in 0.2.0.
     pub fn redo(&mut self) -> Result<Option<Reverted>> {
         let reverted = self.inner.redo()?;
-        if reverted.is_some() {
-            self.bump();
+        if let Some(reverted) = &reverted {
+            self.bump_touched(&reverted.touched_pages);
         }
         Ok(reverted)
     }
@@ -855,7 +858,25 @@ impl Document {
         self.revision
     }
 
+    /// Starts a new revision after a change that names no pages (a save, a rebase): every cache
+    /// is dropped, the pages read for editing too.
     pub(crate) fn bump(&mut self) {
+        self.bump_revision();
+        #[cfg(feature = "content-edit")]
+        self.readings.get_mut().clear();
+    }
+
+    /// Starts a new revision after an edit, an undo or a redo that touched `pages`: the pages
+    /// read for editing that it didn't touch stay read.
+    fn bump_touched(&mut self, pages: &std::collections::BTreeSet<PageId>) {
+        self.bump_revision();
+        #[cfg(feature = "content-edit")]
+        self.readings.get_mut().forget(pages);
+        #[cfg(not(feature = "content-edit"))]
+        let _ = pages;
+    }
+
+    fn bump_revision(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         *self.pages.get_mut() = None;
         *self.inspection.get_mut() = crate::inspect::InspectionCache::default();
@@ -894,6 +915,8 @@ impl From<laminapdf_ops::Document> for Document {
             inspection: RefCell::default(),
             #[cfg(feature = "extract")]
             extractor: RefCell::new(None),
+            #[cfg(feature = "content-edit")]
+            readings: RefCell::default(),
             _not_sync: PhantomData,
         }
     }

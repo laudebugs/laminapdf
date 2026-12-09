@@ -149,6 +149,31 @@ describe("cancellation and priorities", () => {
     expect(await hook(client, "__renderLog", [])).toEqual([0.2, 0.11, 0.12, 0.13]);
   });
 
+  it("starts a visible tile before Edit mode's reads queued ahead of it, and runs a repeated read once", async () => {
+    const client = await track(testViewer());
+    await client.open(await read("fixtures/corpus/hello.pdf"));
+    const busy = hook(client, "__busy", [200]);
+    // Whether the reads answer here doesn't matter: the order they start in does.
+    const reads = [client.contentObjects(0), client.textRuns(0), client.addedObjects(0), client.contentObjects(0)];
+    const visible = client.render({ page: 0, scale: 0.2 }, { priority: "visible" });
+    await busy;
+    (await visible).bitmap.close();
+    await Promise.allSettled(reads);
+    expect(await hook(client, "__startLog", [])).toEqual(["render", "contentObjects", "textRuns", "addedObjects"]);
+  });
+
+  it("runs an urgent read before the visible tiles", async () => {
+    const client = await track(testViewer());
+    await client.open(await read("fixtures/corpus/hello.pdf"));
+    const busy = hook(client, "__busy", [200]);
+    const visible = client.render({ page: 0, scale: 0.2 }, { priority: "visible" });
+    const urgent = client.contentObjects(0, { urgent: true });
+    await busy;
+    (await visible).bitmap.close();
+    await Promise.allSettled([urgent]);
+    expect(await hook(client, "__startLog", [])).toEqual(["contentObjects", "render"]);
+  });
+
   it("answers a same-key render sent after the first one started", async () => {
     const client = await track(testViewer());
     await client.open(await read("fixtures/corpus/hello.pdf"));

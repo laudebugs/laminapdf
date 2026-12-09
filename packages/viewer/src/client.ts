@@ -83,11 +83,14 @@ import {
   type MethodName,
   type NetworkRecord,
   type OpenedDocument,
+  type PageReadMethod,
   type Params,
   type PolicyViolation,
   PRIORITY,
   type PrintOptions,
   type Priority,
+  pageReadKey,
+  pageReadPriority,
   type RenderedBitmap,
   type Result,
   renderKey,
@@ -165,6 +168,13 @@ export interface ViewerCallOptions {
   readonly signal?: AbortSignal;
   /** Default `visible` for renders; document calls run above every render. */
   readonly priority?: Priority;
+}
+
+/** The options of Edit mode's reads of a page, which wait for the visible tiles. */
+export interface PageReadOptions {
+  readonly signal?: AbortSignal;
+  /** A person waits on this read (a press on a page not read yet): it runs before the tiles. */
+  readonly urgent?: boolean;
 }
 
 /**
@@ -255,6 +265,11 @@ export class ViewerClient {
   #drawing: string | undefined;
   /** The render that was drawing when the worker crashed or was stopped: it isn't sent again. */
   #lost: string | undefined;
+  /**
+   * Document calls sent so far, read-only ones too: any may change a page, so a page read sent
+   * after one never shares a worker call with one sent before.
+   */
+  #documentCalls = 0;
 
   private constructor(pdf: WorkerClient, options: ViewerOptions) {
     this.#pdf = pdf;
@@ -341,12 +356,35 @@ export class ViewerClient {
     // Renders, and calls that name a priority (text, at `background`), queue with the tiles; other
     // document calls run first.
     const level = method === "render" || priority !== undefined ? PRIORITY[priority ?? "visible"] : PRIORITY.document;
+    if (level === PRIORITY.document) this.#documentCalls += 1;
     try {
       return (await this.#pdf.request(method, params, {
         priority: level,
         ...(signal === undefined ? {} : { signal }),
         ...(key === undefined ? {} : { key }),
         ...(onProgress === undefined ? {} : { onProgress }),
+      })) as Result<M>;
+    } catch (e) {
+      throw abortError(e);
+    }
+  }
+
+  /**
+   * One of Edit mode's reads of a page: after the visible tiles unless `urgent`, and one worker
+   * call for the same read of the page sent again before the next document call.
+   */
+  async #readPage<M extends PageReadMethod>(
+    method: M,
+    params: Params<M>,
+    target: { readonly page: number; readonly object?: ObjectRef },
+    options: PageReadOptions = {},
+  ): Promise<Result<M>> {
+    const read = { method, document: this.#document?.id ?? 0, documentCalls: this.#documentCalls, ...target };
+    try {
+      return (await this.#pdf.request(method, params, {
+        priority: pageReadPriority(options),
+        key: pageReadKey(read),
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
       })) as Result<M>;
     } catch (e) {
       throw abortError(e);
@@ -662,9 +700,9 @@ export class ViewerClient {
   }
 
   /** The objects Lamina PDF added to page `index` as page content, in painting order, as the open document's edits leave them. */
-  async addedObjects(index: number, call?: ViewerCallOptions): Promise<AddedObject[]> {
+  async addedObjects(index: number, options?: PageReadOptions): Promise<AddedObject[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.call("addedObjects", [index, this.#document?.id ?? 0], call);
+    return this.#readPage("addedObjects", [index, this.#document?.id ?? 0], { page: index }, options);
   }
 
   /** The page marks on every page of the open document, as its edits leave them: one list for each page, in page order. */
@@ -680,21 +718,21 @@ export class ViewerClient {
   }
 
   /** The objects page `index` draws, in painting order, as the open document's edits leave them, with their boxes in page space. */
-  async contentObjects(index: number, call?: ViewerCallOptions): Promise<PageObject[]> {
+  async contentObjects(index: number, options?: PageReadOptions): Promise<PageObject[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.call("contentObjects", [index, this.#document?.id ?? 0], call);
+    return this.#readPage("contentObjects", [index, this.#document?.id ?? 0], { page: index }, options);
   }
 
   /** The points and the paint of the path `object` on page `index`, as the open document's edits leave them. */
-  async pathDetails(index: number, object: ObjectRef, call?: ViewerCallOptions): Promise<PathDetails> {
+  async pathDetails(index: number, object: ObjectRef, options?: PageReadOptions): Promise<PathDetails> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.call("pathDetails", [index, object, this.#document?.id ?? 0], call);
+    return this.#readPage("pathDetails", [index, object, this.#document?.id ?? 0], { page: index, object }, options);
   }
 
   /** The runs of text page `index` shows, as the open document's edits leave them, with their boxes in page space. */
-  async textRuns(index: number, call?: ViewerCallOptions): Promise<ContentTextRun[]> {
+  async textRuns(index: number, options?: PageReadOptions): Promise<ContentTextRun[]> {
     if (this.#recovering !== undefined) await this.#recovering.catch(() => {});
-    return this.call("textRuns", [index, this.#document?.id ?? 0], call);
+    return this.#readPage("textRuns", [index, this.#document?.id ?? 0], { page: index }, options);
   }
 
   /**

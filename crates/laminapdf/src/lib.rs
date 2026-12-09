@@ -140,6 +140,8 @@ mod navigation;
 mod navigation_export;
 #[cfg(feature = "extract")]
 mod page_bands;
+#[cfg(feature = "content-edit")]
+mod page_readings;
 mod page_setup;
 mod pages;
 mod properties;

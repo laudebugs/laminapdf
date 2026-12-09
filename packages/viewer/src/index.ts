@@ -5,6 +5,7 @@
 
 export type { CanvasPoolOptions } from "./canvas/pool.js";
 export type {
+  PageReadOptions,
   RestartReason,
   ViewerCallOptions,
   ViewerEngine,

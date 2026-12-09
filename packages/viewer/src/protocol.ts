@@ -1067,13 +1067,53 @@ export type Result<M extends MethodName> = Methods[M]["result"];
  */
 export type Priority = "visible" | "prefetch" | "background";
 
-/** The worker queue's numbers for each priority (higher first). */
-export const PRIORITY: { readonly [P in Priority | "document"]: number } = Object.freeze({
-  document: 4,
-  visible: 3,
+/**
+ * The worker queue's numbers for each priority (higher first). Edit mode's reads of a page
+ * (`read`) wait for the visible tiles, so a page an edit changed draws before the editor reads it
+ * again, and go before the tiles just off screen.
+ */
+export const PRIORITY: { readonly [P in Priority | "read" | "document"]: number } = Object.freeze({
+  document: 5,
+  visible: 4,
+  read: 3,
   prefetch: 2,
   background: 1,
 });
+
+/** Edit mode's reads of one page, which queue by {@link pageReadPriority} and {@link pageReadKey}. */
+export type PageReadMethod = "addedObjects" | "contentObjects" | "textRuns" | "pathDetails";
+
+/** One of Edit mode's reads of a page, as the client sends it. */
+export interface PageRead {
+  readonly method: PageReadMethod;
+  /** The open document's ID. */
+  readonly document: number;
+  readonly page: number;
+  /** The path `pathDetails` reads. */
+  readonly object?: ObjectRef;
+  /**
+   * How many document calls the client had sent before this read. Every call at document priority
+   * counts, read-only ones too: any of them may have changed the page.
+   */
+  readonly documentCalls: number;
+}
+
+/**
+ * Where a page read queues: after the visible tiles (`PRIORITY.read`), or before them when a
+ * person waits on it (`urgent`: a press on a page not read yet).
+ */
+export function pageReadPriority(options: { readonly urgent?: boolean }): number {
+  return options.urgent === true ? PRIORITY.document : PRIORITY.read;
+}
+
+/**
+ * The coalescing key of a page read: the same read of the same page shares it until the client
+ * sends another document call, so repeats run once and none answers with the page as it was
+ * before an edit.
+ */
+export function pageReadKey(read: PageRead): string {
+  return JSON.stringify([read.method, read.document, read.page, read.documentCalls, read.object ?? null]);
+}
 
 /** The fields of a render key that say which pixels it holds (see {@link renderKey}). */
 export interface RenderKeyFields {

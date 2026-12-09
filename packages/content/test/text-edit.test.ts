@@ -1,5 +1,6 @@
 import type { ContentTextRun, ObjectRef, Op, PageObject, TextEditReport } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
+import type { ContentRead } from "../src/host.ts";
 import { TextEditor } from "../src/text-edit.ts";
 
 /** An error as the engine throws one: its code, and a message that says more. */
@@ -97,8 +98,13 @@ function world(lines: Line[] = []) {
   const focus = { count: 0 };
   /** Whether the fonts' fetches answer. */
   let online = true;
+  /** How each read of the runs was asked for. */
+  const reads: (ContentRead | undefined)[] = [];
   editor = new TextEditor({
-    textRuns: async () => runs(),
+    textRuns: async (_page, read) => {
+      reads.push(read);
+      return runs();
+    },
     plan: async (_page, _run, text, fonts) => {
       if (text.includes("你")) throw errorOf("missing-glyph", "the font has no glyph for U+4F60");
       if (text.includes("č")) {
@@ -132,6 +138,7 @@ function world(lines: Line[] = []) {
     editor,
     page,
     steps,
+    reads,
     said,
     focus,
     left,
@@ -153,6 +160,15 @@ async function first(editor: TextEditor): Promise<ContentTextRun> {
   await editor.read([0]);
   return editor.on(0)[0] as ContentTextRun;
 }
+
+describe("a press on a page not read yet", () => {
+  it("reads the page once, urgently, and picks the run under the press", async () => {
+    const { editor, reads } = world();
+    await editor.press(0, { x: 100, y: 106 }, false);
+    expect(reads).toEqual([{ urgent: true }]);
+    expect(editor.pick?.runs.map((r) => r.text)).toEqual(["Hello, world!"]);
+  });
+});
 
 describe("typing into text the page shows", () => {
   it("makes one editText op when the line is finished, and the pick follows the renamed run", async () => {

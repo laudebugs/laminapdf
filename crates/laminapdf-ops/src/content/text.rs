@@ -403,7 +403,16 @@ pub(super) fn segments(
 ///
 /// Added in 0.7.0.
 pub fn plan_edit_text(doc: &laminapdf_model::Document, op: &EditText, blobs: &BlobStore) -> Result<TextEditReport> {
-    let mut reading = Reading::of(doc, &op.page)?;
+    plan_in(doc, &mut Reading::of(doc, &op.page)?, op, blobs)
+}
+
+/// As [`plan_edit_text`], over `reading`, the page `op` names as already read.
+pub(super) fn plan_in(
+    doc: &laminapdf_model::Document,
+    reading: &mut Reading,
+    op: &EditText,
+    blobs: &BlobStore,
+) -> Result<TextEditReport> {
     let Prepared {
         id,
         range,
@@ -412,7 +421,7 @@ pub fn plan_edit_text(doc: &laminapdf_model::Document, op: &EditText, blobs: &Bl
         mut report,
         old_len,
         ..
-    } = op.prepare(doc, &mut reading, blobs, true)?;
+    } = op.prepare(doc, reading, blobs, true)?;
     // The rewrite on a copy of the page's content says how wide the new text is.
     let widths = reading
         .ir
@@ -457,7 +466,11 @@ pub struct ContentTextRun {
 ///
 /// Added in 0.5.0.
 pub fn text_runs(doc: &laminapdf_model::Document, page: &PageId) -> Result<Vec<ContentTextRun>> {
-    let mut reading = Reading::of(doc, page)?;
+    runs_in(doc, &mut Reading::of(doc, page)?)
+}
+
+/// As [`text_runs`], over `reading`, the page as already read.
+pub(super) fn runs_in(doc: &laminapdf_model::Document, reading: &mut Reading) -> Result<Vec<ContentTextRun>> {
     let mut lines = vec![0_u32; reading.text.runs.len()];
     for (index, line) in reading.text.text_lines().iter().enumerate() {
         for run in line.runs.clone() {

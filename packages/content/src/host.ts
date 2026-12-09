@@ -18,7 +18,7 @@ import type {
 } from "@laminapdf/sdk";
 import type { ExternalStore } from "@laminapdf/ui";
 import type { ClaimsView } from "@laminapdf/ui/editing";
-import type { OpenedDocument, RenderedBitmap } from "@laminapdf/viewer";
+import type { OpenedDocument, PageReadOptions, RenderedBitmap } from "@laminapdf/viewer";
 
 /** One page of the open document, as the engine lists it (its ID, size and label). */
 export type ContentPage = OpenedDocument["pages"][number];
@@ -30,14 +30,14 @@ export interface ContentEngine {
   /** Keeps `bytes` (a picture or a font) in the document's session and answers the ID an edit names them by. */
   addBlob(bytes: Uint8Array): Promise<string>;
   /** The objects Edit mode added to page `index`, as the edits so far leave them. */
-  addedObjects(index: number): Promise<AddedObject[]>;
+  addedObjects(index: number, options?: ContentRead): Promise<AddedObject[]>;
   /** The objects page `index` draws, the file's own and those added. */
-  contentObjects(index: number): Promise<PageObject[]>;
+  contentObjects(index: number, options?: ContentRead): Promise<PageObject[]>;
   /** The points and paint of the path `object` on page `index`. */
-  pathDetails(index: number, object: ObjectRef): Promise<PathDetails>;
+  pathDetails(index: number, object: ObjectRef, options?: ContentRead): Promise<PathDetails>;
   /** The runs of text page `index` draws, for Edit text. */
-  textRuns(index: number): Promise<ContentTextRun[]>;
-  /** What an edit of `run` to `text` would do, without doing it. */
+  textRuns(index: number, options?: ContentRead): Promise<ContentTextRun[]>;
+  /** What an edit of `run` to `text` would do, without doing it. A person waits on it, so it never waits for the page's tiles. */
   planEditText(index: number, run: TextRunRef, text: string, fonts?: readonly AnnotFont[]): Promise<TextEditReport>;
   /** The page marks (headers, footers, watermarks, Bates numbers) on each page, page by page. */
   pageMarks(): Promise<PageMarkInfo[][]>;
@@ -55,6 +55,15 @@ export interface ContentEngine {
   /** Page `index` drawn at `scale` (1 = 72 dpi); the caller closes the bitmap. */
   thumbnail(index: number, scale: number, signal: AbortSignal): Promise<RenderedBitmap>;
 }
+
+/**
+ * How Edit mode asks for a read of a page. A read waits for the page's tiles to draw, unless it is
+ * `urgent`: a person waits on it, as on a press on a page not read yet.
+ */
+export type ContentRead = Pick<PageReadOptions, "urgent">;
+
+/** A read a person waits on, as on a press on a page not read yet: it runs before the page's tiles. */
+export const URGENT_READ: ContentRead = Object.freeze({ urgent: true });
 
 /** The standards a file's metadata claims. */
 export type Conformance = Pick<DocumentMetadata, "pdfa" | "pdfua">;
