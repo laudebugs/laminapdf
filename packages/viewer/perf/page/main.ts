@@ -224,11 +224,21 @@ async function redrawParts({ fixture: name, edits, picture: placed }: RedrawCase
   const doc = Document.open(file);
   try {
     const page = doc.pageInfo(0).id;
-    if (placed !== undefined) doc.apply([placeLogo(page, doc.addBlob(await picture(placed)))] as Parameters<typeof doc.apply>[0]);
+    const copy = () => doc.saveCopy({ mode: "auto", output: "appendedOnly", invalidateSignatures: true });
+    // The worker writes a copy after every edit, and only the first hashes the file as last
+    // saved. So every edit before the timed one is followed by its untimed copy, as there.
+    if (placed !== undefined) {
+      doc.apply([placeLogo(page, doc.addBlob(await picture(placed)))] as Parameters<typeof doc.apply>[0]);
+      copy();
+    }
     const logo = doc.addBlob(await logoBytes());
-    for (let i = 0; i < edits; i++) doc.apply([placeLogo(page, logo)] as Parameters<typeof doc.apply>[0]);
+    for (let i = 1; i < edits; i++) {
+      doc.apply([placeLogo(page, logo)] as Parameters<typeof doc.apply>[0]);
+      copy();
+    }
+    doc.apply([placeLogo(page, logo)] as Parameters<typeof doc.apply>[0]);
     const copyStart = performance.now();
-    const { bytes, report } = doc.saveCopy({ mode: "auto", output: "appendedOnly", invalidateSignatures: true });
+    const { bytes, report } = copy();
     const copyMs = performance.now() - copyStart;
     const whole = report.mode === "fullRewrite";
     const reads = { ms: 0, bytes: 0 };

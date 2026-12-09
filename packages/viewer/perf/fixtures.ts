@@ -239,6 +239,7 @@ export async function ensureFixtures(dir: URL, { reload }: { readonly reload: bo
   const everything = [...FIXTURES, ...LARGE] as FixtureName[];
   if (!(existsSync(stamp) && readFileSync(stamp, "utf8") === recipe)) {
     for (const name of everything) rmSync(new URL(`${name}.pdf`, dir), { force: true });
+    for (const name of Object.keys(PICTURES)) rmSync(new URL(`${name}.png`, dir), { force: true });
   }
   const wanted = reload ? everything : [...FIXTURES];
   const missing = wanted.filter((name) => !existsSync(new URL(`${name}.pdf`, dir)));

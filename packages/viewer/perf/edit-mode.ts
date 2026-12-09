@@ -8,7 +8,6 @@
 // Every figure here is report-only: a frame time depends on the runner, and the counted figures
 // are asserted in the reader's e2e suite (apps/web/e2e/edit-mode-costs.e2e.test.ts) instead.
 
-import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,7 +20,7 @@ import {
   workersQuiet,
 } from "@laminapdf/test-utils/edit-mode-probe";
 import type { Browser, BrowserContext, Page } from "playwright";
-import { logoPng, PICTURES } from "./fixtures.ts";
+import type { PictureName } from "./fixtures.ts";
 
 /** A drag or a hover sweep: the frames while the pointer moved. */
 export interface PointerFigures {
@@ -277,12 +276,14 @@ async function hoverEditText(page: Page): Promise<PointerFigures> {
   return framesOf(page, () => sweep(page, from, to, false));
 }
 
-/** A picture of seeded noise `side` pixels square placed from the file picker, then a rectangle drawn. */
-async function afterPicture(page: Page, side: number): Promise<EditTimes> {
+/**
+ * The picture `name` placed from the file picker, then a rectangle drawn: the same PNG the
+ * redraws place (PICTURES, served from `fixtures`).
+ */
+async function afterPicture(page: Page, fixtures: URL, name: PictureName): Promise<EditTimes> {
   const chooser = page.waitForEvent("filechooser");
   await tool(page, "Image");
-  // The harness's logo recipe at `side` pixels: noise, so it barely compresses.
-  const buffer = Buffer.from(logoPng(side));
+  const buffer = readFileSync(new URL(`${name}.png`, fixtures));
   await (await chooser).setFiles({ name: "noise.png", mimeType: "image/png", buffer });
   await untilUnsavedChanges(page, 1);
   await workersQuiet(page, QUIET_MS);
@@ -344,8 +345,8 @@ async function scenarios(context: BrowserContext, readerUrl: string, fixtures: U
     hoverEditText: await fresh(hoverEditText),
     edit,
     twentiethEdit,
-    afterPicture: await fresh((page) => afterPicture(page, PICTURES["picture-2mb"])),
-    afterLargePicture: await fresh((page) => afterPicture(page, PICTURES["picture-20mb"])),
+    afterPicture: await fresh((page) => afterPicture(page, fixtures, "picture-2mb")),
+    afterLargePicture: await fresh((page) => afterPicture(page, fixtures, "picture-20mb")),
     repairedEdit: await repairedEdit(context, readerUrl, fixtures),
     backTwentySteps,
     afterScroll: await fresh(afterScroll),

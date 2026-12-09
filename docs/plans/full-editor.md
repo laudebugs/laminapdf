@@ -174,9 +174,9 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
   | First edit, 10 MB file | — | 40 ms | 13 KB | under 1 ms |
   | First edit, 100 MB file | — | 413 ms | 13 KB | under 1 ms |
   | A rectangle, the first five edits (median) | 54 ms | — | — | — |
-  | The twentieth edit | 49 ms | 2 ms | 262 KB | under 1 ms |
+  | The twentieth edit | 49 ms | 1.5 ms | 262 KB | under 1 ms |
   | After a 2 MB picture | 97 ms | 9 ms | 2 MB | under 1 ms |
-  | After a 20 MB picture | 205 ms | 85 ms | 20 MB | under 1 ms |
+  | After a 20 MB picture | 205 ms | 83 ms | 20 MB | about 1 ms |
   | A file that opened repaired (128 KB, rewritten whole) | 297 ms | 2 ms | 128 KB | under 1 ms |
   | History's "Opened file" after twenty edits | 473 ms | — | — | — |
 
