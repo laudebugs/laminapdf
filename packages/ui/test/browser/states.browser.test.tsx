@@ -266,3 +266,23 @@ describe("selection", () => {
     expect(get(host, ".paper-stable-label-bold").getAttribute("aria-hidden")).toBe("true");
   });
 });
+
+describe("Button's base look (design language §7.4)", () => {
+  // The base rule is shared with IconButton; a selector added between the two once dropped it from
+  // Button, and secondary buttons fell back to the browser's own bevelled border.
+  it("draws every variant as a rounded box with a solid border, not the browser's own button", () => {
+    renderIn(
+      <>
+        <Button variant="secondary">Form data</Button>
+        <Button variant="primary">Save</Button>
+        <Button variant="ghost">Cancel</Button>
+      </>,
+    );
+    for (const button of document.querySelectorAll<HTMLElement>(".paper-button")) {
+      const style = getComputedStyle(button);
+      expect(style.display, button.textContent ?? "").toBe("inline-flex");
+      expect(style.borderTopStyle, button.textContent ?? "").toBe("solid");
+      expect(Number.parseFloat(style.borderTopLeftRadius), button.textContent ?? "").toBeGreaterThan(0);
+    }
+  });
+});
