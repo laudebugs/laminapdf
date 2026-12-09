@@ -15,7 +15,7 @@
 
 ## Goal
 
-After a 20 MB picture is placed, every later edit writes the picture again before the page can be drawn: 85 ms of copy per edit, and the page drawn 205 ms after the release (E19f). [ADR 0033](../../decisions/0033-redraw-revisions.md) makes each redraw append only the overlay entries changed since the last redraw, chained onto the bytes PDFium already has. A redraw then costs what its edit costs.
+After a 20 MB picture is placed, every later edit writes the picture again before the page can be drawn: 83 ms of copy per edit, and the page drawn 205 ms after the release (E19f). [ADR 0033](../../decisions/0033-redraw-revisions.md) makes each redraw append only the overlay entries changed since the last redraw, chained onto the bytes PDFium already has. A redraw then costs what its edit costs.
 
 ## Context
 

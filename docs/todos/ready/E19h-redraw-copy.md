@@ -15,7 +15,7 @@
 
 ## Goal
 
-Every edit, undo and redo writes a copy of the unsaved changes for PDFium to draw from (`redraw` in `packages/viewer/src/worker/edit.ts` and `crates/laminapdf-desktop-engine/src/edit.rs`). That copy goes through the same `save_copy` as a real save: the planner's pass, the signature scan and the metadata stamp. PDFium never needs any of them. A redraw copy that skips them makes every redraw cheaper, whatever E19f decides about option 2. The owner approved this on 2026-12-09 (E19f, option 3).
+Every edit, undo and redo writes a copy of the unsaved changes for PDFium to draw from (`redraw` in `packages/viewer/src/worker/edit.ts` and `crates/laminapdf-desktop-engine/src/edit.rs`). That copy goes through the same `save_copy` as a real save: the planner's pass, the signature scan and the metadata stamp. PDFium never needs any of them. A redraw copy that skips them makes every redraw cheaper; [E19j](./E19j-redraw-revisions.md)'s redraw revisions skip them too, and its compaction falls back on this copy. The owner approved this on 2026-12-09 (E19f, option 3).
 
 ## Context
 
@@ -33,7 +33,7 @@ Every edit, undo and redo writes a copy of the unsaved changes for PDFium to dra
 
 **Out of scope** (and which todo covers it)
 
-- Writing only the new edit (E19f's option 2): the owner decides it from E19f's figures
+- Writing only the new edit: [E19j](./E19j-redraw-revisions.md) ([ADR 0033](../../decisions/0033-redraw-revisions.md))
 - Repaired files' full rewrites: [E19i](./E19i-repaired-file-base.md)
 
 ## Tasks

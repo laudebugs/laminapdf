@@ -10,7 +10,7 @@
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md); may write one |
 | Branch | `docs/e19f-redraw-decision` |
 | PR title | `docs(decisions): how an edit is redrawn when the unsaved work is large` |
-| Size | S (< 200) |
+| Size | L (400+): the harness's cases, the nightly job the owner chose in #1043, an ADR and three todos |
 | PR | [#1066](https://github.com/laudebugs/laminapdf/pull/1066) |
 
 ## Goal
