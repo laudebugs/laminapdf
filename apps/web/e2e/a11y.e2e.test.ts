@@ -94,7 +94,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     // The version the build was given: a release tag's, else package.json's.
     const version = appVersion(env);
     await page.getByRole("button", { name: "More" }).first().click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await settings.getByRole("button", { name: "About" }).click();
     // The whole number: 0.1.2 mustn't pass for 0.1.23.

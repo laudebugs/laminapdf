@@ -119,7 +119,7 @@ describe(`recent files in ${BROWSER}`, () => {
     });
     expect(await storedText(page)).toContain("outline.pdf");
     await page.getByRole("button", { name: "More" }).first().click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "Storage and privacy" }).click();
     await dialog.getByRole("button", { name: "Clear recent files and cached documents" }).click();

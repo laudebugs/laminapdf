@@ -122,7 +122,7 @@ describe(`overlay motion in ${BROWSER}`, () => {
       await chooseFile(watched, "hello.pdf");
       await opened(watched, "hello.pdf");
       await page.getByRole("button", { name: "More" }).first().click();
-      await page.getByRole("menuitem", { name: "Settings" }).click();
+      await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
       await page.getByRole("dialog", { name: "Settings" }).waitFor();
       // Faded in before it closes: closing in the frame it opens would leave nothing to fade out.
       await page.evaluate(() =>

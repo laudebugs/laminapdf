@@ -101,7 +101,7 @@ function storedPositions(page: Page): Promise<{ key: string; value: unknown }[]>
 /** Opens Settings › Storage and privacy. */
 async function storageSettings(page: Page) {
   await page.getByRole("button", { name: "More" }).first().click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("button", { name: "Storage and privacy" }).click();
   return dialog;
