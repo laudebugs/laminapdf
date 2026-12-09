@@ -166,6 +166,12 @@ export interface PageLayer {
   onUnmount?(page: number, element: HTMLElement): void;
   /** The page's CSS size changed (zoom or rotation). */
   onZoom?(page: number, element: HTMLElement, size: { readonly width: number; readonly height: number }): void;
+  /**
+   * The page's content changed (`invalidate`). A layer with this keeps its slot, and what is in it,
+   * and is told the page's CSS size now; one without is unmounted and mounted again, then zoomed,
+   * so it reads the page afresh.
+   */
+  onInvalidate?(page: number, element: HTMLElement, size: { readonly width: number; readonly height: number }): void;
 }
 
 /** `createViewer`'s options: the client, and the tuning the perf harness measures. */
@@ -1330,11 +1336,18 @@ export class Viewer {
     }
   }
 
-  /** Mounts `view`'s layers again, so they read its text and links again, at its size now. */
+  /**
+   * Mounts `view`'s layers again, so they read its text and links again, at its size now; a layer
+   * that keeps its slot across an edit is told of it instead.
+   */
   #remountLayers(view: PageView): void {
     const size = { width: this.#layout?.widths[view.index] ?? 0, height: this.#layout?.heights[view.index] ?? 0 };
     for (const layer of this.#layers) {
       const slot = this.#slot(view, layer.name);
+      if (layer.onInvalidate !== undefined) {
+        layer.onInvalidate(view.index, slot, size);
+        continue;
+      }
       layer.onUnmount?.(view.index, slot);
       layer.onMount?.(view.index, slot);
       layer.onZoom?.(view.index, slot, size);

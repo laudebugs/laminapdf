@@ -32,6 +32,8 @@ export interface PointerFigures {
   readonly longTasks: number | null;
   /** The `pointermove` events the page received, so a browser that coalesces moves differently shows. */
   readonly pointerMoves: number;
+  /** The reads of layout inside `pointermove` handlers, per frame drawn: each can force a layout. */
+  readonly layoutReadsPerFrame: number;
 }
 
 /** One edit's times from the pointer's release, in ms. */
@@ -160,8 +162,14 @@ async function sweep(page: Page, from: ViewportPoint, to: ViewportPoint, pressed
 async function framesOf(page: Page, move: () => Promise<void>): Promise<PointerFigures> {
   await startFrames(page);
   await move();
-  const { frameMs, longTasks, pointerMoves } = await stopFrames(page);
-  return { frameP50Ms: percentile(frameMs, 0.5), frameP95Ms: percentile(frameMs, 0.95), longTasks, pointerMoves };
+  const { frameMs, longTasks, pointerMoves, layoutReadsInMoves } = await stopFrames(page);
+  return {
+    frameP50Ms: percentile(frameMs, 0.5),
+    frameP95Ms: percentile(frameMs, 0.95),
+    longTasks,
+    pointerMoves,
+    layoutReadsPerFrame: frameMs.length === 0 ? 0 : layoutReadsInMoves / frameMs.length,
+  };
 }
 
 /**
