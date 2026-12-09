@@ -53,8 +53,8 @@ const server = await serve(dist);
 const { url } = server;
 
 /** The viewer's scenarios `--only` runs alone, besides Edit mode's. */
-const VIEWER_ONLY = { reload, redraws } as const;
-const ONLY = [...Object.keys(VIEWER_ONLY), "edit-mode"];
+const STANDALONE_SCENARIOS = { reload, redraws } as const;
+const ONLY = [...Object.keys(STANDALONE_SCENARIOS), "edit-mode"];
 if (values.only !== undefined && !ONLY.includes(values.only))
   throw new Error(`--only ${values.only}: only ${ONLY.map((o) => `"${o}"`).join(", ")} are known`);
 const readerBuilt = values["edit-mode"] && existsSync(`${READER_DIST}index.html`);
@@ -87,10 +87,13 @@ try {
     const browser = await launcher.launch(options);
     try {
       console.log(`viewer perf: ${name} ${browser.version()}`);
-      const alone = values.only === undefined ? undefined : VIEWER_ONLY[values.only as keyof typeof VIEWER_ONLY];
-      if (alone !== undefined) {
+      const standalone =
+        values.only === undefined
+          ? undefined
+          : STANDALONE_SCENARIOS[values.only as keyof typeof STANDALONE_SCENARIOS];
+      if (standalone !== undefined) {
         const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
-        console.log(JSON.stringify(await alone(context, url, values.quick), null, 2));
+        console.log(JSON.stringify(await standalone(context, url, values.quick), null, 2));
         await context.close();
         continue;
       }

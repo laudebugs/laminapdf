@@ -12,6 +12,7 @@ import type {
   MemorySample,
   PageEditKind,
   Recording,
+  NamedRedraw,
   RedrawParts,
 } from "./types.ts";
 
@@ -90,7 +91,7 @@ export interface BrowserResult {
     readonly saveCopyMs: number;
   })[];
   /** Redraws taken apart (REDRAWS, E19f): each case's medians. Reported, never gated. */
-  readonly redraws: readonly (RedrawParts & { readonly name: string })[];
+  readonly redraws: readonly NamedRedraw<RedrawParts>[];
   /**
    * Edits that change the page list on the 1,000-page file, the median of three each: from the
    * call to every visible page's first new pixels, against the same budget as an edit.
@@ -306,7 +307,7 @@ function redrawChecks({ redraws }: BrowserResult): Check[] {
     name: `Redraw, ${r.name}: copy and reopen`,
     target: "—",
     value:
-      `copy ${ms(r.copyMs)} (${kb(r.copyBytes)}${r.whole ? ", the whole file" : ""}), ` +
+      `copy ${ms(r.copyMs)} (${kb(r.copyBytes)}${r.fullRewrite ? ", the whole file" : ""}), ` +
       `open ${ms(r.openMs)} (of which ${ms(r.readMs)} reading ${kb(r.readBytes)})`,
     pass: null,
   }));
@@ -367,8 +368,8 @@ function editModeChecks({ editMode }: BrowserResult): Check[] {
     row("Edit mode: the same, after a 2 MB picture", times(editMode?.afterPicture)),
     row("Edit mode: the same, after a 20 MB picture", times(editMode?.afterLargePicture)),
     row("Edit mode: the same, on a file that opened repaired", times(editMode?.repairedEdit)),
-    row("Edit mode: History's opened file chosen after twenty edits", times(editMode?.backTwentySteps)),
     row("Edit mode: the same, after 50 pages scrolled", times(editMode?.afterScroll)),
+    row("Edit mode: History's opened file chosen after twenty edits", times(editMode?.backTwentySteps)),
   ];
 }
 

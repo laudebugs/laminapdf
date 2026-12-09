@@ -8,7 +8,7 @@ import { type Browser, type BrowserContext, devices, type Page } from "playwrigh
 import { budgetBytes, viewerBudgets } from "../dist/view/budgets.js";
 import { RELOAD_FILES } from "./reload.ts";
 import type { BrowserResult } from "./report.ts";
-import type { RedrawCase, RedrawParts } from "./types.ts";
+import type { NamedRedraw, RedrawCase, RedrawParts } from "./types.ts";
 import "./types.ts";
 
 export const VIEWPORT = { width: 1280, height: 800 } as const;
@@ -332,7 +332,7 @@ const REDRAW_RUNS = 3;
  * reload's files, the twentieth edit in a row, the edit after a 2 MB and a 20 MB picture, and the
  * first edit on a file that opened repaired.
  */
-const REDRAWS: readonly (RedrawCase & { readonly name: string })[] = [
+const REDRAWS: readonly NamedRedraw<RedrawCase>[] = [
   ...RELOAD_FILES.map((file) => ({ name: `first-${file.megabytes}mb`, fixture: file.fixture, edits: 1 })),
   { name: "twentieth", fixture: "hundred", edits: 20 },
   { name: "after-2mb-picture", fixture: "hundred", edits: 1, picture: "picture-2mb" },
@@ -340,15 +340,18 @@ const REDRAWS: readonly (RedrawCase & { readonly name: string })[] = [
   { name: "repaired", fixture: "repaired", edits: 1 },
 ];
 
+/** The one case `--quick` takes apart. */
+const QUICK_REDRAW = "first-1mb";
+
 /**
  * Where a redraw's time goes, apart from the viewer (`redrawParts` in the page): the model's copy
- * and PDFium's open, for each of REDRAWS. `--quick` takes the 1 MB file's apart once.
+ * and PDFium's open, for each of REDRAWS. `--quick` takes QUICK_REDRAW apart once.
  */
 export async function redraws(context: BrowserContext, url: string, quick: boolean): Promise<BrowserResult["redraws"]> {
   const page = await harness(context, url);
   try {
     const out: BrowserResult["redraws"][number][] = [];
-    for (const { name, ...redraw } of quick ? REDRAWS.slice(0, 1) : REDRAWS) {
+    for (const { name, ...redraw } of quick ? REDRAWS.filter((r) => r.name === QUICK_REDRAW) : REDRAWS) {
       const runs: RedrawParts[] = [];
       for (let i = 0; i < (quick ? 1 : REDRAW_RUNS); i++)
         runs.push(await page.evaluate((r) => globalThis.__laminaPerf.redrawParts(r), redraw));
@@ -358,7 +361,7 @@ export async function redraws(context: BrowserContext, url: string, quick: boole
         name,
         copyMs: median(runs.map((r) => r.copyMs)),
         copyBytes: first.copyBytes,
-        whole: first.whole,
+        fullRewrite: first.fullRewrite,
         openMs: median(runs.map((r) => r.openMs)),
         readMs: median(runs.map((r) => r.readMs)),
         readBytes: first.readBytes,

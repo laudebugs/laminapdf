@@ -26,8 +26,14 @@ import { crc32, deflateSync } from "node:zlib";
 import { Builder, Document, Font, Image, init, type Op } from "@laminapdf/sdk";
 import { RELOAD_FILES } from "./reload.ts";
 
-/** The large pictures by name, each its side in pixels: seeded noise barely compresses, so 816 px is about 2 MB of PNG and ten times the pixels about 20 MB. */
-export const PICTURES = { "picture-2mb": 816, "picture-20mb": Math.round(816 * Math.sqrt(10)) } as const;
+/** A noise picture's side in pixels for about 2 MB of PNG: seeded noise barely compresses. */
+const TWO_MB_SIDE = 816;
+/** The large pictures by name, each its side in pixels: about 2 and 20 MB of PNG. */
+export const PICTURES = {
+  "picture-2mb": TWO_MB_SIDE,
+  // Ten times the pixels.
+  "picture-20mb": Math.round(TWO_MB_SIDE * Math.sqrt(10)),
+} as const;
 export type PictureName = keyof typeof PICTURES;
 
 /** The fixtures by name, in the order the harness builds them. */
@@ -144,7 +150,6 @@ function marked(): Uint8Array {
   }
 }
 
-/** Builds fixture `name`'s bytes. */
 /**
  * `bytes` with the offset after their last `startxref` changed to 0, where there is no cross-reference
  * table: a reader must find the objects by scanning the file, so it opens repaired.
@@ -157,6 +162,7 @@ function withBrokenStartxref(bytes: Uint8Array): Uint8Array {
   return new Uint8Array(Buffer.from(broken, "latin1"));
 }
 
+/** Builds fixture `name`'s bytes. */
 function build(name: FixtureName): Uint8Array {
   if (name === "marked") return marked();
   if (name === "repaired") return withBrokenStartxref(build("hundred"));

@@ -838,7 +838,7 @@ jobs:
         with:
           mode: fetch
           token: ${{ github.token }}
-      - name: The harness (recording on main)
+      - name: Run the viewer harness (recorded to bench-data on main)
         run: |
           if [ "$RECORD" = true ]; then
             cargo xtask viewer-perf chromium firefox --history "$HISTORY" --runner github-hosted/ubuntu-24.04-x64 --record

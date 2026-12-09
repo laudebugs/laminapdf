@@ -240,24 +240,26 @@ async function redrawParts({ fixture: name, edits, picture: placed }: RedrawCase
     const copyStart = performance.now();
     const { bytes, report } = copy();
     const copyMs = performance.now() - copyStart;
-    const whole = report.mode === "fullRewrite";
+    const fullRewrite = report.mode === "fullRewrite";
     const reads = { ms: 0, bytes: 0 };
-    const source = counted(whole ? [bytes] : [file, bytes], reads);
+    const source = countingJoinedSource(fullRewrite ? [bytes] : [file, bytes], reads);
     const openStart = performance.now();
     const opened = backend.open(source);
     const openMs = performance.now() - openStart;
     opened.close();
-    return { copyMs, copyBytes: bytes.length, whole, openMs, readMs: reads.ms, readBytes: reads.bytes };
+    return { copyMs, copyBytes: bytes.length, fullRewrite, openMs, readMs: reads.ms, readBytes: reads.bytes };
   } finally {
     doc.free();
   }
 }
 
 /**
- * `parts` one after another as one source, read as the worker's `joined` reads: a view where a read
- * falls in one part, a copy only across a part's end. Each read's time and size are added to `reads`.
+ * `parts` one after another as one source, with the same view-or-copy reads as `joined` in
+ * src/worker/edit.ts: a view where a read falls in one part, a copy only across a part's end. Each
+ * read's time and size are added to `reads`. A copy of `joined` rather than an import: the harness
+ * page sees only the package's public API, and the worker's helper isn't part of it.
  */
-function counted(parts: readonly Uint8Array[], reads: { ms: number; bytes: number }): RenderSource {
+function countingJoinedSource(parts: readonly Uint8Array[], reads: { ms: number; bytes: number }): RenderSource {
   const size = parts.reduce((sum, part) => sum + part.length, 0);
   return {
     size,

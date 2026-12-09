@@ -1,5 +1,7 @@
 // What the harness page (page/main.ts) gives the runner (run.ts) through `globalThis.__laminaPerf`.
 
+import type { FixtureName, PictureName } from "./fixtures.ts";
+
 declare global {
   /** The harness page's hook, set once the page is ready (it exists on the harness page only). */
   var __laminaPerf: PerfHook;
@@ -55,10 +57,14 @@ export interface FindTiming {
  * row, after the picture `picture` (a PNG the harness serves) when there is one.
  */
 export interface RedrawCase {
-  readonly fixture: string;
+  readonly fixture: FixtureName;
+  /** At least 1: the last is the edit whose redraw is taken apart. */
   readonly edits: number;
-  readonly picture?: string;
+  readonly picture?: PictureName;
 }
+
+/** A redraw case or its figures, named as the history records them (`redraw-<name>-copy`). */
+export type NamedRedraw<T> = T & { readonly name: string };
 
 /**
  * Where a redraw's time goes (`redraw` in src/worker/edit.ts): the model writes a copy of every
@@ -70,7 +76,7 @@ export interface RedrawParts {
   /** The copy's size in bytes. */
   readonly copyBytes: number;
   /** Whether the copy is the whole file rewritten (a repaired file) rather than a revision appended to it. */
-  readonly whole: boolean;
+  readonly fullRewrite: boolean;
   /** ms PDFium took to open the file with the copy, reading included. */
   readonly openMs: number;
   /** The part of `openMs` spent handing PDFium bytes: its reads of the joined file. */

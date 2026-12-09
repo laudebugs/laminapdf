@@ -191,15 +191,14 @@ function timesOf(costs: EditCosts, what: string): EditTimes {
   return { drawnMs, settledMs };
 }
 
-/** Twenty rectangles in a row on page 1, in a grid so none is drawn over another. */
-/** What twenty edits in a row show: the first's costs, the first five's median, the twentieth, and going back over all of them. */
+/** What twenty edits in a row show: the first's costs, the first five's median and the twentieth. */
 interface EditRun {
   readonly firstEditCosts: EditCosts;
   readonly edit: EditTimes;
   readonly twentiethEdit: EditTimes;
-  readonly backTwentySteps: EditTimes;
 }
 
+/** Twenty rectangles in a row on page 1, in a grid so none is drawn over another. */
 async function edits(page: Page): Promise<EditRun> {
   const runs: EditCosts[] = [];
   for (let i = 0; i < EDITS; i++) {
@@ -214,12 +213,7 @@ async function edits(page: Page): Promise<EditRun> {
     drawnMs: median(firstFive.map((times) => times.drawnMs)),
     settledMs: median(firstFive.map((times) => times.settledMs)),
   };
-  return {
-    firstEditCosts,
-    edit,
-    twentiethEdit: timesOf(last, `edit ${EDITS}`),
-    backTwentySteps: timesOf(await backToOpened(page), "going back to the opened file"),
-  };
+  return { firstEditCosts, edit, twentiethEdit: timesOf(last, `edit ${EDITS}`) };
 }
 
 /** Opens History from More and chooses its "Opened file" row, undoing every edit at once. */
@@ -338,7 +332,11 @@ async function scenarios(context: BrowserContext, readerUrl: string, fixtures: U
       await page.close();
     }
   };
-  const { firstEditCosts, edit, twentiethEdit, backTwentySteps } = await fresh(edits);
+  // The twenty edits, then History's "Opened file" chosen: all of them undone at once.
+  const { firstEditCosts, edit, twentiethEdit, backTwentySteps } = await fresh(async (page) => ({
+    ...(await edits(page)),
+    backTwentySteps: timesOf(await backToOpened(page), "going back to the opened file"),
+  }));
   return {
     dragAdded: await fresh(dragAdded),
     dragOriginal: await fresh(dragOriginal),
