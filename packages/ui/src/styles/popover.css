@@ -77,7 +77,9 @@
     color: var(--paper-muted);
   }
 
+  /* The reason wraps within the width the labels and shortcuts set: it never widens the menu. */
   .paper-menu-reason {
+    contain: inline-size;
     grid-column: 2 / -1;
     padding-block-end: var(--paper-space-6);
     font: var(--paper-type-caption);
