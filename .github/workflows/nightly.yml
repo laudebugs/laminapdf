@@ -50,6 +50,9 @@
 #                 MB with the pinned native PDFium against baselines recorded from this job's runs
 #                 (advisory until then: a miss opens an issue; `cargo xtask desktop-reload --gate`;
 #                 todo E6f)
+#   viewer-perf   the viewer harness and Edit mode's scenarios in Chromium and Firefox on hosted
+#                 Ubuntu, each figure recorded in the bench-data history; regressions are reported
+#                 in its artefact, never an issue yet (`cargo xtask viewer-perf --record`; #1043, E19f)
 #   rust-macos-x64  `cargo xtask check rust` on macOS x64, after the benchmarks and never when the
 #                 release lane calls this workflow: ci.yml runs that leg only on pushes to main
 #                 (todo X9a). It's the one job here that `cargo xtask nightly` doesn't run, since it
@@ -788,6 +791,75 @@ jobs:
           path: target/desktop-reload/*.json
           if-no-files-found: ignore
 
+  # The viewer harness (packages/viewer/perf), Edit mode's scenarios with it, in Chromium and
+  # Firefox on hosted Ubuntu (the owner's choice in #1043: no Mac, the CI bottleneck), each figure
+  # appended to history.jsonl on bench-data under this runner's label (main only). After `bench`,
+  # so the pushes to bench-data don't race. It records and compares; a figure over 10 % worse than
+  # the last runs' median is written to regressions.md, uploaded with the figures, and opens no
+  # issue until the history is long enough to gate on (E19f).
+  viewer-perf:
+    name: Viewer harness (timings)
+    needs: [bench]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: write
+    env:
+      RECORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && toJSON(inputs.record) != 'false' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: true
+          cache-save-if: false
+          cache-shared-key: wasm
+          cache-bin: false
+      # Same version as ci.yml's wasm job (tools/xtask/src/doctor.rs).
+      - name: Install wasm-bindgen
+        uses: $/.github/actions/install-tools
+        with:
+          tool: wasm-bindgen@0.2.129
+      - name: Set up Node and pnpm
+        uses: $/.github/actions/node-pnpm
+      - run: cargo xtask wasm
+      - name: Keep the Playwright browsers in the runner's tool cache
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TOOL_CACHE/ms-playwright" >> "$GITHUB_ENV"
+      - name: "Install Playwright's system libraries"
+        uses: $/.github/actions/playwright-deps
+        with:
+          browsers: chromium firefox
+      # As in the bench job: the token only reaches the bench-history steps.
+      - name: Fetch the benchmark history
+        if: ${{ env.RECORD == 'true' }}
+        uses: $/.github/actions/bench-history
+        with:
+          mode: fetch
+          token: ${{ github.token }}
+      - name: The harness (recording on main)
+        run: |
+          if [ "$RECORD" = true ]; then
+            cargo xtask viewer-perf chromium firefox --history "$HISTORY" --runner github-hosted/ubuntu-24.04-x64 --record
+          else
+            cargo xtask viewer-perf chromium firefox
+          fi
+      - name: Push the benchmark history
+        if: ${{ !cancelled() && env.RECORD == 'true' }}
+        uses: $/.github/actions/bench-history
+        with:
+          mode: push
+          token: ${{ github.token }}
+          message: "bench(viewer-perf): ${{ github.sha }}"
+      - name: Upload the figures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: viewer-perf
+          path: target/viewer-perf/
+          if-no-files-found: ignore
+
   # Writes nothing but its artefact, so it needs no record gate. The veraPDF install stays in
   # the runner's tool cache ($RUNNER_TOOL_CACHE/lamina-verapdf) during the job.
   verapdf:
@@ -1100,6 +1172,7 @@ jobs:
         roundtrip,
         annots-parity,
         desktop-reload,
+        viewer-perf,
         proof,
         rust-macos-x64,
         forced-failure,
