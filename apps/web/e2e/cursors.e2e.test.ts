@@ -10,7 +10,7 @@ import { cursorCheck } from "@laminapdf/test-utils/cursors";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const TAGGED = new URL("../../../fixtures/golden/tagged-report.pdf", import.meta.url);
@@ -70,7 +70,7 @@ describe(`cursors in ${BROWSER}`, () => {
     await page.getByRole("menu").waitFor();
     found.push(...(await wrong(page, "more", 5)));
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "View settings" }).click();
+    await fromMore(page, "View settings");
     await page.getByRole("dialog", { name: "View" }).waitFor();
     found.push(...(await wrong(page, "view", 5)));
     await page.getByRole("button", { name: "More settings…" }).click();
@@ -133,10 +133,9 @@ describe(`cursors in ${BROWSER}`, () => {
     await (await chooser).setFiles(TAGGED.pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
     expect(await cursorOverText(page, "Widgets")).toBe("text");
-    const tool = page.getByRole("button", { name: "Link", exact: true });
-    await tool.click();
+    await fromMore(page, /^Link$/);
     await expect.poll(() => cursorOverText(page, "Widgets")).toBe("crosshair");
-    await tool.click();
+    await fromMore(page, "Stop adding links");
     await expect.poll(() => cursorOverText(page, "Widgets")).toBe("text");
     await clean(watched);
   });

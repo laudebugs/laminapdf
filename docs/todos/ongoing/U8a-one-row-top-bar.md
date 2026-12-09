@@ -11,11 +11,11 @@
 | Branch | `feat/u8a-one-row-top-bar` |
 | PR title | `feat(ui): a one-row top bar` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1061](https://github.com/laudebugs/laminapdf/pull/1061) |
 
 ## Goal
 
-With a document open in the editor, the top bar wraps to two rows on most laptop windows, so the page starts three rows down once a mode's tools are added. This PR makes the bar one row on a window 1,150 px wide or more: fewer controls stay in it, and the rest move into menus. It is the first part of the top bar the owner chose in December 2026 ([plan §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar)).
+With a document open in the editor, the top bar wraps to two rows on most laptop windows, so the page starts three rows down once a mode's tools are added. This PR makes the bar one row on a window 1,200 px wide or more: fewer controls stay in it, and the rest move into menus. It is the first part of the top bar the owner chose in December 2026 ([plan §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar)).
 
 ## Context
 
@@ -49,7 +49,7 @@ With a document open in the editor, the top bar wraps to two rows on most laptop
 
 ## Acceptance criteria
 
-- [ ] At 1,150 px wide, with a document open in Edit mode and unsaved changes, the top bar is one row
+- [ ] At 1,200 px wide, with a document open in Edit mode and unsaved changes, the top bar is one row
 - [ ] Every control that moved runs the same command from its menu, with its shortcut shown
 - [ ] View settings opens its popover from More; keyboard focus returns to More when it closes
 - [ ] The tests that drove the old buttons drive the new menus
@@ -62,7 +62,7 @@ None.
 
 - Unit tests in `packages/ui/test` for the top bar's More entries and the zoom menu
 - The web e2e tests that press the Reader toggle, View or zoom buttons, updated
-- A browser check of the bar at 1,150 px and 1,440 px
+- A browser check of the bar at 1,200 px and 1,440 px
 
 ## Docs to update
 

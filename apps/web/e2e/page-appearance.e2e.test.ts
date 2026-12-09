@@ -8,7 +8,7 @@ import { composite, contrastRatio, type Rgba } from "@laminapdf/tokens";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, opened, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, fromMore, load, opened, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const APPEARANCE = new URL("../../../fixtures/appearance/", import.meta.url);
@@ -53,7 +53,7 @@ const HIGHLIGHT = [255, 230, 51];
 
 /** Chooses `name` among the page appearance chips in View settings. */
 async function choose(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "View settings" }).click();
+  await fromMore(page, "View settings");
   await page.getByRole("button", { name, exact: true }).click();
   await page.keyboard.press("Escape");
 }
@@ -102,7 +102,7 @@ describe(`page appearance in ${BROWSER}`, () => {
     });
     const { page } = watched;
     await open(watched, new URL("annotated.pdf", APPEARANCE), "annotated.pdf");
-    await page.getByRole("button", { name: "View settings" }).click();
+    await fromMore(page, "View settings");
     await expect
       .poll(() => page.getByRole("button", { name: "High contrast", exact: true }).getAttribute("aria-pressed"))
       .toBe("true");

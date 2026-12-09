@@ -1,6 +1,7 @@
 // The reader's top bar (§7.1, Reader v0.1): the sidebar toggle and the file name on the left, with
-// "Loading pages…" or "Locked" while those apply; the page input, zoom, Commands and More on the
-// right. Without a document the file area shows what the shell gives it (the wordmark, or Back).
+// "Loading pages…" or "Locked" while those apply; the page input, zoom, Find, Commands, More and
+// Save on the right. To keep the editor's bar one row (U8a), View settings and Reader mode (or
+// Reader settings while it is on) are More's first items rather than buttons. Without a document the file area shows what the shell gives it (the wordmark, or Back).
 // With one, an × after the file name closes it (R19), where the shell handles `file.close`; on a
 // phone, Back to files at the start of the bar does the same.
 // It reads the reader controller and the viewer; its buttons run registered commands
@@ -8,9 +9,10 @@
 // the file name and More, which opens the More sheet; the bottom bar holds the rest, pinch replaces
 // the zoom, and the bar slides away while the document scrolls down and back when it scrolls up.
 
+import type { IconName } from "@laminapdf/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
-import { useCommand } from "../commands/react.js";
+import { type CommandView, useCommand } from "../commands/react.js";
 import { IconButton } from "../components/button.js";
 import { type KeyPlatform, ShortcutChip } from "../components/shortcut-chip.js";
 import { ToggleButton } from "../components/toggle.js";
@@ -20,6 +22,7 @@ import { Tooltip } from "../overlays/tooltip.js";
 import { MoreSheet, usePhone } from "../shell/phone.js";
 import { type ExternalStore, useStoreState } from "../state/hooks.js";
 import type { ReaderState } from "../state/reader-machine.js";
+import { MoreAnchor } from "./more-anchor.js";
 import { LockedPageInput, PageInput } from "./page-input.js";
 import type { ViewerControls } from "./viewer-controls.js";
 import { ZoomControl } from "./zoom-control.js";
@@ -41,12 +44,12 @@ export interface ReaderTopBarProps<Id extends string> {
   /** Whether the find bar is open: the Find button shows it, pressed, and runs `find.open` when pressed. */
   findOpen?: boolean;
   /**
-   * Whether reader mode is on: the Reader toggle shows it, pressed, and runs `view.reader-mode`;
-   * while it is on, the page input and zoom hide and the Reader settings button, which runs
-   * `view.reader-settings`, takes the View button's place.
+   * Whether reader mode is on: More's Reader mode item turns it on or off (`view.reader-mode`);
+   * while it is on, the page input and zoom hide and More offers Reader settings
+   * (`view.reader-settings`) in View settings' place.
    */
   readerMode?: boolean;
-  /** Whether the reader settings panel is open: the Reader settings button's `aria-expanded`. */
+  /** Whether the reader settings panel is open. */
   readerSettingsOpen?: boolean;
   /**
    * Where Back and Forward go, as page labels (`undefined`: nowhere, so the button is disabled);
@@ -68,8 +71,13 @@ export interface ReaderTopBarProps<Id extends string> {
   home?: ReactNode;
   /** A `DebugMenu`, which the shell shows only for `#debug`. */
   debug?: ReactNode;
-  /** The View settings button with its popover (`ViewSettingsButton`, R10), after Find. */
+  /**
+   * The View settings popover (`ViewSettingsButton`, R10). It opens from More's View settings item
+   * (`view.settings`) and sits against More; without it, More has no View settings item.
+   */
   view?: ReactNode;
+  /** The editor's Save split button (`SaveButton`), the bar's last control. */
+  save?: ReactNode;
   /** The More menu's items, gated by capability where they need one (`useGatedEntries`). */
   more: {
     /** The menu's entries. */
@@ -164,42 +172,47 @@ export function ReaderTopBar<Id extends string>(props: ReaderTopBarProps<Id>): R
   return phone ? <PhoneTopBar {...props} hidden={hidden} /> : <DesktopTopBar {...props} />;
 }
 
-/** The Reader toggle: pressed while reader mode is on. */
-function ReaderToggle({ readerMode }: { readerMode: boolean }): ReactNode {
-  const reader = useCommand("view.reader-mode");
-  if (reader.availability.state === "hidden") return null;
-  return (
-    <ToggleButton
-      icon="reader"
-      aria-label={message("command.view.reader-mode")}
-      isSelected={readerMode}
-      isDisabled={reader.availability.state === "disabled"}
-      onChange={() => reader.run()}
-    />
-  );
+/** An item of More that the bar adds before the app's. */
+type BarItemId = "bar.view-settings" | "bar.reader-settings" | "bar.reader-mode";
+
+/** The icons of More's own items, as their commands have them. */
+const BAR_ICONS: Record<BarItemId, IconName> = {
+  "bar.view-settings": "view-settings",
+  "bar.reader-settings": "view-settings",
+  "bar.reader-mode": "reader",
+};
+
+/** More's own items: View settings, or Reader settings while reader mode is on, then Reader mode. */
+function useBarItems(
+  readerMode: boolean,
+  hasView: boolean,
+): { items: MenuEntry<BarItemId>[]; commands: Record<BarItemId, CommandView> } {
+  const commands = {
+    "bar.view-settings": useCommand("view.settings"),
+    "bar.reader-settings": useCommand("view.reader-settings"),
+    "bar.reader-mode": useCommand("view.reader-mode"),
+  };
+  const shown: BarItemId[] = [readerMode ? "bar.reader-settings" : "bar.view-settings", "bar.reader-mode"];
+  const items = shown.flatMap((id): MenuEntry<BarItemId>[] => {
+    const command = commands[id];
+    const { availability } = command;
+    if (availability.state === "hidden" || (id === "bar.view-settings" && !hasView)) return [];
+    return [
+      {
+        id,
+        label: id === "bar.reader-mode" && readerMode ? message("reader.mode.leave") : command.title,
+        icon: BAR_ICONS[id],
+        ...(command.shortcut === undefined ? {} : { shortcut: command.shortcut }),
+        ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
+      },
+    ];
+  });
+  return { items, commands };
 }
 
-/** The Reader settings button, which takes the View button's place while reader mode is on (R14). */
-function ReaderSettingsButton({ open }: { open: boolean }): ReactNode {
-  const settings = useCommand("view.reader-settings");
-  if (settings.availability.state === "hidden") return null;
-  return (
-    <IconButton
-      icon="view-settings"
-      label={message("command.view.reader-settings")}
-      aria-expanded={open}
-      onPress={() => settings.run()}
-    />
-  );
-}
-
-/** The View button, or while reader mode is on, the Reader settings button in its place. */
-function ViewOrReaderSettings({
-  readerMode,
-  readerSettingsOpen,
-  view,
-}: Pick<ReaderTopBarProps<string>, "readerMode" | "readerSettingsOpen" | "view">): ReactNode {
-  return readerMode === true ? <ReaderSettingsButton open={readerSettingsOpen === true} /> : view;
+/** Whether a More item is one of the bar's own rather than the app's. */
+function isBarItem(id: string): id is BarItemId {
+  return id.startsWith("bar.");
 }
 
 /** The top bar on a window wider than a phone. */
@@ -209,6 +222,8 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
   const sidebar = useCommand("view.toggle-sidebar");
   const palette = useCommand("palette.open");
   const find = useCommand("find.open");
+  const bar = useBarItems(props.readerMode === true, props.view !== undefined);
+  const moreAnchor = useRef<HTMLDivElement>(null);
   return (
     <header className="paper-top-bar">
       <div className="paper-top-bar-file">
@@ -234,7 +249,6 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
             <ZoomControl viewer={viewer} keys={keys} />
           </>
         )}
-        {state.phase !== "open" ? null : <ReaderToggle readerMode={props.readerMode === true} />}
         {state.phase !== "open" || find.availability.state === "hidden" ? null : (
           // A plain button: pressing it again puts the focus back in the field, so it is never a
           // toggle; it shows find is open with `aria-expanded`.
@@ -246,7 +260,6 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
             onPress={() => find.run()}
           />
         )}
-        <ViewOrReaderSettings {...props} />
         {palette.availability.state === "hidden" ? null : (
           <AriaButton className="paper-commands-button" onPress={() => palette.run()}>
             <span>{message("reader.commands")}</span>
@@ -254,16 +267,20 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
           </AriaButton>
         )}
         {props.debug}
-        <MenuTrigger>
-          <IconButton icon="more" label={message("reader.more")} />
-          <Menu
-            aria-label={message("reader.more")}
-            items={more.items}
-            onAction={more.onAction}
-            platform={keys}
-            placement="bottom end"
-          />
-        </MenuTrigger>
+        <div ref={moreAnchor} className="paper-top-bar-more">
+          <MenuTrigger>
+            <IconButton icon="more" label={message("reader.more")} />
+            <Menu<Id | BarItemId>
+              aria-label={message("reader.more")}
+              items={[...(state.phase === "open" ? bar.items : []), ...more.items]}
+              onAction={(id) => (isBarItem(id) ? bar.commands[id].run() : more.onAction(id))}
+              platform={keys}
+              placement="bottom end"
+            />
+          </MenuTrigger>
+        </div>
+        <MoreAnchor.Provider value={moreAnchor}>{props.view}</MoreAnchor.Provider>
+        {props.save}
       </div>
     </header>
   );

@@ -72,6 +72,7 @@ export const ROUTES: readonly Route[] = [
     components: [
       "ReaderTopBar",
       "EditArea",
+      "SaveButton",
       "SaveStrip",
       "FindBar",
       "FindResults",

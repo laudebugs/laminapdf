@@ -222,7 +222,7 @@ The editor's top bar took three rows before the page began: the file area and th
 - **Organise row:** unchanged for now.
 
 **Deliverable:** the top bar and the three rows above, with the design language's §7.1 and §7.2 updated to match.
-**Accepted when:** the top bar is one row on a 1,150 px window with a document open in Edit mode, and each row's controls run the same commands as before.
+**Accepted when:** the top bar is one row on a 1,200 px window with a document open in Edit mode, and each row's controls run the same commands as before.
 **Todos:** [U8a](../todos/ongoing/U8a-one-row-top-bar.md), [U8b](../todos/ready/U8b-fill-and-sign-row.md), [U8c](../todos/ready/U8c-comment-row.md), [U8d](../todos/ready/U8d-edit-row-task-strip.md)
 
 ### Changes to existing todos

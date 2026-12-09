@@ -55,6 +55,7 @@ import {
   ParagraphInspector,
   type ParagraphInspectorProps,
   ResetFormDialog,
+  SaveButton,
   type SavePlanSlice,
   SaveStrip,
   ScriptDetails,
@@ -1102,6 +1103,28 @@ const topBar: Example[] = [
             keys="other"
             sidebarOpen
             editArea={<EditArea edits={edits} keys="other" />}
+            more={MORE}
+          />
+        </WithCommands>
+      );
+    },
+  },
+  {
+    component: "SaveButton",
+    state: "the top bar's last control, with two unsaved changes",
+    element: () => {
+      const reader = holding({ phase: "open", file, pageCount: 24, mode: "select" });
+      const viewer = new FakeViewer();
+      const edits = new FakeEdits(["Rotate page 5", "Rotate page 2", "Change the title"], 2);
+      return (
+        <WithCommands reader={reader} viewer={viewer} actions={SHELL} edits={edits}>
+          <ReaderTopBar
+            reader={reader}
+            viewer={viewer}
+            keys="other"
+            sidebarOpen
+            editArea={<EditArea edits={edits} keys="other" />}
+            save={<SaveButton keys="other" />}
             more={MORE}
           />
         </WithCommands>

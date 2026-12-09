@@ -49,9 +49,9 @@
     }
   }
 
-  /* React Aria marks a whole tab list or group data-focus-visible while a control inside it has
+  /* React Aria marks a whole tab list data-focus-visible while a control inside it has
      the keyboard focus; that control rings, so the container doesn't ring around it as well. */
-  :is(.paper-tabs, .paper-zoom-control)[data-focus-visible] {
+  .paper-tabs[data-focus-visible] {
     outline: none;
   }
 }

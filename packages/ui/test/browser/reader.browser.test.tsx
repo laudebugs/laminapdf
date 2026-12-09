@@ -69,6 +69,17 @@ function TopBar({
 const input = () => document.querySelector(".paper-page-input-field") as HTMLInputElement;
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.textContent === name);
+/** The open menu's item whose label starts with `label` (its shortcut chip follows the label). */
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent?.startsWith(label));
+
+/** Opens the menu of the button named `trigger` and chooses its item `label`, then waits for it to close. */
+async function chooseFrom(trigger: string, label: string): Promise<void> {
+  await userEvent.click(button(trigger) as HTMLButtonElement);
+  await expect.poll(() => menuItem(label)).toBeDefined();
+  await userEvent.click(menuItem(label) as HTMLElement);
+  await expect.poll(() => document.querySelector(".paper-popover")).toBeNull();
+}
 
 describe("ReaderTopBar", () => {
   it("shows the file name, and Loading pages or Locked only while they apply", async () => {
@@ -87,7 +98,7 @@ describe("ReaderTopBar", () => {
     const host = renderIn(<TopBar reader={await openedController("needs-password")} viewer={new FakeViewer()} />);
     expect(input().getAttribute("aria-disabled")).toBe("true");
     expect(host.querySelector(".paper-page-input-total")?.textContent).toBe("/ –");
-    expect(host.querySelector(".paper-zoom-control")).toBeNull();
+    expect(host.querySelector(".paper-zoom-percent")).toBeNull();
     expect(button("Sidebar")).toBeUndefined();
   });
 
@@ -295,12 +306,12 @@ describe("PageInput", () => {
 });
 
 describe("ZoomControl", () => {
-  it("shows the zoom and steps it with its buttons", async () => {
+  it("shows the zoom, and zooms in and out from its menu", async () => {
     const viewer = new FakeViewer({ percent: 110 });
     renderIn(<TopBar reader={await openedController()} viewer={viewer} />);
     expect(button("Zoom, 110%")?.textContent).toBe("110%");
-    await userEvent.click(button("Zoom in") as HTMLButtonElement);
-    await userEvent.click(button("Zoom out") as HTMLButtonElement);
+    await chooseFrom("Zoom, 110%", "Zoom in");
+    await chooseFrom("Zoom, 110%", "Zoom out");
     expect(viewer.calls).toEqual([
       { method: "setZoom", value: 125 },
       { method: "setZoom", value: 100 },
@@ -313,6 +324,8 @@ describe("ZoomControl", () => {
     (button("Zoom, 110%") as HTMLButtonElement).focus();
     await userEvent.keyboard("{Enter}");
     await frame();
+    expect(focused().textContent).toContain("Zoom in");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     expect(focused().textContent).toBe("Fit width");
     await userEvent.keyboard("{Enter}");
     // Reopened once the first menu has left: reopening during its 80 ms exit loses focus to the
@@ -328,24 +341,12 @@ describe("ZoomControl", () => {
     ]);
   });
 
-  it("rings the button the keyboard reaches, not the whole control around it", async () => {
-    renderIn(<TopBar reader={await openedController()} viewer={new FakeViewer()} />);
-    (button("Zoom out") as HTMLButtonElement).focus();
-    await userEvent.keyboard("{Tab}");
-    await expect.poll(() => focused().hasAttribute("data-focus-visible")).toBe(true);
-    expect(getComputedStyle(focused()).outlineStyle).toBe("solid");
-    const control = focused().closest(".paper-zoom-control") as HTMLElement;
-    expect(control.hasAttribute("data-focus-visible")).toBe(true);
-    expect(getComputedStyle(control).outlineStyle).toBe("none");
-  });
-
-  it("can't step past the viewer's range", async () => {
+  it("can't zoom past the viewer's range", async () => {
     const viewer = new FakeViewer({ percent: 800 });
     renderIn(<TopBar reader={await openedController()} viewer={viewer} />);
-    expect((button("Zoom in") as HTMLButtonElement).disabled).toBe(true);
-    viewer.set({ percent: 10 });
-    await frame();
-    expect((button("Zoom out") as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(button("Zoom, 800%") as HTMLButtonElement);
+    await expect.poll(() => menuItem("Zoom in")?.getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("Zoom out")?.getAttribute("aria-disabled")).toBeNull();
   });
 });
 

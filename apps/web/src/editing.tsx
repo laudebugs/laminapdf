@@ -44,6 +44,16 @@ export const HISTORY_TAB = "history";
 /** What later.ts exports. */
 type Later = typeof import("./later.ts");
 
+/** The top bar's editing parts, once the session and later.ts are both there. */
+function editingTopBar(
+  edits: EditControls | undefined,
+  later: Later | undefined,
+  keys: KeyPlatform,
+): Editing["topBar"] {
+  if (edits === undefined || later === undefined) return {};
+  return { editArea: <later.EditArea edits={edits} keys={keys} />, save: <later.SaveButton keys={keys} /> };
+}
+
 export type { EditMenuId } from "./edit-menu.ts";
 
 /**
@@ -106,8 +116,11 @@ export interface Editing {
   readonly actions: EditActions;
   /** later.ts, once a document is open and it has loaded. */
   readonly later: Later | undefined;
-  /** The top bar's save state, Undo and Redo, while a document is open. */
-  readonly topBar: ReactNode;
+  /**
+   * The top bar's editing parts while a document is open: the save state, Undo and Redo after the
+   * file name (`editArea`), and Save, its last control.
+   */
+  readonly topBar: { readonly editArea?: ReactNode; readonly save?: ReactNode };
   /** The top bar's mode switcher, once later.ts has loaded and a second mode is registered. */
   readonly modeArea: ReactNode;
   /** The strip under the top bar: how the file saves, and a save that failed. */
@@ -456,7 +469,7 @@ export function useEditing(options: {
     lastMs: slice?.lastMs,
     attachments,
     later,
-    topBar: edits === undefined || later === undefined ? undefined : <later.EditArea edits={edits} keys={keys} />,
+    topBar: editingTopBar(edits, later, keys),
     modeArea: later === undefined ? undefined : <later.ModeArea modes={modes} />,
     notice: flow === undefined || later === undefined ? undefined : <later.SaveNotices flow={flow} />,
     claimStatus: flow === undefined || later === undefined ? null : <later.ClaimStatus flow={flow} />,

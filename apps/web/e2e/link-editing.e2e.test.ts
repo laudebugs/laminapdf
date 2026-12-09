@@ -1,5 +1,6 @@
-// Links in the built reader (todo E3c, Paper O12), in this run's browser: the top bar's Link tool
-// draws a link over the tagged report's chart and points it at page 2; a `javascript:` address is
+// Links in the built reader (todo E3c, Paper O12), in this run's browser: the Link tool, chosen
+// from the top bar's More menu, draws a link over the tagged report's chart and points it at page
+// 2; a `javascript:` address is
 // refused in place; Make link, on the selected word "Widgets", links it to a web address. Saved
 // (Save downloads where the browser can't write files) and read back by Lamina PDF's SDK, the
 // page has both links, and the link on text is a Link element of the structure tree. No CSP
@@ -10,7 +11,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load } from "./reader.ts";
+import { clean, fromMore, load } from "./reader.ts";
 
 const origin = inject("origin");
 const FILE = new URL("../../../fixtures/golden/tagged-report.pdf", import.meta.url);
@@ -61,8 +62,7 @@ describe(`link editing in ${BROWSER}`, () => {
     await page.locator(".web-viewer canvas").first().waitFor();
 
     // The Link tool: a drag over the chart draws a link, which goes to page 2 once it has a target.
-    const tool = page.getByRole("button", { name: "Link", exact: true });
-    await tool.click();
+    await fromMore(page, /^Link$/);
     const from = await onPage(page, 60, 150);
     const to = await onPage(page, 290, 230);
     await page.mouse.move(from.x, from.y);

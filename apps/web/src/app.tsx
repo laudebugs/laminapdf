@@ -803,7 +803,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
           <ReaderTopBar
             reader={engine.reader}
             {...(shown === undefined ? {} : { viewer: shown })}
-            editArea={editing.topBar}
+            {...editing.topBar}
             modeArea={editing.modeArea}
             keys={KEYS}
             sidebarOpen={sidebar}

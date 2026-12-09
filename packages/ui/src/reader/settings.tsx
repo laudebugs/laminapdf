@@ -4,12 +4,22 @@
 // phone the list is a screen of its own, and each section opens as the next screen.
 
 import { Icon } from "@laminapdf/icons/react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button, IconButton } from "../components/button.js";
 import { message } from "../messages.js";
 import { Dialog, usePhoneLayout } from "../overlays/dialog.js";
 import { Popover, PopoverTrigger } from "../overlays/popover.js";
 import { AppearanceFields, type AppearanceFieldsProps } from "./appearance.js";
+import { MoreAnchor } from "./more-anchor.js";
 
 /** One section of the Settings dialog. */
 export interface SettingsSection {
@@ -286,33 +296,43 @@ export interface ViewSettingsButtonProps extends AppearanceFieldsProps {
 }
 
 /**
- * The top bar's View button and its popover (R10): theme, accent, page layout, page appearance,
- * then "More settings…".
+ * The View settings popover (R10): theme, accent, page layout, page appearance, then "More
+ * settings…". In the desktop top bar it opens from the More menu (`view.settings`) and sits against
+ * More (U8a); elsewhere it comes with a View button of its own.
  */
 export function ViewSettingsButton(props: ViewSettingsButtonProps): ReactNode {
+  const more = useContext(MoreAnchor);
+  const popover = (
+    <Popover
+      aria-label={message("view.title")}
+      placement="bottom end"
+      {...(more === undefined ? {} : { anchor: { ref: more, isOpen: props.isOpen, onOpenChange: props.onOpenChange } })}
+    >
+      <div className="paper-view-settings">
+        <h2 className="paper-view-settings-title">{message("view.title")}</h2>
+        <AppearanceFields appearance={props.appearance} onChange={props.onChange} />
+        {props.layout}
+        {props.page}
+        <div className="paper-view-settings-footer">
+          <span className="paper-field-help">{message("view.local")}</span>
+          <Button
+            variant="ghost"
+            onPress={() => {
+              props.onOpenChange(false);
+              props.onMoreSettings();
+            }}
+          >
+            {message("view.more")}
+          </Button>
+        </div>
+      </div>
+    </Popover>
+  );
+  if (more !== undefined) return popover;
   return (
     <PopoverTrigger isOpen={props.isOpen} onOpenChange={props.onOpenChange}>
       <IconButton icon="view-settings" label={message("command.view.settings")} aria-haspopup="dialog" />
-      <Popover aria-label={message("view.title")} placement="bottom end">
-        <div className="paper-view-settings">
-          <h2 className="paper-view-settings-title">{message("view.title")}</h2>
-          <AppearanceFields appearance={props.appearance} onChange={props.onChange} />
-          {props.layout}
-          {props.page}
-          <div className="paper-view-settings-footer">
-            <span className="paper-field-help">{message("view.local")}</span>
-            <Button
-              variant="ghost"
-              onPress={() => {
-                props.onOpenChange(false);
-                props.onMoreSettings();
-              }}
-            >
-              {message("view.more")}
-            </Button>
-          </div>
-        </div>
-      </Popover>
+      {popover}
     </PopoverTrigger>
   );
 }

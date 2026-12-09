@@ -1,10 +1,14 @@
-/* The mode switcher (§7.2): a stable 40 px row; the current mode bold over a 2 px accent line. */
+/* The mode switcher (§7.2): a segmented control, one bordered group whose current mode sits on the
+   accent tint, bold. It is narrower than the 40 px bar, so the bar stays one row (U8a). */
 @layer paper.components {
   .paper-mode-switcher {
     display: flex;
     align-items: stretch;
-    gap: var(--paper-space-22);
-    block-size: max(var(--paper-top-bar-height), var(--ui-target));
+    gap: var(--paper-space-2);
+    padding: var(--paper-space-2);
+    border: var(--paper-border-width) solid var(--paper-chip-border);
+    border-radius: var(--paper-radius-6);
+    background-color: var(--paper-ground);
   }
 
   .paper-mode {
@@ -12,11 +16,10 @@
     align-items: center;
     justify-content: center;
     min-inline-size: var(--ui-target);
-    padding: 0;
+    min-block-size: var(--ui-target);
+    padding-inline: var(--paper-space-12);
     border: 0;
-    border-block-end: var(--paper-selected-underline-width) solid transparent;
-    border-start-start-radius: var(--paper-radius-4);
-    border-start-end-radius: var(--paper-radius-4);
+    border-radius: var(--paper-radius-4);
     background-color: transparent;
     color: var(--paper-muted);
     font: var(--paper-type-body);
@@ -29,14 +32,15 @@
   }
 
   .paper-mode[data-selected] {
+    background-color: var(--paper-accent-tint);
     color: var(--paper-text);
     font-weight: 600;
-    border-block-end-color: var(--paper-accent);
   }
 
+  /* Forced colours drop the tint, so the current mode keeps a system-coloured outline. */
   @media (forced-colors: active) {
     .paper-mode[data-selected] {
-      border-block-end-color: Highlight;
+      outline: var(--paper-border-width) solid Highlight;
     }
   }
 }
