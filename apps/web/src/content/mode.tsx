@@ -5,8 +5,9 @@ import "@laminapdf/content/layer.css";
 import type { ContentEngine } from "@laminapdf/content/host";
 import type { ContentModeProps } from "@laminapdf/content/mode";
 import { ContentMode as SharedContentMode } from "@laminapdf/content/mode";
+import { useLatest } from "@laminapdf/ui";
 import { toolsOf } from "@laminapdf/ui/editing";
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { SaveFlow } from "../save-flow.ts";
 import type { Engine } from "../session.ts";
 
@@ -41,8 +42,7 @@ export function ContentMode(
   },
 ): ReactNode {
   // The name changes on Save as without a new engine, so the adapter reads it as it is now.
-  const name = useRef(props.fileName);
-  name.current = props.fileName;
-  const engine = useMemo(() => contentEngine(props.engine, () => name.current), [props.engine]);
+  const name = useLatest(props.fileName);
+  const engine = useMemo(() => contentEngine(props.engine, () => name.current), [props.engine, name]);
   return <SharedContentMode {...props} engine={engine} tools={toolsOf(props.viewer.edits)} />;
 }

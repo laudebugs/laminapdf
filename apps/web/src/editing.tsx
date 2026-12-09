@@ -11,7 +11,6 @@
 import { COMMENT_INSPECTOR, COMMENTS_PANEL } from "@laminapdf/comment/inspector-id";
 import { CONTENT_INSPECTOR } from "@laminapdf/content/inspector-id";
 import {
-  type CommandContext,
   type CommandRegistry,
   type EditControls,
   type GatedEntry,
@@ -21,14 +20,17 @@ import {
   pageLabel,
   type RailTab,
   type ShellLayout,
+  StatusBarItem,
   sessionStarted,
   type ToastQueue,
+  useCommands,
+  useLatest,
   usePhone,
   useStoreState,
 } from "@laminapdf/ui";
 import type { ProtectFlow } from "@laminapdf/ui/editing";
 import type { Viewer } from "@laminapdf/viewer";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { EditMenuId } from "./edit-menu.ts";
 import { FORM_DESIGN, FORM_DESIGN_INSPECTOR } from "./forms/design/ids.ts";
 import type { PageInfo } from "./outline.ts";
@@ -54,9 +56,14 @@ export type { EditMenuId } from "./edit-menu.ts";
 function useLater(open: boolean): Later | undefined {
   const [later, setLater] = useState<Later | undefined>(undefined);
   useEffect(() => {
-    if (open && later === undefined) void import("./later.ts").then(setLater, reportError);
+    if (open && later === undefined) void loadLater().then(setLater, reportError);
   }, [open, later]);
   return later;
+}
+
+/** Loads later.ts: outside the hook, as the React Compiler can't compile a function with an `import()` in it. */
+function loadLater(): Promise<Later> {
+  return import("./later.ts");
 }
 
 /** A store's subscribe with nothing to hear, for the session while no document is open. */
@@ -95,9 +102,6 @@ export type EditActions = Readonly<
 /** No handlers, before the edit commands load. */
 const NO_ACTIONS: EditActions = {};
 
-/** The More menu before the edit commands load: no edit items. */
-const NO_MENU: ReturnType<Editing["menu"]> = { items: [], run: () => undefined };
-
 /** What the reader gets from `useEditing`. */
 export interface Editing {
   /** The open document's session, for the commands, the top bar and the History tab. */
@@ -127,15 +131,8 @@ export interface Editing {
   readonly protectStatus: ReactNode;
   /** Comment mode's inspector, while its selection holds the shell's inspector. */
   readonly inspector: ReactNode;
-  /** The More menu's edit items and what each does, in the commands' context. */
-  readonly menu: (context: CommandContext) => {
-    readonly items: GatedEntry<EditMenuId>[];
-    readonly run: (id: EditMenuId) => void;
-  };
   /** Whether the document has changes no save has written. */
   readonly unsaved: boolean;
-  /** How long the last edit, undo or redo took from the call to its pages redrawn, in ms (#debug). */
-  readonly lastMs: number | undefined;
   /** What the Attachments tab works with (O14): whether Organise is on, and how to save, pick and say. */
   readonly attachments: AttachmentsContext;
   /**
@@ -157,14 +154,13 @@ function useSaveFlow(
   later: Later | undefined,
 ): SaveFlow | undefined {
   const { engine, viewer, platform, toasts } = reader;
-  const name = useRef(reader.fileName);
-  name.current = reader.fileName;
+  const name = useLatest(reader.fileName);
   return useMemo(
     () =>
       later === undefined || viewer === undefined
         ? undefined
         : new later.SaveFlow({ engine, viewer, platform, toasts, fileName: () => name.current ?? "" }),
-    [engine, viewer, platform, toasts, later],
+    [engine, viewer, platform, toasts, later, name],
   );
 }
 
@@ -424,8 +420,8 @@ function editingTopBar(
 /** The edit session's part of the reader, for the document `viewer` shows (undefined: none). */
 export function useEditing(options: {
   readonly engine: Engine;
-  /** The rail's layout, and the commands' registry, which the edit commands join once a document is open. */
-  readonly shell: { readonly layout: ShellLayout; readonly registry: CommandRegistry; readonly modes: ModeRegistry };
+  /** The rail's layout and the modes. */
+  readonly shell: { readonly layout: ShellLayout; readonly modes: ModeRegistry };
   readonly viewer: Viewer | undefined;
   readonly toasts: ToastQueue;
   readonly fileName: string | undefined;
@@ -434,19 +430,20 @@ export function useEditing(options: {
   readonly platform: Platform;
 }): Editing {
   const { engine, viewer, toasts, platform, keys, fileName } = options;
-  const { layout, registry, modes } = options.shell;
+  const { layout, modes } = options.shell;
   const pages = useStoreState(engine, (s) => s.pages);
   const edits = viewer?.edits;
   const later = useLater(viewer !== undefined);
-  // Nothing to read without a document: the slice is undefined then.
-  const slice = useSyncExternalStore(edits?.subscribe ?? NOTHING_TO_HEAR, () => edits?.getState());
-  // The menu follows the registry too: the edit commands register after the first paint.
-  const version = useSyncExternalStore(
-    (listener) => registry.subscribe(listener),
-    () => registry.version,
+  // Only what the reader's root shows: the rest of the session (busy, the last edit's time, Undo's
+  // step) changes with every edit, and is read by the parts that show it.
+  const started = useSyncExternalStore(
+    edits?.subscribe ?? NOTHING_TO_HEAR,
+    () => edits !== undefined && sessionStarted(edits.getState()),
   );
-  const started = slice !== undefined && sessionStarted(slice);
-  const unsaved = slice?.history.unsaved ?? 0;
+  const unsaved = useSyncExternalStore(
+    edits?.subscribe ?? NOTHING_TO_HEAR,
+    () => (edits?.getState().history.unsaved ?? 0) > 0,
+  );
   const openedAt = useStoreState(engine, (s) => s.openedAt);
   const threads = useStoreState(engine, (s) => s.threads);
   const flow = useSaveFlow({ engine, viewer, platform, toasts, fileName }, later);
@@ -455,7 +452,7 @@ export function useEditing(options: {
   const { protect, actions: protectActions } = useProtect(later, engine, viewer, flow, { toasts, modes });
   const actions = useActions(later, {
     ...{ engine, layout, viewer, flow, modes, toasts, organise, organising, protectActions },
-    session: { unsaved: unsaved > 0, threads, claimsAtRisk },
+    session: { unsaved, threads, claimsAtRisk },
   });
   const attachments = useAttachmentsContext(platform, toasts, modes, organising, flow);
   return {
@@ -464,9 +461,7 @@ export function useEditing(options: {
     tab: useHistoryTab(later, started ? edits : undefined, pages, openedAt),
     ...useFormParts(later, viewer, { modes, layout }, pages),
     inspector: useCommentInspector(later, viewer, layout, { engine, toasts, platform, fileName, keys }, protect),
-    menu: (context) => (later === undefined ? NO_MENU : later.editMenu(registry, context, { version, state: slice })),
-    unsaved: unsaved > 0,
-    lastMs: slice?.lastMs,
+    unsaved,
     attachments,
     later,
     topBar: editingTopBar(edits, later, keys),
@@ -492,4 +487,48 @@ export function useEditing(options: {
         </>
       ),
   };
+}
+
+/** The More menu's edit items before the edit commands load: none. */
+const NO_EDIT_ITEMS_JSON = "[]";
+
+/**
+ * The More menu's edit items, in the commands' context, and how to run one; none until later.ts
+ * has loaded. Read by the menus that show them, not the reader's root: Undo's title names the step
+ * it takes back, so the items change with every edit. They are kept as their JSON, so the menu
+ * draws again only when an item changed.
+ */
+export function useEditMenu(later: Later | undefined): {
+  readonly items: GatedEntry<EditMenuId>[];
+  readonly run: (id: EditMenuId) => void;
+} {
+  const { registry, context, subscribe } = useCommands();
+  const read = () =>
+    later === undefined ? NO_EDIT_ITEMS_JSON : JSON.stringify(later.editMenuItems(registry, context));
+  // The Link item follows the tool on, which the commands' subscription doesn't hear.
+  const subscribeAll = useCallback(
+    (listener: () => void) => {
+      const stopCommands = subscribe(listener);
+      const stopTools = later?.subscribeEditMenuTools(context, listener);
+      return () => {
+        stopCommands();
+        stopTools?.();
+      };
+    },
+    [subscribe, later, context],
+  );
+  const itemsJson = useSyncExternalStore(subscribeAll, read, read);
+  const items = useMemo(() => JSON.parse(itemsJson) as GatedEntry<EditMenuId>[], [itemsJson]);
+  const run = useCallback(
+    (id: EditMenuId) => later?.runEditMenuItem(registry, context, id),
+    [later, registry, context],
+  );
+  return useMemo(() => ({ items, run }), [items, run]);
+}
+
+/** The status bar's time of the last edit, undo or redo, from the call to its pages redrawn (#debug). */
+export function LastEditTime({ edits }: { edits: Viewer["edits"] }): ReactNode {
+  const lastMs = useStoreState(edits, (s) => s.lastMs);
+  if (lastMs === undefined) return null;
+  return <StatusBarItem>{`last edit drawn in ${Math.round(lastMs)} ms`}</StatusBarItem>;
 }

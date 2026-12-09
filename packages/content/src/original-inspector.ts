@@ -19,6 +19,12 @@ import { type Original, type Picked, pickKind } from "./original.ts";
 /** What the inspector needs besides the pick. */
 export interface OriginalInspectorOptions {
   readonly keepRatio: boolean;
+  /**
+   * The controller's `revision`, which changes with the points and the paint the fields show. They
+   * are read through `controller`, the same object while they change, so the React Compiler, which
+   * memoises this call on its arguments, would keep stale fields without it; the function needn't read it.
+   */
+  readonly revision: number;
   readonly locked: string | undefined;
   /** The file claims PDF/UA, so a picture needs alternative text. */
   readonly needsAlt: boolean;

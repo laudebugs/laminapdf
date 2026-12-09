@@ -70,7 +70,7 @@ import type { NetworkMonitor } from "./network/monitor.ts";
 import { pageAddress } from "./open/history.ts";
 import type { FragmentPlace } from "./open/navigation.ts";
 import { remoteFile, remoteUrlOf } from "./open/remote-file.ts";
-import type { PageInfo } from "./outline.ts";
+import { type PageInfo, withTouchedPages } from "./outline.ts";
 import { type KeptView, keptPosition, type PositionRecorder, recordPosition } from "./reading/positions.ts";
 import { readChoices } from "./storage-choices.ts";
 
@@ -753,10 +753,8 @@ export class Engine implements ExternalStore<EngineState> {
         this.#set({ pages: [...list] });
         return;
       }
-      if (pages.length === 0) return;
-      const next = [...this.#state.pages];
-      for (const page of pages) if (page.index < next.length) next[page.index] = page;
-      this.#set({ pages: next });
+      const next = withTouchedPages(this.#state.pages, pages);
+      if (next !== this.#state.pages) this.#set({ pages: next });
     });
     client.on("restarted", ({ edits }) => {
       if (this.#session !== session) return;

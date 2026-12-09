@@ -27,28 +27,10 @@ const EDIT_MENU = {
 export type EditMenuId = keyof typeof EDIT_MENU | "link";
 
 /**
- * The More menu's edit items, from their registered commands (ADR 0024 §3): the title, the
- * shortcut and whether each can run now; and how to run one.
+ * The More menu's edit items: Link first, then the registered commands' (ADR 0024 §3), each with
+ * its title, shortcut and whether it can run now. Plain data only: `useEditMenu` keeps them as JSON.
  */
-export function editMenu(
-  registry: CommandRegistry,
-  context: CommandContext,
-  /**
-   * The registry's version and the session's state. The items read both through `registry` and
-   * `context.edits`, which stay the same objects while they change, so the React Compiler, which
-   * memoises this call on its arguments, would keep stale items. Passing the values themselves is
-   * the dependency it can see; the function needn't read them.
-   */
-  _changesWith: { readonly version: number; readonly state: unknown },
-): { readonly items: GatedEntry<EditMenuId>[]; readonly run: (id: EditMenuId) => void } {
-  const run = (id: EditMenuId) => {
-    if (id === "link") {
-      if (context.edits !== undefined) toggleLinkTool(context.edits);
-      return;
-    }
-    // Through the registry, so a command that can't run now doesn't; a failure is the session's to say.
-    registry.run(EDIT_MENU[id], context).catch(() => undefined);
-  };
+export function editMenuItems(registry: CommandRegistry, context: CommandContext): GatedEntry<EditMenuId>[] {
   const commandItems = (Object.entries(EDIT_MENU) as [keyof typeof EDIT_MENU, CommandId][]).flatMap(
     ([id, commandId]) => {
       const command = registry.get(commandId);
@@ -68,7 +50,25 @@ export function editMenu(
   );
   const link = context.edits === undefined ? undefined : linkItem(context.edits);
   // Link first, after the bar's own View settings and Reader mode (design language §7.1).
-  return { items: link === undefined ? commandItems : [link, ...commandItems], run };
+  return link === undefined ? commandItems : [link, ...commandItems];
+}
+
+/** Runs the edit item `id`: the Link tool on or off, or its command through the registry, so one that can't run now doesn't. */
+export function runEditMenuItem(registry: CommandRegistry, context: CommandContext, id: EditMenuId): void {
+  if (id === "link") {
+    if (context.edits !== undefined) toggleLinkTool(context.edits);
+    return;
+  }
+  // A failure is the session's to say.
+  void registry.run(EDIT_MENU[id], context).catch(() => undefined);
+}
+
+/**
+ * Calls `listener` when the Link item changes, as the tool on changes; the commands' own changes
+ * reach the menu through the registry. Returns the unsubscribe.
+ */
+export function subscribeEditMenuTools(context: CommandContext, listener: () => void): () => void {
+  return context.edits === undefined ? () => undefined : toolsOf(context.edits).subscribe(listener);
 }
 
 /** The Link tool's item, once the session's tools have it: "Link", or "Stop adding links" while it is on. */
