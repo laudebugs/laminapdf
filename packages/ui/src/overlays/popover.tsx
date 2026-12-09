@@ -5,7 +5,7 @@
 import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { SPACE } from "@laminapdf/tokens";
-import { type CSSProperties, type ReactNode, useContext, useId, useMemo } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useContext, useId, useMemo } from "react";
 import {
   Dialog as AriaDialog,
   Menu as AriaMenu,
@@ -38,10 +38,27 @@ const OFFSET = SPACE["4"];
  */
 export const POPOVER_LAYER: CSSProperties = { zIndex: "var(--paper-z-popover)" };
 
-/** Puts the open popover on the layer stack, closing it through its trigger's state. */
-function PopoverLayer({ children }: { children: ReactNode }): ReactNode {
+/**
+ * Puts the open popover on the layer stack, closing it through its trigger's state, or through
+ * `close` for a popover opened from somewhere else (`PopoverAnchor`).
+ */
+function PopoverLayer({ children, close }: { children: ReactNode; close?: () => void }): ReactNode {
   const state = useContext(OverlayTriggerStateContext);
-  return state === null ? children : <LayerScope dismiss={() => state.close()}>{children}</LayerScope>;
+  const dismiss = state === null ? close : () => state.close();
+  return dismiss === undefined ? children : <LayerScope dismiss={dismiss}>{children}</LayerScope>;
+}
+
+/**
+ * Where a popover opens when no button of its own opens it, as View settings opens from the top
+ * bar's More menu: the element it sits against, and its open state.
+ */
+interface PopoverAnchor {
+  /** The element the popover sits against. Closed, it gives the focus back to where it was when it opened. */
+  readonly ref: RefObject<Element | null>;
+  /** Whether the popover is open. */
+  readonly isOpen: boolean;
+  /** Called when Escape or a click outside closes it. */
+  readonly onOpenChange: (open: boolean) => void;
 }
 
 /** Props of `Popover`. */
@@ -52,6 +69,8 @@ export interface PopoverProps {
   children: ReactNode;
   /** Where it sits against its button; below and at the start edge when left out. */
   placement?: Placement;
+  /** Where it opens outside a `PopoverTrigger`; left out, its trigger's button opens it. */
+  anchor?: PopoverAnchor;
 }
 
 /**
@@ -59,10 +78,30 @@ export interface PopoverProps {
  * it is modal while open: the page behind is hidden from assistive technology and holds still,
  * and a click outside closes it.
  */
-export function Popover({ "aria-label": label, children, placement = "bottom start" }: PopoverProps): ReactNode {
+export function Popover({
+  "aria-label": label,
+  children,
+  placement = "bottom start",
+  anchor,
+}: PopoverProps): ReactNode {
+  // Opened from elsewhere, the popover takes its place and open state from `anchor`, and closes
+  // through it; inside a PopoverTrigger, both come from the trigger.
+  const anchored =
+    anchor === undefined
+      ? { popover: {}, layer: {} }
+      : {
+          popover: { triggerRef: anchor.ref, isOpen: anchor.isOpen, onOpenChange: anchor.onOpenChange },
+          layer: { close: () => anchor.onOpenChange(false) },
+        };
   return (
-    <AriaPopover className="paper-popover" placement={placement} offset={OFFSET} style={POPOVER_LAYER}>
-      <PopoverLayer>
+    <AriaPopover
+      className="paper-popover"
+      placement={placement}
+      offset={OFFSET}
+      style={POPOVER_LAYER}
+      {...anchored.popover}
+    >
+      <PopoverLayer {...anchored.layer}>
         <AriaDialog className="paper-popover-dialog" aria-label={label}>
           {children}
         </AriaDialog>

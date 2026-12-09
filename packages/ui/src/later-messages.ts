@@ -560,6 +560,7 @@ const EN = {
   "link.script": "Runs a script: {action}",
   "link.scriptNotice": "This link would run a script. Lamina PDF never runs it.",
   "link.tool": "Link",
+  "link.tool.stop": "Stop adding links",
   "link.toolHelp": "Select text first, or draw a box with the Link tool.",
   "link.failed": "Lamina PDF couldn’t change the link: {reason}",
   "edit.link.add": "Add link",

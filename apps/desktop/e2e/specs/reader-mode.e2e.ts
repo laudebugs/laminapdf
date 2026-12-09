@@ -5,7 +5,7 @@
 // reads approximately, and a block's View original page leaves at its place. This runs the engine's
 // read, the shared column and the menus in the built app on each OS.
 import { $, browser, expect } from "@wdio/globals";
-import { closeAll, fixture, focusWindow, menuClick, openAndWait, waitForMenus, withText } from "../app.ts";
+import { closeAll, fixture, focusWindow, fromMore, menuClick, openAndWait, waitForMenus, withText } from "../app.ts";
 
 const tagged = fixture("fixtures", "golden", "tagged-report.pdf");
 const untagged = fixture("fixtures", "reading-order", "two-columns-reversed.pdf");
@@ -81,7 +81,7 @@ describe("reader mode's settings and its approximate column", () => {
     await menuClick("cmd:view.reader-mode");
     await waitForColumn("Notes");
     const before = await size();
-    await $('button[aria-label="Reader settings"]').click();
+    await fromMore("Reader settings");
     await $('button[aria-label="Larger text"]').click();
     await browser.waitUntil(async () => (await size()) !== before, {
       timeoutMsg: "Larger text didn't change the column",
@@ -94,7 +94,7 @@ describe("reader mode's settings and its approximate column", () => {
     await waitForColumn("Notes");
     expect(await size()).toBe(larger);
     // Leaving closed the settings panel.
-    await $('button[aria-label="Reader settings"]').click();
+    await fromMore("Reader settings");
     await $("button*=Reset to defaults").click();
     await browser.waitUntil(async () => (await size()) === before, { timeoutMsg: "Reset didn't restore the size" });
   });

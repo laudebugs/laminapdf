@@ -212,6 +212,19 @@ Each round is split into todos (one pull request each) on the [todo board](../to
 Planned in the [Paper design plan §6](paper-design.md#6-round-u6-paper-in-code): tokens, self-hosted fonts, icons, core components, overlays and a gallery with visual tests.
 **Todos:** [U6a](../todos/done/U6a-paper-tokens.md), [U6b](../todos/done/U6b-self-hosted-fonts.md), [U6c](../todos/done/U6c-icon-set.md), [U6d](../todos/done/U6d-core-components.md), [U6h](../todos/done/U6h-display-components.md), [U6e](../todos/done/U6e-overlays-and-sheets.md), [U6i](../todos/done/U6i-sheets-positioning-and-palette-shell.md), [U6j](../todos/done/U6j-positioning-and-palette-shell.md), [U6f](../todos/done/U6f-gallery-and-visual-tests.md)
 
+### U8. A tighter top bar
+
+The editor's top bar took three rows before the page began: the file area and the modes on one, the page, zoom and Commands on a second, and the mode's tools on a third. In December 2026 the owner compared three directions in a design canvas and chose these:
+
+- **Top bar (direction A):** one row on a desktop window. The mode switcher becomes a segmented control between the file area and the tools. Zoom becomes one percentage button whose menu holds Zoom in and Zoom out. Link, Reader mode and View settings move into More. Commands stays visible, and Save moves to the end of the row.
+- **Fill & Sign and Comment rows (direction A):** fewer, grouped tools. Fill & Sign's Previous and Next become one "Field 3 of 12" stepper. Comment's text markup tools share one menu, Ink and Shapes become Draw, and a stepper moves through the comments.
+- **Edit row (direction B):** the row starts with what has changed so far ("2 edits on page 9") and a Review edits button, then the tools. Redact and Protect sit apart at the end.
+- **Organise row:** unchanged for now.
+
+**Deliverable:** the top bar and the three rows above, with the design language's §7.1 and §7.2 updated to match.
+**Accepted when:** the top bar is one row on a 1,200 px window with a document open in Edit mode, and each row's controls run the same commands as before.
+**Todos:** [U8a](../todos/done/U8a-one-row-top-bar.md), [U8b](../todos/ready/U8b-fill-and-sign-row.md), [U8c](../todos/ready/U8c-comment-row.md), [U8d](../todos/ready/U8d-edit-row-task-strip.md)
+
 ### Changes to existing todos
 
 The research and the owner's decisions on it change todos in other plans (each notes this plan or the decision in its text):
@@ -297,3 +310,8 @@ Ticked by the PR that completes them.
 
 - [x] Cursors, the state model, hover and overlay motion, reduced motion and loading fades on the reader, the desktop app and both sites ([motion and interaction states](motion-and-states.md#7-todos), todos U7a–U7i)
 - [ ] What the closing pass found: phone sheets and page tiles in the reader, overlays on the sites, the desktop app on each OS (todos U7j–U7l)
+
+### U8. A tighter top bar
+
+- [x] One-row top bar: segmented mode switcher, zoom in one menu, Link, Reader mode and View settings in More (U8a)
+- [ ] Fill & Sign and Comment rows with grouped tools and steppers, and the Edit row as a task strip (U8b–U8d)

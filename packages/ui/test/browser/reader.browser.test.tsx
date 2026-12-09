@@ -1,9 +1,11 @@
 import axe from "axe-core";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import newsreaderUrl from "../../../fonts/files/newsreader-latin-wght-normal.woff2?url";
 import type { CommandId } from "../../src/commands/types.ts";
 import {
+  DEFAULT_APPEARANCE,
   DebugMenu,
   Inspector,
   LeftRail,
@@ -19,6 +21,7 @@ import {
   RepairDetails,
   ShellLayout,
   useGatedEntries,
+  ViewSettingsButton,
   WholeFileDownload,
 } from "../../src/index.ts";
 import { WithCommands } from "../commands.tsx";
@@ -69,6 +72,17 @@ function TopBar({
 const input = () => document.querySelector(".paper-page-input-field") as HTMLInputElement;
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.textContent === name);
+/** The open menu's item whose label starts with `label` (its shortcut chip follows the label). */
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent?.startsWith(label));
+
+/** Opens the menu of the button named `trigger` and chooses its item `label`, then waits for it to close. */
+async function chooseFrom(trigger: string, label: string): Promise<void> {
+  await userEvent.click(button(trigger) as HTMLButtonElement);
+  await expect.poll(() => menuItem(label)).toBeDefined();
+  await userEvent.click(menuItem(label) as HTMLElement);
+  await expect.poll(() => document.querySelector(".paper-popover")).toBeNull();
+}
 
 describe("ReaderTopBar", () => {
   it("shows the file name, and Loading pages or Locked only while they apply", async () => {
@@ -87,7 +101,7 @@ describe("ReaderTopBar", () => {
     const host = renderIn(<TopBar reader={await openedController("needs-password")} viewer={new FakeViewer()} />);
     expect(input().getAttribute("aria-disabled")).toBe("true");
     expect(host.querySelector(".paper-page-input-total")?.textContent).toBe("/ –");
-    expect(host.querySelector(".paper-zoom-control")).toBeNull();
+    expect(host.querySelector(".paper-zoom-percent")).toBeNull();
     expect(button("Sidebar")).toBeUndefined();
   });
 
@@ -294,13 +308,96 @@ describe("PageInput", () => {
   });
 });
 
+/** View settings as the apps give it: a popover whose open state `view.settings` sets. */
+function BarWithView({ reader }: { reader: ReaderController }) {
+  const [open, setOpen] = useState(false);
+  const view = (
+    <ViewSettingsButton
+      appearance={DEFAULT_APPEARANCE}
+      onChange={() => {}}
+      isOpen={open}
+      onOpenChange={setOpen}
+      onMoreSettings={() => {}}
+    />
+  );
+  return (
+    <TopBar reader={reader} viewer={new FakeViewer()} view={view} actions={{ "view.settings": () => setOpen(true) }} />
+  );
+}
+
+describe("ReaderTopBar's More menu", () => {
+  /** The labels of the open menu's items, without their shortcut chips. */
+  const labels = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem] .paper-menu-label")].map((label) => label.textContent);
+
+  it("starts with View settings and Reader mode, before the app's items, and runs their commands", async () => {
+    const run = vi.fn();
+    renderIn(
+      <TopBar
+        reader={await openedController()}
+        viewer={new FakeViewer()}
+        view={<span />}
+        actions={{ "view.settings": () => run("view.settings"), "view.reader-mode": () => run("view.reader-mode") }}
+      />,
+    );
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect.poll(labels).toEqual(["View settings", "Reader mode", "Open another file…", "Rotate clockwise"]);
+    await userEvent.click(menuItem("Reader mode") as HTMLElement);
+    expect(run).toHaveBeenCalledWith("view.reader-mode");
+  });
+
+  it("offers Reader settings and Leave reader mode while reader mode is on, named by the panel's state", async () => {
+    const reader = await openedController();
+    const actions = { "view.reader-settings": () => {}, "view.reader-mode": () => {} };
+    renderIn(<TopBar reader={reader} viewer={new FakeViewer()} view={<span />} readerMode actions={actions} />);
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect
+      .poll(labels)
+      .toEqual(["Reader settings", "Leave reader mode", "Open another file…", "Rotate clockwise"]);
+    cleanup();
+    renderIn(
+      <TopBar
+        reader={reader}
+        viewer={new FakeViewer()}
+        view={<span />}
+        readerMode
+        readerSettingsOpen
+        actions={actions}
+      />,
+    );
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect.poll(() => labels()[0]).toBe("Close reader settings");
+  });
+
+  it("offers View settings without a document, and no Reader mode", async () => {
+    const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 1 }));
+    renderIn(
+      <TopBar reader={reader} view={<span />} actions={{ "view.settings": () => {}, "view.reader-mode": () => {} }} />,
+    );
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect.poll(labels).toEqual(["View settings", "Open another file…", "Rotate clockwise"]);
+  });
+
+  it("opens View settings against More, and gives the focus back to More when it closes", async () => {
+    renderIn(<BarWithView reader={await openedController()} />);
+    (button("More") as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => focused().textContent).toContain("View settings");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => document.querySelector("[role=dialog][aria-label=View]")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[role=dialog][aria-label=View]")).toBeNull();
+    await expect.poll(() => focused().getAttribute("aria-label")).toBe("More");
+  });
+});
+
 describe("ZoomControl", () => {
-  it("shows the zoom and steps it with its buttons", async () => {
+  it("shows the zoom, and zooms in and out from its menu", async () => {
     const viewer = new FakeViewer({ percent: 110 });
     renderIn(<TopBar reader={await openedController()} viewer={viewer} />);
     expect(button("Zoom, 110%")?.textContent).toBe("110%");
-    await userEvent.click(button("Zoom in") as HTMLButtonElement);
-    await userEvent.click(button("Zoom out") as HTMLButtonElement);
+    await chooseFrom("Zoom, 110%", "Zoom in");
+    await chooseFrom("Zoom, 110%", "Zoom out");
     expect(viewer.calls).toEqual([
       { method: "setZoom", value: 125 },
       { method: "setZoom", value: 100 },
@@ -313,6 +410,8 @@ describe("ZoomControl", () => {
     (button("Zoom, 110%") as HTMLButtonElement).focus();
     await userEvent.keyboard("{Enter}");
     await frame();
+    expect(focused().textContent).toContain("Zoom in");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     expect(focused().textContent).toBe("Fit width");
     await userEvent.keyboard("{Enter}");
     // Reopened once the first menu has left: reopening during its 80 ms exit loses focus to the
@@ -328,24 +427,12 @@ describe("ZoomControl", () => {
     ]);
   });
 
-  it("rings the button the keyboard reaches, not the whole control around it", async () => {
-    renderIn(<TopBar reader={await openedController()} viewer={new FakeViewer()} />);
-    (button("Zoom out") as HTMLButtonElement).focus();
-    await userEvent.keyboard("{Tab}");
-    await expect.poll(() => focused().hasAttribute("data-focus-visible")).toBe(true);
-    expect(getComputedStyle(focused()).outlineStyle).toBe("solid");
-    const control = focused().closest(".paper-zoom-control") as HTMLElement;
-    expect(control.hasAttribute("data-focus-visible")).toBe(true);
-    expect(getComputedStyle(control).outlineStyle).toBe("none");
-  });
-
-  it("can't step past the viewer's range", async () => {
+  it("can't zoom past the viewer's range", async () => {
     const viewer = new FakeViewer({ percent: 800 });
     renderIn(<TopBar reader={await openedController()} viewer={viewer} />);
-    expect((button("Zoom in") as HTMLButtonElement).disabled).toBe(true);
-    viewer.set({ percent: 10 });
-    await frame();
-    expect((button("Zoom out") as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(button("Zoom, 800%") as HTMLButtonElement);
+    await expect.poll(() => menuItem("Zoom in")?.getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("Zoom out")?.getAttribute("aria-disabled")).toBeNull();
   });
 });
 

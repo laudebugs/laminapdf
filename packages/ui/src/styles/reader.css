@@ -56,11 +56,13 @@
     background: var(--paper-surface);
   }
 
+  /* Gaps of 16 between the groups and 8 among the tools leave the editor's bar one row on a
+     1,200 px window. */
   .paper-top-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--paper-space-8) var(--paper-space-20);
+    gap: var(--paper-space-8) var(--paper-space-16);
     min-block-size: var(--paper-top-bar-height);
     padding-inline: var(--paper-space-16);
     border-block-end: var(--paper-border-width) solid var(--paper-hairline);
@@ -132,7 +134,7 @@
     flex: 1 1 var(--paper-top-bar-group-basis);
     align-items: center;
     justify-content: flex-end;
-    gap: var(--paper-space-14);
+    gap: var(--paper-space-8);
   }
 
   /* The viewer's link anchors (R07): the focus ring the design language gives every control; in
@@ -146,6 +148,11 @@
     .lamina-link:focus-visible {
       outline-color: Highlight;
     }
+  }
+
+  /* More's box, which View settings' popover sits against. */
+  .paper-top-bar-more {
+    display: flex;
   }
 
   .paper-top-bar-history {
@@ -197,13 +204,12 @@
     white-space: nowrap;
   }
 
-  .paper-zoom-control {
+  /* The zoom (§7.1): the percentage and a chevron, one menu button. */
+  .paper-zoom-percent {
     display: flex;
     align-items: center;
-    gap: var(--paper-space-2);
-  }
-
-  .paper-zoom-percent {
+    justify-content: center;
+    gap: var(--paper-space-4);
     /* A target in both directions: a short percentage ("98%") is narrower than a touch target. */
     min-inline-size: max(var(--paper-zoom-percent-min-width), var(--ui-target));
     min-block-size: max(var(--paper-icon-button-size-zoom), var(--ui-target));
@@ -231,6 +237,24 @@
     color: var(--paper-muted);
     font: var(--paper-type-control);
     white-space: nowrap;
+  }
+
+  /* On a window narrower than 1,440 px (90em) the Commands button shows only its shortcut chip,
+     so the editor's bar stays one row; its word is still its name, clipped away as
+     .paper-visually-hidden is. */
+  @media (max-width: 89.99em) {
+    .paper-commands-button {
+      padding-inline: var(--paper-space-6);
+    }
+
+    .paper-commands-button > span:first-child {
+      position: absolute;
+      inline-size: var(--paper-border-width);
+      block-size: var(--paper-border-width);
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   /* Read by screen readers, not drawn: a box one border wide, clipped away. */

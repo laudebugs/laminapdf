@@ -8,7 +8,7 @@ import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appVersion } from "../plugins/app-version.ts";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, load, serious, type Watched } from "./reader.ts";
+import { chooseFile, fromMore, load, serious, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -52,7 +52,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     await page.getByRole("search").getByRole("textbox").waitFor();
     found.find = await serious(page);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "View settings" }).click();
+    await fromMore(page, "View settings");
     await page.getByRole("dialog", { name: "View" }).waitFor();
     found.view = await serious(page);
     await page.getByRole("button", { name: "More settings…" }).click();
@@ -78,7 +78,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     const attrs = () =>
       page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.accent]);
     expect(await attrs()).toEqual(["dark", "plum"]);
-    await page.getByRole("button", { name: "View settings" }).click();
+    await fromMore(page, "View settings");
     const view = page.getByRole("dialog", { name: "View" });
     // Each radio's label is what a pointer presses.
     await view.locator("label", { hasText: "Light" }).click();
@@ -94,7 +94,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     // The version the build was given: a release tag's, else package.json's.
     const version = appVersion(env);
     await page.getByRole("button", { name: "More" }).first().click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await settings.getByRole("button", { name: "About" }).click();
     // The whole number: 0.1.2 mustn't pass for 0.1.23.
@@ -108,7 +108,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     const { page } = watched;
     await chooseFile(watched, "outline.pdf");
     await watched.page.locator(".web-viewer canvas").first().waitFor();
-    await page.getByRole("button", { name: "View settings" }).click();
+    await fromMore(page, "View settings");
     await page.getByRole("dialog", { name: "View" }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Commands/ }).click();

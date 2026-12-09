@@ -195,10 +195,20 @@ async function drawingState(since: number): Promise<string> {
   }
 }
 
-/** Clicks the top bar's `label` zoom button and waits until the view's zoom changes. */
+/**
+ * Chooses `label` from the top bar's More menu, where View settings, Reader mode and Reader
+ * settings are.
+ */
+export async function fromMore(label: string): Promise<void> {
+  await $('button[aria-label="More"]').click();
+  await $(`//*[@role="menuitem"][starts-with(normalize-space(.), "${label}")]`).click();
+}
+
+/** Chooses `label` from the top bar's zoom menu and waits until the view's zoom changes. */
 export async function zoomOnce(label: "Zoom in" | "Zoom out"): Promise<void> {
   const { percent } = await view();
-  await $(`button[aria-label="${label}"]`).click();
+  await $('button[aria-label^="Zoom, "]').click();
+  await $(`//*[@role="menuitem"][starts-with(normalize-space(.), "${label}")]`).click();
   await browser.waitUntil(async () => (await view()).percent !== percent, { timeoutMsg: `${label} didn't zoom` });
 }
 

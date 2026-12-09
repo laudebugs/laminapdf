@@ -37,6 +37,15 @@ export const HTML_CACHE = "public, max-age=0, must-revalidate";
 /** Vite's hashed files under /assets/ never change. */
 export const ASSET_CACHE = "public, max-age=31536000, immutable";
 
+/**
+ * Chooses `name` from the top bar's More menu, where View settings, Reader mode, Reader settings
+ * and the Link tool are.
+ */
+export async function fromMore(page: Page, name: string | RegExp): Promise<void> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
 /** Fails unless `response` carries every one of ADR 0011 §4's headers with its exact value. */
 export function expectHeaders(response: Response): void {
   for (const [name, value] of Object.entries(HEADERS)) expect(response.headers.get(name), name).toBe(value);
