@@ -274,6 +274,30 @@ describe("Menu", () => {
   });
 });
 
+describe("A menu taller than the window", () => {
+  it("scrolls inside its border instead of spilling past it", async () => {
+    const items = Array.from({ length: 40 }, (_, n) => ({ id: `item-${n}`, label: `Item ${n + 1}` }));
+    renderIn(
+      <MenuTrigger>
+        <IconButton label="More" icon="more" />
+        <Menu aria-label="More" items={items} onAction={() => {}} platform="other" />
+      </MenuTrigger>,
+    );
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const menu = role("menu") as HTMLElement;
+    const popover = menu.closest(".paper-popover") as HTMLElement;
+    await userEvent.keyboard("{End}");
+    // Settled first: the menu slides in as it opens.
+    await settled();
+    const last = focused().getBoundingClientRect();
+    const box = popover.getBoundingClientRect();
+    expect(box.bottom, "popover inside the window").toBeLessThanOrEqual(window.innerHeight);
+    expect(last.bottom, "last item inside the popover").toBeLessThanOrEqual(box.bottom);
+    expect(last.top, "last item inside the popover").toBeGreaterThanOrEqual(box.top);
+  });
+});
+
 describe("Popover", () => {
   it("opens a named dialog from its button and closes on Escape", async () => {
     const host = renderIn(
