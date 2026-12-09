@@ -17,7 +17,7 @@ export { AttachmentsTab } from "./attachments-tab.tsx";
 export { OutlineEditing } from "./bookmarks.tsx";
 export { CapabilityRoutePage } from "./capability-page.tsx";
 export { ContentInspectorView, contentActions } from "./content/mode.tsx";
-export { editMenu } from "./edit-menu.ts";
+export { editMenuItems, runEditMenuItem } from "./edit-menu.ts";
 export { EditArea } from "./edit-tools.tsx";
 export { ClaimStatus, EditingRuntime, editActions, historyTab, SaveNotices } from "./editing-runtime.tsx";
 export { startExport } from "./export-run.ts";

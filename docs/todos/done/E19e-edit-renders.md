@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19e` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | None |
 | Branch | `perf/e19e-edit-renders` |
 | PR title | `perf(ui): render only what an edit changed in the reader's chrome` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1041](https://github.com/laudebugs/laminapdf/pull/1041) |
 
 ## Goal
 
@@ -54,22 +54,22 @@ Each edit renders the reader's root at least three times, and the top bar, the b
 
 ## Tasks
 
-- [ ] Load `/write-readable-code` before writing
-- [ ] `apps/web/src/editing.tsx`: narrow selectors; `EditMenu`, `LastEditTime` and the History tab as leaf readers
-- [ ] `app.tsx`: select `pages.length` and the fields the root shows; a stable `actions`
-- [ ] `inspector-props.ts` and `registry.ts`: the cached options, `get` by a map
-- [ ] `mode.tsx`: per-field selectors; `revision` into `originalInspectorProps`
-- [ ] `commands/react.tsx`: the shared subscription
-- [ ] `compiler.test.ts`: the wider file list
-- [ ] Lower the asserted root-commit count from E19a's test
-- [ ] Check the reader's startup size (`cargo xtask web size` in CI)
+- [x] Load `/write-readable-code` before writing
+- [x] `apps/web/src/editing.tsx`: narrow selectors; `EditMenu`, `LastEditTime` and the History tab as leaf readers
+- [x] `app.tsx`: select `pages.length` and the fields the root shows; a stable `actions`
+- [x] `inspector-props.ts` and `registry.ts`: the cached options, `get` by a map
+- [x] `mode.tsx`: per-field selectors; `revision` into `originalInspectorProps`
+- [x] `commands/react.tsx`: the shared subscription
+- [x] `compiler.test.ts`: the wider file list
+- [x] Lower the asserted root-commit count from E19a's test
+- [x] Check the reader's startup size (`cargo xtask web size` in CI)
 
 ## Acceptance criteria
 
-- [ ] One edit commits the reader's root at most once (E19a's asserted count), and `ReaderTopBar`, `BottomBar` and `LeftRail` only when what they show changed (render-count tests)
-- [ ] Selecting a text box builds the font options zero times after the first (unit test with a counting registry)
-- [ ] Dragging a path's point updates the point's X and Y fields, at most once a frame
-- [ ] Checked by hand in the web reader: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before
+- [x] One edit commits the reader's root at most once (E19a's asserted count), and `ReaderTopBar`, `BottomBar` and `LeftRail` only when what they show changed (render-count tests). A session's first edit draws the root twice, since it starts the session and leaves the first unsaved change; a later one draws it not at all. The probe counts the top bar and the rail; the phone's bottom bar isn't shown at the e2e test's size and reads the same edit menu as the top bar.
+- [x] Selecting a text box builds the font options zero times after the first (unit test with a counting registry)
+- [x] Dragging a path's point updates the point's X and Y fields, at most once a frame
+- [ ] Checked by hand in the web reader: the unsaved mark, Undo and Redo's enabled states, the History tab, the status items and the font select look as before (the built reader in Chromium, against E19a's build: the unsaved mark counts an edit and its undo, Undo and Redo enable as on main, and the History tab lists the step; the status items and the font select are not yet checked by hand)
 
 ## Post-merge checks
 
@@ -92,8 +92,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

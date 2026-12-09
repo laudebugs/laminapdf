@@ -7,6 +7,9 @@
 
 import type { Page } from "playwright";
 
+/** The reader's bars whose draws are counted, by the class of the element each one draws. */
+const BARS = { topBar: "paper-top-bar", leftRail: "paper-left-rail" } as const;
+
 /** What one edit set off, counted from the last `mark()`. */
 export interface EditCosts {
   /** The calls sent to a worker, by method. */
@@ -15,6 +18,8 @@ export interface EditCosts {
   readonly commits: number;
   /** The commits in which the reader's root component (`App`) rendered. */
   readonly appRenders: number;
+  /** The commits in which the component drawing each of {@link BARS} rendered, by its key there. */
+  readonly barRenders: Readonly<Record<keyof typeof BARS, number>>;
   /**
    * From the first `pointerup` to the last worker answer, in ms: the edit, its redraw and every
    * read that followed it. Null when no pointer was released, or nothing was answered after it.
@@ -78,6 +83,10 @@ export function installEditModeProbe(): void {
   let commits = 0;
   let appRenders = 0;
   let since = { calls: 0, commits: 0, appRenders: 0 };
+  // The init script runs alone in the page: BARS is written out again, as the classes to watch.
+  const barClasses: Record<string, string> = { topBar: "paper-top-bar", leftRail: "paper-left-rail" };
+  const barRenders: Record<string, number> = { topBar: 0, leftRail: 0 };
+  let barsSince: Record<string, number> = { ...barRenders };
 
   const NativeWorker = globalThis.Worker;
   class CountingWorker extends NativeWorker {
@@ -107,11 +116,59 @@ export function installEditModeProbe(): void {
   }
   globalThis.Worker = CountingWorker;
 
-  type Fiber = { child: Fiber | null; alternate: Fiber | null; flags: number; memoizedProps: unknown };
+  type Fiber = {
+    child: Fiber | null;
+    sibling: Fiber | null;
+    return: Fiber | null;
+    alternate: Fiber | null;
+    flags: number;
+    type: unknown;
+    stateNode: unknown;
+    memoizedProps: unknown;
+  };
   const PERFORMED_WORK = 1;
   const isApp = (fiber: Fiber) => {
     const props = fiber.memoizedProps;
     return props !== null && typeof props === "object" && "engine" in props && "updates" in props;
+  };
+  /** The component fiber that drew each bar's element at the last commit, by the element. */
+  const lastOwnerByBar = new Map<unknown, Fiber>();
+  /** The key in BARS of the bar `fiber` draws, if it is a bar's element. */
+  const barOf = (fiber: Fiber): string | undefined => {
+    const className = (fiber.memoizedProps as { className?: unknown } | null)?.className;
+    if (typeof fiber.type !== "string" || typeof className !== "string") return undefined;
+    const classes = className.split(" ");
+    return Object.keys(barClasses).find((key) => classes.includes(barClasses[key] ?? ""));
+  };
+  /** The component that rendered the element `fiber`: its nearest ancestor that isn't an element. */
+  const ownerOf = (fiber: Fiber): Fiber | null => {
+    let owner = fiber.return;
+    while (owner !== null && typeof owner.type === "string") owner = owner.return;
+    return owner;
+  };
+  /** Counts a draw of `bar` when its component rendered in this commit. */
+  const noteBar = (bar: string, element: Fiber) => {
+    const owner = ownerOf(element);
+    if (owner === null) return;
+    const before = lastOwnerByBar.get(element.stateNode);
+    lastOwnerByBar.set(element.stateNode, owner);
+    const rendered = (owner.flags & PERFORMED_WORK) === PERFORMED_WORK;
+    if (before !== undefined && before !== owner && rendered) barRenders[bar] = (barRenders[bar] ?? 0) + 1;
+  };
+  /**
+   * Counts the bars whose component rendered in this commit. A component that rendered is the
+   * other of its two fibers (React swaps them each render) and performed work; one in a subtree
+   * React skipped is the same fiber as before, with the flags of the commit that last drew it.
+   */
+  const countBarRenders = (top: Fiber) => {
+    const stack: Fiber[] = [top];
+    while (stack.length > 0) {
+      const fiber = stack.pop() as Fiber;
+      if (fiber.sibling !== null) stack.push(fiber.sibling);
+      if (fiber.child !== null) stack.push(fiber.child);
+      const bar = barOf(fiber);
+      if (bar !== undefined) noteBar(bar, fiber);
+    }
   };
   Reflect.set(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__", {
     supportsFiber: true,
@@ -128,6 +185,7 @@ export function installEditModeProbe(): void {
         if (fiber.alternate !== null && rendered) appRenders += 1;
         break;
       }
+      countBarRenders(root.current);
     },
     onCommitFiberUnmount: () => undefined,
     onPostCommitFiberRoot: () => undefined,
@@ -169,6 +227,7 @@ export function installEditModeProbe(): void {
   globalThis.__editModeProbe = {
     mark: () => {
       since = { calls: calls.length, commits, appRenders };
+      barsSince = { ...barRenders };
       releasedAt = null;
       lastAnswerAt = null;
       lastRenderAt = null;
@@ -182,6 +241,10 @@ export function installEditModeProbe(): void {
         calls: byMethod,
         commits: commits - since.commits,
         appRenders: appRenders - since.appRenders,
+        barRenders: {
+          topBar: (barRenders.topBar ?? 0) - (barsSince.topBar ?? 0),
+          leftRail: (barRenders.leftRail ?? 0) - (barsSince.leftRail ?? 0),
+        },
         releaseToLastAnswerMs: sinceRelease(lastAnswerAt),
         releaseToLastRenderMs: sinceRelease(lastRenderAt),
       };
