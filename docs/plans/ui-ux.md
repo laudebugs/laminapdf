@@ -233,10 +233,12 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 - **Themes:** a mode (Light, Dark, Match this device) and a palette, each palette in light and dark: Paper (today's), Clay, Plum, Amethyst, Forest and High contrast. Clay, Plum, Amethyst and Forest come from buildanagent's book themes ([canvas](https://claude.ai/artifact/9gBMC1Vr5XADXMtqJuTmtN), direction A).
 - **Open fonts:** when text is set in a font the file holds only part of, and the font is open source, the edit-text inspector offers the whole font ([canvas](https://claude.ai/artifact/TiYtovf5WB8z4bTU3yNrng), direction A). Where the fonts come from is [issue #1081](https://github.com/laudebugs/laminapdf/issues/1081).
 - **The left rail's tabs:** Pages, Outline, Attachments and History are squeezed at the rail's width; they need a design first.
+- **The command palette:** a command that takes one of a set, such as Theme, lists the set in the palette, chosen with the arrow keys, as in Raycast; other commands that open a dialog for one value get the same step where it fits.
+- **Transitions and feel:** transitions between screens and modes, press feedback and loading skeletons, following drumrolls' motion standard.
 
-**Deliverable:** the menus, the themes and the open-fonts offer above, and a chosen design for the rail's tabs.
+**Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices and the transitions above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/ready/U9b-palettes.md), [U9c](../todos/ready/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md)
+**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/ready/U9b-palettes.md), [U9c](../todos/ready/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md)
 
 ### Changes to existing todos
 
@@ -335,3 +337,5 @@ Ticked by the PR that completes them.
 - [ ] Palettes in light and dark: Paper, Clay, Plum, Amethyst, Forest and High contrast (U9b)
 - [ ] The edit-text inspector offers a file's open-source fonts (U9c)
 - [ ] The left rail's tabs, designed and built (U9d)
+- [ ] The command palette lists a command's choices, chosen with the arrow keys (U9e)
+- [ ] Transitions between screens and modes, press feedback and loading skeletons (U9f)

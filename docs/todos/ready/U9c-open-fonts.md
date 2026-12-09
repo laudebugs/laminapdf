@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [E6i](../done/E6i-bundled-fonts.md); the owner's answer to [issue #1081](https://github.com/laudebugs/laminapdf/issues/1081) |
+| Depends on | [E6i](../done/E6i-bundled-fonts.md) |
 | ADRs | Follows [0022](../../decisions/0022-content-stream-editing.md) (content stream editing) |
 | Branch | `feat/u9c-open-fonts` |
 | PR title | `feat(content): get a file's open-source font to edit its text` |
@@ -20,7 +20,7 @@ Most PDFs hold their fonts as subsets: only the letters the page shows. Typing a
 ## Context
 
 - [Open fonts canvas](https://claude.ai/artifact/TiYtovf5WB8z4bTU3yNrng), direction A: the four states (found, getting, ready, not open source)
-- [Issue #1081](https://github.com/laudebugs/laminapdf/issues/1081): where the fonts come from; this todo waits for the answer
+- [Issue #1081](https://github.com/laudebugs/laminapdf/issues/1081): where the fonts come from. **Don't start until the owner has answered it**
 - [E6i](../done/E6i-bundled-fonts.md) and `packages/content/src/fonts/registry.ts`: the font registry, pinned sources and how bundled fonts are fetched, cached and embedded as subsets
 - [E7f](../done/E7f-font-handling-and-styling.md): font handling in edits, the fallback chain and the "missing" messages
 - `packages/ui/src/content/paragraph-inspector.tsx`: the inspector's font field and notes
