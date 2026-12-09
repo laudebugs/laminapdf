@@ -80,7 +80,12 @@ describe(`bookmarks in ${BROWSER}`, () => {
     });
     const { page } = watched;
     await editing(watched, FILE.pathname);
-    await page.getByRole("button", { name: "Edit bookmarks" }).click();
+    // Centred under the outline, not at the rail's start edge.
+    const start = page.getByRole("button", { name: "Edit bookmarks" });
+    const button = await start.boundingBox();
+    const rail = await page.getByRole("tabpanel", { name: "Outline" }).boundingBox();
+    expect(button && rail && Math.abs(button.x + button.width / 2 - (rail.x + rail.width / 2))).toBeLessThan(2);
+    await start.click();
     const tree = page.getByRole("treegrid", { name: "Document outline" });
 
     // Add a bookmark for the current view: it goes last, as "New bookmark".

@@ -205,6 +205,13 @@
 
   .paper-bookmark-style,
   .paper-bookmark-actions,
+  /* Edit bookmarks and Done editing, centred under the outline. */
+  .paper-bookmarks-toggle {
+    display: flex;
+    justify-content: center;
+    padding-block: var(--paper-space-8);
+  }
+
   .paper-named-actions {
     display: flex;
     flex-wrap: wrap;
