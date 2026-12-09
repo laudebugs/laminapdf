@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U8d` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar) |
 | Round / milestone | Round U (UI/UX) — U8 A tighter top bar |
 | Depends on | [U8a](../done/U8a-one-row-top-bar.md) |
