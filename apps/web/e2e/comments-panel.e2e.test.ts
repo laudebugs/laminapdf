@@ -128,7 +128,7 @@ describe(`Comments panel in ${BROWSER}`, () => {
     const watched = await open();
     const { page } = watched;
     const toolbar = page.getByRole("toolbar", { name: "Comment tools" });
-    const place = toolbar.locator(".paper-comment-stepper-place");
+    const place = toolbar.locator(".paper-stepper-place");
     await toolbar.getByRole("button", { name: "Next comment" }).click();
     await expect.poll(() => place.textContent()).toMatch(/^Comment 1 of \d+$/);
     const total = Number((await place.textContent())?.split(" of ")[1]);
