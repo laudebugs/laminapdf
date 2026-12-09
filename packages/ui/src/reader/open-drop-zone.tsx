@@ -63,30 +63,34 @@ export function OpenDropZone({ reader, keys, children, focusHeading = false }: O
   const drops = !platform.capabilities.shellTakesDrops;
   useLayoutEffect(() => listenForFiles(window, { drops, onDragging: setDragging, onFiles }), [drops]);
   return (
-    <section className="paper-open" aria-labelledby={heading}>
-      <h1 id={heading} ref={headingRef} tabIndex={-1} className="paper-open-heading">
-        {message("reader.open.heading")}
-      </h1>
-      <div className="paper-open-zone">
-        <Icon name="file" size={22} />
-        <p className="paper-open-drop">{message("reader.open.drop")}</p>
-        <p className="paper-open-hint">
-          {message("reader.open.paste")} <ShortcutChip keys={PASTE} platform={keys} />
-        </p>
-        {/* The picker's files take the same check as a drop's, so a file is never treated two ways. */}
-        <Button variant="primary" onPress={() => take(platform.openFiles({ multiple: false }))}>
-          {message("reader.open.choose")}
-        </Button>
-        {problem === "" ? null : (
-          <p role="alert" className="paper-open-problem">
-            <Icon name="warning" size={16} />
-            {problem}
+    // The scroll area fills the reader's canvas, which clips its overflow for the page viewer, so
+    // a long Recent list scrolls with the window's scrollbar at the canvas's edge.
+    <div className="paper-open-scroll">
+      <section className="paper-open" aria-labelledby={heading}>
+        <h1 id={heading} ref={headingRef} tabIndex={-1} className="paper-open-heading">
+          {message("reader.open.heading")}
+        </h1>
+        <div className="paper-open-zone">
+          <Icon name="file" size={22} />
+          <p className="paper-open-drop">{message("reader.open.drop")}</p>
+          <p className="paper-open-hint">
+            {message("reader.open.paste")} <ShortcutChip keys={PASTE} platform={keys} />
           </p>
-        )}
-      </div>
-      {children}
-      {dragging ? <DropOverlay>{message("reader.open.dropping")}</DropOverlay> : null}
-    </section>
+          {/* The picker's files take the same check as a drop's, so a file is never treated two ways. */}
+          <Button variant="primary" onPress={() => take(platform.openFiles({ multiple: false }))}>
+            {message("reader.open.choose")}
+          </Button>
+          {problem === "" ? null : (
+            <p role="alert" className="paper-open-problem">
+              <Icon name="warning" size={16} />
+              {problem}
+            </p>
+          )}
+        </div>
+        {children}
+        {dragging ? <DropOverlay>{message("reader.open.dropping")}</DropOverlay> : null}
+      </section>
+    </div>
   );
 }
 

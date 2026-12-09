@@ -348,6 +348,12 @@
    dashed hairline box explaining the window takes drops), and the overlay while files are dragged
    over the window: `accent-tint` with a 2 px dashed `accent` inset border. */
 @layer paper.components {
+  .paper-open-scroll {
+    block-size: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .paper-open {
     display: grid;
     gap: var(--paper-space-24);
