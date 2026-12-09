@@ -213,6 +213,11 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
   it("[cap A.01 web round-trip] [cap A.12 web round-trip] types text into a box and a symbol from the picker, saves it, and finds it again", async () => {
     const watched = await edit(TEXT);
     const { page } = watched;
+    // The row starts with what has changed: nothing yet, so Review edits is off.
+    const summary = toolbar(page).locator(".paper-content-edits-text");
+    const review = toolbar(page).getByRole("button", { name: "Review edits" });
+    expect(await summary.textContent()).toBe("No edits yet");
+    expect(await review.isDisabled()).toBe(true);
     await toolbar(page).getByRole("button", { name: "Add text", exact: true }).click();
     await drag(page, [72, 60], [330, 60]);
     const box = page.getByRole("textbox", { name: "New text box on page 1, edit text" });
@@ -229,6 +234,10 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     const inspector = inspectorOf(page);
     await inspector.getByRole("heading", { name: "Text box" }).waitFor();
     expect(await serious(page)).toEqual([]);
+    // The summary names the edit and its page, and Review edits opens the history.
+    expect(await summary.textContent()).toBe("1 edit on page 1");
+    await review.click();
+    await page.getByRole("heading", { name: "History" }).waitFor();
 
     const bytes = await save(page);
     expect((await read(bytes)).text).toContain("Reviewed → done");

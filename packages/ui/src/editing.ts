@@ -133,6 +133,7 @@ export {
   UnsupportedImageDialog,
   type UnsupportedImageDialogProps,
 } from "./content/dialogs.js";
+export { type EditsSummary, editsSummary } from "./content/edits-summary.js";
 export {
   type ContentChoice,
   type ContentFontOption,
