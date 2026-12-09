@@ -77,7 +77,7 @@ describe(`link editing in ${BROWSER}`, () => {
     await number.press("Enter");
     await unsaved(page, 1);
     await panel.getByRole("button", { name: "Done" }).click();
-    await tool.click();
+    await fromMore(page, "Stop adding links");
 
     // Make link on the selected word; a script address is refused and writes nothing.
     await page.locator(".web-viewer").getByText("Widgets", { exact: false }).first().dblclick();
