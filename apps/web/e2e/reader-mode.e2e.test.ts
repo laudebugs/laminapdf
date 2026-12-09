@@ -4,14 +4,14 @@
 // (within one block); an untagged file reads approximately (todo U4c), labelled so, each block's
 // "View original page" leaving at its place, and a page whose column order is doubted shown as its
 // image; the settings change the column, which at its largest text and a narrow window never
-// scrolls sideways; the toggle cross-fades both ways, the column's text in its first frame; Escape
+// scrolls sideways; entering and leaving cross-fade, the column's text in its first frame; Escape
 // leaves; and the column passes axe. No CSP violation or other origin
 // throughout.
 
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, opened, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, opened, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -48,16 +48,16 @@ describe(`reader mode in ${BROWSER}`, () => {
   }
 
   /**
-   * Waits for the Reader toggle's view transition to end: until then the page takes no clicks
+   * Waits for reader mode's view transition to end: until then the page takes no clicks
    * (the browser hit-tests the root), and Playwright would scroll the column while it retried.
    */
   async function switched(page: Page): Promise<void> {
     await page.waitForFunction(() => !document.documentElement.hasAttribute("data-view-switch"));
   }
 
-  /** Turns reader mode on with the top bar's toggle. */
+  /** Turns reader mode on from the top bar's More menu. */
   async function enter(page: Page): Promise<void> {
-    await page.getByRole("button", { name: "Reader mode" }).first().click();
+    await fromMore(page, "Reader mode");
     await column(page).waitFor();
     await switched(page);
   }
@@ -183,10 +183,9 @@ describe(`reader mode in ${BROWSER}`, () => {
     type Switch = { animating: string[]; loading: boolean };
     const switches = () => page.evaluate(() => (globalThis as unknown as { __switches: Switch[] }).__switches);
     const FADE = ["::view-transition-new(paper-view)", "::view-transition-old(paper-view)"];
-    const toggle = page.getByRole("button", { name: "Reader mode" }).first();
     await enter(page);
     await column(page).getByRole("heading").first().waitFor();
-    await toggle.click();
+    await fromMore(page, "Leave reader mode");
     await expect.poll(() => column(page).count()).toBe(0);
     await switched(page);
     // In and out, each a fade of the old view and the new.
@@ -214,7 +213,7 @@ describe(`reader mode in ${BROWSER}`, () => {
     const { page } = watched;
     await enter(page);
     await column(page).getByRole("heading").first().waitFor();
-    await page.getByRole("button", { name: "Reader settings" }).click();
+    await fromMore(page, "Reader settings");
     const larger = page.getByRole("button", { name: "Larger text" });
     while (await larger.isEnabled()) await larger.click();
     await page.getByText("32 px").waitFor();

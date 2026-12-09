@@ -9,7 +9,6 @@ const sources = [
   "src/editing.tsx",
   "src/editing-runtime.tsx",
   "src/edit-menu.ts",
-  "src/edit-tools.tsx",
   "src/content/mode.tsx",
 ];
 

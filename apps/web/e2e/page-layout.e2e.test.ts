@@ -6,7 +6,7 @@
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -20,7 +20,7 @@ function pageBox(page: Page, index: number) {
 
 /** Chooses `name` under Page layout in View settings. */
 async function choose(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "View settings" }).click();
+  await fromMore(page, "View settings");
   const group = page.getByRole("radiogroup", { name: "Page layout" });
   // The radio's label, as a person clicks it: the drawn circle covers the input itself.
   await group.getByText(name, { exact: true }).click();

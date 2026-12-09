@@ -581,21 +581,23 @@ Use `:focus-visible`, never remove the ring, and every board shows the ring on o
 
 ### 7.1 Top bar
 
-Anatomy: sidebar toggle · file name (Newsreader 16/500, ellipsis) + save state (12 `muted`: "No unsaved changes", "1 unsaved change") · mode switcher · page input `n` + `/ N` · zoom −/%/+ · find · Commands button with shortcut chip · Save (primary, only when there are changes) · More.
+Anatomy: sidebar toggle · file name (Newsreader 16/500, ellipsis) + save state (12 `muted`: "No unsaved changes", "1 unsaved change") · mode switcher · page input `n` + `/ N` · zoom (one `%` menu button) · find · Commands button with shortcut chip · More · Save (primary, only when there are changes).
+
+**One row (decided, U8a):** with a document open in the editor, the bar fits one row on a window 1,200 px wide or more. To make room, View settings, Reader mode (Reader settings while it is on) and the Link tool are More's first items rather than buttons, and zoom is one button showing the percentage, whose menu holds Zoom in and Zoom out above Fit width, Fit page, Actual size and the presets. The View popover opens from More and sits against it. The groups are 16 px apart and the tools 8 px; on a window narrower than 1,440 px the Commands button shows only its shortcut chip, its word kept as its name. Below 1,200 px the bar wraps to a second row.
 
 Variants **(proposed)**:
 
 | Variant | Contents |
 | --- | --- |
-| Reader v0.1 (read-only product) | Sidebar toggle · file name (with “Loading pages…” or “Locked” only while those apply) · History (Back · Forward) · page n/N · zoom −/%/+ · Find · View (view settings, `aria-haspopup="dialog"`) · Reader (toggle, `aria-pressed`) · Commands · More. No mode switcher and no save state |
-| Editor | Sidebar toggle · file name + save state · a 1×18 `hairline` divider · Undo · Redo · mode switcher · page n/N · zoom · Find · View · Commands · Save · More. In Read mode the Reader toggle joins View |
+| Reader v0.1 (read-only product) | Sidebar toggle · file name (with “Loading pages…” or “Locked” only while those apply) · History (Back · Forward) · page n/N · zoom % · Find · Commands · More (View settings, Reader mode, then the app's items). No mode switcher and no save state |
+| Editor | Sidebar toggle · file name + save state · a 1×18 `hairline` divider · Undo · Redo · mode switcher · page n/N · zoom % · Find · Commands · More (View settings, Reader mode, Link, then the edit and app items) · Save |
 | No document (start window, home, settings) | File area replaced by “No document open”, the wordmark (Newsreader 18/500) or Back (“Back to Q3-board-report.pdf”) + page title; Commands and More only |
 | Organise | The page input and zoom are replaced by a thumbnail size control (− 100% +); while the Crop tool shows a single page (O09) the same control zooms that page, its buttons named Zoom out and Zoom in **(proposed, Pages and navigation)** |
 
 - **History buttons:** Back and Forward 26 px icon buttons in a `role="group"` before the page input; names say the destination (“Back to page 2”); disabled with the `disabled` token when there is nothing to go to.
 - **Undo and Redo:** 28 px icon buttons whose names and tooltips include the step (“Undo move image”), disabled with no history.
 - **Page input with a label:** widens to fit a page label (44 px for “A-1”); the physical position follows in `muted`: `(22 / 24)`.
-- **Reader settings in the View slot (proposed, Reader B R14):** while Reader mode is on, the View button toggles the docked Reader settings panel instead of the View popover (same icon and place, `aria-label="Reader settings"`).
+- **Reader settings in View's place (Reader B R14):** while Reader mode is on, More offers Reader settings, which toggles the docked Reader settings panel, instead of View settings; Reader mode's item reads "Leave reader mode".
 - **Save split button:** primary Save (radius `4px 0 0 4px`) plus a 24 px chevron button (radius `0 4px 4px 0`, “Save options”) behind a 45% white divider; open state `accent-strong`. Without the File System Access API (web), Save becomes Download with the Download icon.
 
 ```html
@@ -612,11 +614,11 @@ Variants **(proposed)**:
       <input id="pg" value="3" style="width: 30px; height: 24px; box-sizing: border-box; text-align: center; border: 1px solid #8A8174; border-radius: 4px; background: #FFFFFF; font: inherit; font-variant-numeric: tabular-nums; color: #1F1D1A">
       <span style="color: #6B645A; white-space: nowrap">/ 24</span>
     </div>
-    <!-- zoom: two 26×26 icon buttons around <span style="min-width: 40px; text-align: center">110%</span> -->
+    <!-- zoom: one menu button, "110%" and a chevron -->
     <!-- find: icon button (7.3) -->
     <button style="height: 26px; flex-shrink: 0; white-space: nowrap; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; border: 1px solid #E4DED3; background: #FBF9F5; border-radius: 4px; color: #6B645A; font-size: 13px"><span>Commands</span><span style="font-size: 11px; padding: 1px 5px; border: 1px solid #D8D1C5; border-radius: 3px; color: #4A453E; background: #FFFFFF">Ctrl K</span></button>
-    <button style="height: 26px; padding: 0 12px; border: 1px solid #1F5C63; background: #1F5C63; color: #FFFFFF; border-radius: 4px; font-size: 13px; font-weight: 600">Save</button>
     <!-- more: icon button -->
+    <button style="height: 26px; padding: 0 12px; border: 1px solid #1F5C63; background: #1F5C63; color: #FFFFFF; border-radius: 4px; font-size: 13px; font-weight: 600">Save</button>
   </div>
 </header>
 ```
@@ -625,15 +627,15 @@ Variants **(proposed)**:
 
 In `@laminapdf/ui`: `ModeSwitcher`. **Keyboard (decided, U6d):** each mode button is its own Tab stop, with Enter or Space to switch, because a `role="group"` gives no hint that arrow keys work. The secondary toolbars below use the toolbar pattern instead (ADR 0024 §8).
 
-Buttons with `aria-pressed` in a `role="group"` (not tabs: modes change tools, not a panel). Active: `text` 600 + 2 px `accent` underline; inactive: `muted`, transparent underline (keeps height stable). Hover turns the label `text` and adds no `hover` layer; pressed shows the `pressed` layer. Each inactive label keeps the width of its 600 label, so switching modes moves nothing. Gap 22, height 40 (fills the top bar).
+Buttons with `aria-pressed` in a `role="group"` (not tabs: modes change tools, not a panel), drawn as a segmented control **(decided, U8a)**: the group has a 1 px `chip-border` border, radius 6, 2 px padding and gap, on `ground`. Active: `text` 600 on `accent-tint`, radius 4; inactive: `muted` on transparent; in forced colours the active mode keeps a `Highlight` outline. Hover turns the label `text` and adds no `hover` layer; pressed shows the `pressed` layer. Each inactive label keeps the width of its 600 label, so switching modes moves nothing. Each mode is 12 px from its edges and at least the target size tall, so the group sits inside the 40 px bar.
 
 ```html
-<div role="group" aria-label="Mode" style="display: flex; align-items: stretch; gap: 22px; height: 40px">
-  <button aria-pressed="true" style="height: 40px; display: flex; align-items: center; border: 0; background: transparent; padding: 2px 0 0; color: #1F1D1A; font-weight: 600; border-bottom: 2px solid #1F5C63">Read</button>
-  <button aria-pressed="false" style="height: 40px; display: flex; align-items: center; border: 0; background: transparent; padding: 2px 0 0; color: #6B645A; border-bottom: 2px solid transparent">Comment</button>
-  <button aria-pressed="false" style="height: 40px; display: flex; align-items: center; border: 0; background: transparent; padding: 2px 0 0; color: #6B645A; border-bottom: 2px solid transparent">Fill &amp; Sign</button>
-  <button aria-pressed="false" style="height: 40px; display: flex; align-items: center; border: 0; background: transparent; padding: 2px 0 0; color: #6B645A; border-bottom: 2px solid transparent">Organise</button>
-  <button aria-pressed="false" style="height: 40px; display: flex; align-items: center; border: 0; background: transparent; padding: 2px 0 0; color: #6B645A; border-bottom: 2px solid transparent">Edit</button>
+<div role="group" aria-label="Mode" style="display: inline-flex; gap: 2px; padding: 2px; border: 1px solid #D8D1C5; border-radius: 6px; background: #F7F4EE">
+  <button aria-pressed="true" style="height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: #E1E6E3; color: #1F1D1A; font-weight: 600">Read</button>
+  <button aria-pressed="false" style="height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: #6B645A">Comment</button>
+  <button aria-pressed="false" style="height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: #6B645A">Fill &amp; Sign</button>
+  <button aria-pressed="false" style="height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: #6B645A">Organise</button>
+  <button aria-pressed="false" style="height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: #6B645A">Edit</button>
 </div>
 ```
 

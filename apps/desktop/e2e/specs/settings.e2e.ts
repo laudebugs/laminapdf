@@ -7,7 +7,16 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
-import { closeWindowFor, fixture, focusWindow, menuClick, menuClickAndGo, openAndWait, waitForMenus } from "../app.ts";
+import {
+  closeWindowFor,
+  fixture,
+  focusWindow,
+  fromMore,
+  menuClick,
+  menuClickAndGo,
+  openAndWait,
+  waitForMenus,
+} from "../app.ts";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const SECTIONS = ["Files", "Appearance and accessibility", "Updates", "Privacy", "About"];
@@ -94,7 +103,7 @@ async function sharesAppearanceAcrossWindows(): Promise<void> {
     expect(menus).toMatch(/Continuous\s+✓\s+<cmd:view\.page-layout=continuous>/);
 
     // The View settings popover reflects the menu's choices.
-    await $('button[aria-label="View settings"]').click();
+    await fromMore("View settings");
     await expect($('button[aria-pressed="true"]*=Sepia')).toBeDisplayed();
     await browser.keys("Escape");
 

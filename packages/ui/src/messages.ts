@@ -61,6 +61,7 @@ const EN = {
   "about.privacy": "How the reader keeps your files private",
   "about.summary": "Version {version}",
   "reader.mode.title": "Reader mode",
+  "reader.mode.leave": "Leave reader mode",
   "reader.mode.back": "Back to page {page}",
   "reader.mode.backToPage": "Back to page",
   "reader.mode.badge": "From the document's tags",
