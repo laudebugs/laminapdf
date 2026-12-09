@@ -1,10 +1,13 @@
 // The Comment mode's toolbar (Paper C01, §7.24), under the top bar while Comment is the mode:
-// Select · Highlight · Underline · Strike · Caret · Note · Text box ▾ · Ink · Shapes ▾ · Stamp ▾ ·
-// Attach file (C05: Stamp ▾ opens the stamp picker), then the colour and
-// width the next mark takes while a creation tool is on, or the page's comment count while Select
-// is. Each tool is its command's view (useCommand), so it is disabled, with the reason, when the
-// command can't run. Arrow keys move between the tools; Tab leaves the toolbar.
+// Select · the markup button (Highlight, Underline, Strike or Caret, whichever was used last, with
+// ▾ for the others) · Note · Text box ▾ · Draw ▾ (Ink and the shapes) · Stamp ▾ (C05: the stamp
+// picker) · More ▾ (Attach file), then the colour and width the next mark takes while a creation
+// tool is on, or the page's comment count while Select is; at the end, the comment stepper and
+// the Comments panel toggle. Each tool is its command's view (useCommand), so it is disabled, and
+// described by the reason, when the command can't run. Arrow keys move between the tools; Tab
+// leaves the toolbar.
 
+import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -17,18 +20,22 @@ import {
   MenuTrigger,
   Text,
 } from "react-aria-components";
-import { useCommand } from "../commands/react.js";
+import { type CommandView, useCommand } from "../commands/react.js";
+import { useDisabledReason } from "../components/disabled-reason.js";
 import { Select } from "../components/field.js";
 import { StableLabel } from "../components/stable-label.js";
+import { Stepper, type StepperPlace } from "../components/stepper.js";
 import { type Swatch, SwatchGroup } from "../components/swatches.js";
 import { ToggleButton, ToolToggle } from "../components/toggle.js";
 import { type LaterMessageId, laterCountMessage, laterMessage } from "../later-messages.js";
 import { POPOVER_LAYER, Popover, PopoverTrigger } from "../overlays/popover.js";
 import {
-  COMMENT_TOOLS,
   type CommentColour,
   type CommentTool,
+  isMarkup,
   LINE_WIDTHS,
+  MARKUP_KINDS,
+  type MarkupKind,
   SHAPE_ICONS,
   SHAPE_KINDS,
   type ShapeKind,
@@ -45,10 +52,14 @@ import { type StampChoice, StampPicker, type StampPickerProps } from "./stamp-pi
 export interface CommentToolbarProps {
   /** The tool on. */
   readonly tool: CommentTool;
-  /** The shape Shapes ▾ draws. */
+  /** The shape Draw ▾'s shape items draw: the last one used. */
   readonly shape: ShapeKind;
   /** What Text box ▾ makes: the last text tool used. */
   readonly text: TextKind;
+  /** What the markup button turns on: the last of Highlight, Underline, Strike and Caret used. */
+  readonly markup?: MarkupKind;
+  /** The selected comment's place among the file's comments, while the stepper's last move holds. */
+  readonly place?: StepperPlace | undefined;
   /** The colours the tool on offers (fill or line colours); none for Select. */
   readonly colours: readonly Swatch<CommentColour>[];
   /** The colour the next mark takes. */
@@ -74,67 +85,117 @@ export interface CommentToolbarProps {
   };
 }
 
+/** Why a command can't run, while it can't. */
+function reasonOf(view: CommandView): string | undefined {
+  return view.availability.state === "disabled" ? view.availability.reason : undefined;
+}
+
 /** One tool as a toggle, pressed while it is on. */
-function Tool({ tool, on }: { tool: Exclude<CommentTool, "shape">; on: boolean }): ReactNode {
+function Tool({ tool, on }: { tool: "select" | "note"; on: boolean }): ReactNode {
   const view = useCommand(toolCommand(tool));
+  const reason = reasonOf(view);
+  const why = useDisabledReason(reason);
   if (view.availability.state === "hidden") return null;
-  const disabled = view.availability.state === "disabled";
-  const reason = view.availability.state === "disabled" ? view.availability.reason : undefined;
   return (
-    <ToolToggle
-      icon={TOOL_ICONS[tool]}
-      isSelected={on}
-      isDisabled={disabled}
-      data-tool={tool}
-      {...(reason === undefined ? {} : { "aria-description": reason })}
-      onChange={() => view.run()}
-    >
-      {laterMessage(`comment.tool.${tool}` as LaterMessageId)}
-    </ToolToggle>
+    <>
+      <ToolToggle
+        icon={TOOL_ICONS[tool]}
+        isSelected={on}
+        isDisabled={reason !== undefined}
+        data-tool={tool}
+        {...why.describedBy}
+        onChange={() => view.run()}
+      >
+        {laterMessage(`comment.tool.${tool}` as LaterMessageId)}
+      </ToolToggle>
+      {why.note}
+    </>
   );
 }
 
-/** Shapes ▾: a menu of radio items, its button pressed while a shape tool is on. */
-function Shapes({ on, shape }: { on: boolean; shape: ShapeKind }): ReactNode {
-  const view = useCommand(toolCommand("shape"));
-  if (view.availability.state === "hidden") return null;
-  const label = laterMessage("comment.tool.shape");
+/** A Draw ▾ item: Ink, or a shape. */
+type DrawKind = "ink" | ShapeKind;
+
+const drawName = (kind: DrawKind) =>
+  kind === "ink" ? laterMessage("comment.tool.ink") : laterMessage(`comment.shape.${kind}`);
+const drawIcon = (kind: DrawKind) => (kind === "ink" ? TOOL_ICONS.ink : SHAPE_ICONS[kind]);
+
+/** One item of a tool menu: its icon and name, and its command's reason under the name while it can't run. */
+function ToolItem({
+  id,
+  icon,
+  name,
+  reason,
+}: {
+  id: string;
+  icon: IconName;
+  name: string;
+  reason: string | undefined;
+}): ReactNode {
+  return (
+    <MenuItem id={id} textValue={name} isDisabled={reason !== undefined} className="paper-menu-item">
+      <Icon name={icon} />
+      <Text slot="label" className="paper-menu-label">
+        {name}
+      </Text>
+      {reason === undefined ? null : (
+        <Text slot="description" className="paper-menu-reason">
+          {reason}
+        </Text>
+      )}
+    </MenuItem>
+  );
+}
+
+/**
+ * Draw ▾: a menu of Ink and the shapes, its button pressed while one of them is on and then named
+ * for it ("Draw: Arrow"); plain Draw otherwise. The shapes' hint sits under them.
+ */
+function Draw({ tool, shape }: { tool: CommentTool; shape: ShapeKind }): ReactNode {
+  const ink = useCommand(toolCommand("ink"));
+  const shapes = useCommand(toolCommand("shape"));
+  const inkReason = reasonOf(ink);
+  const shapesReason = reasonOf(shapes);
+  // Off only when both are; the description then gives Ink's reason, which the shapes share.
+  const why = useDisabledReason(inkReason !== undefined && shapesReason !== undefined ? inkReason : undefined);
+  if (ink.availability.state === "hidden" && shapes.availability.state === "hidden") return null;
+  const label = laterMessage("comment.draw");
+  const shown: DrawKind | undefined = tool === "ink" ? "ink" : tool === "shape" ? shape : undefined;
   return (
     <MenuTrigger>
+      {/* While nothing is on, the button keeps Ink's icon and tool: useOneTabStop finds it by data-tool. */}
       <AriaButton
         className="paper-tool-toggle"
-        data-selected={on || undefined}
-        data-tool="shape"
-        isDisabled={view.availability.state === "disabled"}
-        aria-label={`${label}: ${laterMessage(`comment.shape.${shape}`)}`}
+        data-selected={shown !== undefined || undefined}
+        data-tool={shown === undefined ? "ink" : tool}
+        isDisabled={inkReason !== undefined && shapesReason !== undefined}
+        aria-label={shown === undefined ? label : `${label}: ${drawName(shown)}`}
+        {...why.describedBy}
       >
-        <Icon name={SHAPE_ICONS[shape]} size={16} />
+        <Icon name={drawIcon(shown ?? "ink")} size={16} />
         <span className="paper-toggle-label">
           <StableLabel>{label}</StableLabel>
         </span>
         <Icon name="chevron-down" size={16} />
       </AriaButton>
+      {why.note}
       <AriaPopover className="paper-popover paper-menu-popover" placement="bottom start" style={POPOVER_LAYER}>
         <AriaMenu
           className="paper-menu"
-          aria-label={laterMessage("comment.shapes")}
+          aria-label={laterMessage("comment.draws")}
           selectionMode="single"
-          selectedKeys={[shape]}
-          onAction={(key) => view.run(key as ShapeKind)}
+          selectedKeys={shown === undefined ? [] : [shown]}
+          onAction={(key) => (key === "ink" ? ink.run() : shapes.run(key as ShapeKind))}
         >
           <MenuSection>
-            {SHAPE_KINDS.map((kind) => (
-              <MenuItem
+            {(["ink", ...SHAPE_KINDS] as const).map((kind) => (
+              <ToolItem
                 key={kind}
                 id={kind}
-                textValue={laterMessage(`comment.shape.${kind}`)}
-                className="paper-menu-item"
-              >
-                <Icon name={SHAPE_ICONS[kind]} />
-                <Text slot="label" className="paper-menu-label">
-                  {laterMessage(`comment.shape.${kind}`)}
-                </Text>
-              </MenuItem>
+                icon={drawIcon(kind)}
+                name={drawName(kind)}
+                reason={kind === "ink" ? inkReason : shapesReason}
+              />
             ))}
           </MenuSection>
           <MenuSection>
@@ -145,6 +206,111 @@ function Shapes({ on, shape }: { on: boolean; shape: ShapeKind }): ReactNode {
         </AriaMenu>
       </AriaPopover>
     </MenuTrigger>
+  );
+}
+
+/**
+ * The markup button, a split tool button like Text box ▾: the toggle turns on the markup tool used
+ * last and names it, and the chevron ("Choose a markup tool") opens the menu of all four.
+ */
+function MarkupTools({ tool, kind }: { tool: CommentTool; kind: MarkupKind }): ReactNode {
+  const views = {
+    highlight: useCommand(toolCommand("highlight")),
+    underline: useCommand(toolCommand("underline")),
+    strike: useCommand(toolCommand("strike")),
+    caret: useCommand(toolCommand("caret")),
+  };
+  const view = views[kind];
+  const reason = reasonOf(view);
+  const why = useDisabledReason(reason);
+  if (view.availability.state === "hidden") return null;
+  const on = isMarkup(tool);
+  return (
+    <div className="paper-comment-split" data-selected={on || undefined}>
+      <ToolToggle
+        icon={TOOL_ICONS[kind]}
+        isSelected={on}
+        isDisabled={reason !== undefined}
+        data-tool={kind}
+        {...why.describedBy}
+        onChange={() => view.run()}
+      >
+        {laterMessage(`comment.tool.${kind}`)}
+      </ToolToggle>
+      {why.note}
+      <MenuTrigger>
+        <AriaButton
+          className="paper-tool-toggle paper-comment-split-menu"
+          data-selected={on || undefined}
+          aria-label={laterMessage("comment.markups")}
+        >
+          <Icon name="chevron-down" size={16} />
+        </AriaButton>
+        <AriaPopover className="paper-popover paper-menu-popover" placement="bottom start" style={POPOVER_LAYER}>
+          <AriaMenu
+            className="paper-menu"
+            aria-label={laterMessage("comment.markups")}
+            selectionMode="single"
+            selectedKeys={[kind]}
+            onAction={(key) => views[key as MarkupKind].run()}
+          >
+            {MARKUP_KINDS.map((k) => (
+              <ToolItem
+                key={k}
+                id={k}
+                icon={TOOL_ICONS[k]}
+                name={laterMessage(`comment.tool.${k}`)}
+                reason={reasonOf(views[k])}
+              />
+            ))}
+          </AriaMenu>
+        </AriaPopover>
+      </MenuTrigger>
+    </div>
+  );
+}
+
+/** More ▾: the tools used least, Attach file for now, its button pressed while one is on. */
+function MoreTools({ on }: { on: boolean }): ReactNode {
+  const attach = useCommand(toolCommand("attach"));
+  if (attach.availability.state === "hidden") return null;
+  return (
+    <MenuTrigger>
+      <AriaButton
+        className="paper-tool-toggle"
+        data-selected={on || undefined}
+        data-tool="attach"
+        aria-label={laterMessage("comment.more")}
+      >
+        <Icon name="more" size={16} />
+      </AriaButton>
+      <AriaPopover className="paper-popover paper-menu-popover" placement="bottom start" style={POPOVER_LAYER}>
+        <AriaMenu className="paper-menu" aria-label={laterMessage("comment.more")} onAction={() => attach.run()}>
+          <ToolItem
+            id="attach"
+            icon={TOOL_ICONS.attach}
+            name={laterMessage("comment.tool.attach")}
+            reason={reasonOf(attach)}
+          />
+        </AriaMenu>
+      </AriaPopover>
+    </MenuTrigger>
+  );
+}
+
+/** Previous comment and Next comment, then the selected comment's place while the stepper's last move holds. */
+function CommentStepper({ place }: { place: StepperPlace | undefined }): ReactNode {
+  return (
+    <Stepper
+      label={laterMessage("comment.stepper")}
+      previous={useCommand("comments.previous")}
+      next={useCommand("comments.next")}
+      text={
+        place?.number === undefined
+          ? undefined
+          : laterMessage("comment.stepper.place", { number: place.number, total: place.total })
+      }
+    />
   );
 }
 
@@ -298,19 +464,13 @@ export function CommentToolbar(props: CommentToolbarProps): ReactNode {
       onKeyDown={moveBetweenTools}
     >
       <div className="paper-comment-tools" ref={tools}>
-        {COMMENT_TOOLS.map((t) =>
-          t === "shape" ? (
-            <Shapes key={t} on={tool === "shape"} shape={shape} />
-          ) : t === "text" ? (
-            <TextTools key={t} on={tool === "text"} kind={text} />
-          ) : t === "stamp" ? (
-            props.stamps === undefined ? null : (
-              <Stamps key={t} on={tool === "stamp"} picker={props.stamps} />
-            )
-          ) : (
-            <Tool key={t} tool={t} on={tool === t} />
-          ),
-        )}
+        <Tool tool="select" on={tool === "select"} />
+        <MarkupTools tool={tool} kind={props.markup ?? "highlight"} />
+        <Tool tool="note" on={tool === "note"} />
+        <TextTools on={tool === "text"} kind={text} />
+        <Draw tool={tool} shape={shape} />
+        {props.stamps === undefined ? null : <Stamps on={tool === "stamp"} picker={props.stamps} />}
+        <MoreTools on={tool === "attach"} />
       </div>
       <span className="paper-organise-divider" aria-hidden="true" />
       {creating && colours.length > 0 ? (
@@ -345,7 +505,10 @@ export function CommentToolbar(props: CommentToolbarProps): ReactNode {
         />
       )}
       <LiveText className="paper-visually-hidden" text={props.hint} />
-      <PanelToggle open={props.panelOpen === true} />
+      <span className="paper-comment-toolbar-end">
+        <CommentStepper place={props.place} />
+        <PanelToggle open={props.panelOpen === true} />
+      </span>
     </div>
   );
 }

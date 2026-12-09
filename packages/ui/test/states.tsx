@@ -1587,23 +1587,25 @@ const organise: Example[] = [
 /** The Comment mode's handlers for its tools, so its toolbar's tools are enabled. */
 const COMMENT_ACTIONS = Object.fromEntries(
   [
-    "select",
-    "highlight",
-    "underline",
-    "strike",
-    "caret",
-    "note",
-    "text-box",
-    "callout",
-    "typewriter",
-    "ink",
-    "shape",
-    "highlighter",
-    "eraser",
-    "lasso",
-    "draw-with-finger",
-    "done",
-  ].map((t) => [`comment.${t}`, noop]),
+    "comment.select",
+    "comment.highlight",
+    "comment.underline",
+    "comment.strike",
+    "comment.caret",
+    "comment.note",
+    "comment.text-box",
+    "comment.callout",
+    "comment.typewriter",
+    "comment.ink",
+    "comment.shape",
+    "comment.highlighter",
+    "comment.eraser",
+    "comment.lasso",
+    "comment.draw-with-finger",
+    "comment.done",
+    "comments.previous",
+    "comments.next",
+  ].map((id) => [id, noop]),
 );
 
 /** The swatches of a colour family, named and coloured as Comment mode gives them. */
@@ -1784,6 +1786,29 @@ const comment: Example[] = [
           onWidth={noop}
           count={2}
           hint="Click a comment to select it"
+        />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "CommentToolbar",
+    state: "Underline last used, the second of four comments selected",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} comment actions={COMMENT_ACTIONS}>
+        <CommentToolbar
+          tool="select"
+          shape="rectangle"
+          text="textBox"
+          markup="underline"
+          place={{ number: 2, total: 4 }}
+          colours={[]}
+          colour={undefined}
+          onColour={noop}
+          width={undefined}
+          onWidth={noop}
+          count={2}
+          hint="Click a comment to select it"
+          panelOpen={false}
         />
       </WithCommands>
     ),

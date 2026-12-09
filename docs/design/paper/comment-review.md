@@ -8,11 +8,12 @@ The Comment and review area (screens C01–C09 in the [screen inventory](screens
 
 Rules that hold for every screen here:
 
-- **Comment mode has one secondary toolbar** (design language §8.1), now in full: Select │ Highlight · Underline · Strike · Caret · Note · Text box ▾ · Ink · Shapes ▾ · Stamp ▾ · Attach file │ Colour · Width │ … · "n comments on this page" · Comments. The colour and width controls appear only for tools that use them. To keep it on one row (proposed):
-  - Underline, Strike and Caret are 28 × 28 icon-only toggles with an `aria-label` and a tooltip naming the tool and its key ("Underline (U)"); every other tool keeps its label.
-  - Text box ▾ is a split tool button (§7.24): the toggle shows the last-used text tool, the 20 px chevron part ("Choose text tool") opens the menu.
-  - The "n comments on this page" note hides while Colour and Width are shown; the Comments button then carries the count in its name ("Comments, 5 on this page").
-  - Measured this way the toolbar is about 1,350 px wide with Colour and Width showing, so it fits one row from a 1,366 px window up; below that it wraps onto two rows (this replaces §8.1's 1,024 px rule for Comment; see the proposed additions). Below 600 px the phone shell (C08) takes over.
+- **Comment mode has one secondary toolbar** (design language §8.1). Its grouping was decided in U8c (December 2026), replacing the row drawn on C01: Select · Highlight ▾ · Note · Text box ▾ · Draw ▾ · Stamp ▾ · More ▾ │ Colour · Width │ "n comments on this page" · the comment stepper · Comments. The colour and width controls appear only for tools that use them.
+  - Highlight ▾ is a split tool button (§7.24), like Text box ▾: the toggle turns on whichever of Highlight, Underline, Strike and Caret was used last this session and names it; the chevron part ("Choose a markup tool") opens the menu of all four.
+  - Draw ▾ is a menu of Ink and the six shapes, with the Shift hint in its footer; its button names the one on.
+  - More ▾ holds the tools used least: Attach file.
+  - The comment stepper, at the row's end before Comments: Previous comment and Next comment step through the file's comments in reading order (by page, then top to bottom and left to right), round to the other end, selecting each and showing its page. While the comment it moved to stays selected it reads "Comment 2 of 4"; selecting another way clears it.
+  - With these groups the row fits one 1,200 px window with Colour and Width showing. Below 600 px the phone shell (C08) takes over.
 - **Shell** (design language §7.1, §7.8, §8.10): every desktop board uses the Editor top bar (save state, a divider, Undo and Redo naming the step, the mode switcher, page, zoom, Find, View, Commands, Save, More) and the status bar's "0 network requests for this document · Offline-safe: nothing uploaded". The rail shows Pages · Outline, plus Signatures on a signed file; there is no Bookmarks tab.
 - **Two colour sets** (proposed, see [design language §2.7](design-language.md#27-fixed-content-palettes)): fill colours (the four highlight colours) for highlight, fills and note icons; line colours (Black, Red, Blue, Green) for underline, strike, caret, ink, shapes, lines and text. The toolbar swaps the set with the tool.
 - **Creating an annotation selects it** and opens the docked inspector (§8.2). Escape returns to the Select tool, then deselects.
@@ -32,19 +33,16 @@ Rules that hold for every screen here:
 | Control | Label | Does | Command id |
 | --- | --- | --- | --- |
 | Toggle | Select | Select, move and resize existing annotations; text selection still works | `comment.select` |
-| Toggle | Highlight | Drag across text to highlight it (snaps to text runs) | `comment.highlight` |
-| Icon toggle | Underline (tooltip "Underline (U)") | Underline text | `comment.underline` |
-| Icon toggle | Strike (tooltip) | Strike-through text (a deletion suggestion) | `comment.strike` |
-| Icon toggle | Caret (tooltip) | Click between characters to suggest an insertion; opens a note | `comment.caret` |
+| Split toggle | Highlight ▾ | Toggle part: the markup tool used last. Chevron part "Choose a markup tool": Highlight (drag across text to highlight it, snapping to text runs), Underline, Strike (a deletion suggestion), Caret (click between characters to suggest an insertion; opens a note) | `comment.highlight`, `comment.underline`, `comment.strike`, `comment.caret` |
 | Toggle | Note | Click to place a sticky-note icon; focus goes to its note field | `comment.note` |
 | Split toggle | Text box ▾ | Toggle part: the last-used text tool. Chevron part "Choose text tool" (`aria-haspopup="menu"`): Text box, Callout, Typewriter text | `comment.text-box`, `comment.callout`, `comment.typewriter` |
-| Toggle | Ink | Freehand drawing | `comment.ink` |
-| Menu button | Shapes ▾ | Menu (radio items): Rectangle `R`, Ellipse, Line, Arrow `A`, Polygon, Polyline; footer hint "Hold Shift for squares, circles and 45° lines" | `comment.shape` (`kind`: rectangle … polyline) |
+| Menu button | Draw ▾ | Menu (radio items): Ink (freehand drawing), Rectangle, Ellipse, Line, Arrow, Polygon, Polyline; footer hint "Hold Shift for squares, circles and 45° lines" | `comment.ink`, `comment.shape` (`kind`: rectangle … polyline) |
 | Menu button | Stamp ▾ | Opens the stamp picker (C05) | `comment.stamp` |
-| Toggle | Attach file | Click a spot, then pick a file (C05) | `comment.attach-file` |
+| Menu button | More ▾ | Attach file: click a spot, then pick a file (C05) | `comment.attach-file` |
 | Swatches | Colour | Four fill or four line colours, 24 px, named | `comment.set-colour` (colour name) |
 | Select | Width | 0.5–8 pt, for line tools | `comment.width` |
 | Text | n comments on this page | Count on the current page; hidden while Colour and Width are shown | — |
+| Stepper | Previous comment · Next comment · "Comment 2 of 4" | Select the comment before or after the selected one, in reading order, round to the other end | `comments.previous`, `comments.next` |
 | Toggle | Comments | Opens the Comments panel (C04). Secondary-button edge (`control-border`), unlike the borderless tool toggles, because it opens a panel rather than choosing a tool. Its name carries the page count while the note is hidden | `comments.toggle-panel` |
 
 **States.**

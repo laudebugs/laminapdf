@@ -75,16 +75,25 @@ async function comment(
 const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Comment tools" });
 const PAGE = '.lamina-page[data-page-index="0"]';
 
-/** Turns on the toolbar's tool `name`, or the shape `shape` from Shapes ▾. */
+/** The text markup tools, which share the markup button's menu. */
+const MARKUPS = ["Highlight", "Underline", "Strike", "Caret"];
+
+/** The menu button whose menu holds tool `name` (or shape `shape`); undefined for a tool with its own button. */
+function menuOf(name: string, shape: string | undefined): string | RegExp | undefined {
+  if (MARKUPS.includes(name)) return "Choose a markup tool";
+  if (name === "Ink" || shape !== undefined) return /^Draw/;
+  return undefined;
+}
+
+/** Turns on the toolbar's tool `name`, or the shape `shape` from Draw ▾. */
 async function tool(page: Page, name: string, shape?: string): Promise<void> {
-  if (shape === undefined) {
+  const menu = menuOf(name, shape);
+  if (menu === undefined) {
     await toolbar(page).getByRole("button", { name, exact: true }).click();
     return;
   }
-  await toolbar(page)
-    .getByRole("button", { name: /^Shapes/ })
-    .click();
-  await page.getByRole("menuitemradio", { name: shape, exact: true }).click();
+  await toolbar(page).getByRole("button", { name: menu }).click();
+  await page.getByRole("menuitemradio", { name: shape ?? name, exact: true }).click();
 }
 
 /** The viewport position of (`x`, `y`) points from page 1's top-left. */
