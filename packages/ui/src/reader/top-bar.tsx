@@ -13,6 +13,7 @@
 import type { IconName } from "@laminapdf/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
+import { commandEntry } from "../commands/menu-entry.js";
 import { type CommandView, useCommand } from "../commands/react.js";
 import { IconButton } from "../components/button.js";
 import { type KeyPlatform, ShortcutChip } from "../components/shortcut-chip.js";
@@ -211,17 +212,9 @@ function useBarItems({ documentOpen, readerMode, readerSettingsOpen, hasView }: 
   ];
   const items = shown.flatMap((id): MenuEntry<BarItemId>[] => {
     const command = commands[id];
-    const { availability } = command;
-    if (availability.state === "hidden" || (id === "bar.view-settings" && !hasView)) return [];
-    return [
-      {
-        id,
-        label: barItemLabel(id, command, { readerMode, readerSettingsOpen }),
-        icon: BAR_ICONS[id],
-        ...(command.shortcut === undefined ? {} : { shortcut: command.shortcut }),
-        ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
-      },
-    ];
+    if (command.availability.state === "hidden" || (id === "bar.view-settings" && !hasView)) return [];
+    const label = barItemLabel(id, command, { readerMode, readerSettingsOpen });
+    return [commandEntry(id, command, { label, icon: BAR_ICONS[id] })];
   });
   return { items, commands };
 }
@@ -239,7 +232,7 @@ function barItemLabel(
 
 /** Whether a More item is one of the bar's own rather than the app's. */
 function isBarItem(id: string): id is BarItemId {
-  return id.startsWith("bar.");
+  return Object.hasOwn(BAR_ICONS, id);
 }
 
 /** The top bar on a window wider than a phone. */
@@ -311,6 +304,8 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
             />
           </MenuTrigger>
         </div>
+        {/* View settings' popover, with no button of its own: More's View settings item runs
+            `view.settings`, whose handler opens it, and it sits against More. */}
         <MoreAnchor.Provider value={moreAnchor}>{props.view}</MoreAnchor.Provider>
         {props.save}
       </div>

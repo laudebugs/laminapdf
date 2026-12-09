@@ -308,32 +308,27 @@ describe("PageInput", () => {
   });
 });
 
+/** View settings as the apps give it: a popover whose open state `view.settings` sets. */
+function BarWithView({ reader }: { reader: ReaderController }) {
+  const [open, setOpen] = useState(false);
+  const view = (
+    <ViewSettingsButton
+      appearance={DEFAULT_APPEARANCE}
+      onChange={() => {}}
+      isOpen={open}
+      onOpenChange={setOpen}
+      onMoreSettings={() => {}}
+    />
+  );
+  return (
+    <TopBar reader={reader} viewer={new FakeViewer()} view={view} actions={{ "view.settings": () => setOpen(true) }} />
+  );
+}
+
 describe("ReaderTopBar's More menu", () => {
   /** The labels of the open menu's items, without their shortcut chips. */
   const labels = () =>
     [...document.querySelectorAll<HTMLElement>("[role=menuitem] .paper-menu-label")].map((label) => label.textContent);
-
-  /** View settings as the apps give it: a popover whose open state `view.settings` sets. */
-  function BarWithView({ reader }: { reader: ReaderController }) {
-    const [open, setOpen] = useState(false);
-    const view = (
-      <ViewSettingsButton
-        appearance={DEFAULT_APPEARANCE}
-        onChange={() => {}}
-        isOpen={open}
-        onOpenChange={setOpen}
-        onMoreSettings={() => {}}
-      />
-    );
-    return (
-      <TopBar
-        reader={reader}
-        viewer={new FakeViewer()}
-        view={view}
-        actions={{ "view.settings": () => setOpen(true) }}
-      />
-    );
-  }
 
   it("starts with View settings and Reader mode, before the app's items, and runs their commands", async () => {
     const run = vi.fn();

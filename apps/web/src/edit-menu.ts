@@ -73,9 +73,9 @@ export function editMenu(
 
 /** The Link tool's item, once the session's tools have it: "Link", or "Stop adding links" while it is on. */
 function linkItem(edits: EditControls): GatedEntry<EditMenuId> | undefined {
-  const tools = toolsOf(edits).getState();
-  if (!tools.tools.has("link")) return undefined;
-  const on = tools.current === "link";
+  const state = toolsOf(edits).getState();
+  if (!state.tools.has("link")) return undefined;
+  const on = state.current === "link";
   return { id: "link", label: laterMessage(on ? "link.tool.stop" : "link.tool"), icon: "link" };
 }
 

@@ -6,6 +6,7 @@
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useMemo } from "react";
 import { Button as AriaButton } from "react-aria-components";
+import { commandEntry as entry } from "../commands/menu-entry.js";
 import { type CommandView, useCommand } from "../commands/react.js";
 import type { KeyPlatform } from "../components/shortcut-chip.js";
 import { message } from "../messages.js";
@@ -21,19 +22,11 @@ export interface ZoomControlProps {
   keys: KeyPlatform;
 }
 
-type ZoomId = "zoom-in" | "zoom-out" | "fit-width" | "fit-page" | "actual-size" | `${number}`;
+/** A zoom menu item that runs a command of its own. */
+type NamedZoomId = "zoom-in" | "zoom-out" | "fit-width" | "fit-page" | "actual-size";
 
-/** A command as a menu entry: its title and chip, disabled with its reason when it can't run. */
-function entry<Id extends string>(id: Id, command: CommandView, extra: Partial<MenuEntry<Id>> = {}): MenuEntry<Id> {
-  const a = command.availability;
-  return {
-    id,
-    label: command.title,
-    ...(command.shortcut === undefined ? {} : { shortcut: command.shortcut }),
-    ...(a.state === "disabled" ? { isDisabled: true, disabledReason: a.reason } : {}),
-    ...extra,
-  };
-}
+/** A zoom menu item: a named one, or a preset's percentage. */
+type ZoomId = NamedZoomId | `${number}`;
 
 /** The percentage, a button whose menu zooms. */
 export function ZoomControl({ viewer, keys }: ZoomControlProps): ReactNode {
@@ -57,12 +50,16 @@ export function ZoomControl({ viewer, keys }: ZoomControlProps): ReactNode {
     ],
     [zoomIn, zoomOut, fitWidth, fitPage, actualSize, setZoom],
   );
+  // Each named item's command; any other id is a preset's percentage.
+  const named: Record<NamedZoomId, CommandView> = {
+    "zoom-in": zoomIn,
+    "zoom-out": zoomOut,
+    "fit-width": fitWidth,
+    "fit-page": fitPage,
+    "actual-size": actualSize,
+  };
   const choose = (id: ZoomId) => {
-    if (id === "zoom-in") zoomIn.run();
-    else if (id === "zoom-out") zoomOut.run();
-    else if (id === "fit-width") fitWidth.run();
-    else if (id === "fit-page") fitPage.run();
-    else if (id === "actual-size") actualSize.run();
+    if (Object.hasOwn(named, id)) named[id as NamedZoomId].run();
     else setZoom.run(Number(id));
   };
   return (

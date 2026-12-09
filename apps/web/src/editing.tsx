@@ -44,16 +44,6 @@ export const HISTORY_TAB = "history";
 /** What later.ts exports. */
 type Later = typeof import("./later.ts");
 
-/** The top bar's editing parts, once the session and later.ts are both there. */
-function editingTopBar(
-  edits: EditControls | undefined,
-  later: Later | undefined,
-  keys: KeyPlatform,
-): Editing["topBar"] {
-  if (edits === undefined || later === undefined) return {};
-  return { editArea: <later.EditArea edits={edits} keys={keys} />, save: <later.SaveButton keys={keys} /> };
-}
-
 export type { EditMenuId } from "./edit-menu.ts";
 
 /**
@@ -419,6 +409,16 @@ function useActions(
       phone,
     ],
   );
+}
+
+/** The top bar's editing parts, once the session and later.ts are both there. */
+function editingTopBar(
+  edits: EditControls | undefined,
+  later: Later | undefined,
+  keys: KeyPlatform,
+): Editing["topBar"] {
+  if (edits === undefined || later === undefined) return {};
+  return { editArea: <later.EditArea edits={edits} keys={keys} />, save: <later.SaveButton keys={keys} /> };
 }
 
 /** The edit session's part of the reader, for the document `viewer` shows (undefined: none). */

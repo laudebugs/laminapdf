@@ -52,7 +52,7 @@ function PopoverLayer({ children, close }: { children: ReactNode; close?: () => 
  * Where a popover opens when no button of its own opens it, as View settings opens from the top
  * bar's More menu: the element it sits against, and its open state.
  */
-export interface PopoverAnchor {
+interface PopoverAnchor {
   /** The element the popover sits against. Closed, it gives the focus back to where it was when it opened. */
   readonly ref: RefObject<Element | null>;
   /** Whether the popover is open. */
@@ -84,11 +84,24 @@ export function Popover({
   placement = "bottom start",
   anchor,
 }: PopoverProps): ReactNode {
-  const opened =
-    anchor === undefined ? {} : { triggerRef: anchor.ref, isOpen: anchor.isOpen, onOpenChange: anchor.onOpenChange };
+  // Opened from elsewhere, the popover takes its place and open state from `anchor`, and closes
+  // through it; inside a PopoverTrigger, both come from the trigger.
+  const anchored =
+    anchor === undefined
+      ? { popover: {}, layer: {} }
+      : {
+          popover: { triggerRef: anchor.ref, isOpen: anchor.isOpen, onOpenChange: anchor.onOpenChange },
+          layer: { close: () => anchor.onOpenChange(false) },
+        };
   return (
-    <AriaPopover className="paper-popover" placement={placement} offset={OFFSET} style={POPOVER_LAYER} {...opened}>
-      <PopoverLayer {...(anchor === undefined ? {} : { close: () => anchor.onOpenChange(false) })}>
+    <AriaPopover
+      className="paper-popover"
+      placement={placement}
+      offset={OFFSET}
+      style={POPOVER_LAYER}
+      {...anchored.popover}
+    >
+      <PopoverLayer {...anchored.layer}>
         <AriaDialog className="paper-popover-dialog" aria-label={label}>
           {children}
         </AriaDialog>
