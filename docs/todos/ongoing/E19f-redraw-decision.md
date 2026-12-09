@@ -11,7 +11,7 @@
 | Branch | `docs/e19f-redraw-decision` |
 | PR title | `docs(decisions): how an edit is redrawn when the unsaved work is large` |
 | Size | S (< 200) |
-| PR | — |
+| PR | [#1066](https://github.com/laudebugs/laminapdf/pull/1066) |
 
 ## Goal
 

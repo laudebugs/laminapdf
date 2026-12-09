@@ -168,7 +168,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 - **Crates:** `@laminapdf/content`, `@laminapdf/comment`, `@laminapdf/viewer`, `@laminapdf/sdk`, `@laminapdf/ui`, `laminapdf` (a page's content IR kept per revision), `laminapdf-desktop-engine` (the queue's order), both apps.
 - **Save:** unchanged. E19f may change the copy PDFium reads after an edit, never what a save writes.
 - **Web vs desktop:** the same shared code; each engine's queue gets the same order: visible tiles before Edit mode's reads.
-- **Todos:** [E19a](../todos/done/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/done/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/done/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ongoing/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/ready/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history.
+- **Todos:** [E19a](../todos/done/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/done/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/ready/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/ready/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/done/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/ongoing/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/ready/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history · [E19h](../todos/ready/E19h-redraw-copy.md) A redraw copy that skips what only a save needs · [E19i](../todos/ready/E19i-repaired-file-base.md) Rewrite a repaired file once, not on every edit.
 
 ### Phase 5: forms and signatures
 
@@ -485,6 +485,8 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [x] An edit renders only the components that show what changed ([E19e](../todos/done/E19e-edit-renders.md)): per rectangle drawn on the 30-page file, the reader's root draws twice for a session's first edit and not at all for a later one (6 and 5 before), the top bar 3 and 2 times (6 and 5), the rail never; React commits 12 and 9 times (14 and 12; 13 in WebKit on a fresh file)
 - [ ] Decide how an edit is redrawn when the unsaved work is large ([E19f](../todos/ongoing/E19f-redraw-decision.md))
 - [ ] The desktop's part: its engine's queue, its reads, its root's renders and one redraw per move through the history ([E19g](../todos/ready/E19g-desktop-responsiveness.md))
+- [ ] A redraw copy that skips what only a save needs ([E19h](../todos/ready/E19h-redraw-copy.md))
+- [ ] Rewrite a repaired file once, not on every edit ([E19i](../todos/ready/E19i-repaired-file-base.md))
 
 ### Hosted service: accounts, cloud storage and sync
 Todos: [H1](../todos/done/H1-auth-spike.md), [H2](../todos/ready/H2-accounts-and-login.md), [H3](../todos/ready/H3-cloud-document-storage.md), [H4](../todos/ready/H4-document-sync.md)
