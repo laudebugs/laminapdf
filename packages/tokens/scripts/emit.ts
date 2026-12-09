@@ -237,6 +237,19 @@ interface Block {
   media?: string;
 }
 
+/**
+ * Each accent's dark values for an element inside `dark` that sets only its accent, such as a
+ * swatch drawn in its own accent: the dark theme's other colours (on-accent) are made for these.
+ */
+function accentsInsideDark(decl: (prefix: string) => [string, string][], dark: string, media?: string): Block[] {
+  return ACCENTS.map((a) => ({
+    comment: `Accent ${a} inside ${dark}`,
+    ...(media === undefined ? {} : { media }),
+    selectors: [`${dark} [data-accent="${a}"]`],
+    decls: decl(`accent.${a}.dark.`),
+  }));
+}
+
 function blocks(tokens: Map<string, Token>): Block[] {
   const decl = (prefix: string) => declarations(tokens, prefix);
   const others = ACCENTS.filter((a) => a !== DEFAULT_ACCENT);
@@ -269,6 +282,7 @@ function blocks(tokens: Map<string, Token>): Block[] {
       selectors: [`[data-theme="dark"][data-accent="${a}"]`],
       decls: decl(`accent.${a}.dark.`),
     })),
+    ...accentsInsideDark(decl, '[data-theme="dark"]'),
     {
       comment: "Match system: Paper dark when the system is dark and no theme is set",
       media: "(prefers-color-scheme: dark)",
@@ -281,6 +295,7 @@ function blocks(tokens: Map<string, Token>): Block[] {
       selectors: [`${sys}[data-accent="${a}"]`],
       decls: decl(`accent.${a}.dark.`),
     })),
+    ...accentsInsideDark(decl, sys, "(prefers-color-scheme: dark)"),
     {
       comment: "High contrast: system colours; the accent is ignored",
       selectors: ['[data-theme="high-contrast"]'],
@@ -314,7 +329,8 @@ export function emitCss(tokens: Map<string, Token>): string {
   const out = [
     `/* ${HEADER}. */`,
     "/* Every selector is wrapped in :where(), so blocks win by order alone and any rule of yours",
-    "   overrides them. Set data-theme and data-accent on the same element. */",
+    "   overrides them. Set data-theme and data-accent on the same element; an element inside a dark",
+    "   theme that sets only data-accent takes that accent's dark values. */",
   ];
   for (const b of blocks(tokens)) {
     const indent = b.media === undefined ? "" : "  ";
