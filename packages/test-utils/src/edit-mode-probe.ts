@@ -40,6 +40,11 @@ export interface Frames {
   readonly longTasks: number | null;
   /** The `pointermove` events the page received: browsers coalesce moves differently. */
   readonly pointerMoves: number;
+  /**
+   * The reads of layout (an element's box, size or scroll, a computed style) made while a
+   * `pointermove` was dispatched. A read that follows a write to the page forces a layout at once.
+   */
+  readonly layoutReadsInMoves: number;
 }
 
 /** What the probe puts on `globalThis.__editModeProbe`. */
@@ -210,13 +215,72 @@ export function installEditModeProbe(): void {
       if (recording) longTasks += list.getEntries().length;
     }).observe({ type: "longtask" });
   }
+  /**
+   * Calls `count` on each read of layout: an element's box, size or scroll, or a computed style.
+   * Nested in the installer, as the reader's page gets only the installer's own source.
+   */
+  function countLayoutReads(count: () => void): void {
+    for (const name of ["getBoundingClientRect", "getClientRects"] as const) {
+      const read: (this: Element) => unknown = Element.prototype[name];
+      // Both take no arguments; the cast fits one wrapper to their two return types.
+      Element.prototype[name] = function (this: Element) {
+        count();
+        return read.call(this);
+      } as never;
+    }
+    const sizes = ["clientWidth", "clientHeight", "clientTop", "clientLeft"];
+    const scrolls = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"];
+    for (const name of [...sizes, ...scrolls]) countGetter(Element.prototype, name);
+    // The offsets are HTMLElement's own. (The repo's lint keeps the bare DOM element types to UI
+    // packages; this probe only runs in the reader's page.)
+    for (const name of ["offsetWidth", "offsetHeight", "offsetTop", "offsetLeft"]) {
+      countGetter(globalThis.HTMLElement.prototype, name);
+    }
+    const computedStyle = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = (element, pseudo) => {
+      count();
+      return computedStyle(element, pseudo);
+    };
+
+    function countGetter(prototype: object, name: string): void {
+      const property = Object.getOwnPropertyDescriptor(prototype, name);
+      const get = property?.get;
+      // Every browser the suites run has each of these: a missing one would hide reads unseen.
+      if (property === undefined || get === undefined) throw new Error(`no ${name} getter to count`);
+      Object.defineProperty(prototype, name, {
+        ...property,
+        get(this: Element) {
+          count();
+          return get.call(this);
+        },
+      });
+    }
+  }
+
+  let layoutReadsInMoves = 0;
+  /** Whether a `pointermove` is being dispatched: from the window's capture to its bubbling. */
+  let isDispatchingMove = false;
+  const endMove = () => {
+    isDispatchingMove = false;
+  };
   addEventListener(
     "pointermove",
     () => {
-      if (recording) pointerMoves += 1;
+      if (!recording) return;
+      pointerMoves += 1;
+      isDispatchingMove = true;
+      // Added now, so it runs after every listener the page added to the window for the bubbling.
+      addEventListener("pointermove", endMove, { once: true });
+      // A handler that stops the move's propagation keeps it from the window's bubbling: the next
+      // task ends the move then.
+      setTimeout(endMove, 0);
     },
     { capture: true },
   );
+  const countRead = () => {
+    if (isDispatchingMove) layoutReadsInMoves += 1;
+  };
+  countLayoutReads(countRead);
   const onFrame = (at: number) => {
     if (!recording) return;
     if (lastFrameAt !== null) frameMs.push(at - lastFrameAt);
@@ -262,12 +326,14 @@ export function installEditModeProbe(): void {
       lastFrameAt = null;
       longTasks = 0;
       pointerMoves = 0;
+      layoutReadsInMoves = 0;
       recording = true;
       requestAnimationFrame(onFrame);
     },
     stopFrames: () => {
       recording = false;
-      return { frameMs, longTasks: longTasksKnown ? longTasks : null, pointerMoves };
+      isDispatchingMove = false;
+      return { frameMs, longTasks: longTasksKnown ? longTasks : null, pointerMoves, layoutReadsInMoves };
     },
   };
 }

@@ -228,7 +228,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   pages in view read through the viewer client's addedObjects, the selection, drags and keys, typing; every change one
 │                        #   op), geometry.ts, objects.ts, ops.ts and text-look.ts (frames, resizing, turning, snapping; an added object's frame
 │                        #   and the ops that change it; Node tests), layer.ts (a viewer layer: handles, guides, the draft outline and the box
-│                        #   typed into), inspector-props.ts (what the inspector shows of an object), images.ts (JPEG and PNG from the picker, a
+│                        #   typed into; drawn once an animation frame, `flush()` at once; keeps its slot across an edit with `onInvalidate`; E19d),
+│                        #   kept-dom.ts (writes only the attributes and styles that changed, and the SVG part groups that keep their shapes), inspector-props.ts (what the inspector shows of an object), images.ts (JPEG and PNG from the picker, a
 │                        #   drop or a paste, other kinds the browser decodes converted to PNG), mode.tsx (the mode, toolbar, inspector, symbol
 │                        #   picker and commands; placePictures for the desktop's OS pictures); E7k: original.ts (the objects
 │                        #   the file already had: hits, marquee, the edits a change makes; Node tests), originals.ts (their pick, drag and
@@ -236,7 +237,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   Manage page marks: controller.ts (what is open, the marks read through the viewer client's pageMarks, a picture's
 │                        #   blob, each primary button one op and one undo step), ops.ts (the four add ops, update and delete; Node tests),
 │                        #   groups.ts (a mark's pages gathered by ID, what it says, its values read back for editing; Node tests), dialogs.tsx
-│                        #   (the two dialogs over the state)); test/ (Node, test/page-marks/ and fonts.test.ts among them)
+│                        #   (the two dialogs over the state)); test/ (Node, test/page-marks/ and fonts.test.ts among them), test/browser/ (vitest.browser.config.ts,
+│                        #   the `content` suite: what a drag writes to the DOM a frame at a time, the box typed into kept across an edit)
 ├── packages/cli/        # @laminapdf/cli (L4d; private in the workspace at 0.0.0, outside Changesets: its version is the
 │                        #   CLI crate's): bin/laminapdf.js runs src/launcher.ts, which finds this platform's
 │                        #   @laminapdf/cli-<os>-<cpu>[-<libc>] package (platforms.json, the one list; src/platform.ts) and

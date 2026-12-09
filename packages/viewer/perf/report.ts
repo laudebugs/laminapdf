@@ -329,7 +329,7 @@ function editModeChecks({ editMode }: BrowserResult): Check[] {
   const frames = (f: PointerFigures | undefined) =>
     f === undefined
       ? NO_READER
-      : `${ms(f.frameP50Ms)} median, ${ms(f.frameP95Ms)} p95, ${f.longTasks === null ? "long tasks not counted" : `${f.longTasks} long tasks`}, ${f.pointerMoves} moves`;
+      : `${ms(f.frameP50Ms)} median, ${ms(f.frameP95Ms)} p95, ${f.longTasks === null ? "long tasks not counted" : `${f.longTasks} long tasks`}, ${f.pointerMoves} moves, ${f.layoutReadsPerFrame.toFixed(2)} layout reads per frame in moves`;
   const times = (t: EditTimes | undefined) =>
     t === undefined ? NO_READER : `drawn ${ms(t.drawnMs)}, every read answered ${ms(t.settledMs)}`;
   const row = (name: string, value: string): Check => ({ name, target: "—", value, pass: null });

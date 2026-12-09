@@ -14,5 +14,6 @@ export default defineConfig({
       },
     ],
   },
-  test: { environment: "node", include: ["test/**/*.test.ts"] },
+  // The browser tests are vitest.browser.config.ts's.
+  test: { environment: "node", include: ["test/**/*.test.ts"], exclude: ["test/browser/**"] },
 });
