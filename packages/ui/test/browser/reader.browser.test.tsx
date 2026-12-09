@@ -1,9 +1,11 @@
 import axe from "axe-core";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import newsreaderUrl from "../../../fonts/files/newsreader-latin-wght-normal.woff2?url";
 import type { CommandId } from "../../src/commands/types.ts";
 import {
+  DEFAULT_APPEARANCE,
   DebugMenu,
   Inspector,
   LeftRail,
@@ -19,6 +21,7 @@ import {
   RepairDetails,
   ShellLayout,
   useGatedEntries,
+  ViewSettingsButton,
   WholeFileDownload,
 } from "../../src/index.ts";
 import { WithCommands } from "../commands.tsx";
@@ -302,6 +305,94 @@ describe("PageInput", () => {
     await userEvent.click(input());
     await userEvent.keyboard("a-3{Enter}");
     expect(viewer.calls).toEqual([{ method: "jumpToPage", value: 23 }]);
+  });
+});
+
+describe("ReaderTopBar's More menu", () => {
+  /** The labels of the open menu's items, without their shortcut chips. */
+  const labels = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem] .paper-menu-label")].map((label) => label.textContent);
+
+  /** View settings as the apps give it: a popover whose open state `view.settings` sets. */
+  function BarWithView({ reader }: { reader: ReaderController }) {
+    const [open, setOpen] = useState(false);
+    const view = (
+      <ViewSettingsButton
+        appearance={DEFAULT_APPEARANCE}
+        onChange={() => {}}
+        isOpen={open}
+        onOpenChange={setOpen}
+        onMoreSettings={() => {}}
+      />
+    );
+    return (
+      <TopBar
+        reader={reader}
+        viewer={new FakeViewer()}
+        view={view}
+        actions={{ "view.settings": () => setOpen(true) }}
+      />
+    );
+  }
+
+  it("starts with View settings and Reader mode, before the app's items, and runs their commands", async () => {
+    const run = vi.fn();
+    renderIn(
+      <TopBar
+        reader={await openedController()}
+        viewer={new FakeViewer()}
+        view={<span />}
+        actions={{ "view.settings": () => run("view.settings"), "view.reader-mode": () => run("view.reader-mode") }}
+      />,
+    );
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect.poll(labels).toEqual(["View settings", "Reader mode", "Open another file…", "Rotate clockwise"]);
+    await userEvent.click(menuItem("Reader mode") as HTMLElement);
+    expect(run).toHaveBeenCalledWith("view.reader-mode");
+  });
+
+  it("offers Reader settings and Leave reader mode while reader mode is on, named by the panel's state", async () => {
+    const reader = await openedController();
+    const actions = { "view.reader-settings": () => {}, "view.reader-mode": () => {} };
+    renderIn(<TopBar reader={reader} viewer={new FakeViewer()} view={<span />} readerMode actions={actions} />);
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect
+      .poll(labels)
+      .toEqual(["Reader settings", "Leave reader mode", "Open another file…", "Rotate clockwise"]);
+    cleanup();
+    renderIn(
+      <TopBar
+        reader={reader}
+        viewer={new FakeViewer()}
+        view={<span />}
+        readerMode
+        readerSettingsOpen
+        actions={actions}
+      />,
+    );
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect.poll(() => labels()[0]).toBe("Close reader settings");
+  });
+
+  it("offers View settings without a document, and no Reader mode", async () => {
+    const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 1 }));
+    renderIn(
+      <TopBar reader={reader} view={<span />} actions={{ "view.settings": () => {}, "view.reader-mode": () => {} }} />,
+    );
+    await userEvent.click(button("More") as HTMLButtonElement);
+    await expect.poll(labels).toEqual(["View settings", "Open another file…", "Rotate clockwise"]);
+  });
+
+  it("opens View settings against More, and gives the focus back to More when it closes", async () => {
+    renderIn(<BarWithView reader={await openedController()} />);
+    (button("More") as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => focused().textContent).toContain("View settings");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => document.querySelector("[role=dialog][aria-label=View]")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[role=dialog][aria-label=View]")).toBeNull();
+    await expect.poll(() => focused().getAttribute("aria-label")).toBe("More");
   });
 });
 

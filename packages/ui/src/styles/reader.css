@@ -57,7 +57,7 @@
   }
 
   /* Gaps of 16 between the groups and 8 among the tools leave the editor's bar one row on a
-     1,200 px window (U8a). */
+     1,200 px window. */
   .paper-top-bar {
     display: flex;
     flex-wrap: wrap;
@@ -150,7 +150,7 @@
     }
   }
 
-  /* More's box, which View settings' popover sits against (U8a). */
+  /* More's box, which View settings' popover sits against. */
   .paper-top-bar-more {
     display: flex;
   }
@@ -240,7 +240,8 @@
   }
 
   /* On a window narrower than 1,440 px (90em) the Commands button shows only its shortcut chip,
-     so the editor's bar stays one row (U8a); its word is still its name, clipped away as below. */
+     so the editor's bar stays one row; its word is still its name, clipped away as
+     .paper-visually-hidden is. */
   @media (max-width: 89.99em) {
     .paper-commands-button {
       padding-inline: var(--paper-space-6);

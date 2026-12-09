@@ -298,7 +298,7 @@ export interface ViewSettingsButtonProps extends AppearanceFieldsProps {
 /**
  * The View settings popover (R10): theme, accent, page layout, page appearance, then "More
  * settings…". In the desktop top bar it opens from the More menu (`view.settings`) and sits against
- * More (U8a); elsewhere it comes with a View button of its own.
+ * More, with no button of its own; elsewhere it comes with a View button.
  */
 export function ViewSettingsButton(props: ViewSettingsButtonProps): ReactNode {
   const more = useContext(MoreAnchor);

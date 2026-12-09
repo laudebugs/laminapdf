@@ -1,5 +1,5 @@
 /* The mode switcher (§7.2): a segmented control, one bordered group whose current mode sits on the
-   accent tint, bold. It is narrower than the 40 px bar, so the bar stays one row (U8a). */
+   accent tint, bold. It is narrower than the 40 px bar, so the bar stays one row. */
 @layer paper.components {
   .paper-mode-switcher {
     display: flex;

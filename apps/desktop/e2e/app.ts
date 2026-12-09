@@ -197,7 +197,7 @@ async function drawingState(since: number): Promise<string> {
 
 /**
  * Chooses `label` from the top bar's More menu, where View settings, Reader mode and Reader
- * settings are (U8a).
+ * settings are.
  */
 export async function fromMore(label: string): Promise<void> {
   await $('button[aria-label="More"]').click();

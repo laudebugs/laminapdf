@@ -1,7 +1,8 @@
 // The reader's top bar (§7.1, Reader v0.1): the sidebar toggle and the file name on the left, with
 // "Loading pages…" or "Locked" while those apply; the page input, zoom, Find, Commands, More and
-// Save on the right. To keep the editor's bar one row (U8a), View settings and Reader mode (or
-// Reader settings while it is on) are More's first items rather than buttons. Without a document the file area shows what the shell gives it (the wordmark, or Back).
+// Save on the right. To keep the editor's bar one row on a 1,200 px window, View settings and
+// Reader mode (or Reader settings while it is on) are More's first items rather than buttons.
+// Without a document the file area shows what the shell gives it (the wordmark, or Back).
 // With one, an × after the file name closes it (R19), where the shell handles `file.close`; on a
 // phone, Back to files at the start of the bar does the same.
 // It reads the reader controller and the viewer; its buttons run registered commands
@@ -49,7 +50,7 @@ export interface ReaderTopBarProps<Id extends string> {
    * (`view.reader-settings`) in View settings' place.
    */
   readerMode?: boolean;
-  /** Whether the reader settings panel is open. */
+  /** Whether the reader settings panel is open: More's item then reads "Close reader settings". */
   readerSettingsOpen?: boolean;
   /**
    * Where Back and Forward go, as page labels (`undefined`: nowhere, so the button is disabled);
@@ -182,17 +183,32 @@ const BAR_ICONS: Record<BarItemId, IconName> = {
   "bar.reader-mode": "reader",
 };
 
+/** What decides More's own items. */
+interface BarItemsFor {
+  /** Whether a document is open: Reader mode and Reader settings need one; View settings doesn't. */
+  readonly documentOpen: boolean;
+  /** Whether reader mode is on: Reader settings takes View settings' place. */
+  readonly readerMode: boolean;
+  /** Whether the reader settings panel is open. */
+  readonly readerSettingsOpen: boolean;
+  /** Whether the app gave the View settings popover (`view`). */
+  readonly hasView: boolean;
+}
+
 /** More's own items: View settings, or Reader settings while reader mode is on, then Reader mode. */
-function useBarItems(
-  readerMode: boolean,
-  hasView: boolean,
-): { items: MenuEntry<BarItemId>[]; commands: Record<BarItemId, CommandView> } {
+function useBarItems({ documentOpen, readerMode, readerSettingsOpen, hasView }: BarItemsFor): {
+  items: MenuEntry<BarItemId>[];
+  commands: Record<BarItemId, CommandView>;
+} {
   const commands = {
     "bar.view-settings": useCommand("view.settings"),
     "bar.reader-settings": useCommand("view.reader-settings"),
     "bar.reader-mode": useCommand("view.reader-mode"),
   };
-  const shown: BarItemId[] = [readerMode ? "bar.reader-settings" : "bar.view-settings", "bar.reader-mode"];
+  const shown: BarItemId[] = [
+    readerMode && documentOpen ? "bar.reader-settings" : "bar.view-settings",
+    ...(documentOpen ? (["bar.reader-mode"] as const) : []),
+  ];
   const items = shown.flatMap((id): MenuEntry<BarItemId>[] => {
     const command = commands[id];
     const { availability } = command;
@@ -200,7 +216,7 @@ function useBarItems(
     return [
       {
         id,
-        label: id === "bar.reader-mode" && readerMode ? message("reader.mode.leave") : command.title,
+        label: barItemLabel(id, command, { readerMode, readerSettingsOpen }),
         icon: BAR_ICONS[id],
         ...(command.shortcut === undefined ? {} : { shortcut: command.shortcut }),
         ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
@@ -208,6 +224,17 @@ function useBarItems(
     ];
   });
   return { items, commands };
+}
+
+/** An item's label: its command's title, or what choosing it undoes while its state is on. */
+function barItemLabel(
+  id: BarItemId,
+  command: CommandView,
+  { readerMode, readerSettingsOpen }: Pick<BarItemsFor, "readerMode" | "readerSettingsOpen">,
+): string {
+  if (id === "bar.reader-mode" && readerMode) return message("reader.mode.leave");
+  if (id === "bar.reader-settings" && readerSettingsOpen) return message("reader.settings.close");
+  return command.title;
 }
 
 /** Whether a More item is one of the bar's own rather than the app's. */
@@ -222,7 +249,12 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
   const sidebar = useCommand("view.toggle-sidebar");
   const palette = useCommand("palette.open");
   const find = useCommand("find.open");
-  const bar = useBarItems(props.readerMode === true, props.view !== undefined);
+  const bar = useBarItems({
+    documentOpen: state.phase === "open",
+    readerMode: props.readerMode === true,
+    readerSettingsOpen: props.readerSettingsOpen === true,
+    hasView: props.view !== undefined,
+  });
   const moreAnchor = useRef<HTMLDivElement>(null);
   return (
     <header className="paper-top-bar">
@@ -272,7 +304,7 @@ function DesktopTopBar<Id extends string>(props: ReaderTopBarProps<Id>): ReactNo
             <IconButton icon="more" label={message("reader.more")} />
             <Menu<Id | BarItemId>
               aria-label={message("reader.more")}
-              items={[...(state.phase === "open" ? bar.items : []), ...more.items]}
+              items={[...bar.items, ...more.items]}
               onAction={(id) => (isBarItem(id) ? bar.commands[id].run() : more.onAction(id))}
               platform={keys}
               placement="bottom end"

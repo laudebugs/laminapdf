@@ -1,4 +1,4 @@
-// The top bar's zoom (§7.1): one menu button showing the percentage, so the bar fits one row (U8a).
+// The top bar's zoom (§7.1): one menu button showing the percentage, so the bar fits one row.
 // Its menu holds zoom in, zoom out, fit width, fit page, actual size and the presets. Every item
 // runs a registered command (`view.zoom-in`, `view.fit-width`, `view.set-zoom` …), so its labels,
 // shortcuts and limits are the palette's; zoom in and out are disabled at the ends of the range.

@@ -1,5 +1,5 @@
 // The editor's part of the top bar's file area (§7.1, Paper O01): the save state after the file
-// name, then a divider, Undo and Redo. Save is the bar's last control (U8a), so it comes apart, as
+// name, then a divider, Undo and Redo. Save is the bar's last control, so it comes apart, as
 // \`SaveButton\`. \`ReaderTopBar\` takes this as \`editArea\`; it is in
 // \`@laminapdf/ui/editing\`, which an app loads once a document is open (#380). Undo and Redo run
 // \`edit.undo\` and \`edit.redo\`, so it sits inside a \`CommandsProvider\`.

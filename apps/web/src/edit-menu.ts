@@ -1,5 +1,5 @@
 // The More menu's edit items (the web's Edit menu, O01), made from the registered edit commands,
-// and the Link tool, which left the top bar to keep it one row (U8a). They load with the commands,
+// and the Link tool, which left the top bar so the bar fits one row. They load with the commands,
 // once a document is open (later.ts, #380): before that there are none.
 
 import type { CommandContext, CommandId, CommandRegistry, EditControls, GatedEntry } from "@laminapdf/ui";
@@ -67,7 +67,8 @@ export function editMenu(
     },
   );
   const link = context.edits === undefined ? undefined : linkItem(context.edits);
-  return { items: link === undefined ? commandItems : [...commandItems, link], run };
+  // Link first, after the bar's own View settings and Reader mode (design language §7.1).
+  return { items: link === undefined ? commandItems : [link, ...commandItems], run };
 }
 
 /** The Link tool's item, once the session's tools have it: "Link", or "Stop adding links" while it is on. */

@@ -50,10 +50,10 @@ function PopoverLayer({ children, close }: { children: ReactNode; close?: () => 
 
 /**
  * Where a popover opens when no button of its own opens it, as View settings opens from the top
- * bar's More menu (U8a): the element it sits against, and its open state.
+ * bar's More menu: the element it sits against, and its open state.
  */
 export interface PopoverAnchor {
-  /** The element the popover sits against, which takes the focus back when it closes. */
+  /** The element the popover sits against. Closed, it gives the focus back to where it was when it opened. */
   readonly ref: RefObject<Element | null>;
   /** Whether the popover is open. */
   readonly isOpen: boolean;

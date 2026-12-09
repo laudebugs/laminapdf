@@ -30,6 +30,7 @@ With a document open in the editor, the top bar wraps to two rows on most laptop
 - Zoom as one button showing the percentage; its menu gains Zoom in and Zoom out above Fit width, Fit page, Actual size and the presets
 - Link, Reader mode (or Reader settings while it is on) and View settings move into More, which opens View settings' popover from the More button
 - Save moves to the end of the row
+- Tighter spacing (16 px between the bar's groups, 8 px among its tools) and, below 1,440 px, the Commands button as its shortcut chip alone: measured in a browser, the bar needed both to fit one row on a 1,290 px window with a long file name
 - Spec §7.1 and §7.2 updated to match
 
 **Out of scope** (and which todo covers it)

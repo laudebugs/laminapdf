@@ -35,7 +35,7 @@ const HEADERS: Record<string, string> = {
 /** HTML is revalidated on every load, so a release reaches the next load. */
 /**
  * Chooses `name` from the top bar's More menu, where View settings, Reader mode, Reader settings
- * and the Link tool are (U8a).
+ * and the Link tool are.
  */
 export async function fromMore(page: Page, name: string | RegExp): Promise<void> {
   await page.getByRole("button", { name: "More" }).first().click();
