@@ -17,7 +17,7 @@ import { build } from "vite";
 import { editMode, READER_DIST } from "./edit-mode.ts";
 import { ensureFixtures } from "./fixtures.ts";
 import { type BrowserResult, historyEntries, type Machine, summary } from "./report.ts";
-import { reload, runScenarios, VIEWPORT } from "./scenarios.ts";
+import { redraws, reload, runScenarios, VIEWPORT } from "./scenarios.ts";
 import { serve } from "./serve.ts";
 
 const here = (path: string) => new URL(path, import.meta.url);
@@ -29,7 +29,8 @@ const { values } = parseArgs({
   options: {
     browsers: { type: "string", default: "chromium,firefox,webkit" },
     quick: { type: "boolean", default: false },
-    // `--only reload` or `--only edit-mode`: that scenario alone, printed as JSON (no summary, no history).
+    // `--only reload`, `--only redraws` or `--only edit-mode`: that scenario alone, printed as JSON
+    // (no summary, no history).
     only: { type: "string" },
     out: { type: "string", default: fileURLToPath(here("../../../target/viewer-perf/")) },
     // `--no-edit-mode`: leave Edit mode out even when the reader is built (the release gate's runs).
@@ -51,9 +52,11 @@ await build({
 const server = await serve(dist);
 const { url } = server;
 
-const ONLY = ["reload", "edit-mode"];
+/** The viewer's scenarios `--only` runs alone, besides Edit mode's. */
+const STANDALONE_SCENARIOS = { reload, redraws } as const;
+const ONLY = [...Object.keys(STANDALONE_SCENARIOS), "edit-mode"];
 if (values.only !== undefined && !ONLY.includes(values.only))
-  throw new Error(`--only ${values.only}: only ${ONLY.map((o) => `"${o}"`).join(" and ")} are known`);
+  throw new Error(`--only ${values.only}: only ${ONLY.map((o) => `"${o}"`).join(", ")} are known`);
 const readerBuilt = values["edit-mode"] && existsSync(`${READER_DIST}index.html`);
 if (values.only === "edit-mode" && !readerBuilt)
   throw new Error(`--only edit-mode needs the reader's build in ${READER_DIST}: run \`cargo xtask web build\` first`);
@@ -84,9 +87,11 @@ try {
     const browser = await launcher.launch(options);
     try {
       console.log(`viewer perf: ${name} ${browser.version()}`);
-      if (values.only === "reload") {
+      const standalone =
+        values.only === undefined ? undefined : STANDALONE_SCENARIOS[values.only as keyof typeof STANDALONE_SCENARIOS];
+      if (standalone !== undefined) {
         const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
-        console.log(JSON.stringify(await reload(context, url, values.quick), null, 2));
+        console.log(JSON.stringify(await standalone(context, url, values.quick), null, 2));
         await context.close();
         continue;
       }

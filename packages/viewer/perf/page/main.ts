@@ -4,9 +4,21 @@
 // app does when a file is chosen during startup (the cold scenario).
 
 import pdfiumWasm from "@embedpdf/pdfium/pdfium.wasm?url";
+import type { RenderSource } from "@laminapdf/render";
+import { initPdfium } from "@laminapdf/render-pdfium";
 import { Document, init } from "@laminapdf/sdk";
 import { createViewer, type LinkPreviewRequest, ViewerClient, type Zoom } from "@laminapdf/viewer";
-import type { EditTiming, FindTiming, HideTiming, MemorySample, PageEditKind, PerfHook, Recording } from "../types.ts";
+import type {
+  EditTiming,
+  FindTiming,
+  HideTiming,
+  MemorySample,
+  PageEditKind,
+  PerfHook,
+  Recording,
+  RedrawCase,
+  RedrawParts,
+} from "../types.ts";
 
 const host = document.querySelector<HTMLDivElement>("#viewer");
 if (host === null) throw new Error("the page has no #viewer");
@@ -188,6 +200,98 @@ async function saveCopyMs(name: string): Promise<number> {
   }
 }
 
+/** PDFium for `redrawParts`, loaded once: the page's own, apart from the viewer's worker. */
+let pdfium: ReturnType<typeof initPdfium> | undefined;
+
+/** The picture `name` (a PNG the harness serves), fetched each time: the large one is only used once. */
+async function picture(name: string): Promise<Uint8Array> {
+  const response = await fetch(`./${name}.png`);
+  if (!response.ok) throw new Error(`picture ${name}: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * Makes `redraw`'s edits on its fixture, then takes the last redraw apart as the worker makes it
+ * (`redraw` and `reopen` in src/worker/edit.ts): the model's copy of every change since the file
+ * was opened, then PDFium opening the file followed by that copy, read in place. Each source read
+ * is counted and timed, so the bytes handed to PDFium show apart from its parsing.
+ */
+async function redrawParts({ fixture: name, edits, picture: placed }: RedrawCase): Promise<RedrawParts> {
+  await init();
+  pdfium ??= initPdfium(pdfiumWasm);
+  const backend = await pdfium;
+  const file = new Uint8Array(await (await fixture(name)).arrayBuffer());
+  const doc = Document.open(file);
+  try {
+    const page = doc.pageInfo(0).id;
+    const copy = () => doc.saveCopy({ mode: "auto", output: "appendedOnly", invalidateSignatures: true });
+    // The worker writes a copy after every edit, and only the first hashes the file as last
+    // saved. So every edit before the timed one is followed by its untimed copy, as there.
+    if (placed !== undefined) {
+      doc.apply([placeLogo(page, doc.addBlob(await picture(placed)))] as Parameters<typeof doc.apply>[0]);
+      copy();
+    }
+    const logo = doc.addBlob(await logoBytes());
+    for (let i = 1; i < edits; i++) {
+      doc.apply([placeLogo(page, logo)] as Parameters<typeof doc.apply>[0]);
+      copy();
+    }
+    doc.apply([placeLogo(page, logo)] as Parameters<typeof doc.apply>[0]);
+    const copyStart = performance.now();
+    const { bytes, report } = copy();
+    const copyMs = performance.now() - copyStart;
+    const fullRewrite = report.mode === "fullRewrite";
+    const reads = { ms: 0, bytes: 0 };
+    const source = countingJoinedSource(fullRewrite ? [bytes] : [file, bytes], reads);
+    const openStart = performance.now();
+    const opened = backend.open(source);
+    const openMs = performance.now() - openStart;
+    opened.close();
+    return { copyMs, copyBytes: bytes.length, fullRewrite, openMs, readMs: reads.ms, readBytes: reads.bytes };
+  } finally {
+    doc.free();
+  }
+}
+
+/**
+ * `parts` one after another as one source, with the same view-or-copy reads as `joined` in
+ * src/worker/edit.ts: a view where a read falls in one part, a copy only across a part's end. Each
+ * read's time and size are added to `reads`. A copy of `joined` rather than an import: the harness
+ * page sees only the package's public API, and the worker's helper isn't part of it.
+ */
+function countingJoinedSource(parts: readonly Uint8Array[], reads: { ms: number; bytes: number }): RenderSource {
+  const size = parts.reduce((sum, part) => sum + part.length, 0);
+  return {
+    size,
+    readSync(offset, length) {
+      const start = performance.now();
+      const end = Math.min(size, offset + length);
+      const pieces: Uint8Array[] = [];
+      let partStart = 0;
+      for (const part of parts) {
+        const from = Math.max(offset, partStart);
+        const to = Math.min(end, partStart + part.length);
+        if (from < to) pieces.push(part.subarray(from - partStart, to - partStart));
+        partStart += part.length;
+      }
+      const out = pieces.length === 1 ? (pieces[0] as Uint8Array) : joinedPieces(pieces);
+      reads.ms += performance.now() - start;
+      reads.bytes += out.length;
+      return out;
+    },
+  };
+}
+
+function joinedPieces(pieces: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    out.set(piece, at);
+    at += piece.length;
+  }
+  return out;
+}
+
 /**
  * Hides the first annotation of the page in view, as a drag does, and times until the part in
  * view is drawn without it; then shows it again and times that (from the bitmap cache).
@@ -333,6 +437,7 @@ const hook: PerfHook = {
   edit,
   contentEdit,
   saveCopyMs,
+  redrawParts,
   pageEdit,
   hideAnnotation,
   scroll: () => ({ top: viewer.element.scrollTop, max: viewer.element.scrollHeight - viewer.element.clientHeight }),

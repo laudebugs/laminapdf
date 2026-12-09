@@ -8,6 +8,7 @@ import { type Browser, type BrowserContext, devices, type Page } from "playwrigh
 import { budgetBytes, viewerBudgets } from "../dist/view/budgets.js";
 import { RELOAD_FILES } from "./reload.ts";
 import type { BrowserResult } from "./report.ts";
+import type { NamedRedraw, RedrawCase, RedrawParts } from "./types.ts";
 import "./types.ts";
 
 export const VIEWPORT = { width: 1280, height: 800 } as const;
@@ -323,6 +324,55 @@ export async function reload(context: BrowserContext, url: string, quick: boolea
   return out;
 }
 
+/** How often each redraw is taken apart: the median is reported. */
+const REDRAW_RUNS = 3;
+
+/**
+ * The redraws taken apart (E19f), each named as the history records it: the first edit on the
+ * reload's files, the twentieth edit in a row, the edit after a 2 MB and a 20 MB picture, and the
+ * first edit on a file that opened repaired.
+ */
+const REDRAWS: readonly NamedRedraw<RedrawCase>[] = [
+  ...RELOAD_FILES.map((file) => ({ name: `first-${file.megabytes}mb`, fixture: file.fixture, edits: 1 })),
+  { name: "twentieth", fixture: "hundred", edits: 20 },
+  { name: "after-2mb-picture", fixture: "hundred", edits: 1, picture: "picture-2mb" },
+  { name: "after-20mb-picture", fixture: "hundred", edits: 1, picture: "picture-20mb" },
+  { name: "repaired", fixture: "repaired", edits: 1 },
+];
+
+/** The one case `--quick` takes apart. */
+const QUICK_REDRAW = "first-1mb";
+
+/**
+ * Where a redraw's time goes, apart from the viewer (`redrawParts` in the page): the model's copy
+ * and PDFium's open, for each of REDRAWS. `--quick` takes QUICK_REDRAW apart once.
+ */
+export async function redraws(context: BrowserContext, url: string, quick: boolean): Promise<BrowserResult["redraws"]> {
+  const page = await harness(context, url);
+  try {
+    const out: BrowserResult["redraws"][number][] = [];
+    for (const { name, ...redraw } of quick ? REDRAWS.filter((r) => r.name === QUICK_REDRAW) : REDRAWS) {
+      const runs: RedrawParts[] = [];
+      for (let i = 0; i < (quick ? 1 : REDRAW_RUNS); i++)
+        runs.push(await page.evaluate((r) => globalThis.__laminaPerf.redrawParts(r), redraw));
+      const [first] = runs;
+      if (first === undefined) throw new Error(`${name}: no run`);
+      out.push({
+        name,
+        copyMs: median(runs.map((r) => r.copyMs)),
+        copyBytes: first.copyBytes,
+        fullRewrite: first.fullRewrite,
+        openMs: median(runs.map((r) => r.openMs)),
+        readMs: median(runs.map((r) => r.readMs)),
+        readBytes: first.readBytes,
+      });
+    }
+    return out;
+  } finally {
+    await page.close();
+  }
+}
+
 /** Annotations hidden and shown again on the marked file: the median is reported. */
 const HIDES = 9;
 
@@ -394,6 +444,7 @@ export async function runScenarios(
       linkPreviews: await linkPreviews(context, url),
       edit: await edit(context, url),
       reload: await reload(context, url, quick),
+      redraws: await redraws(context, url, quick),
       pageEdits: await pageEdits(context, url, quick),
       hideAnnotation: await hideAnnotation(context, url),
       mobile: await mobile(browser, name, url, quick),
