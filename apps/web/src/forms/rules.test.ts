@@ -1,6 +1,6 @@
 import type { FormField, Violation } from "@laminapdf/sdk";
 import { describe, expect, it } from "vitest";
-import { accessFrom, hasSignedSignature, isFilled, requiredCount, tabStops, xfaNotice } from "./rules.ts";
+import { accessFrom, focusedPlace, hasSignedSignature, isFilled, requiredCount, tabStops, xfaNotice } from "./rules.ts";
 
 /** A field of `kind` with widgets on `pages`, named `id`. */
 function field(id: string, kind: FormField["kind"], extra: Partial<FormField> = {}, pages: number[] = [0]): FormField {
@@ -148,5 +148,29 @@ describe("hasSignedSignature", () => {
       hasSignedSignature([signature(false)]),
       hasSignedSignature([signature(true)]),
     ]).toEqual([false, false, true]);
+  });
+});
+
+describe("the field stepper's place", () => {
+  const order = [
+    { widget: "w1", field: "name", page: 0 },
+    { widget: "w2a", field: "date", page: 0 },
+    { widget: "w2b", field: "date", page: 1 },
+  ];
+
+  it("counts the stops while no field is focused", () => {
+    expect(focusedPlace({ focused: undefined, focusedWidget: undefined, order })).toEqual({
+      number: undefined,
+      total: 3,
+    });
+  });
+
+  it("numbers the focused widget's stop, so a field's second widget counts on", () => {
+    expect(focusedPlace({ focused: "date", focusedWidget: "w2a", order })).toEqual({ number: 2, total: 3 });
+    expect(focusedPlace({ focused: "date", focusedWidget: "w2b", order })).toEqual({ number: 3, total: 3 });
+  });
+
+  it("falls back to the field's stop when its widget isn't one", () => {
+    expect(focusedPlace({ focused: "name", focusedWidget: "elsewhere", order })).toEqual({ number: 1, total: 3 });
   });
 });

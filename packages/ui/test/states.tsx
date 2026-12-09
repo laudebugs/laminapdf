@@ -1897,7 +1897,25 @@ const forms: Example[] = [
     state: "fields highlighted, one of two required fields filled",
     element: () => (
       <WithCommands edits={new FakeEdits()} form actions={FORM_ACTIONS}>
-        <FormToolbar highlight required={{ filled: 1, total: 2 }} />
+        <FormToolbar highlight required={{ filled: 1, total: 2 }} place={{ number: 3, total: 12 }} />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "FormToolbar",
+    state: "no field focused yet",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} form actions={FORM_ACTIONS}>
+        <FormToolbar highlight={false} required={undefined} place={{ number: undefined, total: 12 }} />
+      </WithCommands>
+    ),
+  },
+  {
+    component: "FormToolbar",
+    state: "a file without form fields",
+    element: () => (
+      <WithCommands edits={new FakeEdits()} form actions={FORM_ACTIONS}>
+        <FormToolbar highlight={false} required={undefined} hasFields={false} place={{ number: undefined, total: 0 }} />
       </WithCommands>
     ),
   },

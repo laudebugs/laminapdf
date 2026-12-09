@@ -1,12 +1,14 @@
-// Fill & Sign's toolbar (Paper P01), under the top bar while the mode is on: Previous and Next
-// field, Highlight fields, Form data ▾ (import, export, reset and flatten), then the
-// required count. Each command's control is its command's view, so it is disabled, with the
-// reason, when the command can't run.
+// Fill & Sign's toolbar (Paper P01), under the top bar while the mode is on: the field stepper
+// ("Field 3 of 12" between Previous field and Next field), Highlight, the flat-form tools, Sign ▾,
+// then at the end the required count and Form data ▾ (import, export, reset and flatten). Each
+// command's control is its command's view, so it is disabled, with the reason, when the command
+// can't run; the stepper is also off, and says why, on a file without fields.
 
 import type { ReactNode } from "react";
-import { Tooltip, TooltipTrigger } from "react-aria-components";
+import { commandEntry } from "../commands/menu-entry.js";
 import { type CommandView, useCommand } from "../commands/react.js";
 import { Button } from "../components/button.js";
+import { Stepper, type StepperPlace } from "../components/stepper.js";
 import { ToolToggle } from "../components/toggle.js";
 import { laterCountMessage, laterMessage } from "../later-messages.js";
 import { Menu, type MenuEntry, MenuTrigger } from "../overlays/popover.js";
@@ -22,39 +24,15 @@ export interface FormToolbarProps {
   readonly tool?: FlatFormTool | undefined;
   /** Required fields filled and in all; undefined while the form is read. */
   readonly required: { readonly filled: number; readonly total: number } | undefined;
-  /** Whether the form has fields: the Form data menu is off without them. */
+  /** Whether the form has fields: without them the stepper and the Form data menu are off. */
   readonly hasFields?: boolean;
   /** How many fields hold an entry the form refused: the note counts them in the danger colour. */
   readonly attention?: number;
-}
-
-/** A command's button: its title, and the reason it can't run as a tooltip when it can't. */
-function CommandButton({
-  view,
-  label,
-  icon,
-  hint,
-}: {
-  view: CommandView;
-  label: string;
-  icon?: "chevron-up" | "chevron-down" | "signature-image";
-  /** What the button does, as a tooltip while it can run. */
-  hint?: string;
-}): ReactNode {
-  const disabled = view.availability.state !== "available";
-  const button = (
-    <Button size={30} isDisabled={disabled} onPress={() => view.run()} {...(icon === undefined ? {} : { icon })}>
-      {label}
-    </Button>
-  );
-  const tip = view.availability.state === "disabled" ? view.availability.reason : hint;
-  if (tip === undefined) return button;
-  return (
-    <TooltipTrigger>
-      {button}
-      <Tooltip className="paper-tooltip">{tip}</Tooltip>
-    </TooltipTrigger>
-  );
+  /**
+   * Where the focus is in the form's tab order: the focused stop's number and how many stops
+   * there are. Left out, the stepper names no place.
+   */
+  readonly place?: StepperPlace;
 }
 
 /** The three flat-form placement tools in toolbar order. */
@@ -130,6 +108,77 @@ function FormDataMenu({ hasFields }: { hasFields: boolean }): ReactNode {
   );
 }
 
+/** What the field stepper says: the focused stop's number, how many stops there are, or that there are none. */
+function stepperText(place: StepperPlace | undefined, noFields: boolean): string | undefined {
+  if (noFields) return laterMessage("form.stepper.none");
+  if (place === undefined) return undefined;
+  if (place.number === undefined) {
+    return laterCountMessage(place.total, { one: "form.stepper.count.one", many: "form.stepper.count.many" });
+  }
+  return laterMessage("form.stepper.place", { number: place.number, total: place.total });
+}
+
+/** Previous field and Next field around the focused field's place, as Shift+Tab and Tab move; off on a file without fields. */
+function FieldStepper({ place, noFields }: { place: StepperPlace | undefined; noFields: boolean }): ReactNode {
+  return (
+    <Stepper
+      label={laterMessage("form.stepper")}
+      previous={useCommand("form.focus-previous-field")}
+      next={useCommand("form.focus-next-field")}
+      text={stepperText(place, noFields)}
+      offReason={noFields ? laterMessage("form.stepper.none") : undefined}
+    />
+  );
+}
+
+/** Sign ▾: Add a signature image, with what an image does and doesn't prove under it. */
+function SignMenu(): ReactNode {
+  const signature = useCommand("sign.add-signature-image");
+  if (signature.availability.state === "hidden") return null;
+  const items = [
+    commandEntry("add-image", signature, { label: laterMessage("sign.toolbar.add"), icon: "signature-image" }),
+  ];
+  return (
+    <MenuTrigger>
+      <Button size={30} icon="signature-image">
+        {laterMessage("sign.toolbar")}
+      </Button>
+      <Menu
+        aria-label={laterMessage("sign.toolbar")}
+        items={items}
+        platform="other"
+        note={laterMessage("sign.toolbar.proof")}
+        onAction={() => signature.run()}
+      />
+    </MenuTrigger>
+  );
+}
+
+/** The required count and the count of refused entries, when there are any. */
+function RequiredNote({
+  required,
+  attention,
+}: {
+  required: FormToolbarProps["required"];
+  attention: number;
+}): ReactNode {
+  const hasRequired = required !== undefined && required.total > 0;
+  if (!hasRequired && attention === 0) return null;
+  return (
+    <span className="paper-form-required" role="status">
+      {hasRequired ? laterMessage("form.required.count", required) : null}
+      {attention === 0 ? null : (
+        <>
+          {hasRequired ? " · " : null}
+          <span className="paper-form-attention">
+            {laterCountMessage(attention, { one: "form.attention.one", many: "form.attention.many" })}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** Fill & Sign's toolbar. */
 export function FormToolbar({
   highlight,
@@ -137,15 +186,12 @@ export function FormToolbar({
   required,
   hasFields = true,
   attention = 0,
+  place,
 }: FormToolbarProps): ReactNode {
-  const previous = useCommand("form.focus-previous-field");
-  const next = useCommand("form.focus-next-field");
   const tint = useCommand("form.toggle-field-highlight");
-  const signature = useCommand("sign.add-signature-image");
   return (
     <div className="paper-form-toolbar" role="toolbar" aria-label={laterMessage("form.toolbar")}>
-      <CommandButton view={previous} label={laterMessage("form.previous")} icon="chevron-up" />
-      <CommandButton view={next} label={laterMessage("form.next")} icon="chevron-down" />
+      <FieldStepper place={place} noFields={!hasFields || place?.total === 0} />
       <ToolToggle
         icon="eye"
         isSelected={highlight}
@@ -159,27 +205,11 @@ export function FormToolbar({
         <FlatToolToggle key={item.tool} item={item} active={tool} />
       ))}
       <span className="paper-form-toolbar-sep" aria-hidden="true" />
-      <CommandButton
-        view={signature}
-        label={laterMessage("sign.toolbar.add")}
-        icon="signature-image"
-        hint={laterMessage("sign.toolbar.proof")}
-      />
-      <span className="paper-form-toolbar-sep" aria-hidden="true" />
-      <FormDataMenu hasFields={hasFields} />
-      {(required === undefined || required.total === 0) && attention === 0 ? null : (
-        <span className="paper-form-required" role="status">
-          {required === undefined || required.total === 0 ? null : laterMessage("form.required.count", required)}
-          {attention === 0 ? null : (
-            <>
-              {required === undefined || required.total === 0 ? null : " · "}
-              <span className="paper-form-attention">
-                {laterCountMessage(attention, { one: "form.attention.one", many: "form.attention.many" })}
-              </span>
-            </>
-          )}
-        </span>
-      )}
+      <SignMenu />
+      <span className="paper-form-toolbar-end">
+        <RequiredNote required={required} attention={attention} />
+        <FormDataMenu hasFields={hasFields} />
+      </span>
     </div>
   );
 }

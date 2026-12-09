@@ -39,7 +39,7 @@ import { SignatureController } from "../sign/controller.ts";
 import { SignatureDialog } from "../sign/dialog.tsx";
 import { ConstraintBanner } from "./banner.tsx";
 import { FormController, type FormState, reportError } from "./controller.ts";
-import { fieldLabel, isFilled, requiredCount } from "./rules.ts";
+import { fieldLabel, focusedPlace, isFilled, requiredCount } from "./rules.ts";
 
 /** Fill & Sign's id among the modes. */
 export const FILL_SIGN = "fill-sign";
@@ -265,6 +265,7 @@ function FormBar({ controller, saving }: { controller: FormController; saving: {
         required={state.fields === undefined ? undefined : requiredCount(state.fields)}
         hasFields={(state.fields?.length ?? 0) > 0}
         attention={state.invalid.length}
+        place={focusedPlace(state)}
       />
       {state.scripts?.report === undefined || state.scripts.dismissed ? null : (
         <div className="web-form-banner">

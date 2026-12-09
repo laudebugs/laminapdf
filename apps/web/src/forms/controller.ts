@@ -78,6 +78,7 @@ import {
   hasSignedSignature,
   isFilled,
   probeOps,
+  stopIndex,
   type TabStop,
   tabStops,
   xfaNotice,
@@ -128,6 +129,8 @@ export interface FormState {
   readonly tool: FlatFormTool | undefined;
   /** The field focused now. */
   readonly focused: string | undefined;
+  /** The widget of it focused now: a field can have several, and the stepper counts by widget. */
+  readonly focusedWidget: string | undefined;
   readonly banner: FormBanner | undefined;
   /** A signature allows filling: the status bar says how saving keeps it valid. */
   readonly signed: boolean;
@@ -210,6 +213,7 @@ export class FormController {
     highlight: true,
     tool: undefined,
     focused: undefined,
+    focusedWidget: undefined,
     banner: undefined,
     signed: false,
     question: undefined,
@@ -264,7 +268,6 @@ export class FormController {
   /** The newest read, so an older one finishing late is dropped. */
   #reading = 0;
   /** The widget focused now: a field may have several, each its own stop. */
-  #focusedWidget: string | undefined;
   /**
    * The document moved into a copy that lays out text: a field's new appearance draws its value
    * in the field's font, which the base module leaves out. Started on entering the mode.
@@ -339,6 +342,7 @@ export class FormController {
     this.#set({
       tool: undefined,
       focused: undefined,
+      focusedWidget: undefined,
       question: undefined,
       dialog: undefined,
       invalid: [],
@@ -364,8 +368,7 @@ export class FormController {
       onCommit: (field, value) => void this.#checking.track(this.#commit(field, value).catch(reportError)),
       guard: (field) => this.#guard(field),
       onFocus: (field, widget) => {
-        this.#focusedWidget = widget.id;
-        this.#set({ focused: field.id });
+        this.#set({ focused: field.id, focusedWidget: widget.id });
       },
       onEnter: (field, widget) => this.#stepFrom({ widget: widget.id, field: field.id }, 1),
       onEscape: () => this.#viewer.element.focus({ preventScroll: true }),
@@ -639,9 +642,7 @@ export class FormController {
    * stop, whichever of its buttons has the focus).
    */
   #indexOf(at: { readonly widget: string | undefined; readonly field: string }): number {
-    const order = this.#state.order;
-    const own = order.findIndex((s) => s.widget === at.widget);
-    return own === -1 ? order.findIndex((s) => s.field === at.field) : own;
+    return stopIndex(this.#state.order, at);
   }
 
   /** Moves from `at`'s stop by `step` stops; false when there is none that way. */
@@ -658,8 +659,7 @@ export class FormController {
       this.#viewer.goToPage(stop.page, { anchor: "center" });
       this.#layer?.focusWidget(stop.widget);
     }
-    this.#focusedWidget = stop.widget;
-    this.#set({ focused: stop.field });
+    this.#set({ focused: stop.field, focusedWidget: stop.widget });
   }
 
   /** Focuses the field of `stop` (a Fields-tab row). */
@@ -671,7 +671,7 @@ export class FormController {
   step(step: 1 | -1): void {
     const order = this.#state.order;
     const { focused } = this.#state;
-    if (focused !== undefined && this.#stepFrom({ widget: this.#focusedWidget, field: focused }, step)) return;
+    if (focused !== undefined && this.#stepFrom({ widget: this.#state.focusedWidget, field: focused }, step)) return;
     const end = order[step === 1 ? 0 : order.length - 1];
     if (focused === undefined && end !== undefined) this.#focus(end);
   }
@@ -681,7 +681,7 @@ export class FormController {
     const { order, fields, focused } = this.#state;
     if (fields === undefined) return;
     const byId = new Map(fields.map((f) => [f.id, f]));
-    const start = focused === undefined ? -1 : this.#indexOf({ widget: this.#focusedWidget, field: focused });
+    const start = focused === undefined ? -1 : this.#indexOf({ widget: this.#state.focusedWidget, field: focused });
     for (let i = 1; i <= order.length; i++) {
       const stop = order[(start + i + order.length) % order.length];
       const field = stop === undefined ? undefined : byId.get(stop.field);
@@ -738,7 +738,7 @@ export class FormController {
       return;
     }
     const bad = new Set(invalid.map((i) => i.field));
-    const start = focused === undefined ? -1 : this.#indexOf({ widget: this.#focusedWidget, field: focused });
+    const start = focused === undefined ? -1 : this.#indexOf({ widget: this.#state.focusedWidget, field: focused });
     for (let i = 1; i <= order.length; i++) {
       const stop = order[(start + i + order.length) % order.length];
       if (stop !== undefined && bad.has(stop.field)) {

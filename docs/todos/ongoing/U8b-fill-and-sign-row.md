@@ -34,13 +34,14 @@ Fill & Sign's row gives its widest buttons to Previous and Next, which only do w
 
 **Out of scope** (and which todo covers it)
 
-- The other modes' rows ([U8c](U8c-comment-row.md), [U8d](U8d-edit-row-task-strip.md))
+- The other modes' rows ([U8c](../ready/U8c-comment-row.md), [U8d](../ready/U8d-edit-row-task-strip.md))
+- The palette's Previous field and Next field on a file without fields: they need a way for a mode to refuse its own commands ([#1062](https://github.com/laudebugs/laminapdf/issues/1062))
 
 ## Tasks
 
-- [ ] The controller exposes the focused field's place in the tab order and the number of fields
+- [ ] The form controller gives the toolbar the focused stop's place in the tab order (by widget) and the number of stops
 - [ ] `toolbar.tsx`: the stepper, the Sign and Form data menu buttons
-- [ ] `form.focus-previous-field` and `form.focus-next-field` are disabled, with a reason, on a file without fields
+- [ ] On a file without fields, the stepper's buttons are disabled and it says why
 
 ## Acceptance criteria
 
@@ -53,8 +54,8 @@ None.
 
 ## Tests
 
-- Unit tests for the controller's position and the disabled commands
-- The forms e2e test that presses Next, updated
+- Browser tests for the stepper's text and buttons and the Sign menu
+- The signatures e2e test, which opens Add a signature image from the Sign menu
 
 ## Docs to update
 

@@ -239,6 +239,32 @@ describe(`Fill & Sign (${BROWSER})`, () => {
     await clean(watched);
   });
 
+  it("says where the focus is in the form, and Next field and Previous field move it", async () => {
+    const watched = await fill(FIELDS);
+    const { page } = watched;
+    const stepper = page.getByRole("group", { name: "Fields", exact: true });
+    const place = stepper.locator(".paper-stepper-place");
+    await expect.poll(() => place.textContent()).toMatch(/^\d+ fields$/);
+    const total = Number((await place.textContent())?.split(" ")[0]);
+    await field(page, "Your name").focus();
+    await expect.poll(() => place.textContent()).toBe(`Field 1 of ${total}`);
+    await stepper.getByRole("button", { name: "Next field" }).click();
+    await expect.poll(() => focusedName(page)).toBe("address");
+    await expect.poll(() => place.textContent()).toBe(`Field 2 of ${total}`);
+    await stepper.getByRole("button", { name: "Previous field" }).click();
+    await expect.poll(() => place.textContent()).toBe(`Field 1 of ${total}`);
+    await clean(watched);
+  });
+
+  it("says a file without fields has none, with the stepper off", async () => {
+    const watched = await fill(HELLO, false);
+    const { page } = watched;
+    const stepper = page.getByRole("group", { name: "Fields", exact: true });
+    await expect.poll(() => stepper.locator(".paper-stepper-place").textContent()).toBe("No form fields");
+    expect(await stepper.getByRole("button", { name: "Next field" }).isDisabled()).toBe(true);
+    await clean(watched);
+  });
+
   it("draws a field a signature locks read-only, names the signature and asks before a change", async () => {
     const watched = await fill(LOCKED);
     const { page } = watched;

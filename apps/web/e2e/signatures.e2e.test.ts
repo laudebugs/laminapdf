@@ -54,9 +54,10 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/signatures-${name}.png` });
 }
 
-/** Opens the dialog from the toolbar and returns it. */
+/** Opens the dialog from the toolbar's Sign menu and returns it. */
 async function openDialog(page: Page) {
-  await page.getByRole("button", { name: "Add a signature image", exact: true }).click();
+  await page.getByRole("button", { name: "Sign", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add a signature image" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a signature image" });
   await dialog.waitFor();
   return dialog;

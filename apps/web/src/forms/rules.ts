@@ -5,7 +5,7 @@
 // keep them alike.
 
 import type { FormField, FormWidget, Op, Violation } from "@laminapdf/sdk";
-import { laterMessage, type XfaNoticeKind } from "@laminapdf/ui/editing";
+import { laterMessage, type StepperPlace, type XfaNoticeKind } from "@laminapdf/ui/editing";
 import type { FieldAccess } from "@laminapdf/viewer";
 
 /** The kinds of field a person fills: not push buttons or signatures. */
@@ -159,4 +159,31 @@ export function xfaNotice(
   if (kind === undefined) return removed ? "removed" : undefined;
   if (kind === "dynamic") return "dynamic";
   return held ? "signed" : "static";
+}
+
+/**
+ * The stop of `at` in `order`: its widget's, else its field's (a radio group is one stop for all
+ * its buttons); -1 when it has none.
+ */
+export function stopIndex(
+  order: readonly TabStop[],
+  at: { readonly widget: string | undefined; readonly field: string },
+): number {
+  const own = order.findIndex((s) => s.widget === at.widget);
+  return own === -1 ? order.findIndex((s) => s.field === at.field) : own;
+}
+
+/**
+ * The focused stop's number in the tab order, from 1, and how many stops there are: what the
+ * toolbar's stepper says. Pure over the state, so a render reads it fresh: the React Compiler
+ * would keep a controller method's first answer.
+ */
+export function focusedPlace(state: {
+  readonly focused: string | undefined;
+  readonly focusedWidget: string | undefined;
+  readonly order: readonly TabStop[];
+}): StepperPlace {
+  const { focused, focusedWidget, order } = state;
+  const index = focused === undefined ? -1 : stopIndex(order, { widget: focusedWidget, field: focused });
+  return { number: index === -1 ? undefined : index + 1, total: order.length };
 }
