@@ -392,6 +392,25 @@ describe("layers", () => {
     expect([...mounted].every((p) => p >= 590)).toBe(true);
     v.destroy();
   });
+
+  it("tells a layer that keeps its slot of an edit, rather than mounting it again", async () => {
+    const v = await opened();
+    const calls: string[] = [];
+    const record = (what: string) => (page: number) => {
+      if (page === 0) calls.push(what);
+    };
+    v.addLayer({
+      name: "kept",
+      onMount: record("mount"),
+      onUnmount: record("unmount"),
+      onInvalidate: record("edited"),
+    });
+    v.addLayer({ name: "remounted", onMount: record("remount"), onUnmount: record("unmount-again") });
+    calls.length = 0;
+    v.invalidate([0]);
+    expect(calls).toEqual(["edited", "unmount-again", "remount"]);
+    v.destroy();
+  });
 });
 
 describe("page appearance", () => {

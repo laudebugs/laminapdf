@@ -87,6 +87,8 @@ export class TextEditor {
   readonly #host: TextEditHost;
   readonly #runs = new Map<number, readonly ContentTextRun[]>();
   readonly #old = new Set<number>();
+  /** Each page's outlines, by the runs they were made from: the same runs give the same array, which the layer then skips. */
+  readonly #outlines = new WeakMap<readonly ContentTextRun[], readonly Box[]>();
   #pick: TextPick | undefined;
   #hover: { readonly page: number; readonly run: ContentTextRun } | undefined;
   #typing: TextTyping | undefined;
@@ -541,9 +543,13 @@ export class TextEditor {
 
   /** The boxes outlined as editable text on `page` (every run that can be edited). */
   outlines(page: number): readonly Box[] {
-    return this.on(page)
-      .filter(isEditable)
-      .map((r) => runBox(r));
+    const runs = this.on(page);
+    let boxes = this.#outlines.get(runs);
+    if (boxes === undefined) {
+      boxes = runs.filter(isEditable).map((r) => runBox(r));
+      this.#outlines.set(runs, boxes);
+    }
+    return boxes;
   }
 
   /** The hovered run. */
