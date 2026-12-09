@@ -35,7 +35,7 @@ With a document open in the editor, the top bar wraps to two rows on most laptop
 
 **Out of scope** (and which todo covers it)
 
-- The Fill & Sign row ([U8b](../done/U8b-fill-and-sign-row.md)), the Comment row ([U8c](../ongoing/U8c-comment-row.md)), the Edit row ([U8d](../ready/U8d-edit-row-task-strip.md))
+- The Fill & Sign row ([U8b](../done/U8b-fill-and-sign-row.md)), the Comment row ([U8c](../done/U8c-comment-row.md)), the Edit row ([U8d](../ready/U8d-edit-row-task-strip.md))
 - The phone's bars, which keep their own layout
 - The Organise row, which the owner left as it is
 

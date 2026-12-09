@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `U8c` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar) |
 | Round / milestone | Round U (UI/UX) — U8 A tighter top bar |
-| Depends on | [U8a](../done/U8a-one-row-top-bar.md) |
+| Depends on | [U8a](./U8a-one-row-top-bar.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u8c-comment-row` |
 | PR title | `feat(comment): grouped markup tools and a comment stepper` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1064](https://github.com/laudebugs/laminapdf/pull/1064) |
 
 ## Goal
 
@@ -37,14 +37,14 @@ Comment's row shows eleven tools side by side. This PR groups them as the owner 
 
 ## Tasks
 
-- [ ] The markup menu button, remembering its last tool for the session
-- [ ] The Draw and More menu buttons
-- [ ] Commands to select the previous and next comment, and the stepper that runs them
+- [x] The markup menu button, remembering its last tool for the session
+- [x] The Draw and More menu buttons
+- [x] Commands to select the previous and next comment, and the stepper that runs them
 
 ## Acceptance criteria
 
-- [ ] Each tool is reachable from the row with the keyboard, and its shortcut still works
-- [ ] The stepper selects comments in page order and says which one is selected
+- [x] Each tool is reachable from the row with the keyboard, and its shortcut still works
+- [x] The stepper selects comments in page order and says which one is selected
 
 ## Post-merge checks
 
@@ -66,8 +66,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
