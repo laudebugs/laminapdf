@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19f` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
+| Depends on | [E19a](./E19a-edit-mode-measurements.md) |
 | ADRs | Follows [0005](../../decisions/0005-document-model.md), [0006](../../decisions/0006-op-log-and-undo.md), [0007](../../decisions/0007-save-planner.md); may write one |
 | Branch | `docs/e19f-redraw-decision` |
 | PR title | `docs(decisions): how an edit is redrawn when the unsaved work is large` |
-| Size | S (< 200) |
-| PR | — |
+| Size | L (400+): the harness's cases, the nightly job the owner chose in #1043, an ADR and three todos |
+| PR | [#1066](https://github.com/laudebugs/laminapdf/pull/1066) |
 
 ## Goal
 
@@ -45,15 +45,15 @@ Every edit, undo and redo writes all the changes since the last save as one revi
 
 ## Tasks
 
-- [ ] Add to E19a's scenarios the cases it lacks (the 20 MB picture, a repaired file, the first edit on a 100 MB file), then run them on CI runners
-- [ ] Write the table and the recommendation; open an issue for the owner's decision
-- [ ] Write the ADR if the decision changes the path; add the implementation todos
+- [x] Add to E19a's scenarios the cases it lacks (the 20 MB picture, a repaired file, the first edit on a 100 MB file), then run them on CI runners. Done: the cases, a breakdown of each redraw, and the nightly job that runs them on CI (#1043, option A); the table is from this Mac until that job's first night
+- [x] Write the table and the recommendation; open an issue for the owner's decision (#1067: build option 2)
+- [x] Write the ADR if the decision changes the path; add the implementation todos ([ADR 0033](../../decisions/0033-redraw-revisions.md); E19h, E19i, E19j)
 
 ## Acceptance criteria
 
-- [ ] The figures for every case are in the E19 section of the plan
-- [ ] The owner's decision is recorded (an ADR, or a note in the plan that the path stays)
-- [ ] Every chosen option has a todo on the board, and each case above has a baseline in `reload.json`, so it is gated whatever the decision
+- [x] The figures for every case are in the E19 section of the plan
+- [x] The owner's decision is recorded (an ADR, or a note in the plan that the path stays)
+- [x] Every chosen option has a todo on the board, and each case above has a baseline in `reload.json`, so it is gated whatever the decision. Done: the todos. Waiting: the baselines need five nights of the new nightly job ([#1068](https://github.com/laudebugs/laminapdf/issues/1068))
 
 ## Post-merge checks
 
@@ -76,8 +76,8 @@ None: this PR writes no product code.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

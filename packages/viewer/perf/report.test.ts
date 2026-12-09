@@ -49,6 +49,7 @@ function result(over: Partial<BrowserResult> = {}): BrowserResult {
       { megabytes: 10, actualBytes: 10 * MB, applyMs: 40, firstPixelsMs: 70, sharpMs: 120, saveCopyMs: 50 },
       { megabytes: 100, actualBytes: 100 * MB, applyMs: 80, firstPixelsMs: 140, sharpMs: 200, saveCopyMs: 500 },
     ],
+    redraws: [],
     pageEdits: [
       { kind: "delete", applyMs: 70, firstPixelsMs: 110, sharpMs: 160 },
       { kind: "move", applyMs: 75, firstPixelsMs: 115, sharpMs: 165 },
@@ -282,6 +283,9 @@ describe("historyEntries", () => {
       edit: { drawnMs: 100, settledMs: 900 },
       twentiethEdit: { drawnMs: 150, settledMs: 950 },
       afterPicture: { drawnMs: 200, settledMs: 1000 },
+      afterLargePicture: { drawnMs: 400, settledMs: 1300 },
+      repairedEdit: { drawnMs: 500, settledMs: 1400 },
+      backTwentySteps: { drawnMs: 300, settledMs: 1100 },
       afterScroll: { drawnMs: 120, settledMs: 1200 },
       firstEdit: {
         calls: { applyEdit: 1 },
@@ -294,6 +298,9 @@ describe("historyEntries", () => {
     expect(historyEntries(result({ editMode }))).toMatchObject({
       "edit-mode-edit-drawn": 100_000_000,
       "edit-mode-edit-settled": 900_000_000,
+      "edit-mode-edit-after-large-picture-drawn": 400_000_000,
+      "edit-mode-edit-repaired-drawn": 500_000_000,
+      "edit-mode-edit-back-twenty-steps-settled": 1_100_000_000,
       "edit-mode-edit-20th-drawn": 150_000_000,
       "edit-mode-edit-after-picture-settled": 1_000_000_000,
       "edit-mode-edit-after-scroll-drawn": 120_000_000,
@@ -304,12 +311,55 @@ describe("historyEntries", () => {
       ),
     ).toBe(false);
     const rows = checks(result({ editMode })).filter((check) => check.name.startsWith("Edit mode"));
-    expect(rows.map((row) => row.pass)).toEqual(Array(7).fill(null));
+    expect(rows.map((row) => row.pass)).toEqual(Array(10).fill(null));
     expect(rows[0]?.value).toBe(
       "17 ms median, 30 ms p95, 2 long tasks, 60 moves, 0.00 layout reads per frame in moves",
     );
     expect(rows[3]?.value).toBe("drawn 100 ms, every read answered 900 ms");
     const unbuilt = checks(result()).filter((check) => check.name.startsWith("Edit mode"));
     expect(new Set(unbuilt.map((row) => row.value))).toEqual(new Set(["not measured (no reader build)"]));
+  });
+
+  it("reports each redraw's copy and open without a target, and records both in the history", () => {
+    const redraws = [
+      {
+        name: "twentieth",
+        copyMs: 12.4,
+        copyBytes: 40_960,
+        fullRewrite: false,
+        openMs: 30,
+        readMs: 2,
+        readBytes: 102_400,
+      },
+      {
+        name: "repaired",
+        copyMs: 90,
+        copyBytes: 2_048_000,
+        fullRewrite: true,
+        openMs: 45,
+        readMs: 3,
+        readBytes: 512_000,
+      },
+    ];
+    const rows = checks(result({ redraws })).filter((check) => check.name.startsWith("Redraw"));
+    expect(rows).toEqual([
+      {
+        name: "Redraw, twentieth: copy and reopen",
+        target: "—",
+        value: "copy 12 ms (40 KB), open 30 ms (of which 2 ms reading 100 KB)",
+        pass: null,
+      },
+      {
+        name: "Redraw, repaired: copy and reopen",
+        target: "—",
+        value: "copy 90 ms (2,000 KB, the whole file), open 45 ms (of which 3 ms reading 500 KB)",
+        pass: null,
+      },
+    ]);
+    expect(historyEntries(result({ redraws }))).toMatchObject({
+      "redraw-twentieth-copy": 12_400_000,
+      "redraw-twentieth-open": 30_000_000,
+      "redraw-repaired-copy": 90_000_000,
+    });
   });
 });
