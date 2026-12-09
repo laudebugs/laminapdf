@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19f` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
 | Depends on | [E19a](../done/E19a-edit-mode-measurements.md) |
