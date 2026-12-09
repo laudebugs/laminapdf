@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U8c` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar) |
 | Round / milestone | Round U (UI/UX) — U8 A tighter top bar |
 | Depends on | [U8a](../done/U8a-one-row-top-bar.md) |
@@ -33,7 +33,7 @@ Comment's row shows eleven tools side by side. This PR groups them as the owner 
 
 **Out of scope** (and which todo covers it)
 
-- The other modes' rows ([U8b](../done/U8b-fill-and-sign-row.md), [U8d](U8d-edit-row-task-strip.md))
+- The other modes' rows ([U8b](U8b-fill-and-sign-row.md), [U8d](../ready/U8d-edit-row-task-strip.md))
 
 ## Tasks
 
