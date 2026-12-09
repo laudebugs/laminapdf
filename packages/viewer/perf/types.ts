@@ -50,6 +50,35 @@ export interface FindTiming {
   readonly total: number;
 }
 
+/**
+ * The edits made on a fixture before the redraw that is taken apart: `edits` small pictures in a
+ * row, after the picture `picture` (a PNG the harness serves) when there is one.
+ */
+export interface RedrawCase {
+  readonly fixture: string;
+  readonly edits: number;
+  readonly picture?: string;
+}
+
+/**
+ * Where a redraw's time goes (`redraw` in src/worker/edit.ts): the model writes a copy of every
+ * change since the file was opened, then PDFium opens the file joined with it, reading it in place.
+ */
+export interface RedrawParts {
+  /** ms the model took to write the copy (`saveCopy`, appended revision only unless it must rewrite). */
+  readonly copyMs: number;
+  /** The copy's size in bytes. */
+  readonly copyBytes: number;
+  /** Whether the copy is the whole file rewritten (a repaired file) rather than a revision appended to it. */
+  readonly whole: boolean;
+  /** ms PDFium took to open the file with the copy, reading included. */
+  readonly openMs: number;
+  /** The part of `openMs` spent handing PDFium bytes: its reads of the joined file. */
+  readonly readMs: number;
+  /** The bytes PDFium read while opening. */
+  readonly readBytes: number;
+}
+
 /** One edit on screen: the page in view turned a quarter, from the call to its pixels. */
 export interface EditTiming {
   /** ms until the edit's call answered: the transaction, the save into memory and the reopen. */
@@ -98,6 +127,8 @@ export interface PerfHook {
   contentEdit(): Promise<EditTiming>;
   /** ms the SDK takes to write the content edit's appended revision on fixture `name`, apart from the viewer (E6f). */
   saveCopyMs(name: string): Promise<number>;
+  /** One redraw's parts after `redraw` was made on its fixture, as the worker does them (E19f). */
+  redrawParts(redraw: RedrawCase): Promise<RedrawParts>;
   /**
    * Edits the page list at the page in view (`kind`) through the viewer and times the redraw: to
    * every visible page's first new pixels, and to every one sharp.

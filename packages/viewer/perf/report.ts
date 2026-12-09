@@ -4,7 +4,16 @@
 
 import type { EditModeResult, EditTimes, PointerFigures } from "./edit-mode.ts";
 import { limitMs, WEB_BASELINE_CPU, webBaselineMs } from "./reload.ts";
-import type { Counters, EditTiming, FindTiming, HideTiming, MemorySample, PageEditKind, Recording } from "./types.ts";
+import type {
+  Counters,
+  EditTiming,
+  FindTiming,
+  HideTiming,
+  MemorySample,
+  PageEditKind,
+  Recording,
+  RedrawParts,
+} from "./types.ts";
 
 /** The §4 targets. */
 export const TARGETS = {
@@ -80,6 +89,8 @@ export interface BrowserResult {
     readonly actualBytes: number;
     readonly saveCopyMs: number;
   })[];
+  /** Redraws taken apart (REDRAWS, E19f): each case's medians. Reported, never gated. */
+  readonly redraws: readonly (RedrawParts & { readonly name: string })[];
   /**
    * Edits that change the page list on the 1,000-page file, the median of three each: from the
    * call to every visible page's first new pixels, against the same budget as an edit.
@@ -117,6 +128,7 @@ export interface Check {
 
 const ms = (value: number) => `${Math.round(value)} ms`;
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+const kb = (bytes: number) => `${Math.round(bytes / 1024).toLocaleString("en")} KB`;
 
 /** The longest main-thread task while scrolling: the Long Tasks API where there is one, else the longest frame. */
 function longestTask(result: BrowserResult): Check {
@@ -189,6 +201,7 @@ export function checks(result: BrowserResult): Check[] {
     ...linkPreviewChecks(result),
     ...editChecks(result),
     ...reloadChecks(result),
+    ...redrawChecks(result),
     ...pageEditChecks(result),
     ...hideChecks(result),
     ...editModeChecks(result),
@@ -287,6 +300,18 @@ function reloadChecks({ reload, machine }: BrowserResult): Check[] {
   });
 }
 
+/** Each redraw taken apart: the model's copy and PDFium's open, reported without a target. */
+function redrawChecks({ redraws }: BrowserResult): Check[] {
+  return redraws.map((r) => ({
+    name: `Redraw, ${r.name}: copy and reopen`,
+    target: "—",
+    value:
+      `copy ${ms(r.copyMs)} (${kb(r.copyBytes)}${r.whole ? ", the whole file" : ""}), ` +
+      `open ${ms(r.openMs)} (of which ${ms(r.readMs)} reading ${kb(r.readBytes)})`,
+    pass: null,
+  }));
+}
+
 /** What a page-list edit does, in words. */
 const PAGE_EDIT_NAMES: Record<PageEditKind, string> = {
   delete: "Delete one page",
@@ -340,6 +365,9 @@ function editModeChecks({ editMode }: BrowserResult): Check[] {
     row("Edit mode: a rectangle drawn, from the release", times(editMode?.edit)),
     row("Edit mode: the same, the twentieth edit", times(editMode?.twentiethEdit)),
     row("Edit mode: the same, after a 2 MB picture", times(editMode?.afterPicture)),
+    row("Edit mode: the same, after a 20 MB picture", times(editMode?.afterLargePicture)),
+    row("Edit mode: the same, on a file that opened repaired", times(editMode?.repairedEdit)),
+    row("Edit mode: History's opened file chosen after twenty edits", times(editMode?.backTwentySteps)),
     row("Edit mode: the same, after 50 pages scrolled", times(editMode?.afterScroll)),
   ];
 }
@@ -409,6 +437,10 @@ export function historyEntries(result: BrowserResult): Record<string, number> {
   for (const { megabytes, firstPixelsMs } of result.reload)
     entries[`reload-first-pixels-${megabytes}mb`] = ns(firstPixelsMs);
   for (const { kind, firstPixelsMs } of result.pageEdits) entries[`page-edit-first-pixels-${kind}`] = ns(firstPixelsMs);
+  for (const { name, copyMs, openMs } of result.redraws) {
+    entries[`redraw-${name}-copy`] = ns(copyMs);
+    entries[`redraw-${name}-open`] = ns(openMs);
+  }
   entries["annotation-hide"] = ns(result.hideAnnotation.hideMs);
   if (result.editMode !== null) {
     // The frame times stay out: they come in steps of a frame (16.7 ms at 60 Hz), so one late
@@ -417,6 +449,9 @@ export function historyEntries(result: BrowserResult): Record<string, number> {
       edit: result.editMode.edit,
       "edit-20th": result.editMode.twentiethEdit,
       "edit-after-picture": result.editMode.afterPicture,
+      "edit-after-large-picture": result.editMode.afterLargePicture,
+      "edit-repaired": result.editMode.repairedEdit,
+      "edit-back-twenty-steps": result.editMode.backTwentySteps,
       "edit-after-scroll": result.editMode.afterScroll,
     };
     for (const [name, { drawnMs, settledMs }] of Object.entries(cases)) {

@@ -6,9 +6,13 @@
 // - `images`: 300 pages, each one full-page image (the fling);
 // - `paper`: 2 pages citing [1]–[24], linked to their references on 2 pages of two columns (link previews);
 // - `marked`: `hundred` with a filled square annotation on every page (an annotation hidden during a drag);
+// - `repaired`: `hundred` whose `startxref` points nowhere, so opening it repairs it and every
+//   save of it is a full rewrite (Edit mode's edit on a repaired file; E19f);
 // - `mb10`, `mb100`: 40 and 100 pages of text with one noise image each, about 10 and 100 MB (the
 //   touched-page reload after a content edit, with `ten` as the 1 MB file; E6f);
-// - `logo.png`: the small picture that edit places on a page (not a PDF, so not in FIXTURES).
+// - `logo.png`: the small picture that edit places on a page (not a PDF, so not in FIXTURES);
+// - `picture-2mb.png`, `picture-20mb.png`: seeded noise of about 2 and 20 MB, placed before the
+//   redraw that is taken apart (PICTURES; E19f).
 // The cache key also hashes the WebAssembly module that writes them, so a builder change rebuilds
 // them after `cargo xtask wasm`.
 
@@ -22,8 +26,12 @@ import { crc32, deflateSync } from "node:zlib";
 import { Builder, Document, Font, Image, init, type Op } from "@laminapdf/sdk";
 import { RELOAD_FILES } from "./reload.ts";
 
+/** The large pictures by name, each its side in pixels: seeded noise barely compresses, so 816 px is about 2 MB of PNG and ten times the pixels about 20 MB. */
+export const PICTURES = { "picture-2mb": 816, "picture-20mb": Math.round(816 * Math.sqrt(10)) } as const;
+export type PictureName = keyof typeof PICTURES;
+
 /** The fixtures by name, in the order the harness builds them. */
-export const FIXTURES = ["ten", "hundred", "thousand", "images", "paper", "marked"] as const;
+export const FIXTURES = ["ten", "hundred", "thousand", "images", "paper", "marked", "repaired"] as const;
 /** The reload's files besides `ten` (reload.json), built only for a run that measures the reload. */
 const LARGE = RELOAD_FILES.filter((file) => file.fixture !== "ten").map((file) => file.fixture);
 export type FixtureName = (typeof FIXTURES)[number] | (typeof LARGE)[number];
@@ -137,8 +145,21 @@ function marked(): Uint8Array {
 }
 
 /** Builds fixture `name`'s bytes. */
+/**
+ * `bytes` with the offset after their last `startxref` changed to 0, where there is no cross-reference
+ * table: a reader must find the objects by scanning the file, so it opens repaired.
+ */
+function withBrokenStartxref(bytes: Uint8Array): Uint8Array {
+  const text = Buffer.from(bytes).toString("latin1");
+  const at = text.lastIndexOf("startxref");
+  if (at === -1) throw new Error("the file has no startxref to break");
+  const broken = text.slice(0, at) + text.slice(at).replace(/startxref\s+\d+/, "startxref\n0");
+  return new Uint8Array(Buffer.from(broken, "latin1"));
+}
+
 function build(name: FixtureName): Uint8Array {
   if (name === "marked") return marked();
+  if (name === "repaired") return withBrokenStartxref(build("hundred"));
   const b = builder(name);
   const next = random(name.length * 7919);
   const text = TEXT_PAGES[name];
@@ -225,6 +246,10 @@ export async function ensureFixtures(dir: URL, { reload }: { readonly reload: bo
     await init({ text: true });
     for (const name of missing) writeFileSync(new URL(`${name}.pdf`, dir), build(name));
     writeFileSync(new URL("logo.png", dir), logoPng());
+  }
+  for (const [name, side] of Object.entries(PICTURES)) {
+    const file = new URL(`${name}.png`, dir);
+    if (!existsSync(file)) writeFileSync(file, logoPng(side));
   }
   writeFileSync(stamp, recipe);
   return dir;

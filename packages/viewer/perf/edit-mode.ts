@@ -21,7 +21,7 @@ import {
   workersQuiet,
 } from "@laminapdf/test-utils/edit-mode-probe";
 import type { Browser, BrowserContext, Page } from "playwright";
-import { logoPng } from "./fixtures.ts";
+import { logoPng, PICTURES } from "./fixtures.ts";
 
 /** A drag or a hover sweep: the frames while the pointer moved. */
 export interface PointerFigures {
@@ -60,6 +60,12 @@ export interface EditModeResult {
   readonly twentiethEdit: EditTimes;
   /** A rectangle drawn after a 2 MB picture was placed. */
   readonly afterPicture: EditTimes;
+  /** A rectangle drawn after a 20 MB picture was placed. */
+  readonly afterLargePicture: EditTimes;
+  /** A rectangle drawn on a file that opened repaired, whose every redraw is a full rewrite. */
+  readonly repairedEdit: EditTimes;
+  /** History's "Opened file" row chosen after twenty edits: twenty steps undone at once. */
+  readonly backTwentySteps: EditTimes;
   /** A rectangle drawn after 50 pages were scrolled through in Edit mode. */
   readonly afterScroll: EditTimes;
   /** What the first edit set off: the worker calls by method and React's commits. */
@@ -81,8 +87,8 @@ const DRAG_STEPS = 60;
 const STEP_MS = 16;
 /** Edits in a row: the first five give the median, the last the twentieth edit's figure. */
 const EDITS = 20;
-/** The placed picture's side in pixels: noise, so about 2 MB of PNG. */
-const PICTURE_SIDE = 816;
+/** The file that opens repaired (fixtures.ts): `hundred` with a broken `startxref`. */
+const REPAIRED_FIXTURE = "repaired";
 /** Pages scrolled through in Edit mode before an edit. */
 const SCROLLED_PAGES = 50;
 
@@ -98,16 +104,21 @@ function percentile(values: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? Number.NaN;
 }
 
-/** The reader with the fixture open in Edit mode, the probe installed and the workers quiet. */
-async function openInEditMode(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<Page> {
+/** The reader with `fixture` open in Edit mode, the probe installed and the workers quiet. */
+async function openInEditMode(
+  context: BrowserContext,
+  readerUrl: string,
+  fixtures: URL,
+  fixture: string = FIXTURE,
+): Promise<Page> {
   const page = await context.newPage();
   // The probe also removes the File System Access pickers, so the file chooser below opens.
   await page.addInitScript(installEditModeProbe);
   await page.goto(readerUrl);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Choose a file" }).click();
-  const buffer = readFileSync(new URL(`${FIXTURE}.pdf`, fixtures));
-  await (await chooser).setFiles({ name: `${FIXTURE}.pdf`, mimeType: "application/pdf", buffer });
+  const buffer = readFileSync(new URL(`${fixture}.pdf`, fixtures));
+  await (await chooser).setFiles({ name: `${fixture}.pdf`, mimeType: "application/pdf", buffer });
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("toolbar", { name: "Edit tools" }).waitFor();
@@ -182,7 +193,15 @@ function timesOf(costs: EditCosts, what: string): EditTimes {
 }
 
 /** Twenty rectangles in a row on page 1, in a grid so none is drawn over another. */
-async function edits(page: Page): Promise<{ firstEditCosts: EditCosts; edit: EditTimes; twentiethEdit: EditTimes }> {
+/** What twenty edits in a row show: the first's costs, the first five's median, the twentieth, and going back over all of them. */
+interface EditRun {
+  readonly firstEditCosts: EditCosts;
+  readonly edit: EditTimes;
+  readonly twentiethEdit: EditTimes;
+  readonly backTwentySteps: EditTimes;
+}
+
+async function edits(page: Page): Promise<EditRun> {
   const runs: EditCosts[] = [];
   for (let i = 0; i < EDITS; i++) {
     const at: Point = [80 + (i % 5) * 90, 120 + Math.floor(i / 5) * 60];
@@ -196,7 +215,25 @@ async function edits(page: Page): Promise<{ firstEditCosts: EditCosts; edit: Edi
     drawnMs: median(firstFive.map((times) => times.drawnMs)),
     settledMs: median(firstFive.map((times) => times.settledMs)),
   };
-  return { firstEditCosts, edit, twentiethEdit: timesOf(last, `edit ${EDITS}`) };
+  return {
+    firstEditCosts,
+    edit,
+    twentiethEdit: timesOf(last, `edit ${EDITS}`),
+    backTwentySteps: timesOf(await backToOpened(page), "going back to the opened file"),
+  };
+}
+
+/** Opens History from More and chooses its "Opened file" row, undoing every edit at once. */
+async function backToOpened(page: Page): Promise<EditCosts> {
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "History" }).click();
+  const opened = page.locator('.paper-history-row[data-row="0"]');
+  await opened.waitFor();
+  await markCosts(page);
+  await opened.click();
+  await page.locator(".paper-top-bar-save-state", { hasText: "No unsaved changes" }).waitFor({ timeout: 60_000 });
+  await workersQuiet(page, QUIET_MS);
+  return readCosts(page);
 }
 
 /** A rectangle drawn, then pressed and dragged across the page. */
@@ -240,16 +277,26 @@ async function hoverEditText(page: Page): Promise<PointerFigures> {
   return framesOf(page, () => sweep(page, from, to, false));
 }
 
-/** A 2 MB picture placed from the file picker, then a rectangle drawn. */
-async function afterPicture(page: Page): Promise<EditTimes> {
+/** A picture of seeded noise `side` pixels square placed from the file picker, then a rectangle drawn. */
+async function afterPicture(page: Page, side: number): Promise<EditTimes> {
   const chooser = page.waitForEvent("filechooser");
   await tool(page, "Image");
-  // The harness's logo recipe at 816 px: seeded noise, so about 2 MB.
-  const buffer = Buffer.from(logoPng(PICTURE_SIDE));
+  // The harness's logo recipe at `side` pixels: noise, so it barely compresses.
+  const buffer = Buffer.from(logoPng(side));
   await (await chooser).setFiles({ name: "noise.png", mimeType: "image/png", buffer });
   await untilUnsavedChanges(page, 1);
   await workersQuiet(page, QUIET_MS);
   return timesOf(await drawRectangle(page, [300, 700], 2), "the edit after the picture");
+}
+
+/** A rectangle drawn on the file that opens repaired, the first edit after it opened. */
+async function repairedEdit(context: BrowserContext, readerUrl: string, fixtures: URL): Promise<EditTimes> {
+  const page = await openInEditMode(context, readerUrl, fixtures, REPAIRED_FIXTURE);
+  try {
+    return timesOf(await drawRectangle(page, [300, 300], 1), "the edit on the repaired file");
+  } finally {
+    await page.close();
+  }
 }
 
 /** The view scrolled through 50 pages, a page at a time, then back to page 1, and a rectangle drawn. */
@@ -290,14 +337,17 @@ async function scenarios(context: BrowserContext, readerUrl: string, fixtures: U
       await page.close();
     }
   };
-  const { firstEditCosts, edit, twentiethEdit } = await fresh(edits);
+  const { firstEditCosts, edit, twentiethEdit, backTwentySteps } = await fresh(edits);
   return {
     dragAdded: await fresh(dragAdded),
     dragOriginal: await fresh(dragOriginal),
     hoverEditText: await fresh(hoverEditText),
     edit,
     twentiethEdit,
-    afterPicture: await fresh(afterPicture),
+    afterPicture: await fresh((page) => afterPicture(page, PICTURES["picture-2mb"])),
+    afterLargePicture: await fresh((page) => afterPicture(page, PICTURES["picture-20mb"])),
+    repairedEdit: await repairedEdit(context, readerUrl, fixtures),
+    backTwentySteps,
     afterScroll: await fresh(afterScroll),
     firstEdit: firstEditCosts,
   };
