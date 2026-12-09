@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U8a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar) |
 | Round / milestone | Round U (UI/UX) — U8 A tighter top bar |
 | Depends on | None |
@@ -41,19 +41,19 @@ With a document open in the editor, the top bar wraps to two rows on most laptop
 
 ## Tasks
 
-- [ ] `mode-switcher.css`: the segmented look
-- [ ] `ZoomControl`: one menu button, with Zoom in and Zoom out in its menu
-- [ ] `ReaderTopBar`: More gains View settings, Reader mode or Reader settings, and Link; the bar no longer shows them as buttons; Save comes last
-- [ ] `EditArea`: Link and Save leave it; Save is the top bar's last control
-- [ ] The web and desktop apps pass the parts where they now go
-- [ ] Spec §7.1 and §7.2
+- [x] `mode-switcher.css`: the segmented look
+- [x] `ZoomControl`: one menu button, with Zoom in and Zoom out in its menu
+- [x] `ReaderTopBar`: More gains View settings, Reader mode or Reader settings, and Link; the bar no longer shows them as buttons; Save comes last
+- [x] `EditArea`: Link and Save leave it; Save is the top bar's last control
+- [x] The web and desktop apps pass the parts where they now go
+- [x] Spec §7.1 and §7.2
 
 ## Acceptance criteria
 
-- [ ] At 1,200 px wide, with a document open in Edit mode and unsaved changes, the top bar is one row
-- [ ] Every control that moved runs the same command from its menu, with its shortcut shown
-- [ ] View settings opens its popover from More; keyboard focus returns to More when it closes
-- [ ] The tests that drove the old buttons drive the new menus
+- [x] At 1,200 px wide, with a document open in Edit mode and unsaved changes, the top bar is one row
+- [x] Every control that moved runs the same command from its menu, with its shortcut shown
+- [x] View settings opens its popover from More; keyboard focus returns to More when it closes
+- [x] The tests that drove the old buttons drive the new menus
 
 ## Post-merge checks
 
@@ -77,8 +77,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

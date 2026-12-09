@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [UI/UX §6, U8](../../plans/ui-ux.md#u8-a-tighter-top-bar) |
 | Round / milestone | Round U (UI/UX) — U8 A tighter top bar |
-| Depends on | [U8a](../ongoing/U8a-one-row-top-bar.md) |
+| Depends on | [U8a](../done/U8a-one-row-top-bar.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u8b-fill-and-sign-row` |
 | PR title | `feat(forms): a field stepper in the Fill & Sign row` |
