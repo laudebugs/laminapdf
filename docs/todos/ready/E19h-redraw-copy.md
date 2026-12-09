@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19f](../ongoing/E19f-redraw-decision.md) |
+| Depends on | [E19f](../done/E19f-redraw-decision.md) |
 | ADRs | Follows [0007](../../decisions/0007-save-planner.md) |
 | Branch | `perf/e19h-redraw-copy` |
 | PR title | `perf(save): a redraw copy that skips what only a save needs` |
