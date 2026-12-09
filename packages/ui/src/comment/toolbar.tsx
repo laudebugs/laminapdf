@@ -60,6 +60,11 @@ export interface CommentToolbarProps {
   readonly markup?: MarkupKind;
   /** The selected comment's place among the file's comments, while the stepper's last move holds. */
   readonly place?: StepperPlace | undefined;
+  /**
+   * Told when the markup tools' menu opens and closes. Opening it moves focus into the menu, which
+   * WebKit takes as the end of the page's text selection, the one the chosen markup marks.
+   */
+  readonly onMarkupMenu?: (open: boolean) => void;
   /** The colours the tool on offers (fill or line colours); none for Select. */
   readonly colours: readonly Swatch<CommentColour>[];
   /** The colour the next mark takes. */
@@ -213,7 +218,15 @@ function Draw({ tool, shape }: { tool: CommentTool; shape: ShapeKind }): ReactNo
  * The markup button, a split tool button like Text box ▾: the toggle turns on the markup tool used
  * last and names it, and the chevron ("Choose a markup tool") opens the menu of all four.
  */
-function MarkupTools({ tool, kind }: { tool: CommentTool; kind: MarkupKind }): ReactNode {
+function MarkupTools({
+  tool,
+  kind,
+  onMenu,
+}: {
+  tool: CommentTool;
+  kind: MarkupKind;
+  onMenu: ((open: boolean) => void) | undefined;
+}): ReactNode {
   const views = {
     highlight: useCommand(toolCommand("highlight")),
     underline: useCommand(toolCommand("underline")),
@@ -238,9 +251,11 @@ function MarkupTools({ tool, kind }: { tool: CommentTool; kind: MarkupKind }): R
         {laterMessage(`comment.tool.${kind}`)}
       </ToolToggle>
       {why.note}
-      <MenuTrigger>
+      <MenuTrigger {...(onMenu === undefined ? {} : { onOpenChange: onMenu })}>
+        {/* Not focused on a press, which in WebKit would end the text selection the markup marks. */}
         <AriaButton
           className="paper-tool-toggle paper-comment-split-menu"
+          preventFocusOnPress
           data-selected={on || undefined}
           aria-label={laterMessage("comment.markups")}
         >
@@ -338,8 +353,10 @@ function TextTools({ on, kind }: { on: boolean; kind: TextKind }): ReactNode {
         {laterMessage(`comment.text.${kind}`)}
       </ToolToggle>
       <MenuTrigger>
+        {/* Not focused on a press, which in WebKit would end the text selection the markup marks. */}
         <AriaButton
           className="paper-tool-toggle paper-comment-split-menu"
+          preventFocusOnPress
           data-selected={on || undefined}
           isDisabled={disabled}
           aria-label={laterMessage("comment.texts")}
@@ -465,7 +482,7 @@ export function CommentToolbar(props: CommentToolbarProps): ReactNode {
     >
       <div className="paper-comment-tools" ref={tools}>
         <Tool tool="select" on={tool === "select"} />
-        <MarkupTools tool={tool} kind={props.markup ?? "highlight"} />
+        <MarkupTools tool={tool} kind={props.markup ?? "highlight"} onMenu={props.onMarkupMenu} />
         <Tool tool="note" on={tool === "note"} />
         <TextTools on={tool === "text"} kind={text} />
         <Draw tool={tool} shape={shape} />

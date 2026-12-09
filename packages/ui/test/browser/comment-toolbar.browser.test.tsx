@@ -73,6 +73,13 @@ describe("CommentToolbar's groups", () => {
     expect(run).toHaveBeenCalledWith("comment.caret", undefined);
   });
 
+  it("says when the markup menu opens and closes, closing only after the chosen tool ran", async () => {
+    const heard: string[] = [];
+    renderIn(<Toolbar run={(id) => heard.push(id)} onMarkupMenu={(open) => heard.push(open ? "opened" : "closed")} />);
+    await choose("Choose a markup tool", "Underline");
+    await expect.poll(() => heard).toEqual(["opened", "comment.underline", "closed"]);
+  });
+
   it("holds Ink and the shapes in Draw, and Attach file in More", async () => {
     const run = vi.fn();
     renderIn(<Toolbar run={run} />);

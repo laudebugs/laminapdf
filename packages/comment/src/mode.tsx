@@ -324,6 +324,7 @@ function DesktopTools({ controller, state }: { controller: CommentController; st
       text={state.text}
       markup={state.markup}
       place={state.place}
+      onMarkupMenu={(open) => controller.holdSelection(open)}
       colours={key === undefined ? [] : swatches(familyOf(key))}
       colour={style?.colour}
       onColour={(colour) => controller.setStyle({ colour })}

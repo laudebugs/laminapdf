@@ -214,6 +214,8 @@ export class CommentController {
    */
   readonly #frames = new Map<number, Promise<PageFrame | undefined>>();
   #selection: TextSelection | undefined;
+  /** Whether a markup menu is open, so the selection it will mark is kept (`holdSelection`). */
+  #holdingSelection = false;
   /** The note just placed, whose field takes the focus once the layer selects it. */
   #focusNote: string | undefined;
   #current = false;
@@ -352,12 +354,23 @@ export class CommentController {
         void this.#count();
       }),
       this.#viewer.on("selectionchange", ({ selection }) => {
+        if (selection === undefined && this.#holdingSelection) return;
         this.#selection = selection;
       }),
     ];
     this.#text(this.#viewer.getState().currentPage);
     void this.#count();
     void this.#checkBanner();
+  }
+
+  /**
+   * Keeps the page's text selection while a menu of markup tools is open (`held`), so choosing
+   * Underline there marks it: focus moving into the menu ends the selection in WebKit. Let go,
+   * the selection is whatever the page still shows.
+   */
+  holdSelection(held: boolean): void {
+    this.#holdingSelection = held;
+    if (!held && window.getSelection()?.isCollapsed !== false) this.#selection = undefined;
   }
 
   /** Comment is no longer the mode: tools off, the layer gone, the inspector closed. */
