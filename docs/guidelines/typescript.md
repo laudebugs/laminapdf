@@ -108,6 +108,16 @@ Shared packages run in browsers, Cloudflare Workers, Deno, Bun, Node, React Nati
 - **MUST:** every export of `@laminapdf/sdk`, and every public method or accessor of its exported classes, interfaces and objects, carries `@since X.Y.Z`, naming the first release it ships in (the next release, for a new export). Every export that existed before the alphas ended reads `@since 0.2.0`; TypeDoc shows it in the reference. Generated files get the tag from their generator: the types made from a JSON schema take it from the Rust docs' `Added in` line, which reaches the schema's descriptions. `cargo xtask check ts` fails on an export without it (`apps/docs/scripts/check-api-docs.mjs`).
 - *Recommendation:* once packages are published, add an API report check (for example [API Extractor](https://api-extractor.com/) or `attw` / [Are the Types Wrong?](https://arethetypeswrong.github.io/)) to catch accidental API and packaging changes.
 
+## Reading stores in React
+
+A component draws again whenever the value it reads from a store changes, so it reads only the fields it shows. A root that reads a whole store draws again, with every bar and panel under it, on each change of any field: in the web reader, several times for every edit.
+
+- **MUST:** read a store (`getState`/`subscribe`) through `useStoreState(store, (s) => s.field)` with a selector of the fields shown: a primitive, or a value that stays the same object while it is unchanged. A selector that returns the whole state, or a new object each call, draws on every change. A store that may be absent (the edit session before a document is open) is read with `useSyncExternalStore` and a subscribe that does nothing, under the same rule for its selector.
+- **MUST:** a value that changes with every edit (Undo's step, the last edit's time, `busy`) is read by the component that shows it, not by a root that passes it down.
+- **SHOULD:** a store tells its listeners only when its state changed, once for changes made together.
+- **SHOULD:** a field that follows a drag is read with `useStoreStateEachFrame`, which draws its change at most once a frame.
+- **MUST:** a function the React Compiler memoises on its arguments, but which reads state through an object that stays the same (a controller, a registry), takes the state's revision as an argument too (`known`, `revision`), so a memoised call can't keep stale fields.
+
 ## References
 
 - TypeScript: [tsconfig reference](https://www.typescriptlang.org/tsconfig/), [Modules reference](https://www.typescriptlang.org/docs/handbook/modules/reference.html) (`exports`, `nodenext`, `bundler`, `paths` warning)

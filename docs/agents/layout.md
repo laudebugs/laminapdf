@@ -290,7 +290,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   T5b: Platform.positions, positions.ts: the `positions` store of `lamina-pdf` v2, 500 by `readAt`; idb.ts opens
 │                        #   the database once; recent.reopen(id, { ask: false })),
 │                        #   PlatformProvider, usePlatform, useCapability), src/state/ (ReaderController over the reader machine,
-│                        #   useStoreState, useReaderState), src/reader/ (ReaderShell, ReaderTopBar (Back and Forward), PageInput, OutlineTree, FindBar, FindResults, ExternalLinkDialog, ZoomControl,
+│                        #   useStoreState, useStoreStateEachFrame (a slice drawn at most once a frame), useReaderState, useLatest), src/reader/ (ReaderShell, ReaderTopBar (Back and Forward), PageInput, OutlineTree, FindBar, FindResults, ExternalLinkDialog, ZoomControl,
 │                        #   ReaderView and ReaderSettingsPanel (reader-view.tsx: R14's column, crops, settings; U4b),
 │                        #   useReaderMode (use-reader-mode.tsx: the Reader toggle over a host's reflow, the place kept both ways, settings;
 │                        #   reader-origin.ts outlines a block for View original page, reader-crop.ts a crop's clip, reader-start.ts the first block),
@@ -356,7 +356,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   and parts; outputs to a chosen folder, one or two saves, or a zip), src/several.tsx (several files opened from the OS);
 │                        #   src/page-setup.tsx (E2g: Organise's Page setup ▾: crop, resize, page boxes, orientation and page labels over `OrganiseController.edit`);
 │                        #   src/editing.tsx (E1d: the edit session in the reader: rotate the current page, the History tab, "•" in the
-│                        #   tab's title, beforeunload) and editing-runtime.tsx (the commands, toasts, the close confirmation, the tools),
+│                        #   tab's title, beforeunload; E19e: the root reads only whether a session started and is unsaved, useEditMenu (the More menu's
+│                        #   edit items, read by the top and bottom bars) and LastEditTime read the rest), src/outline.ts (PageInfo, withTouchedPages: the
+│                        #   page list kept while an edit changes no page) and editing-runtime.tsx (the commands, toasts, the close confirmation, the tools),
 │                        #   src/security/ (E11g, Paper G07: sanitise.tsx, the Sanitise flow over the document worker, its dialog and the report docked in the inspector or a sheet; inspector-id.ts; E11f, Paper G06: protect.tsx, the Protect and Remove protection flow, its status item and panel; copy-out.ts, the permissions password a page copy asks for), src/sign/ (E10c, Paper G01: placement.ts writes a signature image as a Stamp, Ink or content op, capture.ts crops strokes, types a name and removes an upload's white, render.ts draws them to PNG, controller.ts opens the dialog, makes the picture and places it through the form controller, dialog.tsx is the Draw/Type/Upload/Saved dialog), src/forms/ (E8e: Fill & Sign: controller.ts (the form read, its tab order across pages, a wouldViolate
 │                        #   probe for locks and certification, one setFieldValue per field visit, in the text-laying copy; Node tests),
 │                        #   mode.tsx (the mode, toolbar, banner, conflict dialog, Fields tab and status-bar note));

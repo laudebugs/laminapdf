@@ -23,6 +23,8 @@ interface CommandsValue {
   readonly registry: CommandRegistry;
   readonly context: CommandContext;
   readonly keys: KeyPlatform;
+  /** Calls `listener` when the registry or a store the context's commands read changes. */
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 const Commands = createContext<CommandsValue | undefined>(undefined);
@@ -68,7 +70,8 @@ export function CommandsProvider({
     window.addEventListener("keydown", dispatch);
     return () => window.removeEventListener("keydown", dispatch);
   }, [registry, keys, listen]);
-  const value = useMemo(() => ({ registry, context, keys }), [registry, context, keys]);
+  const subscribe = useMemo(() => sharedSubscription(registry, context), [registry, context]);
+  const value = useMemo(() => ({ registry, context, keys, subscribe }), [registry, context, keys, subscribe]);
   return <Commands.Provider value={value}>{children}</Commands.Provider>;
 }
 
@@ -79,17 +82,42 @@ export function useCommands(): CommandsValue {
   return value;
 }
 
-/** Calls `listener` when the registry, the reader or the viewer changes. */
-function subscribeTo(value: CommandsValue, listener: () => void): () => void {
+/** Calls `listener` when the registry, the reader, the viewer, its history or the edit session changes. */
+function subscribeTo(registry: CommandRegistry, context: CommandContext, listener: () => void): () => void {
   const stops = [
-    value.registry.subscribe(listener),
-    value.context.reader?.subscribe(listener),
-    value.context.viewer?.subscribe(listener),
-    value.context.viewer?.history?.subscribe(listener),
-    value.context.edits?.subscribe(listener),
+    registry.subscribe(listener),
+    context.reader?.subscribe(listener),
+    context.viewer?.subscribe(listener),
+    context.viewer?.history?.subscribe(listener),
+    context.edits?.subscribe(listener),
   ];
   return () => {
     for (const stop of stops) stop?.();
+  };
+}
+
+/**
+ * A subscribe for every `useCommand` of one registry and context: the stores are subscribed to
+ * once, while anyone listens, rather than five times for each button and menu item.
+ */
+export function sharedSubscription(
+  registry: CommandRegistry,
+  context: CommandContext,
+): (listener: () => void) => () => void {
+  const listeners = new Set<() => void>();
+  let stop: (() => void) | undefined;
+  const tell = () => {
+    for (const listener of [...listeners]) listener();
+  };
+  return (listener) => {
+    listeners.add(listener);
+    stop ??= subscribeTo(registry, context, tell);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size > 0) return;
+      stop?.();
+      stop = undefined;
+    };
   };
 }
 
@@ -126,9 +154,7 @@ function snapshotOf(registry: CommandRegistry, context: CommandContext, id: Comm
  * up to date as the reader and viewer change) and `run`. Re-renders only when those change.
  */
 export function useCommand(id: CommandId): CommandView {
-  const value = useCommands();
-  const { registry, context } = value;
-  const subscribe = useCallback((listener: () => void) => subscribeTo(value, listener), [value]);
+  const { registry, context, subscribe } = useCommands();
   const read = () => snapshotOf(registry, context, id);
   // The view comes from the snapshot itself, so a memoised build (the React Compiler) can't keep
   // an availability the reader or viewer has since changed.

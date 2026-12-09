@@ -29,13 +29,28 @@ function face(id: number, family: string, face: Partial<SystemFont> = {}): Syste
 /** Enough of a controller for `fontOptions`, with `computer` as the fonts on the computer. */
 function controllerWith(computer: readonly SystemFont[], picked = new Map<number, string>()) {
   const registry = new FontRegistry();
+  const state = { known: 0 };
   return {
     registry,
+    state,
+    getState: () => state,
     fonts: () => registry.list(),
     computerFonts: () => computer,
     computer: "mac",
     pickedComputerFont: (f: SystemFont) => picked.get(f.id),
   };
+}
+
+/** `controllerWith`, counting the times the registry's font list is read to make the options. */
+function countingController(computer: readonly SystemFont[]) {
+  const controller = controllerWith(computer);
+  const reads = { count: 0 };
+  const selectable = controller.registry.selectable.bind(controller.registry);
+  controller.registry.selectable = () => {
+    reads.count += 1;
+    return selectable();
+  };
+  return { controller, reads };
 }
 
 describe("what the inspector reads off an object", () => {
@@ -128,6 +143,39 @@ describe("what the inspector reads off an object", () => {
       "added-4",
     );
     expect(options.find((option) => option.label === "Avenir Next")?.id).toBe("added-4");
+  });
+
+  it("makes the options once while the fonts stay the same, however often a text box is selected", () => {
+    const { controller, reads } = countingController([face(1, "Avenir Next")]);
+    const first = fontOptions(controller as never, "helvetica");
+    const again = [fontOptions(controller as never, "helvetica"), fontOptions(controller as never, "times")];
+    expect([reads.count, again.every((options) => options === first)]).toEqual([1, true]);
+  });
+
+  it("makes the options again once the session knows of more fonts", () => {
+    const { controller, reads } = countingController([]);
+    fontOptions(controller as never, "helvetica");
+    controller.state.known += 1;
+    fontOptions(controller as never, "helvetica");
+    expect(reads.count).toBe(2);
+  });
+
+  it("makes the options again for a font file added to the registry", () => {
+    const { controller, reads } = countingController([]);
+    fontOptions(controller as never, "helvetica");
+    const added = controller.registry.add("Noto Sans.ttf", NOTO_SANS);
+    const ids = fontOptions(controller as never, "helvetica").map((option) => option.id);
+    expect([reads.count, ids.includes(added.id)]).toEqual([2, true]);
+  });
+
+  it("drops a bundled font's download size once its download started", () => {
+    const controller = controllerWith([]);
+    const large = controller.registry.selectable().find((font) => (font.bytes ?? 0) > 100_000);
+    if (large === undefined) throw new Error("no bundled font over 100 KB to test with");
+    const noteOf = () => fontOptions(controller as never, "helvetica").find((o) => o.id === large.id)?.note;
+    const before = noteOf();
+    void controller.registry.bytes(large.id).catch(() => undefined);
+    expect([before !== undefined, noteOf()]).toEqual([true, undefined]);
   });
 
   it("takes each family's regular face, or the nearest", () => {

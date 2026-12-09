@@ -37,6 +37,7 @@ import {
   ReaderShell,
   type ReaderState,
   ReaderTopBar,
+  type ReaderTopBarProps,
   RegistryPalette,
   RemoteFailure,
   RepairDetails,
@@ -60,7 +61,15 @@ import { useAnnouncements } from "./announce.tsx";
 import { type CapabilityRoute, useCapabilityRoute } from "./capabilities.tsx";
 import { type Copy, copier } from "./copy.ts";
 import { APP_NAME, repairsText, windowTitle } from "./document.ts";
-import { type AttachmentsContext, type EditActions, type Editing, type EditMenuId, useEditing } from "./editing.tsx";
+import {
+  type AttachmentsContext,
+  type EditActions,
+  type Editing,
+  type EditMenuId,
+  LastEditTime,
+  useEditing,
+  useEditMenu,
+} from "./editing.tsx";
 import { type Inspecting, useInspector } from "./inspecting.tsx";
 import type { NetworkMonitor } from "./network/monitor.ts";
 import { NETWORK_PANEL, useNetworkPanel } from "./network/panel.tsx";
@@ -85,7 +94,7 @@ import { type Settings, useSettings } from "./settings.tsx";
 /** The website's privacy page, which states the reader's privacy promises. */
 const PRIVACY_URL = "https://laminapdf.com/privacy/";
 
-/** The More menu's own items; the edit items join them (`withEditItems`). */
+/** The More menu's own items; the edit items join them (`useMoreItems`). */
 type ReaderMoreId =
   | "save-copy"
   | "export"
@@ -128,7 +137,7 @@ type MoreId = EditMenuId | ReaderMoreId;
  * The More menu (R09): Download a copy, Export…, Print… and Document properties, which need an open
  * document; then the reader's own items, with Close document (R19) while the reader holds a
  * document in any phase (`holding`). The edit items (the web's Edit menu, O01) go first once a
- * document is open (`withEditItems`).
+ * document is open (`useMoreItems`).
  */
 function moreEntries(
   open: boolean,
@@ -229,7 +238,8 @@ function useHistory(
  * Names the window after the open document (its title, else its file name), with a "•" while it
  * has unsaved changes; nothing leaves the page.
  */
-function useWindowTitle(fileName: string | undefined, title: string | undefined, unsaved: boolean): void {
+function useWindowTitle(engine: Engine, fileName: string | undefined, unsaved: boolean): void {
+  const title = useStoreState(engine, (s) => s.title);
   useEffect(() => {
     document.title = windowTitle(
       fileName === undefined ? undefined : { fileName, unsaved, ...(title === undefined ? {} : { title }) },
@@ -312,10 +322,10 @@ function readerRegistry(): CommandRegistry {
  * last edit's, from the call to its pages redrawn.
  */
 function statusItems(
-  engine: EngineState,
+  timing: EngineState["timing"],
   debug: boolean,
   onRepairs: (() => void) | undefined,
-  editMs: number | undefined,
+  edits: Viewer["edits"] | undefined,
 ): ReactNode[] {
   const items: ReactNode[] = [];
   if (onRepairs !== undefined) {
@@ -328,13 +338,10 @@ function statusItems(
       />,
     );
   }
-  const { timing } = engine;
   if (debug && timing !== undefined) {
     items.push(<StatusBarItem key="timing">{`${timing.backend} · page 1 in ${timing.firstPageMs} ms`}</StatusBarItem>);
   }
-  if (debug && editMs !== undefined) {
-    items.push(<StatusBarItem key="edit-timing">{`last edit drawn in ${Math.round(editMs)} ms`}</StatusBarItem>);
-  }
+  if (debug && edits !== undefined) items.push(<LastEditTime key="edit-timing" edits={edits} />);
   return items;
 }
 
@@ -409,17 +416,8 @@ function useRepairsPanel(
 }
 
 /** The reader's dialogs: the password prompt, and the confirmation before a web link opens. */
-function ReaderDialogs({
-  engine,
-  link,
-  platform,
-  copy,
-}: {
-  engine: Engine;
-  link: EngineState["externalLink"];
-  platform: Platform;
-  copy: Copy;
-}): ReactNode {
+function ReaderDialogs({ engine, platform, copy }: { engine: Engine; platform: Platform; copy: Copy }): ReactNode {
+  const link = useStoreState(engine, (s) => s.externalLink);
   return (
     <>
       <PasswordDialog reader={engine.reader} />
@@ -442,18 +440,22 @@ function usePanels(
   copy: Copy,
   network: NetworkMonitor,
   fileName: string | undefined,
-  engine: EngineState,
+  engine: Engine,
   debug: boolean,
   shared: {
     readonly updates: AppUpdates;
     readonly toasts: ToastQueue;
     readonly documentOpen: boolean;
     readonly readerMode: ReaderMode;
-    /** The edit session: the last edit's time from the call to its pages redrawn, for #debug, and Comment mode's inspector. */
-    readonly editing: Pick<Editing, "lastMs" | "inspector" | "formStatus" | "claimStatus" | "protectStatus">;
+    /** Comment mode's inspector, and the edit session's status items. */
+    readonly editing: Pick<Editing, "inspector" | "formStatus" | "claimStatus" | "protectStatus">;
   },
 ): { inspector: ReactNode; status: ReactNode[]; notice: ReactNode } {
-  const { inspector: repairsPanel, showRepairs } = useRepairsPanel(layout, copy, fileName, engine.repairs);
+  const repairs = useStoreState(engine, (s) => s.repairs);
+  const timing = useStoreState(engine, (s) => s.timing);
+  // #debug's last edit time: the session's own, which starts over with each document.
+  const edits = useStoreState(engine, (s) => s.viewer?.edits);
+  const { inspector: repairsPanel, showRepairs } = useRepairsPanel(layout, copy, fileName, repairs);
   const { indicator, inspector: networkPanel } = useNetworkPanel(layout, copy, network);
   const connection = useOffline(shared.updates, shared.toasts, shared.documentOpen);
   // One inspector at a time: whichever panel the layout holds draws, the others draw nothing.
@@ -463,7 +465,7 @@ function usePanels(
     status: [
       ...(shared.readerMode.status === undefined ? [] : [shared.readerMode.status]),
       ...(indicator === undefined ? [] : [indicator]),
-      ...statusItems(engine, debug, showRepairs, shared.editing.lastMs),
+      ...statusItems(timing, debug, showRepairs, edits),
       ...(shared.editing.formStatus === null ? [] : [<Fragment key="form">{shared.editing.formStatus}</Fragment>]),
       ...(shared.editing.claimStatus === null ? [] : [<Fragment key="claims">{shared.editing.claimStatus}</Fragment>]),
       ...(shared.editing.protectStatus === null
@@ -492,7 +494,7 @@ function useDocumentMenu(
 ): {
   labels: readonly string[] | undefined;
   output: Output;
-  moreItems: { items: ReturnType<typeof useGatedEntries<ReaderMoreId>>; onAction: (id: ReaderMoreId) => void };
+  moreMenu: ReaderMore;
   recent: Recent;
   /** The capability page (O05), over the reader at /capabilities. */
   capabilities: CapabilityRoute;
@@ -554,7 +556,7 @@ function useDocumentMenu(
   return {
     labels,
     output: { ...output, dialogs: [output.dialogs, install.dialog] },
-    moreItems: { items, onAction },
+    moreMenu: { items, onAction, later: editing.later },
     inspecting,
     cover,
     recent,
@@ -571,22 +573,42 @@ function useDocumentMenu(
 }
 
 /**
- * The More menu with the edit items first: they come with the edit commands, once a document is
- * open, and are made in the commands' own context.
+ * The More menu's own items, what each does, and later.ts, which makes the edit items once it has
+ * loaded: the bars turn it into the whole menu with `useMoreItems`.
  */
-function withEditItems(
-  edit: ReturnType<Editing["menu"]>,
-  more: { readonly items: readonly MenuEntry<ReaderMoreId>[]; readonly onAction: (id: ReaderMoreId) => void },
-): { items: MenuEntry<MoreId>[]; onAction: (id: MoreId) => void } {
-  const isEditItem = (id: MoreId): id is EditMenuId => edit.items.some((item) => item.id === id);
-  return {
-    items: [...edit.items, ...more.items],
-    onAction: (id) => (isEditItem(id) ? edit.run(id) : more.onAction(id)),
-  };
+interface ReaderMore {
+  readonly items: readonly MenuEntry<ReaderMoreId>[];
+  readonly onAction: (id: ReaderMoreId) => void;
+  readonly later: Editing["later"];
+}
+
+/**
+ * The More menu with the edit items first: they come with the edit commands, once a document is
+ * open, and are made in the commands' own context. Read by the bars that show the menu, so an
+ * edit that renames Undo draws them and not the reader.
+ */
+function useMoreItems(more: ReaderMore): MoreItems<MoreId> {
+  const edit = useEditMenu(more.later);
+  return useMemo(() => {
+    const isEditItem = (id: MoreId): id is EditMenuId => edit.items.some((item) => item.id === id);
+    return {
+      items: [...edit.items, ...more.items],
+      onAction: (id: MoreId) => (isEditItem(id) ? edit.run(id) : more.onAction(id)),
+    };
+  }, [edit, more]);
+}
+
+/** The top bar, with the edit items added to its More menu here (`useMoreItems`). */
+function ReaderTopBarWithEditItems({
+  more,
+  ...props
+}: Omit<ReaderTopBarProps<MoreId>, "more"> & { more: ReaderMore }): ReactNode {
+  return <ReaderTopBar {...props} more={useMoreItems(more)} />;
 }
 
 /** The debug menu (#debug): which backend draws the pages. */
-function EngineDebugMenu({ engine, backend }: { engine: Engine; backend: EngineState["backend"] }): ReactNode {
+function EngineDebugMenu({ engine }: { engine: Engine }): ReactNode {
+  const backend = useStoreState(engine, (s) => s.backend);
   return <DebugMenu backend={backend} onBackendChange={(next) => void engine.switchBackend(next)} keys={KEYS} />;
 }
 
@@ -649,6 +671,14 @@ function useClosed(phase: ReaderState["phase"], linkProblem: boolean): boolean {
   return closed;
 }
 
+/** The live regions that announce the open document, its pages and where it came back at. */
+function useDocumentAnnouncements(engine: Engine, shown: Viewer | undefined, state: ReaderState): ReactNode {
+  const pages = useStoreState(engine, (s) => s.pages);
+  const resumedAt = useStoreState(engine, (s) => s.resumedAt);
+  const file = state.phase === "open" ? state.file : undefined;
+  return useAnnouncements(shown, file, { pages, resumedAt }, state.phase === "empty");
+}
+
 /** Props of `App`. */
 export interface AppProps {
   readonly engine: Engine;
@@ -673,7 +703,8 @@ function useRailTabs(
   editor: OutlineEditor | undefined,
   attachments: AttachmentsContext,
 ) {
-  const { strip, viewer } = useStoreState(engine, (s) => s);
+  const strip = useStoreState(engine, (s) => s.strip);
+  const viewer = useStoreState(engine, (s) => s.viewer);
   const threaded = useStoreState(engine, (s) => s.threads.length > 0);
   const attached = useStoreState(engine, (s) => s.attachments.length > 0);
   return useMemo(() => {
@@ -736,15 +767,28 @@ function useDocumentChrome(options: {
   const selection = useSelection(shown, find, platform, KEYS);
   const readerHost = useMemo(() => readerModeHost(engine), [engine]);
   const reading = useReaderMode(readerHost, pages, shell.layout, platform, shown, open ? state.file : undefined);
-  const actions = {
-    ...find.actions,
-    ...history.actions,
-    ...output.actions,
-    ...selection.actions,
-    ...reading.actions,
-    ...editing.actions,
-    ...options.menu.inspecting.actions,
-  };
+  const inspectActions = options.menu.inspecting.actions;
+  // The same object while every part's handlers are: the commands' context is made again with it.
+  const actions = useMemo(
+    () => ({
+      ...find.actions,
+      ...history.actions,
+      ...output.actions,
+      ...selection.actions,
+      ...reading.actions,
+      ...editing.actions,
+      ...inspectActions,
+    }),
+    [
+      find.actions,
+      history.actions,
+      output.actions,
+      selection.actions,
+      reading.actions,
+      editing.actions,
+      inspectActions,
+    ],
+  );
   const commands = useReaderCommands(platform, engine.reader, shown, shell, rail, actions, appActions, editing.edits);
   return { find, tabs, rail, history, selection, reading, commands };
 }
@@ -764,12 +808,13 @@ function both(first: ReactNode, second: ReactNode): ReactNode {
 /** The reader over `engine`, on `platform`. */
 export function App({ engine, platform, network, updates, debug }: AppProps): ReactNode {
   const state = useReaderState(engine.reader);
-  const engineState = useStoreState(engine, (s) => s);
+  // The fields the root shows, each on its own: the engine's state changes with every edit.
+  const viewer = useStoreState(engine, (s) => s.viewer);
   const { shell, palette, setPalette } = useAppShell(platform);
   const { layout, modes } = shell;
   const sidebar = useStoreState(layout, (s) => s.rail.open);
   const open = state.phase === "open";
-  const shown = open ? engineState.viewer : undefined;
+  const shown = open ? viewer : undefined;
   const { settings, toasts, copy } = useAppSettings(shell.openPalette, shown, open ? state.file : undefined, platform);
   const fileName = open ? state.file.name : undefined;
   const editing = useEditing({ engine, shell, viewer: shown, toasts, fileName, keys: KEYS, platform });
@@ -777,10 +822,9 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
   const { labels, output, recent } = menu;
   const chrome = useDocumentChrome({ engine, platform, shell, state, shown, editing, menu });
   const { find, tabs, rail, history, selection, reading, commands } = chrome;
-  const moreItems = withEditItems(editing.menu(commands.context), menu.moreItems);
-  useWindowTitle(fileName, engineState.title, editing.unsaved);
-  const liveRegions = useAnnouncements(shown, open ? state.file : undefined, engineState, state.phase === "empty");
-  const { inspector, status, notice } = usePanels(layout, copy, network, fileName, engineState, debug, {
+  useWindowTitle(engine, fileName, editing.unsaved);
+  const liveRegions = useDocumentAnnouncements(engine, shown, state);
+  const { inspector, status, notice } = usePanels(layout, copy, network, fileName, engine, debug, {
     updates,
     toasts,
     documentOpen: open,
@@ -800,7 +844,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
         {...(find.bar === undefined ? {} : { secondaryToolbar: find.bar })}
         notice={both(notice, editing.notice)}
         topBar={
-          <ReaderTopBar
+          <ReaderTopBarWithEditItems
             reader={engine.reader}
             {...(shown === undefined ? {} : { viewer: shown })}
             editArea={editing.topBar}
@@ -812,13 +856,13 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
             {...(shown === undefined ? {} : { history: history.history })}
             {...(labels === undefined ? {} : { labels })}
             home={<span className="web-wordmark">{APP_NAME}</span>}
-            debug={debug ? <EngineDebugMenu engine={engine} backend={engineState.backend} /> : undefined}
+            debug={debug ? <EngineDebugMenu engine={engine} /> : undefined}
             view={settings.viewButton}
-            more={moreItems}
+            more={menu.moreMenu}
           />
         }
         rail={<LeftRail layout={layout} tabs={tabs} />}
-        bottomBar={selection.bar ?? <BottomBar layout={layout} modes={modes} rail={rail} more={moreItems} />}
+        bottomBar={selection.bar ?? <BottomBar layout={layout} modes={modes} rail={rail} more={menu.moreMenu} />}
         {...(inspector === undefined ? {} : { inspector })}
         status={status}
       >
@@ -826,11 +870,11 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
           engine={engine}
           state={state}
           copy={copy}
-          viewer={engineState.viewer}
+          viewer={viewer}
           recent={recent.home}
           readerMode={menu.cover === null ? reading : { ...reading, on: true, view: menu.cover }}
         />
-        <ReaderDialogs engine={engine} link={engineState.externalLink} platform={platform} copy={copy} />
+        <ReaderDialogs engine={engine} platform={platform} copy={copy} />
         {/* The link previews (R07) load once a document is open (later.ts, #380). */}
         {shown === undefined || editing.later === undefined ? null : (
           <editing.later.LinkPreviews engine={engine} viewer={shown} />
@@ -858,14 +902,15 @@ function BottomBar({
   layout: ShellLayout;
   modes: ModeRegistry;
   rail: boolean;
-  more: MoreItems<MoreId>;
+  more: ReaderMore;
 }): ReactNode {
   const commenting = useStoreState(modes, (s) => s.modes.some((m) => m.id === "comment"));
+  const items = useMoreItems(more);
   return (
     <PhoneBottomBar
       layout={layout}
       rail={rail}
-      more={more}
+      more={items}
       keys={KEYS}
       {...(commenting ? { annotate: () => modes.switchTo("comment") } : {})}
     />

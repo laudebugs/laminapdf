@@ -81,6 +81,11 @@ export class FontRegistry {
   readonly #added = new Map<string, { readonly choice: FontChoice; readonly bytes: Uint8Array }>();
   readonly #fetched = new Map<string, Promise<Uint8Array>>();
   #sequence = 0;
+  /** What `list()`, `get` and `selectable()` answer: made again when a font comes or goes (`#rebuildList`). */
+  #list: readonly FontChoice[] = [];
+  #byId = new Map<string, FontChoice>();
+  #selectable: readonly FontChoice[] = [];
+  #version = 0;
 
   constructor(options: { readonly bundled?: readonly PdfFont[]; readonly fetch?: FontFetch } = {}) {
     this.#bundled = (options.bundled ?? PDF_FONTS).map((font) => ({
@@ -94,6 +99,15 @@ export class FontRegistry {
       href: font.href,
     }));
     this.#fetch = options.fetch ?? fetchFont;
+    this.#rebuildList();
+  }
+
+  /**
+   * Counts the changes of what a font select shows: a font added or removed, a bundled font's
+   * download started or failed. Whatever is made from the list is made again when it changes.
+   */
+  get version(): number {
+    return this.#version;
   }
 
   /**
@@ -101,12 +115,12 @@ export class FontRegistry {
    * them all; a font select takes `selectable`.
    */
   list(): readonly FontChoice[] {
-    return [...STANDARD_FONTS, ...this.#bundled, ...[...this.#added.values()].map((a) => a.choice)];
+    return this.#list;
   }
 
   /** The fonts a font select offers: all but the ones that only fill in for others. */
   selectable(): readonly FontChoice[] {
-    return this.list().filter((font) => !font.fallbackOnly);
+    return this.#selectable;
   }
 
   /**
@@ -119,7 +133,7 @@ export class FontRegistry {
 
   /** The font named `id`. */
   get(id: string): FontChoice | undefined {
-    return this.list().find((font) => font.id === id);
+    return this.#byId.get(id);
   }
 
   /**
@@ -139,7 +153,11 @@ export class FontRegistry {
     if (!pending) {
       pending = this.#fetch(bundled.href);
       this.#fetched.set(id, pending);
-      pending.catch(() => this.#fetched.delete(id));
+      this.#version += 1;
+      pending.catch(() => {
+        this.#fetched.delete(id);
+        this.#version += 1;
+      });
     }
     return pending;
   }
@@ -167,11 +185,20 @@ export class FontRegistry {
       preferred: true,
     };
     this.#added.set(id, { choice, bytes });
+    this.#rebuildList();
     return choice;
   }
 
   /** Takes a font the user added off the list. */
   remove(id: string): void {
-    this.#added.delete(id);
+    if (this.#added.delete(id)) this.#rebuildList();
+  }
+
+  /** Makes `list()`, `selectable()` and the lookup by id again after a font came or went. */
+  #rebuildList(): void {
+    this.#list = [...STANDARD_FONTS, ...this.#bundled, ...[...this.#added.values()].map((a) => a.choice)];
+    this.#byId = new Map(this.#list.map((font) => [font.id, font]));
+    this.#selectable = this.#list.filter((font) => !font.fallbackOnly);
+    this.#version += 1;
   }
 }
