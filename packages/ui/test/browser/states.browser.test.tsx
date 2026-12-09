@@ -270,7 +270,7 @@ describe("selection", () => {
 describe("Button's base look (design language §7.4)", () => {
   // The base rule is shared with IconButton; a selector added between the two once dropped it from
   // Button, and secondary buttons fell back to the browser's own bevelled border.
-  it("draws every variant as a rounded box with a solid border, not the browser's own button", () => {
+  it("draws every variant as a rounded box with a solid border, and a ghost with no fill, not the browser's own button", () => {
     renderIn(
       <>
         <Button variant="secondary">Form data</Button>
@@ -284,5 +284,8 @@ describe("Button's base look (design language §7.4)", () => {
       expect(style.borderTopStyle, button.textContent ?? "").toBe("solid");
       expect(Number.parseFloat(style.borderTopLeftRadius), button.textContent ?? "").toBeGreaterThan(0);
     }
+    // A ghost button has no fill of its own: without the base rule, the browser painted its grey.
+    const ghost = [...document.querySelectorAll<HTMLElement>(".paper-button")].find((b) => b.textContent === "Cancel");
+    expect(ghost && getComputedStyle(ghost).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 });
