@@ -225,6 +225,19 @@ The editor's top bar took three rows before the page began: the file area and th
 **Accepted when:** the top bar is one row on a 1,200 px window with a document open in Edit mode, and each row's controls run the same commands as before.
 **Todos:** [U8a](../todos/done/U8a-one-row-top-bar.md), [U8b](../todos/done/U8b-fill-and-sign-row.md), [U8c](../todos/ready/U8c-comment-row.md), [U8d](../todos/ready/U8d-edit-row-task-strip.md)
 
+### U9. Menus, themes and fonts from the December review
+
+In December 2026 the owner reviewed the editor and chose these in design canvases:
+
+- **Menus:** the More menu gets a shorter top level, with Pages, Protect and the rarer file actions in submenus; Undo and Redo leave it, as the top bar has them ([canvas](https://claude.ai/artifact/QHWgwgt5XkEJ1qbbE5XSei), direction C). The Page marks menu gets an icon for each kind of mark, with Manage page marks set apart (direction B). A setting, Show descriptions in menus, off by default, adds a line under each item (direction C) ([canvas](https://claude.ai/artifact/2hsk64ZHQULhQ4YEBEzkXr)). Install Lamina PDF… stays in the menus but stays hidden until the Beta and Stable channels have launched.
+- **Themes:** a mode (Light, Dark, Match this device) and a palette, each palette in light and dark: Paper (today's), Clay, Plum, Amethyst, Forest and High contrast. Clay, Plum, Amethyst and Forest come from buildanagent's book themes ([canvas](https://claude.ai/artifact/9gBMC1Vr5XADXMtqJuTmtN), direction A).
+- **Open fonts:** when text is set in a font the file holds only part of, and the font is open source, the edit-text inspector offers the whole font ([canvas](https://claude.ai/artifact/TiYtovf5WB8z4bTU3yNrng), direction A). Where the fonts come from is [issue #1081](https://github.com/laudebugs/laminapdf/issues/1081).
+- **The left rail's tabs:** Pages, Outline, Attachments and History are squeezed at the rail's width; they need a design first.
+
+**Deliverable:** the menus, the themes and the open-fonts offer above, and a chosen design for the rail's tabs.
+**Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
+**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/ready/U9b-palettes.md), [U9c](../todos/ready/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md)
+
 ### Changes to existing todos
 
 The research and the owner's decisions on it change todos in other plans (each notes this plan or the decision in its text):
@@ -315,3 +328,10 @@ Ticked by the PR that completes them.
 
 - [x] One-row top bar: segmented mode switcher, zoom in one menu, Link, Reader mode and View settings in More (U8a)
 - [ ] Fill & Sign and Comment rows with grouped tools and steppers, and the Edit row as a task strip (U8b–U8d)
+
+### U9. Menus, themes and fonts from the December review
+
+- [ ] The More and Page marks menus, a setting for descriptions in menus, and Install held until launch (U9a)
+- [ ] Palettes in light and dark: Paper, Clay, Plum, Amethyst, Forest and High contrast (U9b)
+- [ ] The edit-text inspector offers a file's open-source fonts (U9c)
+- [ ] The left rail's tabs, designed and built (U9d)
