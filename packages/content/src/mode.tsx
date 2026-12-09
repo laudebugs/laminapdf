@@ -16,6 +16,7 @@ import {
   type ShellLayout,
   type ToastQueue,
   useStoreState,
+  useStoreStateEachFrame,
 } from "@laminapdf/ui";
 import {
   AltTextDialog,
@@ -234,13 +235,19 @@ function ObjectInspector({
 
 /** What the inspector holds: the box being typed into, or the selected object. */
 function InspectorBody({ controller, viewer }: { controller: ContentController; viewer: Viewer }): ReactNode {
-  const state = useStoreState(controller, (s) => s);
+  // Each field on its own: the whole state changes with every hover and drag move.
+  const typing = useStoreState(controller, (s) => s.typing);
+  const selected = useStoreState(controller, (s) => s.selected);
+  const picking = useStoreState(controller, (s) => s.picked !== undefined);
+  const textPick = useStoreState(controller, (s) => s.textPick);
+  const textTyping = useStoreState(controller, (s) => s.textTyping);
+  const keepRatio = useStoreState(controller, (s) => s.keepRatio);
+  const known = useStoreState(controller, (s) => s.known);
   const blocked = useStoreState(viewer.edits, (s) => s.blocked);
   const forbidden = useStoreState(viewer.edits, (s) => s.forbidden);
   const locked = blockedReason(blocked) ?? forbiddenReason(forbidden, "edit");
-  const { typing, selected, picked, textPick, textTyping } = state;
   if (textPick !== undefined && typing === undefined && selected === undefined) {
-    return <ParagraphInspector {...textInspectorProps(controller, textPick, { typing: textTyping, locked })} />;
+    return <ParagraphInspector {...textInspectorProps(controller, textPick, { typing: textTyping, locked, known })} />;
   }
   if (typing !== undefined) {
     const found = typing.id === undefined ? undefined : controller.itemsOn(typing.page).find((i) => i.id === typing.id);
@@ -262,19 +269,19 @@ function InspectorBody({ controller, viewer }: { controller: ContentController; 
           text: typing.text,
           apply: (change) => controller.setLook(change),
           addFont: () => void controller.addFont(),
+          known,
         })}
         onDone={() => controller.done()}
         {...(locked === undefined ? {} : { locked })}
       />
     );
   }
-  if (selected === undefined)
-    return picked === undefined ? null : <PickedInspector controller={controller} viewer={viewer} />;
+  if (selected === undefined) return picking ? <PickedInspector controller={controller} viewer={viewer} /> : null;
   return (
     <ContentInspector
       {...inspectorProps(controller, selected, {
-        keepRatio: state.keepRatio,
-        known: state.known,
+        keepRatio,
+        known,
         locked,
         addFont: () => void controller.addFont(),
       })}
@@ -353,14 +360,17 @@ export function contentActions(viewer: Viewer, modes: ModeRegistry): CommandHand
 
 /** The inspector for the objects the file already had. */
 function PickedInspector({ controller, viewer }: { controller: ContentController; viewer: Viewer }): ReactNode {
-  const state = useStoreState(controller, (s) => s);
+  const picked = useStoreState(controller, (s) => s.picked);
+  const fieldFocus = useStoreState(controller, (s) => s.fieldFocus);
+  const keepRatio = useStoreState(controller, (s) => s.keepRatio);
+  // A point dragged changes it with each move of the pointer: its fields follow once a frame.
+  const revision = useStoreStateEachFrame(controller, (s) => s.revision);
   // Both reads come first: a hook on the right of `??` would run only while the session isn't blocked.
   const blocked = useStoreState(viewer.edits, (s) => s.blocked);
   const forbidden = useStoreState(viewer.edits, (s) => s.forbidden);
   const locked = blockedReason(blocked) ?? forbiddenReason(forbidden, "edit");
   const claims = useStoreState(controller.flow, (s) => s.claims);
   const frame = useRef<HTMLDivElement>(null);
-  const { picked, fieldFocus } = state;
   // Fix it first asked for the focus in Alternative text: it goes there once the field is drawn,
   // which is when a pick is shown, so a new pick tries again.
   useEffect(() => {
@@ -377,7 +387,8 @@ function PickedInspector({ controller, viewer }: { controller: ContentController
     <div ref={frame}>
       <ContentInspector
         {...originalInspectorProps(controller, picked, {
-          keepRatio: state.keepRatio,
+          keepRatio,
+          revision,
           locked,
           needsAlt: claims.names.pdfua !== undefined,
           altText: one?.alt ?? "",

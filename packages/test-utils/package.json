@@ -2,7 +2,7 @@
   "name": "@laminapdf/test-utils",
   "version": "0.0.0",
   "private": true,
-  "description": "Test helpers the Lamina PDF packages share: the render contract suite, the browser harness and config, the Firefox workaround, the flaky-test retry and report, the e2e browser and server, the cursor check over built pages, WebKit's <select> CSP report, the Edit mode probe and the repository root. Workspace-only; never published or versioned.",
+  "description": "Test helpers the Lamina PDF packages share: the render contract suite, the browser harness and config, the Firefox workaround, the flaky-test retry and report, the e2e browser and server, the cursor check over built pages, WebKit's <select> CSP report, the Edit mode probe, the React Compiler's check and the repository root. Workspace-only; never published or versioned.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -22,6 +22,7 @@
     "./cursors": "./src/cursors.ts",
     "./e2e-browser": "./src/e2e-browser.ts",
     "./edit-mode-probe": "./src/edit-mode-probe.ts",
+    "./react-compiler": "./src/react-compiler.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -29,9 +30,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
     "@laminapdf/render": "workspace:*",
+    "@types/babel__core": "catalog:",
     "@types/node": "catalog:",
     "@vitest/browser-playwright": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
     "playwright": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

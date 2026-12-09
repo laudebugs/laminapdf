@@ -148,12 +148,20 @@ describe("what one edit in Edit mode costs", () => {
     expect(fresh.calls.addedObjects ?? 0).toBeLessThanOrEqual(1);
     expect(fresh.calls.contentObjects ?? 0).toBeLessThanOrEqual(1);
     // Each page in view reads its links again after an edit, whichever page changed: no todo
-    // lowers this yet.
-    expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(14);
-    // React: one edit commits 15 times (16 in WebKit) and renders the reader's root 6 times.
-    // E19e renders the root once at most.
-    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(16);
-    expect(Math.max(fresh.appRenders, scrolled.appRenders)).toBeLessThanOrEqual(6);
+    // aims at this; it fell from 14 to 8 with the root's fewer draws.
+    expect(Math.max(fresh.calls.pageLinks ?? 0, scrolled.calls.pageLinks ?? 0)).toBeLessThanOrEqual(8);
+    // React: the reader's root draws only for what it shows. A session's first edit starts the
+    // session and leaves the first unsaved change, one draw each; a later edit changes neither.
+    // An edit commits 12 times at most (13 in WebKit).
+    expect(Math.max(fresh.commits, scrolled.commits)).toBeLessThanOrEqual(13);
+    expect(fresh.appRenders).toBeLessThanOrEqual(2);
+    expect(scrolled.appRenders).toBeLessThanOrEqual(1);
+    // The top bar draws for what it shows: the edit's busy state, then the unsaved count (and on a
+    // session's first edit, the session's start); before E19e it drew with the root, 6 and 5 times.
+    // The rail shows nothing an edit changes.
+    expect(fresh.barRenders.topBar).toBeLessThanOrEqual(3);
+    expect(scrolled.barRenders.topBar).toBeLessThanOrEqual(2);
+    expect(Math.max(fresh.barRenders.leftRail, scrolled.barRenders.leftRail)).toBe(0);
     await clean(watched);
   });
 });
