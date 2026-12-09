@@ -10,9 +10,9 @@ import type {
   FindTiming,
   HideTiming,
   MemorySample,
+  NamedRedraw,
   PageEditKind,
   Recording,
-  NamedRedraw,
   RedrawParts,
 } from "./types.ts";
 

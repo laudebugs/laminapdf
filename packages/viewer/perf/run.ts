@@ -88,9 +88,7 @@ try {
     try {
       console.log(`viewer perf: ${name} ${browser.version()}`);
       const standalone =
-        values.only === undefined
-          ? undefined
-          : STANDALONE_SCENARIOS[values.only as keyof typeof STANDALONE_SCENARIOS];
+        values.only === undefined ? undefined : STANDALONE_SCENARIOS[values.only as keyof typeof STANDALONE_SCENARIOS];
       if (standalone !== undefined) {
         const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
         console.log(JSON.stringify(await standalone(context, url, values.quick), null, 2));

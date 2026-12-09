@@ -314,8 +314,24 @@ describe("historyEntries", () => {
 
   it("reports each redraw's copy and open without a target, and records both in the history", () => {
     const redraws = [
-      { name: "twentieth", copyMs: 12.4, copyBytes: 40_960, fullRewrite: false, openMs: 30, readMs: 2, readBytes: 102_400 },
-      { name: "repaired", copyMs: 90, copyBytes: 2_048_000, fullRewrite: true, openMs: 45, readMs: 3, readBytes: 512_000 },
+      {
+        name: "twentieth",
+        copyMs: 12.4,
+        copyBytes: 40_960,
+        fullRewrite: false,
+        openMs: 30,
+        readMs: 2,
+        readBytes: 102_400,
+      },
+      {
+        name: "repaired",
+        copyMs: 90,
+        copyBytes: 2_048_000,
+        fullRewrite: true,
+        openMs: 45,
+        readMs: 3,
+        readBytes: 512_000,
+      },
     ];
     const rows = checks(result({ redraws })).filter((check) => check.name.startsWith("Redraw"));
     expect(rows).toEqual([

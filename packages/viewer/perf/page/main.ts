@@ -15,9 +15,9 @@ import type {
   MemorySample,
   PageEditKind,
   PerfHook,
+  Recording,
   RedrawCase,
   RedrawParts,
-  Recording,
 } from "../types.ts";
 
 const host = document.querySelector<HTMLDivElement>("#viewer");
