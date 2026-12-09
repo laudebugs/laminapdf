@@ -128,8 +128,15 @@
     cursor: crosshair;
   }
 
-  .paper-form-required {
+  /* The required count and Form data, at the row's end. */
+  .paper-form-toolbar-end {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-12);
     margin-inline-start: auto;
+  }
+
+  .paper-form-required {
     color: var(--paper-text-2);
     font: var(--paper-type-control);
   }

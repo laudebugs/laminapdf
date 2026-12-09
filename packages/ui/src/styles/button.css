@@ -1,6 +1,21 @@
 /* Text buttons (§7.4) and icon buttons (§7.3), with the shared states of §7.0. */
 @layer paper.components {
   .paper-button,
+  /* A toolbar stepper (stepper.tsx): Previous, Next, then where the stepping has got to. */
+  .paper-stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-2);
+  }
+
+  .paper-stepper-place {
+    padding-inline: var(--paper-space-6);
+    color: var(--paper-text-2);
+    font: var(--paper-type-control);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
   .paper-icon-button {
     display: inline-flex;
     align-items: center;

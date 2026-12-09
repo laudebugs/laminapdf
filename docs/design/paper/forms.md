@@ -8,7 +8,7 @@ Screens P01–P07 of the [screen inventory](screens.md): filling interactive for
 
 Where forms live in the shell:
 
-- **Filling** is the Fill & Sign mode. Its secondary toolbar (drawn on P01, canonical for the mode, identical on P01–P03): Previous field · Next field · Highlight fields │ Text · Check · Date │ Add a signature image · Sign with a certificate · Form data ▾ · `…` · context note “4 of 9 required fields filled”.
+- **Filling** is the Fill & Sign mode. Its secondary toolbar (decided, U8b; it replaces the row drawn on P01): the field stepper (Previous field · Next field · “Field 3 of 12”) · Highlight │ Text · Check · Date │ Sign ▾ · then, at the row's end, the context note “4 of 9 required fields filled” and Form data ▾. The owner chose this grouping in December 2026 to give the row's widest place to what is used most.
 - **Designing** is the **Form design tool** of Edit mode, opened from Edit’s toolbar › Tools ▾ › Form design: like Redact and Protect, it replaces Edit’s toolbar while active with a tool toolbar (“Form design” · field tools · Tab order · Detect fields · … · Done). The mode switcher keeps Edit selected.
 - **Rail tabs** follow the cross-area rule: Pages · Outline, then contextual tabs. `repair-request-form.pdf` has a signature field and is in Fill & Sign or Form design, so its contextual tabs are Signatures and Fields: four tabs, so the rail is 280 px and shows three tabs plus the 28 px More tabs icon button (More icon, outside the `tablist`, design language §7.5). In Fill & Sign and Form design the mode’s own tab (Fields) is promoted to the third slot and Signatures moves into More tabs. `repair-request-2019.pdf` (P07) has no signature field: Pages · Outline · Fields at 220 px. The Fields tab changes its content with the tool: field list (filling and design), tab stops (Tab order), suggestions (Detect fields).
 - **Every board** uses the full editor top bar (design language §7.1, Editor variant): file name and save state · a `hairline` divider · Undo · Redo (labelled with the step, e.g. “Undo set Phone”; ⌘Z / ⇧⌘Z, Ctrl Z / Ctrl Shift Z), mode switcher, page n / 2, zoom − 110% +, Find, View (view settings, `aria-haspopup="dialog"`), Commands (⌘K desktop, Ctrl K web), Save, More.
@@ -30,11 +30,11 @@ Command ids follow the registry’s `area.verb-object` form ([U1b](../../todos/d
 | Control | Does | Command id |
 | --- | --- | --- |
 | Field overlays | Native `<input>`, `<textarea>`, `<button aria-haspopup="listbox">`, radio and check box elements placed over each widget, synced with zoom and rotation. Typing is coalesced into one undo step per field visit | `form.set-value` (implicit) |
-| Previous field / Next field | Move focus in tab order, across pages (the page scrolls to the field) | `form.focus-previous-field` (Shift Tab), `form.focus-next-field` (Tab) |
+| Field stepper | Previous field and Next field (26 px icon buttons) move focus in tab order, across pages (the page scrolls to the field); after them, “Field 3 of 12” names the focused stop's place, “12 fields” while none is focused. On a file without fields it reads “No form fields” and both buttons are disabled | `form.focus-previous-field` (Shift Tab), `form.focus-next-field` (Tab) |
 | Next required field | Palette only: jump to the next empty required field | `form.focus-next-required-field` |
-| Highlight fields | Toggles the field tint; on by default for files with fields | `form.toggle-field-highlight` |
+| Highlight | Toggles the field tint; on by default for files with fields. Its command keeps the name Highlight fields | `form.toggle-field-highlight` |
 | Text · Check · Date | Place a free-text, tick or date annotation on a page without fields (a flat form) | `form.add-text`, `form.add-check`, `form.add-date` |
-| Add a signature image · Sign with a certificate | Open the signing flows (Sign area, G01–G02) | `sign.add-signature-image`, `sign.with-certificate` (the Sign area’s ids) |
+| Sign ▾ | A menu of the signing flows (Sign area, G01–G02): Add a signature image, and Sign with a certificate once it ships, with a note that an image doesn't prove who signed | `sign.add-signature-image`, `sign.with-certificate` (the Sign area’s ids) |
 | Form data ▾ | Opens the P03 menu | `form.open-data-menu` |
 | `…` | Overflow: the toolbar’s commands that don’t fit, plus “Next required field” | `form.open-overflow` |
 | Fields tab | One row per field in tab order: tab-stop number, label (accessible label, else field name), state (✓ filled, “Required”, error). Grouped by page; other pages collapse to “Show page 2 fields · 2 required”. Clicking a row focuses the field | `view.show-fields-tab` |

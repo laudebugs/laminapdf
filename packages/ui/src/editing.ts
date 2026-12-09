@@ -103,6 +103,7 @@ export {
   type ToolShelfProps,
   type TouchOptions,
 } from "./comment/touch-bars.js";
+export type { StepperPlace } from "./components/stepper.js";
 export {
   CONTENT_COLOURS,
   CONTENT_DASHES,

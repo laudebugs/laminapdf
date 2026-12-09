@@ -33,7 +33,7 @@ Comment's row shows eleven tools side by side. This PR groups them as the owner 
 
 **Out of scope** (and which todo covers it)
 
-- The other modes' rows ([U8b](U8b-fill-and-sign-row.md), [U8d](U8d-edit-row-task-strip.md))
+- The other modes' rows ([U8b](../done/U8b-fill-and-sign-row.md), [U8d](U8d-edit-row-task-strip.md))
 
 ## Tasks
 
