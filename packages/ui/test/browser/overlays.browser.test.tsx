@@ -345,7 +345,8 @@ describe("A menu taller than the window", () => {
       const box = row.getBoundingClientRect();
       const said = row.querySelector(".paper-menu-reason")?.getBoundingClientRect();
       const next = rows[n + 1]?.getBoundingClientRect();
-      return (said !== undefined && said.bottom > box.bottom + 0.5) || (next !== undefined && next.top < box.bottom - 0.5)
+      return (said !== undefined && said.bottom > box.bottom + 0.5) ||
+        (next !== undefined && next.top < box.bottom - 0.5)
         ? [row.textContent ?? ""]
         : [];
     });
