@@ -360,7 +360,7 @@ jobs:
           # shellcheck disable=SC2086 # one argument per runtime
           cargo xtask pdf-runtimes $RUNTIMES "${suites[@]}" --label "$GROUP"
       - if: ${{ !cancelled() && matrix.group == 'servers' }}
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
           package-manager-cache: false
@@ -373,7 +373,7 @@ jobs:
           if [ -n "$SUITES" ]; then suites=(--suites "$SUITES"); fi
           cargo xtask pdf-runtimes node "${suites[@]}" --label node22
       - if: ${{ !cancelled() && matrix.group == 'servers' }}
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "26"
           package-manager-cache: false
