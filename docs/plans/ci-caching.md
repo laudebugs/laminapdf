@@ -234,7 +234,7 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 | Todo | Change | Expected gain |
 | --- | --- | --- |
 | [X14a](../todos/ready/X14a-flaky-reader-e2e.md) | Fix the reader e2e tests that fail by design | Most of about 30 Mac-hours a week of failed WebKit jobs |
-| [X14b](../todos/ongoing/X14b-advisories-daily.md) | Advisories in a daily job | No pull request fails on a crate it didn't touch |
+| [X14b](../todos/done/X14b-advisories-daily.md) | Advisories in a daily job | No pull request fails on a crate it didn't touch |
 | [X14c](../todos/ready/X14c-trim-slow-e2e.md) | The slowest e2e tests in one browser or below e2e | About 2 minutes a browser leg |
 | [X14d](../todos/ready/X14d-desktop-prebuild.md) | Desktop legs' shared inputs built once on Linux | About 25 Mac-hours a week |
 | [X14e](../todos/ready/X14e-rust-static-checks-once.md) | Host-independent Rust checks once; Arm64 legs to `main` | About 7 minutes a macOS Rust leg |
@@ -242,6 +242,8 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 | [X14g](../todos/ready/X14g-one-test-binary-per-crate.md) | One integration test binary per crate | 3 to 8 minutes a Rust leg |
 | [X14h](../todos/ready/X14h-desktop-spec-groups.md) | Desktop e2e in groups | A driver death fails one group, not all 42 specs |
 | [X14i](../todos/ready/X14i-coverage-nightly.md) | Coverage, nightly | Gaps ranked by data |
+
+X14b (2026-12-10): pull requests' Rust legs run cargo-deny's bans, licences and sources checks; advisories run once a day in the nightly's `advisories` job, whose failure opens the nightly issue. `cargo xtask check rust` run locally and the release lane still check all four.
 
 Not to cut: the render goldens on macOS Arm64 (6 failures no other job produced), `Rust (macos-arm64)` and one Windows leg on pull requests, the desktop e2e on all three systems, the fuzz smoke on pull requests (it caught a `redact` crash before merge), the suites, and retrying a failed test only once.
 

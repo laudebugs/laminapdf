@@ -195,7 +195,11 @@ jobs:
       # Tauri (apps/desktop/src-tauri) is a workspace member: Linux needs WebKitGTK to build it.
       - name: Install WebKitGTK (Linux only)
         uses: $/.github/actions/linux-webkit
+      # Advisories are left to the nightly's `advisories` job (todo X14b): a crate yanked or found
+      # vulnerable overnight would otherwise fail every open PR, whatever it changed.
       - run: cargo xtask check rust
+        env:
+          LAMINA_PDF_SKIP_ADVISORIES: "1"
       # The redaction engine builds only with --cfg laminapdf_unstable_redaction until E12o (E12
       # plan §7): clippy (native and wasm32) and the tests of the two crates it lives in, in a
       # target directory of its own so the flag doesn't invalidate the cache. One leg is enough:

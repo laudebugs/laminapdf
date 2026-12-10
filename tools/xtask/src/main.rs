@@ -151,9 +151,10 @@ fn main() -> Result<()> {
         ("size", []) => wasm::size(&ws, false),
         ("size", [flag]) if flag == "--update-baseline" => wasm::size(&ws, true),
         ("deny", []) => {
-            cargo_deny(&ws)?;
+            cargo_deny(&ws, DENY_EVERY_CHECK)?;
             licenses::check_npm(&ws)
         }
+        ("deny", [check]) if check == "advisories" => cargo_deny(&ws, &["advisories"]),
         ("npm-licenses", []) => licenses::check_npm(&ws),
         ("doctor", []) => doctor::run(&ws, false),
         ("doctor", [flag]) if flag == "--install" => doctor::run(&ws, true),
@@ -334,7 +335,12 @@ fn check_rust(ws: &Workspace) -> Result<()> {
     if env::var_os("CI").is_none() || cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         since::check(ws)?;
     }
-    cargo_deny(ws)?;
+    let deny_checks = if env::var_os(SKIP_ADVISORIES_ENV).is_some() {
+        DENY_PULL_REQUEST_CHECKS
+    } else {
+        DENY_EVERY_CHECK
+    };
+    cargo_deny(ws, deny_checks)?;
     step("Rust checks passed");
     Ok(())
 }
@@ -553,13 +559,25 @@ fn wasm(ws: &Workspace) -> Result<()> {
     wasm::build(ws)
 }
 
-fn cargo_deny(ws: &Workspace) -> Result<()> {
+const DENY_EVERY_CHECK: &[&str] = &["advisories", "bans", "licenses", "sources"];
+
+/// What a pull request's Rust legs check (todo X14b): every check but advisories. A crate yanked
+/// or found vulnerable overnight would otherwise fail every open pull request at once, whatever
+/// it changed; the nightly's `advisories` job checks them daily and opens an issue instead, and
+/// the release lane still runs all four.
+const DENY_PULL_REQUEST_CHECKS: &[&str] = &["bans", "licenses", "sources"];
+
+/// Set by ci.yml's Rust legs, so `check rust` leaves advisories to the nightly. A local run and
+/// the release lane don't set it and check all four.
+pub(crate) const SKIP_ADVISORIES_ENV: &str = "LAMINA_PDF_SKIP_ADVISORIES";
+
+pub(crate) fn cargo_deny(ws: &Workspace, checks: &[&str]) -> Result<()> {
     doctor::require(ws, &doctor::cargo_deny())?;
-    ws.cargo(&["deny", "--all-features", "check"])?;
+    ws.cargo(&[&["deny", "--all-features", "check"], checks].concat())?;
     // The render tool is its own workspace with its own lockfile (hayro and its graph): the
     // same policy (the root deny.toml, cargo-deny's default from the root) applies to it.
     let manifest = ws.root.join(render::MANIFEST).to_string_lossy().into_owned();
-    ws.cargo(&["deny", "--manifest-path", &manifest, "check"])
+    ws.cargo(&[&["deny", "--manifest-path", &manifest, "check"], checks].concat())
 }
 
 fn biome_ci(ws: &Workspace) -> Result<()> {

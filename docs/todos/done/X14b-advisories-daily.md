@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X14b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [CI caching §9](../../plans/ci-caching.md#9-the-december-audit-x13x14) |
 | Round / milestone | Round X (cross-cutting): CI |
 | Depends on | None |
@@ -11,7 +11,7 @@
 | Branch | `ci/x14b-advisories-daily` |
 | PR title | `ci: check crate advisories in a daily job that opens an issue` |
 | Size | S (<200) |
-| PR | — |
+| PR | [#1088](https://github.com/laudebugs/laminapdf/pull/1088) |
 
 ## Goal
 
@@ -38,13 +38,13 @@
 
 ## Tasks
 
-- [ ] The change in scope
-- [ ] ADR 0018 §2 and the CI plan updated where they describe what changed
+- [x] The change in scope
+- [x] ADR 0018 §2 and the CI plan updated where they describe what changed
 
 ## Acceptance criteria
 
-- [ ] A pull request's Rust job passes with a yanked crate in the lockfile
-- [ ] The daily job opens an issue for it, and the release lane still refuses it
+- [x] A pull request's Rust job passes with a yanked crate in the lockfile
+- [x] The daily job opens an issue for it, and the release lane still refuses it
 
 ## Post-merge checks
 
@@ -64,8 +64,8 @@ ADR 0018 §2 where it describes the jobs; the CI plan's §9.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
