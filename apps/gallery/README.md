@@ -27,7 +27,7 @@ cargo xtask gallery --test
 The tests run in Docker, in the Playwright image pinned in `package.json` (`config.playwrightImage`; a test fails when it differs from the installed `@playwright/test` version). Fonts, browsers and their rasterisation are then the same on every machine, so screenshots match pixel for pixel. There are three specs:
 
 - `e2e/visual.spec.ts` screenshots every route in Chromium. It covers each UI theme, the touch density at a 390 px phone width, forced colours and right to left, plus every page appearance for page-related routes.
-- `e2e/a11y.spec.ts` runs axe on every route in every theme and in every palette light and dark, in Chromium, Firefox and WebKit, and expects no violations.
+- `e2e/a11y.spec.ts` runs axe on every route in every theme and in every palette, light and dark, in Chromium, Firefox and WebKit, and expects no violations.
 - `e2e/fonts.spec.ts` checks that no request leaves the gallery's origin.
 
 When a test fails, `target/gallery/results/` holds the expected, actual and diff images, and Playwright's HTML report.

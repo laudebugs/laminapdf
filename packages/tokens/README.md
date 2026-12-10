@@ -10,7 +10,7 @@ Import the stylesheet once, from your app's entry module or main stylesheet:
 import "@laminapdf/tokens/tokens.css";
 ```
 
-Then add as many as four attributes. The theme, the palette and the accent go on the same element, usually `<html>`; the page appearance goes on the element that holds the pages:
+Then add as many as four attributes. The mode (`data-theme`), the palette and the accent go on the same element, usually `<html>`; the page appearance goes on the element that holds the pages:
 
 ```html
 <html data-theme="dark" data-palette="forest">
@@ -78,7 +78,7 @@ The package's tests run the same generator with `--check` first, so a stale outp
 | `followsAccent` | On a page token that aliases the Teal accent's page tint: the generator writes one value per accent |
 | `reducedMotion` | The value under reduced motion: a duration, or a number for `motion-scale` and `motion-travel`. Both `prefers-reduced-motion` and Settings' Reduce motion (`[data-motion="reduce"]`) apply it. |
 
-A palette's colour takes the role and pairs of Paper's colour of the same name and mode, unless it declares its own, so every palette owes the pairs Paper does. A colour's role decides what it owes the contrast test. A `text`, `boundary` or `focus` colour declares at least one pair. Each `background` colour has at least one pair measured on it. A `decorative` colour, such as a hairline, needs no pair. So a new colour can't skip the test: the test fails until the colour has a role and the pairs that role needs.
+A colour's role decides what it owes the contrast test. A `text`, `boundary` or `focus` colour declares at least one pair. Each `background` colour has at least one pair measured on it. A `decorative` colour, such as a hairline, needs no pair. So a new colour can't skip the test: the test fails until the colour has a role and the pairs that role needs. Palettes reuse this: a palette's colour takes the role and pairs of Paper's colour of the same name and mode, unless it declares its own, so every palette meets the pairs Paper does.
 
 ## Declaring a contrast pair
 
@@ -95,4 +95,4 @@ Each pair names the background the colour sits on and the ratio it needs:
 
 A short name such as `{surface}` means that token in the same theme and accent, or in the same page appearance. A full path such as `{appearance.original.paper}` means that token anywhere. `kind` is `text` (the default, at least 4.5:1), `boundary` or `focus` (at least 3:1), following WCAG 2.2's success criteria 1.4.3 and 1.4.11. A translucent background, such as `hover`, names what it sits `over`, and the test composites it first. A pair marked `"decorative": true` or `"exempt": "<reason>"` is measured and reported but never fails. `fg` replaces the token as the foreground, for pairs such as page ink on a highlight colour.
 
-The tests measure every pair in both themes with all four accents, in every palette light and dark, and in every page appearance. They fail with a list of the pairs below their minimum. [`CONTRAST.md`](CONTRAST.md) lists every pair and its ratio, one column per accent. Pairs of system colours read `browser` there: the browser tests measure them in Chromium, Firefox and WebKit with each engine's own system colours.
+The tests measure every pair in both themes with all four accents, in every palette, light and dark, and in every page appearance. They fail with a list of the pairs below their minimum. [`CONTRAST.md`](CONTRAST.md) lists every pair and its ratio, one column per accent. Pairs of system colours read `browser` there: the browser tests measure them in Chromium, Firefox and WebKit with each engine's own system colours.
