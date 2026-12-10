@@ -47,7 +47,7 @@ export const ROUTES: readonly Route[] = [
   {
     id: "feedback",
     title: "Badges, notices and toasts",
-    components: ["Badge", "Notice", "Toast", "ProgressBar", "Skeleton", "EmptyState"],
+    components: ["Badge", "Notice", "Toast", "ProgressBar", "Skeletons", "EmptyState"],
   },
   {
     id: "status-bar",
