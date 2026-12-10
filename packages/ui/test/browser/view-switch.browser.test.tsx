@@ -230,7 +230,11 @@ describe("switchView", () => {
   });
 
   it("switches without the transition when the window draws no frame to capture the old view", async () => {
+    await prefer("no-preference");
     // A window behind another on macOS: the transition starts, but never captures, so never updates.
+    // Motion allowed and the page visible, as in that window (a runner's own settings could
+    // otherwise switch without a transition at all).
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     const skipped: boolean[] = [];
     const never = new Promise<undefined>(() => undefined);
     Object.defineProperty(document, "startViewTransition", {
@@ -244,6 +248,7 @@ describe("switchView", () => {
     });
     onTestFinished(() => {
       delete (document as { startViewTransition?: unknown }).startViewTransition;
+      delete (document as { visibilityState?: unknown }).visibilityState;
     });
     const { host, toggle } = canvas();
     toggle("open");
