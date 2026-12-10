@@ -9,7 +9,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -53,7 +53,7 @@ async function comment(file: URL): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1600 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -96,7 +96,7 @@ async function changes(page: Page, count: number): Promise<void> {
 
 /** Saves (a download) and returns page 1's stamps and attachments as pdf.js reads them, each attached file with its bytes. */
 async function saved(page: Page) {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const bytes = new Uint8Array(readFileSync(await (await download).path()));
   const task = getDocument({ data: bytes, verbosity: 0 });
@@ -154,7 +154,7 @@ describe(`Stamps and attached files in ${BROWSER}`, () => {
 
     dialog = await picker(page, "Custom");
     await dialog.getByText("No custom stamps yet").waitFor();
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await dialog.getByRole("button", { name: "Add image…" }).click();
     await (await chooser).setFiles({ name: "Company seal.png", mimeType: "image/png", buffer: PNG });
     // Renamed in place, then chosen by its new name.
@@ -169,7 +169,7 @@ describe(`Stamps and attached files in ${BROWSER}`, () => {
 
     await toolbar(page).getByRole("button", { name: "More tools" }).click();
     await page.getByRole("menuitem", { name: "Attach file" }).click();
-    const files = page.waitForEvent("filechooser");
+    const files = started(page.waitForEvent("filechooser"));
     await click(page, 400, 520);
     await (await files).setFiles({ name: "readings.csv", mimeType: "text/csv", buffer: CSV });
     await changes(page, 4);
@@ -197,13 +197,13 @@ describe(`Stamps and attached files in ${BROWSER}`, () => {
     const watched = await comment(TEXT);
     const { page } = watched;
     const dialog = await picker(page, "Custom");
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await dialog.getByRole("button", { name: "Add image…" }).click();
     await (await chooser).setFiles({ name: "Kept.png", mimeType: "image/png", buffer: PNG });
     await dialog.getByRole("button", { name: "Kept", exact: true }).waitFor();
     // The reader loaded again in the same browser: the stamp is still on this device.
     await page.reload();
-    const opening = page.waitForEvent("filechooser");
+    const opening = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await opening).setFiles(TEXT.pathname);
     await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });

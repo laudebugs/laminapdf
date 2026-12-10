@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -62,7 +62,7 @@ async function comment(
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -93,7 +93,10 @@ async function tool(page: Page, name: string, shape?: string): Promise<void> {
     return;
   }
   await toolbar(page).getByRole("button", { name: menu }).click();
-  await page.getByRole("menuitemradio", { name: shape ?? name, exact: true }).click();
+  const item = page.getByRole("menuitemradio", { name: shape ?? name, exact: true });
+  await item.click();
+  // The menu leaves over its exit: a press on the page before it has gone lands on the menu.
+  await item.waitFor({ state: "detached" });
 }
 
 /** The viewport position of (`x`, `y`) points from page 1's top-left. */
@@ -182,7 +185,7 @@ async function changes(page: Page, count: number): Promise<void> {
 
 /** Saves (a download, with no pickers) and returns the bytes. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }

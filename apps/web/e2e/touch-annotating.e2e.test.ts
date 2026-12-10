@@ -10,7 +10,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -37,7 +37,7 @@ async function comment(viewport: { width: number; height: number }, file = TEXT)
     { ignoreHTTPSErrors: true, viewport, hasTouch: true, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -150,15 +150,25 @@ async function small(page: Page, area: string): Promise<string[]> {
   );
 }
 
+/** How many strokes each drawing of a save has, as pdf.js reads them. */
+const inkStrokes = (file: Awaited<ReturnType<typeof saved>>) => file.ink.map((a) => a.inkLists?.length);
+
 /** Saves (a download): page 1's ink as pdf.js reads it, and the file's bytes. */
 async function saved(page: Page) {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   const button = page.getByRole("button", { name: "Download", exact: true });
   if (await button.isVisible()) await button.click();
   else {
     // A phone keeps Download in the top bar's More while annotating: the annotate bar has the bottom.
+    // A try that failed part way, under the poll that calls this, can leave the menu open.
+    if ((await page.getByRole("menu").count()) > 0) await page.keyboard.press("Escape");
     await page.getByRole("banner").getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitem", { name: "Download a copy" }).click();
+    // In WebKit a press on the item while the menu is still entering can close it without running
+    // the item (#1090): the press waits for the menu to come to rest.
+    const item = page.getByRole("menuitem", { name: "Download a copy" });
+    await item.waitFor();
+    await still(page);
+    await item.click();
   }
   const bytes = new Uint8Array(readFileSync(await (await download).path()));
   const task = getDocument({ data: bytes.slice(), verbosity: 0 });
@@ -218,6 +228,7 @@ describe(`Annotating on phones and tablets in ${BROWSER}`, () => {
     await changes(page, 1);
     // With Draw with finger back on, a finger draws: a drawing of its own, more than a second after the pen's.
     await shelf.getByText("Draw with finger").click();
+    // A fixed wait: strokes less than a second apart join one drawing, so the gap is the input.
     await page.waitForTimeout(1100);
     // Low on page 1, which the scroll keeps on screen.
     await stroke(page, "touch", [
@@ -249,22 +260,19 @@ describe(`Annotating on phones and tablets in ${BROWSER}`, () => {
       ]);
     }
     expect([await small(page, ".paper-annotate"), await serious(page)]).toEqual([[], []]);
-    await page.waitForTimeout(1500);
-    expect((await saved(page)).ink.map((a) => a.inkLists?.length)).toEqual([3]);
+    await expect.poll(async () => inkStrokes(await saved(page)), { timeout: 30_000 }).toEqual([3]);
     await bar.getByRole("button", { name: "Eraser" }).click();
     await stroke(page, "touch", [
       [140, 245],
       [140, 275],
     ]);
-    await page.waitForTimeout(1500);
-    expect((await saved(page)).ink.map((a) => a.inkLists?.length)).toEqual([2]);
+    await expect.poll(async () => inkStrokes(await saved(page)), { timeout: 30_000 }).toEqual([2]);
     // Undo sits in the top bar, named after the step it takes back (C08), and brings the stroke back.
     await page
       .getByRole("banner")
       .getByRole("button", { name: /^Undo erase/ })
       .click();
-    await page.waitForTimeout(1500);
-    expect((await saved(page)).ink.map((a) => a.inkLists?.length)).toEqual([3]);
+    await expect.poll(async () => inkStrokes(await saved(page)), { timeout: 30_000 }).toEqual([3]);
     // A new note opens the sheet tall for typing; closing it keeps the note, with one title, not two.
     await bar.getByRole("button", { name: "Note" }).click();
     const spot = await at(page, 80, 500);
@@ -272,9 +280,16 @@ describe(`Annotating on phones and tablets in ${BROWSER}`, () => {
     const sheet = page.getByRole("region", { name: "Note" });
     await sheet.getByRole("textbox", { name: "Note" }).fill("First thought");
     expect(await sheet.getByRole("heading", { name: "Note" }).count()).toBe(1);
+    // The note is kept as its field loses focus, and the page reads it again: the sheet stays tall
+    // (#1090: it shrank, sliding Close from under a press), and one Close closes it.
+    await sheet.getByRole("textbox", { name: "Note" }).blur();
+    await page.locator('.lamina-annotation[aria-label$="First thought"]').waitFor();
+    // The sheet's height follows the selection in an effect, a render after the page's update.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.locator(".paper-sheet").getAttribute("data-detent")).toBe("large");
     await sheet.getByRole("button", { name: "Close comment" }).click();
-    await page.waitForTimeout(1500);
-    expect((await saved(page)).notes).toEqual(["First thought"]);
+    await sheet.waitFor({ state: "detached" });
+    await expect.poll(async () => (await saved(page)).notes, { timeout: 30_000 }).toEqual(["First thought"]);
     await clean(watched);
   });
 });

@@ -12,7 +12,7 @@ import { env } from "node:process";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -39,7 +39,7 @@ async function reader(file: string, width = 1400): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width, height: 900 }, bypassCSP: true, permissions: [] },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -49,7 +49,7 @@ async function reader(file: string, width = 1400): Promise<Watched> {
 /** A screenshot of the page, when screenshots were asked for. */
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return;
-  await page.waitForTimeout(600);
+  await still(page);
   await page.screenshot({ path: `${SHOTS}/sanitise-${name}.png` });
 }
 
@@ -109,7 +109,7 @@ async function buttonCount(dialog: Locator): Promise<number> {
 
 /** Saves (a download, with no pickers) and returns where the bytes are. */
 async function save(page: Page): Promise<string> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return (await download).path();
 }
@@ -165,7 +165,7 @@ describe("sanitise", () => {
     expect(await serious(page)).toEqual([]);
     await shot(page, "report");
     // Export report… as JSON: object numbers and counts, no document text.
-    const exported: Promise<Download> = page.waitForEvent("download");
+    const exported: Promise<Download> = started(page.waitForEvent("download"));
     await report.getByRole("button", { name: "Export report…" }).click();
     await page.getByRole("menuitem", { name: "As JSON" }).click();
     const json = readFileSync(await (await exported).path(), "utf8");

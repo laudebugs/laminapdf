@@ -10,7 +10,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -38,7 +38,7 @@ async function fill(): Promise<Watched & { dialogs: string[] }> {
     dialogs.push(d.message());
     void d.dismiss();
   });
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(SCRIPTS.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -68,7 +68,7 @@ async function fieldsTab(page: Page) {
 
 /** Saves (a download, with no pickers) and returns the bytes. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
@@ -251,7 +251,7 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     await enter(page, "price", "99");
     await enter(page, "due", "nonsense");
     await message(page).waitFor();
-    const download: Promise<Download> = page.waitForEvent("download");
+    const download: Promise<Download> = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Save without it" }).click();
     const values = await pdfjsValues(new Uint8Array(readFileSync(await (await download).path())));
@@ -275,7 +275,7 @@ describe(`formatted input, validation and calculated fields (${BROWSER})`, () =>
     await page.getByRole("alertdialog").getByRole("button", { name: "Close without it" }).click();
     await page.getByRole("button", { name: "Choose a file" }).waitFor();
     // Nothing of the refused answer was kept: the file, opened again, has the date it had.
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(SCRIPTS.pathname);
     await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });

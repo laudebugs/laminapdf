@@ -10,7 +10,7 @@ import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -66,7 +66,7 @@ async function edit(file: URL | string, options: { serviceWorkers?: "block" } = 
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1600 }, bypassCSP: true, ...options },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(typeof file === "string" ? file : file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -151,7 +151,7 @@ async function selectByClick(page: Page, [x, y]: [number, number], heading: stri
 
 /** Saves (a download) and returns the file. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
@@ -253,7 +253,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
   it("[cap B.01 web write] [cap B.04 web round-trip] [cap B.09 web round-trip] places a picture from the picker, then drags, nudges, turns, resizes, crops, fades and deletes it", async () => {
     const watched = await edit(TEXT);
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await toolbar(page).getByRole("button", { name: "Image", exact: true }).click();
     await (await chooser).setFiles({ name: "northwind-logo.png", mimeType: "image/png", buffer: png(192, 64) });
     await changes(page, 1);
@@ -541,7 +541,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
   it("asks for alternative text when a PDF/UA file won't take a picture without it", async () => {
     const watched = await edit(new URL("../../../fixtures/pages/tagged.pdf", import.meta.url));
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await toolbar(page).getByRole("button", { name: "Image", exact: true }).click();
     await (await chooser).setFiles({ name: "IMG_2041.png", mimeType: "image/png", buffer: png(96, 48) });
     const dialog = page.getByRole("dialog", { name: "Describe this picture" });
@@ -555,7 +555,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     expect(await unsaved()).not.toMatch(/unsaved change/);
     expect(await page.getByText(/Couldn.t add/).count()).toBe(0);
     // Asked again, the word "decorative" typed as alternative text is text, not decoration.
-    const again = page.waitForEvent("filechooser");
+    const again = started(page.waitForEvent("filechooser"));
     await toolbar(page).getByRole("button", { name: "Image", exact: true }).click();
     await (await again).setFiles({ name: "IMG_2041.png", mimeType: "image/png", buffer: png(96, 48) });
     await dialog.waitFor();
@@ -570,7 +570,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
   it("refuses a file that isn't a JPEG or PNG in a dialog that names the formats", async () => {
     const watched = await edit(TEXT);
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await toolbar(page).getByRole("button", { name: "Image", exact: true }).click();
     await (await chooser).setFiles({
       name: "holiday.heic",

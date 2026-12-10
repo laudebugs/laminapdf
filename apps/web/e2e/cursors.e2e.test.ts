@@ -10,7 +10,7 @@ import { cursorCheck } from "@laminapdf/test-utils/cursors";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, fromMore, load, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, started, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const TAGGED = new URL("../../../fixtures/golden/tagged-report.pdf", import.meta.url);
@@ -94,7 +94,7 @@ describe(`cursors in ${BROWSER}`, () => {
       viewport: { width: 1280, height: 900 },
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(LOCKED.pathname);
     await page.getByRole("dialog", { name: "Enter the password" }).waitFor();
@@ -127,7 +127,7 @@ describe(`cursors in ${BROWSER}`, () => {
       viewport: { width: 1280, height: 900 },
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(TAGGED.pathname);
     await page.locator(".web-viewer canvas").first().waitFor();

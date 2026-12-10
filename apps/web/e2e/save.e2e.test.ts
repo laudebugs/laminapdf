@@ -14,7 +14,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, fromMore, type InitScript, load, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, fromMore, type InitScript, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FIXTURES = new URL("../../../fixtures/", import.meta.url);
@@ -106,7 +106,8 @@ describe(`saving in ${BROWSER}`, () => {
       viewport: { width: 1280, height: 800 },
     });
     const { page } = watched;
-    const chooser = script === NO_PICKERS || script === WITHOUT_PICKER ? page.waitForEvent("filechooser") : undefined;
+    const chooser =
+      script === NO_PICKERS || script === WITHOUT_PICKER ? started(page.waitForEvent("filechooser")) : undefined;
     await page.getByRole("button", { name: "Choose a file" }).click();
     if (chooser !== undefined) await (await chooser).setFiles(file.pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
@@ -125,14 +126,14 @@ describe(`saving in ${BROWSER}`, () => {
     const watched = await opened(NO_PICKERS);
     const { page } = watched;
     await turn(page);
-    let download = page.waitForEvent("download");
+    let download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const first = new Uint8Array(readFileSync(await (await download).path()));
     await expect.poll(() => saveState(page)).toBe("No unsaved changes");
     await expect.poll(() => page.getByText(`Downloaded ${NAME}`).count()).toBe(1);
 
     await turn(page);
-    download = page.waitForEvent("download");
+    download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const second = new Uint8Array(readFileSync(await (await download).path()));
     expect([
@@ -147,12 +148,12 @@ describe(`saving in ${BROWSER}`, () => {
     const watched = await opened(NO_PICKERS);
     const { page } = watched;
     await turn(page);
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const path = await (await download).path();
     await expect.poll(() => saveState(page)).toBe("No unsaved changes");
     await more(page, "Close document");
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles({ name: NAME, mimeType: "application/pdf", buffer: readFileSync(path) });
     await page.locator(".web-viewer canvas").first().waitFor();

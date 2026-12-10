@@ -8,7 +8,7 @@ import { composite, contrastRatio, type Rgba } from "@laminapdf/tokens";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, fromMore, load, opened, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, fromMore, load, opened, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const APPEARANCE = new URL("../../../fixtures/appearance/", import.meta.url);
@@ -24,7 +24,7 @@ async function open(watched: Watched, file: URL, title: string): Promise<void> {
     await page.getByRole("menuitem", { name: "Close document" }).click();
     await home.waitFor();
   }
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).first().click();
   await (await chooser).setFiles(file.pathname);
   // The viewer's first canvas, then the title: a cold first open (compiling the WebAssembly)

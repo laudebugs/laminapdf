@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, fromMore, load, opened, stuck, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, opened, started, stuck, type Watched, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -82,7 +82,7 @@ describe(`closing a document in ${BROWSER}`, () => {
   it("closes from More and from the palette, and opens the picker from More's Open another file…", async () => {
     const watched = await local();
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await fromMore(page, "Open another file…", "More file actions");
     await (await chooser).setFiles(new URL("outline.pdf", CORPUS).pathname);
     // Opened again before closing: a close while it opens says nothing, as only an open document is announced.

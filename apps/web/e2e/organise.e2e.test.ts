@@ -10,7 +10,7 @@ import { Builder, Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious } from "./reader.ts";
+import { clean, load, serious, started } from "./reader.ts";
 
 const origin = inject("origin");
 const FILE = new URL("../../../fixtures/golden/examples/flowing_report.pdf", import.meta.url);
@@ -66,7 +66,7 @@ async function unsaved(page: Page, count: number): Promise<void> {
 
 /** Opens `file` in the reader and switches to Organise. */
 async function organise(page: Page, file: URL): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -189,7 +189,7 @@ describe(`organising pages in ${BROWSER}`, () => {
     const final = [ids[0] as string, ...inserted, ...ids.slice(1)].reverse();
     await expect.poll(() => order(page)).toEqual(final);
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const saved = new Uint8Array(readFileSync(await (await download).path()));
     using doc = Document.open(saved);
@@ -217,7 +217,7 @@ describe(`organising pages in ${BROWSER}`, () => {
     await page.locator(".paper-organise-facts").getByRole("button", { name: "Rotate page left" }).click();
     await unsaved(page, 2);
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     using doc = Document.open(new Uint8Array(readFileSync(await (await download).path())));
     expect(doc.pages.find((p) => p.id === first)?.rotation).toBe(270);
@@ -277,7 +277,7 @@ describe(`organising pages in ${BROWSER}`, () => {
     await expect.poll(() => order(page)).toEqual(moved);
     await page.getByText("Saving will invalidate the certification.").waitFor();
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const ask = page.getByRole("alertdialog", { name: "Remove the certification and save?" });
     await ask.getByRole("button", { name: "Remove signature and save" }).click();
@@ -304,7 +304,7 @@ describe(`organising pages in ${BROWSER}`, () => {
     await page
       .getByText("Signed file. Saving adds your changes after the signature; the signature stays valid.")
       .waitFor();
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const saved = new Uint8Array(readFileSync(await (await download).path()));
     const original = new Uint8Array(readFileSync(SIGNED_PAGE_2));
@@ -390,7 +390,7 @@ describe(`organising pages in ${BROWSER}`, () => {
       viewport: { width: 1400, height: 900 },
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles({ name: "200-pages.pdf", mimeType: "application/pdf", buffer: manyPages(200) });
     await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -400,6 +400,8 @@ describe(`organising pages in ${BROWSER}`, () => {
     const before = await order(page);
     await pick(page, 0);
     // Let the first thumbnails draw, then watch for long tasks through the drag and its edit.
+    // A fixed wait: the thumbnails' drawing has no end to poll for, and its long tasks must fall
+    // before the observer starts.
     await page.waitForTimeout(1500);
     await page.evaluate(() => {
       const log: { tasks: [number, number][]; drag: number[] } = { tasks: [], drag: [] };
@@ -413,6 +415,7 @@ describe(`organising pages in ${BROWSER}`, () => {
     await drag(page, 0, 8);
     await unsaved(page, 1);
     await expect.poll(async () => (await order(page))[8]).toBe(before[0]);
+    // A fixed wait: the observer delivers long tasks after they end, and nothing marks the last.
     await page.waitForTimeout(500);
     const {
       tasks,

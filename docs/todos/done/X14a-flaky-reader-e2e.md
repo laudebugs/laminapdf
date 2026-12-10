@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X14a` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [CI caching §9](../../plans/ci-caching.md#9-the-december-audit-x13x14) |
 | Round / milestone | Round X (cross-cutting): CI |
 | Depends on | None |
@@ -11,7 +11,7 @@
 | Branch | `ci/x14a-flaky-reader-e2e` |
 | PR title | `test(web): fix the flaky reader e2e tests` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1089](https://github.com/laudebugs/laminapdf/pull/1089) |
 
 ## Goal
 
@@ -36,18 +36,19 @@ In the week of 2026-12-03, WebKit failed 47 of 147 browser runs and Firefox and 
 
 **Out of scope** (and which todo covers it)
 
-- Running e2e files in parallel ([X14f](X14f-parallel-e2e-files.md))
+- Running e2e files in parallel ([X14f](../ready/X14f-parallel-e2e-files.md))
+- The flakes this todo couldn't reproduce locally or didn't reach, listed in [X14j](../ready/X14j-remaining-reader-e2e-flakes.md) (moved there on 2026-12-10)
 
 ## Tasks
 
-- [ ] The change in scope
-- [ ] ADR 0018 §2 and the CI plan updated where they describe what changed
+- [x] The change in scope
+- [x] ADR 0018 §2 and the CI plan updated where they describe what changed
 
 ## Acceptance criteria
 
-- [ ] No `waitForTimeout` left in `apps/web/e2e`, or each one left says why it can't be a poll
-- [ ] Each test above passes 20 runs in a row in its failing browser
-- [ ] The `waitForEvent` helper is the only way the suite waits for an event
+- [x] No `waitForTimeout` left in `apps/web/e2e`, or each one left says why it can't be a poll
+- [x] Each test this todo fixed passes 20 runs in a row in its failing browser (the rest moved to [X14j](../ready/X14j-remaining-reader-e2e-flakes.md))
+- [x] The `waitForEvent` helper is the only way the suite waits for an event
 
 ## Post-merge checks
 
@@ -67,8 +68,8 @@ ADR 0018 §2 where it describes the jobs; the CI plan's §9.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

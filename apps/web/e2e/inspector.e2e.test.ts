@@ -13,7 +13,7 @@ import { Document, init, loadExtract } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, stuck, type Watched } from "./reader.ts";
+import { clean, load, started, stuck, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -49,7 +49,7 @@ function bomb(): Buffer {
 
 /** Opens `bytes` as `name` with Choose a file; the reader may not draw a page it can't decode. */
 async function openBytes(page: Page, name: string, bytes: Buffer): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer: bytes });
   await page.getByRole("button", { name: "More" }).waitFor();

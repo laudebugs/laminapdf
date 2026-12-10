@@ -16,7 +16,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, type Watched } from "./reader.ts";
+import { chooseFile, clean, load, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -48,7 +48,7 @@ async function more(page: Page, name: string): Promise<void> {
 
 /** Opens `bytes` as `name` with Choose a file. */
 async function openBytes(page: Page, name: string, bytes: Buffer): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer: bytes });
   await page.locator(".web-viewer canvas").first().waitFor();
@@ -65,7 +65,7 @@ async function attachmentsTab(page: Page) {
 
 /** The bytes of the download pressing `button` starts. */
 async function downloaded(page: Page, press: () => Promise<void>): Promise<Buffer> {
-  const download = page.waitForEvent("download", { timeout: 60_000 });
+  const download = started(page.waitForEvent("download", { timeout: 60_000 }));
   await press();
   return readFileSync(await (await download).path());
 }
@@ -111,7 +111,7 @@ describe(`attachments in ${BROWSER}`, () => {
     await page.getByRole("button", { name: "Organise", exact: true }).click();
     const panel = await attachmentsTab(page);
     await expect.poll(() => panel.getByText("2 files", { exact: false }).count()).toBe(1);
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await panel.getByRole("button", { name: "Add file…" }).click();
     await (await chooser).setFiles({ name: "invoice.xml", mimeType: "text/xml", buffer: INVOICE });
     await panel.getByRole("option", { name: /invoice\.xml/ }).click();
@@ -214,7 +214,7 @@ describe(`attachments in ${BROWSER}`, () => {
     await page.locator(".web-viewer canvas").first().waitFor();
     await page.getByRole("button", { name: "Organise", exact: true }).click();
     const panel = await attachmentsTab(page);
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await panel.getByRole("button", { name: "Add file…" }).click();
     await (await chooser).setFiles({
       name: "setup.exe",
