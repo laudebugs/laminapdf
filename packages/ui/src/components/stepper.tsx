@@ -1,11 +1,11 @@
 // A toolbar stepper: Previous and Next as 26 px icon buttons, each its command's view, then where
 // the stepping has got to ("Field 3 of 12"). A disabled button is described by its command's
-// reason, or the reason the stepper gives for being off as a whole: React Aria passes
-// `aria-describedby` through, where it drops `aria-description`.
+// reason, or the reason the stepper gives for being off as a whole.
 
-import { type ReactNode, useId } from "react";
+import type { ReactNode } from "react";
 import type { CommandView } from "../commands/react.js";
 import { IconButton } from "./button.js";
+import { useDisabledReason } from "./disabled-reason.js";
 
 /** A place in a sequence, for a stepper: the current item's number, from 1, and how many there are. */
 export interface StepperPlace {
@@ -38,7 +38,7 @@ function StepButton({
 }): ReactNode {
   const { availability } = view;
   const reason = offReason ?? (availability.state === "disabled" ? availability.reason : undefined);
-  const reasonId = useId();
+  const why = useDisabledReason(reason);
   return (
     <>
       <IconButton
@@ -46,14 +46,10 @@ function StepButton({
         size={26}
         label={view.title}
         isDisabled={reason !== undefined}
-        {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
+        {...why.describedBy}
         onPress={() => view.run()}
       />
-      {reason === undefined ? null : (
-        <span id={reasonId} className="paper-visually-hidden">
-          {reason}
-        </span>
-      )}
+      {why.note}
     </>
   );
 }

@@ -167,7 +167,8 @@ describe(`Stamps and attached files in ${BROWSER}`, () => {
     await click(page, 150, 520);
     await changes(page, 3);
 
-    await toolbar(page).getByRole("button", { name: "Attach file", exact: true }).click();
+    await toolbar(page).getByRole("button", { name: "More tools" }).click();
+    await page.getByRole("menuitem", { name: "Attach file" }).click();
     const files = page.waitForEvent("filechooser");
     await click(page, 400, 520);
     await (await files).setFiles({ name: "readings.csv", mimeType: "text/csv", buffer: CSV });
