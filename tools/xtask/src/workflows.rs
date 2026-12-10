@@ -782,14 +782,16 @@ mod tests {
         pinned(&section_lines(workflow, section).join("\n"), key).map(str::to_owned)
     }
 
-    /// Todo X9d: a newer push to main cancels the older run, as a newer push to a PR does.
+    /// Todos X9d, X13: a newer push to a PR cancels the older run; on main the running run
+    /// finishes, and only the newest of the pushes waiting for it runs.
     #[test]
-    fn both_lanes_should_cancel_a_superseded_run_for_every_event() {
+    fn both_lanes_should_cancel_a_superseded_run_on_a_pull_request_only() {
+        let only_prs = "${{ github.event_name == 'pull_request' }}".to_owned();
         let values: Vec<_> = [CI, FULL]
             .iter()
             .map(|workflow| top_level_value(workflow, "concurrency", "cancel-in-progress:"))
             .collect();
-        assert_eq!(values, [Some("true".to_owned()), Some("true".to_owned())]);
+        assert_eq!(values, [Some(only_prs.clone()), Some(only_prs)]);
     }
 
     /// The merge's push to main cancels the merged PR's unfinished runs: its own branch's, from its
@@ -954,9 +956,9 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// Todo X9a: pushes to main run all six native Rust legs.
+    /// Todos X9a, X13: five native Rust legs on every run; macOS x64 runs only in the nightly.
     #[test]
-    fn ci_should_list_every_native_rust_leg() {
+    fn ci_should_list_every_native_rust_leg_but_macos_x64() {
         let legs = rust_legs(CI);
         let platforms: Vec<&str> = legs.iter().map(platform).collect();
         assert_eq!(
@@ -964,23 +966,11 @@ mod tests {
             [
                 "linux-x64",
                 "linux-arm64",
-                "macos-x64",
                 "macos-arm64",
                 "windows-x64",
                 "windows-arm64"
             ]
         );
-    }
-
-    /// Todo X9a: only a pull request drops the macOS x64 leg.
-    #[test]
-    fn only_a_pull_request_should_drop_the_macos_x64_leg() {
-        let lines = lines_of(CI, "jobs", "changes");
-        let filter = lines
-            .iter()
-            .position(|l| l.contains(r#"select(.platform != "macos-x64")"#));
-        let guard = filter.and_then(|at| lines.get(at.checked_sub(1)?));
-        assert!(guard.is_some_and(|l| l.contains(r#"if [ "$EVENT" = pull_request ]"#)));
     }
 
     /// Todo X9a: the `rust` matrix is the `changes` job's list.

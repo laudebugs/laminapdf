@@ -32,8 +32,9 @@ permissions:
 
 concurrency:
   group: full-${{ github.event.pull_request.number || github.ref }}
-  # Newer runs cancel older ones, on PRs and on main (todo X9d; ADR 0018 §2).
-  cancel-in-progress: true
+  # A newer run cancels an older one on a PR. On main a running run finishes, and of the pushes
+  # that wait for it only the newest runs (todo X13; ADR 0018 §2), so main gets checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -226,43 +227,6 @@ jobs:
           path: target/xtask/fuzz/
           if-no-files-found: ignore
 
-  # Full Rust and TypeScript checks on hosted Linux Arm64, in addition to ci.yml's
-  # six-platform native Rust matrix. Every code change must pass this job.
-  check-linux:
-    name: Check (Linux ARM64)
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      # Installs exactly what rust-toolchain.toml pins.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
-        with:
-          # ci.yml's Rust job's linux-arm64 leg builds the same and saves this cache on main; this
-          # job only restores it (one cache, not two copies of about 600 MB).
-          cache: true
-          cache-save-if: false
-          cache-shared-key: rust
-          # The tools come from install-tools below on every run.
-          cache-bin: false
-      # Same versions as tools/xtask/src/doctor.rs; xtask fails if they drift.
-      - name: Install cargo-nextest and cargo-deny
-        uses: $/.github/actions/install-tools
-        with:
-          tool: cargo-nextest@0.9.150,cargo-deny@0.20.2
-      # Versions come from package.json and .nvmrc.
-      # The pnpm store is restored on every run and saved only on pushes to main (node-pnpm).
-      - name: Set up Node and pnpm
-        uses: $/.github/actions/node-pnpm
-      # Tauri (apps/desktop/src-tauri) is a workspace member: Linux needs WebKitGTK to build it.
-      - name: Install WebKitGTK (Linux only)
-        uses: $/.github/actions/linux-webkit
-      - run: cargo xtask check
-
   # The desktop app (apps/desktop, ADR 0008) on each OS, in one job so each OS waits for one runner
   # (a Mac's queue is the lane's longest). First the app built the way `tauri build` builds it,
   # without installers (D6b makes those), and checked; then the reader's end-to-end scenarios (D2e)
@@ -374,8 +338,10 @@ jobs:
             echo "::error::the frontend bundle holds the e2e probe or WebdriverIO's plugin"
             exit 1
           fi
-      # The 1,000-page and 1 GB fixtures, generated (never committed) and cached by what writes them:
-      # the example and the crates its bytes come from (path crates aren't in Cargo.lock).
+      # The 1,000-page and 1 GB fixtures, generated (never committed) and cached by their generator:
+      # the example and the xtask code that runs it. They are the reader's input, and an older
+      # writer's bytes are as good a large PDF as a newer one's, so a change to the engine's crates
+      # keeps the entry (X13). Bump v1 to make new ones.
       # The builder's output is the same bytes on every OS, so the three legs share one entry;
       # like the other caches, it is saved only from main.
       - name: Restore the large fixtures
@@ -383,7 +349,7 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: target/fixtures
-          key: desktop-e2e-fixtures-${{ hashFiles('crates/laminapdf-desktop-engine/examples/large_pdf.rs', 'crates/laminapdf/src/**', 'crates/laminapdf-build/src/**', 'crates/laminapdf-cos/src/**', 'crates/laminapdf-model/src/**', 'crates/laminapdf-ops/src/**', 'crates/laminapdf-save/src/**', 'crates/laminapdf-syntax/src/**', 'crates/laminapdf-text/src/**', 'crates/laminapdf-test-fixtures/src/**', 'tools/xtask/src/fixtures.rs', 'Cargo.lock') }}
+          key: desktop-e2e-fixtures-v1-${{ hashFiles('crates/laminapdf-desktop-engine/examples/large_pdf.rs', 'tools/xtask/src/fixtures.rs') }}
           enableCrossOsArchive: true
       - name: Generate the large fixtures
         if: steps.fixtures.outputs.cache-hit != 'true'
@@ -448,9 +414,9 @@ jobs:
           path: target/desktop-e2e/
           if-no-files-found: ignore
 
-  # The whole `cargo xtask check` on Windows x64 (todo X6): the docs, Rust and TypeScript checks,
-  # where the fast lane's Windows legs run only `check rust`. It catches what only Windows breaks:
-  # paths, `pnpm.cmd`, line endings, and the docs and website builds.
+  # The docs and TypeScript checks on Windows x64 (todos X6, X13): what only Windows breaks there,
+  # paths, `pnpm.cmd`, line endings, and the docs and website builds. The fast lane's Windows Rust
+  # legs run `check rust`, so this job doesn't repeat it (X13: in 188 runs it never failed alone).
   check-windows:
     name: Check (Windows x64)
     needs: changes
@@ -471,11 +437,6 @@ jobs:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-key: ${{ runner.os }}-${{ runner.arch }}
           cache-bin: false
-      # Same versions as tools/xtask/src/doctor.rs; xtask fails if they drift.
-      - name: Install cargo-nextest and cargo-deny
-        uses: $/.github/actions/install-tools
-        with:
-          tool: cargo-nextest@0.9.150,cargo-deny@0.20.2
       # Versions come from package.json and .nvmrc.
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
@@ -483,7 +444,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: cargo xtask check
+      - run: cargo xtask check docs
+      - run: cargo xtask check ts
 
   # Four suites in one job, run one after another into one build directory: each takes under a
   # minute and a half, less than waiting for a runner and setting up, and they compile mostly the
@@ -684,7 +646,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [changes, suites, fuzz, check-linux, check-windows, desktop, live-differentials]
+    needs: [changes, suites, fuzz, check-windows, desktop, live-differentials]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -727,7 +689,7 @@ jobs:
             result=$(jq -r --arg job "$job" '.[$job].result' <<<"$NEEDS")
             # Each job follows a flag (todos X9c, X10b): desktop `desktop-run` (false when no leg
             # is left to run); fuzz `rust`; live-differentials `differential`; the others `code`,
-            # since check-linux and check-windows run the whole `cargo xtask check` and the suites
+            # since check-windows runs the docs and TypeScript checks and the suites
             # read both Rust and the TypeScript tests' capability tags.
             needed=$CODE
             case "$job" in
