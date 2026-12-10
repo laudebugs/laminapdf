@@ -335,7 +335,7 @@ function countLine(props: CommentsPanelProps, filtered: boolean, shown: number):
 
 /** The Comments panel (C04). */
 export function CommentsPanel(props: CommentsPanelProps): ReactNode {
-  const { total, groups } = props;
+  const { total, groups, loading = false } = props;
   const shown = groups.flatMap((g) => g.threads);
   // Shown comments that the counts include. "Select all shown" ticks only these; a hidden one is ticked by hand.
   const counted = shown.filter((t) => t.hidden !== true);
@@ -356,7 +356,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
           <p className="paper-comments-count" aria-live="polite">
             {countLine(props, filtered, counted.length)}
           </p>
-          <LoadingStatus loading={props.loading === true} label={laterMessage("comments.loading")} />
+          <LoadingStatus loading={loading} label={laterMessage("comments.loading")} />
         </div>
         <div className="paper-comments-header-buttons">
           <MoreMenu props={props} />
@@ -365,7 +365,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
           )}
         </div>
       </header>
-      {props.loading === true ? (
+      {loading ? (
         <CommentSkeletons />
       ) : empty ? (
         <EmptyState title={laterMessage("comments.empty.title")} headingLevel={3}>

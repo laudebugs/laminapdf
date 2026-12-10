@@ -65,8 +65,9 @@ export function useViewSwitch<View extends string>(
 ): View {
   const [shown, setShown] = useState(view);
   const kind = kindOf(shown, view);
+  // No switch: follow `view` now (React's "adjust state when a prop changes" pattern).
   if (kind === undefined && shown !== view) setShown(view);
-  // The switch runs a frame later, and shows the newest view by then.
+  // The switch runs a frame later, and shows the newest view by then, which this ref holds.
   const latest = useRef(view);
   useLayoutEffect(() => {
     latest.current = view;
@@ -74,5 +75,6 @@ export function useViewSwitch<View extends string>(
   useLayoutEffect(() => {
     if (kind !== undefined) switchView(() => setShown(latest.current), kind);
   }, [kind]);
+  // A switch is pending: keep the old view for the frame the browser captures.
   return kind === undefined ? view : shown;
 }

@@ -28,7 +28,10 @@ const LONGEST_MS = 300;
 /** Durations that are a loop's period, not one change's length: the indeterminate progress bar's. */
 const LOOPS = new Set(["progress-cycle"]);
 
-/** Properties that change an element's size or place in the layout, which motion never animates. */
+/**
+ * Properties that change an element's size or place in the layout, which motion never animates:
+ * `width`, `max-block-size`, `margin-inline`, `inset-inline-start`, `gap`, `grid-template-columns`.
+ */
 const LAYOUT =
   /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|(?:margin|padding|inset)(?:-.+)?|top|right|bottom|left|font-size|line-height|(?:row-|column-)?gap|flex-basis|grid-template-.+)$/;
 
@@ -114,7 +117,9 @@ function items(value: string): string[] {
     if (ch === "," && depth === 0) {
       out.push(current.trim());
       current = "";
-    } else current += ch;
+    } else {
+      current += ch;
+    }
   }
   return [...out, current.trim()];
 }
@@ -123,12 +128,11 @@ function items(value: string): string[] {
 function transitioned(name: string, value: string): string[] {
   if (name === "transition-property") return items(value);
   if (name !== "transition") return [];
-  return items(value).flatMap((item) =>
-    item
-      .split(/\s+/)
-      .filter((word) => /^-?[a-z][\w-]*$/.test(word))
-      .slice(0, 1),
-  );
+  // A shorthand item names its property first: `opacity 120ms ease`.
+  return items(value).flatMap((item) => {
+    const property = item.split(/\s+/).find((word) => /^-?[a-z][\w-]*$/.test(word));
+    return property === undefined ? [] : [property];
+  });
 }
 
 /** A transition of a property that moves layout (keyframes are checked where they are declared). */
@@ -146,11 +150,15 @@ function slow(name: string, value: string): Found {
   if (!/^(transition|animation)(-duration)?$/.test(name)) return [];
   const lengths = items(value).flatMap((item) => {
     const times = [...item.matchAll(/var\(--paper-duration-([\w-]+)\)/g)].map((m) => m[1] ?? "");
+    // A shorthand's first time is its length; a later one is a delay.
     return name.endsWith("-duration") ? times : times.slice(0, 1);
   });
-  return lengths
-    .filter((token) => !LOOPS.has(token) && (MOTION[token as keyof typeof MOTION] ?? 0) > LONGEST_MS)
-    .map((token): [Kind, string] => ["slow", `${name}: duration-${token}`]);
+  return (
+    lengths
+      // The cast is safe: a token MOTION doesn't have reads as undefined, then 0.
+      .filter((token) => !LOOPS.has(token) && (MOTION[token as keyof typeof MOTION] ?? 0) > LONGEST_MS)
+      .map((token): [Kind, string] => ["slow", `${name}: duration-${token}`])
+  );
 }
 
 function transitionAll(name: string, value: string): Found {
@@ -182,9 +190,8 @@ export function offences(css: string): Found {
       ...slow(name, value),
     );
     // A keyframe (from, to, 50%) inside @keyframes: what it sets is what animates.
-    if (media.some((m) => m.startsWith("@keyframes")) && LAYOUT.test(name)) {
-      found.push(["layout", `${media.find((m) => m.startsWith("@keyframes"))}: ${name}`]);
-    }
+    const keyframes = media.find((m) => m.startsWith("@keyframes"));
+    if (keyframes !== undefined && LAYOUT.test(name)) found.push(["layout", `${keyframes}: ${name}`]);
     const guarded = media.some(hoverGuard);
     const shown = selector.replace(/\s+/g, " ");
     if (selector.includes(":hover") && !guarded && !hovers.has(shown)) {

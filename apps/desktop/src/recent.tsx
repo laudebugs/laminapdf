@@ -41,13 +41,12 @@ export function useDesktopRecent(
   toasts: ToastQueue,
   remember: boolean,
 ): DesktopRecent {
-  // Undefined until the list is first read.
-  const [read, setEntries] = useState<readonly RecentFile[] | undefined>(undefined);
-  const entries = read ?? NO_ENTRIES;
+  const [loadedEntries, setLoadedEntries] = useState<readonly RecentFile[] | undefined>(undefined);
+  const entries = loadedEntries ?? NO_ENTRIES;
   const refresh = useCallback(() => {
-    platform.recent.list().then(setEntries, (error: unknown) => {
+    platform.recent.list().then(setLoadedEntries, (error: unknown) => {
       // A list that can't be read shows as empty, not as loading for ever.
-      setEntries((last) => last ?? NO_ENTRIES);
+      setLoadedEntries((last) => last ?? NO_ENTRIES);
       reportError(error);
     });
   }, [platform]);
@@ -69,7 +68,13 @@ export function useDesktopRecent(
   const clear = () => void platform.recent.clear().then(refresh, reportError);
   const home = remember ? (
     <>
-      <RecentList loading={read === undefined} entries={entries} onOpen={open} onClear={clear} onRemove={remove} />
+      <RecentList
+        loading={loadedEntries === undefined}
+        entries={entries}
+        onOpen={open}
+        onClear={clear}
+        onRemove={remove}
+      />
       {noted ? <p className="desktop-privacy">{message("recent.pickerNote")}</p> : null}
       {entries.length === 0 ? null : <p className="desktop-privacy">{message("recent.privacy")}</p>}
     </>

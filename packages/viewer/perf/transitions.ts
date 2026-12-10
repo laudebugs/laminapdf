@@ -13,12 +13,15 @@ import { installEditModeProbe, startFrames, stopFrames, workersQuiet } from "@la
 import type { Browser, Page } from "playwright";
 
 /** One switch's frames, from the action to a moment after the longest motion would end. */
+
+/** Longer than two frames at 60 Hz: a frame a person sees drop. */
+const DROPPED_FRAME_MS = 34;
 export interface SwitchFrames {
   readonly frames: number;
   readonly frameP50Ms: number;
   readonly frameP95Ms: number;
   readonly frameMaxMs: number;
-  /** Frames that took longer than two at 60 Hz: a drop a person can see. */
+  /** Frames that took longer than DROPPED_FRAME_MS: a drop a person can see. */
   readonly over34Ms: number;
 }
 
@@ -61,7 +64,7 @@ async function framesOf(page: Page, act: () => Promise<void>): Promise<SwitchFra
     frameP50Ms: percentile(frameMs, 0.5),
     frameP95Ms: percentile(frameMs, 0.95),
     frameMaxMs: Math.max(0, ...frameMs),
-    over34Ms: frameMs.filter((ms) => ms > 34).length,
+    over34Ms: frameMs.filter((ms) => ms > DROPPED_FRAME_MS).length,
   };
 }
 

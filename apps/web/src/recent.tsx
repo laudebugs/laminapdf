@@ -180,8 +180,8 @@ export function useRecent(
   clearCache: () => Promise<void>,
 ): Recent {
   const [choices, setChoices] = useState(readChoices);
-  const [read, refresh] = useListing(platform);
-  const listing = read ?? NOTHING_LISTED;
+  const [loadedListing, refresh] = useListing(platform);
+  const listing = loadedListing ?? NOTHING_LISTED;
   const { entries } = listing;
   useRecording(platform, engine, state, choices, refresh);
   const clear = useCallback(
@@ -223,7 +223,7 @@ export function useRecent(
   return {
     home: (
       <RecentList
-        loading={read === undefined}
+        loading={loadedListing === undefined}
         entries={entries}
         stoppedAt={listing.stoppedAt}
         continueReading={choices.rememberPositions ? listing.continueReading : undefined}

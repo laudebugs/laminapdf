@@ -666,11 +666,12 @@ function Canvas({
  * document, not through an empty canvas. `opening` is true meanwhile.
  */
 function useSettledState(state: ReaderState): { settled: ReaderState; opening: boolean } {
-  const [settled, setSettled] = useState(state);
+  const [held, setHeld] = useState(state);
   const pending = state.phase === "opening" || state.phase === "needs-password";
-  if (!pending && settled !== state) setSettled(state);
-  const opening = pending && settled.phase === "empty";
-  return { settled: opening ? settled : state, opening };
+  // React's "adjust state when a prop changes" pattern: once nothing is pending, hold the new state.
+  if (!pending && held !== state) setHeld(state);
+  const opening = pending && held.phase === "empty";
+  return { settled: opening ? held : state, opening };
 }
 
 /** Opening a document from the home screen, or closing it back to the home screen; no switch otherwise. */

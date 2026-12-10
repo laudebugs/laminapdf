@@ -31,7 +31,7 @@ const { values } = parseArgs({
     browsers: { type: "string", default: "chromium,firefox,webkit" },
     quick: { type: "boolean", default: false },
     // `--only reload`, `--only redraws`, `--only edit-mode` or `--only transitions`: that scenario
-    // alone, printed as JSON (no summary, no history). The view switches (transitions.ts) run only so.
+    // alone, printed as JSON (no summary, no history). The view switches (transitions.ts) run only under `--only transitions`.
     only: { type: "string" },
     out: { type: "string", default: fileURLToPath(here("../../../target/viewer-perf/")) },
     // `--no-edit-mode`: leave Edit mode out even when the reader is built (the release gate's runs).
