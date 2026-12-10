@@ -11,7 +11,7 @@
 | Branch | `ci/quick-wins` |
 | PR title | `ci: quick wins from the December audit, and todos for the rest` |
 | Size | S (<200) |
-| PR | — |
+| PR | [#1086](https://github.com/laudebugs/laminapdf/pull/1086) |
 
 ## Goal
 
