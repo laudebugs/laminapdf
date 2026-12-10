@@ -10,7 +10,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, type Watched } from "./reader.ts";
+import { clean, load, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -60,7 +60,7 @@ async function edit(bytes: Uint8Array): Promise<Watched & { readonly mirror: str
     const path = new URL(request.url()).pathname;
     if (path.startsWith("/open-fonts")) mirror.push(path);
   });
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(written(bytes, "open-fonts"));
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -100,7 +100,7 @@ async function retype(page: Page, text: string): Promise<void> {
 
 /** Saves (a download) and returns the file. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
