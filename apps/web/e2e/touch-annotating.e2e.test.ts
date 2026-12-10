@@ -10,7 +10,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -161,6 +161,9 @@ async function saved(page: Page) {
   else {
     // A phone keeps Download in the top bar's More while annotating: the annotate bar has the bottom.
     await page.getByRole("banner").getByRole("button", { name: "More" }).click();
+    // In WebKit a press on the item while the menu is still entering can close it without running
+    // the item (#1090): the press waits for the menu to come to rest.
+    await still(page);
     await page.getByRole("menuitem", { name: "Download a copy" }).click();
   }
   const bytes = new Uint8Array(readFileSync(await (await download).path()));
@@ -273,7 +276,13 @@ describe(`Annotating on phones and tablets in ${BROWSER}`, () => {
     const sheet = page.getByRole("region", { name: "Note" });
     await sheet.getByRole("textbox", { name: "Note" }).fill("First thought");
     expect(await sheet.getByRole("heading", { name: "Note" }).count()).toBe(1);
+    // The note is kept as its field loses focus, and the page reads it again: the sheet stays tall
+    // (#1090: it shrank, sliding Close from under a press), and one Close closes it.
+    await sheet.getByRole("textbox", { name: "Note" }).blur();
+    await page.locator('.lamina-annotation[aria-label$="First thought"]').waitFor();
+    expect(await page.locator(".paper-sheet").getAttribute("data-detent")).toBe("large");
     await sheet.getByRole("button", { name: "Close comment" }).click();
+    await sheet.waitFor({ state: "detached" });
     await expect.poll(async () => (await saved(page)).notes, { timeout: 30_000 }).toEqual(["First thought"]);
     await clean(watched);
   });

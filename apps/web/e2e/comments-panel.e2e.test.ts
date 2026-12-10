@@ -89,7 +89,12 @@ describe(`Comments panel in ${BROWSER}`, () => {
     await second.getByRole("button", { name: "Reply", exact: true }).click();
     await soon(() => thread(page, "Second").locator(".paper-comment-reply").count()).toBe(1);
     await thread(page, "Second").getByLabel("Status").selectOption("rejected");
-    await soon(() => thread(page, "Second").getByText("Rejected", { exact: true }).count()).toBe(1);
+    // The header's badge: "Rejected" is also the Status select's own option, always in the page.
+    await soon(() =>
+      thread(page, "Second")
+        .locator(".paper-badge", { hasText: /^Rejected$/ })
+        .count(),
+    ).toBe(1);
     await thread(page, "Second").getByText("Mark as checked").click();
 
     // Filter by status, then search.

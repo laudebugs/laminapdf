@@ -582,7 +582,8 @@ describe("protect", () => {
     const sidebar = page.getByRole("button", { name: "Sidebar" });
     await expect
       .poll(async () => {
-        if ((await outline.count()) === 0 && (await sidebar.getAttribute("aria-pressed")) !== "true") await sidebar.click();
+        if ((await outline.count()) === 0 && (await sidebar.getAttribute("aria-pressed")) !== "true")
+          await sidebar.click();
         return outline.count();
       })
       .toBe(1);

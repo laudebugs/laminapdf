@@ -93,7 +93,10 @@ async function tool(page: Page, name: string, shape?: string): Promise<void> {
     return;
   }
   await toolbar(page).getByRole("button", { name: menu }).click();
-  await page.getByRole("menuitemradio", { name: shape ?? name, exact: true }).click();
+  const item = page.getByRole("menuitemradio", { name: shape ?? name, exact: true });
+  await item.click();
+  // The menu leaves over its exit: a press on the page before it has gone lands on the menu.
+  await item.waitFor({ state: "detached" });
 }
 
 /** The viewport position of (`x`, `y`) points from page 1's top-left. */
