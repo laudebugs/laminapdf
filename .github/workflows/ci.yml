@@ -195,8 +195,8 @@ jobs:
       # Tauri (apps/desktop/src-tauri) is a workspace member: Linux needs WebKitGTK to build it.
       - name: Install WebKitGTK (Linux only)
         uses: $/.github/actions/linux-webkit
-      # Advisories are left to the nightly's `advisories` job (todo X14b): a crate yanked or found
-      # vulnerable overnight would otherwise fail every open PR, whatever it changed.
+      # Advisories are left to the nightly's `advisories` job (why: DENY_ALL_BUT_ADVISORIES in
+      # tools/xtask/src/main.rs).
       - run: cargo xtask check rust
         env:
           LAMINA_PDF_SKIP_ADVISORIES: "1"

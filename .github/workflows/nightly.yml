@@ -1143,7 +1143,7 @@ jobs:
           if-no-files-found: ignore
 
   # The RustSec advisories that pull requests skip (todo X14b): a failure opens the nightly issue,
-  # and the release lane, which calls this workflow, refuses to publish. Linux, no build.
+  # and the release lane, which calls this workflow, refuses to publish. Linux; builds only xtask.
   advisories:
     name: Crate advisories
     runs-on: ubuntu-24.04
@@ -1152,10 +1152,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # No `toolchain` input: installs exactly what rust-toolchain.toml pins.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - name: Set up the host Rust toolchain
+        uses: $/.github/actions/host-rust
         with:
-          cache: false
+          cache: true
+          shared-key: xtask
+          save: "false"
       # Same version as ci.yml's rust job and tools/xtask/src/doctor.rs.
       - name: Install cargo-deny
         uses: $/.github/actions/install-tools

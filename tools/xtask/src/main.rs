@@ -154,7 +154,7 @@ fn main() -> Result<()> {
             cargo_deny(&ws, DENY_EVERY_CHECK)?;
             licenses::check_npm(&ws)
         }
-        ("deny", [check]) if check == "advisories" => cargo_deny(&ws, &["advisories"]),
+        ("deny", [check]) if check == "advisories" => cargo_deny(&ws, DENY_ADVISORIES),
         ("npm-licenses", []) => licenses::check_npm(&ws),
         ("doctor", []) => doctor::run(&ws, false),
         ("doctor", [flag]) if flag == "--install" => doctor::run(&ws, true),
@@ -336,7 +336,7 @@ fn check_rust(ws: &Workspace) -> Result<()> {
         since::check(ws)?;
     }
     let deny_checks = if env::var_os(SKIP_ADVISORIES_ENV).is_some() {
-        DENY_PULL_REQUEST_CHECKS
+        DENY_ALL_BUT_ADVISORIES
     } else {
         DENY_EVERY_CHECK
     };
@@ -561,14 +561,16 @@ fn wasm(ws: &Workspace) -> Result<()> {
 
 const DENY_EVERY_CHECK: &[&str] = &["advisories", "bans", "licenses", "sources"];
 
-/// What a pull request's Rust legs check (todo X14b): every check but advisories. A crate yanked
-/// or found vulnerable overnight would otherwise fail every open pull request at once, whatever
-/// it changed; the nightly's `advisories` job checks them daily and opens an issue instead, and
-/// the release lane still runs all four.
-const DENY_PULL_REQUEST_CHECKS: &[&str] = &["bans", "licenses", "sources"];
+/// What ci.yml's Rust legs check: every check but advisories. A crate yanked or found vulnerable
+/// overnight would otherwise fail every open pull request at once, whatever it changed; the
+/// nightly's `advisories` job checks them daily and opens an issue instead, and the release lane
+/// still runs all four.
+const DENY_ALL_BUT_ADVISORIES: &[&str] = &["bans", "licenses", "sources"];
 
-/// Set by ci.yml's Rust legs, so `check rust` leaves advisories to the nightly. A local run and
-/// the release lane don't set it and check all four.
+pub(crate) const DENY_ADVISORIES: &[&str] = &["advisories"];
+
+/// Set (to any value, `0` included) by ci.yml's Rust legs and the nightly's `rust-macos-x64`, so
+/// `check rust` runs `DENY_ALL_BUT_ADVISORIES`. A local run and the release lane don't set it.
 pub(crate) const SKIP_ADVISORIES_ENV: &str = "LAMINA_PDF_SKIP_ADVISORIES";
 
 pub(crate) fn cargo_deny(ws: &Workspace, checks: &[&str]) -> Result<()> {
