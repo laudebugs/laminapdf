@@ -44,26 +44,33 @@ Round U7 gave Lamina its state model, hover and overlay motion, and reduced moti
 
 ## Tasks
 
-- [ ] Write `docs/guidelines/motion.md`
-- [ ] The view transition helper, with its fallback and reduced-motion check, and the transitions listed above
-- [ ] Press feedback in the shared controls, with the motion rules test extended
-- [ ] The Skeleton component and the panel skeletons
-- [ ] The audit and its fixes
-- [ ] The desktop reader: each transition tried on macOS, Windows and Linux, and the table of what each webview does
-- [ ] A design canvas or short recording for the owner to judge the feel before merging
+- [x] Write `docs/guidelines/motion.md`
+- [x] The view transition helper, with its fallback and reduced-motion check, and the transitions listed above
+- [x] Press feedback in the shared controls, with the motion rules test extended
+- [x] The Skeleton component and the panel skeletons
+- [x] The audit and its fixes
+- [x] The table of what each webview does (`docs/guidelines/motion.md` §7)
+- [ ] The desktop reader: each transition tried by hand on macOS, Windows and Linux (post-merge check: no desktop build fitted on the disk here; the transitions were recorded in WebKit, the engine under macOS's webview)
+- [x] A design canvas or short recording for the owner to judge the feel before merging
+
+## Decisions in the work
+
+- **History and thumbnails have no skeleton.** The history panel reads the edit session from memory and never waits; the Pages tab's thumbnails are usable buttons from the start, with the page's paper as their placeholder (motion.md §5).
+- **The rail and the inspector move with CSS, not a view switch.** A view transition freezes what it captures, so a panel's own slide would play inside a frozen picture (motion.md §3). The inspector is each mode's own, so a switch of mode cross-fades only the mode's toolbar row.
+- **A switch of mode changes the model at once.** Only the row on screen keeps the old toolbar for the captured frame (`useViewSwitch`), so a command that switches mode and then acts finds the new mode entered.
 
 ## Acceptance criteria
 
-- [ ] Every transition finishes within 300 ms and none animates size or layout
-- [ ] With reduced motion on, every view transition is skipped and every skeleton is still
-- [ ] Focus lands on the destination's heading after a transition, as without one
-- [ ] The motion rules test checks the new transitions' property lists
+- [x] Every transition finishes within 300 ms and none animates size or layout
+- [x] With reduced motion on, every view transition is skipped and every skeleton is still
+- [x] Focus lands on the destination's heading after a transition, as without one
+- [x] The motion rules test checks the new transitions' property lists
 - [ ] In the desktop reader, every transition either runs or takes the plain update, on macOS, Windows and Linux, and the desktop e2e suite passes on all three
 - [ ] The owner has approved the feel
 
 ## Post-merge checks
 
-None.
+- Each view switch tried by hand in the desktop reader's nightly build on macOS, Windows and Linux, and Linux measured for dropped frames (WebKitGTK).
 
 ## Tests
 
