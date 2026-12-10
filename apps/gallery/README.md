@@ -8,7 +8,7 @@ The gallery shows every Paper token, icon and `@laminapdf/ui` component in each 
 cargo xtask gallery
 ```
 
-The command builds the token, icon and font packages, then serves the gallery with Vite's dev server. The index page lists every route. Each choice in the bar at the top goes into the URL: the UI theme, the page appearance, the density, the text direction and the motion setting.
+The command builds the token, icon and font packages, then serves the gallery with Vite's dev server. The index page lists every route. Each choice in the bar at the top goes into the URL: the UI theme, the palette, the page appearance, the density, the text direction and the motion setting.
 
 ```text
 http://localhost:5173/?route=buttons&theme=dark&density=touch&dir=rtl
@@ -27,7 +27,7 @@ cargo xtask gallery --test
 The tests run in Docker, in the Playwright image pinned in `package.json` (`config.playwrightImage`; a test fails when it differs from the installed `@playwright/test` version). Fonts, browsers and their rasterisation are then the same on every machine, so screenshots match pixel for pixel. There are three specs:
 
 - `e2e/visual.spec.ts` screenshots every route in Chromium. It covers each UI theme, the touch density at a 390 px phone width, forced colours and right to left, plus every page appearance for page-related routes.
-- `e2e/a11y.spec.ts` runs axe on every route in every theme, in Chromium, Firefox and WebKit, and expects no violations.
+- `e2e/a11y.spec.ts` runs axe on every route in every theme and in every palette, light and dark, in Chromium, Firefox and WebKit, and expects no violations.
 - `e2e/fonts.spec.ts` checks that no request leaves the gallery's origin.
 
 When a test fails, `target/gallery/results/` holds the expected, actual and diff images, and Playwright's HTML report.

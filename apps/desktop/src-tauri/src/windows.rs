@@ -15,7 +15,7 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter as _, EventTarget, Manager as _, Position, Theme, WebviewUrl, WebviewWindowBuilder};
 
 use crate::engine::{DocumentMeta, Engines};
-use crate::prefs::{Prefs, UiTheme};
+use crate::prefs::{Palette, Preferences, Prefs, UiTheme};
 use crate::{DesktopError, MAIN_WINDOW};
 
 /// A tab moved to this window: its document, opened in this window's engine, and the view it
@@ -174,7 +174,7 @@ pub(crate) fn target_window(app: &AppHandle) -> Result<String, DesktopError> {
 pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position>) -> Result<(), DesktopError> {
     let monitor = app.primary_monitor().ok().flatten();
     let (width, height) = crate::first_window_size(monitor);
-    let theme = app.state::<Prefs>().get().theme;
+    let Preferences { theme, palette, .. } = app.state::<Prefs>().get();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(title(None))
         .inner_size(width, height)
@@ -202,7 +202,7 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
     {
         app.state::<Windows>().set_os_theme(os_theme);
     }
-    show_ground(&window, theme, None);
+    show_ground(&window, theme, palette, None);
     let physical = corner.filter(|at| matches!(at, Position::Physical(_)));
     if let Some(at) = physical
         && let Err(error) = window.set_position(at)
@@ -226,38 +226,38 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
     Ok(())
 }
 
-/// Paper's `ground` (packages/tokens) in the light and dark themes, which the window shows until
-/// the webview paints: a dark window then opens dark, not white (motion plan §5).
-const GROUND_LIGHT: Color = Color(0xF7, 0xF4, 0xEE, 0xFF);
-const GROUND_DARK: Color = Color(0x1E, 0x1D, 0x1A, 0xFF);
-
-/// The ground colour a window shows under the OS's `theme`. The webview paints over it with the
-/// app's own theme.
-fn ground(theme: Theme) -> Color {
-    if theme == Theme::Dark {
-        GROUND_DARK
-    } else {
-        GROUND_LIGHT
-    }
+/// The palette's `ground` (packages/tokens) in light and dark, which the window shows until the
+/// webview paints: a dark Forest window then opens dark green, not white (motion plan §5).
+const fn ground(palette: Palette, theme: Theme) -> Color {
+    let [light, dark] = match palette {
+        Palette::Paper => [[0xF7, 0xF4, 0xEE], [0x1E, 0x1D, 0x1A]],
+        Palette::Clay => [[0xFA, 0xF3, 0xE8], [0x2A, 0x1E, 0x16]],
+        Palette::Plum => [[0xF6, 0xEE, 0xF2], [0x24, 0x14, 0x1F]],
+        Palette::Amethyst => [[0xF4, 0xEB, 0xFB], [0x1C, 0x0F, 0x2B]],
+        Palette::Forest => [[0xEE, 0xF3, 0xEC], [0x14, 0x20, 0x1A]],
+        Palette::HighContrast => [[0xFF, 0xFF, 0xFF], [0x00, 0x00, 0x00]],
+    };
+    let [r, g, b] = if matches!(theme, Theme::Dark) { dark } else { light };
+    Color(r, g, b, 0xFF)
 }
 
-/// Gives a window, and its webview, the ground colour of `theme` (or `os_theme` / the OS's theme
-/// when following the system) until the webview paints: as it is built, on a theme preference
-/// change, and when the OS's theme changes (`lib.rs`'s window events).
-pub(crate) fn show_ground(window: &tauri::WebviewWindow, theme: UiTheme, os_theme: Option<Theme>) {
+/// Gives a window, and its webview, the ground colour of `palette` in `theme` (or `os_theme` /
+/// the OS's theme when following the system) until the webview paints: as it is built, on a
+/// theme or palette preference change, and when the OS's theme changes (`lib.rs`'s window events).
+pub(crate) fn show_ground(window: &tauri::WebviewWindow, theme: UiTheme, palette: Palette, os_theme: Option<Theme>) {
     let effective = theme
         .window_theme()
         .or(os_theme)
         .or_else(|| window.theme().ok())
         .unwrap_or(Theme::Light);
-    if let Err(error) = window.set_background_color(Some(ground(effective))) {
+    if let Err(error) = window.set_background_color(Some(ground(palette, effective))) {
         tracing::warn!("could not set the window's background colour: {error}");
     }
 }
 
-/// Applies `theme` to a window's native chrome (title bar on Windows/macOS, GTK dark variant on
-/// Linux where supported) and its ground colour.
-pub(crate) fn apply_theme(app: &AppHandle, window: &tauri::WebviewWindow, theme: UiTheme) {
+/// Applies the mode `theme` to a window's native chrome (title bar on Windows/macOS, GTK dark variant on
+/// Linux where supported) and `palette`'s ground colour.
+pub(crate) fn apply_look(app: &AppHandle, window: &tauri::WebviewWindow, theme: UiTheme, palette: Palette) {
     // On Linux, `tao`'s `set_theme(None)` forces `gtk_application_prefer_dark_theme(false)` (Light)
     // instead of following the desktop portal; restore the last observed OS theme when available.
     let target = match theme.window_theme() {
@@ -269,22 +269,22 @@ pub(crate) fn apply_theme(app: &AppHandle, window: &tauri::WebviewWindow, theme:
         tracing::warn!("could not set the window's theme: {error}");
     }
     if target.is_some() {
-        show_ground(window, theme, target);
+        show_ground(window, theme, palette, target);
     } else {
         // `set_theme(None)` runs asynchronously on the main thread; read `window.theme()` after it
         // settles so `show_ground` never sees the previous explicit theme on macOS/Windows.
         let win = window.clone();
-        if let Err(error) = app.run_on_main_thread(move || show_ground(&win, theme, None)) {
+        if let Err(error) = app.run_on_main_thread(move || show_ground(&win, theme, palette, None)) {
             tracing::warn!("could not schedule ground update: {error}");
-            show_ground(window, theme, None);
+            show_ground(window, theme, palette, None);
         }
     }
 }
 
-/// Applies `theme` to every open window.
-pub(crate) fn apply_theme_to_all(app: &AppHandle, theme: UiTheme) {
+/// Applies the mode `theme` and `palette` to every open window.
+pub(crate) fn apply_look_to_all(app: &AppHandle, theme: UiTheme, palette: Palette) {
     for window in app.webview_windows().values() {
-        apply_theme(app, window, theme);
+        apply_look(app, window, theme, palette);
     }
 }
 
@@ -294,11 +294,11 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
     let Some(webview) = app.get_webview_window(label) else {
         return;
     };
-    let pref = app.state::<Prefs>().get().theme;
-    match pref.window_theme() {
+    let Preferences { theme, palette, .. } = app.state::<Prefs>().get();
+    match theme.window_theme() {
         None => {
             app.state::<Windows>().set_os_theme(os_theme);
-            show_ground(&webview, pref, Some(os_theme));
+            show_ground(&webview, theme, palette, Some(os_theme));
         }
         Some(wanted) => {
             if cfg!(target_os = "linux") && os_theme != wanted {
@@ -307,7 +307,7 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
                     tracing::warn!("could not re-apply the window's theme: {error}");
                 }
             }
-            show_ground(&webview, pref, Some(wanted));
+            show_ground(&webview, theme, palette, Some(wanted));
         }
     }
 }
@@ -515,10 +515,39 @@ mod tests {
     #[test]
     fn the_window_ground_should_be_the_tokens_ground() {
         let tokens = include_str!("../../../../packages/tokens/src/generated/tokens.css");
-        let hex = |Color(r, g, b, _): Color| format!("--paper-ground: #{r:02X}{g:02X}{b:02X};");
-        for theme in [Theme::Light, Theme::Dark] {
-            let wanted = hex(ground(theme));
-            assert!(tokens.contains(&wanted), "tokens.css has no {wanted}");
+        // The declarations of the block that opens with `selector`.
+        let block = |selector: &str| {
+            let start = tokens
+                .find(&format!("{selector} {{"))
+                .unwrap_or_else(|| panic!("no block {selector}"));
+            let rest = &tokens[start..];
+            &rest[..rest.find('}').unwrap()]
+        };
+        // Paper's blocks are the themes'; each other palette's carry its data-palette.
+        let mut palettes = vec![(
+            Palette::Paper,
+            ":where(:root, [data-theme=\"light\"])".to_owned(),
+            ":where([data-theme=\"dark\"])".to_owned(),
+        )];
+        for (palette, name) in [
+            (Palette::Clay, "clay"),
+            (Palette::Plum, "plum"),
+            (Palette::Amethyst, "amethyst"),
+            (Palette::Forest, "forest"),
+            (Palette::HighContrast, "high-contrast"),
+        ] {
+            palettes.push((
+                palette,
+                format!(":where([data-palette=\"{name}\"])"),
+                format!(":where([data-theme=\"dark\"][data-palette=\"{name}\"])"),
+            ));
+        }
+        for (palette, light, dark) in palettes {
+            for (theme, selector) in [(Theme::Light, &light), (Theme::Dark, &dark)] {
+                let Color(r, g, b, _) = ground(palette, theme);
+                let wanted = format!("--paper-ground: #{r:02X}{g:02X}{b:02X};");
+                assert!(block(selector).contains(&wanted), "{selector} has no {wanted}");
+            }
         }
     }
 }

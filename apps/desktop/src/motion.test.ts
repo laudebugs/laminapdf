@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { reducesMotion } from "./motion.ts";
 
 describe("reducesMotion", () => {
-  it("follows the system's setting while Settings says Match system", () => {
+  it("follows the system's setting while Settings says Match this device", () => {
     expect([reducesMotion("system", true), reducesMotion("system", false), reducesMotion("system", null)]).toEqual([
       true,
       false,

@@ -1,8 +1,8 @@
-// The app's look (R10, R11, plan §5.5): the UI theme, the accent and reduced motion, set as
-// attributes on the root element so switching only swaps CSS custom properties (no re-render).
-// The tokens read `data-theme` (none: match the system) and `data-accent`; the shell's styles read
-// `data-motion="reduce"` as they read `prefers-reduced-motion`. The page's own colours are the page
-// appearance's, never these.
+// The app's look (R10, R11, UI/UX plan §5.5 and §6; design language §2.9): the mode, the palette, the accent and reduced
+// motion, set as attributes on the root element so switching only swaps CSS custom properties (no
+// re-render). The tokens read `data-theme` (the mode; none: match the device), `data-palette`
+// (none: Paper) and `data-accent`; the shell's styles read `data-motion="reduce"` as they read
+// `prefers-reduced-motion`. The page's own colours are the page appearance's, never these.
 
 import { Icon } from "@laminapdf/icons/react";
 import type { ReactNode } from "react";
@@ -12,14 +12,27 @@ import { message } from "../messages.js";
 import { suppressMotion } from "../motion.js";
 import { useMediaQuery } from "../state/hooks.js";
 
-/** The UI themes; `system` follows the system's light or dark. */
-export const UI_THEMES = ["light", "dark", "high-contrast", "system"] as const;
-/** A UI theme. */
+/**
+ * The modes, which Settings shows as Mode and stores as `theme`: `system` follows the device's light
+ * or dark. Before the palettes, `high-contrast` was a theme too; `parseAppearance` moves it.
+ */
+export const UI_THEMES = ["light", "dark", "system"] as const;
+/** A mode: light, dark or the device's. */
 export type UiTheme = (typeof UI_THEMES)[number];
 
-/** Whether `value` is a known UI theme. */
+/** Whether `value` is a known mode. */
 export function isUiTheme(value: unknown): value is UiTheme {
   return UI_THEMES.includes(value as UiTheme);
+}
+
+/** The palettes (design language §2.9), each in light and dark. Paper is Lamina's own look. */
+export const UI_PALETTES = ["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+/** A palette. */
+export type Palette = (typeof UI_PALETTES)[number];
+
+/** Whether `value` is a known palette. */
+export function isPalette(value: unknown): value is Palette {
+  return UI_PALETTES.includes(value as Palette);
 }
 
 /** The accent colours (design language §2.8). */
@@ -39,20 +52,34 @@ export type Motion = (typeof MOTIONS)[number];
 
 /** The app-wide look and the keyboard setting stored beside it. */
 export interface Appearance {
+  /** The mode: light, dark or the device's. */
   readonly theme: UiTheme;
+  /** The palette: Paper, or one that brings its own accent. */
+  readonly palette: Palette;
+  /** Paper's accent; the other palettes bring their own. */
   readonly accent: Accent;
   readonly motion: Motion;
   /** Whether single-key shortcuts (Page Down, +, ?) are on (WCAG 2.1.4). */
   readonly singleKeys: boolean;
 }
 
-/** The look before anyone chooses: the system's theme, teal, the system's motion, single keys on. */
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", accent: "teal", motion: "system", singleKeys: true };
+/** The look before anyone chooses: the device's mode, Paper in teal, the system's motion, single keys on. */
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: "system",
+  palette: "paper",
+  accent: "teal",
+  motion: "system",
+  singleKeys: true,
+};
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
   values.includes(value as T) ? (value as T) : fallback;
 
-/** An appearance from stored JSON; anything missing or unknown takes its default. */
+/**
+ * An appearance from stored JSON; anything missing or unknown takes its default. A stored
+ * `high-contrast` theme, from before the palettes, opens as the High contrast palette in the
+ * device's mode.
+ */
 export function parseAppearance(stored: string | null): Appearance {
   let value: Record<string, unknown> = {};
   try {
@@ -62,8 +89,10 @@ export function parseAppearance(stored: string | null): Appearance {
     // A damaged entry is the default look.
   }
   const d = DEFAULT_APPEARANCE;
+  const wasHighContrastTheme = value.theme === "high-contrast";
   return {
     theme: oneOf(UI_THEMES, value.theme, d.theme),
+    palette: wasHighContrastTheme ? "high-contrast" : oneOf(UI_PALETTES, value.palette, d.palette),
     accent: oneOf(ACCENTS, value.accent, d.accent),
     motion: oneOf(MOTIONS, value.motion, d.motion),
     singleKeys: typeof value.singleKeys === "boolean" ? value.singleKeys : d.singleKeys,
@@ -71,13 +100,13 @@ export function parseAppearance(stored: string | null): Appearance {
 }
 
 /**
- * What `appearance` is set to, in one line for a phone's list of Settings sections: the theme, the
- * accent and single-key shortcuts ("Match system · Green · Shortcuts on"). High contrast has no
- * accent of its own.
+ * What `appearance` is set to, in one line for a phone's list of Settings sections: the mode, the
+ * palette, Paper's accent and single-key shortcuts ("Match this device · Paper · Green · Shortcuts
+ * on"). The other palettes have no accent to choose.
  */
 export function appearanceSummary(appearance: Appearance): string {
-  const parts = [message(`appearance.theme.${appearance.theme}`)];
-  if (appearance.theme !== "high-contrast") parts.push(message(`appearance.accent.${appearance.accent}`));
+  const parts = [message(`appearance.theme.${appearance.theme}`), message(`appearance.palette.${appearance.palette}`)];
+  if (appearance.palette === "paper") parts.push(message(`appearance.accent.${appearance.accent}`));
   parts.push(message(appearance.singleKeys ? "appearance.summary.shortcutsOn" : "appearance.summary.shortcutsOff"));
   return parts.join(" · ");
 }
@@ -85,14 +114,22 @@ export function appearanceSummary(appearance: Appearance): string {
 /** Sets `appearance` on `root` (the document element): what the tokens and styles read. */
 export function applyAppearance(root: HTMLElement, appearance: Appearance): void {
   const theme = appearance.theme === "system" ? null : appearance.theme;
-  if (root.getAttribute("data-theme") !== theme || root.getAttribute("data-accent") !== appearance.accent) {
-    suppressMotion(root);
-  }
-  if (theme === null) root.removeAttribute("data-theme");
-  else root.setAttribute("data-theme", theme);
+  const palette = appearance.palette === "paper" ? null : appearance.palette;
+  const changesLook =
+    root.getAttribute("data-theme") !== theme ||
+    root.getAttribute("data-palette") !== palette ||
+    root.getAttribute("data-accent") !== appearance.accent;
+  if (changesLook) suppressMotion(root);
+  setOrRemove(root, "data-theme", theme);
+  setOrRemove(root, "data-palette", palette);
   root.setAttribute("data-accent", appearance.accent);
   if (appearance.motion === "reduce") root.setAttribute("data-motion", "reduce");
   else root.removeAttribute("data-motion");
+}
+
+function setOrRemove(element: HTMLElement, name: string, value: string | null): void {
+  if (value === null) element.removeAttribute(name);
+  else element.setAttribute(name, value);
 }
 
 /** Props of the appearance controls. */
@@ -103,10 +140,9 @@ export interface AppearanceFieldsProps {
   readonly onChange: (appearance: Appearance) => void;
 }
 
-/** Theme and accent (R10's first two sections): each choice applies at once. */
+/** Mode, palette and accent (R10's first sections): each choice applies at once. */
 export function AppearanceFields({ appearance, onChange }: AppearanceFieldsProps): ReactNode {
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
-  const highContrast = appearance.theme === "high-contrast";
   return (
     <>
       <RadioGroup
@@ -123,23 +159,88 @@ export function AppearanceFields({ appearance, onChange }: AppearanceFieldsProps
           </Radio>
         ))}
       </RadioGroup>
+      <PaletteGroup
+        value={appearance.palette}
+        accent={appearance.accent}
+        onChange={(palette) => onChange({ ...appearance, palette })}
+      />
       <AccentGroup
         value={appearance.accent}
-        isDisabled={highContrast}
+        palette={appearance.palette}
         onChange={(accent) => onChange({ ...appearance, accent })}
       />
     </>
   );
 }
 
-/** The accent swatches: radios named by their colour, each drawn in its own accent. */
-function AccentGroup(props: { value: Accent; isDisabled: boolean; onChange: (accent: Accent) => void }): ReactNode {
+/**
+ * The palette cards: radios named by their palette, each showing a small reader in that palette,
+ * light and dark. Paper's previews take the chosen accent.
+ */
+function PaletteGroup(props: { value: Palette; accent: Accent; onChange: (palette: Palette) => void }): ReactNode {
+  return (
+    <AriaRadioGroup
+      className="paper-radio-group paper-colour-palette-group"
+      value={props.value}
+      onChange={(palette) => props.onChange(palette as Palette)}
+    >
+      <Label className="paper-field-label">{message("appearance.palette")}</Label>
+      <div className="paper-colour-palette-options">
+        {UI_PALETTES.map((palette) => (
+          <AriaRadio key={palette} value={palette} className="paper-colour-palette-card">
+            <span className="paper-colour-palette-previews" aria-hidden="true">
+              <PalettePreview palette={palette} mode="light" accent={props.accent} />
+              <PalettePreview palette={palette} mode="dark" accent={props.accent} />
+            </span>
+            <span className="paper-colour-palette-name">
+              {message(`appearance.palette.${palette}`)}
+              {props.value === palette ? <Icon name="check" /> : null}
+            </span>
+          </AriaRadio>
+        ))}
+      </div>
+      <Text slot="description" className="paper-field-help">
+        {message("appearance.palette.help")}
+      </Text>
+    </AriaRadioGroup>
+  );
+}
+
+/**
+ * A reader in miniature, drawn in `palette`'s `mode`: top bar, rail, a page on the gutter and the
+ * inspector. Its own `data-*` attributes give it that palette's tokens wherever it sits.
+ */
+function PalettePreview(props: { palette: Palette; mode: "light" | "dark"; accent: Accent }): ReactNode {
+  // No data-palette is Paper: Paper's data-theme block declares every token, so it overrides a
+  // palette the app's root has. The other palettes bring their own accent, so only Paper takes one.
+  const attributes = props.palette === "paper" ? { "data-accent": props.accent } : { "data-palette": props.palette };
+  return (
+    <span className="paper-colour-palette-preview" data-theme={props.mode} {...attributes}>
+      <span className="paper-colour-palette-preview-bar">
+        <span className="paper-colour-palette-preview-line" />
+        <span className="paper-colour-palette-preview-accent" />
+      </span>
+      <span className="paper-colour-palette-preview-rail" />
+      <span className="paper-colour-palette-preview-gutter">
+        <span className="paper-colour-palette-preview-page" />
+      </span>
+      <span className="paper-colour-palette-preview-inspector">
+        <span className="paper-colour-palette-preview-line" />
+        <span className="paper-colour-palette-preview-accent" />
+      </span>
+    </span>
+  );
+}
+
+/** The accent swatches: radios named by their colour, each drawn in its own accent. Paper's only. */
+function AccentGroup(props: { value: Accent; palette: Palette; onChange: (accent: Accent) => void }): ReactNode {
+  const paletteHasOwnAccent = props.palette !== "paper";
   return (
     <AriaRadioGroup
       className="paper-radio-group paper-accent-group"
       orientation="horizontal"
       value={props.value}
-      isDisabled={props.isDisabled}
+      isDisabled={paletteHasOwnAccent}
       onChange={(accent) => props.onChange(accent as Accent)}
     >
       <Label className="paper-field-label">{message("appearance.accent")}</Label>
@@ -163,7 +264,9 @@ function AccentGroup(props: { value: Accent; isDisabled: boolean; onChange: (acc
         </span>
       </div>
       <Text slot="description" className="paper-field-help">
-        {message(props.isDisabled ? "appearance.accent.highContrast" : "appearance.accent.help")}
+        {paletteHasOwnAccent
+          ? message("appearance.accent.fromPalette", { palette: message(`appearance.palette.${props.palette}`) })
+          : message("appearance.accent.help")}
       </Text>
     </AriaRadioGroup>
   );
@@ -195,7 +298,7 @@ export function MotionField({ value, onChange }: MotionFieldProps): ReactNode {
   );
 }
 
-/** Settings' "Appearance and accessibility" section: theme, accent, motion and single-key shortcuts. */
+/** Settings' "Appearance and accessibility" section: mode, palette, accent, motion and single-key shortcuts. */
 export function AppearanceSettings({ appearance, onChange }: AppearanceFieldsProps): ReactNode {
   return (
     <div className="paper-settings-fields">

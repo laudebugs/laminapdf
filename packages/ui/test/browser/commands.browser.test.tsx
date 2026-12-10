@@ -90,7 +90,8 @@ const INLINE: Partial<Record<CommandId, string>> = {
   "view.reader-line-spacing": "Line spacing loose",
   "view.reader-line-length": "Line length wide",
   "view.page-appearance": "Page appearance sepia",
-  "view.theme": "Theme dark",
+  "view.theme": "Mode dark",
+  "view.palette": "Palette forest",
   "view.accent": "Accent colour plum",
 };
 
@@ -128,6 +129,8 @@ describe("RegistryPalette", () => {
       };
       expectArgs("view.page-layout", "two-up");
       expectArgs("view.reader-line-spacing", "loose");
+      expectArgs("view.theme", "dark");
+      expectArgs("view.palette", "forest");
       expectArgs("view.reader-line-length", "wide");
       expectArgs("file.open-url", "https://example.com/a.pdf");
       expect(new Set(calls.map((c) => c.id)).size).toBe(calls.length);
@@ -137,8 +140,8 @@ describe("RegistryPalette", () => {
     });
   }
 
-  it("ran all 71 commands across the parts", () => {
-    expect(ranInPart.flat()).toHaveLength(71);
+  it("ran all 72 commands across the parts", () => {
+    expect(ranInPart.flat()).toHaveLength(72);
   });
 
   it("goes to a page and zooms in one step, and runs nothing for arguments that don't parse", async () => {

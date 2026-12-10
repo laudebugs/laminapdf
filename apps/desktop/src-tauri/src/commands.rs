@@ -617,10 +617,10 @@ pub(crate) fn set_preferences(
     value: Preferences,
 ) {
     let was = prefs.replace(value);
-    if was.theme != value.theme {
-        crate::windows::apply_theme_to_all(&app, value.theme);
+    if (was.theme, was.palette) != (value.theme, value.palette) {
+        crate::windows::apply_look_to_all(&app, value.theme, value.palette);
     }
-    // Every window shows them (Settings, Theme, Motion), not only the one that changed them.
+    // Every window shows them (Settings, Mode, Palette, Motion), not only the one that changed them.
     if let Err(error) = app.emit(PREFERENCES_EVENT, value) {
         tracing::warn!("could not tell the windows the preferences changed: {error}");
     }

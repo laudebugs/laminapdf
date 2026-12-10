@@ -56,6 +56,10 @@ describe("the pre-paint script", () => {
       '{"theme":"high-contrast","accent":"plum","motion":"reduce"}',
       '{"theme":"light","accent":"green","motion":"system"}',
       '{"theme":"system","accent":"teal"}',
+      '{"theme":"dark","palette":"amethyst","accent":"blue"}',
+      '{"theme":"light","palette":"paper"}',
+      '{"theme":"high-contrast","palette":"clay"}',
+      '{"palette":"neon"}',
       '{"theme":"sepia","accent":"red","motion":"fast"}',
     ];
     for (const stored of values) expect(prePaint(stored), String(stored)).toEqual(app(stored));
