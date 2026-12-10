@@ -10,10 +10,10 @@ Import the stylesheet once, from your app's entry module or main stylesheet:
 import "@laminapdf/tokens/tokens.css";
 ```
 
-Then add as many as three attributes. The theme and the accent go on the same element, usually `<html>`; the page appearance goes on the element that holds the pages:
+Then add as many as four attributes. The theme, the palette and the accent go on the same element, usually `<html>`; the page appearance goes on the element that holds the pages:
 
 ```html
-<html data-theme="dark" data-accent="plum">
+<html data-theme="dark" data-palette="forest">
   <main data-page-appearance="sepia">…</main>
 </html>
 ```
@@ -21,17 +21,19 @@ Then add as many as three attributes. The theme and the accent go on the same el
 | Attribute | Values | Without it |
 | --- | --- | --- |
 | `data-theme` | `light`, `dark`, `high-contrast` | Light, or dark when the system prefers dark |
-| `data-accent` | `teal`, `blue`, `plum`, `green` | Teal. High contrast ignores the accent |
+| `data-palette` | `clay`, `plum`, `amethyst`, `forest`, `high-contrast` | Paper. `data-theme` picks the palette's light or dark set |
+| `data-accent` | `teal`, `blue`, `plum`, `green` | Teal. Only Paper reads it: every other palette, and the `high-contrast` theme, has its own |
 | `data-page-appearance` | `original`, `sepia`, `dark`, `high-contrast` | Original |
 
-Forced colours (Windows contrast themes) switch to the high-contrast tokens whatever `data-theme` says. Every selector in the stylesheet sits inside `:where()`, so the blocks win by their order alone and any rule of yours overrides them.
+The `high-contrast` theme maps every token to a system colour (`Canvas`, `CanvasText`); the `high-contrast` palette has fixed black-and-white values in light and dark. Forced colours (Windows contrast themes) switch to the system colours whatever `data-theme` and `data-palette` say. Every selector in the stylesheet sits inside `:where()`, so the blocks win by their order alone and any rule of yours overrides them.
 
-In TypeScript, the same values come as constants. `THEMES` and `PAGE_APPEARANCES` hold one record per accent, so a renderer can read a page's paper and selection tint without a stylesheet:
+In TypeScript, the same values come as constants. `THEMES` and `PAGE_APPEARANCES` hold one record per accent, so a renderer can read a page's paper and selection tint without a stylesheet. `PALETTES` holds each palette's light and dark set:
 
 ```ts
-import { cssVar, PAGE_APPEARANCES, SPACE, THEMES } from "@laminapdf/tokens";
+import { cssVar, PAGE_APPEARANCES, PALETTES, SPACE, THEMES } from "@laminapdf/tokens";
 
 THEMES.dark.blue.accent; // "#91B3DC"
+PALETTES.forest.dark.ground; // "#14201A"
 PAGE_APPEARANCES.sepia.teal["selection-tint"]; // "#C5CCBE"
 SPACE[16]; // 16 (px)
 cssVar("surface"); // "var(--paper-surface)"
@@ -45,7 +47,8 @@ The tokens come in three layers, and each layer reads only the one below it. Pri
 
 | Group in `tokens.json` | Becomes | Example |
 | --- | --- | --- |
-| `theme.<theme>` and `accent.<accent>.<light or dark>` | The semantic colours and shadows | `--paper-surface` |
+| `theme.<theme>` and `accent.<accent>.<light or dark>` | Paper's semantic colours and shadows | `--paper-surface` |
+| `palette.<palette>.<light or dark>` | A whole set of the same names for each other palette, under `data-palette` | `--paper-surface` |
 | `accent.<accent>.page` | Each page appearance's tint of the accent | `--paper-page-sepia-selection-tint` |
 | `appearance.<appearance>` | The page colours, under `data-page-appearance` | `--paper-page-ink` |
 | Computed by the generator (`scripts/page-marks.ts`) | How the viewer's marks land on each appearance's colours: the selection overlay (the accent at the opacity of its tint), the find marks' blend and fills | `--paper-page-selection-overlay`, `--paper-page-find-blend` |
@@ -75,7 +78,7 @@ The package's tests run the same generator with `--check` first, so a stale outp
 | `followsAccent` | On a page token that aliases the Teal accent's page tint: the generator writes one value per accent |
 | `reducedMotion` | The value under reduced motion: a duration, or a number for `motion-scale` and `motion-travel`. Both `prefers-reduced-motion` and Settings' Reduce motion (`[data-motion="reduce"]`) apply it. |
 
-A colour's role decides what it owes the contrast test. A `text`, `boundary` or `focus` colour declares at least one pair. Each `background` colour has at least one pair measured on it. A `decorative` colour, such as a hairline, needs no pair. So a new colour can't skip the test: the test fails until the colour has a role and the pairs that role needs.
+A palette's colour takes the role and pairs of Paper's colour of the same name and mode, unless it declares its own, so every palette owes the pairs Paper does. A colour's role decides what it owes the contrast test. A `text`, `boundary` or `focus` colour declares at least one pair. Each `background` colour has at least one pair measured on it. A `decorative` colour, such as a hairline, needs no pair. So a new colour can't skip the test: the test fails until the colour has a role and the pairs that role needs.
 
 ## Declaring a contrast pair
 
@@ -92,4 +95,4 @@ Each pair names the background the colour sits on and the ratio it needs:
 
 A short name such as `{surface}` means that token in the same theme and accent, or in the same page appearance. A full path such as `{appearance.original.paper}` means that token anywhere. `kind` is `text` (the default, at least 4.5:1), `boundary` or `focus` (at least 3:1), following WCAG 2.2's success criteria 1.4.3 and 1.4.11. A translucent background, such as `hover`, names what it sits `over`, and the test composites it first. A pair marked `"decorative": true` or `"exempt": "<reason>"` is measured and reported but never fails. `fg` replaces the token as the foreground, for pairs such as page ink on a highlight colour.
 
-The tests measure every pair in both themes with all four accents, and in every page appearance. They fail with a list of the pairs below their minimum. [`CONTRAST.md`](CONTRAST.md) lists every pair and its ratio, one column per accent. Pairs of system colours read `browser` there: the browser tests measure them in Chromium, Firefox and WebKit with each engine's own system colours.
+The tests measure every pair in both themes with all four accents, in every palette light and dark, and in every page appearance. They fail with a list of the pairs below their minimum. [`CONTRAST.md`](CONTRAST.md) lists every pair and its ratio, one column per accent. Pairs of system colours read `browser` there: the browser tests measure them in Chromium, Firefox and WebKit with each engine's own system colours.

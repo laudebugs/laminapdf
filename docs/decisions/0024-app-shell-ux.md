@@ -239,7 +239,8 @@ U1b registered these 39 commands, U2a added the five below `selection.actions` (
 | `view.rotate-display` | Rotate view | `clockwise` or `counter-clockwise` | — | View menu |
 | `view.page-layout` | Page layout | `single`, `two-up`, `continuous` | — | View settings |
 | `view.page-appearance` | Page appearance | `original`, `sepia`, `dark`, `high-contrast` | — | View settings |
-| `view.theme` | Theme | `light`, `dark`, `high-contrast`, `system` | — | View settings |
+| `view.theme` | Mode | `light`, `dark`, `system` | — | View settings |
+| `view.palette` | Palette | `paper`, `clay`, `plum`, `amethyst`, `forest`, `high-contrast` | — | View settings |
 | `view.accent` | Accent colour | `teal`, `blue`, `plum`, `green` | — | View settings |
 | `view.settings` | View settings | — | — | Top bar |
 | `app.settings` | Settings | — | ⌘, / Ctrl , (desktop app) | View settings; Help menu |
