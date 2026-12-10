@@ -274,6 +274,32 @@ describe("Menu", () => {
   });
 });
 
+describe("A disabled item's reason", () => {
+  it("wraps within the menu's width instead of widening it", async () => {
+    const reason =
+      "This file's permissions don't allow inserting, rotating or deleting pages. Enter its permissions password (Protection in the status bar) to lift its limits.";
+    renderIn(
+      <MenuTrigger>
+        <IconButton label="More" icon="more" />
+        <Menu
+          aria-label="More"
+          items={[
+            { id: "print", label: "Print…" },
+            { id: "rotate", label: "Rotate page right", isDisabled: true, disabledReason: reason },
+          ]}
+          onAction={() => {}}
+          platform="other"
+        />
+      </MenuTrigger>,
+    );
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const menu = role("menu") as HTMLElement;
+    // The 260 px menu width, plus a little for the popover's padding and border.
+    expect(menu.getBoundingClientRect().width).toBeLessThan(300);
+  });
+});
+
 describe("A menu taller than the window", () => {
   it("scrolls inside its border instead of spilling past it", async () => {
     const items = Array.from({ length: 40 }, (_, n) => ({ id: `item-${n}`, label: `Item ${n + 1}` }));

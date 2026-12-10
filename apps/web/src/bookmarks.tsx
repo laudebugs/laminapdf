@@ -379,9 +379,11 @@ export function OutlineEditing(props: OutlineEditingProps): ReactNode {
       ) : (
         props.view
       )}
-      <Button size={26} variant="ghost" icon="bookmark" onPress={() => setOn(!on)}>
-        {bookmarkWords(on ? "bookmarks.done" : "bookmarks.start")}
-      </Button>
+      <div className="paper-bookmarks-toggle">
+        <Button size={26} variant="ghost" icon="bookmark" onPress={() => setOn(!on)}>
+          {bookmarkWords(on ? "bookmarks.done" : "bookmarks.start")}
+        </Button>
+      </div>
     </>
   );
 }

@@ -158,25 +158,27 @@ export function StampPicker(props: StampPickerProps): ReactNode {
           <p className="paper-stamp-note">{laterMessage("stamps.dynamic.note")}</p>
         </TabPanel>
         <TabPanel id="custom">
-          <Button size={30} icon="image" onPress={props.onAdd}>
-            {laterMessage("stamps.custom.add")}
-          </Button>
-          {props.custom.length === 0 ? (
-            <p className="paper-stamp-note">{laterMessage("stamps.custom.empty")}</p>
-          ) : (
-            <ul className="paper-stamp-list">
-              {props.custom.map((stamp) => (
-                <CustomRow
-                  key={stamp.id}
-                  stamp={stamp}
-                  onChoose={() => props.onChoose({ kind: "custom", id: stamp.id })}
-                  onRename={(name) => props.onRename(stamp.id, name)}
-                  onRemove={() => props.onRemove(stamp.id)}
-                />
-              ))}
-            </ul>
-          )}
-          <p className="paper-stamp-note">{laterMessage("stamps.custom.note")}</p>
+          <div className="paper-stamp-custom-panel">
+            <Button size={30} icon="image" onPress={props.onAdd}>
+              {laterMessage("stamps.custom.add")}
+            </Button>
+            {props.custom.length === 0 ? (
+              <p className="paper-stamp-note">{laterMessage("stamps.custom.empty")}</p>
+            ) : (
+              <ul className="paper-stamp-list">
+                {props.custom.map((stamp) => (
+                  <CustomRow
+                    key={stamp.id}
+                    stamp={stamp}
+                    onChoose={() => props.onChoose({ kind: "custom", id: stamp.id })}
+                    onRename={(name) => props.onRename(stamp.id, name)}
+                    onRemove={() => props.onRemove(stamp.id)}
+                  />
+                ))}
+              </ul>
+            )}
+            <p className="paper-stamp-note">{laterMessage("stamps.custom.note")}</p>
+          </div>
         </TabPanel>
       </SegmentedTabs>
     </div>

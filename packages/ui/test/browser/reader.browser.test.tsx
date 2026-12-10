@@ -707,6 +707,31 @@ describe("OpenDropZone", () => {
     await expect.poll(() => opened).toEqual(["report.pdf"]);
   });
 
+  it("scrolls when its Recent list runs past a short window, though the canvas clips its overflow", () => {
+    const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 1 }));
+    renderIn(
+      <PlatformProvider platform={fakePlatform()}>
+        <main className="paper-reader-canvas" style={{ blockSize: 400, overflow: "hidden" }}>
+          <OpenDropZone reader={reader} keys="other" focusHeading={false}>
+            <ul>
+              {Array.from({ length: 30 }, (_, n) => `Recent file ${n + 1}.pdf`).map((name) => (
+                <li key={name} style={{ blockSize: 40 }}>
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </OpenDropZone>
+        </main>
+      </PlatformProvider>,
+    );
+    const area = document.querySelector<HTMLElement>(".paper-open-scroll");
+    if (area === null) throw new Error("no scroll area");
+    area.scrollTop = area.scrollHeight;
+    const last = [...document.querySelectorAll("li")].at(-1)?.getBoundingClientRect();
+    const canvas = document.querySelector(".paper-reader-canvas")?.getBoundingClientRect();
+    expect(last && canvas && last.bottom <= canvas.bottom + 1).toBe(true);
+  });
+
   it("moves focus to its heading only when the shell asks, after a close (R19), with Choose a file still the next stop", async () => {
     home();
     expect(document.activeElement).toBe(document.body);

@@ -173,6 +173,8 @@ function PageMarksMenu(): ReactNode {
               isDisabled={view.availability.state === "disabled"}
               className="paper-menu-item"
             >
+              {/* The icon column's space, as \`menuItem\` keeps it: without it the label falls into the 16 px column. */}
+              <span className="paper-menu-icon" />
               <Text slot="label" className="paper-menu-label">
                 {laterMessage(PAGE_MARKS_MENU[at]?.label ?? "pagemarks.menu")}
               </Text>

@@ -138,6 +138,23 @@ describe(`The Page marks dialog in ${BROWSER}`, () => {
     await browser?.close();
   });
 
+  it("keeps each of the Page marks menu's items on one line", async () => {
+    const watched = await edit(manyPages(3));
+    const { page } = watched;
+    await toolbar(page).getByRole("button", { name: "Page marks", exact: true }).click();
+    const items = page.getByRole("menuitem");
+    await items.first().waitFor();
+    for (const item of await items.all()) {
+      const label = item.locator(".paper-menu-label");
+      const [height, lineHeight] = await label.evaluate((element) => [
+        element.getBoundingClientRect().height,
+        Number.parseFloat(getComputedStyle(element).lineHeight),
+      ]);
+      expect(height, (await label.textContent()) ?? "").toBeLessThan(lineHeight * 1.5);
+    }
+    await clean(watched);
+  });
+
   it("[cap B.10 web round-trip] adds a watermark to every page, then edits it and removes it from Manage page marks after a save and reopen", async () => {
     const watched = await edit(manyPages(24));
     const { page } = watched;

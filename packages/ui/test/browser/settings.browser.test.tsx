@@ -179,3 +179,32 @@ function row(settings: HTMLElement, name: string): HTMLElement {
   if (found === undefined) throw new Error(`no row for ${name}`);
   return found;
 }
+
+describe("the accent swatches", () => {
+  /** A computed rgb() colour's relative luminance. */
+  const luminance = (css: string): number => {
+    const [r = 0, g = 0, b = 0] = (css.match(/[\d.]+/g) ?? []).map(Number).map((c) => c / 255);
+    return [r, g, b]
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+  };
+
+  for (const theme of ["light", "dark"] as const) {
+    it(`draws the check on the chosen accent so it shows, in the ${theme} theme`, () => {
+      for (const accent of ["teal", "blue", "plum", "green"] as const) {
+        renderIn(<AppearanceSettings appearance={{ ...DEFAULT_APPEARANCE, accent }} onChange={() => {}} />, {
+          theme,
+        });
+        const dot = document.querySelector<HTMLElement>(".paper-accent-swatch[data-selected] .paper-accent-dot");
+        if (dot === null) throw new Error("no chosen swatch");
+        const [hi, lo] = [
+          luminance(getComputedStyle(dot).backgroundColor),
+          luminance(getComputedStyle(dot).color),
+        ].sort((x, y) => y - x);
+        // A graphic against its background: 3:1 (WCAG 1.4.11).
+        expect(((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05), accent).toBeGreaterThanOrEqual(3);
+        cleanup();
+      }
+    });
+  }
+});
