@@ -13,7 +13,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 const SCHEMAS = new URL("../../../crates/", import.meta.url);
@@ -149,7 +149,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
 /** Opens `bytes` as "Q3 report.pdf" and waits for its first page. */
 async function open(page: Page, bytes: Buffer): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles({ name: "Q3 report.pdf", mimeType: "application/pdf", buffer: bytes });
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -177,7 +177,7 @@ async function pick(page: Page, label: string | RegExp): Promise<void> {
 
 /** Presses the dialog's primary button `name` and waits for the download it starts. */
 async function exported(page: Page, name: string): Promise<{ download: Download; bytes: Buffer }> {
-  const download = page.waitForEvent("download", { timeout: 60_000 });
+  const download = started(page.waitForEvent("download", { timeout: 60_000 }));
   await page.getByRole("dialog", { name: "Export" }).getByRole("button", { name }).click();
   const done = await download;
   return { download: done, bytes: readFileSync(await done.path()) };
@@ -327,6 +327,7 @@ describe(`export in ${BROWSER}`, () => {
     await page.getByRole("dialog", { name: "Export" }).getByRole("button", { name: "Export 40 pages" }).click();
     await page.getByRole("button", { name: "Cancel export" }).click();
     await expect.poll(() => page.getByRole("button", { name: "Cancel export" }).count()).toBe(0);
+    // A fixed wait: a cancelled export must never download, so the test gives a late one a second.
     await page.waitForTimeout(1_000);
     expect(downloaded).toBe(false);
     await clean(watched);
@@ -363,14 +364,14 @@ describe(`export in ${BROWSER}`, () => {
     await page.getByRole("button", { name: "Organise", exact: true }).click();
     await page.locator(".paper-page-tile").nth(2).waitFor();
     await page.getByRole("button", { name: "Insert", exact: true }).click();
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("menuitem", { name: "New PDF from images…" }).click();
     await (await chooser).setFiles([
       { name: "front.png", mimeType: "image/png", buffer: png(200, 30, 30) },
       { name: "back.png", mimeType: "image/png", buffer: png(30, 30, 200) },
     ]);
     const dialog = page.getByRole("dialog", { name: "New PDF from images" });
-    const download = page.waitForEvent("download", { timeout: 60_000 });
+    const download = started(page.waitForEvent("download", { timeout: 60_000 }));
     await dialog.getByRole("button", { name: "Make a PDF of 2 images" }).click();
     const done = await download;
     expect(done.suggestedFilename()).toBe("front.pdf");

@@ -11,7 +11,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, fromMore, load } from "./reader.ts";
+import { clean, fromMore, load, started } from "./reader.ts";
 
 const origin = inject("origin");
 const FILE = new URL("../../../fixtures/golden/tagged-report.pdf", import.meta.url);
@@ -56,7 +56,7 @@ describe(`link editing in ${BROWSER}`, () => {
       viewport: { width: 1280, height: 900 },
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(FILE.pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
@@ -91,7 +91,7 @@ describe(`link editing in ${BROWSER}`, () => {
     await unsaved(page, 2);
     await panel.getByRole("button", { name: "Done" }).click();
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const saved = new Uint8Array(readFileSync(await (await download).path()));
 

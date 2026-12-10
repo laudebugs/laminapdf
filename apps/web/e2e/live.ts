@@ -107,6 +107,7 @@ async function main(): Promise<void> {
       refused = 0;
     }
     console.log(`waiting for ${origin}: ${last}`);
+    // A fixed wait: this loop is the poll, against a deploy that answers nothing until it is up.
     await new Promise((resolve) => setTimeout(resolve, EVERY_MS));
   }
   const minutes = LIMIT_MS / 60_000;

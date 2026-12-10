@@ -85,6 +85,7 @@ tasks:
                     measure packages/wasm/dist/ (raw, gzip, brotli; glue min+gzip), write
                     target/size-report.json, fail above packages/wasm/size-budgets.json
   deny              cargo-deny (licences, advisories, bans, sources) + npm licence check
+  deny advisories   cargo-deny's advisories only (the nightly's daily check; PRs skip it)
   npm-licenses      npm licence check only (pnpm licenses list)
   docs-links [--external [--cache <file>]] [--json]
                     check every relative link and #anchor in the tracked Markdown files;

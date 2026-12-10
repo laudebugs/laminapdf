@@ -11,7 +11,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -57,7 +57,7 @@ async function edit(file: URL | Uint8Array): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1000 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file instanceof URL ? file.pathname : written(file));
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -95,7 +95,7 @@ async function undoAndRedo(page: Page): Promise<void> {
 
 /** Saves (a download) and returns the file. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
@@ -224,7 +224,7 @@ describe(`The Page marks dialog in ${BROWSER}`, () => {
     const dialog = dialogOf(page, "Page marks");
     await dialog.waitFor();
     await dialog.getByText("Image…", { exact: true }).click();
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await dialog.getByRole("button", { name: "Choose picture…", exact: true }).click();
     await (await chooser).setFiles(PHOTO.pathname);
     await dialog.getByText(/^Picture: /).waitFor();
@@ -265,6 +265,8 @@ describe(`The Page marks dialog in ${BROWSER}`, () => {
     await dialog.waitFor();
     // The page shows "Page 3 of 24" at the bottom centre: the default page number, at the right, clears it.
     const notice = dialog.getByText(/already shows a page number/);
+    // A fixed wait: the notice is worked out after the dialog opens and must not show, so the
+    // test gives it half a second to appear.
     await page.waitForTimeout(500);
     await expect.poll(() => notice.count()).toBe(0);
     const centre = dialog.getByRole("textbox", { name: "Footer, centre", exact: true });

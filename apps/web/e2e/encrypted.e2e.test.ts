@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { load as loadPage, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { load as loadPage, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -43,7 +43,7 @@ describe(`encrypted files in ${BROWSER}`, () => {
 
   /** Chooses `file` with Choose a file. */
   async function choose({ page }: Watched, file: URL): Promise<void> {
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(file.pathname);
   }

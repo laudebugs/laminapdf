@@ -53,6 +53,9 @@
 #   viewer-perf   the viewer harness and Edit mode's scenarios in Chromium and Firefox on hosted
 #                 Ubuntu, each figure recorded in the bench-data history; regressions are reported
 #                 in its artefact, never an issue yet (`cargo xtask viewer-perf --record`; #1043, E19f)
+#   advisories    cargo-deny's RustSec advisories for both workspaces (`cargo xtask deny
+#                 advisories`; todo X14b): pull requests skip them, so a crate yanked or found
+#                 vulnerable fails here, once a day, and opens the issue, not every open PR
 #   rust-macos-x64  `cargo xtask check rust` on macOS x64, after the benchmarks and never when the
 #                 release lane calls this workflow: ci.yml runs that leg only on pushes to main
 #                 (todo X9a). It's the one job here that `cargo xtask nightly` doesn't run, since it
@@ -377,6 +380,8 @@ jobs:
     env:
       # As in the fast lane: no retries (.config/nextest.toml, ADR 0018 §4).
       NEXTEST_PROFILE: ci
+      # The `advisories` job checks them once for the whole run.
+      LAMINA_PDF_SKIP_ADVISORIES: "1"
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -417,6 +422,7 @@ jobs:
         desktop-reload,
         forced-failure,
         wasm,
+        advisories,
       ]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -1136,6 +1142,29 @@ jobs:
           path: target/nightly/proof/
           if-no-files-found: ignore
 
+  # The RustSec advisories that pull requests skip (todo X14b): a failure opens the nightly issue,
+  # and the release lane, which calls this workflow, refuses to publish. Linux; builds only xtask.
+  advisories:
+    name: Crate advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the host Rust toolchain
+        uses: $/.github/actions/host-rust
+        with:
+          cache: true
+          shared-key: xtask
+          save: "false"
+      # Same version as ci.yml's rust job and tools/xtask/src/doctor.rs.
+      - name: Install cargo-deny
+        uses: $/.github/actions/install-tools
+        with:
+          tool: cargo-deny@0.20.2
+      - run: cargo xtask deny advisories
+
   # workflow_dispatch with force-failure: checks the issue-on-failure path end to end.
   forced-failure:
     name: Forced failure (on request)
@@ -1176,6 +1205,7 @@ jobs:
         proof,
         rust-macos-x64,
         forced-failure,
+        advisories,
       ]
     # Never for a caller that passed `record: false` (the release lane fails on its own result),
     # nor for a run someone cancelled. A job that hit its timeout-minutes ends `cancelled`, not

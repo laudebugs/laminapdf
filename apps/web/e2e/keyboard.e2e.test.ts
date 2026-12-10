@@ -7,7 +7,7 @@ import { platform } from "node:process";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { load, WITHOUT_PICKER } from "./reader.ts";
+import { load, started, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FILE = new URL("../../../fixtures/corpus/outline.pdf", import.meta.url).pathname;
@@ -67,7 +67,7 @@ describe(`the reader from the keyboard in ${BROWSER}`, () => {
     });
     // Open: Tab to Choose a file, then Enter.
     await tabTo(page, "Choose a file");
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.keyboard.press("Enter");
     await (await chooser).setFiles(FILE);
     await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
