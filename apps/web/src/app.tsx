@@ -54,6 +54,8 @@ import {
   useReaderState,
   useShell,
   useStoreState,
+  useViewSwitch,
+  type ViewSwitchKind,
 } from "@laminapdf/ui";
 import type { HistoryState, Viewer } from "@laminapdf/viewer";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -632,27 +634,50 @@ function Canvas({
 }): ReactNode {
   const { reader } = engine;
   const linkProblem = useStoreState(engine, (s) => s.linkProblem);
-  const closed = useClosed(state.phase, linkProblem !== undefined);
+  const { settled, opening } = useSettledState(state);
+  // The engine's state as the canvas shows it: opening and closing a document switch views.
+  const shown = useViewSwitch(settled, documentSwitch);
+  const closed = useClosed(shown.phase, linkProblem !== undefined);
   return (
     <>
-      {state.phase === "empty" && linkProblem === undefined ? (
-        <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed}>
+      {shown.phase === "empty" && linkProblem === undefined ? (
+        <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed} busy={opening}>
           {recent}
           <p className="web-privacy">{message("reader.open.privacy")}</p>
         </OpenDropZone>
       ) : null}
-      {state.phase === "empty" && linkProblem !== undefined ? (
+      {shown.phase === "empty" && linkProblem !== undefined ? (
         <RemoteFailure
           reason={linkProblem}
           onHome={() => engine.dismissLinkProblem()}
           onChooseFile={() => void reader.openFromPicker()}
         />
       ) : null}
-      {state.phase === "error" ? <Failure state={state} reader={reader} copy={copy} /> : null}
-      <ViewerHost viewer={viewer} visible={state.phase === "open"} covered={readerMode.on} />
-      {state.phase === "open" ? readerMode.view : null}
+      {shown.phase === "error" ? <Failure state={shown} reader={reader} copy={copy} /> : null}
+      <ViewerHost viewer={viewer} visible={shown.phase === "open"} covered={readerMode.on} />
+      {shown.phase === "open" ? readerMode.view : null}
     </>
   );
+}
+
+/**
+ * `state`, except while a document chosen on the home screen opens (or asks for its password):
+ * then the home screen's state stays, so the canvas switches from the home screen straight to the
+ * document, not through an empty canvas. `opening` is true meanwhile.
+ */
+function useSettledState(state: ReaderState): { settled: ReaderState; opening: boolean } {
+  const [settled, setSettled] = useState(state);
+  const pending = state.phase === "opening" || state.phase === "needs-password";
+  if (!pending && settled !== state) setSettled(state);
+  const opening = pending && settled.phase === "empty";
+  return { settled: opening ? settled : state, opening };
+}
+
+/** Opening a document from the home screen, or closing it back to the home screen; no switch otherwise. */
+function documentSwitch(from: ReaderState, to: ReaderState): ViewSwitchKind | undefined {
+  if (from.phase === "empty" && to.phase === "open") return "open";
+  if (from.phase === "open" && to.phase === "empty") return "close";
+  return undefined;
 }
 
 /**

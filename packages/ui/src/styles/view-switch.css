@@ -1,0 +1,97 @@
+/* View switches (docs/guidelines/motion.md §3; switchView in view-switch.ts). While the root
+   carries data-view-switch, the root itself is left out of the capture: the chrome and the page
+   canvas keep drawing live under the transition and take every click, and only the parts a kind
+   names move. A switch is never run under reduced motion, so nothing here needs a reduced form. */
+@layer paper.components {
+  :root[data-view-switch] {
+    view-transition-name: none;
+    /* Which way "forward" points: the document comes in from the end of the line. */
+    --ui-view-sign: 1;
+  }
+
+  :root[data-view-switch]:dir(rtl) {
+    --ui-view-sign: -1;
+  }
+
+  /* The pseudo-elements cover the window; clicks go through them to the live page. */
+  :root[data-view-switch]::view-transition {
+    pointer-events: none;
+  }
+
+  /* Opening, closing and the Reader toggle swap what the canvas holds. */
+  :root:is([data-view-switch="open"], [data-view-switch="close"], [data-view-switch="reader"]) .paper-reader-canvas {
+    view-transition-name: paper-view;
+  }
+
+  :root[data-view-switch]::view-transition-group(paper-view) {
+    animation-duration: var(--paper-duration-view);
+  }
+
+  :root[data-view-switch]::view-transition-old(paper-view) {
+    animation: paper-view-out var(--paper-duration-exit-panel) var(--paper-ease-exit) both;
+  }
+
+  :root[data-view-switch]::view-transition-new(paper-view) {
+    animation: paper-view-in var(--paper-duration-view) var(--paper-ease-enter) both;
+  }
+
+  /* Opening a document moves forward: it comes in from the end of the line. Closing one moves
+     back: the home screen comes in from the start. The Reader toggle's column rises a little. */
+  :root[data-view-switch="open"] {
+    --ui-view-from: calc(var(--paper-space-16) * var(--ui-view-sign)) 0;
+  }
+
+  :root[data-view-switch="close"] {
+    --ui-view-from: calc(var(--paper-space-16) * var(--ui-view-sign) * -1) 0;
+  }
+
+  :root[data-view-switch="reader"] {
+    --ui-view-from: 0 var(--paper-space-8);
+  }
+
+  /* A mode switch cross-fades the mode's toolbar row and the inspector in place; the page stays
+     still and live, since the canvas is never captured. */
+  :root[data-view-switch="mode"] {
+    .paper-reader-secondary {
+      view-transition-name: paper-mode-row;
+    }
+
+    .paper-inspector {
+      view-transition-name: paper-inspector;
+    }
+  }
+
+  :root[data-view-switch]::view-transition-group(paper-mode-row),
+  :root[data-view-switch]::view-transition-group(paper-inspector) {
+    animation: none;
+  }
+
+  :root[data-view-switch]::view-transition-old(paper-mode-row),
+  :root[data-view-switch]::view-transition-old(paper-inspector) {
+    animation: paper-view-out var(--paper-duration-exit-small) var(--paper-ease-exit) both;
+  }
+
+  :root[data-view-switch]::view-transition-new(paper-mode-row),
+  :root[data-view-switch]::view-transition-new(paper-inspector) {
+    animation: paper-view-fade-in var(--paper-duration-enter-small) var(--paper-ease-enter) both;
+  }
+
+  @keyframes paper-view-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes paper-view-in {
+    from {
+      opacity: 0;
+      translate: var(--ui-view-from, 0);
+    }
+  }
+
+  @keyframes paper-view-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

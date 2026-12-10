@@ -459,7 +459,7 @@ export {
   type ShellLayoutState,
 } from "./shell/layout.js";
 export { LeftRail, type LeftRailProps, RAIL_DRAWER_QUERY, type RailTab } from "./shell/left-rail.js";
-export { ModeRegistry, type ModesState, type ShellMode } from "./shell/modes.js";
+export { type ModeChangeRunner, ModeRegistry, type ModesState, type ShellMode } from "./shell/modes.js";
 export {
   type MoreItems,
   MoreSheet,
@@ -487,4 +487,4 @@ export {
   transition,
 } from "./state/reader-machine.js";
 export type { InteractionMode, InteractionModes, ToolHost, ToolModule, ToolsState } from "./tools/tools.js";
-export { switchView } from "./view-switch.js";
+export { switchView, useViewSwitch, type ViewSwitchKind } from "./view-switch.js";

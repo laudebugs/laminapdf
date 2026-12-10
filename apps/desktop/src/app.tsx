@@ -35,6 +35,8 @@ import {
   ToastRegion,
   useFind,
   useStoreState,
+  useViewSwitch,
+  type ViewSwitchKind,
 } from "@laminapdf/ui";
 import { registerEditCommands } from "@laminapdf/ui/editing";
 import type { ThumbnailStrip, Viewer } from "@laminapdf/viewer";
@@ -359,6 +361,8 @@ function useKeepFocus(
  */
 export function App({ platform, info, keys, engine }: AppProps): ReactNode {
   const w = useDesktopWindow(platform, keys, engine);
+  // Opening a document from the start screen, and closing the last one, switch views.
+  const shows = useViewSwitch(w.shows, startScreenSwitch);
   return (
     <CommandsProvider
       registry={w.commands.registry}
@@ -398,7 +402,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           />
         }
       >
-        {w.shows.startScreen ? (
+        {shows.startScreen ? (
           <OpenDropZone reader={w.reader} keys={keys}>
             {w.home.recent.home}
           </OpenDropZone>
@@ -415,7 +419,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           />
         ) : null}
         {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
-        <ViewerHost viewer={engine?.viewer} visible={w.shows.viewer && w.lost === undefined} covered={w.reading.on} />
+        <ViewerHost viewer={engine?.viewer} visible={shows.viewer && w.lost === undefined} covered={w.reading.on} />
         {w.open && w.lost === undefined ? w.reading.view : null}
         <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
         <DesktopContentMode
@@ -435,6 +439,13 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
       </WindowOverlays>
     </CommandsProvider>
   );
+}
+
+/** The start screen giving way to a document, or the last document giving way to the start screen. */
+function startScreenSwitch(from: ShownParts, to: ShownParts): ViewSwitchKind | undefined {
+  if (from.startScreen && !to.startScreen && to.viewer) return "open";
+  if (from.viewer && !from.startScreen && to.startScreen) return "close";
+  return undefined;
 }
 
 /** The window's top bar: document controls, View settings popover and More › Settings. */
@@ -766,16 +777,20 @@ function Failure({
   );
 }
 
+/** What the window's canvas shows. */
+interface ShownParts {
+  readonly startScreen: boolean;
+  readonly viewer: boolean;
+  readonly hasTabs: boolean;
+}
+
 /**
  * Whether the window shows its start screen and its viewer. With tabs open, a document that is
  * opening (a tab shown, a file opened) replaces the one on screen: the viewer stays and the start
  * screen doesn't flash. A hide and show within one frame would also leave the viewer without the
  * size it waits for.
  */
-function useShownParts(
-  phase: ReaderState["phase"],
-  tabs: WindowTabs | undefined,
-): { startScreen: boolean; viewer: boolean; hasTabs: boolean } {
+function useShownParts(phase: ReaderState["phase"], tabs: WindowTabs | undefined): ShownParts {
   const hasTabs = useStoreState(tabs ?? NO_TABS, (s) => s.tabs.length > 0);
   const between = phase === "opening" && hasTabs;
   return {

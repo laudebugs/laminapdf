@@ -81,6 +81,9 @@
   --paper-duration-view: 250ms;
   --paper-duration-link-preview-delay: 300ms;
   --paper-motion-scale: 0.97;
+  --paper-duration-skeleton-delay: 150ms;
+  --paper-duration-highlight: 1800ms;
+  --paper-motion-press-scale: 0.96;
   --paper-motion-travel: 1;
   --paper-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --paper-ease-enter: cubic-bezier(0, 0, 0.2, 1);
@@ -1542,6 +1545,7 @@
   :where(:root) {
     --paper-duration-progress-cycle: 0ms;
     --paper-motion-scale: 1;
+    --paper-motion-press-scale: 1;
     --paper-motion-travel: 0;
   }
 }
@@ -1550,5 +1554,6 @@
 :where([data-motion="reduce"]) {
   --paper-duration-progress-cycle: 0ms;
   --paper-motion-scale: 1;
+  --paper-motion-press-scale: 1;
   --paper-motion-travel: 0;
 }

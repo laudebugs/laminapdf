@@ -25,12 +25,23 @@ export interface OpenDropZoneProps {
    * focus doesn't vanish with the control that closed the document.
    */
   focusHeading?: boolean;
+  /**
+   * A document chosen here is opening: the screen stays until it is open, so the two can switch
+   * views, but takes no more clicks or keys.
+   */
+  busy?: boolean;
 }
 
 const PASTE = { mac: "Mod+V", other: "Mod+V" };
 
 /** The home screen's drop zone and Choose a file; the whole window takes drops and pastes while it shows. */
-export function OpenDropZone({ reader, keys, children, focusHeading = false }: OpenDropZoneProps): ReactNode {
+export function OpenDropZone({
+  reader,
+  keys,
+  children,
+  focusHeading = false,
+  busy = false,
+}: OpenDropZoneProps): ReactNode {
   const platform = usePlatform();
   const heading = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -65,7 +76,7 @@ export function OpenDropZone({ reader, keys, children, focusHeading = false }: O
   return (
     // The scroll area fills the reader's canvas, which clips its overflow for the page viewer, so
     // a long Recent list scrolls with the window's scrollbar at the canvas's edge.
-    <div className="paper-open-scroll">
+    <div className="paper-open-scroll" inert={busy} aria-busy={busy || undefined}>
       <section className="paper-open" aria-labelledby={heading}>
         <h1 id={heading} ref={headingRef} tabIndex={-1} className="paper-open-heading">
           {message("reader.open.heading")}

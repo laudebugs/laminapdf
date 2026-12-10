@@ -138,12 +138,11 @@ export function LeftRail({ layout, tabs }: LeftRailProps): ReactNode {
     );
   }
   if (!drawer) {
-    if (!open) return null;
+    // The docked rail stays for its exit after it closes (Presence), sliding out at its width.
     return (
-      <nav className="paper-left-rail" aria-label={message("reader.sidebar")} style={{ inlineSize: `${width}px` }}>
-        <RailTabs layout={layout} tabs={tabs} />
-        <ResizeHandle layout={layout} width={width} />
-      </nav>
+      <Presence value={open} exit="panel">
+        {() => <DockedRail layout={layout} tabs={tabs} width={width} />}
+      </Presence>
     );
   }
   // The drawer stays for its exit after it closes (Presence), sliding out over its fading scrim.
@@ -151,6 +150,22 @@ export function LeftRail({ layout, tabs }: LeftRailProps): ReactNode {
     <Presence value={open} exit="panel">
       {() => <RailDrawer layout={layout} tabs={tabs} />}
     </Presence>
+  );
+}
+
+/** The rail docked beside the canvas, `width` px wide, with its resize handle. */
+function DockedRail({ layout, tabs, width }: LeftRailProps & { width: number }): ReactNode {
+  const exiting = useExiting();
+  return (
+    <nav
+      className="paper-left-rail"
+      aria-label={message("reader.sidebar")}
+      style={{ inlineSize: `${width}px` }}
+      {...exitingAttributes(exiting)}
+    >
+      <RailTabs layout={layout} tabs={tabs} />
+      <ResizeHandle layout={layout} width={width} />
+    </nav>
   );
 }
 
