@@ -87,7 +87,7 @@ pnpm --filter @laminapdf/viewer perf -- --browsers chromium --only edit-mode  # 
                              #   against apps/web/dist (`cargo xtask web build` first); `--only reload`: the content edit's reload
 cargo xtask desktop-reload [--gate] [--quick]  # the desktop's touched-page reload after an edit (E6f): the page in view turned in files of
                              #   about 1, 10 and 100 MB, then the twentieth turn and a turn after a 2 MB picture on the 10 MB file (E19a, reported), and a move back
-                             #   over those twenty turns as one walk and as twenty undos (E19g, reported),
+                             #   over those twenty turns as one `EditCall::Walk` and as twenty single undos (E19g, reported),
                              #   native PDFium (fetched), figures in target/desktop-reload/; --gate fails a
                              #   median over its recorded baseline + 20 % (at least 10 ms) (packages/viewer/perf/reload.json); --quick skips it
 cargo xtask viewer-perf --gate  # the reader's release gate (C7c): three full Chromium runs, each figure's median against

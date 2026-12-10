@@ -70,14 +70,14 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 
 ## Post-merge checks
 
-- [ ] The nightly's desktop bench records the move over 20 steps, and its figure goes in [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) (the bench needs the fetched PDFium and its large files, which this branch's machine had no disk for)
-- [ ] Checked by hand in the built desktop app: place, move, undo, redo and go to a step in the History tab on three pages after scrolling through fifty; the unsaved mark, Undo and Redo behave as before (moved here from the acceptance criteria: the desktop app couldn't be built on this branch's machine, which was out of disk; the unit, engine and WebdriverIO tests cover the behaviour)
+- [ ] The nightly's desktop bench records the move over 20 steps, and its figure goes in [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness). This branch's machine had no disk for the fetched PDFium and the bench's large files.
+- [ ] Checked by hand in the built desktop app: place, move, undo, redo and go to a step in the History tab on three pages after scrolling through fifty; the unsaved mark, Undo and Redo behave as before. Moved from the acceptance criteria because this branch's machine was out of disk and couldn't build the app. Unit, engine and WebdriverIO tests cover the behaviour.
 
 ## Decisions in the work
 
 - **An urgent page read goes with the document jobs**, ahead of the tiles on screen, so a read a person waits on never queues behind them.
-- **A walk that fails after a skipped move ends early** instead of being taken back: the skipped move left the model nothing to take back, and the history can't learn which step it was. The engine answers with the moves it made, and the webview makes the next move alone, whose failure it takes back step by step as before. Any other failure takes the walk back whole.
-- **The root's read of the reader store stays whole**: the reader's store doesn't change on an edit, so an edit renders the root only through `editing.tsx`, which now reads only whether anything is unsaved.
+- **A walk that fails after a skipped move ends early** instead of being taken back: the skipped move left the model nothing to take back, and the history can't tell which step was skipped. The engine reports the moves it made; the webview's next call then starts at the failing move and, when that fails, takes the move back step by step as before. Any other failure takes the walk back whole.
+- **The root still reads the whole reader store**: an edit doesn't change that store, so an edit renders the root only through `editing.tsx`, which now reads only whether anything is unsaved.
 
 ## Tests
 

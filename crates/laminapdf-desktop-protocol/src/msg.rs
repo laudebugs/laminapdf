@@ -345,10 +345,10 @@ pub enum EditCall {
     /// changes.
     Security,
     /// Undo or redo `steps` transactions in one call, as a move through the History tab does, and
-    /// draw the pages once after the last: how each went is in [`EditReport::walked`]. A move that
-    /// fails takes back the ones before it, so the document is as it was; after a skipped move,
-    /// which leaves nothing to take back, the walk ends before the failing one instead, and
-    /// `walked` is shorter than `steps`.
+    /// draw the pages once after the last: how each went is in [`EditReport::walked`]. If a step
+    /// fails, the walk takes back the steps before it, leaving the document as it was. If an
+    /// earlier step was skipped and left nothing to take back, the walk instead stops before the
+    /// failing step, and `walked` is shorter than `steps`.
     Walk {
         /// Undo or redo.
         way: HistoryWay,
@@ -369,7 +369,7 @@ pub enum HistoryWay {
 }
 
 impl HistoryWay {
-    /// The way that takes a move this way back: redo for an undo, undo for a redo.
+    /// The way that takes back a move made this way: redo for an undo, undo for a redo.
     #[must_use]
     pub const fn opposite(self) -> Self {
         match self {
@@ -451,8 +451,8 @@ pub struct EditReport {
     /// its limits forbid (`forbidden`), a change waiting for the save (`pending`) and whether it asks
     /// for a password to open (`needsPassword`).
     pub security: Option<String>,
-    /// How each undo or redo of an [`EditCall::Walk`] went, in order (fewer than it asked for when
-    /// it ended early); empty for any other call.
+    /// How each undo or redo of an [`EditCall::Walk`] went, in order; shorter than `steps` if the
+    /// walk ended early, and empty for any other call.
     pub walked: Vec<Reversal>,
 }
 
@@ -615,8 +615,9 @@ pub enum ToEngine {
         doc: DocId,
         /// What to read.
         query: Query,
-        /// A person waits on it (a press on a page not read yet). Edit mode's reads of a page
-        /// otherwise wait for the visible tiles; every other read goes first anyway.
+        /// Someone is waiting on this read, such as a press on a page not read yet, so it goes
+        /// before the visible tiles. Without it, Edit mode's page reads wait for those tiles;
+        /// other reads never do.
         urgent: bool,
     },
     /// Give `doc`'s edit session the document `source` as a source of pages to insert, replace

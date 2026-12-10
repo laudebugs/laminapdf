@@ -158,8 +158,8 @@ pub(crate) fn run(
 ///
 /// A move that fails after a skipped one ends the walk there instead: the skipped move left the
 /// model no entry to take back, so the report says how the moves before the failure went
-/// (`walked` is shorter than `steps`), and the caller makes the next move alone, whose failure it
-/// can take back step by step.
+/// (`walked` is shorter than `steps`). The caller's next call starts at the failing move, whose
+/// failure it can take back step by step.
 ///
 /// # Errors
 /// As [`run`]'s. A move that fails, or the redraw after the last, takes back every move before it
