@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9g` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
@@ -44,19 +44,19 @@ Every select in the reader opens the browser's own picker, which the operating s
 
 ## Tasks
 
-- [ ] `Select` on React Aria, with the menus' look, checks, group headers, disabled options and descriptions
-- [ ] The font options' description line
-- [ ] The labels dialog and the gallery on the new drop-down
-- [ ] Browser tests; e2e tests through the shared helpers
-- [ ] Design language §7.19; forms.md's "Native lists" records the decision
+- [x] `Select` on React Aria, with the menus' look, checks, group headers, disabled options and descriptions
+- [x] The font options' description line
+- [x] The labels dialog and the gallery on the new drop-down
+- [x] Browser tests; e2e tests through the shared helpers
+- [x] Design language §7.19; forms.md's "Native lists" records the decision
 
 ## Acceptance criteria
 
-- [ ] The Font select in the edit-text inspector opens a list in the app's theme and palette, with “Downloads … the first time” on a line under the font's name
-- [ ] A click, Enter, Space, Alt ↓ and the arrow keys open the list; the arrows move, letters jump to an option, Enter chooses and Escape closes with the value unchanged
-- [ ] A screen reader hears the field's label, the chosen value, each option with its description, and the groups
-- [ ] In a window too short for the list, the list scrolls inside the window
-- [ ] axe finds nothing in the open list
+- [x] The Font select in the edit-text inspector opens a list in the app's theme and palette, with “Downloads … the first time” on a line under the font's name
+- [x] A click, Enter, Space, Alt ↓ and the arrow keys open the list; the arrows move, letters jump to an option, Enter chooses and Escape closes with the value unchanged
+- [x] A screen reader hears the field's label, the chosen value, each option with its description, and the groups
+- [x] In a window too short for the list, the list scrolls inside the window
+- [x] axe finds nothing in the open list
 
 ## Post-merge checks
 
@@ -76,8 +76,8 @@ Design language §7.19 (the Select row); forms.md's "Native lists"; the plan's U
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

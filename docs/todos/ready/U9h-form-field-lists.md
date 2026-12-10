@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9g](../ongoing/U9g-own-dropdowns.md) |
+| Depends on | [U9g](../done/U9g-own-dropdowns.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9h-form-field-lists` |
 | PR title | `feat(viewer): Lamina's own lists for a form's drop-downs and list boxes` |
@@ -15,7 +15,7 @@
 
 ## Goal
 
-In Fill & Sign, a PDF form's dropdowns and list boxes are still the browser's `<select>`, and a dropdown that takes typing is an `<input>` with a `<datalist>`. The owner decided on 2026-12-10 that Lamina draws its own dropdowns, and [U9g](../ongoing/U9g-own-dropdowns.md) did that for the app's `Select`. This todo gives the form fields the popup that forms.md's Fill & Sign design board draws: a `<button aria-haspopup="listbox">` that opens a listbox, drawn like `Select`'s list.
+In Fill & Sign, a PDF form's dropdowns and list boxes are still the browser's `<select>`, and a dropdown that takes typing is an `<input>` with a `<datalist>`. The owner decided on 2026-12-10 that Lamina draws its own dropdowns, and [U9g](../done/U9g-own-dropdowns.md) did that for the app's `Select`. This todo gives the form fields the popup that forms.md's Fill & Sign design board draws: a `<button aria-haspopup="listbox">` that opens a listbox, drawn like `Select`'s list.
 
 ## Context
 
