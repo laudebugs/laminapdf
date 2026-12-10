@@ -348,6 +348,8 @@ export const ROUTES: readonly Route[] = [
 
 /** The UI themes the gallery draws (`data-theme`). */
 export const THEMES = ["light", "dark", "high-contrast"] as const;
+/** The palettes (`data-palette`; Paper sets none), each drawn in the light or dark theme. */
+export const PALETTES = ["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const;
 /** The page appearances (`data-page-appearance`), for page-related routes. */
 export const APPEARANCES = ["original", "sepia", "dark", "high-contrast"] as const;
 /** The densities (`DensityProvider`). */
@@ -361,6 +363,7 @@ export const MOTIONS = ["full", "reduce"] as const;
 export interface Settings {
   route: string;
   theme: (typeof THEMES)[number];
+  palette: (typeof PALETTES)[number];
   appearance: (typeof APPEARANCES)[number];
   density: (typeof DENSITIES)[number];
   dir: (typeof DIRECTIONS)[number];
@@ -372,6 +375,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   route: "",
   theme: "light",
+  palette: "paper",
   appearance: "original",
   density: "desktop",
   dir: "ltr",
@@ -390,6 +394,7 @@ export function parseSettings(search: string): Settings {
   return {
     route: params.get("route") ?? DEFAULTS.route,
     theme: oneOf(THEMES, params.get("theme"), DEFAULTS.theme),
+    palette: oneOf(PALETTES, params.get("palette"), DEFAULTS.palette),
     appearance: oneOf(APPEARANCES, params.get("appearance"), DEFAULTS.appearance),
     density: oneOf(DENSITIES, params.get("density"), DEFAULTS.density),
     dir: oneOf(DIRECTIONS, params.get("dir"), DEFAULTS.dir),

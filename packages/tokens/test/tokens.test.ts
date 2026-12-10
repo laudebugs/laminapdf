@@ -122,10 +122,11 @@ describe("tokens.json", () => {
 });
 
 describe("the design language", () => {
-  // Colour names in its prose that aren't values: the canvas Green §2.8 replaced.
-  const NOT_TOKENS = new Set(["#3E4A3C"]);
+  // Colour names in its prose that aren't values: the canvas Green §2.8 replaced, and the
+  // buildanagent colours §2.9 moved to pass contrast.
+  const NOT_TOKENS = new Set(["#3E4A3C", "#B04E29", "#A68EBD", "#58645B", "#8D978E"]);
 
-  it("has a token for every colour of §2.1–§2.4 and §2.8", () => {
+  it("has a token for every colour of §2.1–§2.4, §2.8 and §2.9", () => {
     const md = readRepo("docs/design/paper/design-language.md");
     const section = (from: string, to: string) => md.slice(md.indexOf(from), md.indexOf(to, md.indexOf(from)));
     const text = section("### 2.1", "### 2.5") + section("### 2.8", "## 3.");

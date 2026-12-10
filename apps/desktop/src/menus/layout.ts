@@ -132,6 +132,7 @@ export const MENU_LAYOUT: readonly MenuLayout[] = [
       { choices: "view.page-layout" },
       { choices: "view.page-appearance" },
       { choices: "view.theme" },
+      { choices: "view.palette" },
       { choices: "view.accent" },
       { separator: true, on: MAC },
       { predefined: "full-screen", on: MAC },

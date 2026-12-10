@@ -83,7 +83,7 @@ describe("the desktop chrome", () => {
     const motionGroup = '//*[@role="radiogroup" and .//*[@class="paper-field-label" and text()="Motion"]]';
     await browser.keys([platform === "darwin" ? Key.Command : Key.Ctrl, ","]);
     try {
-      // The sections list's entry, then the Motion radio group's choices (Theme also has "Match system").
+      // The sections list's entry, then the Motion radio group's choices, by the group: other groups have a "Match …" choice too.
       await $('//*[normalize-space(text())="Appearance and accessibility"]').click();
       await $(`${motionGroup}//span[@class="paper-choice-label" and text()="Reduce motion"]`).click();
       await browser.waitUntil(async () => (await motion()) === "reduce", {

@@ -483,10 +483,18 @@ function viewSettingCommands(): AnyCommand[] {
     delegated({
       id: "view.theme",
       title: title("view.theme"),
-      keywords: ["dark", "light", "appearance"],
+      keywords: ["theme", "dark", "light", "appearance"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(["light", "dark", "high-contrast", "system"] as const),
+      args: choiceArgs(["light", "dark", "system"] as const),
+    }),
+    delegated({
+      id: "view.palette",
+      title: title("view.palette"),
+      keywords: ["theme", "colour", "color", "contrast", "appearance"],
+      group: "view",
+      home: ["view-settings"],
+      args: choiceArgs(["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const),
     }),
     delegated({
       id: "view.accent",

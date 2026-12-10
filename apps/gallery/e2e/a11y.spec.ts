@@ -1,14 +1,23 @@
-// axe on every view in every theme, in Chromium, Firefox and WebKit (todo U6f): zero violations.
+// axe on every view in every theme, and in every palette light and dark, in Chromium, Firefox and
+// WebKit (todos U6f, U9b): zero violations.
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { THEMES } from "../src/routes.ts";
+import { PALETTES, THEMES } from "../src/routes.ts";
 import { open, VIEWS } from "./views.ts";
 
+const LOOKS = [
+  ...THEMES.map((theme) => ({ theme, palette: "paper" as const })),
+  ...PALETTES.filter((p) => p !== "paper").flatMap((palette) =>
+    (["light", "dark"] as const).map((theme) => ({ theme, palette })),
+  ),
+];
+
 for (const view of VIEWS) {
-  for (const theme of THEMES) {
-    test(`${view.name} in ${theme} has no axe violations`, async ({ page }) => {
-      await open(page, view, { theme });
+  for (const look of LOOKS) {
+    const name = look.palette === "paper" ? look.theme : `${look.palette} ${look.theme}`;
+    test(`${view.name} in ${name} has no axe violations`, async ({ page }) => {
+      await open(page, view, look);
       // `region` asks that all content sit in landmarks; overlays portal to the body by design, so
       // it would only ever flag them. On overlay views a modal hides the page behind it, and with
       // it the gallery's own `main` and `h1`, which those two rules look for: they check the
