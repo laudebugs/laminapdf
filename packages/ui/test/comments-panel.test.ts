@@ -100,7 +100,9 @@ describe("the Comments panel while its threads are read", () => {
   it("shows skeleton cards, hidden from screen readers, and one status outside them, with no count or list", () => {
     const html = render({ loading: true });
     expect(html.match(/role="status"/g)).toHaveLength(1);
-    expect(html).toMatch(/class="paper-skeletons[^"]*"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*class="paper-skeletons/);
+    expect(html).toMatch(
+      /class="paper-skeletons[^"]*"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*class="paper-skeletons/,
+    );
     expect(html).not.toContain("0 comments");
     expect(html).not.toContain("Out of sight");
   });
