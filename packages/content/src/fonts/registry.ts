@@ -1,7 +1,8 @@
 // The fonts a reader session can set added text in (owner's decision, issue #532): the standard 14
 // families, which need no bytes; the fonts the app bundles, fetched from its own origin when the
 // font picker opens and kept by the service worker; font files the user adds; and, on the desktop,
-// fonts on the computer the user picks, read when picked. The core embeds whatever bytes it is
+// fonts on the computer the user picks, read when picked; and a file's open-source fonts, got whole
+// from the open-fonts mirror when the person asks (`open-fonts.ts`). The core embeds whatever bytes it is
 // given, so this only names the fonts, holds the bytes, and refuses a file the core would refuse,
 // early and in words.
 
@@ -10,7 +11,7 @@ import { type CodePoints, parseRange } from "./ranges.ts";
 import { readFont } from "./sfnt.ts";
 
 /** Where a font comes from. */
-type FontSource = "standard" | "bundled" | "added" | "system";
+type FontSource = "standard" | "bundled" | "added" | "system" | "open";
 
 /** A font the picker offers. */
 export interface FontChoice {
@@ -187,6 +188,24 @@ export class FontRegistry {
     this.#added.set(id, { choice, bytes });
     this.#rebuildList();
     return choice;
+  }
+
+  /**
+   * Adds the files of an open-source font got from the open-fonts mirror, one per subset of the
+   * face, already checked by the mirror's build. They stand in for the file's own subset of that
+   * font, so no font select lists them (`fallbackOnly`) and the fallback chain takes them only for
+   * text set in that font. Returns their ids.
+   */
+  addOpen(family: string, files: readonly { readonly bytes: Uint8Array; readonly coverage: CodePoints }[]): string[] {
+    const ids = files.map(({ bytes, coverage }) => {
+      this.#sequence += 1;
+      const id = `open-${this.#sequence}`;
+      const choice: FontChoice = { id, family, source: "open", coverage, preferred: true, fallbackOnly: true };
+      this.#added.set(id, { choice, bytes });
+      return id;
+    });
+    this.#rebuildList();
+    return ids;
   }
 
   /** Takes a font the user added off the list. */

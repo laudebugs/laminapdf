@@ -81,6 +81,14 @@ Lamina Sans and Noto Sans Arabic stay in the install, because the reader embeds 
 
 `pdf/noto-sans-arabic-regular.ttf` is Noto Sans Arabic Regular as TrueType (125 KB). It keeps the Arabic block, the Arabic presentation forms, and the OpenType features that join letters and place marks. Text boxes the reader draws in Helvetica, Times or Courier take it as their fallback font for Arabic, which those fonts lack. The reader downloads it the first time a box holds Arabic, and the PDF keeps only the glyphs it uses.
 
+## The open-fonts mirror
+
+The reader can also get a file's open-source font whole, so a person can type letters the file's subset of that font lacks. Those fonts come from a mirror on the reader's own origin, never from Fontsource or a CDN. `@laminapdf/fonts/open` describes the mirror: `OpenFontIndex`, the index of its families at `open-fonts.json`, and `openFontFile`, the name of each face's file for one subset. The web reader's build writes the index and the files in this shape, and the edit-text inspector reads them.
+
+The web reader's build (`apps/web/plugins/open-fonts.ts`) copies the WOFF files of the `@fontsource/*` packages pinned in `apps/web/package.json`, unchanged, into `open-fonts/<family>-<version>/`. pnpm checks each package against the lockfile's integrity hash when it installs it. The build refuses a package whose licence isn't OFL-1.1 or Apache-2.0, the licences the project allows for fonts. It also refuses one whose licence reserves a font name, because the reader saves a subset of the font, under its own name, in the files people edit. Each family's folder carries its `LICENSE.txt`.
+
+The mirror holds nine families, about 20 MB: Carlito, EB Garamond, Inter, Montserrat, Noto Sans, Noto Serif, Open Sans, Poppins and Roboto, every face and subset of each. The service worker installs only the index; it keeps a font's files once the person gets that font.
+
 ## How the files are made
 
 `tools/fonts/subset.py` writes `files/`, `pdf/`, `fonts.css` and the `outputs` and `pdf` of `fonts.lock.json` from four npm packages and files of the Google Fonts repository. It checks each source file against the SHA-256 in the lock and limits the variable fonts to the weights above. Each file keeps Latin or Latin Extended (the same ranges as Google Fonts' subsets) and the OpenType features text needs: kerning, marks, ligatures, contextual alternates, case forms and figure styles. Hinting is dropped, Source Sans 3 is renamed, and the result is compressed to WOFF2 (the PDF faces stay TrueType).

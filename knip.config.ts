@@ -77,6 +77,9 @@ const config: KnipConfig = {
       // which depends on it, and macOS's own xattr, plutil and pkill.
       ignoreBinaries: ["wrangler", "xattr", "plutil", "pkill"],
     },
+    // The open-fonts mirror (plugins/open-fonts.ts) reads the @fontsource/* packages by their paths,
+    // which knip can't follow (it sees only Inter, which a test resolves).
+    "apps/web": { ignoreDependencies: [/^@fontsource\//] },
     // The desktop update Worker (its entry, the manifest tool and the Vitest config knip finds itself).
     "apps/updates": {
       entry: ["src/**/*.test.ts", "scripts/**/*.test.ts", "test/**/*.test.ts"],

@@ -20,6 +20,7 @@ import {
   isCustomColour,
 } from "./commands.js";
 import { AlignmentField, type ContentFontOption } from "./inspector.js";
+import { type OpenFontOffer, OpenFontPanel } from "./open-font-offer.js";
 
 /** What a notice at the top of the inspector says. */
 export interface ParagraphNotice {
@@ -40,6 +41,8 @@ export interface ParagraphInspectorProps {
   readonly fileFont: string;
   /** A notice: characters in another font, or no font for them. */
   readonly notice?: ParagraphNotice;
+  /** The offer of the block's font whole, when the file holds only part of it. */
+  readonly openFont?: OpenFontOffer;
   /** Set when the text can't be edited in place: the reason says why and the fields stay off. */
   readonly refusal?: {
     readonly title: string;
@@ -203,6 +206,7 @@ export function ParagraphInspector(props: ParagraphInspectorProps): ReactNode {
           </Notice>
         </div>
       )}
+      {refused ? null : <OpenFontPanel offer={props.openFont} />}
       <p className="paper-comment-text-note" data-file-font="">
         <strong>{laterMessage("content.text.fileFont")}</strong> {props.fileFont}
       </p>

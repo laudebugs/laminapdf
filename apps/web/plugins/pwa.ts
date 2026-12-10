@@ -40,7 +40,8 @@ export function manifest(): Record<string, unknown> {
  * Files left out of the precache, cached the first time they are fetched instead: the hayro
  * backend (the #debug switch), the text module, which the reader never loads, and the TrueType
  * fonts that only some added text needs: Newsreader, JetBrains Mono and Noto Sans Symbols 2 (about
- * 0.9 MB).
+ * 0.9 MB). The open-fonts mirror's files (about 20 MB) aren't installed either: each is fetched
+ * only when the person asks for its font; its small index is installed, so the offer shows offline.
  * Lamina Sans' and Noto Sans Arabic's TrueType files stay precached: the reader embeds them in the
  * pages and text boxes it builds, offline too. So do the Noto Sans Math and Noto Sans symbol
  * subsets (under 5 KB), since a failed fetch would lose typed text. A file cached on first use
@@ -53,6 +54,7 @@ const LAZY = [
   /lamina_pdf_text/,
   /(?:newsreader|jetbrains-mono|noto-sans-symbols-2)-regular[^/]*\.ttf$/,
   /\.map$/,
+  /^open-fonts\//,
 ];
 const NEVER = new Set(["_headers", "robots.txt", "sw.js"]);
 

@@ -429,6 +429,40 @@ describe("A menu taller than the window", () => {
     expect(last.bottom, "last item inside the popover").toBeLessThanOrEqual(box.bottom);
     expect(last.top, "last item inside the popover").toBeGreaterThanOrEqual(box.top);
   });
+
+  it("keeps each item's full height, so a disabled item's reason never runs over the next item", async () => {
+    const reason = "This file's permissions don't allow inserting, rotating or deleting pages.";
+    const items = Array.from({ length: 40 }, (_, n) =>
+      n % 2 === 0
+        ? { id: `item-${n}`, label: `Item ${n + 1}`, isDisabled: true, disabledReason: reason }
+        : { id: `item-${n}`, label: `Item ${n + 1}` },
+    );
+    renderIn(
+      <MenuTrigger>
+        <IconButton label="More" icon="more" />
+        <Menu aria-label="More" items={items} onAction={() => {}} platform="other" />
+      </MenuTrigger>,
+    );
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    const menu = role("menu") as HTMLElement;
+    // The case the fix is for: the menu is taller than the window, so it scrolls.
+    expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
+    // Boxes are fractional, and a reason may end within half a pixel of its row's edge.
+    const SUBPIXEL_SLACK = 0.5;
+    const rows = [...menu.querySelectorAll<HTMLElement>(".paper-menu-item")];
+    // A row as tall as what it holds: its reason ends inside it, and the next row starts after it.
+    const overlapping = rows.filter((row, n) => {
+      const rowBox = row.getBoundingClientRect();
+      const reasonBox = row.querySelector(".paper-menu-reason")?.getBoundingClientRect();
+      const nextBox = rows[n + 1]?.getBoundingClientRect();
+      const reasonSpills = reasonBox !== undefined && reasonBox.bottom > rowBox.bottom + SUBPIXEL_SLACK;
+      const nextOverlaps = nextBox !== undefined && nextBox.top < rowBox.bottom - SUBPIXEL_SLACK;
+      return reasonSpills || nextOverlaps;
+    });
+    expect(overlapping.map((row) => row.textContent ?? "")).toEqual([]);
+  });
 });
 
 describe("Popover", () => {
