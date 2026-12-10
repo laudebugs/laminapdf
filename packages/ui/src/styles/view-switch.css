@@ -70,44 +70,36 @@
     animation: paper-view-in var(--paper-duration-view) var(--paper-ease-enter) both;
   }
 
-  @keyframes paper-view-in {
-    from {
-      opacity: 0;
-      translate: 0 var(--paper-space-8);
-    }
-  }
-
-  /* A mode switch cross-fades the mode's toolbar row and the inspector in place; the page stays
-     still and live, since the canvas is never captured. */
-  :root[data-view-switch="mode"] {
-    .paper-reader-secondary {
-      view-transition-name: paper-mode-row;
-    }
-
-    .paper-inspector {
-      view-transition-name: paper-inspector;
-    }
-  }
-
-  :root[data-view-switch]::view-transition-group(paper-mode-row),
-  :root[data-view-switch]::view-transition-group(paper-inspector) {
-    animation: none;
-  }
-
-  :root[data-view-switch]::view-transition-old(paper-mode-row),
-  :root[data-view-switch]::view-transition-old(paper-inspector) {
-    animation: paper-view-out var(--paper-duration-exit-small) var(--paper-ease-exit) both;
-  }
-
-  :root[data-view-switch]::view-transition-new(paper-mode-row),
-  :root[data-view-switch]::view-transition-new(paper-inspector) {
-    animation: paper-view-fade-in var(--paper-duration-enter-small) var(--paper-ease-enter) both;
-  }
-
   @keyframes paper-view-out {
     to {
       opacity: 0;
     }
+  }
+
+  @keyframes paper-view-in {
+    from {
+      opacity: 0;
+      translate: 0 calc(var(--paper-space-8) * var(--paper-motion-travel));
+    }
+  }
+
+  /* A mode switch cross-fades the mode's toolbar row in place; the page stays still and live,
+     since the canvas is never captured. The inspector is each mode's own, and opens and closes
+     with its panel motion (motion.md §4). */
+  :root[data-view-switch="mode"] .paper-reader-secondary {
+    view-transition-name: paper-mode-row;
+  }
+
+  :root[data-view-switch]::view-transition-group(paper-mode-row) {
+    animation: none;
+  }
+
+  :root[data-view-switch]::view-transition-old(paper-mode-row) {
+    animation: paper-view-out var(--paper-duration-exit-small) var(--paper-ease-exit) both;
+  }
+
+  :root[data-view-switch]::view-transition-new(paper-mode-row) {
+    animation: paper-view-fade-in var(--paper-duration-enter-small) var(--paper-ease-enter) both;
   }
 
   @keyframes paper-view-fade-in {

@@ -468,7 +468,7 @@ export {
   type ShellLayoutState,
 } from "./shell/layout.js";
 export { LeftRail, type LeftRailProps, RAIL_DRAWER_QUERY, type RailTab } from "./shell/left-rail.js";
-export { type ModeChangeRunner, ModeRegistry, type ModesState, type ShellMode } from "./shell/modes.js";
+export { ModeRegistry, type ModesState, type ShellMode } from "./shell/modes.js";
 export {
   type MoreItems,
   MoreSheet,

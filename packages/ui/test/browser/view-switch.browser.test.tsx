@@ -8,7 +8,14 @@ import { MOTION } from "@laminapdf/tokens";
 import { useEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { commands } from "vitest/browser";
-import { switchView, useViewSwitch, type ViewSwitchKind } from "../../src/index.ts";
+import {
+  ModeRegistry,
+  ReaderShell,
+  ShellLayout,
+  switchView,
+  useViewSwitch,
+  type ViewSwitchKind,
+} from "../../src/index.ts";
 import { cleanup, renderIn } from "./render.tsx";
 
 /** What a test presses: the switch between the canvas's two views. */
@@ -247,5 +254,32 @@ describe("useViewSwitch", () => {
     store.set?.("home");
     await expect.poll(() => host.textContent).toBe("Open a PDF");
     await expect.poll(() => kinds).toEqual(["close", null]);
+  });
+});
+
+describe("a switch of mode in the reader's shell", () => {
+  it("switches the registry at once and cross-fades only the row, so a command acts in the new mode straight away", async () => {
+    await prefer("no-preference");
+    const entered: string[] = [];
+    const modes = new ModeRegistry();
+    modes.register({ id: "read", title: "Read", toolbar: () => <p>Read tools</p> });
+    modes.register({
+      id: "comment",
+      title: "Comment",
+      enter: () => entered.push("comment"),
+      toolbar: () => <p>Comment tools</p>,
+    });
+    modes.switchTo("read");
+    const host = renderIn(
+      <ReaderShell layout={new ShellLayout()} modes={modes} topBar={<header />}>
+        <div />
+      </ReaderShell>,
+    );
+    await expect.poll(() => host.textContent).toContain("Read tools");
+    modes.switchTo("comment");
+    // A command that switches and then picks a tool finds the new mode entered.
+    expect([modes.getState().current, entered]).toEqual(["comment", ["comment"]]);
+    await expect.poll(() => pseudoAnimations().get("::view-transition-new(paper-mode-row)")).toBeDefined();
+    await expect.poll(() => host.textContent).toContain("Comment tools");
   });
 });

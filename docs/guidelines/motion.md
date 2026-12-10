@@ -46,7 +46,7 @@ A view switch changes what a whole region shows. Lamina has four, each a kind th
 | --- | --- | --- |
 | `open` | A document opens from the home screen | The home screen: it fades out over `duration-exit-panel`, sliding 16 px towards the start of the line, over the live document |
 | `close` | The last document closes | The home screen: it fades in over `duration-view` from 16 px towards the start |
-| `mode` | Read, Comment, Fill & Sign, Edit or Organise is chosen | The mode's toolbar row and the inspector cross-fade in place; the canvas is not captured |
+| `mode` | Read, Comment, Fill & Sign, Edit or Organise is chosen | The mode's toolbar row cross-fades in place; the canvas is not captured, and the inspector opens and closes with its panel motion (§4) |
 | `reader` | The Reader toggle | The canvas: the reading column rises 8 px as it fades in |
 
 While a switch runs, the root carries `data-view-switch="<kind>"`, and `view-switch.css` gives the root `view-transition-name: none`. So the browser captures only the parts the kind names; the chrome and the page canvas keep drawing live under the transition, and `::view-transition` takes no pointer, so a click reaches the live page. Leaving the page canvas out of the capture also keeps a big document's switch as cheap as the same change without motion (§8).
@@ -82,7 +82,7 @@ Pages and thumbnails keep their own placeholders: the paper of the page, at its 
 Reduced motion comes from the system's `prefers-reduced-motion` or from Settings › Reduce motion, which sets `data-motion="reduce"` on the root. The desktop sets the same attribute from the platform's own reading where WebKitGTK misses GNOME's setting ([GTK issue 5813](https://gitlab.gnome.org/GNOME/gtk/-/issues/5813)).
 
 - Under reduced motion `motion-travel` is 0 and both scales are 1, so slides and presses stop and fades stay. View switches don't run at all (§3).
-- **MUST:** read the tokens rather than the media query, so the setting and the system's preference act alike. Script that animates (the Web Animations API, as the document tabs use) reads the same tokens from computed style.
+- **MUST:** read the tokens rather than the media query, so the setting and the system's preference act alike. Script that animates (the Web Animations API, as the document tabs use) reads the same tokens from computed style. The one exception is `switchView`, which decides whether a view transition runs at all, before any token applies: it checks the system's preference and `data-motion` both.
 - **MUST:** feedback stays under reduced motion: a state still changes, at once or by a fade.
 
 ## 7. The desktop's webviews

@@ -55,22 +55,10 @@ export interface ModesState {
   readonly current: string | undefined;
 }
 
-/**
- * Runs a switch of mode, a store change, so that the screen can show it: the shell passes
- * `switchView` with the `mode` kind, which cross-fades the mode's row and the inspector.
- */
-export type ModeChangeRunner = (change: () => void) => void;
-
 /** The modes and the current one. */
 export class ModeRegistry implements ExternalStore<ModesState> {
   #state: ModesState = { modes: [], current: undefined };
   readonly #listeners = new Set<() => void>();
-  readonly #runChange: ModeChangeRunner;
-
-  /** @param runChange - Runs each switch; at once when left out. */
-  constructor(runChange: ModeChangeRunner = (change) => change()) {
-    this.#runChange = runChange;
-  }
 
   getState(): ModesState {
     return this.#state;
@@ -107,11 +95,9 @@ export class ModeRegistry implements ExternalStore<ModesState> {
     if (next === undefined || id === this.#state.current) return;
     const current = this.current();
     if (current?.canLeave !== undefined && !current.canLeave(() => this.switchTo(id))) return;
-    this.#runChange(() => {
-      current?.leave?.();
-      this.#set({ current: id });
-      next.enter?.();
-    });
+    current?.leave?.();
+    this.#set({ current: id });
+    next.enter?.();
   }
 
   #set(change: Partial<ModesState>): void {

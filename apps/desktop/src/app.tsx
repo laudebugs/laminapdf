@@ -361,8 +361,9 @@ function useKeepFocus(
  */
 export function App({ platform, info, keys, engine }: AppProps): ReactNode {
   const w = useDesktopWindow(platform, keys, engine);
-  const shows = useCanvasView(w.shows);
-  const viewerShown = shows === "viewer" && w.lost === undefined;
+  const canvas = useCanvasView(w.shows);
+  const viewerShown = canvas === "viewer" && w.lost === undefined;
+  const opening = w.state.phase === "opening" || w.state.phase === "needs-password";
   return (
     <CommandsProvider
       registry={w.commands.registry}
@@ -402,8 +403,8 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           />
         }
       >
-        {shows === "start" ? (
-          <OpenDropZone reader={w.reader} keys={keys}>
+        {canvas === "start" ? (
+          <OpenDropZone reader={w.reader} keys={keys} busy={opening}>
             {w.home.recent.home}
           </OpenDropZone>
         ) : null}
