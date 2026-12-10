@@ -52,7 +52,7 @@ function percentile(values: readonly number[], p: number): number {
 async function framesOf(page: Page, act: () => Promise<void>): Promise<SwitchFrames> {
   await startFrames(page);
   await act();
-  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-view-switch"));
+  await page.waitForFunction(() => !globalThis.document.documentElement.hasAttribute("data-view-switch"));
   // A fixed wait: the panels' own motion (the sidebar's, up to 300 ms) runs without the attribute.
   await page.waitForTimeout(AFTER_MS);
   const { frameMs } = await stopFrames(page);

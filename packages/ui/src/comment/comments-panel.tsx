@@ -326,6 +326,13 @@ function CommentSkeletons(): ReactNode {
   );
 }
 
+/** The header's count: none while the threads load, how many a filter shows, or how many there are. */
+function countLine(props: CommentsPanelProps, filtered: boolean, shown: number): string | null {
+  if (props.loading === true) return null;
+  if (filtered) return laterMessage("comments.shown", { shown, count: props.total });
+  return laterCountMessage(props.total, { one: "comments.count.one", many: "comments.count" }, { open: props.open });
+}
+
 /** The Comments panel (C04). */
 export function CommentsPanel(props: CommentsPanelProps): ReactNode {
   const { total, groups } = props;
@@ -347,11 +354,7 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
             {laterMessage("comments.title")}
           </h2>
           <p className="paper-comments-count" aria-live="polite">
-            {props.loading === true
-              ? null
-              : filtered
-                ? laterMessage("comments.shown", { shown: counted.length, count: total })
-                : laterCountMessage(total, { one: "comments.count.one", many: "comments.count" }, { open: props.open })}
+            {countLine(props, filtered, counted.length)}
           </p>
           <LoadingStatus loading={props.loading === true} label={laterMessage("comments.loading")} />
         </div>

@@ -149,18 +149,20 @@ describe("the docked rail", () => {
   });
 });
 
+/** The Recent list while storage is read, until `control.done` says it has been. */
+function LoadingRecent({ control }: { control: { done?: () => void } }) {
+  const [loading, setLoading] = useState(true);
+  control.done = () => setLoading(false);
+  return <RecentList entries={[]} onOpen={noop} onClear={noop} loading={loading} />;
+}
+
 describe("skeletons", () => {
   const statuses = () => [...document.querySelectorAll('[role="status"]')];
 
   it("stand in for the Recent list with one status outside them, which empties once it loads", async () => {
     await prefer("no-preference");
     const control: { done?: () => void } = {};
-    function Loading() {
-      const [loading, setLoading] = useState(true);
-      control.done = () => setLoading(false);
-      return <RecentList entries={[]} onOpen={noop} onClear={noop} loading={loading} />;
-    }
-    const host = renderIn(<Loading />);
+    const host = renderIn(<LoadingRecent control={control} />);
     expect(statuses()).toHaveLength(1);
     const [status] = statuses();
     await expect.poll(() => status?.textContent).toBe("Loading recent files");
