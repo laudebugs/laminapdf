@@ -235,10 +235,11 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 - **The left rail's tabs:** Pages, Outline, Attachments and History are squeezed at the rail's width; they need a design first.
 - **The command palette:** a command that takes one of a set, such as Theme, lists the set in the palette, chosen with the arrow keys, as in Raycast; other commands that open a dialog for one value get the same step where it fits.
 - **Transitions and feel:** transitions between screens and modes, press feedback and loading skeletons, following drumrolls' motion standard.
+- **Drop-downs:** every select opens Lamina's own list, drawn like its menus, in place of the browser's picker, which ignores the theme and has no room for a second line (the owner's decision of 2026-12-10). The app's selects come first; a PDF form's drop-downs, list boxes and combo boxes follow.
 
-**Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices and the transitions above, and a chosen design for the rail's tabs.
+**Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices, the transitions and the drop-downs above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md)
+**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md), [U9g](../todos/ongoing/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md)
 
 ### Changes to existing todos
 
@@ -339,3 +340,5 @@ Ticked by the PR that completes them.
 - [ ] The left rail's tabs, designed and built (U9d)
 - [ ] The command palette lists a command's choices, chosen with the arrow keys (U9e)
 - [ ] Transitions between screens and modes, press feedback and loading skeletons (U9f)
+- [ ] Lamina's own drop-downs in place of the browser's (U9g)
+- [ ] Lamina's own lists for PDF form fields (U9h)
