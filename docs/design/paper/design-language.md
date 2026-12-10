@@ -620,9 +620,13 @@ Every control styles the states it has in this order: rest, value (selected, che
 
 **Motion.** Hover fades in over `--paper-duration-state-in` (80 ms) and out over `--paper-duration-state-out` (150 ms). Pressed and the focus ring appear at once, and release fades back to hover over 80 ms. Only colour, background, border and opacity change, and no transition lists `all`. Hover applies only on a pointer that hovers (`data-hovered`, or `:hover` inside `@media (hover: hover) and (pointer: fine)`), so a tap leaves no hover behind. Controls that draw a pressed state clear iOS's grey tap flash. Controls outside React Aria (the document tabs and their close button, History rows, threads, the reader's thumbnails) draw the same layers, pressed by `:active` and hovered only inside that query.
 
-**Loading.** A page or a thumbnail fades from its paper into its picture over 150 ms, under reduced motion too, and a page shows at full opacity as soon as it is sharp. At high zoom the sharp detail fades in over the blurry first picture. Elsewhere the sharp picture replaces the blurry one at once, since a cross-fade would need a second full-size canvas for every page.
+**Press.** A button, icon button, toggle, tool toggle or swatch shrinks to 96% (`--paper-motion-press-scale`) while pressed, at once, and grows back over 80 ms on release. Under reduced motion it keeps its size and only darkens.
 
-**Reduced motion.** Under the system's preference or Settings › Reduce motion, nothing slides, scales, grows, shimmers or springs; fades stay. A switch of theme, accent, page appearance, density or direction applies at once, with no fade from the old colours.
+**View switches.** Opening a document from the home screen fades the home screen out and the document in from 16 px towards the end of the line over 250 ms; closing it brings the home screen back from the start. Switching modes cross-fades the mode's toolbar row and the inspector in place while the page holds still. The rest of the window stays live and takes clicks throughout. [Motion](../../guidelines/motion.md#3-view-switches-whole-views-cross-fade-the-page-stays-live) gives the rules.
+
+**Loading.** A page or a thumbnail fades from its paper into its picture over 150 ms, under reduced motion too, and a page shows at full opacity as soon as it is sharp. A panel that reads before it shows anything (the outline, the Comments panel, the Recent list) shows still skeleton rows in its own layout, which fade in only after 150 ms, and says once that it is loading. At high zoom the sharp detail fades in over the blurry first picture. Elsewhere the sharp picture replaces the blurry one at once, since a cross-fade would need a second full-size canvas for every page.
+
+**Reduced motion.** Under the system's preference or Settings › Reduce motion, nothing slides, scales, grows, shimmers or springs; fades stay, and view switches are plain updates. A switch of theme, accent, page appearance, density or direction applies at once, with no fade from the old colours.
 
 Use `:focus-visible`, never remove the ring, and every board shows the ring on one control.
 
