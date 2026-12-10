@@ -13,7 +13,7 @@ import type { ShellLayout } from "../shell/layout.js";
 import type { ModeRegistry, ModesState } from "../shell/modes.js";
 import { usePhone } from "../shell/phone.js";
 import { type ExternalStore, useStoreState } from "../state/hooks.js";
-import { useViewSwitch, type ViewSwitchKind } from "../view-switch.js";
+import { useViewSwitch } from "../view-switch.js";
 
 /** Props of `ReaderShell`. */
 export interface ReaderShellProps {
@@ -68,14 +68,13 @@ const NO_MODES: ExternalStore<ModesState> = {
 function useModeToolbar(modes: ModeRegistry | undefined): (() => ReactNode) | undefined {
   const store = modes ?? NO_MODES;
   const current = useStoreState(store, (s) => s.current ?? "");
-  const shown = useViewSwitch(current, modeSwitch);
   const registered = useStoreState(store, (s) => s.modes);
+  // A mode that left the registry (its document closing) is no switch: it would cut short the
+  // close's own view switch.
+  const shown = useViewSwitch(current, (from, to) =>
+    from === to || !registered.some((m) => m.id === from) ? undefined : "mode",
+  );
   return registered.find((m) => m.id === shown)?.toolbar;
-}
-
-/** Any change of mode is a `mode` switch. */
-function modeSwitch(from: string, to: string): ViewSwitchKind | undefined {
-  return from === to ? undefined : "mode";
 }
 
 /**

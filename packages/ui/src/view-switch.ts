@@ -9,9 +9,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 /**
- * What a switch moves: `open` brings a document in over the home screen and `close` takes it away
- * (the two directions of one move), `mode` cross-fades the mode's toolbar row and the inspector,
- * and `reader` swaps the page view for the reading column.
+ * What a switch moves: `open` moves the home screen away over the document and `close` brings it
+ * back (the two directions of one move), `mode` cross-fades the mode's toolbar row, and `reader`
+ * swaps the page view for the reading column.
  */
 export type ViewSwitchKind = "open" | "close" | "mode" | "reader";
 

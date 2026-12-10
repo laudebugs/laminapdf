@@ -328,7 +328,7 @@ function CommentSkeletons(): ReactNode {
 
 /** The header's count: none while the threads load, how many a filter shows, or how many there are. */
 function countLine(props: CommentsPanelProps, filtered: boolean, shown: number): string | null {
-  if (props.loading === true) return null;
+  if (props.loading) return null;
   if (filtered) return laterMessage("comments.shown", { shown, count: props.total });
   return laterCountMessage(props.total, { one: "comments.count.one", many: "comments.count" }, { open: props.open });
 }

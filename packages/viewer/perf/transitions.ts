@@ -12,10 +12,10 @@ import { readFileSync } from "node:fs";
 import { installEditModeProbe, startFrames, stopFrames, workersQuiet } from "@laminapdf/test-utils/edit-mode-probe";
 import type { Browser, Page } from "playwright";
 
-/** One switch's frames, from the action to a moment after the longest motion would end. */
-
 /** Longer than two frames at 60 Hz: a frame a person sees drop. */
 const DROPPED_FRAME_MS = 34;
+
+/** One switch's frames, from the action to a moment after the longest motion would end. */
 export interface SwitchFrames {
   readonly frames: number;
   readonly frameP50Ms: number;

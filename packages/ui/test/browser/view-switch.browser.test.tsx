@@ -282,4 +282,27 @@ describe("a switch of mode in the reader's shell", () => {
     await expect.poll(() => pseudoAnimations().get("::view-transition-new(paper-mode-row)")).toBeDefined();
     await expect.poll(() => host.textContent).toContain("Comment tools");
   });
+
+  it("leaves a running close alone when the closing document's mode leaves the registry", async () => {
+    await prefer("no-preference");
+    const modes = new ModeRegistry();
+    modes.register({ id: "read", title: "Read", toolbar: () => <p>Read tools</p> });
+    const unregister = modes.register({ id: "edit", title: "Edit", toolbar: () => <p>Edit tools</p> });
+    modes.switchTo("edit");
+    const host = renderIn(
+      <ReaderShell layout={new ShellLayout()} modes={modes} topBar={<header />}>
+        <div />
+      </ReaderShell>,
+    );
+    await expect.poll(() => host.textContent).toContain("Edit tools");
+    const kinds: (string | null)[] = [];
+    const observer = new MutationObserver(() => kinds.push(switching()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-view-switch"] });
+    onTestFinished(() => observer.disconnect());
+    // The document closes: its switch starts, then its Edit mode goes, and Read is current again.
+    switchView(unregister, "close");
+    await expect.poll(() => host.textContent).toContain("Read tools");
+    await expect.poll(switching).toBe(null);
+    expect(kinds).toEqual(["close", null]);
+  });
 });
