@@ -63,11 +63,31 @@ async function openBytes(page: Page, name: string, bytes: Buffer): Promise<void>
  */
 async function inspect(watched: Watched): Promise<void> {
   const { page } = watched;
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Protect", exact: true }).click();
+  // The edit items join Protect ▸ as the later parts load. Until Sanitise document… is there, the
+  // submenu may still change under the pointer (it did on CI, for the bomb), so the menu is opened
+  // again until the submenu holds both.
   await stuck(watched, "opening the inspector", () =>
-    page.getByRole("menuitem", { name: "Inspect objects" }).click({ timeout: READ }),
+    expect
+      .poll(
+        async () => {
+          await page.getByRole("button", { name: "More" }).first().click();
+          await page.getByRole("menuitem", { name: "Protect", exact: true }).click();
+          const sanitise = page.getByRole("menuitem", { name: "Sanitise document…" });
+          const ready = await sanitise.waitFor({ timeout: 2_000 }).then(
+            () => true,
+            () => false,
+          );
+          if (ready) return true;
+          // Escape closes one menu at a time: the submenu, then More.
+          for (let open = await page.getByRole("menu").count(); open > 0; open -= 1)
+            await page.keyboard.press("Escape");
+          return false;
+        },
+        { timeout: READ },
+      )
+      .toBe(true),
   );
+  await page.getByRole("menuitem", { name: "Inspect objects" }).click();
   await stuck(watched, "reading the inspector's summary", () =>
     page.getByText(/^PDF \d\.\d · \d+ objects · \d+ revisions?$/).waitFor({ timeout: READ }),
   );
