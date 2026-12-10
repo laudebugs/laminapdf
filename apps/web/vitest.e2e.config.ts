@@ -14,7 +14,8 @@ export default defineConfig({
     globalSetup: ["e2e/server.ts"],
     testTimeout: 60_000,
     hookTimeout: 120_000,
-    // One browser and one server: the files share them, so they run one after another.
-    fileParallelism: false,
+    // Each file launches its own browser, and all share one server. Two at a time, because the
+    // WebKit leg's Mac runner has only three cores.
+    maxWorkers: 2,
   },
 });
