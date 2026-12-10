@@ -11,7 +11,15 @@ import { openFonts, reservesAName } from "../plugins/open-fonts.ts";
 const require = createRequire(import.meta.url);
 
 /** What the plugin's build hook emits: each file's name and where it came from, and the index. */
-async function emitted(): Promise<{ files: Map<string, string | Uint8Array>; index: OpenFontIndex }> {
+/** What the plugin emits: read once, since copying the mirror reads about 20 MB from disk. */
+let emitting: Promise<{ files: Map<string, string | Uint8Array>; index: OpenFontIndex }> | undefined;
+
+function emitted(): Promise<{ files: Map<string, string | Uint8Array>; index: OpenFontIndex }> {
+  emitting ??= emit();
+  return emitting;
+}
+
+async function emit(): Promise<{ files: Map<string, string | Uint8Array>; index: OpenFontIndex }> {
   const files = new Map<string, string | Uint8Array>();
   const plugin = openFonts() as Plugin & { generateBundle: (this: unknown) => Promise<void> };
   await plugin.generateBundle.call({
@@ -21,7 +29,8 @@ async function emitted(): Promise<{ files: Map<string, string | Uint8Array>; ind
   return { files, index };
 }
 
-describe("the open-fonts mirror", () => {
+// Reading the mirror's 940 files took over Vitest's 5 s default on CI's Windows runner.
+describe("the open-fonts mirror", { timeout: 60_000 }, () => {
   it("lists every pinned family with an open licence, and copies a file for each face and subset", async () => {
     const { files, index } = await emitted();
     expect(index.families.map((f) => f.family)).toContain("Inter");

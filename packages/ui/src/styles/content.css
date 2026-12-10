@@ -211,6 +211,11 @@
     font: var(--paper-type-control);
   }
 
+  /* The progress bar's muted count is too faint on the accent's tint (axe, dark theme): text colour. */
+  .paper-open-font .paper-progress-label {
+    color: var(--paper-text);
+  }
+
   .paper-open-font[data-tone] {
     border-color: var(--paper-hairline);
     background: var(--paper-surface);
