@@ -35,8 +35,9 @@
     outline: none;
   }
 
-  /* A menu whose items say what they do is wider (§7.26), so each line reads in one or two. */
-  .paper-menu:has(.paper-menu-help) {
+  /* A menu whose items say what they do is wider (§7.26), so each line reads in one or two; a
+     phone's menu sheet keeps the sheet's width. */
+  .paper-menu:not(.paper-sheet-menu):has(.paper-menu-help) {
     min-inline-size: var(--paper-menu-width-described);
   }
 

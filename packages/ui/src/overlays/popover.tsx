@@ -192,12 +192,12 @@ export function tidyMenu<Id extends string>(nodes: readonly MenuNode<Id>[]): Men
 }
 
 /**
- * A separator's React key in a tidied menu: the id of the item or submenu before it (`tidyMenu`
- * never leaves a separator first), so the key stays put as items around it come and go.
+ * A separator's React key: the id of the item or submenu before it, so the key stays put as items
+ * around it come and go; its place, in a menu `tidyMenu` hasn't tidied, where nothing is before it.
  */
-export function separatorKey<Id extends string>(tidied: readonly MenuNode<Id>[], at: number): string {
-  const before = tidied[at - 1] as MenuEntry<Id> | Submenu<Id>;
-  return `separator-after-${before.id}`;
+export function separatorKey<Id extends string>(nodes: readonly MenuNode<Id>[], at: number): string {
+  const before = nodes[at - 1];
+  return `separator-after-${before === undefined || isSeparator(before) ? at : before.id}`;
 }
 
 /**
