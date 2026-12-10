@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19g` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
 | Depends on | [E19a](../done/E19a-edit-mode-measurements.md), [E19c](../done/E19c-reads-after-tiles.md), [E19e](../done/E19e-edit-renders.md) |
@@ -11,7 +11,7 @@
 | Branch | `perf/e19g-desktop-responsiveness` |
 | PR title | `perf(desktop): draw the edited page first and render only what an edit changed` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1104](https://github.com/laudebugs/laminapdf/pull/1104) |
 
 ## Goal
 
