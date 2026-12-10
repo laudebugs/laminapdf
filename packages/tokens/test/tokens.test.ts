@@ -176,8 +176,13 @@ describe("generated output", () => {
       expect(css.indexOf(`:where([data-theme="dark"][data-palette="${palette}"]) {`)).toBeGreaterThan(light);
       expect(css).toContain(`  :where(:root:not([data-theme])[data-palette="${palette}"]) {`);
     }
-    // Forced colours come last, so they win over every palette.
-    expect(css.lastIndexOf("@media (forced-colors: active) {")).toBeGreaterThan(css.lastIndexOf("data-palette="));
+    // The system-colour theme, then forced colours, come after every palette, so they win.
+    const systemColours = css.indexOf(':where([data-theme="high-contrast"]) {');
+    const lastPalette = css.lastIndexOf("[data-palette=");
+    expect([systemColours > lastPalette, css.indexOf("@media (forced-colors: active) {") > systemColours]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   it("declares the motion, easing and cursor tokens once, at the root, for every theme", () => {
