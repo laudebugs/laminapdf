@@ -3,7 +3,7 @@
 
 import axe from "axe-core";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { isEditable, Select, type SelectOption } from "../../src/index.ts";
 import { cleanup, focused, renderIn, selectOption, settled } from "./render.tsx";
@@ -89,6 +89,13 @@ describe("Select", () => {
     expect(onChange).toHaveBeenCalledWith("noto-sans");
   });
 
+  it.each([" ", "{ArrowDown}", "{ArrowUp}"])("opens with %s on the button", async (key) => {
+    renderIn(<FontSelect onChange={() => {}} />);
+    await userEvent.tab();
+    await userEvent.keyboard(key);
+    expect(listbox()).not.toBeNull();
+  });
+
   it("jumps to an option by its first letters", async () => {
     const onChange = vi.fn();
     renderIn(<FontSelect onChange={onChange} />);
@@ -126,7 +133,7 @@ describe("Select", () => {
     const line = noto.querySelector(".paper-menu-reason") as HTMLElement;
     expect(line.textContent).toBe("Downloads 100.3 KB the first time");
     expect(noto.getAttribute("aria-describedby")).toBe(line.id);
-    const label = noto.querySelector("[slot=label]") ?? noto.firstElementChild;
+    const label = noto.querySelector("[slot=label]");
     expect(line.getBoundingClientRect().top).toBeGreaterThan((label as Element).getBoundingClientRect().top);
   });
 
@@ -155,6 +162,26 @@ describe("Select", () => {
     }
   });
 
+  it("fits a phone's window, with options at the touch height", async () => {
+    await page.viewport(390, 844);
+    try {
+      // A coarse pointer sets the touch target on the root (density.css), which the list, portalled
+      // to the body, inherits; a DensityProvider's wrapper wouldn't reach it.
+      document.documentElement.style.setProperty("--ui-target", "var(--paper-target-min-touch)");
+      onTestFinished(() => {
+        document.documentElement.style.removeProperty("--ui-target");
+      });
+      renderIn(<FontSelect onChange={() => {}} />);
+      await userEvent.click(trigger());
+      await settled();
+      const box = ((listbox() as HTMLElement).closest(".paper-popover") as HTMLElement).getBoundingClientRect();
+      expect([box.left >= 0, box.right <= 390]).toEqual([true, true]);
+      expect(option("Arial").getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it("takes typing, as a native select does, so single-key shortcuts leave its letters alone", async () => {
     renderIn(<FontSelect onChange={() => {}} />);
     expect(isEditable(trigger())).toBe(true);
@@ -170,9 +197,16 @@ describe("Select", () => {
   });
 });
 
-describe.each(["light", "dark", "high-contrast"] as const)("axe with the select's list open, %s theme", (theme) => {
-  it("finds nothing", async () => {
+const PALETTES = ["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+
+describe.each(["light", "dark"] as const)("axe with the select's list open, %s", (theme) => {
+  it.each(PALETTES)("in the %s palette", async (palette) => {
     document.documentElement.dataset.theme = theme;
+    if (palette === "paper") delete document.documentElement.dataset.palette;
+    else document.documentElement.dataset.palette = palette;
+    onTestFinished(() => {
+      delete document.documentElement.dataset.palette;
+    });
     renderIn(<FontSelect onChange={() => {}} />, { theme });
     await userEvent.click(trigger());
     await settled();

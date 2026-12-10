@@ -3,9 +3,9 @@
 // field it reads, a PDF/A file disables every control, and the dialog's moves hand on the new order.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { CalculationOrderDialog, DesignBehaviour, type DesignBehaviourProps } from "../../src/editing.ts";
-import { cleanup, renderIn } from "./render.tsx";
+import { cleanup, renderIn, selectOption } from "./render.tsx";
 
 const noop = () => undefined;
 
@@ -26,14 +26,6 @@ function sections(props: Partial<DesignBehaviourProps>): HTMLElement {
   );
 }
 
-/** Opens the first select in section `part` of `host` and clicks the option named `option`. */
-async function choose(host: HTMLElement, part: string, option: string): Promise<void> {
-  const button = host.querySelector<HTMLElement>(`[data-design-field="${part}"] .paper-select-button`);
-  if (button === null) throw new Error(`no ${part} select`);
-  await userEvent.click(button);
-  await userEvent.click(page.getByRole("option", { name: option, exact: true }));
-}
-
 /**
  * The label of the calculation's `at`th field, which a person clicks: the drawn box covers the
  * input itself.
@@ -48,15 +40,15 @@ function checkBox(host: HTMLElement, at: number): HTMLElement {
 describe("the behaviour sections", () => {
   it("hands on a currency format with two decimals once Number is chosen", async () => {
     const onFormat = vi.fn();
-    const host = sections({ onFormat });
-    await choose(host, "format", "Number");
+    sections({ onFormat });
+    await selectOption("Show the value as", "Number");
     expect(onFormat).toHaveBeenCalledWith(expect.objectContaining({ type: "number", decimals: 2 }));
   });
 
   it("hands on no format when As typed is chosen", async () => {
     const onFormat = vi.fn();
-    const host = sections({ onFormat, behaviour: { format: { type: "date", pattern: "dd/mm/yyyy" } } });
-    await choose(host, "format", "As typed");
+    sections({ onFormat, behaviour: { format: { type: "date", pattern: "dd/mm/yyyy" } } });
+    await selectOption("Show the value as", "As typed");
     expect(onFormat).toHaveBeenCalledWith(null);
   });
 
@@ -79,7 +71,7 @@ describe("the behaviour sections", () => {
   it("waits for the first field before handing on a sum, then hands it on with that field", async () => {
     const onCalculate = vi.fn();
     const host = sections({ onCalculate });
-    await choose(host, "calculate", "Sum of fields");
+    await selectOption("Value", "Sum of fields");
     expect(onCalculate).not.toHaveBeenCalled();
     await userEvent.click(checkBox(host, 0));
     expect(onCalculate).toHaveBeenCalledWith({ function: "sum", fields: ["rent"] });

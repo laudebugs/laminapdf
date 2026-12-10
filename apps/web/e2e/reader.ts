@@ -190,8 +190,11 @@ export async function load(
  * find the hidden native select React Aria keeps for autofill.
  */
 export function selectButton(scope: Page | Locator, field: string): Locator {
-  const literal = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return scope.getByRole("button", { name: new RegExp(`${literal}$`) });
+  const literally = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Only a select's button opens a listbox, so a plain button whose name ends the same is left out.
+  return scope
+    .getByRole("button", { name: new RegExp(`(^|\\s)${literally}$`) })
+    .and(scope.locator('[aria-haspopup="listbox"]'));
 }
 
 /**

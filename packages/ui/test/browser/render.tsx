@@ -80,9 +80,10 @@ const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * The button of the select labelled `field`. React Aria names it by the chosen option and then
- * the label ("A4 Size"), so the name ends with the label.
+ * the label ("A4 Size"), so the name ends with the label, after a space or at the start.
  */
-export const selectButton = (field: string) => page.getByRole("button", { name: new RegExp(`${literally(field)}$`) });
+export const selectButton = (field: string) =>
+  page.getByRole("button", { name: new RegExp(`(^|\\s)${literally(field)}$`) });
 
 /**
  * Opens the select labelled `field` and clicks the option named `option`, as a person does with
