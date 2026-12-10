@@ -209,6 +209,34 @@
     font: var(--paper-type-caption);
   }
 
+  /* An inspector's actions (§7.11): the state's main action, its first button, across the panel
+     right after the fields it confirms; the others share the row beneath in equal parts, and wrap
+     when a label wouldn't fit its part. */
+  .paper-comment-inspector-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--paper-space-8);
+  }
+
+  .paper-comment-inspector-actions > .paper-button {
+    flex: 1 1 0;
+    min-width: max-content;
+  }
+
+  .paper-comment-inspector-actions > .paper-button:first-child {
+    flex-basis: 100%;
+  }
+
+  /* Delete keeps its colour and takes the secondary's fill and border, so it reads as a button. */
+  .paper-comment-inspector-actions > .paper-button[data-variant="danger"] {
+    background-color: var(--paper-field);
+    border-color: var(--paper-control-border);
+  }
+
+  .paper-comment-inspector-actions > .paper-button[data-variant="danger"]:is([data-disabled], [data-pending]) {
+    border-color: var(--paper-hairline);
+  }
+
   .paper-comment-inspector .paper-swatch-group {
     flex-wrap: wrap;
   }
