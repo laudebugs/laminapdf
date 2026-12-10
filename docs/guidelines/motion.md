@@ -1,6 +1,6 @@
 # Motion in Lamina PDF: explain the change, then get out of the way
 
-Every change to Lamina's interface that moves something follows this standard: the reader, the desktop app, the component library and the sites. Motion in Lamina has one job, to show a person what changed, and it must never slow them down, hide the page or hold their input. The rules below come from Round U7's [motion and states plan](../plans/motion-and-states.md) and from the owner's motion standard for drumrolls, adapted to Lamina's tokens and code. The [Paper design language](../design/paper/design-language.md#70-shared-states) gives each component's states; this guideline says how anything moves between them.
+This standard covers every change that moves something in the reader, the desktop app, the component library and the sites. Motion in Lamina has one job, to show a person what changed, and it must never slow them down, hide the page or hold their input. The rules below come from Round U7's [motion and states plan](../plans/motion-and-states.md) and from the animation standard of drumrolls, another of the owner's apps, adapted to Lamina's tokens and code. The [Paper design language](../design/paper/design-language.md#70-shared-states) gives each component's states; this guideline says how anything moves between them.
 
 **MUST**/**SHOULD** are rules. *Recommendation* marks advice.
 
@@ -10,7 +10,7 @@ Motion is for three things: where a person went (opening a document, switching m
 
 - **MUST:** animate only to explain navigation, show a change of state or acknowledge input.
 - **MUST NOT:** animate what a person does many times a minute: typing, find next, zoom steps, the command palette, scrolling and page turns. These change at once.
-- **MUST NOT:** move the page canvas. The page is for reading; it never slides, scales or cross-fades with the chrome, and a view switch leaves it out of the capture (§3).
+- **MUST NOT:** move the page canvas. The page is for reading; it never slides, scales or cross-fades with the chrome, and a view switch leaves it out of the capture (§3), except the Reader toggle, which swaps what the canvas holds.
 - **MUST:** motion never gates focus, input, submission or dismissal. Focus moves when the new view is in the DOM, not when its animation ends; a leaving overlay is `inert` and takes no pointer from its first frame; a view transition lets clicks through to the live page.
 - **MUST NOT:** start an action, or its announcement, from `animationend` or `transitionend`. A transition that never runs (reduced motion, a hidden tab, an older webview) must leave the same result.
 
@@ -44,15 +44,15 @@ A view switch changes what a whole region shows. Lamina has four, each a kind th
 
 | Kind | When | What moves |
 | --- | --- | --- |
-| `open` | A document opens from the home screen | The canvas: the home screen fades out, the document fades in from 16 px towards the end of the line |
-| `close` | The last document closes | The canvas: the document fades out, the home screen fades in from 16 px towards the start |
+| `open` | A document opens from the home screen | The home screen: it fades out over `duration-exit-panel`, sliding 16 px towards the start of the line, over the live document |
+| `close` | The last document closes | The home screen: it fades in over `duration-view` from 16 px towards the start |
 | `mode` | Read, Comment, Fill & Sign, Edit or Organise is chosen | The mode's toolbar row and the inspector cross-fade in place; the canvas is not captured |
 | `reader` | The Reader toggle | The canvas: the reading column rises 8 px as it fades in |
 
 While a switch runs, the root carries `data-view-switch="<kind>"`, and `view-switch.css` gives the root `view-transition-name: none`. So the browser captures only the parts the kind names; the chrome and the page canvas keep drawing live under the transition, and `::view-transition` takes no pointer, so a click reaches the live page. Leaving the page canvas out of the capture also keeps a big document's switch as cheap as the same change without motion (§8).
 
 - **MUST:** run a view switch through `switchView`, never `document.startViewTransition` directly. When a store makes the change (the engine opening a document), use `useViewSwitch(view, kindOf)`: it keeps the old view for the captured frame, then shows the new one inside the switch.
-- **MUST:** a new kind names only the parts it moves and adds its row to this table. The page canvas is named only when the canvas's own content is what changes (open, close, reader).
+- **MUST:** a new kind names only the parts it moves and adds its row to this table. The page canvas is named only by `reader`, whose switch changes what the canvas holds.
 - **MUST:** under reduced motion, where `document.startViewTransition` is missing, or while the page is hidden, the switch is a plain update. `switchView` checks all three; nothing else does.
 - **SHOULD:** a part of a view that opens or closes (a panel, a menu) uses CSS transitions (§4), not a view switch. A view transition freezes the parts it captures, and a panel's own motion would play inside the frozen picture.
 
@@ -60,7 +60,7 @@ When a document opens from the home screen, the home screen stays (inert, `aria-
 
 ## 4. Controls and panels answer at once
 
-- **Press feedback.** A button, icon button, toggle, tool toggle or swatch shrinks to `motion-press-scale` while it is pressed, at once like its pressed fill, and grows back with the release over `duration-state-in`. `scale` is in its transition list; it is a transform, so nothing around it moves. A disabled or pending control keeps its size. **MUST:** a new control that people press gets the same, through the shared state rules in `states.css`, not a rule of its own.
+- **Press feedback.** A button, icon button, toggle, tool toggle or swatch shrinks to `motion-press-scale` while it is pressed, at once like its pressed fill, and grows back with the release over `duration-state-in`. A disabled or pending control keeps its size. **MUST:** a new control that people press gets the same, through the shared state rules in `states.css`, not a rule of its own.
 - **Hover** fades in over `duration-state-in` and out over `duration-state-out`, only on a pointer that hovers (`data-hovered`, or `:hover` inside `@media (hover: hover) and (pointer: fine)`).
 - **Overlays** grow from `motion-scale` at their anchor and fade; dialogs, sheets and toasts take the panel durations (`overlay-motion.css`).
 - **Panels** (the inspector, the docked rail) take their width on the first frame, so the page view resizes once. Their contents slide a short way from their own edge and fade in. Leaving, they keep their width and last content while they slide back and fade, marked `data-exiting` and `inert`, then give the width back at once (`Presence`). The rail's slide is 16 px rather than its width, so it is on screen, and can be clicked, from its first frame.
@@ -71,7 +71,7 @@ When a document opens from the home screen, the home screen stays (inert, `aria-
 A panel that reads before it can show anything shows skeletons in the shape of what it will show, the way the outline, the Comments panel and the Recent list do.
 
 - **MUST:** build a loading panel from `Skeleton` blocks inside `Skeletons`, which is `aria-hidden` and `aria-busy`, laid out as the loaded content is (its rows, its gaps, its padding).
-- **MUST:** give the panel one `LoadingStatus`, outside `Skeletons`, mounted for as long as the panel is, loading or loaded. A screen reader speaks a change to a live region that already exists, so it mounts empty, says "Loading the outline" while the panel loads, and empties when it is done.
+- **MUST:** give the panel one `LoadingStatus`, outside `Skeletons`, mounted for as long as the panel is, loading or loaded. A screen reader speaks a change to a live region that already exists, so `LoadingStatus` mounts empty, says "Loading the outline" while the panel loads, and empties when it is done.
 - **MUST NOT:** shimmer, pulse or loop a skeleton. `Skeletons` only fades in, after `duration-skeleton-delay`, so a quick read never flashes one.
 - **MUST:** a failed read ends the loading state (the panel shows its empty or error state), never a skeleton for ever.
 
@@ -97,7 +97,7 @@ The desktop reader draws in each system's own webview. CSS transitions and the W
 | Linux, WebKitGTK 2.46 or later | WebKitGTK (`webkit2gtk-4.1`) | Cross-fade: 2.46 lists CSS View Transitions among its new features. *Unverified:* that Tauri's webview settings leave it on | [WebKitGTK 2.46](https://webkitgtk.org/2024/10/04/webkitgtk-2.46.html), [2.48](https://webkitgtk.org/2025/04/08/webkitgtk-2.48.html) |
 | Linux, older WebKitGTK | WebKitGTK | Plain update | |
 
-The full lane's desktop e2e jobs run on Ubuntu 22.04 (the oldest Linux the app supports), macOS and Windows; which WebKitGTK the Ubuntu runner has is *unverified* here, and the suite passes either way, since it waits on what the app shows, never on an animation. WebKitGTK composites slowest of the three: if a switch drops frames there, take the plain update on that webview through a capability flag (ADR 0010), not a platform check.
+The full lane's desktop e2e jobs run on Ubuntu 22.04 (the oldest Linux the app supports), macOS and Windows. The Ubuntu runner's WebKitGTK version is *unverified*; the suite passes either way, since it waits on what the app shows, never on an animation. WebKitGTK composites slowest of the three: if a switch drops frames there, take the plain update on that webview through a capability flag (ADR 0010), not a platform check.
 
 ## 8. Checking a change
 
