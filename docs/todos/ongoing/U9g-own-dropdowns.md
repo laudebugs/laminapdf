@@ -10,7 +10,7 @@
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9g-own-dropdowns` |
 | PR title | `feat(ui): Lamina's own drop-downs in place of the browser's` |
-| Size | L (400–800) |
+| Size | XL (about 880 changed lines of code and tests, over half of it the tests moving to the shared helpers; the form fields were split off to U9h) |
 | PR | [#1098](https://github.com/laudebugs/laminapdf/pull/1098) |
 
 ## Goal
