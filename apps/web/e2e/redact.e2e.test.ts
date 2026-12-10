@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { load, serious, type Watched } from "./reader.ts";
+import { load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -36,7 +36,7 @@ async function reader(file: string): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true, permissions: [] },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -94,7 +94,7 @@ const marks = (page: Page) => page.locator(`${PAGE} .web-redact-mark`);
 
 /** Saves (a download, with no pickers) and returns a copy of it, kept once the page closes. */
 async function save(page: Page): Promise<string> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const copy = join(mkdtempSync(join(tmpdir(), "lamina-redact-")), "text-line.pdf");
   writeFileSync(copy, readFileSync(await (await download).path()));

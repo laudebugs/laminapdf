@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { load as loadPage, type Watched } from "./reader.ts";
+import { load as loadPage, started, type Watched } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -119,7 +119,7 @@ describe(`links and history in ${BROWSER}`, () => {
     expect(href).toBe(`/#url=${encodeURIComponent(fileUrl("links.pdf"))}&page=3`);
     // A middle click opens a tab in Chromium only; there, it does.
     if (BROWSER === "chromium") {
-      const opened = page.context().waitForEvent("page");
+      const opened = started(page.context().waitForEvent("page"));
       await page.getByRole("link", { name: "Link to page 3" }).first().click({ button: "middle" });
       const middle = await opened;
       await middle.locator(".web-viewer canvas").first().waitFor();
@@ -147,7 +147,7 @@ describe(`links and history in ${BROWSER}`, () => {
     await expect.poll(() => dialog.count()).toBe(0);
     expect(landing()).toEqual([]);
     await link.click();
-    const popup = page.waitForEvent("popup");
+    const popup = started(page.waitForEvent("popup"));
     await page.getByRole("button", { name: "Open website" }).click();
     const opened = await popup;
     await expect.poll(() => landing().length).toBeGreaterThan(0);

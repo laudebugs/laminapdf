@@ -11,7 +11,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -37,7 +37,7 @@ async function fill(file: URL): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -50,7 +50,7 @@ async function fill(file: URL): Promise<Watched> {
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return;
   // Toasts and the redraw after an edit settle first.
-  await page.waitForTimeout(800);
+  await still(page);
   await page.screenshot({ path: `${SHOTS}/signatures-${name}.png` });
 }
 
@@ -83,7 +83,7 @@ async function changes(page: Page, count: number): Promise<void> {
 
 /** Saves (a download, with no pickers) and returns the bytes. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }

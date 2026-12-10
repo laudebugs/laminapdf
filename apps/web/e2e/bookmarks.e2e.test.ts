@@ -11,7 +11,7 @@ import { Document, init, type OutlineNode } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, type Watched } from "./reader.ts";
+import { clean, load, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 const FILE = new URL("../../../fixtures/golden/links-and-outlines.pdf", import.meta.url);
@@ -57,7 +57,7 @@ describe(`bookmarks in ${BROWSER}`, () => {
   /** The reader with `bytes` open and the bookmark editor showing. */
   async function editing(watched: Watched, file: string | { name: string; buffer: Buffer }): Promise<void> {
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     // With a document open, More › Close document goes back to the home screen and its button.
     if ((await page.getByRole("button", { name: "Choose a file" }).count()) === 0) {
       await page.getByRole("button", { name: "More" }).click();
@@ -128,7 +128,7 @@ describe(`bookmarks in ${BROWSER}`, () => {
     await expect.poll(() => dialog.getByRole("row", { name: /methods/ }).textContent()).toContain("1 bookmark");
     await dialog.getByRole("button", { name: "Done" }).click();
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const saved = new Uint8Array(readFileSync(await (await download).path()));
 
@@ -175,7 +175,7 @@ describe(`bookmarks in ${BROWSER}`, () => {
     await links.nth(1).click();
     await expect.poll(() => page.getByRole("textbox", { name: "Page", exact: true }).inputValue()).not.toBe(before);
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const saved = new Uint8Array(readFileSync(await (await download).path()));
 

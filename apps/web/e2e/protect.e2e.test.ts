@@ -19,7 +19,7 @@ import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { launch } from "./browser.ts";
-import { clean, load, serious } from "./reader.ts";
+import { clean, load, serious, started, still } from "./reader.ts";
 
 /** The fixtures' passwords, read from their sidecars: no password is written in a test. */
 const OPEN = written.files["r6-user.pdf"].password;
@@ -111,7 +111,7 @@ function listen(page: Page): Heard {
 
 /** Opens `file` with Choose a file, and types `password` when it asks for one. */
 async function choose(page: Page, file: string, password?: string): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file);
   if (password !== undefined) {
@@ -135,7 +135,7 @@ async function promptGone(page: Page): Promise<void> {
 /** A screenshot of the page, when screenshots were asked for. */
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return;
-  await page.waitForTimeout(600);
+  await still(page);
   await page.screenshot({ path: `${SHOTS}/protect-${name}.png` });
 }
 
@@ -180,7 +180,7 @@ async function toggle(dialog: Locator, name: string): Promise<void> {
 
 /** Saves (a download, with no pickers) and returns where the bytes are, copied out of the page's reach. */
 async function saved(page: Page, start: () => Promise<void>, name = "saved.pdf"): Promise<string> {
-  const download: Promise<Download> = page.waitForEvent("download", { timeout: 30_000 });
+  const download: Promise<Download> = started(page.waitForEvent("download", { timeout: 30_000 }));
   await start();
   const bytes = readFileSync(await (await download).path());
   const path = join(mkdtempSync(join(tmpdir(), "protect-")), name);
@@ -325,7 +325,7 @@ describe("protect", () => {
       { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true, permissions: [] },
     );
     const second = listen(again.page);
-    const chooser = again.page.waitForEvent("filechooser");
+    const chooser = started(again.page.waitForEvent("filechooser"));
     await again.page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(file);
     const prompt = again.page.getByRole("dialog", { name: "Enter the password" });
@@ -443,7 +443,10 @@ describe("protect", () => {
     // The permissions password lifted the limits.
     await page.keyboard.press("ControlOrMeta+K");
     await page.keyboard.type("Highlight");
-    await page.waitForTimeout(300);
+    await page
+      .getByRole("option", { name: /^Highlight/ })
+      .first()
+      .waitFor();
     expect(await page.getByText("This file's permissions don't allow adding comments.", { exact: false }).count()).toBe(
       0,
     );
@@ -477,6 +480,8 @@ describe("protect", () => {
     await page.mouse.move(a.x + 30, a.y + 20, { steps: 4 });
     await page.mouse.move(b.x + b.width - 6, b.y + b.height / 2, { steps: 12 });
     await page.mouse.up();
+    // A fixed wait: a refused drag changes nothing and says nothing new, so there is nothing to
+    // poll for; the test gives a reorder half a second to show, then checks none did.
     await page.waitForTimeout(500);
     expect([await order(), (await saveState(page)) ?? ""]).toEqual([before, expect.not.stringMatching(/unsaved/)]);
     // Edit mode: the page's own text is chosen (]), but Delete, the arrows and a drag change nothing.
@@ -513,6 +518,7 @@ describe("protect", () => {
     await page.mouse.down();
     await page.mouse.move(from.x + 40, from.y + 40, { steps: 8 });
     await page.mouse.up();
+    // A fixed wait, as for the refused reorder above: nothing to poll for when nothing may change.
     await page.waitForTimeout(800);
     expect((await saveState(page)) ?? "").not.toMatch(/unsaved/);
     await page.keyboard.press("Escape");
@@ -569,10 +575,18 @@ describe("protect", () => {
     const { watched, page, heard } = await reader(limitedPages(OUTLINED));
     const item = page.getByRole("button", { name: "Protected · AES-256 · opened without a password" });
     await item.waitFor();
-    if ((await page.getByRole("tab", { name: "Outline" }).count()) === 0) {
-      await page.getByRole("button", { name: "Sidebar" }).click();
-    }
-    await page.getByRole("tab", { name: "Outline" }).click();
+    // The file asks for its outline (/UseOutlines), which opens the rail once the first page has
+    // painted: Sidebar is pressed only while the rail is still shut, so it never closes a rail that
+    // opened on its own between the check and the press.
+    const outline = page.getByRole("tab", { name: "Outline" });
+    const sidebar = page.getByRole("button", { name: "Sidebar" });
+    await expect
+      .poll(async () => {
+        if ((await outline.count()) === 0 && (await sidebar.getAttribute("aria-pressed")) !== "true") await sidebar.click();
+        return outline.count();
+      })
+      .toBe(1);
+    await outline.click();
     await page.getByRole("button", { name: "Edit bookmarks" }).click();
     const reason = page.getByText("This file's permissions don't allow changing its bookmarks.", { exact: false });
     await reason.waitFor();

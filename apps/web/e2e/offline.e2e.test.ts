@@ -7,7 +7,7 @@
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { expectHeaders, load, WITHOUT_PICKER } from "./reader.ts";
+import { expectHeaders, load, started, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FILE = new URL("../../../fixtures/golden/text-latin.pdf", import.meta.url);
@@ -55,7 +55,7 @@ describe(`offline in ${BROWSER}`, () => {
     });
     expect(ran).toBe(false);
 
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(FILE.pathname);
     await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });

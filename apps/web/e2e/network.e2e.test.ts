@@ -11,6 +11,7 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { classifyRequest } from "../src/network/classify.ts";
 import { BROWSER, launch } from "./browser.ts";
+import { started } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -56,6 +57,8 @@ async function panelCounts(page: Page): Promise<{ document: number; app: number 
 /** Waits until the page has been quiet for a moment, so every request is in both records. */
 async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
+  // A fixed wait: a request the worker makes after the network went idle must reach both records,
+  // and no request is known in advance to poll for.
   await page.waitForTimeout(500);
 }
 
@@ -85,7 +88,7 @@ describe(`the network indicator in ${BROWSER}`, () => {
     const page = await context.newPage();
     await page.goto(new URL("/", origin).href);
     await page.evaluate(() => Reflect.deleteProperty(window, "showOpenFilePicker"));
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL("hello.pdf", CORPUS).pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
@@ -123,7 +126,7 @@ describe(`the network indicator in ${BROWSER}`, () => {
     const page = await context.newPage();
     await page.goto(new URL("/", origin).href);
     await page.evaluate(() => Reflect.deleteProperty(window, "showOpenFilePicker"));
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL("hello.pdf", CORPUS).pathname);
     await page.locator(".web-viewer canvas").first().waitFor();

@@ -8,7 +8,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, soon, type Watched } from "./reader.ts";
+import { clean, load, serious, soon, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -30,7 +30,7 @@ async function open(viewport = { width: 1400, height: 900 }): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 600, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(REVIEW.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -51,7 +51,7 @@ const thread = (page: Page, note: string) =>
 
 /** Saves (a download): every page's annotations as pdf.js reads them. */
 async function saved(page: Page) {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const bytes = new Uint8Array(readFileSync(await (await download).path()));
   const task = getDocument({ data: bytes, verbosity: 0 });

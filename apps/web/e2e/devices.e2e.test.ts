@@ -113,6 +113,7 @@ async function restingPage(page: Page) {
     .poll(
       async () => {
         const earlier = await firstPage(page);
+        // A fixed wait: "at rest" means unchanged over time, so the pause is the measure.
         await page.waitForTimeout(200);
         box = await firstPage(page);
         return JSON.stringify(box) === JSON.stringify(earlier);

@@ -11,7 +11,7 @@ import { Builder, Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious } from "./reader.ts";
+import { clean, load, serious, started } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -45,7 +45,7 @@ function sixPages(): Buffer {
 
 /** Opens `bytes` in the reader and switches to Organise. */
 async function organise(page: Page, bytes: Buffer): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles({ name: "six.pdf", mimeType: "application/pdf", buffer: bytes });
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -150,7 +150,7 @@ describe(`page setup in ${BROWSER}`, () => {
     await unsaved(page, 5);
     await expect.poll(() => captions(page)).toEqual(["i", "ii", "1", "2", "3", "4"]);
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     using doc = Document.open(new Uint8Array(readFileSync(await (await download).path())));
     const pages = doc.pages;

@@ -12,7 +12,7 @@ import { Builder, Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, opened, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, load, opened, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -53,13 +53,13 @@ async function choose(page: Page, path: string): Promise<void> {
     await page.getByRole("button", { name: "More" }).first().click();
     await page.getByRole("menuitem", { name: "Close document" }).click();
   }
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await home.click();
   await (await chooser).setFiles(path);
 }
 
-/** Goes to page `n` and zoom `percent`, then waits for the position to be saved. */
-async function readTo(page: Page, n: number, percent: number): Promise<void> {
+/** Goes to page `n` and zoom `percent`; resolves with the page's clock once the view shows both. */
+async function goTo(page: Page, n: number, percent: number): Promise<number> {
   const input = page.getByRole("textbox", { name: "Page" });
   await input.fill(String(n));
   await input.press("Enter");
@@ -67,8 +67,24 @@ async function readTo(page: Page, n: number, percent: number): Promise<void> {
   await page.getByRole("button", { name: /^Zoom, \d+%$/ }).click();
   await page.getByRole("menuitem", { name: `${percent}%` }).click();
   await page.getByRole("button", { name: `Zoom, ${percent}%` }).waitFor();
-  // Saved a second after the view stops changing.
-  await page.waitForTimeout(1500);
+  return page.evaluate(() => Date.now());
+}
+
+/**
+ * Goes to page `n` and zoom `percent`, then waits for the position to be saved, a second after the
+ * view stops changing: a position read at or after the zoom took effect, so not one saved on the
+ * way, at the old zoom.
+ */
+async function readTo(page: Page, n: number, percent: number): Promise<void> {
+  const settled = await goTo(page, n, percent);
+  await expect
+    .poll(
+      async () => (await storedPositions(page)).some(({ value }) => (value as { readAt: number }).readAt >= settled),
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe(true);
 }
 
 /** Every value of the reader's `positions` store, with its key. */
@@ -172,7 +188,7 @@ describe(`reading positions in ${BROWSER}`, () => {
     const row = page.getByRole("button", { name: /long-read\.pdf/ });
     expect(await row.count()).toBe(1);
     expect(await row.textContent()).toContain("page 12 of 40");
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await row.click();
     await (await chooser).setFiles(path);
     await opened(watched, "long-read.pdf");
@@ -195,6 +211,8 @@ describe(`reading positions in ${BROWSER}`, () => {
     expect(lookalike.length).toBe(original.length);
     await choose(page, file("lookalike", "long-read.pdf", lookalike));
     await opened(watched, "long-read.pdf");
+    // A fixed wait: a kept position would move the view just after the file opens, and staying on
+    // page 1 leaves nothing to poll for, so the test gives that move half a second to happen.
     await page.waitForTimeout(500);
     expect(await shownPage(page)).toBe("1");
     await clean(watched);
@@ -244,7 +262,10 @@ describe(`reading positions in ${BROWSER}`, () => {
     await dialog.getByText("Remember where I stopped reading").click();
     await expect.poll(() => remember.isChecked()).toBe(false);
     await page.keyboard.press("Escape");
-    await readTo(page, 20, 150);
+    await goTo(page, 20, 150);
+    // A fixed wait: nothing is ever written to poll for, so the test gives the save its second and
+    // half a second more, then checks the store is still empty.
+    await page.waitForTimeout(1500);
     expect(await storedPositions(page)).toEqual([]);
     await clean(watched);
   });

@@ -11,7 +11,7 @@
 | Branch | `ci/x14a-flaky-reader-e2e` |
 | PR title | `test(web): fix the flaky reader e2e tests` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1089](https://github.com/laudebugs/laminapdf/pull/1089) |
 
 ## Goal
 

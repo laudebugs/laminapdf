@@ -12,7 +12,7 @@ import axe from "axe-core";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { type InitScript, load as loadPage, opened, type Watched } from "./reader.ts";
+import { type InitScript, load as loadPage, opened, started, type Watched } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -122,7 +122,7 @@ describe(`print, download and properties in ${BROWSER}`, () => {
 
   /** Chooses a file with Choose a file and waits for its first page. */
   async function choose(watched: Watched, name: string, bytes: Uint8Array): Promise<void> {
-    const chooser = watched.page.waitForEvent("filechooser");
+    const chooser = started(watched.page.waitForEvent("filechooser"));
     await watched.page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(bytes) });
     await watched.page.locator(".web-viewer canvas").first().waitFor();
@@ -143,10 +143,12 @@ describe(`print, download and properties in ${BROWSER}`, () => {
     // The text layer starts downloading the extract module once the first page draws (the
     // worker's warmExtract). Recording starts only after that download has finished, so a slow
     // runner can't put it inside the print, and every request during the print still counts.
-    const extract = page.waitForEvent("requestfinished", {
-      predicate: (request) => /\/lamina_pdf_extract-[^/]*\.wasm$/.test(request.url()),
-      timeout: 60_000,
-    });
+    const extract = started(
+      page.waitForEvent("requestfinished", {
+        predicate: (request) => /\/lamina_pdf_extract-[^/]*\.wasm$/.test(request.url()),
+        timeout: 60_000,
+      }),
+    );
     await choose(watched, "fifty.pdf", pagesPdf(SIZES));
     await extract;
     // The service worker's own downloads of the reader's files while it installs aren't printing
@@ -206,7 +208,7 @@ describe(`print, download and properties in ${BROWSER}`, () => {
     const passwords = JSON.parse(readFileSync(new URL("passwords.json", encrypted), "utf8")) as {
       files: Record<string, { user: string }>;
     };
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL("r5-aes-256-user.pdf", encrypted).pathname);
     const prompt = page.getByRole("dialog", { name: "Enter the password" });
@@ -266,7 +268,7 @@ describe(`print, download and properties in ${BROWSER}`, () => {
 
   /** Download a copy's file, by SHA-256. */
   async function downloaded(page: Page): Promise<{ name: string; hash: string }> {
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await more(page, "Download a copy");
     const file = await download;
     const path = await file.path();

@@ -10,7 +10,7 @@
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 /** Four portrait pages, the first labelled "i". */
@@ -70,7 +70,7 @@ describe(`the edit session in ${BROWSER}`, () => {
       viewport: { width: 1280, height: 800 },
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(FILE.pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
