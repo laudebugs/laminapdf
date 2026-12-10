@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -37,7 +37,7 @@ async function fill(file: URL): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -58,7 +58,7 @@ async function choose(page: Page, item: string): Promise<void> {
 
 /** Saves the document (a download, with no pickers) and returns the bytes. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
@@ -89,7 +89,7 @@ async function exportJson(page: Page, filledOnly: boolean): Promise<{ path: stri
   const dialog = page.getByRole("dialog", { name: "Export form data" });
   await dialog.waitFor();
   await dialog.getByRole("radio", { name: filledOnly ? /^Filled fields only/ : /^All fields/ }).check();
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await dialog.getByRole("button", { name: "Export…" }).click();
   const path = await (await download).path();
   const { fields } = JSON.parse(readFileSync(path, "utf8")) as { fields: Record<string, unknown> };
@@ -98,7 +98,7 @@ async function exportJson(page: Page, filledOnly: boolean): Promise<{ path: stri
 
 /** Imports the file at `path` through the Form data menu. */
 async function importFile(page: Page, path: string): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await choose(page, "Import form data…");
   await (await chooser).setFiles(path);
 }

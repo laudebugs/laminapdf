@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import listed from "../../../fixtures/encrypted/passwords.json" with { type: "json" };
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 /** The fixtures' passwords, read from their sidecars: no password is written in a test. */
 const OWNER = written.owner_password;
@@ -76,7 +76,7 @@ const NO_COPYING = new URL("../../../fixtures/encrypted/r4-aes-128-user.pdf", im
 
 /** Opens `bytes` in the reader and switches to Organise. */
 async function organise(page: Page, bytes: Buffer, count: number): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles({ name: "Q3 report.pdf", mimeType: "application/pdf", buffer: bytes });
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -99,7 +99,7 @@ async function picks(
   step: () => Promise<void>,
   files: Parameters<import("playwright").FileChooser["setFiles"]>[0],
 ) {
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await step();
   await (await chooser).setFiles(files);
 }
@@ -112,7 +112,7 @@ async function unsaved(page: Page, count: number): Promise<void> {
 
 /** Downloads the document as edited and opens it with the SDK. */
 async function saved(page: Page): Promise<Document> {
-  const download = page.waitForEvent("download");
+  const download = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return Document.open(new Uint8Array(readFileSync(await (await download).path())));
 }
@@ -284,7 +284,7 @@ describe(`organising across files in ${BROWSER}`, () => {
         .poll(() => page.evaluate(() => Object.keys((window as unknown as { writtenFiles: object }).writtenFiles)))
         .toEqual(["Q3 report 1.pdf", "Q3 report 2.pdf", "Q3 report 3.pdf"]);
     } else {
-      const download = page.waitForEvent("download");
+      const download = started(page.waitForEvent("download"));
       await split.getByRole("button", { name: "Split into 3 files" }).click();
       const zip = await download;
       expect(zip.suggestedFilename()).toBe("Q3 report parts.zip");
@@ -303,7 +303,7 @@ describe(`organising across files in ${BROWSER}`, () => {
     const extract = page.getByRole("dialog", { name: "Extract pages" });
     expect(await extract.getByRole("textbox", { name: "Ranges" }).inputValue()).toBe("2–3");
     expect(await serious(page)).toEqual([]);
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await extract.getByRole("button", { name: "Save 1 file" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe("Q3 report pages 2-3.pdf");
@@ -316,7 +316,7 @@ describe(`organising across files in ${BROWSER}`, () => {
   it("asks for the permissions password before extracting pages of a file whose limits forbid copying", async () => {
     const watched = await opening(browser);
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(NO_COPYING.pathname);
     const prompt = page.getByRole("dialog", { name: "Enter the password" });
@@ -327,7 +327,7 @@ describe(`organising across files in ${BROWSER}`, () => {
     await page.locator(".paper-page-tile").first().click({ position: OFF_CENTRE });
     await command(page, "More page actions", "Extract pages…");
     const extract = page.getByRole("dialog", { name: "Extract pages" });
-    const download = page.waitForEvent("download", { timeout: 30_000 });
+    const download = started(page.waitForEvent("download", { timeout: 30_000 }));
     await extract.getByRole("button", { name: "Save 1 file" }).click();
     const owner = page.getByRole("dialog", { name: "Enter the permissions password" });
     await owner.getByLabel("Permissions password", { exact: true }).fill(OWNER);
