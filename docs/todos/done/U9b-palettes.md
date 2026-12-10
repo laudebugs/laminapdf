@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
@@ -40,17 +40,17 @@ Lamina has one look (Paper) in light and dark, a high-contrast theme, and four a
 
 ## Tasks
 
-- [ ] Add the palettes to `tokens.json` and the generator; emit `[data-palette][data-theme]` sets
-- [ ] Extend the contrast checks to every palette in light and dark
-- [ ] Split the appearance settings into mode and palette; migrate the stored setting
-- [ ] The palette cards in Settings › Appearance
-- [ ] Gallery entries for each palette
+- [x] Add the palettes to `tokens.json` and the generator; emit `[data-palette][data-theme]` sets
+- [x] Extend the contrast checks to every palette in light and dark
+- [x] Split the appearance settings into mode and palette; migrate the stored setting
+- [x] The palette cards in Settings › Appearance
+- [x] Gallery entries for each palette
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask check ts` and the token tests pass, with every palette's text, controls and focus ring meeting the contrast table in `CONTRAST.md`
-- [ ] Switching palette and mode changes the whole app at once, with no reload
-- [ ] A stored `high-contrast` theme opens as the High contrast palette
+- [x] `cargo xtask check ts` and the token tests pass, with every palette's text, controls and focus ring meeting the contrast table in `CONTRAST.md`
+- [x] Switching palette and mode changes the whole app at once, with no reload
+- [x] A stored `high-contrast` theme opens as the High contrast palette
 
 ## Post-merge checks
 
@@ -71,8 +71,8 @@ Design language §2 (colour) and §2.8 (accents); `packages/tokens/README.md`; t
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
