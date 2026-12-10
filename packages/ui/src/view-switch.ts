@@ -18,6 +18,13 @@ export type ViewSwitchKind = "open" | "close" | "mode" | "reader";
 /** The newest transition: it owns the root's attribute, which an older one leaves alone when it ends. */
 let newest: symbol | undefined;
 
+/**
+ * How long a transition may wait to capture the old view before the switch goes without it: two
+ * view durations. A window that draws no frames, such as one behind another on macOS, never
+ * captures, and its view would never change.
+ */
+const CAPTURE_DEADLINE_MS = 500;
+
 /** Whether motion is reduced, by the system's setting or by Settings › Reduce motion (`data-motion`). */
 function reducesMotion(doc: Document): boolean {
   if (doc.documentElement.getAttribute("data-motion") === "reduce") return true;
@@ -41,16 +48,29 @@ export function switchView(update: () => void, kind: ViewSwitchKind): void {
   const token = Symbol();
   newest = token;
   root.setAttribute("data-view-switch", kind);
-  const transition = doc.startViewTransition(() => flushSync(update));
+  const ended = () => {
+    if (newest !== token) return;
+    newest = undefined;
+    root.removeAttribute("data-view-switch");
+  };
+  let updated = false;
+  const run = () => {
+    if (updated) return;
+    updated = true;
+    flushSync(update);
+  };
+  const transition = doc.startViewTransition(run);
+  const deadline = setTimeout(() => {
+    if (updated) return;
+    transition.skipTransition();
+    run();
+    ended();
+  }, CAPTURE_DEADLINE_MS);
+  const captured = () => clearTimeout(deadline);
+  transition.updateCallbackDone.then(captured, captured);
   // A skipped transition (a newer one started, or the page was hidden) still runs `update`.
   transition.ready.catch(() => undefined);
-  void transition.finished
-    .catch(() => undefined)
-    .then(() => {
-      if (newest !== token) return;
-      newest = undefined;
-      root.removeAttribute("data-view-switch");
-    });
+  void transition.finished.catch(() => undefined).then(ended);
 }
 
 /**

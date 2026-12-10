@@ -228,6 +228,28 @@ describe("switchView", () => {
     expect(switching()).toBe(null);
     await expect.poll(() => host.textContent).toContain("Pages");
   });
+
+  it("switches without the transition when the window draws no frame to capture the old view", async () => {
+    // A window behind another on macOS: the transition starts, but never captures, so never updates.
+    const skipped: boolean[] = [];
+    const never = new Promise<undefined>(() => undefined);
+    Object.defineProperty(document, "startViewTransition", {
+      value: () => ({
+        ready: never,
+        finished: never,
+        updateCallbackDone: never,
+        skipTransition: () => skipped.push(true),
+      }),
+      configurable: true,
+    });
+    onTestFinished(() => {
+      delete (document as { startViewTransition?: unknown }).startViewTransition;
+    });
+    const { host, toggle } = canvas();
+    toggle("open");
+    await expect.poll(() => host.textContent, { timeout: 2000 }).toContain("Pages");
+    expect([skipped, switching()]).toEqual([[true], null]);
+  });
 });
 
 describe("useViewSwitch", () => {
