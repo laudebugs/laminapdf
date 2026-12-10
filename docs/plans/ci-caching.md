@@ -233,7 +233,7 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 
 | Todo | Change | Expected gain |
 | --- | --- | --- |
-| [X14a](../todos/ongoing/X14a-flaky-reader-e2e.md) | Fix the reader e2e tests that fail by design | Most of about 30 Mac-hours a week of failed WebKit jobs |
+| [X14a](../todos/done/X14a-flaky-reader-e2e.md) | Fix the reader e2e tests that fail by design | Most of about 30 Mac-hours a week of failed WebKit jobs |
 | [X14b](../todos/ready/X14b-advisories-daily.md) | Advisories in a daily job | No pull request fails on a crate it didn't touch |
 | [X14c](../todos/ready/X14c-trim-slow-e2e.md) | The slowest e2e tests in one browser or below e2e | About 2 minutes a browser leg |
 | [X14d](../todos/ready/X14d-desktop-prebuild.md) | Desktop legs' shared inputs built once on Linux | About 25 Mac-hours a week |
@@ -242,6 +242,7 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 | [X14g](../todos/ready/X14g-one-test-binary-per-crate.md) | One integration test binary per crate | 3 to 8 minutes a Rust leg |
 | [X14h](../todos/ready/X14h-desktop-spec-groups.md) | Desktop e2e in groups | A driver death fails one group, not all 42 specs |
 | [X14i](../todos/ready/X14i-coverage-nightly.md) | Coverage, nightly | Gaps ranked by data |
+| [X14j](../todos/ready/X14j-remaining-reader-e2e-flakes.md) | The reader e2e flakes X14a left | The rest of the failed WebKit and Firefox jobs |
 
 X14a (2026-12-10): the reader's e2e suite waits for events through one helper and polls rather than sleeps (ADR 0018 §4). The flakes it chased:
 
@@ -251,7 +252,7 @@ X14a (2026-12-10): the reader's e2e suite waits for events through one helper an
 - `comments-panel`'s status count, which included the Status select's own option.
 - `comment`'s drags that started while a menu was still leaving.
 
-Left open, each with its issue: the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, and those the audit counted that didn't fail again in 20 local runs.
+Left for [X14j](../todos/ready/X14j-remaining-reader-e2e-flakes.md): the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, #1095, and the flakes in `forms-behaviour`, `sanitise`, `organise-documents`, `forms-design` and `form-data` that X14a couldn't reproduce locally.
 
 Not to cut: the render goldens on macOS Arm64 (6 failures no other job produced), `Rust (macos-arm64)` and one Windows leg on pull requests, the desktop e2e on all three systems, the fuzz smoke on pull requests (it caught a `redact` crash before merge), the suites, and retrying a failed test only once.
 
