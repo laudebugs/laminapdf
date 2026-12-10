@@ -210,7 +210,12 @@ mod tests {
         ];
         let asked = queries
             .into_iter()
-            .map(|query| ToEngine::Query { req, doc, query })
+            .map(|query| ToEngine::Query {
+                req,
+                doc,
+                query,
+                urgent: false,
+            })
             .collect();
         (
             asked,
@@ -290,6 +295,18 @@ mod tests {
             doc,
             call: crate::SaveCall::Part {
                 pages: vec!["p1.0".into(), "p3.0".into()],
+            },
+        }
+    }
+
+    /// A move over twenty steps through the edit history.
+    fn walk_message(req: ReqId, doc: DocId) -> ToEngine {
+        ToEngine::Edit {
+            req,
+            doc,
+            call: EditCall::Walk {
+                way: crate::HistoryWay::Redo,
+                steps: 20,
             },
         }
     }
@@ -465,6 +482,7 @@ mod tests {
                     outline_repaired: false,
                     sanitised: Some(r#"{"schema":"laminapdf.sanitise/1"}"#.into()),
                     security: Some(r#"{"forbidden":[]}"#.into()),
+                    walked: vec![Reversal::Applied, Reversal::Skipped],
                 }),
             },
             FromEngine::Tile {
@@ -508,6 +526,7 @@ mod tests {
                 merge_message(ReqId(7), DocId(3)),
                 copy_with_message(ReqId(7), DocId(3)),
                 part_message(ReqId(7), DocId(3)),
+                walk_message(ReqId(7), DocId(3)),
                 attachment_message(ReqId(7), DocId(3)),
             ])
         {

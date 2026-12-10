@@ -344,6 +344,26 @@ pub enum EditCall {
     /// How the document is protected now: the answer is in [`EditReport::security`], and nothing
     /// changes.
     Security,
+    /// Undo or redo `steps` transactions in one call, as a move through the History tab does, and
+    /// draw the pages once after the last: how each went is in [`EditReport::walked`]. A move that
+    /// fails takes back the ones before it, so the document is as it was.
+    Walk {
+        /// Undo or redo.
+        way: HistoryWay,
+        /// How many transactions to cross.
+        steps: u32,
+    },
+}
+
+/// Which way a move through the edit history goes. Its names are camelCase for the webview, which
+/// sends them as JSON; the pipe's format numbers the variants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryWay {
+    /// Undo, newest first.
+    Undo,
+    /// Redo, oldest undone first.
+    Redo,
 }
 
 impl fmt::Debug for EditCall {
@@ -363,6 +383,7 @@ impl fmt::Debug for EditCall {
                 f.debug_struct("AuthenticateOwner").field("password", password).finish()
             }
             Self::Security => f.write_str("Security"),
+            Self::Walk { way, steps } => f.debug_struct("Walk").field("way", way).field("steps", steps).finish(),
         }
     }
 }
@@ -417,6 +438,8 @@ pub struct EditReport {
     /// its limits forbid (`forbidden`), a change waiting for the save (`pending`) and whether it asks
     /// for a password to open (`needsPassword`).
     pub security: Option<String>,
+    /// How each undo or redo of an [`EditCall::Walk`] went, in order; empty for any other call.
+    pub walked: Vec<Reversal>,
 }
 
 /// Why a request failed.
@@ -578,6 +601,9 @@ pub enum ToEngine {
         doc: DocId,
         /// What to read.
         query: Query,
+        /// A person waits on it (a press on a page not read yet). Edit mode's reads of a page
+        /// otherwise wait for the visible tiles; every other read goes first anyway.
+        urgent: bool,
     },
     /// Give `doc`'s edit session the document `source` as a source of pages to insert, replace
     /// or merge (the façade's `add_source`). `source` is open in the engine under its own id, so
