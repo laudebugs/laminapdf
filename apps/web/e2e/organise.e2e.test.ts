@@ -200,6 +200,31 @@ describe(`organising pages in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("turns a page a quarter anticlockwise with Shift+R and the inspector's Rotate page left", async () => {
+    const watched = await load(browser, origin, "/", NO_PICKERS, {
+      ignoreHTTPSErrors: true,
+      viewport: { width: 1400, height: 900 },
+    });
+    const { page } = watched;
+    await organise(page, FILE);
+    await page.locator(".paper-page-tile").nth(12).waitFor();
+    const [first, second] = await order(page);
+
+    await pick(page, 0);
+    await page.keyboard.press("Shift+R");
+    await unsaved(page, 1);
+    await pick(page, 1);
+    await page.locator(".paper-organise-facts").getByRole("button", { name: "Rotate page left" }).click();
+    await unsaved(page, 2);
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    using doc = Document.open(new Uint8Array(readFileSync(await (await download).path())));
+    expect(doc.pages.find((p) => p.id === first)?.rotation).toBe(270);
+    expect(doc.pages.find((p) => p.id === second)?.rotation).toBe(270);
+    await clean(watched);
+  });
+
   it("asks before turning a signed page, and says a certified file's pages can't change", async () => {
     const watched = await load(browser, origin, "/", NO_PICKERS, {
       ignoreHTTPSErrors: true,
