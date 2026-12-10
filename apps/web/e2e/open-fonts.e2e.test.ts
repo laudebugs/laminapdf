@@ -41,7 +41,10 @@ function written(bytes: Uint8Array, name: string): string {
 }
 
 /** The reader with `bytes` open in Edit mode, recording every request to the open-fonts mirror. */
-async function edit(bytes: Uint8Array): Promise<Watched & { readonly mirror: string[] }> {
+async function edit(
+  bytes: Uint8Array,
+  options: { serviceWorkers?: "block" } = {},
+): Promise<Watched & { readonly mirror: string[] }> {
   const watched = await load(
     browser,
     origin,
@@ -52,7 +55,7 @@ async function edit(bytes: Uint8Array): Promise<Watched & { readonly mirror: str
         Reflect.deleteProperty(window, "showSaveFilePicker");
       },
     } as never,
-    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1200 }, bypassCSP: true },
+    { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1200 }, bypassCSP: true, ...options },
   );
   const { page } = watched;
   const mirror: string[] = [];
@@ -177,17 +180,18 @@ describe(`the open fonts in the edit-text inspector (${BROWSER})`, () => {
   });
 
   it("says it couldn't get the font while offline, and leaves the text as it was", async () => {
-    const watched = await edit(TEXT_LATIN);
+    // Blocked service workers, and the font files' requests failed: Firefox's offline mode doesn't
+    // reach a service worker's fetches, so the page's own fetch is the one made to fail.
+    const watched = await edit(TEXT_LATIN, { serviceWorkers: "block" });
     const { page } = watched;
     await pickFirstLine(page);
     const inspector = inspectorOf(page);
     await inspector.getByRole("button", { name: "Get Noto Sans" }).waitFor({ timeout: 30_000 });
-    await page.context().setOffline(true);
+    await page.route(/\/open-fonts\/.*\.woff$/, (route) => route.abort("internetdisconnected"));
     await inspector.getByRole("button", { name: "Get Noto Sans" }).click();
     await inspector.getByText(/lamina couldn’t get Noto Sans/).waitFor({ timeout: 30_000 });
     expect(await inspector.getByRole("button", { name: "Try again" }).count()).toBe(1);
     expect(await page.locator(".paper-top-bar-save-state").textContent()).not.toMatch(/unsaved change/);
-    await page.context().setOffline(false);
     await clean(watched);
   });
 });
