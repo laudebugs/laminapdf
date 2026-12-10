@@ -42,6 +42,17 @@ export const SHAPE_KINDS = ["rectangle", "ellipse", "line", "arrow", "polygon", 
 /** One of them. */
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 
+/** The text markup tools, which share the toolbar's markup button, in its menu's order. */
+export const MARKUP_KINDS = ["highlight", "underline", "strike", "caret"] as const;
+
+/** One of them. */
+export type MarkupKind = (typeof MARKUP_KINDS)[number];
+
+/** Whether `tool` is a text markup tool. */
+export function isMarkup(tool: string): tool is MarkupKind {
+  return (MARKUP_KINDS as readonly string[]).includes(tool);
+}
+
 /** What Text box ▾ makes (C03), in its menu's order. */
 export const TEXT_KINDS = ["textBox", "callout", "typewriter"] as const;
 
@@ -293,6 +304,8 @@ function interchangeCommand(id: (typeof INTERCHANGE_COMMANDS)[number]): Command<
 function panelCommands(): Command<unknown>[] {
   return [
     commentCommand("comments.toggle-panel", { icon: "comments-list", home: ["comment-toolbar"], reads: true }),
+    commentCommand("comments.previous", { icon: "chevron-up", home: ["comment-toolbar"], reads: true }),
+    commentCommand("comments.next", { icon: "chevron-down", home: ["comment-toolbar"], reads: true }),
     commentCommand("comments.search", { icon: "find", home: ["comment-toolbar"], reads: true }),
     commentCommand("comments.filter", { icon: "filter", home: ["comment-toolbar"], reads: true }),
     commentCommand("comments.sort", { home: ["comment-toolbar"], reads: true }),

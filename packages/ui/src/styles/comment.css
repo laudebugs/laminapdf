@@ -33,9 +33,10 @@
     font: var(--paper-type-control);
   }
 
-  /* Text box ▾ (§7.24 split tool button): the toggle and its chevron share one edge, so they
-     read as one control; each part keeps its own focus ring. The chevron keeps the toggles'
-     target size (24 px, 44 px at touch density; WCAG 2.5.8) rather than the board's 20 px. */
+  /* Text box ▾ and the markup button (§7.24 split tool buttons): the toggle and its chevron
+     share one edge, so they read as one control; each part keeps its own focus ring. The chevron
+     keeps the toggles' target size (24 px, 44 px at touch density; WCAG 2.5.8) rather than the
+     board's 20 px. */
   .paper-comment-split {
     display: inline-flex;
     align-items: stretch;
@@ -266,8 +267,11 @@
     margin: 0;
   }
 
-  /* The Comments toggle sits at the toolbar's end (C04). */
-  .paper-comment-panel-toggle {
+  /* The comment stepper and the Comments toggle sit at the toolbar's end (C04). */
+  .paper-comment-toolbar-end {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-8);
     margin-inline-start: auto;
   }
 }

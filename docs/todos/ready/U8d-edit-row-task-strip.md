@@ -33,7 +33,7 @@ Edit's row lists tools and a hint. The owner chose a task strip for it in Decemb
 
 **Out of scope** (and which todo covers it)
 
-- The other modes' rows ([U8b](../done/U8b-fill-and-sign-row.md), [U8c](U8c-comment-row.md))
+- The other modes' rows ([U8b](../done/U8b-fill-and-sign-row.md), [U8c](../done/U8c-comment-row.md))
 
 ## Tasks
 
