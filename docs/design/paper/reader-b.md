@@ -19,7 +19,8 @@ View settings and page appearance, the dark UI theme, keyboard shortcut help, th
 
 | Section | Control | Notes |
 | --- | --- | --- |
-| Theme | Radio group in a 2 × 2 grid of 32 px buttons: Light · Dark · High contrast · Match system ([§8.6](design-language.md#86-page-appearance-vs-ui-theme)) | Help line names what “Match system” currently resolves to (“Following your system: light”) |
+| Mode | Radio group of 32 px buttons: Light · Dark · Match this device ([§8.6](design-language.md#86-page-appearance-vs-ui-theme)) | Help line names what “Match this device” currently resolves to (“Following this device: light”) |
+| Palette | Radio group of preview cards: Paper · Clay · Plum · Amethyst · Forest · High contrast, each light beside dark ([§2.9](design-language.md#29-palettes)) | The Accent row under it is disabled with any palette but Paper |
 | Accent | Radio group of four 32 px swatches: Teal · Blue · Plum · Green ([§2.8](design-language.md#28-accent-colours)), the selected one with the §7.12 ring, its name beside the row | Help: “Links, selection and focus. Signed in, Theme and Accent follow your account to every device.” In the High contrast theme the row is disabled with “High contrast uses your system colours” (not drawn) |
 | Page appearance | 4 compact appearance chips in a 2 × 2 grid (40 × 32 preview left of a 13 px label, padding 6, gap 10) + radio “This document / All documents” | Help: “Photos and annotation colours stay as they are.” |
 | Page layout | Radio Single page · Two pages (icons) + switch “Continuous scrolling” | Two pages shows facing pages; page 1 alone on the right, as books do (setting in the doc only, not drawn) |

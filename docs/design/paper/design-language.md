@@ -109,7 +109,7 @@ The same warm family, inverted: chrome is warm charcoal, never pure black, and t
 
 Dark-theme shadows: `shadow-page-dark` `0 1px 2px rgba(0,0,0,0.40), 0 8px 28px rgba(0,0,0,0.45)` (page sheet) and `shadow-float-dark` `0 4px 14px rgba(0,0,0,0.45)` (selection toolbar, menus, tooltips, toasts; palette and dialogs use `0 18px 48px rgba(0,0,0,0.55)` over the dark `scrim`). Thumbnails on the dark rail: `0 1px 3px rgba(0,0,0,0.50)`. The phone page sheet uses `shadow-page-dark` too, and the bottom sheet `0 -8px 28px rgba(0,0,0,0.45)`. Floating layers in dark use `raised` with a `chip-border` edge.
 
-A high-contrast UI theme follows `forced-colors` system colours (plan §5.5), not a hand-made palette. The mapping keeps every pair readable with the OS palette under forced colours and with each browser's default system colours, which the browser tests check in three engines:
+Under forced colours, and on the docs site's High contrast theme, the UI follows `forced-colors` system colours (plan §5.5), whatever the palette. The reader's own High contrast is a palette with fixed colours in light and dark ([§2.9](#29-palettes)). The system-colour mapping keeps every pair readable with the OS palette under forced colours and with each browser's default system colours, which the browser tests check in three engines:
 
 | Tokens | System colour |
 | --- | --- |
@@ -181,7 +181,7 @@ Colours written into the file or drawn on the page. Like the highlight colours (
 
 ### 2.8 Accent colours
 
-The owner chose on 2026-10-29 to let people pick the accent: **Teal** (default), **Blue**, **Plum** or **Green**, in both UI themes. The accent is a third setting beside Theme and Page appearance (§8.6). High contrast ignores it and uses system colours.
+The owner chose on 2026-10-29 to let people pick the accent: **Teal** (default), **Blue**, **Plum** or **Green**, in light and dark. The accent is a setting beside Mode, Palette and Page appearance (§8.6). It belongs to the Paper palette: every other palette brings its own accent ([§2.9](#29-palettes)), and forced colours use system colours.
 
 Each set is derived from its base colour with the same rules as Teal, and those rules reproduce every documented Teal value exactly:
 
@@ -229,16 +229,66 @@ Dark primary pressed is the dark `accent-strong` 30% toward white: Teal `#B9DDE0
 - **Presence** blue `#1F5C8A` sits near the Blue accent and presence violet `#5B4B8A` (20° of hue) near the Plum accent; presence plum `#8A3B5C` is 42° away. Remote selections in every presence colour are dashed and named (§2.7), so they never look like your own.
 - **Green** stays 30° of hue away from `positive`. A selected state is never drawn as green text alone; it always has the tint or the underline.
 
-**Setting.** View settings (R10) and Settings › Appearance (S07) show an **Accent** row under Theme.
+**Setting.** View settings (R10) and Settings › Appearance (S07) show an **Accent** row under Palette.
 
 - **Control:** a radio group of four 32 px swatches named Teal, Blue, Plum, Green, with the selected ring from §7.12.
-- **High contrast:** in that theme the row is disabled with the help line "High contrast uses your system colours".
+- **Other palettes:** with any palette but Paper the row is disabled, with the help line “{palette} has its own accent. Choose Paper to pick one.” (for example, “Clay has its own accent. …”).
 - **Command:** `view.accent` (`teal`, `blue`, `plum`, `green`).
-- **Applying it:** switching swaps CSS custom properties under `[data-accent]`, with no re-render and no transition under reduced motion. Each accent's dark values must apply wherever the dark theme does: under `[data-theme="dark"][data-accent=…]` **and** under `@media (prefers-color-scheme: dark)` for `:root:not([data-theme])[data-accent=…]` (Match system), so a light accent never lands on dark chrome.
+- **Applying it:** switching swaps CSS custom properties under `[data-accent]`, with no re-render and no transition under reduced motion. Each accent's dark values must apply wherever the dark theme does: under `[data-theme="dark"][data-accent=…]` **and** under `@media (prefers-color-scheme: dark)` for `:root:not([data-theme])[data-accent=…]` (Match this device), so a light accent never lands on dark chrome.
 - **Storage and sync:**
-  - Every device always caches the last applied Theme and Accent locally (`localStorage` on the web, the settings file on desktop), signed in or not, and applies that cache before first paint, so there is no flash of teal.
-  - Signed in, Theme and Accent are also saved to the account, so every device that signs in gets the same look (H02 shows it; there is no switch). After load, if the account's value differs from the cache, the app applies it without animation and updates the cache.
+  - Every device always caches the last applied Mode, Palette and Accent locally (`localStorage` on the web, the settings file on desktop), signed in or not, and applies that cache before first paint, so there is no flash of teal.
+  - Signed in, Mode, Palette and Accent are also saved to the account, so every device that signs in gets the same look (H02 shows it; there is no switch). After load, if the account's value differs from the cache, the app applies it without animation and updates the cache.
   - **First sign-in on a device:** if the account already has an appearance, the account's wins and replaces the device's choice; if it has none, the device's choice is uploaded and becomes the account's. After that, the latest change on any signed-in device wins.
+
+### 2.9 Palettes
+
+The owner chose on 2026-12-10 to split the look into a **mode** and a **palette** (UI/UX plan §6, U9; the themes canvas, direction A). The mode is Light, Dark or Match this device. The palette is Paper (§2.1 and §2.3), Clay, Plum, Amethyst, Forest or High contrast, and each palette has a light and a dark set of every token in §2.1. Clay, Plum, Amethyst and Forest come from the reading themes of buildanagent, the owner's online book (Clay is its “Clay and Cream”); High contrast takes buildanagent's black-and-white values. Each palette but Paper brings its own accent.
+
+**Where the colours come from.** Each buildanagent theme defines a background, a table band, a code chip, text, soft and muted text, a rule, an accent and a link colour. The canvas draws the reader with them, and the tokens follow the canvas:
+
+- The background is `ground`: the top bar, the rail and the status bar.
+- The table band is `surface` (the inspector); in light it is `raised` too.
+- The code chip is `gutter`, behind the pages; in dark it is `raised` too, a step lighter than `surface` as Paper's is.
+- Text is `text`, soft text is `text-2` and `text-3`, muted text is `muted`, the rule is `hairline`, the accent is `accent`, `focus` and the code keyword, and the link colour is `accent-strong`.
+
+The other tokens follow Paper's rules:
+
+- `field` is white in light and `ground` in dark.
+- `accent-tint` is the accent 12% over `surface` (16% in dark), and `field-tint` the accent 8% over white (12% over `field` in dark).
+- `chip-border` is `text` 10% over the rule.
+- `control-border` starts at muted text 60% over `ground` and moves toward black (light) or white (dark) in 2% steps until it reaches 3:1 on every background it borders.
+- Hover, pressed and the light scrim are the palette's `text` at Paper's alphas, and the light shadows are in the palette's `text`.
+- `danger`, `positive`, `warning`, the outline Blue and the code function colour stay Paper's, and their tints are 10% over `surface` (16% in dark).
+
+| Palette | `ground` | `surface` | `gutter` | `text` | `muted` | `hairline` | `control-border` | `accent` | `accent-tint` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Clay light | `#FAF3E8` | `#F5EDE0` | `#EFE5D5` | `#2A1E16` | `#5E4E40` | `#E4D6C2` | `#83796E` | `#9F4725` | `#EBD9CA` |
+| Clay dark | `#2A1E16` | `#30231A` | `#382A20` | `#F4EADC` | `#B8A794` | `#45352A` | `#918478` | `#E8A27C` | `#4D372A` |
+| Plum light | `#F6EEF2` | `#F1E6EC` | `#EEDFE7` | `#33202C` | `#67525F` | `#E4CFDA` | `#80737B` | `#8A2F6B` | `#E5D0DD` |
+| Plum dark | `#24141F` | `#2A1824` | `#311C2A` | `#F3E4EC` | `#AE97A4` | `#422837` | `#8D7C86` | `#E59AC8` | `#482D3E` |
+| Amethyst light | `#F4EBFB` | `#EFE3F8` | `#E9DBF5` | `#2A1240` | `#5E4872` | `#E0CCF2` | `#7E708B` | `#7A1FC2` | `#E1CBF2` |
+| Amethyst dark | `#1C0F2B` | `#221433` | `#28173B` | `#F0E3FB` | `#A890BE` | `#3A2552` | `#867597` | `#CC94FF` | `#3D2854` |
+| Forest light | `#EEF3EC` | `#E7EEE5` | `#DFE8DC` | `#16241B` | `#566259` | `#CFDCCB` | `#767E77` | `#3E6B2C` | `#D3DECF` |
+| Forest dark | `#14201A` | `#19261F` | `#1F2E26` | `#E3EBE1` | `#9FA8A0` | `#2A3B31` | `#818883` | `#9BCB86` | `#2E402F` |
+| High contrast light | `#FFFFFF` | `#F7F7F7` | `#F0F0F0` | `#000000` | `#454545` | `#8E8E8E` | `#6B6B6B` | `#0B3D91` | `#DBE1EB` |
+| High contrast dark | `#000000` | `#121212` | `#242424` | `#FFFFFF` | `#BDBDBD` | `#696969` | `#8F8F8F` | `#9CC3FF` | `#282E38` |
+
+**Contrast.** Each palette colour must meet the same contrast pairs as Paper's colour of the same name and mode, so the token tests and [`CONTRAST.md`](../../../packages/tokens/CONTRAST.md) measure every palette as they measure Paper. Six values moved from buildanagent's to pass. Muted text is also checked on the accent tint, where a selected row puts it:
+
+| Value | buildanagent | Lamina | Why |
+| --- | --- | --- | --- |
+| Clay light `accent` | `#B04E29` | `#9F4725` | 4.24 on the gutter and less on its tint; text needs 4.5 |
+| High contrast light `hairline` | `#6B6B6B` | `#8E8E8E` | The accent underline under the active product mode (Read, Comment, Fill & Sign, Edit, Organise) sits on the hairline and needs 3:1 against it (1.88 before) |
+| High contrast dark `hairline` | `#8F8F8F` | `#696969` | The same underline (1.80 before) |
+| Amethyst dark `muted` | `#A68EBD` | `#A890BE` | Muted text fell below 4.5 on the accent tint (4.43) |
+| Forest light `muted` | `#58645B` | `#566259` | Muted text fell below 4.5 on the accent tint (4.46) |
+| Forest dark `muted` | `#8D978E` | `#9FA8A0` | Muted text fell below 4.5 on the accent tint (3.68) |
+
+Amethyst light's `warning` also darkens, from Paper's `#8A5300` to `#875100`, to keep 4.5 on the lavender gutter.
+
+**What a palette leaves alone.** Page paper and ink follow the page appearance (§2.4), never the palette. Annotation colours (§2.2) and the fixed content palettes (§2.7) stay as they are. The text selection on the page takes its tint from the Paper accent setting (§2.8), whatever the palette. Forced colours replace every palette with system colours (§2.3).
+
+**Setting.** Settings › Appearance (S07) and View settings (R10) show **Mode**, then **Palette**, then the Accent row (§2.8). Palette is a radio group of cards, each a reader in miniature in that palette, light beside dark, over its name (§7.25). The commands are `view.theme` (titled Mode: `light`, `dark`, `system`) and `view.palette` (`paper`, `clay`, `plum`, `amethyst`, `forest`, `high-contrast`). The root element carries `data-theme` and `data-palette`. Without `data-theme` the reader matches the device; without `data-palette` it uses Paper. A `high-contrast` theme saved by an earlier version opens as the High contrast palette in the device's mode.
 
 ## 3. Typography
 
@@ -1107,9 +1157,11 @@ From the style tile: 4-column grid gap 10; chip padding 8, gap 8, radius 6; prev
 
 **Compact chips (proposed, Reader B R10):** in popovers narrower than 400 px and in phone sheets the chips sit in a 2 × 2 grid: a 40 × 32 `Aa` preview to the left of a 13 px label, padding 6, gap 10, radius 6; selected as above. Keeps “High contrast” on one line.
 
-**Theme radio grid (proposed, Reader B R10):** the Theme radio group (§7.19) in a 2 × 2 grid, rows 32 px (44 on the phone), order Light · Dark · High contrast · Match system. In the Settings window (S07) the same radio group may be drawn as preview cards (preview, drawn radio, label) in that order.
+**Mode radio grid (Reader B R10):** the Mode radio group (§7.19) in a grid, rows 32 px (44 on the phone), order Light · Dark · Match this device.
 
-**Accent swatches (proposed, second review):** under Theme, a `role="radiogroup"` named “Accent” of four 32 px round swatches (44 px targets on touch) named Teal, Blue, Plum and Green, with the §7.12 selected ring and the selected name beside the row; disabled in High contrast with the help line “High contrast uses your system colours” (§2.8).
+**Palette cards (U9b):** under Mode, a radio group named “Palette” of six cards, Paper · Clay · Plum · Amethyst · Forest · High contrast, as many to a row as fit at 160 px or more, gap 8. A card is `surface` with a `chip-border` edge, padding 8, radius 6: two previews side by side (light, dark; each a reader in miniature, 100 × 62 in proportion, radius 4) over the name in 13/600. The chosen card has a 2 px `accent` edge and a `check` icon after its name ([§2.9](#29-palettes)).
+
+**Accent swatches (proposed, second review):** under Palette, a `role="radiogroup"` named “Accent” of four 32 px round swatches (44 px targets on touch) named Teal, Blue, Plum and Green, with the §7.12 selected ring and the selected name beside the row; disabled with any palette but Paper, with the help line naming the palette (§2.8).
 
 ### 7.26 Menu
 
@@ -1303,7 +1355,7 @@ No auto-save. The top bar shows the state ("No unsaved changes", "1 unsaved chan
 
 ### 8.6 Page appearance vs UI theme
 
-Three separate settings in View settings: **Theme** (Light, Dark, High contrast, Match system) recolours the chrome; **Accent** (Teal, Blue, Plum, Green, [§2.8](#28-accent-colours)) recolours the accent-derived tokens of the chrome and the text selection on the page; **Page appearance** (Original, Sepia, Dark, High contrast) recolours page content in the renderer. Original is the default in every theme: draw white pages on the dark gutter in dark mockups. Photos and annotation colours never change.
+Four separate settings in View settings: **Mode** (Light, Dark, Match this device) and **Palette** (Paper, Clay, Plum, Amethyst, Forest, High contrast, [§2.9](#29-palettes)) recolour the chrome; **Accent** (Teal, Blue, Plum, Green, [§2.8](#28-accent-colours)) recolours the accent-derived tokens of the chrome and the text selection on the page; **Page appearance** (Original, Sepia, Dark, High contrast) recolours page content in the renderer. Original is the default in every mode and palette: draw white pages on the dark gutter in dark mockups. Photos and annotation colours never change.
 
 ### 8.7 Touch rules
 
@@ -1501,6 +1553,7 @@ On 2026-10-29 the “New components” and “Proposed design-language additions
 | 44 | Server consent wording | §7.18 (four fixed rows, checkbox repeats the file name), Convert and produce | Four rows worded per job; checkbox names what is sent; retention fixed before upload and never extended (§7.18) | Pages, addresses and batches are not “the file” | None |
 | 45 | Linux window frame radius | Desktop shell (8), §4 (10 only for macOS) | Windows and Linux frames radius 8 (§4, §6.1) | Matches the drawn boards | None |
 | 46 | Accent colours (owner, 2026-10-29) | Every area (canvas tweak Teal · Blue · Green, light only) | Teal (default), Blue, Plum and Green in light and dark, a user setting beside Theme, saved to the account (§2.8, §8.6); Green moved to moss `#495533`; the text selection on the page follows the accent | People asked to choose; every set passes AA and is derived like Teal | Boards updated: every board has the four-option `accent` tweak; R10 and S07 draw the Accent row; F01, F03 and R11 preview dark |
+| 47 | Palettes (owner, 2026-12-10) | Every area (themes canvas, direction A) | A Mode (Light, Dark, Match this device) and a Palette (Paper, Clay, Plum, Amethyst, Forest, High contrast), each palette in light and dark with its own accent; the High contrast theme became a palette; Paper keeps the four accents (§2.9) | More looks, as buildanagent offers; six values moved to pass AA (§2.9) | Settings › Appearance draws the palette cards; the gallery has a Palette control |
 
 ## Appendix: Command ids
 
@@ -1907,6 +1960,7 @@ Every command id used in the area documents on 2026-10-29 (regenerated after the
 | `view.open-more-tabs` | More tabs | Forms P01 | — |  |
 | `view.page-appearance` | Page appearance | Reader B R10, R14; Desktop shell S03 | — |  |
 | `view.page-layout` | Page layout | Reader B R10; Desktop shell S03 | — |  |
+| `view.palette` | Palette | Design language §2.9 | — | `paper`, `clay`, `plum`, `amethyst`, `forest`, `high-contrast` |
 | `view.reader-line-length` | Line length (Reader mode) | Reader B R14 | — |  |
 | `view.reader-line-spacing` | Line spacing (Reader mode) | Reader B R14 | — |  |
 | `view.reader-mode` | Reader mode | Reader A; Reader B R11, R12, R14; Desktop shell S03, S10 | R (page, Read mode) — shared key, scoped |  |
@@ -1920,7 +1974,7 @@ Every command id used in the area documents on 2026-10-29 (regenerated after the
 | `view.show-fields-tab` | Show fields tab | Forms P01 | — |  |
 | `view.show-outline` | Show outline | Reader A R06; Reader B R11, R17, R18 | — |  |
 | `view.show-pages` | Show pages | Reader A R06; Reader B R11, R17, R18 | — |  |
-| `view.theme` | Theme | Reader B R10, R11; Desktop shell S03 | — |  |
+| `view.theme` | Mode | Reader B R10, R11; Desktop shell S03 | — | `light`, `dark`, `system` |
 | `view.thumbnail-size` | Thumbnail size | Edit session O06 | — |  |
 | `view.toggle-sidebar` | Show or hide sidebar | Reader A R06; Reader B R11, R17; Desktop shell S03, S10 | — |  |
 | `view.zoom-in` | Zoom in | Reader B R11, R12; Desktop shell S03, S10 | ⌘+ · Ctrl + (desktop); + (page) |  |

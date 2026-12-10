@@ -66,11 +66,17 @@ View
     Sepia ☐ (disabled)  <cmd:view.page-appearance=sepia>
     Dark ☐ (disabled)  <cmd:view.page-appearance=dark>
     High contrast ☐ (disabled)  <cmd:view.page-appearance=high-contrast>
-  Theme ▸
+  Mode ▸
     Light ☐ (disabled)  <cmd:view.theme=light>
     Dark ☐ (disabled)  <cmd:view.theme=dark>
-    High contrast ☐ (disabled)  <cmd:view.theme=high-contrast>
-    Match the system ☐ (disabled)  <cmd:view.theme=system>
+    Match this device ☐ (disabled)  <cmd:view.theme=system>
+  Palette ▸
+    Paper ☐ (disabled)  <cmd:view.palette=paper>
+    Clay ☐ (disabled)  <cmd:view.palette=clay>
+    Plum ☐ (disabled)  <cmd:view.palette=plum>
+    Amethyst ☐ (disabled)  <cmd:view.palette=amethyst>
+    Forest ☐ (disabled)  <cmd:view.palette=forest>
+    High contrast ☐ (disabled)  <cmd:view.palette=high-contrast>
   Accent colour ▸
     Teal ☐ (disabled)  <cmd:view.accent=teal>
     Blue ☐ (disabled)  <cmd:view.accent=blue>

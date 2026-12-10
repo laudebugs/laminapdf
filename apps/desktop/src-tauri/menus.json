@@ -355,7 +355,7 @@
         {
           "kind": "choices",
           "id": "view.theme",
-          "title": "Theme",
+          "title": "Mode",
           "choices": [
             {
               "value": "light",
@@ -366,12 +366,39 @@
               "title": "Dark"
             },
             {
-              "value": "high-contrast",
-              "title": "High contrast"
+              "value": "system",
+              "title": "Match this device"
+            }
+          ]
+        },
+        {
+          "kind": "choices",
+          "id": "view.palette",
+          "title": "Palette",
+          "choices": [
+            {
+              "value": "paper",
+              "title": "Paper"
             },
             {
-              "value": "system",
-              "title": "Match the system"
+              "value": "clay",
+              "title": "Clay"
+            },
+            {
+              "value": "plum",
+              "title": "Plum"
+            },
+            {
+              "value": "amethyst",
+              "title": "Amethyst"
+            },
+            {
+              "value": "forest",
+              "title": "Forest"
+            },
+            {
+              "value": "high-contrast",
+              "title": "High contrast"
             }
           ]
         },

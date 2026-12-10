@@ -1,7 +1,7 @@
 // @laminapdf/tokens: the Paper design language's values as typed constants. The same values are
 // CSS custom properties in `@laminapdf/tokens/tokens.css`; both are generated from tokens.json.
 
-import type { ANNOTATION_COLOURS, PAGE_APPEARANCES, THEMES, TokenName } from "./generated/tokens.js";
+import type { ANNOTATION_COLOURS, PAGE_APPEARANCES, PALETTES, THEMES, TokenName } from "./generated/tokens.js";
 
 /** WCAG 2.x contrast, for tests that measure what the tokens look like on screen. */
 export { composite, contrastRatio, hex, luminance, type Rgba } from "./contrast.js";
@@ -16,6 +16,7 @@ export {
   FONTS,
   MOTION,
   PAGE_APPEARANCES,
+  PALETTES,
   RADIUS,
   type SemanticColour,
   SPACE,
@@ -27,6 +28,12 @@ export {
 
 /** A UI theme: `data-theme` on the root (no attribute follows the system's light or dark). */
 export type ThemeName = keyof typeof THEMES;
+
+/**
+ * A palette beside Paper: `data-palette` on the same element as `data-theme`, which picks its light
+ * or dark set. No attribute is Paper, whose colours are `THEMES`.
+ */
+export type PaletteName = keyof typeof PALETTES;
 
 /** An accent: `data-accent` on the same element as `data-theme`. High contrast ignores it. */
 export type AccentName = keyof (typeof THEMES)["light"];

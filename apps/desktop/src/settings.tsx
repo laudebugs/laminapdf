@@ -18,12 +18,14 @@ import {
   type CommandContext,
   isAccent,
   isPageAppearanceName,
+  isPalette,
   isUiTheme,
   type Motion,
   message,
   PageAppearanceFields,
   type PageAppearanceTarget,
   PageLayoutField,
+  type Palette,
   type PlatformStorage,
   pageAppearanceName,
   resolvePageAppearance,
@@ -59,8 +61,10 @@ interface Preferences {
   readonly allowDuplicates: boolean;
   /** Whether the last session's windows and tabs come back on launch; kept only with `rememberRecent`. */
   readonly reopenLast: boolean;
-  /** Settings › Appearance: the UI theme (`light`, `dark`, `high-contrast`, or `system`). */
+  /** Settings › Appearance: the mode (`light`, `dark`, or `system`). */
   readonly theme: UiTheme;
+  /** Settings › Appearance: the palette (`paper`, `clay`, `plum`, `amethyst`, `forest`, or `high-contrast`). */
+  readonly palette: Palette;
   /** Settings › Appearance: the accent colour (`teal`, `blue`, `plum`, or `green`). */
   readonly accent: Accent;
   /** Settings › Appearance: how document pages are drawn (`null` before the user chooses). */
@@ -92,6 +96,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   allowDuplicates: false,
   reopenLast: true,
   theme: "system",
+  palette: "paper",
   accent: "teal",
   pageAppearance: null,
   pageLayout: "continuous",
@@ -106,7 +111,7 @@ export interface DesktopSettings {
   /** Opens the Settings dialog (`app.settings`), at `section` when given (`updates`, `appearance`). */
   readonly open: (section?: string) => void;
   /**
-   * View and appearance command handlers (`view.settings`, `view.theme`, `view.accent`,
+   * View and appearance command handlers (`view.settings`, `view.theme`, `view.palette`, `view.accent`,
    * `view.page-appearance`, `view.page-layout`).
    */
   readonly actions: NonNullable<CommandContext["actions"]>;
@@ -247,14 +252,10 @@ function useDesktopAppearance(
     undefined,
     forced,
   );
+  const { theme, palette, accent, motion, singleKeys } = preferences;
   const appearance = useMemo<Appearance>(
-    () => ({
-      theme: preferences.theme,
-      accent: preferences.accent,
-      motion: preferences.motion,
-      singleKeys: preferences.singleKeys,
-    }),
-    [preferences.theme, preferences.accent, preferences.motion, preferences.singleKeys],
+    () => ({ theme, palette, accent, motion, singleKeys }),
+    [theme, palette, accent, motion, singleKeys],
   );
   const effectiveMotion = useMotion(shell, preferences.motion);
   useEffect(() => {
@@ -266,6 +267,7 @@ function useDesktopAppearance(
     (next: Appearance) => {
       const diff: { -readonly [K in keyof Appearance]?: Appearance[K] } = {};
       if (next.theme !== appearance.theme) diff.theme = next.theme;
+      if (next.palette !== appearance.palette) diff.palette = next.palette;
       if (next.accent !== appearance.accent) diff.accent = next.accent;
       if (next.motion !== appearance.motion) diff.motion = next.motion;
       if (next.singleKeys !== appearance.singleKeys) diff.singleKeys = next.singleKeys;
@@ -289,6 +291,7 @@ function useDesktopAppearance(
   );
   const { actions, checked } = useViewCommands({
     theme: preferences.theme,
+    palette: preferences.palette,
     accent: preferences.accent,
     pageAppearance,
     pageLayout: preferences.pageLayout,
@@ -318,9 +321,10 @@ function usePageLayoutValue(viewer: SettingsViewer | undefined, layout: PageArra
   }, [viewer, layout]);
 }
 
-/** Command handlers and native menu checked state for View ▸ Theme, Accent, Page appearance and Page layout. */
+/** Command handlers and native menu checked state for View ▸ Mode, Palette, Accent, Page appearance and Page layout. */
 function useViewCommands({
   theme,
+  palette,
   accent,
   pageAppearance,
   pageLayout,
@@ -330,6 +334,7 @@ function useViewCommands({
   pickPageAppearance,
 }: {
   theme: UiTheme;
+  palette: Palette;
   accent: Accent;
   pageAppearance: PageAppearance;
   pageLayout: PageArrangement;
@@ -344,6 +349,9 @@ function useViewCommands({
       "view.settings": () => (isPhone ? openSettings("appearance") : setViewOpen(true)),
       "view.theme": (next: unknown) => {
         if (isUiTheme(next)) patch({ theme: next });
+      },
+      "view.palette": (next: unknown) => {
+        if (isPalette(next)) patch({ palette: next });
       },
       "view.accent": (next: unknown) => {
         if (isAccent(next)) patch({ accent: next });
@@ -360,11 +368,12 @@ function useViewCommands({
   const checked = useMemo<NonNullable<CommandContext["checked"]>>(
     () => ({
       "view.theme": theme,
+      "view.palette": palette,
       "view.accent": accent,
       "view.page-appearance": pageAppearance,
       "view.page-layout": pageLayout,
     }),
-    [theme, accent, pageAppearance, pageLayout],
+    [theme, palette, accent, pageAppearance, pageLayout],
   );
   return { actions, checked };
 }

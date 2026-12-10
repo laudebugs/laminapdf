@@ -43,7 +43,9 @@ export function cursorCheck(dragHandles: string): CursorCheck {
     "button",
     "summary",
     "select",
-    'input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"])',
+    // A radio or checkbox inside a label is pressed through the label, listed next: React Aria
+    // hides its input there, at full size in Firefox, and below the window it would be read itself.
+    'input:is([type="button"], [type="submit"], [type="reset"]), input:is([type="checkbox"], [type="radio"]):not(label input)',
     'label:has(input[type="radio"], input[type="checkbox"])',
     '[role="treegrid"] [role="row"]',
     ...[

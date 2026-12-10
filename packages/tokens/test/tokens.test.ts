@@ -9,11 +9,14 @@ import {
   type Context,
   contexts,
   flatten,
+  MODES,
   measure,
+  PALETTES_BESIDE_PAPER,
+  paletteContext,
   resolve,
   themeContext,
 } from "../scripts/model.ts";
-import { ANNOTATION_COLOURS, CURSOR, cssVar, EASING, MOTION, THEMES } from "../src/index.ts";
+import { ANNOTATION_COLOURS, CURSOR, cssVar, EASING, MOTION, PALETTES, THEMES } from "../src/index.ts";
 import { loadTokens, readRepo } from "./helpers.ts";
 
 const tokens = loadTokens();
@@ -63,6 +66,25 @@ describe("tokens.json", () => {
     expect(keys("high-contrast", "teal")).toEqual(light);
   });
 
+  it("gives every palette, in light and dark, Paper's semantic tokens", () => {
+    const paper = [...themeContext(tokens, "light", "teal").names.keys()].sort();
+    for (const palette of PALETTES_BESIDE_PAPER) {
+      for (const mode of MODES) expect([...paletteContext(tokens, palette, mode).names.keys()].sort()).toEqual(paper);
+    }
+  });
+
+  it("gives a palette's colours the role and pairs of Paper's colour of the same name and mode", () => {
+    const rules = (path: string) => {
+      const { role, contrast } = tokens.get(path)?.lamina ?? {};
+      return { role, contrast };
+    };
+    expect(rules("palette.clay.light.muted")).toEqual(rules("theme.light.muted"));
+    expect(rules("palette.forest.dark.focus")).toEqual(rules("accent.teal.dark.focus"));
+    // Dark muted text owes fewer pairs than light: the palette takes its own mode's.
+    expect(rules("palette.plum.dark.muted")).toEqual(rules("theme.dark.muted"));
+    expect(rules("theme.dark.muted").contrast).not.toEqual(rules("theme.light.muted").contrast);
+  });
+
   it("gives every page appearance the same tokens", () => {
     const keys = (page: string) => [...appearanceContext(tokens, page, "teal").names.keys()].sort();
     for (const page of APPEARANCES) expect(keys(page)).toEqual(keys("original"));
@@ -94,10 +116,11 @@ describe("tokens.json", () => {
 });
 
 describe("the design language", () => {
-  // Colour names in its prose that aren't values: the canvas Green §2.8 replaced.
-  const NOT_TOKENS = new Set(["#3E4A3C"]);
+  // Colour names in its prose that aren't values: the canvas Green §2.8 replaced, and the
+  // buildanagent colours §2.9 moved to pass contrast.
+  const NOT_TOKENS = new Set(["#3E4A3C", "#B04E29", "#A68EBD", "#58645B", "#8D978E"]);
 
-  it("has a token for every colour of §2.1–§2.4 and §2.8", () => {
+  it("has a token for every colour of §2.1–§2.4, §2.8 and §2.9", () => {
     const md = readRepo("docs/design/paper/design-language.md");
     const section = (from: string, to: string) => md.slice(md.indexOf(from), md.indexOf(to, md.indexOf(from)));
     const text = section("### 2.1", "### 2.5") + section("### 2.8", "## 3.");
@@ -145,6 +168,23 @@ describe("generated output", () => {
     expect(css).toContain("@media (forced-colors: active) {");
   });
 
+  it("applies each palette's dark values wherever the dark theme applies, after Paper's", () => {
+    const paperDark = css.indexOf(':where([data-theme="dark"]) {');
+    for (const palette of PALETTES_BESIDE_PAPER) {
+      const light = css.indexOf(`:where([data-palette="${palette}"]) {`);
+      expect(light, palette).toBeGreaterThan(paperDark);
+      expect(css.indexOf(`:where([data-theme="dark"][data-palette="${palette}"]) {`)).toBeGreaterThan(light);
+      expect(css).toContain(`  :where(:root:not([data-theme])[data-palette="${palette}"]) {`);
+    }
+    // The system-colour theme, then forced colours, come after every palette, so they win.
+    const systemColours = css.indexOf(':where([data-theme="high-contrast"]) {');
+    const lastPalette = css.lastIndexOf("[data-palette=");
+    expect([systemColours > lastPalette, css.indexOf("@media (forced-colors: active) {") > systemColours]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   it("declares the motion, easing and cursor tokens once, at the root, for every theme", () => {
     for (const name of ["duration-state-in", "ease-standard", "cursor-action", "motion-scale"]) {
       expect(css.match(new RegExp(`--paper-${name}:`, "g"))?.length, name).toBeGreaterThanOrEqual(1);
@@ -178,6 +218,8 @@ describe("generated output", () => {
   it("types the constants and the CSS reference", () => {
     expect(THEMES.dark.blue.accent).toBe("#91B3DC");
     expect(THEMES["high-contrast"].plum.accent).toBe("LinkText");
+    expect(PALETTES.clay.dark.surface).toBe("#30231A");
+    expect(PALETTES["high-contrast"].light.text).toBe("#000000");
     expect(cssVar("surface")).toBe("var(--paper-surface)");
   });
 });
