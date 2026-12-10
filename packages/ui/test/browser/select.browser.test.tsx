@@ -154,6 +154,9 @@ describe("Select", () => {
       expect(box.top).toBeGreaterThanOrEqual(0);
       const list = listbox() as HTMLElement;
       expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+      // Each option and group keeps the height of what it holds: the list scrolls instead.
+      const squeezed = [...list.children].filter((child) => child.scrollHeight > child.clientHeight + 1);
+      expect(squeezed).toEqual([]);
       await userEvent.keyboard("{End}");
       const last = option("Helvetica").getBoundingClientRect();
       expect(last.bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
