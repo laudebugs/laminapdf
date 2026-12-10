@@ -11,7 +11,7 @@
 | Branch | `feat/u9b-palettes` |
 | PR title | `feat(tokens): Clay, Plum, Amethyst and Forest palettes, in light and dark` |
 | Size | L (400–800: tokens and generated CSS don't count) |
-| PR | — |
+| PR | [#1092](https://github.com/laudebugs/laminapdf/pull/1092) |
 
 ## Goal
 
