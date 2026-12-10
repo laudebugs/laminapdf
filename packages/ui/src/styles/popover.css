@@ -12,6 +12,13 @@
     box-shadow: var(--paper-shadow-float);
     color: var(--paper-text);
     font: var(--paper-type-body);
+    /* React Aria caps the height to fit the window (an inline max-height). A longer menu, such as
+       the top bar's More, shrinks to it and scrolls itself (below), where React Aria keeps the
+       focused item in view; any other content scrolls the popover inside its border. */
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .paper-popover-dialog {
@@ -23,6 +30,8 @@
     display: flex;
     flex-direction: column;
     min-inline-size: var(--paper-menu-width);
+    min-block-size: 0;
+    overflow-y: auto;
     outline: none;
   }
 
