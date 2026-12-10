@@ -11,20 +11,12 @@ import {
   flatten,
   MODES,
   measure,
-  PALETTES,
+  PALETTES_BESIDE_PAPER,
   paletteContext,
   resolve,
   themeContext,
 } from "../scripts/model.ts";
-import {
-  ANNOTATION_COLOURS,
-  CURSOR,
-  cssVar,
-  EASING,
-  MOTION,
-  PALETTES as PALETTE_COLOURS,
-  THEMES,
-} from "../src/index.ts";
+import { ANNOTATION_COLOURS, CURSOR, cssVar, EASING, MOTION, PALETTES, THEMES } from "../src/index.ts";
 import { loadTokens, readRepo } from "./helpers.ts";
 
 const tokens = loadTokens();
@@ -76,7 +68,7 @@ describe("tokens.json", () => {
 
   it("gives every palette, in light and dark, Paper's semantic tokens", () => {
     const paper = [...themeContext(tokens, "light", "teal").names.keys()].sort();
-    for (const palette of PALETTES) {
+    for (const palette of PALETTES_BESIDE_PAPER) {
       for (const mode of MODES) expect([...paletteContext(tokens, palette, mode).names.keys()].sort()).toEqual(paper);
     }
   });
@@ -88,7 +80,9 @@ describe("tokens.json", () => {
     };
     expect(rules("palette.clay.light.muted")).toEqual(rules("theme.light.muted"));
     expect(rules("palette.forest.dark.focus")).toEqual(rules("accent.teal.dark.focus"));
-    expect(rules("palette.plum.dark.muted").contrast).not.toEqual(rules("theme.light.muted").contrast);
+    // Dark muted text owes fewer pairs than light: the palette takes its own mode's.
+    expect(rules("palette.plum.dark.muted")).toEqual(rules("theme.dark.muted"));
+    expect(rules("theme.dark.muted").contrast).not.toEqual(rules("theme.light.muted").contrast);
   });
 
   it("gives every page appearance the same tokens", () => {
@@ -176,7 +170,7 @@ describe("generated output", () => {
 
   it("applies each palette's dark values wherever the dark theme applies, after Paper's", () => {
     const paperDark = css.indexOf(':where([data-theme="dark"]) {');
-    for (const palette of PALETTES) {
+    for (const palette of PALETTES_BESIDE_PAPER) {
       const light = css.indexOf(`:where([data-palette="${palette}"]) {`);
       expect(light, palette).toBeGreaterThan(paperDark);
       expect(css.indexOf(`:where([data-theme="dark"][data-palette="${palette}"]) {`)).toBeGreaterThan(light);
@@ -219,8 +213,8 @@ describe("generated output", () => {
   it("types the constants and the CSS reference", () => {
     expect(THEMES.dark.blue.accent).toBe("#91B3DC");
     expect(THEMES["high-contrast"].plum.accent).toBe("LinkText");
-    expect(PALETTE_COLOURS.clay.dark.surface).toBe("#30231A");
-    expect(PALETTE_COLOURS["high-contrast"].light.text).toBe("#000000");
+    expect(PALETTES.clay.dark.surface).toBe("#30231A");
+    expect(PALETTES["high-contrast"].light.text).toBe("#000000");
     expect(cssVar("surface")).toBe("var(--paper-surface)");
   });
 });

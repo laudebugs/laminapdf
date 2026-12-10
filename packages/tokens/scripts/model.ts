@@ -56,11 +56,15 @@ export interface Token {
   lamina: Lamina;
 }
 
+/**
+ * Paper's themes. `high-contrast` maps every token to a system colour, for forced colours and the
+ * sites; the reader's own High contrast is a palette (`PALETTES_BESIDE_PAPER`).
+ */
 export const THEMES = ["light", "dark", "high-contrast"] as const;
 export const ACCENTS = ["teal", "blue", "plum", "green"] as const;
 export const APPEARANCES = ["original", "sepia", "dark", "high-contrast"] as const;
 /** The palettes beside Paper (whose colours are `theme` and `accent`), each with its own accent. */
-export const PALETTES = ["clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+export const PALETTES_BESIDE_PAPER = ["clay", "plum", "amethyst", "forest", "high-contrast"] as const;
 /** The modes every palette has a set of colours for. */
 export const MODES = ["light", "dark"] as const;
 /** The accent a `followsAccent` token names in tokens.json; the generator swaps in each one. */
@@ -264,7 +268,7 @@ export function contexts(tokens: Map<string, Token>): { ctx: Context; accent: st
     }
   }
   out.push({ ctx: themeContext(tokens, "high-contrast", DEFAULT_ACCENT), accent: DEFAULT_ACCENT });
-  for (const palette of PALETTES) {
+  for (const palette of PALETTES_BESIDE_PAPER) {
     for (const mode of MODES) out.push({ ctx: paletteContext(tokens, palette, mode), accent: DEFAULT_ACCENT });
   }
   return out;

@@ -30,7 +30,7 @@ import {
   DENSITIES,
   DIRECTIONS,
   MOTIONS,
-  PALETTES,
+  PALETTE_CHOICES,
   parseSettings,
   ROUTES,
   type Route,
@@ -164,7 +164,7 @@ function App({ settings }: { settings: Settings }): ReactNode {
         </h1>
         <div className="g-controls">
           <Control name="theme" label="Theme" values={THEMES} settings={settings} />
-          <Control name="palette" label="Palette" values={PALETTES} settings={settings} />
+          <Control name="palette" label="Palette" values={PALETTE_CHOICES} settings={settings} />
           <Control name="appearance" label="Page" values={APPEARANCES} settings={settings} />
           <Control name="density" label="Density" values={DENSITIES} settings={settings} />
           <Control name="dir" label="Direction" values={DIRECTIONS} settings={settings} />

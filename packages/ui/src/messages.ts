@@ -102,7 +102,7 @@ const EN = {
   "appearance.accent.plum": "Plum",
   "appearance.accent.green": "Green",
   "appearance.accent.help": "Links, selection and focus.",
-  "appearance.accent.palette": "{palette} has its own accent. Choose Paper to pick one.",
+  "appearance.accent.fromPalette": "{palette} has its own accent. Choose Paper to pick one.",
   "appearance.palette": "Palette",
   "appearance.palette.help": "Each palette comes in light and dark; Mode chooses which.",
   "appearance.palette.paper": "Paper",

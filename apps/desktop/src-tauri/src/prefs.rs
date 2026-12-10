@@ -83,13 +83,13 @@ impl UiTheme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Palette {
-    /// buildanagent's Clay and Cream.
+    /// Warm clay and cream (design language §2.9).
     Clay,
-    /// buildanagent's Plum.
+    /// Plum and pink.
     Plum,
-    /// buildanagent's Amethyst.
+    /// Violet.
     Amethyst,
-    /// buildanagent's Forest.
+    /// Moss green.
     Forest,
     /// Black on white, or white on black.
     HighContrast,

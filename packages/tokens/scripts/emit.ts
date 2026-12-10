@@ -14,7 +14,7 @@ import {
   type Measured,
   MODES,
   measure,
-  PALETTES,
+  PALETTES_BESIDE_PAPER,
   resolve,
   resolveFor,
   rgba,
@@ -323,7 +323,7 @@ function blocks(tokens: Map<string, Token>): Block[] {
       decls: decl(`accent.${a}.dark.`),
     })),
     ...accentsInsideDark(decl, sys, "(prefers-color-scheme: dark)"),
-    ...PALETTES.flatMap((p) => paletteBlocks(decl, p)),
+    ...PALETTES_BESIDE_PAPER.flatMap((p) => paletteBlocks(decl, p)),
     {
       comment: "High contrast: system colours; the accent and the palette are ignored",
       selectors: ['[data-theme="high-contrast"]'],
@@ -456,7 +456,7 @@ export function emitTs(tokens: Map<string, Token>): string {
     constant(
       "The palettes beside Paper, each in light and dark with its own accent: `PALETTES.clay.dark.surface`.",
       "PALETTES",
-      per(PALETTES, (p) => per(MODES, (m) => record(tokens, `palette.${p}.${m}.`, ""))),
+      per(PALETTES_BESIDE_PAPER, (p) => per(MODES, (m) => record(tokens, `palette.${p}.${m}.`, ""))),
     ),
     constant(
       "The page appearances, each with every accent (the selection tint and find outline follow it).",
@@ -551,7 +551,7 @@ export function emitContrast(tokens: Map<string, Token>): string {
     ["Default"],
     (all.find((c) => c.label === "high-contrast")?.pairs ?? []).map((m) => [m]),
   );
-  for (const p of PALETTES) {
+  for (const p of PALETTES_BESIDE_PAPER) {
     for (const m of MODES) {
       table(
         `Palette ${p}, ${m}`,

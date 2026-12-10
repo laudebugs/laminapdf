@@ -3,12 +3,12 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { PALETTES, THEMES } from "../src/routes.ts";
+import { PALETTE_CHOICES, THEMES } from "../src/routes.ts";
 import { open, VIEWS } from "./views.ts";
 
 const LOOKS = [
   ...THEMES.map((theme) => ({ theme, palette: "paper" as const })),
-  ...PALETTES.filter((p) => p !== "paper").flatMap((palette) =>
+  ...PALETTE_CHOICES.filter((p) => p !== "paper").flatMap((palette) =>
     (["light", "dark"] as const).map((theme) => ({ theme, palette })),
   ),
 ];

@@ -15,7 +15,7 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter as _, EventTarget, Manager as _, Position, Theme, WebviewUrl, WebviewWindowBuilder};
 
 use crate::engine::{DocumentMeta, Engines};
-use crate::prefs::{Palette, Prefs, UiTheme};
+use crate::prefs::{Palette, Preferences, Prefs, UiTheme};
 use crate::{DesktopError, MAIN_WINDOW};
 
 /// A tab moved to this window: its document, opened in this window's engine, and the view it
@@ -174,8 +174,7 @@ pub(crate) fn target_window(app: &AppHandle) -> Result<String, DesktopError> {
 pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position>) -> Result<(), DesktopError> {
     let monitor = app.primary_monitor().ok().flatten();
     let (width, height) = crate::first_window_size(monitor);
-    let prefs = app.state::<Prefs>().get();
-    let theme = prefs.theme;
+    let Preferences { theme, palette, .. } = app.state::<Prefs>().get();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(title(None))
         .inner_size(width, height)
@@ -203,7 +202,7 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
     {
         app.state::<Windows>().set_os_theme(os_theme);
     }
-    show_ground(&window, theme, prefs.palette, None);
+    show_ground(&window, theme, palette, None);
     let physical = corner.filter(|at| matches!(at, Position::Physical(_)));
     if let Some(at) = physical
         && let Err(error) = window.set_position(at)
@@ -256,9 +255,9 @@ pub(crate) fn show_ground(window: &tauri::WebviewWindow, theme: UiTheme, palette
     }
 }
 
-/// Applies `theme` to a window's native chrome (title bar on Windows/macOS, GTK dark variant on
+/// Applies the mode `theme` to a window's native chrome (title bar on Windows/macOS, GTK dark variant on
 /// Linux where supported) and `palette`'s ground colour.
-pub(crate) fn apply_theme(app: &AppHandle, window: &tauri::WebviewWindow, theme: UiTheme, palette: Palette) {
+pub(crate) fn apply_look(app: &AppHandle, window: &tauri::WebviewWindow, theme: UiTheme, palette: Palette) {
     // On Linux, `tao`'s `set_theme(None)` forces `gtk_application_prefer_dark_theme(false)` (Light)
     // instead of following the desktop portal; restore the last observed OS theme when available.
     let target = match theme.window_theme() {
@@ -282,10 +281,10 @@ pub(crate) fn apply_theme(app: &AppHandle, window: &tauri::WebviewWindow, theme:
     }
 }
 
-/// Applies `theme` and `palette` to every open window.
-pub(crate) fn apply_theme_to_all(app: &AppHandle, theme: UiTheme, palette: Palette) {
+/// Applies the mode `theme` and `palette` to every open window.
+pub(crate) fn apply_look_to_all(app: &AppHandle, theme: UiTheme, palette: Palette) {
     for window in app.webview_windows().values() {
-        apply_theme(app, window, theme, palette);
+        apply_look(app, window, theme, palette);
     }
 }
 
@@ -295,12 +294,11 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
     let Some(webview) = app.get_webview_window(label) else {
         return;
     };
-    let prefs = app.state::<Prefs>().get();
-    let pref = prefs.theme;
-    match pref.window_theme() {
+    let Preferences { theme, palette, .. } = app.state::<Prefs>().get();
+    match theme.window_theme() {
         None => {
             app.state::<Windows>().set_os_theme(os_theme);
-            show_ground(&webview, pref, prefs.palette, Some(os_theme));
+            show_ground(&webview, theme, palette, Some(os_theme));
         }
         Some(wanted) => {
             if cfg!(target_os = "linux") && os_theme != wanted {
@@ -309,7 +307,7 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
                     tracing::warn!("could not re-apply the window's theme: {error}");
                 }
             }
-            show_ground(&webview, pref, prefs.palette, Some(wanted));
+            show_ground(&webview, theme, palette, Some(wanted));
         }
     }
 }
@@ -525,40 +523,27 @@ mod tests {
             let rest = &tokens[start..];
             &rest[..rest.find('}').unwrap()]
         };
-        let palettes = [
-            (
-                Palette::Paper,
-                ":where(:root, [data-theme=\"light\"])",
-                ":where([data-theme=\"dark\"])",
-            ),
-            (
-                Palette::Clay,
-                ":where([data-palette=\"clay\"])",
-                ":where([data-theme=\"dark\"][data-palette=\"clay\"])",
-            ),
-            (
-                Palette::Plum,
-                ":where([data-palette=\"plum\"])",
-                ":where([data-theme=\"dark\"][data-palette=\"plum\"])",
-            ),
-            (
-                Palette::Amethyst,
-                ":where([data-palette=\"amethyst\"])",
-                ":where([data-theme=\"dark\"][data-palette=\"amethyst\"])",
-            ),
-            (
-                Palette::Forest,
-                ":where([data-palette=\"forest\"])",
-                ":where([data-theme=\"dark\"][data-palette=\"forest\"])",
-            ),
-            (
-                Palette::HighContrast,
-                ":where([data-palette=\"high-contrast\"])",
-                ":where([data-theme=\"dark\"][data-palette=\"high-contrast\"])",
-            ),
-        ];
+        // Paper's blocks are the themes'; each other palette's carry its data-palette.
+        let mut palettes = vec![(
+            Palette::Paper,
+            ":where(:root, [data-theme=\"light\"])".to_owned(),
+            ":where([data-theme=\"dark\"])".to_owned(),
+        )];
+        for (palette, name) in [
+            (Palette::Clay, "clay"),
+            (Palette::Plum, "plum"),
+            (Palette::Amethyst, "amethyst"),
+            (Palette::Forest, "forest"),
+            (Palette::HighContrast, "high-contrast"),
+        ] {
+            palettes.push((
+                palette,
+                format!(":where([data-palette=\"{name}\"])"),
+                format!(":where([data-theme=\"dark\"][data-palette=\"{name}\"])"),
+            ));
+        }
         for (palette, light, dark) in palettes {
-            for (theme, selector) in [(Theme::Light, light), (Theme::Dark, dark)] {
+            for (theme, selector) in [(Theme::Light, &light), (Theme::Dark, &dark)] {
                 let Color(r, g, b, _) = ground(palette, theme);
                 let wanted = format!("--paper-ground: #{r:02X}{g:02X}{b:02X};");
                 assert!(block(selector).contains(&wanted), "{selector} has no {wanted}");

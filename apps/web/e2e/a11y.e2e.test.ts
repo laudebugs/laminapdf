@@ -1,7 +1,7 @@
 // The built reader against axe (todo C7a): no serious or critical violation in any main state
 // (home, an open document with its sidebar, find, View settings, Settings, Keyboard shortcuts, the
-// palette) in each UI theme and in two palettes, in this run's browser. Choosing a palette and a
-// mode recolours the reader at once. With motion reduced in Settings, nothing in the chrome
+// command palette) in each UI theme and in two colour palettes, in this run's browser. Choosing a
+// palette and a mode recolours the reader at once. With motion reduced in Settings, nothing in the chrome
 // animates.
 
 import { env } from "node:process";
@@ -15,7 +15,7 @@ import { chooseFile, fromMore, load, serious, type Watched } from "./reader.ts";
 const origin = inject("origin");
 
 /** Stores `appearance` before the app runs, as Settings would have. */
-const withAppearance = (appearance: object) => ({
+const withAppearance = (appearance: Readonly<Record<string, string>>) => ({
   script: (arg: number[]) => {
     Reflect.deleteProperty(window, "showOpenFilePicker");
     localStorage.setItem("lamina.appearance", String.fromCharCode(...arg));
@@ -35,7 +35,7 @@ describe(`accessibility in ${BROWSER}`, () => {
   });
 
   /** The reader with `appearance` stored, with axe allowed in past the CSP. */
-  const start = (appearance: object): Promise<Watched> =>
+  const start = (appearance: Readonly<Record<string, string>>): Promise<Watched> =>
     load(browser, origin, "/", withAppearance(appearance), {
       ignoreHTTPSErrors: true,
       viewport: { width: 1280, height: 900 },

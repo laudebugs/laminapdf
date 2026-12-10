@@ -1,6 +1,6 @@
 // Sets the stored mode (`theme`), palette, accent and motion on the document element before the
-// first paint, so a dark or Forest reader never flashes the default look. A `high-contrast` theme,
-// stored before the palettes, is the High contrast palette in the device's mode. A classic script loaded from this origin
+// first paint, so a dark or Forest reader never flashes the default look. A `high-contrast`
+// theme, stored before the palettes, is the High contrast palette in the device's mode. A classic script loaded from this origin
 // (the CSP allows no inline script); src/settings.tsx keeps the same key and applies the same
 // attributes once the app runs.
 (() => {

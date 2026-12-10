@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { contexts, fixedContext, flatten, type Measured, measure, type Token } from "../scripts/model.ts";
+import {
+  contexts,
+  fixedContext,
+  flatten,
+  type Measured,
+  MODES,
+  measure,
+  PALETTES_BESIDE_PAPER,
+  type Token,
+} from "../scripts/model.ts";
 import { composite, contrastRatio, hex } from "../src/contrast.ts";
 import { loadTokens, tokensJson } from "./helpers.ts";
 
@@ -54,8 +63,8 @@ describe("declared pairs", () => {
     }
     expect(labels).toContain("high-contrast");
     expect(labels).toContain("page high-contrast");
-    for (const palette of ["clay", "plum", "amethyst", "forest", "high-contrast"]) {
-      for (const mode of ["light", "dark"]) expect(labels).toContain(`${palette} ${mode}`);
+    for (const palette of PALETTES_BESIDE_PAPER) {
+      for (const mode of MODES) expect(labels).toContain(`${palette} ${mode}`);
     }
   });
 

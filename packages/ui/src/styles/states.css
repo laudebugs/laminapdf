@@ -89,9 +89,9 @@
     }
   }
 
-  /* Hover as a fill: buttons, toggles, status items, swatches, page-appearance chips, palette
-     cards and outline rows. Tabs and modes darken their label instead, and a menu item or palette
-     row's focus tint already follows the pointer. */
+  /* Hover as a fill: buttons, toggles, status items, swatches, page-appearance chips, colour
+     palette cards and outline rows. Tabs and modes darken their label instead, and a menu item or
+     command palette row's focus tint already follows the pointer. */
   :where(
     .paper-button,
     .paper-icon-button,

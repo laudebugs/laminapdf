@@ -54,6 +54,7 @@ export type Motion = (typeof MOTIONS)[number];
 export interface Appearance {
   /** The mode: light, dark or the device's. */
   readonly theme: UiTheme;
+  /** The palette: Paper, or one that brings its own accent. */
   readonly palette: Palette;
   /** Paper's accent; the other palettes bring their own. */
   readonly accent: Accent;
@@ -210,12 +211,12 @@ function PaletteGroup(props: { value: Palette; accent: Accent; onChange: (palett
  * inspector. Its own `data-*` attributes give it that palette's tokens wherever it sits.
  */
 function PalettePreview(props: { palette: Palette; mode: "light" | "dark"; accent: Accent }): ReactNode {
+  // No data-palette is Paper: Paper's data-theme block declares every token, so it overrides a
+  // palette the app's root has. The other palettes bring their own accent, so only Paper takes one.
+  const attributes =
+    props.palette === "paper" ? { "data-accent": props.accent } : { "data-palette": props.palette };
   return (
-    <span
-      className="paper-colour-palette-preview"
-      data-theme={props.mode}
-      {...(props.palette === "paper" ? { "data-accent": props.accent } : { "data-palette": props.palette })}
-    >
+    <span className="paper-colour-palette-preview" data-theme={props.mode} {...attributes}>
       <span className="paper-colour-palette-preview-bar">
         <span className="paper-colour-palette-preview-line" />
         <span className="paper-colour-palette-preview-accent" />
@@ -234,13 +235,13 @@ function PalettePreview(props: { palette: Palette; mode: "light" | "dark"; accen
 
 /** The accent swatches: radios named by their colour, each drawn in its own accent. Paper's only. */
 function AccentGroup(props: { value: Accent; palette: Palette; onChange: (accent: Accent) => void }): ReactNode {
-  const ownAccent = props.palette !== "paper";
+  const paletteHasOwnAccent = props.palette !== "paper";
   return (
     <AriaRadioGroup
       className="paper-radio-group paper-accent-group"
       orientation="horizontal"
       value={props.value}
-      isDisabled={ownAccent}
+      isDisabled={paletteHasOwnAccent}
       onChange={(accent) => props.onChange(accent as Accent)}
     >
       <Label className="paper-field-label">{message("appearance.accent")}</Label>
@@ -264,8 +265,8 @@ function AccentGroup(props: { value: Accent; palette: Palette; onChange: (accent
         </span>
       </div>
       <Text slot="description" className="paper-field-help">
-        {ownAccent
-          ? message("appearance.accent.palette", { palette: message(`appearance.palette.${props.palette}`) })
+        {paletteHasOwnAccent
+          ? message("appearance.accent.fromPalette", { palette: message(`appearance.palette.${props.palette}`) })
           : message("appearance.accent.help")}
       </Text>
     </AriaRadioGroup>

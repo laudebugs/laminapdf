@@ -178,7 +178,7 @@ describe("the reader's commands", () => {
   // The desktop's set: the reader's and the tab and window commands.
   const commands = [...readerCommands(), ...desktopCommands()];
 
-  it("are ADR 0024's 48, reader mode's 7, Forget reading positions, Follow link, What Lamina PDF can do, Close document, Export… and its 4 kinds, Palette, the desktop's 7 tab, window and quit commands and its 2 update commands, each with a visible home besides the palette", () => {
+  it("are ADR 0024's 48, reader mode's 7, Forget reading positions, Follow link, What Lamina PDF can do, Close document, Export… and its 4 kinds, the colour palette choice, the desktop's 7 tab, window and quit commands and its 2 update commands, each with a visible home besides the command palette", () => {
     expect(commands).toHaveLength(74);
     expect(commands.filter((c) => c.home.length === 0).map((c) => c.id)).toEqual([]);
   });
