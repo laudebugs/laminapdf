@@ -11,7 +11,7 @@
 | Branch | `ci/x14j-remaining-reader-e2e-flakes` |
 | PR title | `test(web): fix the reader e2e flakes X14a left` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1105](https://github.com/laudebugs/laminapdf/pull/1105) |
 
 ## Goal
 
