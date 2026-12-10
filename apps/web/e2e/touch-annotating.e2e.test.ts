@@ -160,11 +160,15 @@ async function saved(page: Page) {
   if (await button.isVisible()) await button.click();
   else {
     // A phone keeps Download in the top bar's More while annotating: the annotate bar has the bottom.
+    // A try that failed part way, under the poll that calls this, can leave the menu open.
+    if ((await page.getByRole("menu").count()) > 0) await page.keyboard.press("Escape");
     await page.getByRole("banner").getByRole("button", { name: "More" }).click();
     // In WebKit a press on the item while the menu is still entering can close it without running
     // the item (#1090): the press waits for the menu to come to rest.
+    const item = page.getByRole("menuitem", { name: "Download a copy" });
+    await item.waitFor();
     await still(page);
-    await page.getByRole("menuitem", { name: "Download a copy" }).click();
+    await item.click();
   }
   const bytes = new Uint8Array(readFileSync(await (await download).path()));
   const task = getDocument({ data: bytes.slice(), verbosity: 0 });
@@ -280,6 +284,8 @@ describe(`Annotating on phones and tablets in ${BROWSER}`, () => {
     // (#1090: it shrank, sliding Close from under a press), and one Close closes it.
     await sheet.getByRole("textbox", { name: "Note" }).blur();
     await page.locator('.lamina-annotation[aria-label$="First thought"]').waitFor();
+    // The sheet's height follows the selection in an effect, a render after the page's update.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await page.locator(".paper-sheet").getAttribute("data-detent")).toBe("large");
     await sheet.getByRole("button", { name: "Close comment" }).click();
     await sheet.waitFor({ state: "detached" });

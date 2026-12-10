@@ -191,7 +191,7 @@ export const WITHOUT_PICKER: InitScript = {
 };
 
 /**
- * Marks an event wait as handled, so it can't fail the run on its own: every `waitForEvent` in
+ * Attaches a catch to an event wait, so it can't fail the run on its own: every `waitForEvent` in
  * this suite goes through here (`started(page.waitForEvent("download"))`), started before the
  * action that fires the event. A try that fails before awaiting its wait leaves it pending, and its
  * timeout 30 s later was an unhandled rejection that failed the whole browser job after the retry
@@ -204,7 +204,8 @@ export function started<T>(wait: Promise<T>): Promise<T> {
 
 /**
  * Waits until nothing on the page is moving: a dialog's entrance, a menu's exit, a toast. Endless
- * animations (a spinner) don't count, since they never finish.
+ * animations (a spinner) don't count, since they never finish. Wait for what moves to be in the
+ * page first: an entrance that starts a frame later isn't seen.
  */
 export async function still(page: Page): Promise<void> {
   await expect
@@ -214,7 +215,10 @@ export async function still(page: Page): Promise<void> {
           document
             .getAnimations()
             .filter(
-              (a) => a.playState === "running" && a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY,
+              (a) =>
+                a.playState === "running" &&
+                a.effect !== null &&
+                a.effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY,
             ).length,
       ),
     )

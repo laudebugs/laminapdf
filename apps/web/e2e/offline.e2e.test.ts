@@ -50,6 +50,8 @@ describe(`offline in ${BROWSER}`, () => {
       const script = document.createElement("script");
       script.textContent = "window.__inline = true";
       document.head.append(script);
+      // A fixed wait: an inline script that the CSP let through would have run on append; 50 ms is
+      // margin, since a script that didn't run leaves nothing to poll for.
       await new Promise((resolve) => setTimeout(resolve, 50));
       return (window as unknown as { __inline?: boolean }).__inline === true;
     });

@@ -1,6 +1,7 @@
 // How the reader's e2e suite may wait. An event wait goes through `started` (e2e/reader.ts), so a
-// try that fails before awaiting it can't fail the job half a minute later (#1077). A fixed sleep
-// is allowed only where nothing can be polled for, and the comment just above it says so.
+// try that fails before awaiting it can't fail the job half a minute later (#1077). A fixed sleep,
+// Playwright's or a promise around setTimeout, is allowed only where nothing can be polled for, and
+// the comment just above it says so.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -35,7 +36,9 @@ describe("the reader's e2e waits", () => {
   it("sleep only where the comment above says why nothing can be polled for", () => {
     const unexplained = files.flatMap(({ name, lines }) =>
       lines.flatMap((line, i) =>
-        line.includes("waitForTimeout(") && !/fixed wait/i.test(commentAbove(lines, i)) ? [`${name}:${i + 1}`] : [],
+        /waitForTimeout\(|setTimeout\(resolve/.test(line) && !/fixed wait/i.test(commentAbove(lines, i))
+          ? [`${name}:${i + 1}`]
+          : [],
       ),
     );
     expect(unexplained).toEqual([]);

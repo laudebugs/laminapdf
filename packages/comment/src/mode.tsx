@@ -523,10 +523,10 @@ function CommentSheet({ controller, viewer }: { controller: CommentController; v
   // sheet then would slide Close from under the press that blurred the field (#1090).
   const [detent, setDetent] = useState<"medium" | "large">(notePlaced ? "large" : "medium");
   const id = first?.id;
-  const sized = useRef(id);
+  const sizedFor = useRef(id);
   useEffect(() => {
-    if (id === sized.current) return;
-    sized.current = id;
+    if (id === sizedFor.current) return;
+    sizedFor.current = id;
     if (id !== undefined) setDetent(notePlaced ? "large" : "medium");
   }, [id, notePlaced]);
   return (

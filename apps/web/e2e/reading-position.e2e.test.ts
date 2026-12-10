@@ -58,8 +58,8 @@ async function choose(page: Page, path: string): Promise<void> {
   await (await chooser).setFiles(path);
 }
 
-/** Goes to page `n` and zoom `percent`; resolves with the page's clock once the view shows both. */
-async function goTo(page: Page, n: number, percent: number): Promise<number> {
+/** Goes to page `n` and zoom `percent`; resolves with the page's clock (`shownAt`) once the view shows both. */
+async function goTo(page: Page, n: number, percent: number): Promise<{ shownAt: number }> {
   const input = page.getByRole("textbox", { name: "Page" });
   await input.fill(String(n));
   await input.press("Enter");
@@ -67,7 +67,7 @@ async function goTo(page: Page, n: number, percent: number): Promise<number> {
   await page.getByRole("button", { name: /^Zoom, \d+%$/ }).click();
   await page.getByRole("menuitem", { name: `${percent}%` }).click();
   await page.getByRole("button", { name: `Zoom, ${percent}%` }).waitFor();
-  return page.evaluate(() => Date.now());
+  return { shownAt: await page.evaluate(() => Date.now()) };
 }
 
 /**
@@ -76,15 +76,18 @@ async function goTo(page: Page, n: number, percent: number): Promise<number> {
  * way, at the old zoom.
  */
 async function readTo(page: Page, n: number, percent: number): Promise<void> {
-  const settled = await goTo(page, n, percent);
+  const { shownAt } = await goTo(page, n, percent);
   await expect
-    .poll(
-      async () => (await storedPositions(page)).some(({ value }) => (value as { readAt: number }).readAt >= settled),
-      {
-        timeout: 15_000,
-      },
-    )
+    .poll(async () => (await storedPositions(page)).some(({ value }) => readAt(value) >= shownAt), {
+      timeout: 15_000,
+    })
     .toBe(true);
+}
+
+/** When a stored position was read (ReadingPosition's `readAt`), or -1 for a value without one. */
+function readAt(value: unknown): number {
+  const at = (value as { readAt?: unknown } | null)?.readAt;
+  return typeof at === "number" ? at : -1;
 }
 
 /** Every value of the reader's `positions` store, with its key. */

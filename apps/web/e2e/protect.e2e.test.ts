@@ -447,9 +447,10 @@ describe("protect", () => {
       .getByRole("option", { name: /^Highlight/ })
       .first()
       .waitFor();
-    expect(await page.getByText("This file's permissions don't allow adding comments.", { exact: false }).count()).toBe(
-      0,
-    );
+    // The option shows with its reason while the limits still hold: the reason must go.
+    await expect
+      .poll(() => page.getByText("This file's permissions don't allow adding comments.", { exact: false }).count())
+      .toBe(0);
     await page.keyboard.press("Escape");
     await nothingLeaked(page, heard);
     await clean(watched);
@@ -576,14 +577,15 @@ describe("protect", () => {
     const item = page.getByRole("button", { name: "Protected · AES-256 · opened without a password" });
     await item.waitFor();
     // The file asks for its outline (/UseOutlines), which opens the rail once the first page has
-    // painted: Sidebar is pressed only while the rail is still shut, so it never closes a rail that
-    // opened on its own between the check and the press.
+    // painted. Sidebar is pressed only while the rail is shut; a press that races the rail's own
+    // opening closes it again, and the next try opens it.
     const outline = page.getByRole("tab", { name: "Outline" });
     const sidebar = page.getByRole("button", { name: "Sidebar" });
     await expect
       .poll(async () => {
-        if ((await outline.count()) === 0 && (await sidebar.getAttribute("aria-pressed")) !== "true")
+        if ((await outline.count()) === 0 && (await sidebar.getAttribute("aria-pressed")) !== "true") {
           await sidebar.click();
+        }
         return outline.count();
       })
       .toBe(1);
