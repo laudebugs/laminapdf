@@ -12,7 +12,7 @@ import { env } from "node:process";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, load, serious, started, still, type Watched } from "./reader.ts";
+import { clean, fromProtect, load, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -53,25 +53,9 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/sanitise-${name}.png` });
 }
 
-/** Opens Sanitise document… from the More menu, once its edit items have loaded. */
+/** Opens Sanitise document… from More › Protect. */
 async function fromMore(page: Page): Promise<Locator> {
-  await expect
-    .poll(
-      async () => {
-        await page.getByRole("button", { name: "More" }).first().click();
-        await page.getByRole("menu", { name: "More" }).waitFor();
-        const protect = page.getByRole("menuitem", { name: "Protect", exact: true });
-        if (await protect.isVisible()) await protect.click();
-        const item = page.getByRole("menuitem", { name: "Sanitise document…" });
-        if (await item.isVisible()) return true;
-        // Escape closes one menu at a time: the submenu, then More.
-        for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
-        return false;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  await page.getByRole("menuitem", { name: "Sanitise document…" }).click();
+  await fromProtect(page, "Sanitise document…");
   return page.getByRole("dialog", { name: "Sanitise document" });
 }
 

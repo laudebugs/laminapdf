@@ -19,7 +19,7 @@ import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { launch } from "./browser.ts";
-import { clean, load, serious, started, still } from "./reader.ts";
+import { clean, fromProtect, load, serious, started, still } from "./reader.ts";
 
 /** The fixtures' passwords, read from their sidecars: no password is written in a test. */
 const OPEN = written.files["r6-user.pdf"].password;
@@ -137,27 +137,6 @@ async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return;
   await still(page);
   await page.screenshot({ path: `${SHOTS}/protect-${name}.png` });
-}
-
-/** Runs More's item `name`, once the edit items have loaded. */
-async function fromMore(page: Page, name: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        await page.getByRole("button", { name: "More" }).first().click();
-        await page.getByRole("menu", { name: "More" }).waitFor();
-        const protect = page.getByRole("menuitem", { name: "Protect", exact: true });
-        if (await protect.isVisible()) await protect.click();
-        const item = page.getByRole("menuitem", { name });
-        if (await item.isVisible()) return true;
-        // Escape closes one menu at a time: the submenu, then More.
-        for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
-        return false;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  await page.getByRole("menuitem", { name }).click();
 }
 
 /** Runs palette command `name`. */
@@ -628,7 +607,7 @@ describe("protect", () => {
 
   it("names the signature a signed file's protect removes, and Save a protected copy… leaves the signed file as it is", async () => {
     const { watched, page, heard } = await reader(SIGNED);
-    await fromMore(page, "Protect document…");
+    await fromProtect(page, "Protect document…");
     const dialog = page.getByRole("dialog", { name: "Protect document" });
     const notice = dialog.getByRole("note").filter({ hasText: "Protecting removes 1 signature." });
     await notice.waitFor({ timeout: 20_000 });
@@ -654,7 +633,7 @@ describe("protect", () => {
 
   it("says a PDF/A file's claim goes before it is protected", async () => {
     const { watched, page } = await reader(PDFA);
-    await fromMore(page, "Protect document…");
+    await fromProtect(page, "Protect document…");
     const dialog = page.getByRole("dialog", { name: "Protect document" });
     await dialog.getByRole("note").filter({ hasText: "This file says it meets PDF/A." }).waitFor({ timeout: 20_000 });
     await dialog.getByLabel("Open password", { exact: true }).fill(OPEN);

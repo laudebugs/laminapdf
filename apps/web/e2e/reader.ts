@@ -58,6 +58,36 @@ export async function fromMore(page: Page, name: string | RegExp, within?: MoreS
   await page.getByRole("menuitem", { name }).click();
 }
 
+/**
+ * Chooses `name` from More › Protect once More has every item. More fills in as the later parts
+ * load: Pages ▸ and the items around it arrive above Protect ▸, and the edit items join Protect ▸,
+ * in either order. One arriving while Protect ▸ is open moves it from under the pointer, which then
+ * opens another row and closes Protect ▸, so More is opened again until it has Pages ▸ and
+ * Protect ▸ has Sanitise document….
+ */
+export async function fromProtect(page: Page, name: string): Promise<void> {
+  await expect.poll(() => protectWhenWhole(page), { timeout: 30_000 }).toBe(true);
+  await page.getByRole("menuitem", { name }).click();
+}
+
+/** Opens More › Protect when More has every item, or closes More again and says it hadn't. */
+async function protectWhenWhole(page: Page): Promise<boolean> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menu", { name: "More" }).waitFor();
+  if (await page.getByRole("menuitem", { name: "Pages", exact: true }).isVisible()) {
+    await page.getByRole("menuitem", { name: "Protect", exact: true }).click();
+    const sanitise = page.getByRole("menuitem", { name: "Sanitise document…" });
+    const whole = await sanitise.waitFor({ timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (whole) return true;
+  }
+  // Escape closes one menu at a time: the submenu, then More.
+  for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
+  return false;
+}
+
 /** Fails unless `response` carries every one of ADR 0011 §4's headers with its exact value. */
 export function expectHeaders(response: Response): void {
   for (const [name, value] of Object.entries(HEADERS)) expect(response.headers.get(name), name).toBe(value);
