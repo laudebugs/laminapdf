@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
@@ -11,7 +11,7 @@
 | Branch | `feat/u9a-grouped-menus` |
 | PR title | `feat(ui): a shorter More menu with submenus, and Page marks icons` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1093](https://github.com/laudebugs/laminapdf/pull/1093) |
 
 ## Goal
 
