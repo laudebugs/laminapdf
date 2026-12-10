@@ -104,9 +104,9 @@ describe(`accessibility in ${BROWSER}`, () => {
     await fromMore(page, "View settings");
     const view = page.getByRole("dialog", { name: "View" });
     await view.locator("label", { hasText: /^Forest$/ }).click();
-    expect(await look(page)).toEqual({ palette: "forest", theme: undefined, ground: PALETTES.forest.light.ground });
+    expect(await look(page)).toEqual({ palette: "forest", theme: "light", ground: rgb(PALETTES.forest.light.ground) });
     await view.locator("label", { hasText: /^Dark$/ }).click();
-    expect(await look(page)).toEqual({ palette: "forest", theme: "dark", ground: PALETTES.forest.dark.ground });
+    expect(await look(page)).toEqual({ palette: "forest", theme: "dark", ground: rgb(PALETTES.forest.dark.ground) });
     expect(await page.evaluate(() => Reflect.get(window, "sameDocument"))).toBe(true);
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("lamina.appearance") ?? "{}"));
     expect([stored.theme, stored.palette]).toEqual(["dark", "forest"]);
@@ -118,7 +118,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     expect(await look(page)).toEqual({
       palette: "high-contrast",
       theme: undefined,
-      ground: PALETTES["high-contrast"].light.ground,
+      ground: rgb(PALETTES["high-contrast"].light.ground),
     });
     await page.close();
   });
@@ -175,10 +175,24 @@ describe(`accessibility in ${BROWSER}`, () => {
 });
 
 /** The palette and mode on the root, and the ground colour the reader is drawn on. */
+/**
+ * The document's palette, mode and resolved `--paper-ground`, as the browser paints it: the built
+ * stylesheet writes colours in its own shortest form (`#fff`), so the ground goes through an element.
+ */
 function look(page: Page): Promise<{ palette: string | undefined; theme: string | undefined; ground: string }> {
   return page.evaluate(() => {
     const root = document.documentElement;
-    const ground = getComputedStyle(root).getPropertyValue("--paper-ground").trim();
+    const probe = document.createElement("div");
+    probe.style.color = "var(--paper-ground)";
+    root.append(probe);
+    const ground = getComputedStyle(probe).color;
+    probe.remove();
     return { palette: root.dataset.palette, theme: root.dataset.theme, ground };
   });
+}
+
+/** A token's `#RRGGBB` as the `rgb(r, g, b)` a computed style reports. */
+function rgb(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
 }
