@@ -1,10 +1,13 @@
-// The motion and state rules of design language §7.0, checked in every stylesheet the apps and
-// sites ship: durations, easings and the action cursors come from tokens, no transition names
-// `all`, and `:hover` only inside `@media (hover: hover)`, since a tap leaves plain `:hover` on.
+// The motion and state rules of design language §7.0 and docs/guidelines/motion.md, checked in
+// every stylesheet the apps and sites ship: durations, easings and the action cursors come from
+// tokens, and a duration token is 300 ms at most; no transition names `all`; nothing transitions
+// or animates size or layout; and `:hover` only inside `@media (hover: hover)`, since a tap leaves
+// plain `:hover` on.
 // What breaks a rule today is listed in motion-baseline.json, which only shrinks: a new
 // offender fails, and so does a listed one that is gone (remove it from the list).
 
 import { readdirSync, readFileSync } from "node:fs";
+import { MOTION } from "@laminapdf/tokens";
 
 const ROOT = new URL("../../../", import.meta.url);
 /** The folders whose CSS (and Astro `<style>` blocks) people see. */
@@ -17,7 +20,17 @@ const DIRS = [
   "apps/site/src/",
 ];
 
-type Kind = "duration" | "easing" | "cursor" | "transition-all" | "hover";
+type Kind = "duration" | "easing" | "cursor" | "transition-all" | "layout" | "slow" | "hover";
+
+/** The longest a transition or a single animation may run, in ms (motion.md §2). */
+const LONGEST_MS = 300;
+
+/** Durations that are a loop's period, not one change's length: the indeterminate progress bar's. */
+const LOOPS = new Set(["progress-cycle"]);
+
+/** Properties that change an element's size or place in the layout, which motion never animates. */
+const LAYOUT =
+  /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|(?:margin|padding|inset)(?:-.+)?|top|right|bottom|left|font-size|line-height|(?:row-|column-)?gap|flex-basis|grid-template-.+)$/;
 
 /** Each stylesheet's CSS, comments removed: `.css` files whole, `.astro` files' `<style>` blocks. */
 export function sheets(): [string, string][] {
@@ -90,6 +103,56 @@ function cursors(name: string, value: string): Found {
   return name === "cursor" && /^(pointer|default|progress|grab|grabbing)$/.test(keyword) ? [["cursor", keyword]] : [];
 }
 
+/** The comma-separated items of a value, outside parentheses. */
+function items(value: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of value) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      out.push(current.trim());
+      current = "";
+    } else current += ch;
+  }
+  return [...out, current.trim()];
+}
+
+/** The properties a transition names, from `transition-property` or the shorthand's items. */
+function transitioned(name: string, value: string): string[] {
+  if (name === "transition-property") return items(value);
+  if (name !== "transition") return [];
+  return items(value).flatMap((item) =>
+    item
+      .split(/\s+/)
+      .filter((word) => /^-?[a-z][\w-]*$/.test(word))
+      .slice(0, 1),
+  );
+}
+
+/** A transition of a property that moves layout (keyframes are checked where they are declared). */
+function layout(name: string, value: string): Found {
+  return transitioned(name, value)
+    .filter((property) => LAYOUT.test(property))
+    .map((property): [Kind, string] => ["layout", `${name}: ${property}`]);
+}
+
+/**
+ * A duration token over LONGEST_MS used as a transition's or an animation's length: the first time
+ * in each item of a shorthand (the second is a delay), or every one in a `-duration` list.
+ */
+function slow(name: string, value: string): Found {
+  if (!/^(transition|animation)(-duration)?$/.test(name)) return [];
+  const lengths = items(value).flatMap((item) => {
+    const times = [...item.matchAll(/var\(--paper-duration-([\w-]+)\)/g)].map((m) => m[1] ?? "");
+    return name.endsWith("-duration") ? times : times.slice(0, 1);
+  });
+  return lengths
+    .filter((token) => !LOOPS.has(token) && (MOTION[token as keyof typeof MOTION] ?? 0) > LONGEST_MS)
+    .map((token): [Kind, string] => ["slow", `${name}: duration-${token}`]);
+}
+
 function transitionAll(name: string, value: string): Found {
   return /^transition(-property)?$/.test(name) && /(?:^|[\s,])all(?:[\s,]|$)/.test(value)
     ? [["transition-all", `${name}: ${value}`]]
@@ -115,7 +178,13 @@ export function offences(css: string): Found {
       ...easings(name, value),
       ...cursors(name, value),
       ...transitionAll(name, value),
+      ...layout(name, value),
+      ...slow(name, value),
     );
+    // A keyframe (from, to, 50%) inside @keyframes: what it sets is what animates.
+    if (media.some((m) => m.startsWith("@keyframes")) && LAYOUT.test(name)) {
+      found.push(["layout", `${media.find((m) => m.startsWith("@keyframes"))}: ${name}`]);
+    }
     const guarded = media.some(hoverGuard);
     const shown = selector.replace(/\s+/g, " ");
     if (selector.includes(":hover") && !guarded && !hovers.has(shown)) {

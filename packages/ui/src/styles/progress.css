@@ -34,24 +34,47 @@
     background: var(--paper-accent);
   }
 
+  /* The segment is three tenths of the track. It slides by transform, from just before the
+     track's start to just past its end (the track is 10/3 of the segment's width), so the bar
+     never lays out again while it moves. */
   .paper-progress:not([aria-valuenow]) .paper-progress-fill {
+    --ui-progress-sign: 1;
+
     inline-size: 30%;
     animation: paper-progress-slide var(--paper-duration-progress-cycle) linear infinite;
+
+    &:dir(rtl) {
+      --ui-progress-sign: -1;
+    }
   }
 
   @keyframes paper-progress-slide {
     from {
-      inset-inline-start: -30%;
+      translate: calc(-100% * var(--ui-progress-sign)) 0;
     }
 
     to {
-      inset-inline-start: 100%;
+      translate: calc(1000% / 3 * var(--ui-progress-sign)) 0;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .paper-progress:not([aria-valuenow]) .paper-progress-fill {
       animation: none;
+    }
+  }
+
+  /* Skeletons stand still (motion plan §3, 10): the group only fades in, after a moment. */
+  .paper-skeletons {
+    display: grid;
+    gap: var(--paper-space-8);
+    animation: paper-skeletons-in var(--paper-duration-state-out) var(--paper-ease-enter)
+      var(--paper-duration-skeleton-delay) both;
+  }
+
+  @keyframes paper-skeletons-in {
+    from {
+      opacity: 0;
     }
   }
 

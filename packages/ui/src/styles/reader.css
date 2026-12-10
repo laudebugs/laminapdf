@@ -952,15 +952,13 @@
   outline-offset: var(--paper-focus-ring-offset-tight);
   border-radius: var(--paper-radius-3);
   pointer-events: none;
-  animation: paper-reader-origin 2s ease-out forwards;
+  /* Held for duration-highlight, then gone like a panel; reader-origin.ts removes it after both. */
+  animation: paper-reader-origin var(--paper-duration-exit-panel) var(--paper-ease-exit) var(--paper-duration-highlight)
+    forwards;
 }
 
 @keyframes paper-reader-origin {
-  0%,
-  60% {
-    opacity: 1;
-  }
-  100% {
+  to {
     opacity: 0;
   }
 }
