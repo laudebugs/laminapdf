@@ -86,32 +86,39 @@ impl Job {
         }
     }
 
-    /// Higher goes first: a document request blocks everything the user waits for after it.
-    const fn class(&self) -> u8 {
+    /// A document request blocks everything the user waits for after it.
+    const fn class(&self) -> Class {
         match self {
             Self::Render(TileRequest {
                 priority: Priority::Prefetch,
                 ..
-            }) => PREFETCH,
+            }) => Class::Prefetch,
             // After an edit, Edit mode reads the pages again while the person waits for the
             // edited page's pixels: those reads go after the tiles on screen, unless a person
             // waits on one.
             Self::Query {
                 query, urgent: false, ..
-            } if is_page_read(query) => PAGE_READ,
+            } if is_page_read(query) => Class::PageRead,
             // A print band waits for the user like a tile on screen does. The Properties dialog's
             // read may scan the whole file, so the tiles already waiting for the screen go first.
-            Self::Render(_) | Self::Print(_) | Self::Properties { .. } => ON_SCREEN,
-            _ => DOCUMENT,
+            Self::Render(_) | Self::Print(_) | Self::Properties { .. } => Class::OnScreen,
+            _ => Class::Document,
         }
     }
 }
 
-/// The classes of [`Job::class`], lowest first.
-const PREFETCH: u8 = 0;
-const PAGE_READ: u8 = 1;
-const ON_SCREEN: u8 = 2;
-const DOCUMENT: u8 = 3;
+/// Where a job goes in line ([`Job::class`]): declared in the order they go, last first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Class {
+    /// Tiles drawn ahead of the scroll.
+    Prefetch,
+    /// Edit mode's reads of a page, which wait for the tiles on screen.
+    PageRead,
+    /// Tiles on screen, print bands and the Properties dialog's read.
+    OnScreen,
+    /// Every other request about the document.
+    Document,
+}
 
 /// Whether `query` is one of Edit mode's reads of a page, which wait for the tiles on screen.
 const fn is_page_read(query: &Query) -> bool {
@@ -123,7 +130,7 @@ const fn is_page_read(query: &Query) -> bool {
 
 /// A job and its place in line.
 struct Queued {
-    class: u8,
+    class: Class,
     seq: u64,
     job: Job,
 }

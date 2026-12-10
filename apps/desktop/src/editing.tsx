@@ -117,13 +117,13 @@ export type UnsavedSource = {
  * it last told.
  */
 export function unsavedTeller(engine: UnsavedSource): () => void {
-  let told: string | undefined;
+  let lastToldKey: string | undefined;
   return () => {
     const { client } = engine;
     const { history } = engine.viewer.edits.getState();
-    const mark = JSON.stringify([client.unsaved, client.unsavedDocs, history.position, history.steps.at(-1)?.id]);
-    if (mark === told) return;
-    told = mark;
+    const changeKey = JSON.stringify([client.unsaved, client.unsavedDocs, history.position, history.steps.at(-1)?.id]);
+    if (changeKey === lastToldKey) return;
+    lastToldKey = changeKey;
     engine.shell.invoke("set_unsaved", { unsaved: client.unsaved, docs: client.unsavedDocs }).catch(() => undefined);
   };
 }

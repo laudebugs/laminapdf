@@ -106,7 +106,7 @@ pub(crate) fn run(
                 );
             }
             (
-                Way::Undo,
+                HistoryWay::Undo,
                 Done {
                     changed: true,
                     reversal: None,
@@ -122,9 +122,12 @@ pub(crate) fn run(
             )
         }
         EditCall::Undo | EditCall::Redo => {
-            let undo = call == EditCall::Undo;
-            let way = if undo { HistoryWay::Undo } else { HistoryWay::Redo };
-            let Some(reverted) = revert(opened, way).map_err(|e| refused(e.code()))? else {
+            let way = if call == EditCall::Undo {
+                HistoryWay::Undo
+            } else {
+                HistoryWay::Redo
+            };
+            let Some(reverted) = move_once(opened, way).map_err(|e| refused(e.code()))? else {
                 return report(opened, Done::nothing());
             };
             let reversal = reversal_of(&reverted.outcome);
@@ -137,7 +140,7 @@ pub(crate) fn run(
             if reversal == Reversal::Skipped {
                 return report(opened, done);
             }
-            (if undo { Way::Redo } else { Way::Undo }, Done { changed: true, ..done })
+            (way.opposite(), Done { changed: true, ..done })
         }
     };
     let moved = page_ids(opened)? != before;
@@ -173,7 +176,7 @@ fn walk(
     let mut walked = Vec::new();
     let mut touched = BTreeSet::new();
     for _ in 0..steps {
-        let failure = match revert(opened, way) {
+        let failure = match move_once(opened, way) {
             Ok(Some(reverted)) => {
                 walked.push(reversal_of(&reverted.outcome));
                 touched.extend(reverted.touched_pages);
@@ -206,26 +209,25 @@ fn walk(
 }
 
 /// Takes back the moves of a walk (`way`) that went as `walked` says, newest first, after
-/// `failure`; the failure to answer with: `failure`, or a divergence.
+/// `failure`.
+///
+/// Returns `failure`, or a divergence when a skipped move left nothing to take back or a
+/// take-back fails.
 fn walk_back(opened: &mut Opened, way: HistoryWay, walked: &[Reversal], failure: Refused) -> Refused {
     if walked.contains(&Reversal::Skipped) {
         opened.diverged = true;
         return diverged();
     }
-    let back = match way {
-        HistoryWay::Undo => Way::Redo,
-        HistoryWay::Redo => Way::Undo,
-    };
-    for _ in walked {
-        if let Err(divergence) = take_back(opened, back) {
+    for _ in 0..walked.len() {
+        if let Err(divergence) = take_back(opened, way.opposite()) {
             return divergence;
         }
     }
     failure
 }
 
-/// Undoes or redoes the next transaction; `None` when there is none.
-fn revert(opened: &mut Opened, way: HistoryWay) -> laminapdf::Result<Option<laminapdf::Reverted>> {
+/// Undoes or redoes (`way`) the next transaction; `None` when there is none.
+fn move_once(opened: &mut Opened, way: HistoryWay) -> laminapdf::Result<Option<laminapdf::Reverted>> {
     match way {
         HistoryWay::Undo => opened.lamina.undo(),
         HistoryWay::Redo => opened.lamina.redo(),
@@ -287,13 +289,6 @@ impl Done {
             ..Self::nothing()
         }
     }
-}
-
-/// Which call takes a call back out of the model.
-#[derive(Clone, Copy)]
-enum Way {
-    Undo,
-    Redo,
 }
 
 /// The report of `done`, with every page as it is now.
@@ -361,12 +356,10 @@ fn redraw(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &Eng
     Ok(())
 }
 
-/// Takes back the call just made, with `way`; when that fails too, marks the document diverged.
-fn take_back(opened: &mut Opened, way: Way) -> Result<(), Refused> {
-    let reverted = match way {
-        Way::Undo => opened.lamina.undo(),
-        Way::Redo => opened.lamina.redo(),
-    };
+/// Takes back the call just made, with an undo or redo (`way`); when that fails too, marks the
+/// document diverged.
+fn take_back(opened: &mut Opened, way: HistoryWay) -> Result<(), Refused> {
+    let reverted = move_once(opened, way);
     // A partial outcome still restored what it could; only nothing at all leaves them apart.
     match reverted {
         Ok(Some(reverted)) if !matches!(reverted.outcome, UndoOutcome::Skipped { .. }) => Ok(()),

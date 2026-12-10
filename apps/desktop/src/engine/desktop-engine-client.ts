@@ -227,9 +227,9 @@ export class DesktopEngineClient implements ViewerEngine {
   #cancelled: number[] = [];
   /** Each open document's edit session, by the main process's id, kept while it is in another tab. */
   readonly #edits = new Map<number, DesktopEdits>();
-  /** Counts edit calls begun and ended: a page read is shared only with one sent between the same two. */
-  #editCalls = 0;
-  /** Edit mode's reads of a page in flight, by command, document, edit count, page and object. */
+  /** Moves on when an edit call starts and again when it ends: a page read is shared only within one epoch. */
+  #editEpoch = 0;
+  /** Edit mode's reads of a page in flight, by command, document, edit epoch, page and object. */
   readonly #pageReads = new Map<string, { readonly read: Promise<unknown>; readonly urgent: boolean }>();
   /** Told when a document's edits are forgotten (`whenDropped`). */
   readonly #dropped = new Set<(doc: number) => void>();
@@ -629,9 +629,9 @@ export class DesktopEngineClient implements ViewerEngine {
   async #edit(call: (edits: DesktopEdits) => Promise<EditResult>): Promise<EditResult> {
     const { doc, edits } = this.#session();
     // Reads sent from here on read the page as the edit leaves it, not with those in flight.
-    this.#editCalls += 1;
+    this.#editEpoch += 1;
     const result = await call(edits).finally(() => {
-      this.#editCalls += 1;
+      this.#editEpoch += 1;
     });
     // Another document shows now: its pages and events are its own.
     if (this.#current?.doc !== doc) return result;
@@ -972,12 +972,14 @@ export class DesktopEngineClient implements ViewerEngine {
    */
   #readPage<T>(command: PageReadCommand, args: PageReadArgs, options: PageReadOptions = {}): Promise<T> {
     if (this.current === undefined) return this.#read<T>(command, args);
-    const key = JSON.stringify([command, this.#shownDoc(), this.#editCalls, args.index, args.object ?? null]);
+    const key = JSON.stringify([command, this.#shownDoc(), this.#editEpoch, args.index, args.object ?? null]);
+    const urgent = options.urgent === true;
     const inFlight = this.#pageReads.get(key);
     // A read a person waits on joins one already in flight only if that one is urgent too.
-    if (inFlight !== undefined && (inFlight.urgent || options.urgent !== true)) return inFlight.read as Promise<T>;
-    const read = this.#read<T>(command, options.urgent === true ? { ...args, urgent: true } : args);
-    this.#pageReads.set(key, { read, urgent: options.urgent === true });
+    const joins = inFlight !== undefined && (inFlight.urgent || !urgent);
+    if (joins) return inFlight.read as Promise<T>;
+    const read = this.#read<T>(command, urgent ? { ...args, urgent } : args);
+    this.#pageReads.set(key, { read, urgent });
     const settled = () => {
       if (this.#pageReads.get(key)?.read === read) this.#pageReads.delete(key);
     };

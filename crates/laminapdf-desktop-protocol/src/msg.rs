@@ -368,6 +368,17 @@ pub enum HistoryWay {
     Redo,
 }
 
+impl HistoryWay {
+    /// The way that takes a move this way back: redo for an undo, undo for a redo.
+    #[must_use]
+    pub const fn opposite(self) -> Self {
+        match self {
+            Self::Undo => Self::Redo,
+            Self::Redo => Self::Undo,
+        }
+    }
+}
+
 impl fmt::Debug for EditCall {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

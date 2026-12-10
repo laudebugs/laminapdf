@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type UnsavedSource, unsavedTeller } from "./editing.tsx";
 
 /** A window whose shown document's history is `steps` step ids at `position`, and how many are unsaved. */
-function window() {
+function fakeWindow() {
   const state = { steps: [] as number[], position: 0, unsaved: 0 };
   const invoke = vi.fn(() => Promise.resolve(undefined));
   const source = {
@@ -38,7 +38,7 @@ function window() {
 
 describe("the unsaved mark", () => {
   it("is told once for each change, and not for a notification that changes nothing", () => {
-    const { source, invoke, edit } = window();
+    const { source, invoke, edit } = fakeWindow();
     const tell = unsavedTeller(source);
     tell();
     tell();
@@ -52,7 +52,7 @@ describe("the unsaved mark", () => {
   });
 
   it("is told again for a new edit while it stays set, so a quit's earlier answer is asked again", () => {
-    const { source, state, invoke, edit } = window();
+    const { source, state, invoke, edit } = fakeWindow();
     const tell = unsavedTeller(source);
     edit();
     tell();

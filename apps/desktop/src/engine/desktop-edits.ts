@@ -205,7 +205,7 @@ export class DesktopEdits {
    * take its answers in turn. A move goes one way only, so the answers kept are the same way's.
    * `heard` gets each answer the engine sends.
    */
-  #plainSteps(heard: (outcome: EditOutcome) => void): (way: "undo" | "redo", left: number) => Promise<Reversal> {
+  #plainStepper(heard: (outcome: EditOutcome) => void): (way: "undo" | "redo", left: number) => Promise<Reversal> {
     let ready: Reversal[] = [];
     return async (way, left) => {
       const next = ready.shift();
@@ -220,6 +220,7 @@ export class DesktopEdits {
         throw new Error(`the document has nothing to ${way}`);
       }
       heard(outcome);
+      // `walked` holds no nulls: this only narrows the type.
       ready = rest.filter((reversal) => reversal !== null);
       return first;
     };
@@ -236,6 +237,7 @@ export class DesktopEdits {
       const id = steps[index]?.id;
       return id !== undefined && (this.#rewrites.has(id) || this.#security.has(id));
     });
+    // Asked only at a plain step, so at least that one.
     return Math.max(1, special < 0 ? indices.length : special);
   }
 
@@ -475,7 +477,7 @@ export class DesktopEdits {
     const done: RevertedStep[] = [];
     const touched = new Set<string>();
     let last: EditOutcome | undefined;
-    const plain = this.#plainSteps((outcome) => {
+    const plain = this.#plainStepper((outcome) => {
       for (const id of outcome.touched) touched.add(id);
       last = outcome;
     });

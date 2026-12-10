@@ -488,7 +488,7 @@ async fn read_page(
 ) -> Result<String, DesktopError> {
     let engines = Arc::clone(engines);
     let urgent = urgent.unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || engines.read_page(window.label(), DocId(doc), query, urgent))
+    tauri::async_runtime::spawn_blocking(move || engines.query_with_urgency(window.label(), DocId(doc), query, urgent))
         .await
         .map_err(|error| DesktopError::Internal(error.to_string()))?
 }
