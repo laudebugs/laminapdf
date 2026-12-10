@@ -1,6 +1,7 @@
 // The Paper gallery (todo U6f): every token, icon and `@laminapdf/ui` component in every state, in
-// the theme, page appearance, density, direction and motion the URL chooses, so a screenshot can
-// address any combination: `?route=buttons&theme=dark&density=touch&dir=rtl`. Dev-only.
+// the theme, palette, page appearance, density, direction and motion the URL chooses, so a
+// screenshot can address any combination: `?route=buttons&theme=dark&palette=forest&dir=rtl`.
+// Dev-only.
 
 import "@laminapdf/tokens/tokens.css";
 import "@laminapdf/fonts/fonts.css";
@@ -29,6 +30,7 @@ import {
   DENSITIES,
   DIRECTIONS,
   MOTIONS,
+  PALETTE_CHOICES,
   parseSettings,
   ROUTES,
   type Route,
@@ -147,6 +149,8 @@ function App({ settings }: { settings: Settings }): ReactNode {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = settings.theme;
+    if (settings.palette === "paper") delete root.dataset.palette;
+    else root.dataset.palette = settings.palette;
     root.dir = settings.dir;
     root.dataset.motion = settings.motion;
     document.title = route === undefined ? "Paper gallery" : `${route.title} · Paper gallery`;
@@ -160,6 +164,7 @@ function App({ settings }: { settings: Settings }): ReactNode {
         </h1>
         <div className="g-controls">
           <Control name="theme" label="Theme" values={THEMES} settings={settings} />
+          <Control name="palette" label="Palette" values={PALETTE_CHOICES} settings={settings} />
           <Control name="appearance" label="Page" values={APPEARANCES} settings={settings} />
           <Control name="density" label="Density" values={DENSITIES} settings={settings} />
           <Control name="dir" label="Direction" values={DIRECTIONS} settings={settings} />

@@ -29,7 +29,7 @@ export interface SettingsSection {
   readonly title: string;
   /** The section's fields. */
   readonly render: () => ReactNode;
-  /** One line under its name in a phone's list of sections, saying what it is set to ("Match system · Green"). */
+  /** One line under its name in a phone's list of sections, saying what it is set to ("Match this device · Paper · Green"). */
   readonly summary?: () => string;
 }
 
