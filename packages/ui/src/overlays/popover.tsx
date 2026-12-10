@@ -129,8 +129,9 @@ export interface MenuEntry<Id extends string> {
   /** A line under the label, such as a tab's page; `disabledReason` takes its place while disabled. */
   description?: string;
   /**
-   * What the item does, in one line under the label, shown only while Settings › Appearance ›
-   * Show descriptions in menus is on (`MenuHelpShown`); `description` and `disabledReason` win.
+   * The item's description in menus: what it does, in one line under the label, shown only while
+   * Settings › Appearance › Show descriptions in menus is on (`MenuHelpShown`); `description` (a
+   * subline such as a tab's page) and `disabledReason` win.
    */
   help?: string;
   /** A destructive action: shown in the danger colour. Put it last. */

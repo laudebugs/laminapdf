@@ -62,7 +62,7 @@ The workflow creates all three Workers itself, so the Cloudflare dashboard needs
 
 ## Launching the channels
 
-Until the Beta and Stable channels launch, the reader hides Install Lamina PDF…, even in a browser that offers an install. The release that launches them turns it on:
+Until the Beta and Stable channels launch, the reader hides Install Lamina PDF…, even in a browser that offers an install. The release that launches them shows it again:
 
 1. Set `CHANNELS_LAUNCHED` to `true` in `src/launch.ts`, and change its test in `src/launch.test.ts` to expect the switch on.
 2. Check on the pull request's preview, in Chromium, that More › More file actions › Install Lamina PDF… appears and installs the reader.
