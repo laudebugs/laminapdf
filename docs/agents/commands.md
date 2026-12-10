@@ -30,7 +30,8 @@ cargo xtask clippy-examples [--all-strict] [--warnings] [--json]  # clippy on La
                              #   tools/xtask/clippy-examples/clippy.toml (functions ≤ 40 lines) and let_underscore_must_use;
                              #   strict on changed examples, warnings elsewhere (`check rust` runs it with --all-strict)
 cargo xtask check rust       # fmt --check, tools/render's and fuzz's lockfiles current, maintainability, portability, clippy native + wasm32 (-D warnings), clippy-examples,
-                             #   tests, rustdoc, check since, cargo-deny
+                             #   tests, rustdoc, check since, cargo-deny (all four checks; with LAMINA_PDF_SKIP_ADVISORIES set,
+                             #   as ci.yml's Rust legs set it, advisories are left to the nightly: todo X14b)
 cargo xtask check maintainability  # docs/guidelines/maintainability.md's Rust rules, no build: ≤ 800 non-test lines per module
                              #   and no new size-lint #[expect] (tools/xtask/maintainability-baseline.toml), no pub type name in
                              #   two crates and no façade name re-exported twice (maintainability-duplicates.toml); both only shrink;
@@ -119,6 +120,7 @@ cargo xtask gen boundary [--check]  # the TypeScript side of the lists that cros
                              #   from crates/laminapdf-extract/schemas/extract.schema.json), and the flow document's types (packages/sdk/src/generated/document.ts,
                              #   from crates/laminapdf-build/schemas/document.schema.json); --check fails naming each stale file
 cargo xtask deny             # cargo-deny (licences, advisories, bans, sources) + npm licence check
+cargo xtask deny advisories  # cargo-deny's advisories only, for both workspaces: the nightly's `advisories` job
 cargo xtask npm-licenses     # npm licence check only
 cargo xtask docs-links       # every relative link and #anchor in tracked *.md resolves (GitHub slugs); --json for tooling
 cargo xtask docs-links --external [--cache <file>]  # nightly: every http(s) URL in tracked *.md answers (links, bare URLs, HTML

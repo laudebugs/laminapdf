@@ -380,6 +380,7 @@ pub(crate) fn nightly(ws: &Workspace, quick: bool) -> Result<()> {
             failed.push(name.to_owned());
         }
     };
+    part("deny advisories", crate::cargo_deny(ws, crate::DENY_ADVISORIES));
     part("corpus fetch", corpus::fetch(ws, &corpus::FetchArgs::default()));
     let mut live_args = live::LiveArgs::default();
     if quick {

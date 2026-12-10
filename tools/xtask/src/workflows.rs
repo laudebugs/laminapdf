@@ -1056,6 +1056,25 @@ mod tests {
         );
     }
 
+    /// Todo X14b: pull requests' Rust legs skip advisories, which the nightly checks once a day and
+    /// reports through `report`.
+    #[test]
+    fn advisories_should_run_in_the_nightly_and_not_on_pull_requests() {
+        let skip = format!("{}: \"1\"", crate::SKIP_ADVISORIES_ENV);
+        let pull_request_legs_skip = lines_of(CI, "jobs", "rust").iter().any(|l| l.trim() == skip);
+        let nightly_checks = lines_of(NIGHTLY, "jobs", "advisories")
+            .iter()
+            .any(|l| l.trim() == "- run: cargo xtask deny advisories");
+        assert_eq!(
+            [
+                pull_request_legs_skip,
+                nightly_checks,
+                needs(NIGHTLY, "report").contains(&"advisories")
+            ],
+            [true; 3]
+        );
+    }
+
     #[test]
     fn rust_legs_should_read_nothing_from_a_workflow_without_the_list() {
         assert_eq!(
