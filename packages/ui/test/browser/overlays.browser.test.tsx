@@ -322,6 +322,35 @@ describe("A menu taller than the window", () => {
     expect(last.bottom, "last item inside the popover").toBeLessThanOrEqual(box.bottom);
     expect(last.top, "last item inside the popover").toBeGreaterThanOrEqual(box.top);
   });
+
+  it("keeps each item's full height, so a disabled item's reason never runs over the next item", async () => {
+    const reason = "This file's permissions don't allow inserting, rotating or deleting pages.";
+    const items = Array.from({ length: 40 }, (_, n) =>
+      n % 2 === 0
+        ? { id: `item-${n}`, label: `Item ${n + 1}`, isDisabled: true, disabledReason: reason }
+        : { id: `item-${n}`, label: `Item ${n + 1}` },
+    );
+    renderIn(
+      <MenuTrigger>
+        <IconButton label="More" icon="more" />
+        <Menu aria-label="More" items={items} onAction={() => {}} platform="other" />
+      </MenuTrigger>,
+    );
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    const rows = [...(role("menu") as HTMLElement).querySelectorAll<HTMLElement>(".paper-menu-item")];
+    // A row as tall as what it holds: its reason ends inside it, and the next row starts after it.
+    const overlaps = rows.flatMap((row, n) => {
+      const box = row.getBoundingClientRect();
+      const said = row.querySelector(".paper-menu-reason")?.getBoundingClientRect();
+      const next = rows[n + 1]?.getBoundingClientRect();
+      return (said !== undefined && said.bottom > box.bottom + 0.5) || (next !== undefined && next.top < box.bottom - 0.5)
+        ? [row.textContent ?? ""]
+        : [];
+    });
+    expect(overlaps).toEqual([]);
+  });
 });
 
 describe("Popover", () => {

@@ -41,6 +41,9 @@
     align-items: center;
     column-gap: var(--paper-space-10);
     min-block-size: max(var(--paper-menu-item-height), var(--ui-target));
+    /* A menu taller than the window scrolls (.paper-menu is a flex column capped to it): its items
+       keep their height rather than shrink, or a disabled item's reason runs over the next one. */
+    flex-shrink: 0;
     padding-inline: var(--paper-space-10);
     border-radius: var(--paper-radius-4);
     color: var(--paper-text);
