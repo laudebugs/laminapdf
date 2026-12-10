@@ -17,7 +17,7 @@ import {
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, load, type Watched } from "./reader.ts";
+import { clean, load, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -59,7 +59,7 @@ async function editing(): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1000 } },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles({ name: "thirty.pdf", mimeType: "application/pdf", buffer: pages() });
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });

@@ -15,7 +15,7 @@ import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, soon, type Watched } from "./reader.ts";
+import { clean, load, serious, soon, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -46,7 +46,7 @@ async function open(file: URL, password?: string): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   if (password !== undefined) {
@@ -80,7 +80,7 @@ const SHOTS = env.LAMINA_PDF_E2E_SHOTS;
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return;
   // After the dialog's entrance and the menu's exit have finished.
-  await page.waitForTimeout(600);
+  await still(page);
   await page.screenshot({ path: `${SHOTS}/${BROWSER}-${name}.png` });
 }
 
@@ -117,7 +117,7 @@ async function pagesOf(bytes: Uint8Array): Promise<SavedPage[]> {
 
 /** Downloads a copy of the document as it is and reads it back. */
 async function savedPages(page: Page): Promise<SavedPage[]> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Download a copy" }).click();
   return pagesOf(new Uint8Array(readFileSync(await (await download).path())));
@@ -144,7 +144,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await dialog.waitFor();
     await shot(page, "export");
     expect(await serious(page)).toEqual([]);
-    const downloading: Promise<Download> = page.waitForEvent("download");
+    const downloading: Promise<Download> = started(page.waitForEvent("download"));
     await dialog.getByRole("button", { name: "Save as…" }).click();
     const exported = await downloading;
     expect(exported.suggestedFilename()).toBe("review.xfdf");
@@ -161,7 +161,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete 2" }).click();
     await expect.poll(() => threads(page).count()).toBe(4);
 
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Import comments…" }).click();
     await (await chooser).setFiles(await exported.path());
@@ -175,7 +175,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
 
     // A file made for another PDF says so, and offers "Import anyway".
     const other = xfdf.replaceAll("review.pdf", "other.pdf");
-    const again = page.waitForEvent("filechooser");
+    const again = started(page.waitForEvent("filechooser"));
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Import comments…" }).click();
     await (await again).setFiles({ name: "other.xfdf", mimeType: "application/xml", buffer: Buffer.from(other) });
@@ -201,7 +201,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await page.getByRole("menuitem", { name: "Export comments…" }).click();
     const dialog = page.getByRole("dialog", { name: "Export comments" });
     await dialog.getByRole("combobox", { name: "Comments" }).selectOption("shown");
-    const downloading: Promise<Download> = page.waitForEvent("download");
+    const downloading: Promise<Download> = started(page.waitForEvent("download"));
     await dialog.getByRole("button", { name: "Save as…" }).click();
     const xfdf = readFileSync(await (await downloading).path(), "utf8");
     expect(["Second", "Check this", "Struck"].map((note) => xfdf.includes(note))).toEqual([true, false, false]);
@@ -403,7 +403,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     expect(await serious(page)).toEqual([]);
     // The new tab saves by download too, as this one does.
     await page.context().addInitScript(() => Reflect.deleteProperty(window, "showSaveFilePicker"));
-    const tab = page.context().waitForEvent("page");
+    const tab = started(page.context().waitForEvent("page"));
     await dialog.getByRole("button", { name: "Create summary" }).click();
     const summary = await tab;
     await summary.locator(".web-viewer canvas").first().waitFor({ timeout: 60_000 });
@@ -418,7 +418,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await printing.getByRole("button", { name: "Cancel" }).click();
 
     // The new tab holds an unsaved document of its own: its file has the summary's words.
-    const download: Promise<Download> = summary.waitForEvent("download");
+    const download: Promise<Download> = started(summary.waitForEvent("download"));
     await summary.getByRole("button", { name: "More", exact: true }).click();
     await summary.getByRole("menuitem", { name: "Download a copy" }).click();
     const bytes = new Uint8Array(readFileSync(await (await download).path()));
@@ -445,7 +445,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     const { page } = watched;
     await more(page, "Comment summary…");
     const dialog = page.getByRole("dialog", { name: "Comment summary" });
-    const tab = page.context().waitForEvent("page");
+    const tab = started(page.context().waitForEvent("page"));
     await dialog.getByRole("button", { name: "Create summary" }).click();
     const summary = await tab;
     await summary.locator(".web-viewer canvas").first().waitFor({ timeout: 60_000 });
@@ -483,7 +483,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
 
     await dialog.getByRole("button", { name: "Flatten in a copy…" }).click();
     const ask = page.getByRole("alertdialog", { name: /without the certification\?$/ });
-    const copy = page.waitForEvent("download");
+    const copy = started(page.waitForEvent("download"));
     await ask.getByRole("button", { name: /^Remove signature and/ }).click();
     const [written] = await pagesOf(new Uint8Array(readFileSync(await (await copy).path())));
     // The copy has the note drawn in, not as a comment; the open file still has it as one.

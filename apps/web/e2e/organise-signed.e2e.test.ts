@@ -11,7 +11,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -51,7 +51,7 @@ async function organise(file: URL): Promise<Watched> {
     bypassCSP: true,
   });
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(file.pathname);
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -100,7 +100,7 @@ describe(`signed files' choices in Organise in ${BROWSER}`, () => {
     const ask = page.getByRole("alertdialog", { name: "Download a copy without the certification?" });
     await ask.getByText("The copy downloads with your changes").waitFor();
     expect(await serious(page)).toEqual([]);
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await ask.getByRole("button", { name: "Remove signature and download copy" }).click();
     using copy = await opened(download);
     expect({
@@ -115,7 +115,7 @@ describe(`signed files' choices in Organise in ${BROWSER}`, () => {
     expect(await saveState(page)).not.toMatch(/unsaved/);
     expect(await order(page)).toEqual(before);
     expect(await page.getByRole("button", { name: "Undo" }).isDisabled()).toBe(true);
-    const original = page.waitForEvent("download");
+    const original = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Download a copy" }).click();
     using same = await opened(original);
@@ -165,7 +165,7 @@ describe(`signed files' choices in Organise in ${BROWSER}`, () => {
     await expect.poll(() => order(page)).toEqual([before[0], before[2]]);
     await page.getByText("Saving will invalidate the signature.").waitFor();
 
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const ask = page.getByRole("alertdialog", { name: "Remove the signature and save?" });
     await ask.getByRole("button", { name: "Remove signature and save" }).click();
@@ -198,7 +198,7 @@ describe(`signed files' choices in Organise in ${BROWSER}`, () => {
     expect(await serious(page)).toEqual([]);
     await close.getByRole("button", { name: "Download a copy" }).click();
     const ask = page.getByRole("alertdialog", { name: "Download a copy without the certification?" });
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await ask.getByRole("button", { name: "Remove signature and download copy" }).click();
     using copy = await opened(download);
     expect({ order: copy.pages.map((p) => p.id), signatures: copy.plan().signatures.length }).toEqual({

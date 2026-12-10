@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load as loadPage, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, load as loadPage, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FIXTURES = new URL("../../../fixtures/", import.meta.url);
@@ -37,7 +37,7 @@ describe(`the text layer in ${BROWSER}`, () => {
   const load = (): Promise<Watched> => loadPage(browser, origin, "/", WITHOUT_PICKER, { ignoreHTTPSErrors: true });
 
   async function choose({ page }: Watched, file: string): Promise<void> {
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL(file, FIXTURES).pathname);
   }

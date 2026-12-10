@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page, Request, Response } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
+import { started } from "./reader.ts";
 import { type HostRequest, type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -162,7 +163,7 @@ describe(`privacy in ${BROWSER}`, () => {
   /** Chooses `file` with Choose a file (the input; showOpenFilePicker's dialog can't be driven). */
   const choose = (file: URL) => async (page: Page) => {
     await page.evaluate(() => Reflect.deleteProperty(window, "showOpenFilePicker"));
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(file.pathname);
   };

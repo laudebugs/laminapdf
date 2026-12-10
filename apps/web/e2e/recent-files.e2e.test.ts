@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { load, opened, WITHOUT_PICKER } from "./reader.ts";
+import { load, opened, started, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -69,7 +69,7 @@ describe(`recent files in ${BROWSER}`, () => {
   it("lists a local file with its pages, and opens it again from the list", async () => {
     const watched = await load(browser, origin, "/", WITHOUT_PICKER, { ignoreHTTPSErrors: true });
     const { page } = watched;
-    let chooser = page.waitForEvent("filechooser");
+    let chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL("outline.pdf", CORPUS).pathname);
     await opened(watched, "Outline fixture");
@@ -79,7 +79,7 @@ describe(`recent files in ${BROWSER}`, () => {
     await expect.poll(() => row.textContent()).toContain("3 pages");
     // Without a kept handle (no File System Access here) the row asks for the file again.
     expect(await row.textContent()).toContain("Choose the file again to reopen");
-    chooser = page.waitForEvent("filechooser");
+    chooser = started(page.waitForEvent("filechooser"));
     await row.click();
     await (await chooser).setFiles(new URL("outline.pdf", CORPUS).pathname);
     await opened(watched, "Outline fixture");
@@ -102,7 +102,7 @@ describe(`recent files in ${BROWSER}`, () => {
   it("empties the list and the cached documents from Settings", async () => {
     const watched = await load(browser, origin, "/", WITHOUT_PICKER, { ignoreHTTPSErrors: true });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL("outline.pdf", CORPUS).pathname);
     await opened(watched, "Outline fixture");

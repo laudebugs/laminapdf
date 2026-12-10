@@ -20,7 +20,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 const GOLDEN = new URL("../../../fixtures/golden/", import.meta.url);
@@ -52,7 +52,7 @@ async function properties(page: Page) {
 async function applyAndSave(page: Page): Promise<Uint8Array> {
   await page.getByRole("button", { name: "Apply" }).click();
   await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
-  const download = page.waitForEvent("download");
+  const download = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
@@ -99,7 +99,7 @@ describe(`document properties in ${BROWSER}`, () => {
       ...(options.axe === true ? { bypassCSP: true } : {}),
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(new URL(name, GOLDEN).pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
@@ -155,7 +155,7 @@ describe(`document properties in ${BROWSER}`, () => {
       "Lamina PDF",
     ]);
     // Reopened in the reader, the dialog shows the saved values.
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await more(page, "Close document");
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles({ name: "metadata.pdf", mimeType: "application/pdf", buffer: Buffer.from(saved) });

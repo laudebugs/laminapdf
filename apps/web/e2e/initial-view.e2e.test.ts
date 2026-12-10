@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, type Watched } from "./reader.ts";
+import { chooseFile, clean, load, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -87,7 +87,7 @@ describe(`how a file opens, and its threads, in ${BROWSER}`, () => {
 
   /** Opens `bytes` as `name` with Choose a file, from the home screen or over an open document. */
   async function openBytes(page: Page, name: string, bytes: Buffer): Promise<void> {
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     if ((await page.getByRole("button", { name: "Choose a file" }).count()) === 0) await more(page, "Close document");
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer: bytes });
@@ -113,7 +113,7 @@ describe(`how a file opens, and its threads, in ${BROWSER}`, () => {
     expect(await dialog.getByRole("checkbox", { name: "Show the document title" }).isChecked()).toBe(true);
     await dialog.getByRole("button", { name: "Apply" }).click();
     await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
-    const download = page.waitForEvent("download");
+    const download = started(page.waitForEvent("download"));
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const saved = readFileSync(await (await download).path());
 

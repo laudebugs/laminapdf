@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load as loadPage, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, load as loadPage, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -48,7 +48,7 @@ describe(`find in ${BROWSER}`, () => {
       viewport: { width: 1280, height: 800 },
     });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(FILE.pathname);
     await page.locator(".web-viewer canvas").first().waitFor();
@@ -142,7 +142,7 @@ describe(`find in ${BROWSER}`, () => {
   it("finds text in an encrypted file once its password is typed", async () => {
     const watched = await loadPage(browser, origin, "/", WITHOUT_PICKER, { ignoreHTTPSErrors: true });
     const { page } = watched;
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(ENCRYPTED.pathname);
     const dialog = page.getByRole("dialog", { name: "Enter the password" });

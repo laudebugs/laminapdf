@@ -10,7 +10,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -82,7 +82,7 @@ async function edit(bytes: Uint8Array): Promise<Watched> {
     } as never,
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1200 }, bypassCSP: true },
   );
-  const chooser = watched.page.waitForEvent("filechooser");
+  const chooser = started(watched.page.waitForEvent("filechooser"));
   await watched.page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(written(bytes, "vector.pdf"));
   await watched.page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -125,7 +125,7 @@ async function changes(p: Page, count: number): Promise<void> {
 
 /** Saves (a download) and returns the file. */
 async function save(p: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = p.waitForEvent("download");
+  const download: Promise<Download> = started(p.waitForEvent("download"));
   await p.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }

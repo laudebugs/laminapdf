@@ -172,6 +172,7 @@ describe(`link previews in ${BROWSER}`, () => {
     await link.hover();
     await tooltip(page).waitFor();
     await tooltip(page).hover();
+    // A fixed wait: the preview must outlast its 300 ms leave delay, so time is what's tested.
     await page.waitForTimeout(500);
     expect(await tooltip(page).count()).toBe(1);
     await page.mouse.move(5, 5);
@@ -247,6 +248,8 @@ describe(`link previews in ${BROWSER}`, () => {
     await page.mouse.move(5, 5);
     await expect.poll(() => tooltip(page).count(), { timeout: 2000 }).toBe(0);
     await page.getByRole("link", { name: "The project site" }).hover();
+    // A fixed wait: a web link must never show a preview, so the test waits past the hover delay
+    // in which one would appear.
     await page.waitForTimeout(600);
     await expect.poll(() => tooltip(page).count()).toBe(0);
     await page.close();
@@ -262,6 +265,7 @@ describe(`link previews in ${BROWSER}`, () => {
       if (box === null) throw new Error("no box");
       const init = { pointerType: "touch", pointerId: 9, isPrimary: true, clientX: box.x + 2, clientY: box.y + 2 };
       await link.dispatchEvent("pointerdown", init);
+      // A fixed wait: how long the finger is held is the gesture itself.
       await page.waitForTimeout(ms);
       await link.dispatchEvent("pointerup", init);
       await link.dispatchEvent("click", { button: 0 });

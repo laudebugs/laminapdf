@@ -11,7 +11,7 @@ import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -129,7 +129,7 @@ async function edit(bytes: Uint8Array): Promise<Watched> {
     { ignoreHTTPSErrors: true, viewport: { width: 1400, height: 1200 }, bypassCSP: true },
   );
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(written(bytes, "existing.pdf"));
   await page.locator(".web-viewer canvas").first().waitFor({ timeout: 30_000 });
@@ -177,7 +177,7 @@ async function changes(page: Page, count: number): Promise<void> {
 
 /** Saves (a download) and returns the file. */
 async function save(page: Page): Promise<Uint8Array> {
-  const download: Promise<Download> = page.waitForEvent("download");
+  const download: Promise<Download> = started(page.waitForEvent("download"));
   await page.getByRole("button", { name: "Download", exact: true }).click();
   return new Uint8Array(readFileSync(await (await download).path()));
 }
@@ -409,7 +409,7 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
     const inspector = inspectorOf(page);
     await click(page, 175, 142);
     await inspector.getByRole("heading", { name: "Image" }).waitFor();
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await inspector.getByRole("button", { name: "Replace…" }).click();
     await (await chooser).setFiles(written(png(8, 8), "logo.png"));
     await changes(page, 1);
@@ -444,7 +444,7 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
     const watched = await edit(accessible());
     const { page } = watched;
     await click(page, 175, 142);
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = started(page.waitForEvent("filechooser"));
     await inspectorOf(page).getByRole("button", { name: "Replace…" }).click();
     await (await chooser).setFiles(written(png(8, 8), "logo.png"));
     await changes(page, 1);
@@ -465,7 +465,7 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
       .toBe(true);
     await page.getByRole("button", { name: "Download", exact: true }).click();
     await dialog.waitFor();
-    const download: Promise<Download> = page.waitForEvent("download");
+    const download: Promise<Download> = started(page.waitForEvent("download"));
     await dialog.getByRole("button", { name: "Save without the claim" }).click();
     const bytes = new Uint8Array(readFileSync(await (await download).path()));
     const text = Buffer.from(bytes).toString("latin1");

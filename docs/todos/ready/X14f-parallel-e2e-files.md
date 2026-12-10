@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [CI caching §9](../../plans/ci-caching.md#9-the-december-audit-x13x14) |
 | Round / milestone | Round X (cross-cutting): CI |
-| Depends on | [X14a](./X14a-flaky-reader-e2e.md) |
+| Depends on | [X14a](../done/X14a-flaky-reader-e2e.md) |
 | ADRs | [ADR 0018 §2](../../decisions/0018-test-strategy.md#2-ci-lanes) |
 | Branch | `ci/x14f-parallel-e2e-files` |
 | PR title | `test(web): run the reader's e2e files two at a time` |
@@ -31,7 +31,7 @@
 
 **Out of scope** (and which todo covers it)
 
-- Fixing flaky tests ([X14a](X14a-flaky-reader-e2e.md), which goes first)
+- Fixing flaky tests ([X14a](../done/X14a-flaky-reader-e2e.md), which goes first)
 
 ## Tasks
 

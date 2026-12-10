@@ -9,7 +9,7 @@
 import { type Browser, type BrowserType, chromium, devices, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FIXTURE = new URL("../../../fixtures/reading-order/two-columns-ordered.pdf", import.meta.url).pathname;
@@ -19,7 +19,7 @@ const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a
 
 async function open(watched: Watched): Promise<void> {
   const { page } = watched;
-  const chooser = page.waitForEvent("filechooser");
+  const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles(FIXTURE);
   const spans = page.locator('.lamina-page[data-page-index="0"] .lamina-text-layer span');
