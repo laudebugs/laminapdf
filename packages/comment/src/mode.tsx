@@ -518,9 +518,15 @@ function CommentSheet({ controller, viewer }: { controller: CommentController; v
   const notePlaced = useStoreState(controller, (s) => s.notePlaced);
   // Each comment sets the sheet's height as it is selected: a note just placed tall, for the
   // keyboard (C08), any other medium. The sheet stays mounted, so a note being typed keeps its text.
+  // Only a newly selected comment sets it: an edit to the selected one (its note committed as the
+  // field loses focus) reports the same selection again, no longer just placed, and shrinking the
+  // sheet then would slide Close from under the press that blurred the field (#1090).
   const [detent, setDetent] = useState<"medium" | "large">(notePlaced ? "large" : "medium");
   const id = first?.id;
+  const sized = useRef(id);
   useEffect(() => {
+    if (id === sized.current) return;
+    sized.current = id;
     if (id !== undefined) setDetent(notePlaced ? "large" : "medium");
   }, [id, notePlaced]);
   return (
