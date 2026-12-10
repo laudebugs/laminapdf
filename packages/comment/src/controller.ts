@@ -11,9 +11,12 @@ import type { ShellLayout } from "@laminapdf/ui";
 import {
   type CommentColour,
   type CommentTool,
+  isMarkup,
   laterMessage,
+  type MarkupKind,
   type ShapeKind,
   type StatusChoice,
+  type StepperPlace,
   type TextKind,
   type ToolRegistry,
 } from "@laminapdf/ui/editing";
@@ -85,12 +88,30 @@ interface CommentBanner {
 
 /** A Comments panel control a command focuses. */
 export type PanelControl = "search" | "filter" | "sort" | "reply";
+/**
+ * Orders two comments on one page as they are read: the one whose top is higher first, then the
+ * one further left (PDF space: y grows upwards). A comment without a rectangle keeps its place.
+ */
+function inReadingOrder(a: readonly number[] | undefined, b: readonly number[] | undefined): number {
+  if (a === undefined || b === undefined) return 0;
+  const [ax = 0, , , aTop = 0] = a;
+  const [bx = 0, , , bTop = 0] = b;
+  return bTop - aTop || ax - bx;
+}
+
 /** Comment mode's state. */
 export interface CommentState {
   readonly tool: CommentTool;
   readonly shape: ShapeKind;
   /** What Text box ▾ makes: the last text tool used. */
   readonly text: TextKind;
+  /** What the toolbar's markup button turns on: the last of Highlight, Underline, Strike and Caret used. */
+  readonly markup: MarkupKind;
+  /**
+   * The selected comment's place among the file's comments in reading order, while the comment
+   * the toolbar's stepper last moved to is the one selected; undefined otherwise.
+   */
+  readonly place: StepperPlace | undefined;
   /** The text box being typed into, or the one selected: what the text inspector shows. */
   readonly textBox: TextState | undefined;
   readonly styles: ToolStyles;
@@ -193,6 +214,8 @@ export class CommentController {
    */
   readonly #frames = new Map<number, Promise<PageFrame | undefined>>();
   #selection: TextSelection | undefined;
+  /** Whether a markup menu is open, so the selection it will mark is kept (`holdSelection`). */
+  #holdingSelection = false;
   /** The note just placed, whose field takes the focus once the layer selects it. */
   #focusNote: string | undefined;
   #current = false;
@@ -222,6 +245,8 @@ export class CommentController {
       tool: "select",
       shape: "rectangle",
       text: "textBox",
+      markup: "highlight",
+      place: undefined,
       textBox: undefined,
       styles: storedStyles(),
       selection: [],
@@ -329,12 +354,23 @@ export class CommentController {
         void this.#count();
       }),
       this.#viewer.on("selectionchange", ({ selection }) => {
+        if (selection === undefined && this.#holdingSelection) return;
         this.#selection = selection;
       }),
     ];
     this.#text(this.#viewer.getState().currentPage);
     void this.#count();
     void this.#checkBanner();
+  }
+
+  /**
+   * Keeps the page's text selection while a menu of markup tools is open (`held`), so choosing
+   * Underline there marks it: focus moving into the menu ends the selection in WebKit. Let go,
+   * the selection is whatever the page still shows.
+   */
+  holdSelection(held: boolean): void {
+    this.#holdingSelection = held;
+    if (!held && window.getSelection()?.isCollapsed !== false) this.#selection = undefined;
   }
 
   /** Comment is no longer the mode: tools off, the layer gone, the inspector closed. */
@@ -355,9 +391,11 @@ export class CommentController {
     this.#frames.clear();
     const docked = this.#layout.getState().inspector?.id;
     if (docked === COMMENT_INSPECTOR || docked === COMMENTS_PANEL) this.#layout.closeInspector();
+    this.#stepped = undefined;
     this.#set({
       tool: "select",
       selection: [],
+      place: undefined,
       page: undefined,
       banner: undefined,
       covered: false,
@@ -381,7 +419,7 @@ export class CommentController {
     // A tool that draws takes the pointer; the annotations let it through.
     this.#layer?.letPointerThrough(tool !== "select");
     if (tool !== "select") this.#layer?.select(this.#state.page ?? 0, []);
-    this.#set({ tool, shape, text });
+    this.#set({ tool, shape, text, markup: isMarkup(tool) ? tool : this.#state.markup });
     if ((tool === "highlight" || tool === "underline" || tool === "strike") && this.#selection !== undefined) {
       void this.#markSelection();
     }
@@ -489,11 +527,14 @@ export class CommentController {
 
   #selected(selection: readonly PageAnnotation[]): void {
     const [first] = selection;
+    // Selected some other way (a click, a new mark, a deletion): the stepper's place no longer holds.
+    const stepped = first !== undefined && first.id === this.#stepped;
     const page = first === undefined ? undefined : this.#pageOf(first);
     const focus = first !== undefined && first.id === this.#focusNote;
     if (focus) this.#focusNote = undefined;
     this.#set({
       selection,
+      place: stepped ? this.#state.place : undefined,
       page: page ?? this.#state.page,
       notePlaced: focus,
       ...(focus ? { noteFocus: this.#state.noteFocus + 1 } : {}),
@@ -535,6 +576,41 @@ export class CommentController {
   async threads(): Promise<readonly CommentThread[]> {
     const { client } = await this.#engine.view();
     return client.commentThreads();
+  }
+
+  /**
+   * Selects the comment after (1) or before (-1) the selected one, in reading order (by page, then
+   * top to bottom and left to right), round to the other end; with none selected, the first or the
+   * last (`comments.next`, `comments.previous`). Presses wait their turn, so two quick ones move two.
+   */
+  stepComment(step: 1 | -1): Promise<void> {
+    this.#stepping = this.#stepping.then(() => this.#stepCommentNow(step)).catch(reportError);
+    return this.#stepping;
+  }
+
+  /** The step of the comment stepper being made: the next waits for it. */
+  #stepping: Promise<void> = Promise.resolve();
+
+  /** The comment the stepper last moved to: its place holds while that comment stays selected. */
+  #stepped: string | undefined;
+
+  async #stepCommentNow(step: 1 | -1): Promise<void> {
+    const threads = await this.threads();
+    const rects = new Map(threads.map((t) => [t.comment.id, t.comment.rect]));
+    const ordered = threadViews(threads).sort(
+      (a, b) => a.page - b.page || inReadingOrder(rects.get(a.id), rects.get(b.id)),
+    );
+    if (ordered.length === 0) return;
+    const selected = this.#state.selection[0]?.id;
+    const current = ordered.findIndex((t) => t.id === selected);
+    let index: number;
+    if (current === -1) index = step === 1 ? 0 : ordered.length - 1;
+    else index = (current + step + ordered.length) % ordered.length; // round to the other end
+    const next = ordered[index];
+    if (next === undefined) return;
+    this.#stepped = next.id;
+    this.goTo(next.page, next.id);
+    this.#set({ place: { number: index + 1, total: ordered.length } });
   }
 
   /** Goes to comment `id` on `page`: shows the page and selects the comment (`comment.go-to`). */

@@ -198,7 +198,8 @@ describe(`Annotating on phones and tablets in ${BROWSER}`, () => {
   it("[cap D.04 web round-trip] on a tablet, a pen draws and a finger scrolls; the shelf takes the toolbar's place, and a pressure ramp saves widths that follow it", async () => {
     const watched = await comment(TABLET, REPORT);
     const { page } = watched;
-    await page.getByRole("toolbar", { name: "Comment tools" }).getByRole("button", { name: "Ink" }).click();
+    await page.getByRole("toolbar", { name: "Comment tools" }).getByRole("button", { name: /^Draw/ }).click();
+    await page.getByRole("menuitemradio", { name: "Ink", exact: true }).click();
     const ramp: StrokePoint[] = [0, 1, 2, 3, 4, 5].map((i) => [100 + i * 30, 300, 0.1 + i * 0.18]);
     await stroke(page, "pen", ramp);
     await changes(page, 1);
