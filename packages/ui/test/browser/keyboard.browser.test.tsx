@@ -181,6 +181,8 @@ describe("fields", () => {
       <Select label="Size" options={options} value="a4" onChange={onChange} errorMessage="Not supported" />,
     );
     const button = get(host, ".paper-select-button");
+    // ARIA allows aria-invalid on a field, not on a button: React Aria leaves it off the select's
+    // button, marks the field, and links the error as the button's description.
     expect(button.getAttribute("aria-invalid")).toBeNull();
     expect(get(host, ".paper-field").hasAttribute("data-invalid")).toBe(true);
     const described = (button.getAttribute("aria-describedby") ?? "")

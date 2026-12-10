@@ -179,16 +179,22 @@ async function chooseComputerFont(): Promise<string> {
       );
       return known.find((name) => labels.includes(name)) ?? labels[0];
     }, KNOWN_FAMILIES);
-  await browser.waitUntil(async () => (await computerFont()) !== undefined, {
-    timeoutMsg: "the font select lists no font on the computer",
-  });
-  const family = (await computerFont()) as string;
+  let family: string | undefined;
+  await browser.waitUntil(
+    async () => {
+      family = await computerFont();
+      return family !== undefined;
+    },
+    { timeoutMsg: "the font select lists no font on the computer" },
+  );
+  if (family === undefined) throw new Error("the font select lists no font on the computer");
   await clickOption(family);
   // The select shows the font once it is read and set: until then it shows the font before.
-  await browser.waitUntil(async () => (await chosenOption(".paper-inspector", "Font")) === family, {
-    timeoutMsg: `${family} wasn't read`,
+  const chosen = family;
+  await browser.waitUntil(async () => (await chosenOption(".paper-inspector", "Font")) === chosen, {
+    timeoutMsg: `${chosen} wasn't read`,
   });
-  return family;
+  return chosen;
 }
 
 /**

@@ -7,6 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import {
   Popover as AriaPopover,
   Select as AriaSelect,
+  type SelectProps as AriaSelectProps,
   TextArea as AriaTextArea,
   TextField as AriaTextField,
   type TextFieldProps as AriaTextFieldProps,
@@ -42,17 +43,32 @@ export interface TextInputProps extends TextFieldBase {
   placeholder?: string;
 }
 
-function FieldShell({ label, description, errorMessage, children, ...rest }: TextFieldBase & { children: ReactNode }) {
+/** Under a field: its help text, or in its place the error, which also marks the field invalid. */
+function FieldBelow({
+  description,
+  errorMessage,
+}: {
+  description: string | undefined;
+  errorMessage: string | undefined;
+}): ReactNode {
   return (
-    <AriaTextField {...rest} isInvalid={errorMessage !== undefined} className="paper-field">
-      <Label className="paper-field-label">{label}</Label>
-      {children}
+    <>
       {description === undefined || errorMessage !== undefined ? null : (
         <Text slot="description" className="paper-field-help">
           {description}
         </Text>
       )}
       <FieldError className="paper-field-error">{errorMessage}</FieldError>
+    </>
+  );
+}
+
+function FieldShell({ label, description, errorMessage, children, ...rest }: TextFieldBase & { children: ReactNode }) {
+  return (
+    <AriaTextField {...rest} isInvalid={errorMessage !== undefined} className="paper-field">
+      <Label className="paper-field-label">{label}</Label>
+      {children}
+      <FieldBelow description={description} errorMessage={errorMessage} />
     </AriaTextField>
   );
 }
@@ -127,8 +143,16 @@ function groupsOf<Value extends string>(
   return runs;
 }
 
-/** The props React Aria's `Select` takes from `choices`. */
-function ariaChoices<Value extends string>({ options, value, onChange, isDisabled = false }: SelectChoices<Value>) {
+/** The props of React Aria's `Select` that `choices` sets. */
+function ariaSelectProps<Value extends string>({
+  options,
+  value,
+  onChange,
+  isDisabled = false,
+}: SelectChoices<Value>): Pick<
+  AriaSelectProps<SelectOption<Value>>,
+  "value" | "onChange" | "isDisabled" | "disabledKeys"
+> {
   return {
     value,
     // A single select only ever reports one of its own keys, never none.
@@ -191,7 +215,7 @@ function SelectControl<Value extends string>({ options }: { options: readonly Se
  * A select with the Paper look: the field shows the chosen option and a chevron, and opens a list
  * drawn like Lamina's menus, with a check on the chosen option, a header for each group and a
  * line under an option that has a description. Lamina draws it, not the browser, so it follows
- * the theme and palette (the owner's decision of 2026-12-10). Arrows, Enter and Space open it,
+ * the theme and palette. Arrows, Enter and Space open it,
  * letters jump to an option, and Escape closes it with the value unchanged.
  */
 export function Select<Value extends string>({
@@ -201,15 +225,10 @@ export function Select<Value extends string>({
   ...choices
 }: SelectProps<Value>): ReactNode {
   return (
-    <AriaSelect {...ariaChoices(choices)} isInvalid={errorMessage !== undefined} className="paper-field">
+    <AriaSelect {...ariaSelectProps(choices)} isInvalid={errorMessage !== undefined} className="paper-field">
       <Label className="paper-field-label">{label}</Label>
       <SelectControl options={choices.options} />
-      {description === undefined || errorMessage !== undefined ? null : (
-        <Text slot="description" className="paper-field-help">
-          {description}
-        </Text>
-      )}
-      <FieldError className="paper-field-error">{errorMessage}</FieldError>
+      <FieldBelow description={description} errorMessage={errorMessage} />
     </AriaSelect>
   );
 }
@@ -223,7 +242,7 @@ export function CellSelect<Value extends string>({
 }: CellSelectProps<Value>): ReactNode {
   return (
     <AriaSelect
-      {...ariaChoices(choices)}
+      {...ariaSelectProps(choices)}
       aria-label={name}
       autoFocus={autoFocus}
       {...(onFocus === undefined ? {} : { onFocus })}

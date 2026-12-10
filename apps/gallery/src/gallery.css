@@ -34,6 +34,7 @@ body {
   gap: var(--paper-space-8);
 }
 
+/* Wide enough for the longest value, "high-contrast", without the field changing width with it. */
 .g-control {
   min-inline-size: 9rem;
 }

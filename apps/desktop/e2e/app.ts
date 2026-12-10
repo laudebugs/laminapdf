@@ -519,9 +519,9 @@ function markSelect(within: string, field: string): Promise<boolean> {
 }
 
 /**
- * Opens the select labelled `field` inside `within` and waits for its list. The button is pressed
- * with the DOM's `click()`, as the embedded WebDriver server clicks, which React Aria takes as a
- * press.
+ * Opens the select labelled `field` inside `within` and waits for its list. It marks the button
+ * first (`markSelect`), then presses it with the DOM's `click()`, as the embedded WebDriver server
+ * clicks, which React Aria takes as a press.
  */
 export async function openSelect(within: string, field: string): Promise<void> {
   if (!(await markSelect(within, field))) throw new Error(`no select labelled ${field} in ${within}`);
@@ -547,7 +547,10 @@ export async function chooseOption(within: string, field: string, option: string
   await clickOption(option);
 }
 
-/** The label of the option chosen in the select labelled `field` inside `within`. */
+/**
+ * The label of the option chosen in the select labelled `field` inside `within`, read from the
+ * button `markSelect` marks; undefined when there is no such select.
+ */
 export async function chosenOption(within: string, field: string): Promise<string | undefined> {
   if (!(await markSelect(within, field))) return undefined;
   return browser.execute(

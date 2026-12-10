@@ -85,9 +85,9 @@ function RangeRow(props: {
         />
       </td>
       <td>
-        {/* Focus starts on the first editable field: the first row's style. */}
         <CellSelect
           aria-label={cellName(n, "style")}
+          // Focus starts on the first editable field: the first row's style.
           autoFocus={first}
           options={STYLE_OPTIONS}
           value={r.style}
