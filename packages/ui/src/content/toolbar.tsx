@@ -1,6 +1,9 @@
 // Edit mode's toolbar for adding content (Paper A01, §7.24), under the top bar while Edit is the
-// mode: Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾ · Redact · Protect · Tools ▾, then the hint for the tool on. Each tool is its
-// command's view (useCommand), so it is disabled, with the reason, when the command can't run.
+// mode, as a task strip: what has changed so far ("2 edits on page 9") and Review edits, then
+// Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾ · Tools ▾, and at the end, after a
+// divider, Redact · Protect. The hint for the tool on hangs under the row, over the page. Each tool
+// is its command's view (useCommand), so it is disabled, with the reason, when the command can't
+// run.
 // Shape ▾ is a split tool button: the toggle turns on the last shape used, and the chevron opens
 // the menu of the four.
 
@@ -17,8 +20,9 @@ import {
   Text,
   Toolbar,
 } from "react-aria-components";
-import { useCommand } from "../commands/react.js";
+import { type CommandView, useCommand } from "../commands/react.js";
 import type { CommandId } from "../commands/types.js";
+import { useDisabledReason } from "../components/disabled-reason.js";
 import { ToolToggle } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
 import { POPOVER_LAYER } from "../overlays/popover.js";
@@ -30,6 +34,7 @@ import {
   type ContentTool,
   contentToolCommand,
 } from "./commands.js";
+import type { EditsSummary } from "./edits-summary.js";
 
 /** Props of `ContentToolbar`. */
 export interface ContentToolbarProps {
@@ -39,6 +44,8 @@ export interface ContentToolbarProps {
   readonly shape: ContentShape;
   /** The one-line hint for the tool on, which a polite live region says. */
   readonly hint: string;
+  /** What has changed so far, from `editsSummary`; left out, the row starts with the tools. */
+  readonly summary?: EditsSummary;
 }
 
 /** One of the three plain tools as a toggle, pressed while it is on. */
@@ -227,20 +234,59 @@ function ToolsMenu(): ReactNode {
   );
 }
 
+/** The edits summary and Review edits, which opens the history; off while the history is empty. */
+function EditsSummaryPart({ summary }: { summary: EditsSummary }): ReactNode {
+  const history = useCommand("edit.history");
+  const reason = summary.reviewable ? reasonOf(history) : summary.text;
+  const why = useDisabledReason(reason);
+  return (
+    <span className="paper-content-edits">
+      <span className="paper-content-edits-text" role="status">
+        {summary.text}
+      </span>
+      {history.availability.state === "hidden" ? null : (
+        <>
+          <AriaButton
+            className="paper-tool-toggle"
+            isDisabled={reason !== undefined}
+            {...why.describedBy}
+            onPress={() => history.run()}
+          >
+            <Icon name="clock" size={16} />
+            <span>{laterMessage("content.edits.review")}</span>
+          </AriaButton>
+          {why.note}
+        </>
+      )}
+      <span className="paper-organise-divider" aria-hidden="true" />
+    </span>
+  );
+}
+
+/** Why a command can't run, while it can't. */
+function reasonOf(view: CommandView): string | undefined {
+  return view.availability.state === "disabled" ? view.availability.reason : undefined;
+}
+
 /** Edit mode's toolbar for adding content. */
-export function ContentToolbar({ tool, shape, hint }: ContentToolbarProps): ReactNode {
+export function ContentToolbar({ tool, shape, hint, summary }: ContentToolbarProps): ReactNode {
   return (
     <Toolbar className="paper-content-toolbar" aria-label={laterMessage("content.toolbar")}>
+      {summary === undefined ? null : <EditsSummaryPart summary={summary} />}
       <Tool tool="select" on={tool === "select"} />
       <Tool tool="edit-text" on={tool === "edit-text"} />
       <Tool tool="text" on={tool === "text"} />
       <Tool tool="image" on={tool === "image"} />
       <Shapes on={tool === "shape"} shape={shape} />
       <PageMarksMenu />
-      <CommandButton id="redact.open" icon="redact" label={laterMessage("content.redact")} />
-      <CommandButton id="security.protect" icon="lock" label={laterMessage("content.protect")} />
       <ToolsMenu />
-      <span className="paper-content-hint" role="status" title={hint}>
+      <span className="paper-content-end">
+        <span className="paper-organise-divider" aria-hidden="true" />
+        <CommandButton id="redact.open" icon="redact" label={laterMessage("content.redact")} />
+        <CommandButton id="security.protect" icon="lock" label={laterMessage("content.protect")} />
+      </span>
+      {/* Under the row, over the page: the row keeps its width for the tools. */}
+      <span className="paper-content-page-hint" role="status" title={hint}>
         {hint}
       </span>
     </Toolbar>

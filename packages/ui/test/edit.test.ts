@@ -4,6 +4,7 @@ import { readerCommands } from "../src/commands/reader-commands.ts";
 import { CommandRegistry } from "../src/commands/registry.ts";
 import { shortcutProblems } from "../src/commands/shortcuts.ts";
 import type { CommandContext } from "../src/commands/types.ts";
+import { editsSummary } from "../src/content/edits-summary.ts";
 import { keyShortcuts } from "../src/edit/edit-area.tsx";
 import { inSentence, saveStateText, sessionStarted } from "../src/edit/edit-controls.ts";
 import { revertedText } from "../src/edit/outcome.ts";
@@ -144,5 +145,47 @@ describe("the edit commands", () => {
       "Meta+Shift+Z",
       "Control+Y Control+Shift+Z",
     ]);
+  });
+});
+
+describe("the Edit row's edits summary", () => {
+  const step = (id: number, pages: number[]) => ({ id, label: `Step ${id}`, pages, at: 0 });
+  const slice = (pages: number[][], position = pages.length, dropped = 0) => ({
+    history: { steps: pages.map((p, i) => step(i, p)), position, dropped, unsaved: position },
+    busy: false,
+    blocked: undefined,
+    notice: undefined,
+  });
+  const text = (...args: Parameters<typeof slice>) => editsSummary(slice(...args)).text;
+
+  it("says there are no edits yet, with nothing to review", () => {
+    expect(editsSummary(slice([]))).toEqual({ text: "No edits yet", reviewable: false });
+  });
+
+  it("names the page when every edit is on it", () => {
+    expect(text([[8]])).toBe("1 edit on page 9");
+    expect(text([[8], [8]])).toBe("2 edits on page 9");
+  });
+
+  it("names the last edit's page when the edits are spread over pages", () => {
+    expect(text([[2], [8], [8]])).toBe("3 edits, the last on page 9");
+  });
+
+  it("names the last page an edit over several pages touched", () => {
+    expect(text([[1, 2]])).toBe("1 edit on page 3");
+    expect(text([[1], [1, 2]])).toBe("2 edits, the last on page 3");
+  });
+
+  it("counts only the steps done, and those the depth limit dropped", () => {
+    expect(text([[2], [8]], 1)).toBe("1 edit on page 3");
+    expect(text([[8]], 1, 4)).toBe("5 edits, the last on page 9");
+  });
+
+  it("leaves the page out when the last edit touched none", () => {
+    expect(text([[], []])).toBe("2 edits");
+  });
+
+  it("says every edit is undone, and keeps them to review", () => {
+    expect(editsSummary(slice([[8], [8]], 0))).toEqual({ text: "All edits undone", reviewable: true });
   });
 });

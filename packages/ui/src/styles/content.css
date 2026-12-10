@@ -3,6 +3,7 @@
    the page are Edit mode's own (@laminapdf/content's layer.css). */
 @layer paper.components {
   .paper-content-toolbar {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -11,7 +12,57 @@
     padding-inline: var(--paper-space-12);
   }
 
-  /* The context note at the toolbar row's end (A01): it starts at no width, so it never wraps onto
+  /* The task strip's start (the edits summary, Review edits) and end (Redact, Protect): a flex row each. */
+  .paper-content-edits,
+  .paper-content-end {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-8);
+  }
+
+  .paper-content-edits-text {
+    color: var(--paper-text-2);
+    font: var(--paper-type-control);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Redact and Protect, set apart at the row's end. */
+  .paper-content-end {
+    margin-inline-start: auto;
+  }
+
+  /* The hint for the tool on hangs under the row's middle, over the page, so the row keeps its
+     width for the tools; it lets the pointer through to the page. */
+  .paper-content-page-hint {
+    position: absolute;
+    inset-block-start: calc(100% + var(--paper-space-8));
+    inset-inline-start: 50%;
+    z-index: 1;
+    /* About one line of hint text; the page stays in view around it. */
+    max-inline-size: min(40rem, calc(100% - 2 * var(--paper-space-12)));
+    padding: var(--paper-space-4) var(--paper-space-12);
+    border: var(--paper-border-width) solid var(--paper-hairline);
+    border-radius: var(--paper-radius-pill);
+    background: var(--paper-surface);
+    color: var(--paper-text-2);
+    font: var(--paper-type-control);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    translate: -50% 0;
+    pointer-events: none;
+  }
+
+  [dir="rtl"] .paper-content-page-hint {
+    translate: 50% 0;
+  }
+
+  .paper-content-page-hint:empty {
+    display: none;
+  }
+
+  /* The context note at the Redact and Form design rows' end: it starts at no width, so it never wraps onto
      a line of its own, grows to its text's width where there is room and ends in an ellipsis where
      there isn't. Its title gives the whole note on hover; screen readers read the status whole. */
   .paper-content-hint {

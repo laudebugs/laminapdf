@@ -2241,6 +2241,7 @@ const CONTENT_ACTIONS = Object.fromEntries(
     "edit.add-header-footer",
     "edit.add-bates",
     "edit.manage-page-marks",
+    "edit.history",
   ].map((id) => [id, noop]),
 );
 
@@ -2792,6 +2793,7 @@ const content: Example[] = [
           tool="text"
           shape="rect"
           hint="Click to place a text box, or drag to set its width · Esc to finish"
+          summary={{ text: "2 edits on page 9", reviewable: true }}
         />
       </WithCommands>
     ),
@@ -2805,6 +2807,7 @@ const content: Example[] = [
           tool="edit-text"
           shape="rect"
           hint="Click a line of text to edit it · Dashed outlines show editable text · Enter finishes, Esc cancels"
+          summary={{ text: "No edits yet", reviewable: false }}
         />
       </WithCommands>
     ),

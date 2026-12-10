@@ -24,22 +24,25 @@ The work it designs is planned in [full-editor §E6](../../plans/full-editor.md#
 
 Undo and Redo name the step they undo ("Undo move image") and are disabled (`aria-disabled`, `disabled` colour) with no history. The save count goes up when an op is recorded, not while you type in a text box. So A01 and A04 show "No unsaved changes" mid-typing; their Undo inside the box is the text field's own undo.
 
-**Edit mode toolbar.** One toolbar, identical on every Edit board (the [§8.1](design-language.md#81-modes-and-their-secondary-toolbars) Edit toolbar). Only the pressed tool and the context note change from board to board. While find and replace is open (A06) the find bar takes its place, so there is still one secondary toolbar:
+**Edit mode toolbar.** One toolbar, identical on every Edit board (the [§8.1](design-language.md#81-modes-and-their-secondary-toolbars) Edit toolbar). Only the pressed tool and the context note change from board to board. While find and replace is open (A06) the find bar takes its place, so there is still one secondary toolbar. The owner chose a task strip for it in December 2026 (U8d), replacing the row drawn on the A boards: it starts with what has changed so far, and Redact and Protect are set apart at its end:
 
 ```
-Select · Edit text · Add text · Image · Shape ▾ · Link │ Page marks ▾ · Replace… │ Redact · Protect · Tools ▾
+"2 edits on page 9" · Review edits │ Select · Edit text · Add text · Image · Shape ▾ · Page marks ▾ · Tools ▾ ⋯ │ Redact · Protect
 ```
+
+Link moved to the top bar's More menu (U8a). Replace… is not on the row: it opens from the find bar and the palette.
 
 | Control | What it is | Command ids |
 | --- | --- | --- |
-| Select, Edit text, Add text, Image, Link | Tool toggles: a 16 px icon and a label, `aria-pressed` | `tool.select`, `tool.edit-text`, `tool.add-text`, `tool.image`, `tool.link` |
+| Edits summary | What the edit session has changed: "No edits yet", "2 edits on page 9" when every edit is on one page, else "5 edits, the last on page 9" (an edit over several pages names the last it touched), and "All edits undone" while every step is undone but can be redone. A polite status | — |
+| Review edits | Opens the History tab in the rail, at the latest step. Off, and described by the summary, while the history is empty | `edit.history` |
+| Select, Edit text, Add text, Image | Tool toggles: a 16 px icon and a label, `aria-pressed` | `tool.select`, `tool.edit-text`, `tool.add-text`, `tool.image` |
 | Shape ▾ | Split tool button ([§7.24](design-language.md#724-secondary-toolbar-tool-toggle)). The main part is a toggle (`aria-pressed`) for the last-used shape, labelled "Shape" with that shape's icon. The 20 × 28 chevron part ("Choose shape", `aria-haspopup="menu"`) opens Line, Rectangle, Ellipse, Polygon | `tool.shape` (with a `kind` argument) |
 | Page marks ▾ | Menu button: Watermark…, Header & footer…, Bates numbers…, Manage page marks… | `edit.add-watermark`, `edit.add-header-footer`, `edit.add-bates`, `edit.manage-page-marks` |
-| Replace… | Opens the find bar with the Replace row; pressed style while open | `find.open-replace` |
 | Redact · Protect | Tool buttons that stay visible on the toolbar (principle 3: every action has a visible home). Each replaces this toolbar with its own tool toolbar that ends in "Done" | `redact.open`, `security.protect` |
 | Tools ▾ | Menu: Form design, Actions, Accessibility, Print production. Each replaces this toolbar with its own tool toolbar that ends in "Done" | `form-design.open`, `actions.open`, `a11y.check`, `print.open` |
 
-A context note at the right end gives the active tool's hint, for example "Click to place a text box, or drag to set its width · Esc to finish". After placing an object the tool returns to Select, with the new object selected (as in [§8.2](design-language.md#82-selection--inspector)).
+A context note gives the active tool's hint, in a small pill that hangs under the row's middle over the page (it lets the pointer through), so the row keeps its width for the tools, for example "Click to place a text box, or drag to set its width · Esc to finish". After placing an object the tool returns to Select, with the new object selected (as in [§8.2](design-language.md#82-selection--inspector)).
 
 **Rail** ([§8.10](design-language.md#810-rail-tab-set-proposed)). Edit mode shows `Pages · Outline · Attachments`, with Attachments always shown in Edit mode, in a 220 px rail. Once the session has a step in its history, History joins in a "More tabs" menu button after the third tab, and the rail is 280 px. While find is open, `Results` takes the third visible place and Attachments moves into More tabs. On the boards: A01, A03 watermark, A04 and A05 text block have no history yet (220 px); the others show More tabs (280 px).
 

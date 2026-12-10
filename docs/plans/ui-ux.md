@@ -223,7 +223,7 @@ The editor's top bar took three rows before the page began: the file area and th
 
 **Deliverable:** the top bar and the three rows above, with the design language's §7.1 and §7.2 updated to match.
 **Accepted when:** the top bar is one row on a 1,200 px window with a document open in Edit mode, and each row's controls run the same commands as before.
-**Todos:** [U8a](../todos/done/U8a-one-row-top-bar.md), [U8b](../todos/done/U8b-fill-and-sign-row.md), [U8c](../todos/done/U8c-comment-row.md), [U8d](../todos/ready/U8d-edit-row-task-strip.md)
+**Todos:** [U8a](../todos/done/U8a-one-row-top-bar.md), [U8b](../todos/done/U8b-fill-and-sign-row.md), [U8c](../todos/done/U8c-comment-row.md), [U8d](../todos/done/U8d-edit-row-task-strip.md)
 
 ### U9. Menus, themes and fonts from the December review
 
@@ -329,7 +329,7 @@ Ticked by the PR that completes them.
 ### U8. A tighter top bar
 
 - [x] One-row top bar: segmented mode switcher, zoom in one menu, Link, Reader mode and View settings in More (U8a)
-- [ ] Fill & Sign and Comment rows with grouped tools and steppers, and the Edit row as a task strip (U8b–U8d)
+- [x] Fill & Sign and Comment rows with grouped tools and steppers, and the Edit row as a task strip (U8b–U8d)
 
 ### U9. Menus, themes and fonts from the December review
 

@@ -34,7 +34,7 @@ Fill & Sign's row gives its widest buttons to Previous and Next, which only do w
 
 **Out of scope** (and which todo covers it)
 
-- The other modes' rows ([U8c](U8c-comment-row.md), [U8d](../ready/U8d-edit-row-task-strip.md))
+- The other modes' rows ([U8c](U8c-comment-row.md), [U8d](U8d-edit-row-task-strip.md))
 - The palette's Previous field and Next field on a file without fields: they need a way for a mode to refuse its own commands ([#1062](https://github.com/laudebugs/laminapdf/issues/1062))
 
 ## Tasks

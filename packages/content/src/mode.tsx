@@ -24,6 +24,7 @@ import {
   ContentInspector,
   type ContentShape,
   ContentToolbar,
+  editsSummary,
   forbiddenReason,
   laterMessage,
   ParagraphInspector,
@@ -99,7 +100,7 @@ export function ContentMode({
       title: laterMessage("command.mode.edit"),
       label: laterMessage("mode.edit"),
       icon: "edit-text",
-      toolbar: () => <ContentBar controller={controller} />,
+      toolbar: () => <ContentBar controller={controller} edits={viewer.edits} />,
       enter: () => controller.enter(),
       leave: () => controller.leave(),
     });
@@ -133,8 +134,10 @@ export function ContentMode({
   );
 }
 
-/** The toolbar. */
-function ContentBar({ controller }: { controller: ContentController }): ReactNode {
+/** The toolbar, which starts with what the edit session has changed so far. */
+function ContentBar({ controller, edits }: { controller: ContentController; edits: Viewer["edits"] }): ReactNode {
+  // Read the slice, then build the summary: a selector making a new object on each read never settles.
+  const summary = editsSummary(useStoreState(edits, (s) => s));
   const tool = useStoreState(controller, (s) => s.tool);
   const shape = useStoreState(controller, (s) => s.shape);
   const selected = useStoreState(controller, (s) => s.selected);
@@ -142,7 +145,7 @@ function ContentBar({ controller }: { controller: ContentController }): ReactNod
   const textPick = useStoreState(controller, (s) => s.textPick);
   return (
     <>
-      <ContentToolbar tool={tool} shape={shape} hint={hintFor(tool, shape)} />
+      <ContentToolbar tool={tool} shape={shape} hint={hintFor(tool, shape)} summary={summary} />
       {/* What the handles show, for a screen reader: which object `[` and `]` landed on. */}
       <span className="paper-visually-hidden" role="status">
         {selected === undefined
