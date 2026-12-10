@@ -80,7 +80,7 @@ describe("the last session after a relaunch", () => {
       "dark",
       "dark",
     ]);
-    // On again, and back to Match system, as the later runs expect.
+    // On again, and back to Match this device, as the later runs expect.
     await toggleSetting(RELOAD);
     await focusWindow();
     await menuClick("cmd:view.theme=system");
@@ -92,7 +92,7 @@ describe("the last session after a relaunch", () => {
           : undefined;
         return applied === null && saved === "system";
       },
-      { timeoutMsg: "didn't restore Match system theme on screen and disk" },
+      { timeoutMsg: "didn't restore the Match this device mode on screen and disk" },
     );
   });
 });

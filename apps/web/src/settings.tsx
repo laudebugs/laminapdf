@@ -11,6 +11,7 @@ import {
   applyAppearance,
   type CommandId,
   isAccent,
+  isPalette,
   isUiTheme,
   message,
   parseAppearance,
@@ -94,6 +95,9 @@ export function useSettings(openPalette: () => void, page: PageAppearanceControl
       "help.shortcuts": () => setShortcutsOpen(true),
       "view.theme": (theme: unknown) => {
         if (isUiTheme(theme)) setAppearance((a) => ({ ...a, theme }));
+      },
+      "view.palette": (palette: unknown) => {
+        if (isPalette(palette)) setAppearance((a) => ({ ...a, palette }));
       },
       "view.accent": (accent: unknown) => {
         if (isAccent(accent)) setAppearance((a) => ({ ...a, accent }));

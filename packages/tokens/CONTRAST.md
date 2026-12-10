@@ -209,6 +209,826 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `focus` | `ground` | focus ≥ 3 | browser |  |
 | `outline-blue` | `ground` | text ≥ 4.5 | browser |  |
 
+## Palette clay, light
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 14.70 |  |
+| `text` | `surface` | text ≥ 4.5 | 13.95 |  |
+| `text` | `raised` | text ≥ 4.5 | 13.95 |  |
+| `text` | `field` | text ≥ 4.5 | 16.21 |  |
+| `text` | `gutter` | text ≥ 4.5 | 13.00 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 11.82 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 11.88 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 12.18 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 12.19 |  |
+| `text` | `hover` | text ≥ 4.5 | 13.10 |  |
+| `text` | `pressed` | text ≥ 4.5 | 12.13 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 9.73 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 9.23 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 9.73 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 9.23 |  |
+| `text-3` | `field` | text ≥ 4.5 | 10.73 |  |
+| `text-3` | `accent-tint` | text ≥ 4.5 | 7.82 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 8.03 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 8.67 |  |
+| `muted` | `ground` | text ≥ 4.5 | 7.22 |  |
+| `muted` | `surface` | text ≥ 4.5 | 6.85 |  |
+| `muted` | `raised` | text ≥ 4.5 | 6.85 |  |
+| `muted` | `field` | text ≥ 4.5 | 7.96 |  |
+| `muted` | `gutter` | text ≥ 4.5 | 6.38 |  |
+| `muted` | `accent-tint` | text ≥ 4.5 | 5.80 |  |
+| `muted` | `hover` | text ≥ 4.5 | 6.43 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 6.17 |  |
+| `code-string` | `field` | text ≥ 4.5 | 6.43 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 7.96 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.34 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 6.33 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.30 | decorative |
+| `chip-border` | `field` | boundary ≥ 3 | 1.72 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 3.87 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 3.67 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.67 |  |
+| `control-border` | `field` | boundary ≥ 3 | 4.26 |  |
+| `control-border` | `gutter` | boundary ≥ 3 | 3.42 |  |
+| `control-border` | `accent-tint` | boundary ≥ 3 | 3.11 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.79 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 6.17 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 8.06 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 9.83 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.82 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 9.05 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 10.22 |  |
+| `danger` | `ground` | text ≥ 4.5 | 7.09 |  |
+| `danger` | `surface` | text ≥ 4.5 | 6.73 |  |
+| `danger` | `field` | text ≥ 4.5 | 7.82 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.73 |  |
+| `positive` | `ground` | text ≥ 4.5 | 5.83 |  |
+| `positive` | `surface` | text ≥ 4.5 | 5.53 |  |
+| `positive` | `field` | text ≥ 4.5 | 6.43 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 4.83 |  |
+| `warning` | `ground` | text ≥ 4.5 | 5.74 |  |
+| `warning` | `surface` | text ≥ 4.5 | 5.45 |  |
+| `warning` | `field` | text ≥ 4.5 | 6.33 |  |
+| `warning` | `gutter` | text ≥ 4.5 | 5.08 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 4.76 |  |
+| `warning` | `hover` | text ≥ 4.5 | 5.12 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 4.74 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.26 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 8.61 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 8.27 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.85 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.85 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 6.65 |  |
+| `accent` | `ground` | text ≥ 4.5 | 5.60 |  |
+| `accent` | `surface` | text ≥ 4.5 | 5.31 |  |
+| `accent` | `raised` | text ≥ 4.5 | 5.31 |  |
+| `accent` | `field` | text ≥ 4.5 | 6.17 |  |
+| `accent` | `gutter` | text ≥ 4.5 | 4.95 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 4.50 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 4.32 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 7.32 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 6.94 |  |
+| `focus` | `ground` | focus ≥ 3 | 5.60 |  |
+| `focus` | `surface` | focus ≥ 3 | 5.31 |  |
+| `focus` | `raised` | focus ≥ 3 | 5.31 |  |
+| `focus` | `field` | focus ≥ 3 | 6.17 |  |
+| `focus` | `gutter` | focus ≥ 3 | 4.95 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 4.50 |  |
+
+## Palette clay, dark
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 13.62 |  |
+| `text` | `surface` | text ≥ 4.5 | 12.78 |  |
+| `text` | `raised` | text ≥ 4.5 | 11.61 |  |
+| `text` | `field` | text ≥ 4.5 | 13.62 |  |
+| `text` | `gutter` | text ≥ 4.5 | 11.61 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 9.31 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 9.52 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 9.23 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 9.20 |  |
+| `text` | `hover` | text ≥ 4.5 | 11.04 |  |
+| `text` | `pressed` | text ≥ 4.5 | 9.13 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 10.02 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 9.40 |  |
+| `text-2` | `raised` | text ≥ 4.5 | 8.54 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 10.02 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 9.40 |  |
+| `text-3` | `raised` | text ≥ 4.5 | 8.54 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 6.72 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 8.12 |  |
+| `muted` | `ground` | text ≥ 4.5 | 6.94 |  |
+| `muted` | `surface` | text ≥ 4.5 | 6.51 |  |
+| `muted` | `raised` | text ≥ 4.5 | 5.92 |  |
+| `muted` | `hover` | text ≥ 4.5 | 5.63 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 7.63 |  |
+| `code-string` | `field` | text ≥ 4.5 | 8.01 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 6.94 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.20 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 8.00 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.39 | decorative |
+| `chip-border` | `raised` | boundary ≥ 3 | 1.56 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 4.46 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 4.18 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.80 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.52 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 7.63 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 10.05 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 11.64 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 6.82 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 7.55 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 8.16 |  |
+| `danger` | `ground` | text ≥ 4.5 | 6.82 |  |
+| `danger` | `surface` | text ≥ 4.5 | 6.40 |  |
+| `danger` | `raised` | text ≥ 4.5 | 5.82 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 4.77 |  |
+| `positive` | `ground` | text ≥ 4.5 | 8.01 |  |
+| `positive` | `surface` | text ≥ 4.5 | 7.51 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 5.43 |  |
+| `warning` | `ground` | text ≥ 4.5 | 8.00 |  |
+| `warning` | `surface` | text ≥ 4.5 | 7.51 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 5.41 |  |
+| `warning` | `hover` | text ≥ 4.5 | 6.49 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 5.37 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.71 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 15.64 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 7.47 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.01 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 6.37 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 5.11 |  |
+| `accent` | `ground` | text ≥ 4.5 | 7.63 |  |
+| `accent` | `surface` | text ≥ 4.5 | 7.16 |  |
+| `accent` | `raised` | text ≥ 4.5 | 6.51 |  |
+| `accent` | `field` | text ≥ 4.5 | 7.63 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 5.22 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 5.51 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 10.05 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 9.43 |  |
+| `focus` | `ground` | focus ≥ 3 | 7.63 |  |
+| `focus` | `surface` | focus ≥ 3 | 7.16 |  |
+| `focus` | `raised` | focus ≥ 3 | 6.51 |  |
+| `focus` | `field` | focus ≥ 3 | 7.63 |  |
+| `focus` | `gutter` | focus ≥ 3 | 6.51 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 5.22 |  |
+
+## Palette plum, light
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 13.32 |  |
+| `text` | `surface` | text ≥ 4.5 | 12.48 |  |
+| `text` | `raised` | text ≥ 4.5 | 12.48 |  |
+| `text` | `field` | text ≥ 4.5 | 15.18 |  |
+| `text` | `gutter` | text ≥ 4.5 | 11.81 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 10.41 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 10.67 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 10.95 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 10.89 |  |
+| `text` | `hover` | text ≥ 4.5 | 11.94 |  |
+| `text` | `pressed` | text ≥ 4.5 | 11.02 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 8.28 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 7.76 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 8.28 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 7.76 |  |
+| `text-3` | `field` | text ≥ 4.5 | 9.43 |  |
+| `text-3` | `accent-tint` | text ≥ 4.5 | 6.47 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 6.85 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 7.42 |  |
+| `muted` | `ground` | text ≥ 4.5 | 6.25 |  |
+| `muted` | `surface` | text ≥ 4.5 | 5.86 |  |
+| `muted` | `raised` | text ≥ 4.5 | 5.86 |  |
+| `muted` | `field` | text ≥ 4.5 | 7.12 |  |
+| `muted` | `gutter` | text ≥ 4.5 | 5.54 |  |
+| `muted` | `accent-tint` | text ≥ 4.5 | 4.88 |  |
+| `muted` | `hover` | text ≥ 4.5 | 5.60 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 7.78 |  |
+| `code-string` | `field` | text ≥ 4.5 | 6.43 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 7.12 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.34 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 6.33 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.29 | decorative |
+| `chip-border` | `field` | boundary ≥ 3 | 1.76 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 3.96 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 3.71 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.71 |  |
+| `control-border` | `field` | boundary ≥ 3 | 4.51 |  |
+| `control-border` | `gutter` | boundary ≥ 3 | 3.51 |  |
+| `control-border` | `accent-tint` | boundary ≥ 3 | 3.09 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.96 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 7.78 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 10.26 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 11.48 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.82 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 9.05 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 10.22 |  |
+| `danger` | `ground` | text ≥ 4.5 | 6.86 |  |
+| `danger` | `surface` | text ≥ 4.5 | 6.43 |  |
+| `danger` | `field` | text ≥ 4.5 | 7.82 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.50 |  |
+| `positive` | `ground` | text ≥ 4.5 | 5.64 |  |
+| `positive` | `surface` | text ≥ 4.5 | 5.28 |  |
+| `positive` | `field` | text ≥ 4.5 | 6.43 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 4.64 |  |
+| `warning` | `ground` | text ≥ 4.5 | 5.55 |  |
+| `warning` | `surface` | text ≥ 4.5 | 5.21 |  |
+| `warning` | `field` | text ≥ 4.5 | 6.33 |  |
+| `warning` | `gutter` | text ≥ 4.5 | 4.93 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 4.54 |  |
+| `warning` | `hover` | text ≥ 4.5 | 4.98 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 4.60 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.14 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 8.18 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 8.00 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.50 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.50 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 6.25 |  |
+| `accent` | `ground` | text ≥ 4.5 | 6.83 |  |
+| `accent` | `surface` | text ≥ 4.5 | 6.40 |  |
+| `accent` | `raised` | text ≥ 4.5 | 6.40 |  |
+| `accent` | `field` | text ≥ 4.5 | 7.78 |  |
+| `accent` | `gutter` | text ≥ 4.5 | 6.05 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 5.33 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 5.27 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 9.01 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 8.44 |  |
+| `focus` | `ground` | focus ≥ 3 | 6.83 |  |
+| `focus` | `surface` | focus ≥ 3 | 6.40 |  |
+| `focus` | `raised` | focus ≥ 3 | 6.40 |  |
+| `focus` | `field` | focus ≥ 3 | 7.78 |  |
+| `focus` | `gutter` | focus ≥ 3 | 6.05 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 5.33 |  |
+
+## Palette plum, dark
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 14.33 |  |
+| `text` | `surface` | text ≥ 4.5 | 13.65 |  |
+| `text` | `raised` | text ≥ 4.5 | 12.87 |  |
+| `text` | `field` | text ≥ 4.5 | 14.33 |  |
+| `text` | `gutter` | text ≥ 4.5 | 12.87 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 9.95 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 10.17 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 9.95 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 9.90 |  |
+| `text` | `hover` | text ≥ 4.5 | 11.75 |  |
+| `text` | `pressed` | text ≥ 4.5 | 9.90 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 10.11 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 9.62 |  |
+| `text-2` | `raised` | text ≥ 4.5 | 9.08 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 10.11 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 9.62 |  |
+| `text-3` | `raised` | text ≥ 4.5 | 9.08 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 6.98 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 8.29 |  |
+| `muted` | `ground` | text ≥ 4.5 | 6.50 |  |
+| `muted` | `surface` | text ≥ 4.5 | 6.19 |  |
+| `muted` | `raised` | text ≥ 4.5 | 5.84 |  |
+| `muted` | `hover` | text ≥ 4.5 | 5.33 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 8.19 |  |
+| `code-string` | `field` | text ≥ 4.5 | 8.68 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 6.50 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.81 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 8.68 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.33 | decorative |
+| `chip-border` | `raised` | boundary ≥ 3 | 1.58 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 4.49 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 4.27 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 4.03 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.61 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 8.19 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 11.11 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 12.80 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.40 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 8.18 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 8.85 |  |
+| `danger` | `ground` | text ≥ 4.5 | 7.40 |  |
+| `danger` | `surface` | text ≥ 4.5 | 7.05 |  |
+| `danger` | `raised` | text ≥ 4.5 | 6.65 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.25 |  |
+| `positive` | `ground` | text ≥ 4.5 | 8.68 |  |
+| `positive` | `surface` | text ≥ 4.5 | 8.27 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 6.03 |  |
+| `warning` | `ground` | text ≥ 4.5 | 8.68 |  |
+| `warning` | `surface` | text ≥ 4.5 | 8.27 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 6.00 |  |
+| `warning` | `hover` | text ≥ 4.5 | 7.12 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 6.00 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.56 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 15.29 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 8.11 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.72 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.28 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 5.63 |  |
+| `accent` | `ground` | text ≥ 4.5 | 8.19 |  |
+| `accent` | `surface` | text ≥ 4.5 | 7.80 |  |
+| `accent` | `raised` | text ≥ 4.5 | 7.36 |  |
+| `accent` | `field` | text ≥ 4.5 | 8.19 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 5.69 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 6.15 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 11.11 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 10.58 |  |
+| `focus` | `ground` | focus ≥ 3 | 8.19 |  |
+| `focus` | `surface` | focus ≥ 3 | 7.80 |  |
+| `focus` | `raised` | focus ≥ 3 | 7.36 |  |
+| `focus` | `field` | focus ≥ 3 | 8.19 |  |
+| `focus` | `gutter` | focus ≥ 3 | 7.36 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 5.69 |  |
+
+## Palette amethyst, light
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 14.39 |  |
+| `text` | `surface` | text ≥ 4.5 | 13.51 |  |
+| `text` | `raised` | text ≥ 4.5 | 13.51 |  |
+| `text` | `field` | text ≥ 4.5 | 16.68 |  |
+| `text` | `gutter` | text ≥ 4.5 | 12.64 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 11.14 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 11.56 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 11.84 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 11.77 |  |
+| `text` | `hover` | text ≥ 4.5 | 12.82 |  |
+| `text` | `pressed` | text ≥ 4.5 | 11.80 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 9.20 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 8.64 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 9.20 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 8.64 |  |
+| `text-3` | `field` | text ≥ 4.5 | 10.66 |  |
+| `text-3` | `accent-tint` | text ≥ 4.5 | 7.12 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 7.54 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 8.19 |  |
+| `muted` | `ground` | text ≥ 4.5 | 6.85 |  |
+| `muted` | `surface` | text ≥ 4.5 | 6.43 |  |
+| `muted` | `raised` | text ≥ 4.5 | 6.43 |  |
+| `muted` | `field` | text ≥ 4.5 | 7.94 |  |
+| `muted` | `gutter` | text ≥ 4.5 | 6.02 |  |
+| `muted` | `accent-tint` | text ≥ 4.5 | 5.30 |  |
+| `muted` | `hover` | text ≥ 4.5 | 6.10 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 7.49 |  |
+| `code-string` | `field` | text ≥ 4.5 | 6.43 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 7.94 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.34 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 6.55 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.29 | decorative |
+| `chip-border` | `field` | boundary ≥ 3 | 1.80 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 3.96 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 3.72 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.72 |  |
+| `control-border` | `field` | boundary ≥ 3 | 4.59 |  |
+| `control-border` | `gutter` | boundary ≥ 3 | 3.48 |  |
+| `control-border` | `accent-tint` | boundary ≥ 3 | 3.06 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 4.01 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 7.49 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 9.99 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 11.57 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.82 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 9.05 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 10.22 |  |
+| `danger` | `ground` | text ≥ 4.5 | 6.75 |  |
+| `danger` | `surface` | text ≥ 4.5 | 6.34 |  |
+| `danger` | `field` | text ≥ 4.5 | 7.82 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.42 |  |
+| `positive` | `ground` | text ≥ 4.5 | 5.54 |  |
+| `positive` | `surface` | text ≥ 4.5 | 5.21 |  |
+| `positive` | `field` | text ≥ 4.5 | 6.43 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 4.56 |  |
+| `warning` | `ground` | text ≥ 4.5 | 5.65 |  |
+| `warning` | `surface` | text ≥ 4.5 | 5.30 |  |
+| `warning` | `field` | text ≥ 4.5 | 6.55 |  |
+| `warning` | `gutter` | text ≥ 4.5 | 4.96 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 4.62 |  |
+| `warning` | `hover` | text ≥ 4.5 | 5.03 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 4.63 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.22 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 9.27 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 7.87 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.39 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.39 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 6.09 |  |
+| `accent` | `ground` | text ≥ 4.5 | 6.47 |  |
+| `accent` | `surface` | text ≥ 4.5 | 6.07 |  |
+| `accent` | `raised` | text ≥ 4.5 | 6.07 |  |
+| `accent` | `field` | text ≥ 4.5 | 7.49 |  |
+| `accent` | `gutter` | text ≥ 4.5 | 5.68 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 5.00 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 5.03 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 8.62 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 8.10 |  |
+| `focus` | `ground` | focus ≥ 3 | 6.47 |  |
+| `focus` | `surface` | focus ≥ 3 | 6.07 |  |
+| `focus` | `raised` | focus ≥ 3 | 6.07 |  |
+| `focus` | `field` | focus ≥ 3 | 7.49 |  |
+| `focus` | `gutter` | focus ≥ 3 | 5.68 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 5.00 |  |
+
+## Palette amethyst, dark
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 14.82 |  |
+| `text` | `surface` | text ≥ 4.5 | 14.05 |  |
+| `text` | `raised` | text ≥ 4.5 | 13.39 |  |
+| `text` | `field` | text ≥ 4.5 | 14.82 |  |
+| `text` | `gutter` | text ≥ 4.5 | 13.39 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 10.48 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 10.61 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 10.42 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 10.34 |  |
+| `text` | `hover` | text ≥ 4.5 | 12.35 |  |
+| `text` | `pressed` | text ≥ 4.5 | 10.36 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 10.19 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 9.66 |  |
+| `text-2` | `raised` | text ≥ 4.5 | 9.21 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 10.19 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 9.66 |  |
+| `text-3` | `raised` | text ≥ 4.5 | 9.21 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 7.13 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 8.49 |  |
+| `muted` | `ground` | text ≥ 4.5 | 6.42 |  |
+| `muted` | `surface` | text ≥ 4.5 | 6.08 |  |
+| `muted` | `raised` | text ≥ 4.5 | 5.80 |  |
+| `muted` | `hover` | text ≥ 4.5 | 5.35 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 8.02 |  |
+| `code-string` | `field` | text ≥ 4.5 | 9.00 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 6.42 |  |
+| `code-function` | `field` | text ≥ 4.5 | 8.10 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 9.00 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.36 | decorative |
+| `chip-border` | `raised` | boundary ≥ 3 | 1.61 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 4.34 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 4.12 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.92 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.55 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 8.02 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 10.76 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 12.67 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.67 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 8.48 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 9.18 |  |
+| `danger` | `ground` | text ≥ 4.5 | 7.67 |  |
+| `danger` | `surface` | text ≥ 4.5 | 7.27 |  |
+| `danger` | `raised` | text ≥ 4.5 | 6.93 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.49 |  |
+| `positive` | `ground` | text ≥ 4.5 | 9.00 |  |
+| `positive` | `surface` | text ≥ 4.5 | 8.53 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 6.33 |  |
+| `warning` | `ground` | text ≥ 4.5 | 9.00 |  |
+| `warning` | `surface` | text ≥ 4.5 | 8.53 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 6.28 |  |
+| `warning` | `hover` | text ≥ 4.5 | 7.50 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 6.29 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.46 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 16.62 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 8.40 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.97 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.59 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 5.94 |  |
+| `accent` | `ground` | text ≥ 4.5 | 8.02 |  |
+| `accent` | `surface` | text ≥ 4.5 | 7.61 |  |
+| `accent` | `raised` | text ≥ 4.5 | 7.25 |  |
+| `accent` | `field` | text ≥ 4.5 | 8.02 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 5.67 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 5.90 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 10.76 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 10.20 |  |
+| `focus` | `ground` | focus ≥ 3 | 8.02 |  |
+| `focus` | `surface` | focus ≥ 3 | 7.61 |  |
+| `focus` | `raised` | focus ≥ 3 | 7.25 |  |
+| `focus` | `field` | focus ≥ 3 | 8.02 |  |
+| `focus` | `gutter` | focus ≥ 3 | 7.25 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 5.67 |  |
+
+## Palette forest, light
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 14.33 |  |
+| `text` | `surface` | text ≥ 4.5 | 13.64 |  |
+| `text` | `raised` | text ≥ 4.5 | 13.64 |  |
+| `text` | `field` | text ≥ 4.5 | 16.13 |  |
+| `text` | `gutter` | text ≥ 4.5 | 12.83 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 11.61 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 11.60 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 11.95 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 11.94 |  |
+| `text` | `hover` | text ≥ 4.5 | 12.82 |  |
+| `text` | `pressed` | text ≥ 4.5 | 11.79 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 8.38 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 7.97 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 8.38 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 7.97 |  |
+| `text-3` | `field` | text ≥ 4.5 | 9.43 |  |
+| `text-3` | `accent-tint` | text ≥ 4.5 | 6.79 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 6.89 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 7.50 |  |
+| `muted` | `ground` | text ≥ 4.5 | 5.68 |  |
+| `muted` | `surface` | text ≥ 4.5 | 5.40 |  |
+| `muted` | `raised` | text ≥ 4.5 | 5.40 |  |
+| `muted` | `field` | text ≥ 4.5 | 6.39 |  |
+| `muted` | `gutter` | text ≥ 4.5 | 5.08 |  |
+| `muted` | `accent-tint` | text ≥ 4.5 | 4.60 |  |
+| `muted` | `hover` | text ≥ 4.5 | 5.08 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 6.28 |  |
+| `code-string` | `field` | text ≥ 4.5 | 6.43 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 6.39 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.34 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 6.33 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.27 | decorative |
+| `chip-border` | `field` | boundary ≥ 3 | 1.71 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 3.72 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 3.54 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.54 |  |
+| `control-border` | `field` | boundary ≥ 3 | 4.18 |  |
+| `control-border` | `gutter` | boundary ≥ 3 | 3.33 |  |
+| `control-border` | `accent-tint` | boundary ≥ 3 | 3.01 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.74 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 6.28 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 8.06 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 9.65 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.82 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 9.05 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 10.22 |  |
+| `danger` | `ground` | text ≥ 4.5 | 6.95 |  |
+| `danger` | `surface` | text ≥ 4.5 | 6.61 |  |
+| `danger` | `field` | text ≥ 4.5 | 7.82 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.63 |  |
+| `positive` | `ground` | text ≥ 4.5 | 5.71 |  |
+| `positive` | `surface` | text ≥ 4.5 | 5.43 |  |
+| `positive` | `field` | text ≥ 4.5 | 6.43 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 4.76 |  |
+| `warning` | `ground` | text ≥ 4.5 | 5.63 |  |
+| `warning` | `surface` | text ≥ 4.5 | 5.35 |  |
+| `warning` | `field` | text ≥ 4.5 | 6.33 |  |
+| `warning` | `gutter` | text ≥ 4.5 | 5.04 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 4.69 |  |
+| `warning` | `hover` | text ≥ 4.5 | 5.03 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 4.63 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.05 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 8.62 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 8.10 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.71 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.71 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 6.56 |  |
+| `accent` | `ground` | text ≥ 4.5 | 5.58 |  |
+| `accent` | `surface` | text ≥ 4.5 | 5.31 |  |
+| `accent` | `raised` | text ≥ 4.5 | 5.31 |  |
+| `accent` | `field` | text ≥ 4.5 | 6.28 |  |
+| `accent` | `gutter` | text ≥ 4.5 | 5.00 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 4.52 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 4.41 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 7.17 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 6.82 |  |
+| `focus` | `ground` | focus ≥ 3 | 5.58 |  |
+| `focus` | `surface` | focus ≥ 3 | 5.31 |  |
+| `focus` | `raised` | focus ≥ 3 | 5.31 |  |
+| `focus` | `field` | focus ≥ 3 | 6.28 |  |
+| `focus` | `gutter` | focus ≥ 3 | 5.00 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 4.52 |  |
+
+## Palette forest, dark
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 13.78 |  |
+| `text` | `surface` | text ≥ 4.5 | 12.88 |  |
+| `text` | `raised` | text ≥ 4.5 | 11.67 |  |
+| `text` | `field` | text ≥ 4.5 | 13.78 |  |
+| `text` | `gutter` | text ≥ 4.5 | 11.67 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 9.12 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 9.80 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 9.28 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 9.31 |  |
+| `text` | `hover` | text ≥ 4.5 | 11.23 |  |
+| `text` | `pressed` | text ≥ 4.5 | 9.42 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 9.59 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 8.97 |  |
+| `text-2` | `raised` | text ≥ 4.5 | 8.13 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 9.59 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 8.97 |  |
+| `text-3` | `raised` | text ≥ 4.5 | 8.13 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 6.56 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 7.82 |  |
+| `muted` | `ground` | text ≥ 4.5 | 6.86 |  |
+| `muted` | `surface` | text ≥ 4.5 | 6.41 |  |
+| `muted` | `raised` | text ≥ 4.5 | 5.81 |  |
+| `muted` | `hover` | text ≥ 4.5 | 5.59 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 9.02 |  |
+| `code-string` | `field` | text ≥ 4.5 | 8.29 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 6.86 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.46 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 8.29 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 1.41 | decorative |
+| `chip-border` | `raised` | boundary ≥ 3 | 1.58 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 4.62 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 4.32 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 3.92 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 3.58 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 9.02 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 11.06 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 12.56 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.06 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 7.82 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 8.45 |  |
+| `danger` | `ground` | text ≥ 4.5 | 7.06 |  |
+| `danger` | `surface` | text ≥ 4.5 | 6.61 |  |
+| `danger` | `raised` | text ≥ 4.5 | 5.98 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 5.02 |  |
+| `positive` | `ground` | text ≥ 4.5 | 8.29 |  |
+| `positive` | `surface` | text ≥ 4.5 | 7.75 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 5.59 |  |
+| `warning` | `ground` | text ≥ 4.5 | 8.29 |  |
+| `warning` | `surface` | text ≥ 4.5 | 7.75 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 5.60 |  |
+| `warning` | `hover` | text ≥ 4.5 | 6.76 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 5.67 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.35 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 15.74 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 7.74 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 7.24 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 6.56 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 5.12 |  |
+| `accent` | `ground` | text ≥ 4.5 | 9.02 |  |
+| `accent` | `surface` | text ≥ 4.5 | 8.43 |  |
+| `accent` | `raised` | text ≥ 4.5 | 7.64 |  |
+| `accent` | `field` | text ≥ 4.5 | 9.02 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 5.97 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 6.38 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 11.06 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 10.34 |  |
+| `focus` | `ground` | focus ≥ 3 | 9.02 |  |
+| `focus` | `surface` | focus ≥ 3 | 8.43 |  |
+| `focus` | `raised` | focus ≥ 3 | 7.64 |  |
+| `focus` | `field` | focus ≥ 3 | 9.02 |  |
+| `focus` | `gutter` | focus ≥ 3 | 7.64 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 5.97 |  |
+
+## Palette high-contrast, light
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 21.00 |  |
+| `text` | `surface` | text ≥ 4.5 | 19.60 |  |
+| `text` | `raised` | text ≥ 4.5 | 19.60 |  |
+| `text` | `field` | text ≥ 4.5 | 21.00 |  |
+| `text` | `gutter` | text ≥ 4.5 | 18.43 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 15.98 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 16.63 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 17.05 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 17.05 |  |
+| `text` | `hover` | text ≥ 4.5 | 18.43 |  |
+| `text` | `pressed` | text ≥ 4.5 | 16.83 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 16.48 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 15.39 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 16.48 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 15.39 |  |
+| `text-3` | `field` | text ≥ 4.5 | 16.48 |  |
+| `text-3` | `accent-tint` | text ≥ 4.5 | 12.54 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 13.21 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 14.46 |  |
+| `muted` | `ground` | text ≥ 4.5 | 9.59 |  |
+| `muted` | `surface` | text ≥ 4.5 | 8.95 |  |
+| `muted` | `raised` | text ≥ 4.5 | 8.95 |  |
+| `muted` | `field` | text ≥ 4.5 | 9.59 |  |
+| `muted` | `gutter` | text ≥ 4.5 | 8.41 |  |
+| `muted` | `accent-tint` | text ≥ 4.5 | 7.30 |  |
+| `muted` | `hover` | text ≥ 4.5 | 8.41 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 10.04 |  |
+| `code-string` | `field` | text ≥ 4.5 | 6.43 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 9.59 |  |
+| `code-function` | `field` | text ≥ 4.5 | 7.34 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 6.33 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 3.28 | decorative |
+| `chip-border` | `field` | boundary ≥ 3 | 5.33 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 5.33 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 4.97 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 4.97 |  |
+| `control-border` | `field` | boundary ≥ 3 | 5.33 |  |
+| `control-border` | `gutter` | boundary ≥ 3 | 4.68 |  |
+| `control-border` | `accent-tint` | boundary ≥ 3 | 4.06 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 4.62 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 10.04 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 10.04 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 12.95 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 7.82 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 9.05 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 10.22 |  |
+| `danger` | `ground` | text ≥ 4.5 | 7.82 |  |
+| `danger` | `surface` | text ≥ 4.5 | 7.30 |  |
+| `danger` | `field` | text ≥ 4.5 | 7.82 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 6.19 |  |
+| `positive` | `ground` | text ≥ 4.5 | 6.43 |  |
+| `positive` | `surface` | text ≥ 4.5 | 6.00 |  |
+| `positive` | `field` | text ≥ 4.5 | 6.43 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 5.22 |  |
+| `warning` | `ground` | text ≥ 4.5 | 6.33 |  |
+| `warning` | `surface` | text ≥ 4.5 | 5.91 |  |
+| `warning` | `field` | text ≥ 4.5 | 6.33 |  |
+| `warning` | `gutter` | text ≥ 4.5 | 5.55 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 5.14 |  |
+| `warning` | `hover` | text ≥ 4.5 | 5.55 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 5.07 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 2.50 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 12.27 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 9.12 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 8.51 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 8.51 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 6.94 |  |
+| `accent` | `ground` | text ≥ 4.5 | 10.04 |  |
+| `accent` | `surface` | text ≥ 4.5 | 9.38 |  |
+| `accent` | `raised` | text ≥ 4.5 | 9.38 |  |
+| `accent` | `field` | text ≥ 4.5 | 10.04 |  |
+| `accent` | `gutter` | text ≥ 4.5 | 8.81 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 7.64 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 3.07 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 10.04 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 9.38 |  |
+| `focus` | `ground` | focus ≥ 3 | 10.04 |  |
+| `focus` | `surface` | focus ≥ 3 | 9.38 |  |
+| `focus` | `raised` | focus ≥ 3 | 9.38 |  |
+| `focus` | `field` | focus ≥ 3 | 10.04 |  |
+| `focus` | `gutter` | focus ≥ 3 | 8.81 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 7.64 |  |
+
+## Palette high-contrast, dark
+
+| Foreground | On | Needs | Ratio | Waived |
+| --- | --- | --- | --- | --- |
+| `text` | `ground` | text ≥ 4.5 | 21.00 |  |
+| `text` | `surface` | text ≥ 4.5 | 18.73 |  |
+| `text` | `raised` | text ≥ 4.5 | 15.52 |  |
+| `text` | `field` | text ≥ 4.5 | 21.00 |  |
+| `text` | `gutter` | text ≥ 4.5 | 15.52 |  |
+| `text` | `accent-tint` | text ≥ 4.5 | 13.65 |  |
+| `text` | `danger-tint` | text ≥ 4.5 | 14.40 |  |
+| `text` | `positive-tint` | text ≥ 4.5 | 14.00 |  |
+| `text` | `warning-tint` | text ≥ 4.5 | 13.95 |  |
+| `text` | `hover` | text ≥ 4.5 | 18.42 |  |
+| `text` | `pressed` | text ≥ 4.5 | 15.52 |  |
+| `text-2` | `ground` | text ≥ 4.5 | 16.83 |  |
+| `text-2` | `surface` | text ≥ 4.5 | 15.01 |  |
+| `text-2` | `raised` | text ≥ 4.5 | 12.44 |  |
+| `text-3` | `ground` | text ≥ 4.5 | 16.83 |  |
+| `text-3` | `surface` | text ≥ 4.5 | 15.01 |  |
+| `text-3` | `raised` | text ≥ 4.5 | 12.44 |  |
+| `text-3` | `pressed` | text ≥ 4.5 | 12.44 |  |
+| `text-3` | `hover` | text ≥ 4.5 | 14.76 |  |
+| `muted` | `ground` | text ≥ 4.5 | 11.18 |  |
+| `muted` | `surface` | text ≥ 4.5 | 9.97 |  |
+| `muted` | `raised` | text ≥ 4.5 | 8.26 |  |
+| `muted` | `hover` | text ≥ 4.5 | 9.81 |  |
+| `code-keyword` | `field` | text ≥ 4.5 | 11.66 |  |
+| `code-string` | `field` | text ≥ 4.5 | 10.38 |  |
+| `code-comment` | `field` | text ≥ 4.5 | 11.18 |  |
+| `code-function` | `field` | text ≥ 4.5 | 9.34 |  |
+| `code-constant` | `field` | text ≥ 4.5 | 10.37 |  |
+| `hairline` | `ground` | boundary ≥ 3 | 3.83 | decorative |
+| `chip-border` | `raised` | boundary ≥ 3 | 4.80 | decorative |
+| `control-border` | `ground` | boundary ≥ 3 | 6.49 |  |
+| `control-border` | `surface` | boundary ≥ 3 | 5.79 |  |
+| `control-border` | `raised` | boundary ≥ 3 | 4.80 |  |
+| `control-border` | `field-tint` | boundary ≥ 3 | 5.55 |  |
+| `on-accent` | `accent` | text ≥ 4.5 | 11.66 |  |
+| `on-accent` | `accent-strong` | text ≥ 4.5 | 11.66 |  |
+| `on-accent` | `primary-pressed` | text ≥ 4.5 | 14.05 |  |
+| `on-accent` | `danger` | text ≥ 4.5 | 8.84 |  |
+| `on-accent` | `danger-strong` | text ≥ 4.5 | 9.78 |  |
+| `on-accent` | `danger-pressed` | text ≥ 4.5 | 10.58 |  |
+| `danger` | `ground` | text ≥ 4.5 | 8.84 |  |
+| `danger` | `surface` | text ≥ 4.5 | 7.89 |  |
+| `danger` | `raised` | text ≥ 4.5 | 6.53 |  |
+| `danger` | `danger-tint` | text ≥ 4.5 | 6.06 |  |
+| `positive` | `ground` | text ≥ 4.5 | 10.38 |  |
+| `positive` | `surface` | text ≥ 4.5 | 9.26 |  |
+| `positive` | `positive-tint` | text ≥ 4.5 | 6.92 |  |
+| `warning` | `ground` | text ≥ 4.5 | 10.37 |  |
+| `warning` | `surface` | text ≥ 4.5 | 9.25 |  |
+| `warning` | `warning-tint` | text ≥ 4.5 | 6.89 |  |
+| `warning` | `hover` | text ≥ 4.5 | 9.10 |  |
+| `warning` | `pressed` | text ≥ 4.5 | 7.67 |  |
+| `disabled` | `surface` | text ≥ 4.5 | 3.36 | disabled controls are exempt (WCAG 1.4.3) |
+| `on-pill` | `pill` | text ≥ 4.5 | 20.03 |  |
+| `outline-blue` | `ground` | text ≥ 4.5 | 9.69 |  |
+| `outline-blue` | `surface` | text ≥ 4.5 | 8.64 |  |
+| `outline-blue` | `raised` | text ≥ 4.5 | 7.16 |  |
+| `outline-blue` | `accent-tint` | text ≥ 4.5 | 6.30 |  |
+| `accent` | `ground` | text ≥ 4.5 | 11.66 |  |
+| `accent` | `surface` | text ≥ 4.5 | 10.40 |  |
+| `accent` | `raised` | text ≥ 4.5 | 8.62 |  |
+| `accent` | `field` | text ≥ 4.5 | 11.66 |  |
+| `accent` | `accent-tint` | text ≥ 4.5 | 7.58 |  |
+| `accent` | `hairline` | boundary ≥ 3 | 3.05 |  |
+| `accent-strong` | `ground` | text ≥ 4.5 | 11.66 |  |
+| `accent-strong` | `surface` | text ≥ 4.5 | 10.40 |  |
+| `focus` | `ground` | focus ≥ 3 | 11.66 |  |
+| `focus` | `surface` | focus ≥ 3 | 10.40 |  |
+| `focus` | `raised` | focus ≥ 3 | 8.62 |  |
+| `focus` | `field` | focus ≥ 3 | 11.66 |  |
+| `focus` | `gutter` | focus ≥ 3 | 8.62 |  |
+| `focus` | `accent-tint` | focus ≥ 3 | 7.58 |  |
+
 ## Page: original
 
 | Foreground | On | Needs | teal | blue | plum | green | Waived |

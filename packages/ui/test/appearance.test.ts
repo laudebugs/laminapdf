@@ -47,10 +47,11 @@ describe("the appearance", () => {
   });
 
   it("keeps each known value it finds", () => {
-    expect(
-      parseAppearance('{"theme":"dark","accent":"plum","motion":"reduce","singleKeys":false,"menuDescriptions":true}'),
-    ).toEqual({
+    const stored =
+      '{"theme":"dark","palette":"forest","accent":"plum","motion":"reduce","singleKeys":false,"menuDescriptions":true}';
+    expect(parseAppearance(stored)).toEqual({
       theme: "dark",
+      palette: "forest",
       accent: "plum",
       motion: "reduce",
       singleKeys: false,
@@ -58,17 +59,29 @@ describe("the appearance", () => {
     });
   });
 
-  it("sets data-theme, data-accent and data-motion, and leaves the theme to the system when asked", () => {
+  it("opens a stored High contrast theme as the High contrast palette in the device's mode", () => {
+    expect(parseAppearance('{"theme":"high-contrast","accent":"blue"}')).toEqual({
+      ...DEFAULT_APPEARANCE,
+      theme: "system",
+      palette: "high-contrast",
+      accent: "blue",
+    });
+  });
+
+  it("sets data-theme, data-palette, data-accent and data-motion, and leaves Paper and the mode unset when chosen", () => {
     const root = element();
-    applyAppearance(root, {
-      theme: "high-contrast",
+    const look = {
+      theme: "dark",
+      palette: "amethyst",
       accent: "green",
       motion: "reduce",
       singleKeys: true,
       menuDescriptions: false,
-    });
+    } as const;
+    applyAppearance(root, look);
     expect(Object.fromEntries(root.attrs)).toEqual({
-      "data-theme": "high-contrast",
+      "data-theme": "dark",
+      "data-palette": "amethyst",
       "data-accent": "green",
       "data-motion": "reduce",
     });

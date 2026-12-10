@@ -1,10 +1,12 @@
 // The built reader against axe (todo C7a): no serious or critical violation in any main state
 // (home, an open document with its sidebar, find, View settings, Settings, Keyboard shortcuts, the
-// palette) in each UI theme, in this run's browser. With motion reduced in Settings, nothing in the
-// chrome animates.
+// command palette) in each UI theme and in two colour palettes, in this run's browser. Choosing a
+// palette and a mode recolours the reader at once. With motion reduced in Settings, nothing in the chrome
+// animates.
 
 import { env } from "node:process";
-import type { Browser } from "playwright";
+import { PALETTES } from "@laminapdf/tokens";
+import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appVersion } from "../plugins/app-version.ts";
 import { BROWSER, launch } from "./browser.ts";
@@ -13,7 +15,7 @@ import { chooseFile, fromMore, load, serious, type Watched } from "./reader.ts";
 const origin = inject("origin");
 
 /** Stores `appearance` before the app runs, as Settings would have. */
-const withAppearance = (appearance: object) => ({
+const withAppearance = (appearance: Readonly<Record<string, string>>) => ({
   script: (arg: number[]) => {
     Reflect.deleteProperty(window, "showOpenFilePicker");
     localStorage.setItem("lamina.appearance", String.fromCharCode(...arg));
@@ -32,16 +34,22 @@ describe(`accessibility in ${BROWSER}`, () => {
     await browser?.close();
   });
 
-  /** The reader in `theme`, with axe allowed in past the CSP. */
-  const start = (theme: string, extra: object = {}): Promise<Watched> =>
-    load(browser, origin, "/", withAppearance({ theme, ...extra }), {
+  /** The reader with `appearance` stored, with axe allowed in past the CSP. */
+  const start = (appearance: Readonly<Record<string, string>>): Promise<Watched> =>
+    load(browser, origin, "/", withAppearance(appearance), {
       ignoreHTTPSErrors: true,
       viewport: { width: 1280, height: 900 },
       bypassCSP: true,
     });
 
-  it.each(["light", "dark", "high-contrast"])("passes axe in every main state, %s theme", async (theme) => {
-    const watched = await start(theme);
+  it.each([
+    ["the light theme", { theme: "light" }],
+    ["the dark theme", { theme: "dark" }],
+    ["a stored High contrast theme", { theme: "high-contrast" }],
+    ["Clay, light", { theme: "light", palette: "clay" }],
+    ["Amethyst, dark", { theme: "dark", palette: "amethyst" }],
+  ])("passes axe in every main state, in %s", async (_name, appearance) => {
+    const watched = await start(appearance);
     const { page } = watched;
     const found: Record<string, string[]> = {};
     found.home = await serious(page);
@@ -73,7 +81,7 @@ describe(`accessibility in ${BROWSER}`, () => {
   });
 
   it("sets the theme and accent before the app's first paint, and changes them from View settings", async () => {
-    const { page } = await start("dark", { accent: "plum" });
+    const { page } = await start({ theme: "dark", accent: "plum" });
     const attrs = () =>
       page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.accent]);
     expect(await attrs()).toEqual(["dark", "plum"]);
@@ -88,8 +96,34 @@ describe(`accessibility in ${BROWSER}`, () => {
     await page.close();
   });
 
+  it("recolours the whole reader at once when the palette or the mode changes, and keeps them", async () => {
+    const { page } = await start({ theme: "light" });
+    // Set on this document: a reload would lose it.
+    await page.evaluate(() => Reflect.set(window, "sameDocument", true));
+    await fromMore(page, "View settings");
+    const view = page.getByRole("dialog", { name: "View" });
+    await view.locator("label", { hasText: /^Forest$/ }).click();
+    expect(await look(page)).toEqual({ palette: "forest", theme: "light", ground: rgb(PALETTES.forest.light.ground) });
+    await view.locator("label", { hasText: /^Dark$/ }).click();
+    expect(await look(page)).toEqual({ palette: "forest", theme: "dark", ground: rgb(PALETTES.forest.dark.ground) });
+    expect(await page.evaluate(() => Reflect.get(window, "sameDocument"))).toBe(true);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("lamina.appearance") ?? "{}"));
+    expect([stored.theme, stored.palette]).toEqual(["dark", "forest"]);
+    await page.close();
+  });
+
+  it("opens a stored High contrast theme as the High contrast palette, before the first paint", async () => {
+    const { page } = await start({ theme: "high-contrast" });
+    expect(await look(page)).toEqual({
+      palette: "high-contrast",
+      theme: undefined,
+      ground: rgb(PALETTES["high-contrast"].light.ground),
+    });
+    await page.close();
+  });
+
   it("shows the reader's version in Settings › About", async () => {
-    const { page } = await start("light");
+    const { page } = await start({ theme: "light" });
     // The version the build was given: a release tag's, else package.json's.
     const version = appVersion(env);
     await page.getByRole("button", { name: "More" }).first().click();
@@ -103,7 +137,7 @@ describe(`accessibility in ${BROWSER}`, () => {
   });
 
   it("moves nothing in the chrome with motion reduced in Settings, though fades stay", async () => {
-    const watched = await start("light", { motion: "reduce" });
+    const watched = await start({ theme: "light", motion: "reduce" });
     const { page } = watched;
     await chooseFile(watched, "outline.pdf");
     await watched.page.locator(".web-viewer canvas").first().waitFor();
@@ -138,3 +172,26 @@ describe(`accessibility in ${BROWSER}`, () => {
     await page.close();
   });
 });
+
+/** The palette and mode on the root, and the ground colour the reader is drawn on. */
+/**
+ * The document's palette, mode and resolved `--paper-ground`, as the browser paints it: the built
+ * stylesheet writes colours in its own shortest form (`#fff`), so the ground goes through an element.
+ */
+function look(page: Page): Promise<{ palette: string | undefined; theme: string | undefined; ground: string }> {
+  return page.evaluate(() => {
+    const root = document.documentElement;
+    const probe = document.createElement("div");
+    probe.style.color = "var(--paper-ground)";
+    root.append(probe);
+    const ground = getComputedStyle(probe).color;
+    probe.remove();
+    return { palette: root.dataset.palette, theme: root.dataset.theme, ground };
+  });
+}
+
+/** A token's `#RRGGBB` as the `rgb(r, g, b)` a computed style reports. */
+function rgb(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}

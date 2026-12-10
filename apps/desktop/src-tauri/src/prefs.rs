@@ -1,6 +1,6 @@
 //! The desktop app's own preferences, kept in `preferences.json` in the app's config folder:
 //! whether it remembers recent files and whether it reloads files that change on disk, where files
-//! open, Settings › Appearance and accessibility (theme, accent, page appearance, motion), View ›
+//! open, Settings › Appearance and accessibility (mode, palette, accent, page appearance, motion), View ›
 //! Page layout and, on Linux, Settings › Graphics (`graphics.rs`, read before the app starts).
 //! Settings and the View menu show and change them all (`src/settings.tsx`).
 
@@ -32,8 +32,11 @@ pub(crate) struct Preferences {
     /// Bring back the last session's windows and tabs on launch; kept only while
     /// `remember_recent` is on too (D4d's privacy rule).
     pub reopen_last: bool,
-    /// Settings › Appearance: the UI theme (`light`, `dark`, `high-contrast`, or `system`).
+    /// Settings › Appearance: the mode (`light`, `dark`, or `system`).
     pub theme: UiTheme,
+    /// Settings › Appearance: the palette (`paper`, `clay`, `plum`, `amethyst`, `forest`, or
+    /// `high-contrast`).
+    pub palette: Palette,
     /// Settings › Appearance: the accent colour (`teal`, `blue`, `plum`, or `green`).
     pub accent: Accent,
     /// Settings › Appearance: how document pages are drawn (`None` before the user chooses, so
@@ -52,16 +55,14 @@ pub(crate) struct Preferences {
     pub graphics: Graphics,
 }
 
-/// Settings › Appearance: the UI theme (matches `@laminapdf/ui`'s `UiTheme`).
+/// Settings › Appearance: the mode (matches `@laminapdf/ui`'s `UiTheme`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum UiTheme {
-    /// Paper's light palette.
+    /// The palette's light colours.
     Light,
-    /// Paper's dark palette.
+    /// The palette's dark colours.
     Dark,
-    /// System high-contrast colours (`Canvas` / `CanvasText`).
-    HighContrast,
     /// Follow the OS's light or dark theme; also any value a later version wrote, so the other
     /// preferences still load (serde's `other` variant, which must come last).
     #[default]
@@ -75,9 +76,29 @@ impl UiTheme {
         match self {
             Self::Light => Some(Theme::Light),
             Self::Dark => Some(Theme::Dark),
-            Self::HighContrast | Self::System => None,
+            Self::System => None,
         }
     }
+}
+
+/// Settings › Appearance: the palette (matches `@laminapdf/ui`'s `Palette`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Palette {
+    /// Warm clay and cream (design language §2.9).
+    Clay,
+    /// Plum and pink.
+    Plum,
+    /// Violet.
+    Amethyst,
+    /// Moss green.
+    Forest,
+    /// Black on white, or white on black.
+    HighContrast,
+    /// Lamina's own look (default); also any value a later version wrote.
+    #[default]
+    #[serde(other)]
+    Paper,
 }
 
 /// Settings › Appearance: the accent colour (matches `@laminapdf/ui`'s `Accent`).
@@ -185,6 +206,7 @@ impl Default for Preferences {
             allow_duplicates: false,
             reopen_last: true,
             theme: UiTheme::System,
+            palette: Palette::Paper,
             accent: Accent::Teal,
             page_appearance: None,
             page_layout: PageLayout::Continuous,
@@ -197,6 +219,21 @@ impl Default for Preferences {
 }
 
 impl Preferences {
+    /// The preferences a saved file holds. A `high-contrast` theme, saved before the palettes,
+    /// becomes the High contrast palette in the OS's mode.
+    fn from_saved(mut saved: serde_json::Value) -> Self {
+        if saved.get("theme").and_then(serde_json::Value::as_str) == Some("high-contrast")
+            && let Some(fields) = saved.as_object_mut()
+        {
+            fields.insert("theme".to_owned(), "system".into());
+            fields.insert("palette".to_owned(), "high-contrast".into());
+        }
+        serde_json::from_value(saved).unwrap_or_else(|error| {
+            tracing::warn!("the preferences were damaged; starting afresh: {error}");
+            Self::default()
+        })
+    }
+
     /// Whether going from these to `next` turns "Remember recent files" off, which clears the
     /// app's and the OS's recent lists.
     pub(crate) const fn stops_remembering(self, next: Self) -> bool {
@@ -213,7 +250,7 @@ pub(crate) struct Prefs {
 impl Prefs {
     /// The preferences saved at `file`, or the defaults.
     pub(crate) fn load(file: PathBuf) -> Self {
-        let value = read_json(&file, "preferences").unwrap_or_default();
+        let value = read_json(&file, "preferences").map_or_else(Preferences::default, Preferences::from_saved);
         Self {
             file,
             value: Mutex::new(value),
@@ -306,7 +343,8 @@ mod tests {
     #[test]
     fn view_choices_should_serialise_in_kebab_case_under_camel_case_keys() {
         let prefs = Preferences {
-            theme: UiTheme::HighContrast,
+            theme: UiTheme::Dark,
+            palette: Palette::HighContrast,
             accent: Accent::Plum,
             page_appearance: Some(PageAppearance::HighContrast),
             single_keys: false,
@@ -314,7 +352,8 @@ mod tests {
             ..Preferences::default()
         };
         let json = serde_json::to_value(prefs).unwrap();
-        assert_eq!(json["theme"], "high-contrast");
+        assert_eq!(json["theme"], "dark");
+        assert_eq!(json["palette"], "high-contrast");
         assert_eq!(json["accent"], "plum");
         assert_eq!(json["pageAppearance"], "high-contrast");
         assert_eq!(json["singleKeys"], false);
@@ -342,10 +381,21 @@ mod tests {
                 .collect()
         };
 
-        let themes: Vec<String> = [UiTheme::Light, UiTheme::Dark, UiTheme::HighContrast, UiTheme::System]
+        let themes: Vec<String> = [UiTheme::Light, UiTheme::Dark, UiTheme::System]
             .iter()
             .map(ser)
             .collect();
+        let palettes: Vec<String> = [
+            Palette::Paper,
+            Palette::Clay,
+            Palette::Plum,
+            Palette::Amethyst,
+            Palette::Forest,
+            Palette::HighContrast,
+        ]
+        .iter()
+        .map(ser)
+        .collect();
         let accents: Vec<String> = [Accent::Teal, Accent::Blue, Accent::Plum, Accent::Green]
             .iter()
             .map(ser)
@@ -361,6 +411,7 @@ mod tests {
         .collect();
 
         assert_eq!(themes, choices_for("view.theme"));
+        assert_eq!(palettes, choices_for("view.palette"));
         assert_eq!(accents, choices_for("view.accent"));
         assert_eq!(pages, choices_for("view.page-appearance"));
         let layouts: Vec<String> = [PageLayout::Single, PageLayout::TwoUp, PageLayout::Continuous]
@@ -385,11 +436,26 @@ mod tests {
     }
 
     #[test]
-    fn window_theme_follows_os_for_system_and_high_contrast() {
+    fn window_theme_follows_os_for_system() {
         assert_eq!(UiTheme::Light.window_theme(), Some(Theme::Light));
         assert_eq!(UiTheme::Dark.window_theme(), Some(Theme::Dark));
         assert_eq!(UiTheme::System.window_theme(), None);
-        assert_eq!(UiTheme::HighContrast.window_theme(), None);
+    }
+
+    #[test]
+    fn a_saved_high_contrast_theme_should_open_as_the_high_contrast_palette() {
+        let saved = serde_json::json!({ "theme": "high-contrast", "accent": "blue" });
+        let read = Preferences::from_saved(saved);
+        assert_eq!(
+            (read.theme, read.palette, read.accent),
+            (UiTheme::System, Palette::HighContrast, Accent::Blue)
+        );
+    }
+
+    #[test]
+    fn an_unknown_palette_should_read_as_paper() {
+        let read: Preferences = serde_json::from_str(r#"{ "palette": "neon", "theme": "dark" }"#).unwrap();
+        assert_eq!((read.palette, read.theme), (Palette::Paper, UiTheme::Dark));
     }
 
     #[test]

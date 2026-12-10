@@ -64,7 +64,7 @@ describe("Settings on a phone", () => {
       settings.closest(".paper-sheet") !== null,
       rows.map((row) => row.querySelector(".paper-settings-summary")?.textContent ?? null),
       visible(settings.querySelector(".paper-settings-section")),
-    ]).toEqual([true, ["Match system · Teal · Shortcuts on", null], false]);
+    ]).toEqual([true, ["Match this device · Paper · Teal · Shortcuts on", null], false]);
   });
 
   it("puts each name over its summary, a chevron at the end, and marks no row current", async () => {

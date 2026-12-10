@@ -2,7 +2,7 @@
   "name": "@laminapdf/tokens",
   "version": "0.0.0",
   "private": true,
-  "description": "Lamina PDF's Paper design tokens: the design language's colours, type, space and sizes as CSS custom properties (--paper-*) and typed constants, with the light, dark and high-contrast themes, four accents and four page appearances. Workspace-only for now.",
+  "description": "Lamina PDF's Paper design tokens: the design language's colours, type, space and sizes as CSS custom properties (--paper-*) and typed constants, with the light, dark and high-contrast themes, four accents, five more palettes in light and dark, and four page appearances. Workspace-only for now.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "sideEffects": [

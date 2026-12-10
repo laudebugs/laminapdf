@@ -1,6 +1,8 @@
 // The gallery's routes and the settings a URL can choose: plain data, shared with the Playwright
 // specs (e2e/), which enumerate every combination they screenshot. No React here.
 
+import { PALETTES, type PaletteName } from "@laminapdf/tokens";
+
 /** One page of the gallery. */
 export interface Route {
   /** The `route` URL parameter. */
@@ -346,8 +348,16 @@ export const ROUTES: readonly Route[] = [
   { id: "toasts", title: "Toast region", components: [], renders: ["ToastRegion"] },
 ];
 
-/** The UI themes the gallery draws (`data-theme`). */
+/**
+ * The UI themes the gallery draws (`data-theme`). `high-contrast` is the tokens' system-colour
+ * theme (forced colours, the sites); the reader's High contrast is a palette.
+ */
 export const THEMES = ["light", "dark", "high-contrast"] as const;
+/** The palettes the gallery draws (`data-palette`; Paper sets none), each in the light or dark theme. */
+export const PALETTE_CHOICES: readonly ("paper" | PaletteName)[] = [
+  "paper",
+  ...(Object.keys(PALETTES) as PaletteName[]),
+];
 /** The page appearances (`data-page-appearance`), for page-related routes. */
 export const APPEARANCES = ["original", "sepia", "dark", "high-contrast"] as const;
 /** The densities (`DensityProvider`). */
@@ -361,6 +371,7 @@ export const MOTIONS = ["full", "reduce"] as const;
 export interface Settings {
   route: string;
   theme: (typeof THEMES)[number];
+  palette: (typeof PALETTE_CHOICES)[number];
   appearance: (typeof APPEARANCES)[number];
   density: (typeof DENSITIES)[number];
   dir: (typeof DIRECTIONS)[number];
@@ -372,6 +383,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   route: "",
   theme: "light",
+  palette: "paper",
   appearance: "original",
   density: "desktop",
   dir: "ltr",
@@ -390,6 +402,7 @@ export function parseSettings(search: string): Settings {
   return {
     route: params.get("route") ?? DEFAULTS.route,
     theme: oneOf(THEMES, params.get("theme"), DEFAULTS.theme),
+    palette: oneOf(PALETTE_CHOICES, params.get("palette"), DEFAULTS.palette),
     appearance: oneOf(APPEARANCES, params.get("appearance"), DEFAULTS.appearance),
     density: oneOf(DENSITIES, params.get("density"), DEFAULTS.density),
     dir: oneOf(DIRECTIONS, params.get("dir"), DEFAULTS.dir),

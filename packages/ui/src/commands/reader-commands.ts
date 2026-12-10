@@ -4,6 +4,7 @@
 // once it has the feature (find, print, the sidebar), and stays out of every view until then.
 
 import { message } from "../messages.js";
+import { ACCENTS, UI_PALETTES, UI_THEMES } from "../reader/appearance.js";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -483,10 +484,18 @@ function viewSettingCommands(): AnyCommand[] {
     delegated({
       id: "view.theme",
       title: title("view.theme"),
-      keywords: ["dark", "light", "appearance"],
+      keywords: ["theme", "dark", "light", "appearance"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(["light", "dark", "high-contrast", "system"] as const),
+      args: choiceArgs(UI_THEMES),
+    }),
+    delegated({
+      id: "view.palette",
+      title: title("view.palette"),
+      keywords: ["theme", "colour", "color", "contrast", "appearance"],
+      group: "view",
+      home: ["view-settings"],
+      args: choiceArgs(UI_PALETTES),
     }),
     delegated({
       id: "view.accent",
@@ -494,7 +503,7 @@ function viewSettingCommands(): AnyCommand[] {
       keywords: ["colour", "color"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(["teal", "blue", "plum", "green"] as const),
+      args: choiceArgs(ACCENTS),
     }),
     delegated({
       id: "view.toggle-sidebar",
