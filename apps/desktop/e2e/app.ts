@@ -496,8 +496,7 @@ export async function startOver(home: string): Promise<void> {
 
 /**
  * Marks the button of the select labelled `field` inside the first element matching `within` with
- * `data-e2e-select`, in the page, and says whether there is one. React Aria names the button by
- * `aria-labelledby`: the chosen option's id, then the label's.
+ * `data-e2e-select`, in the page, and says whether there is one.
  */
 function markSelect(within: string, field: string): Promise<boolean> {
   return browser.execute(
@@ -505,7 +504,10 @@ function markSelect(within: string, field: string): Promise<boolean> {
       const document = globalThis.document;
       for (const marked of document.querySelectorAll("[data-e2e-select]")) marked.removeAttribute("data-e2e-select");
       const buttons = document.querySelector(scope)?.querySelectorAll('button[aria-haspopup="listbox"]') ?? [];
+      // A select with a visible label names its button by that label's id; one without (a table
+      // cell's) by an aria-label on the button itself.
       const labelled = (button: Element) =>
+        button.getAttribute("aria-label") === name ||
         (button.getAttribute("aria-labelledby") ?? "")
           .split(" ")
           .some((id) => document.getElementById(id)?.textContent === name);
