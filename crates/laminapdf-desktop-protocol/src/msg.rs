@@ -346,7 +346,9 @@ pub enum EditCall {
     Security,
     /// Undo or redo `steps` transactions in one call, as a move through the History tab does, and
     /// draw the pages once after the last: how each went is in [`EditReport::walked`]. A move that
-    /// fails takes back the ones before it, so the document is as it was.
+    /// fails takes back the ones before it, so the document is as it was; after a skipped move,
+    /// which leaves nothing to take back, the walk ends before the failing one instead, and
+    /// `walked` is shorter than `steps`.
     Walk {
         /// Undo or redo.
         way: HistoryWay,
@@ -438,7 +440,8 @@ pub struct EditReport {
     /// its limits forbid (`forbidden`), a change waiting for the save (`pending`) and whether it asks
     /// for a password to open (`needsPassword`).
     pub security: Option<String>,
-    /// How each undo or redo of an [`EditCall::Walk`] went, in order; empty for any other call.
+    /// How each undo or redo of an [`EditCall::Walk`] went, in order (fewer than it asked for when
+    /// it ended early); empty for any other call.
     pub walked: Vec<Reversal>,
 }
 

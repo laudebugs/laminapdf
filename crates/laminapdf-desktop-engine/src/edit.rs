@@ -30,13 +30,6 @@ fn diverged() -> Refused {
     (FailureKind::EditDiverged, "diverged".to_owned())
 }
 
-/// Applies, undoes or redoes `call` on `opened`, and draws its pages from the edited file from
-/// now on.
-///
-/// # Errors
-/// The op's, undo's or redo's code (the document is unchanged); a save or reopen error, after the
-/// call is taken back ([`FailureKind::RenderFailed`]); [`FailureKind::EditDiverged`] when taking
-/// it back failed too, and for every call after.
 /// Checks `password` as the permissions password, which lifts the file's limits; how the
 /// document is protected after.
 fn authenticate(opened: &mut Opened, password: &Password) -> Result<EditReport, Refused> {
@@ -48,6 +41,13 @@ fn authenticate(opened: &mut Opened, password: &Password) -> Result<EditReport, 
     report(opened, Done::security(opened))
 }
 
+/// Applies, undoes or redoes `call` on `opened`, and draws its pages from the edited file from
+/// now on.
+///
+/// # Errors
+/// The op's, undo's or redo's code (the document is unchanged); a save or reopen error, after the
+/// call is taken back ([`FailureKind::RenderFailed`]); [`FailureKind::EditDiverged`] when taking
+/// it back failed too, and for every call after.
 pub(crate) fn run(
     opened: &mut Opened,
     backend: Option<&dyn RenderBackend>,
@@ -153,11 +153,15 @@ pub(crate) fn run(
 /// Undoes or redoes (`way`) `steps` transactions, then draws the pages once: a move through the
 /// History tab costs one redraw, however many steps it crosses. `before` is the page order before.
 ///
+/// A move that fails after a skipped one ends the walk there instead: the skipped move left the
+/// model no entry to take back, so the report says how the moves before the failure went
+/// (`walked` is shorter than `steps`), and the caller makes the next move alone, whose failure it
+/// can take back step by step.
+///
 /// # Errors
 /// As [`run`]'s. A move that fails, or the redraw after the last, takes back every move before it
-/// (the pages were never drawn from the moved model, so only the model goes back). A skipped move
-/// left the model no entry to take back, and the caller's history can't learn which one it was:
-/// the document diverges then, as it does when a take-back fails.
+/// (the pages were never drawn from the moved model, so only the model goes back). The redraw's
+/// failure after a skipped move leaves the document diverged, as a failed take-back does.
 fn walk(
     opened: &mut Opened,
     backend: Option<&dyn RenderBackend>,
@@ -169,13 +173,19 @@ fn walk(
     let mut walked = Vec::new();
     let mut touched = BTreeSet::new();
     for _ in 0..steps {
-        let reverted = match revert(opened, way) {
-            Ok(Some(reverted)) => reverted,
-            Ok(None) => return Err(walk_back(opened, way, &walked, refused("history-mismatch"))),
-            Err(e) => return Err(walk_back(opened, way, &walked, refused(e.code()))),
+        let failure = match revert(opened, way) {
+            Ok(Some(reverted)) => {
+                walked.push(reversal_of(&reverted.outcome));
+                touched.extend(reverted.touched_pages);
+                continue;
+            }
+            Ok(None) => refused("history-mismatch"),
+            Err(e) => refused(e.code()),
         };
-        walked.push(reversal_of(&reverted.outcome));
-        touched.extend(reverted.touched_pages);
+        if walked.contains(&Reversal::Skipped) {
+            break;
+        }
+        return Err(walk_back(opened, way, &walked, failure));
     }
     let changed = walked.iter().any(|reversal| *reversal != Reversal::Skipped);
     let moved = page_ids(opened)? != before;

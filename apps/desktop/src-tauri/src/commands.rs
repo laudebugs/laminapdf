@@ -477,7 +477,6 @@ pub(crate) async fn add_blob(
         .map_err(|error| DesktopError::Internal(error.to_string()))?
 }
 
-/// Asks the window's engine `query` about `doc` off the async runtime's threads.
 /// One of Edit mode's reads of a page, after the tiles on screen unless a person waits on it
 /// (`urgent`, which the webview leaves out otherwise).
 async fn read_page(
@@ -494,6 +493,7 @@ async fn read_page(
         .map_err(|error| DesktopError::Internal(error.to_string()))?
 }
 
+/// Asks the window's engine `query` about `doc` off the async runtime's threads.
 async fn query(
     window: tauri::WebviewWindow,
     engines: &Arc<Engines>,

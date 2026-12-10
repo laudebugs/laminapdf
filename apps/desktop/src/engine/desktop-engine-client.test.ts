@@ -379,20 +379,24 @@ describe("Edit mode's reads and pictures", () => {
     expect([read, commands.filter((c) => c.command === "reflow").length]).toEqual([[reflow, reflow, reflow], 3]);
   });
 
-  it("makes one engine call for the same read of a page in flight, and a new one after an edit", async () => {
+  it("makes one engine call for the same read of a page in flight, and a new one once an edit has begun", async () => {
     answers({ content_objects: [] });
     const engine = client();
     engine.show(PLAIN);
     commands = [];
-    await Promise.all([engine.contentObjects(1), engine.contentObjects(1), engine.contentObjects(0)]);
-    await engine.applyEdit([] as never, { label: "Rotate page 1" });
-    await engine.contentObjects(1);
-    expect(commands.map((c) => [c.command, c.args])).toEqual([
-      ["content_objects", { doc: 4, index: 1 }],
-      ["content_objects", { doc: 4, index: 0 }],
-      ["edit_document", expect.anything()],
-      ["content_objects", { doc: 4, index: 1 }],
-    ]);
+    // All sent before any answer: the first two share a call; the read sent after the edit began doesn't.
+    const reads = [engine.contentObjects(1), engine.contentObjects(1), engine.contentObjects(0)];
+    const edit = engine.applyEdit([] as never, { label: "Rotate page 1" });
+    reads.push(engine.contentObjects(1));
+    await Promise.all([...reads, edit]);
+    const pageTwo = commands.filter(
+      (c) => c.command === "content_objects" && (c.args as { index: number }).index === 1,
+    );
+    expect(pageTwo).toHaveLength(2);
+  });
+
+  it("fails a page read with no document shown by rejecting, as the engine's other reads do", async () => {
+    await expect(client().contentObjects(0)).rejects.toThrow();
   });
 
   it("asks for a read a person waits on to go first, which a read already in flight doesn't stand in for", async () => {

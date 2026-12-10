@@ -199,23 +199,24 @@ export class DesktopEdits {
     await this.#call({ kind: "cancelRewrite" });
   }
 
-  /** The step an undo (`way`) or a redo moves over next. */
   /**
-   * Undoes or redoes the next plain step towards `target`, each call one step: the first call of a
-   * run asks the engine for the whole run in one walk, and the next calls take its answers in
-   * turn. `heard` gets each answer the engine sends.
+   * Undoes or redoes the next plain step of a move, each call one step, with `left` moves left in
+   * it: the first call of a run asks the engine for the whole run in one walk, and the next calls
+   * take its answers in turn. A move goes one way only, so the answers kept are the same way's.
+   * `heard` gets each answer the engine sends.
    */
-  #plainSteps(target: number, heard: (outcome: EditOutcome) => void): (way: "undo" | "redo") => Promise<Reversal> {
+  #plainSteps(heard: (outcome: EditOutcome) => void): (way: "undo" | "redo", left: number) => Promise<Reversal> {
     let ready: Reversal[] = [];
-    return async (way) => {
+    return async (way, left) => {
       const next = ready.shift();
       if (next !== undefined) return next;
-      const steps = this.#plainRun(way, target);
+      const steps = this.#plainRun(way, left);
       const outcome = await this.#call(steps === 1 ? { kind: way } : { kind: "walk", way, steps });
       const reversals = steps === 1 ? [outcome.reversal] : (outcome.walked ?? []);
       const [first, ...rest] = reversals;
-      // The engine has no entry where the history has a step: they disagree, which only a bug does.
-      if (first === undefined || first === null || reversals.length !== steps) {
+      // A walk ends early when a move fails after a skipped one, and the next call makes that move
+      // alone. No answer, or more than asked for: they disagree, which only a bug does.
+      if (first === undefined || first === null || reversals.length > steps) {
         throw new Error(`the document has nothing to ${way}`);
       }
       heard(outcome);
@@ -225,16 +226,12 @@ export class DesktopEdits {
   }
 
   /**
-   * How many steps from the current position towards `target` (`way`) the engine can undo or redo
-   * in one walk: the plain ones up to the first rewrite or protection step, which go one by one.
+   * How many of the next `left` steps an undo (`way`) or a redo moves over the engine can make in
+   * one walk: the plain ones up to the first rewrite or protection step, which go one by one.
    */
-  #plainRun(way: "undo" | "redo", target: number): number {
+  #plainRun(way: "undo" | "redo", left: number): number {
     const { steps, position } = this.#session;
-    const goal = Math.max(0, Math.min(steps.length, Math.trunc(target)));
-    const indices =
-      way === "undo"
-        ? Array.from({ length: position - goal }, (_, n) => position - 1 - n)
-        : Array.from({ length: goal - position }, (_, n) => position + n);
+    const indices = Array.from({ length: left }, (_, n) => (way === "undo" ? position - 1 - n : position + n));
     const special = indices.findIndex((index) => {
       const id = steps[index]?.id;
       return id !== undefined && (this.#rewrites.has(id) || this.#security.has(id));
@@ -242,6 +239,7 @@ export class DesktopEdits {
     return Math.max(1, special < 0 ? indices.length : special);
   }
 
+  /** The step an undo (`way`) or a redo moves over next. */
   #next(way: "undo" | "redo"): number | undefined {
     const { steps, position } = this.#session;
     return steps[way === "undo" ? position - 1 : position]?.id;
@@ -477,7 +475,7 @@ export class DesktopEdits {
     const done: RevertedStep[] = [];
     const touched = new Set<string>();
     let last: EditOutcome | undefined;
-    const plain = this.#plainSteps(position, (outcome) => {
+    const plain = this.#plainSteps((outcome) => {
       for (const id of outcome.touched) touched.add(id);
       last = outcome;
     });
@@ -485,7 +483,7 @@ export class DesktopEdits {
       await walkTo(
         session,
         position,
-        async (way) => {
+        async (way, left) => {
           const step = this.#next(way);
           if (step !== undefined && this.#rewrites.has(step)) {
             await this.#moveRewrite(step, way);
@@ -495,7 +493,7 @@ export class DesktopEdits {
             await this.#moveProtection(way);
             return "applied";
           }
-          return plain(way);
+          return plain(way, left);
         },
         done,
       );

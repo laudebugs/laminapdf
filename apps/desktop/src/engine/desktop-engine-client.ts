@@ -965,12 +965,13 @@ export class DesktopEngineClient implements ViewerEngine {
     });
   }
 
-  /** The engine's JSON answer to `command` about the shown document, parsed. */
   /**
    * One of Edit mode's reads of a page: after the tiles on screen unless `urgent`, and one engine
    * call for the same read sent again while it is in flight, until the next edit changes the page.
+   * With no document shown it fails as `#read` does, by rejecting.
    */
   #readPage<T>(command: PageReadCommand, args: PageReadArgs, options: PageReadOptions = {}): Promise<T> {
+    if (this.current === undefined) return this.#read<T>(command, args);
     const key = JSON.stringify([command, this.#shownDoc(), this.#editCalls, args.index, args.object ?? null]);
     const inFlight = this.#pageReads.get(key);
     // A read a person waits on joins one already in flight only if that one is urgent too.
@@ -984,6 +985,7 @@ export class DesktopEngineClient implements ViewerEngine {
     return read;
   }
 
+  /** The engine's JSON answer to `command` about the shown document, parsed. */
   async #read<T>(command: string, args: Record<string, unknown>): Promise<T> {
     const doc = this.#shownDoc();
     const json = await this.#shell.invoke<string>(command, { doc, ...args }).catch((e: unknown) => {
