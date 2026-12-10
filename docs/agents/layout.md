@@ -224,7 +224,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   thumbnails, its PDF/A and PDF/UA claims and wouldViolate; ContentFlow, the file's claims and Fix it), src/layer.css (exported as ./layer.css: the marks over the
 │                        #   page; the app imports it), src/fonts/ (E6c: the font registry of a session (the standard 14, the bundled `PDF_FONTS`
 │                        #   fetched when needed, the user's files, refused early when a web font or `fsType` forbids embedding), the fallback
-│                        #   chain, one document's blobs, the symbol picker's data), E6e: controller.ts (the tool on, the objects added to the
+│                        #   chain, one document's blobs, the symbol picker's data; U9c: open-fonts.ts, a font's PDF name matched against the
+│                        #   open-fonts mirror and its face got whole, woff.ts, WOFF back to sfnt), E6e: controller.ts (the tool on, the objects added to the
 │                        #   pages in view read through the viewer client's addedObjects, the selection, drags and keys, typing; every change one
 │                        #   op), geometry.ts, objects.ts, ops.ts and text-look.ts (frames, resizing, turning, snapping; an added object's frame
 │                        #   and the ops that change it; Node tests), layer.ts (a viewer layer: handles, guides, the draft outline and the box
@@ -263,7 +264,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   pdf/*.ttf for PDFs (Lamina Sans Regular for built pages; Noto Sans Arabic, text boxes' fallback, E4j; Noto Sans and Noto Sans Math
 │                        #   subsets for nine picker symbols, fallback only, #839),
 │                        #   fonts.css (generated, with a metric-adjusted Arial fallback face), fonts.lock.json (npm sources + SHA-256,
-│                        #   outputs, coverage), LICENSES/, FONT_PRELOADS and PDF_FONTS (src/index.ts, E6c: each pdf/ file with its id, family and coverage); test/ (lock, CSS, budgets, coverage, font-CDN
+│                        #   outputs, coverage), LICENSES/, FONT_PRELOADS and PDF_FONTS (src/index.ts, E6c: each pdf/ file with its id, family and coverage), the open-fonts
+│                        #   mirror's index shape and file names (src/open.ts, U9c); test/ (lock, CSS, budgets, coverage, font-CDN
 │                        #   guard; browser/: what a page fetches, same-origin only); written by tools/fonts/subset.py
 ├── packages/icons/      # @laminapdf/icons (private, outside Changesets): the Paper stroke icons (design language §5): svg/*.svg
 │                        #   (one per icon) + aliases.json → scripts/generate.ts (lints every icon: scripts/rules.ts, svg.ts) →
@@ -345,7 +347,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   writes `#url=…&page=…` keeping raw values, navigation.ts, watch.ts on load/hashchange/popstate; C6b: history.ts,
 │                        #   each viewer jump a browser history entry marked with its id), src/sw/service-worker.ts and plugins/pwa.ts (C7b: the
 │                        #   service worker (the shell and WebAssembly precached, same-origin GETs only, headers kept, updates on Reload) and the
-│                        #   manifest from the tokens with file_handlers), src/offline/ (updates, online, control, launch, install, document-cache;
+│                        #   manifest from the tokens with file_handlers), plugins/open-fonts.ts (U9c: the open-fonts mirror, the WOFF files of the
+│                        #   pinned @fontsource/* devDependencies under open-fonts/ with open-fonts.json, their index), src/offline/ (updates, online, control, launch, install, document-cache;
 │                        #   R15's notice, toasts and install dialog), src/recent.tsx (recent files and Settings › Storage and privacy),
 │                        #   src/output.tsx (C6c: Print, Download a copy and Document
 │                        #   properties with their dialogs and toasts; properties-editing.tsx, lazily loaded: the properties form's edits), src/download-name.ts (a safe file name),

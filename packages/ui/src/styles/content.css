@@ -195,4 +195,78 @@
     outline: var(--paper-focus-ring-width) solid var(--paper-focus);
     outline-offset: var(--paper-focus-ring-offset);
   }
+
+  /* The offer of a block's whole font: a framed box in the accent's tint while it offers or gets
+     the font, the plain surface for the rest. The main button spans the box, as an inspector's
+     main action spans the panel. */
+  .paper-open-font {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-space-10);
+    padding: var(--paper-space-12);
+    border: var(--paper-border-width) solid var(--paper-accent);
+    border-radius: var(--paper-radius-4);
+    background: var(--paper-accent-tint);
+    color: var(--paper-text);
+    font: var(--paper-type-control);
+  }
+
+  /* The progress bar's muted count is too faint on the accent's tint (axe, dark theme): text colour. */
+  .paper-open-font .paper-progress-label {
+    color: var(--paper-text);
+  }
+
+  .paper-open-font[data-tone] {
+    border-color: var(--paper-hairline);
+    background: var(--paper-surface);
+  }
+
+  .paper-open-font[data-tone="warning"] {
+    background: var(--paper-warning-tint);
+  }
+
+  .paper-open-font > .paper-button {
+    inline-size: 100%;
+  }
+
+  .paper-open-font-lead {
+    display: flex;
+    gap: var(--paper-space-10);
+    align-items: flex-start;
+  }
+
+  .paper-open-font-lead svg {
+    flex: none;
+    inline-size: var(--paper-icon-size-label);
+    block-size: var(--paper-icon-size-label);
+    color: var(--paper-accent);
+  }
+
+  .paper-open-font-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--paper-space-8);
+    align-items: center;
+  }
+
+  .paper-open-font-row > .paper-progress {
+    flex: 1;
+  }
+
+  .paper-open-font-text {
+    margin: 0;
+  }
+
+  .paper-open-font-note {
+    margin: 0;
+    color: var(--paper-text-2);
+    font: var(--paper-type-caption);
+  }
+
+  .paper-open-font-ready {
+    display: inline-flex;
+    gap: var(--paper-space-6);
+    align-items: center;
+    color: var(--paper-positive);
+  }
 }

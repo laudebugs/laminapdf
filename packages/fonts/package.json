@@ -27,6 +27,10 @@
       "types": "./dist/pdf.d.ts",
       "default": "./dist/pdf.js"
     },
+    "./open": {
+      "types": "./dist/open.d.ts",
+      "default": "./dist/open.js"
+    },
     "./fonts.css": "./fonts.css",
     "./files/*": "./files/*",
     "./pdf/*": "./pdf/*",

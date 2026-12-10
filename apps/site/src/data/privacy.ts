@@ -72,10 +72,17 @@ export const PROMISES: readonly Promise[] = [
     heading: "No tracking",
     body: [
       "The reader sends us nothing about you or your files. Each request it makes to our server fetches a file of the reader itself: there are no analytics, error reports or counters.",
+      "The one exception is a font you ask for. A PDF often holds only the letters of a font that its pages show. When that font is open source, the reader offers to get all of it, so you can type new letters. If you choose to, the reader fetches the font from our server, so our server learns the font's name and style, and the network panel lists it. Nothing else about the file is sent.",
       "It reads nothing about your device that could tell it apart from another, and your browser's settings stop it from using your camera, microphone or location.",
     ],
     rules: ["6", "7"],
-    proofs: [{ file: PRIVACY_SUITE, test: "a local file stays in the browser" }],
+    proofs: [
+      { file: PRIVACY_SUITE, test: "a local file stays in the browser" },
+      {
+        file: "apps/web/e2e/open-fonts.e2e.test.ts",
+        test: "gets a file's open font whole from the reader's own origin, naming only the font, and saves the new letters in it",
+      },
+    ],
   },
   {
     heading: "Passwords stay in the tab",

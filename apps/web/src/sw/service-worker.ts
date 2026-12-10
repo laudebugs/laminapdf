@@ -18,7 +18,7 @@ declare const __LAMINA_VERSION__: string;
 
 /** This version's shell and assets. */
 const SHELL = `lamina-shell-${__LAMINA_VERSION__}`;
-/** Same-origin assets left out of the precache (the hayro backend), cached on first use. */
+/** Same-origin assets left out of the precache (the hayro backend, the open fonts), cached on first use. */
 const LAZY_ASSETS = `lamina-lazy-${__LAMINA_VERSION__}`;
 
 self.addEventListener("install", (event) => {
@@ -67,8 +67,8 @@ async function asset(request: Request, url: URL): Promise<Response> {
     (await caches.match(request, { cacheName: SHELL })) ?? (await caches.match(request, { cacheName: LAZY_ASSETS }));
   if (cached !== undefined) return cached;
   const response = await fetch(request);
-  // Hashed names never change, so a copy can't go stale.
-  if (response.ok && url.pathname.startsWith("/assets/")) {
+  // Hashed names never change, and an open font's folder names its package's version, so a copy can't go stale.
+  if (response.ok && (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/open-fonts/"))) {
     const copy = response.clone();
     void caches.open(LAZY_ASSETS).then((cache) => cache.put(request, copy));
   }

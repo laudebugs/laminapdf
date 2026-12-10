@@ -4,6 +4,7 @@ import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { appVersion } from "./plugins/app-version.ts";
+import { openFonts } from "./plugins/open-fonts.ts";
 import { pwa } from "./plugins/pwa.ts";
 import { searchRules } from "./plugins/search.ts";
 
@@ -47,7 +48,7 @@ function websiteIcons(): Plugin {
 // The workspace packages are left out of dependency pre-bundling, which would move their worker
 // and WebAssembly URLs away from the files they name. A default export because Vite reads one.
 export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), websiteIcons(), pwa(), searchRules()],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), websiteIcons(), openFonts(), pwa(), searchRules()],
   optimizeDeps: {
     exclude: ["@laminapdf/wasm", "@laminapdf/sdk", "@embedpdf/pdfium", "@laminapdf/viewer", "@laminapdf/render-hayro"],
   },

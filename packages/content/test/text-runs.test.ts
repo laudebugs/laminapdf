@@ -216,6 +216,28 @@ describe("what an edit would do, before it is made", () => {
     expect(plan.fonts).toEqual(["helvetica", "times"]);
   });
 
+  it("says nothing when the run's own font, got whole, draws what its subset lacks", async () => {
+    const host = engine();
+    const owns: string[] = [];
+    const whole: PlanHost = {
+      plan: async (page, ref, text, fonts) => {
+        const report = await host.plan(page, ref, text, fonts);
+        return {
+          ...report,
+          substitutions: report.substitutions.map((s) => ({ ...s, kind: "subset" })),
+        } as typeof report;
+      },
+      chain: async (primary, text, runFontName) => {
+        owns.push(runFontName);
+        return host.chain(primary, text, runFontName);
+      },
+    };
+    const plan = await planText(whole, 0, run(0, [0, 0, 10, 10], "x", { fontName: "ABCDEF+Inter-Regular" }), "č");
+    expect(owns).toEqual(["ABCDEF+Inter-Regular"]);
+    expect(plan.kind).toBe("whole");
+    if (plan.kind === "whole") expect(plan.fonts).toEqual(["helvetica", "times"]);
+  });
+
   it("picks the chain by the run's own look", async () => {
     const host = engine();
     await planText(host, 0, run(0, [0, 0, 10, 10], "x", { fontName: "ABCDEF+Garamond" }), "č");

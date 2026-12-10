@@ -17,6 +17,8 @@ export interface TextToolHost {
   readonly viewer: Viewer;
   readonly engine: ContentEngine;
   readonly fonts: DocumentFonts;
+  /** The registry ids of the open font a run's font is, got whole from the mirror once the person asked. */
+  readonly openFontIds: (runFontName: string) => readonly string[];
   readonly pageId: (page: number) => string;
   readonly apply: (ops: readonly Op[], label: string, pages: readonly number[]) => Promise<boolean>;
   readonly applyNow: (ops: readonly Op[], label: string, pages: readonly number[]) => Promise<boolean>;
@@ -41,8 +43,8 @@ export class TextTool {
     this.editor = new TextEditor({
       textRuns: (page, options) => host.engine.textRuns(page, options),
       plan: (page, run, text, fonts) => host.engine.planEditText(page, run, text, fonts as AnnotFont[] | undefined),
-      chain: async (primary, text) => {
-        const plan = await host.fonts.forText(primary, text);
+      chain: async (primary, text, runFontName) => {
+        const plan = await host.fonts.forText(primary, text, host.openFontIds(runFontName));
         return { fonts: substituteOrder(plan.fonts), missing: plan.missing };
       },
       pageId: host.pageId,
