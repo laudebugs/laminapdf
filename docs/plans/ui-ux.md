@@ -238,7 +238,7 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices and the transitions above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/ready/U9b-palettes.md), [U9c](../todos/ready/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md)
+**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/ready/U9b-palettes.md), [U9c](../todos/ongoing/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md)
 
 ### Changes to existing todos
 
