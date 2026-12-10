@@ -1059,6 +1059,7 @@ const EN = {
   "comments.delete.yes": "Delete {count}",
   "comments.delete.no": "Cancel",
   "comments.empty.title": "No comments yet",
+  "comments.loading": "Loading comments",
   "comments.empty.body": "Choose a tool above, or select text and press H.",
   "comments.none.title": "No comments match",
   "comments.broken.title": "Some replies in this file point to missing comments",

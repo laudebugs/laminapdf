@@ -27,6 +27,9 @@ export interface DesktopRecent {
   readonly refresh: () => void;
 }
 
+/** The list before it is read, or when it can't be. */
+const NO_ENTRIES: readonly RecentFile[] = [];
+
 /**
  * The recent list of `platform`, read again whenever the window opens or closes a document (the
  * main process records it as it opens). `remember` is the user's "Remember recent files".
@@ -38,9 +41,15 @@ export function useDesktopRecent(
   toasts: ToastQueue,
   remember: boolean,
 ): DesktopRecent {
-  const [entries, setEntries] = useState<readonly RecentFile[]>([]);
+  // Undefined until the list is first read.
+  const [read, setEntries] = useState<readonly RecentFile[] | undefined>(undefined);
+  const entries = read ?? NO_ENTRIES;
   const refresh = useCallback(() => {
-    platform.recent.list().then(setEntries, reportError);
+    platform.recent.list().then(setEntries, (error: unknown) => {
+      // A list that can't be read shows as empty, not as loading for ever.
+      setEntries((last) => last ?? NO_ENTRIES);
+      reportError(error);
+    });
   }, [platform]);
   // A document that opened was just recorded; one that closed shows the start window again.
   useEffect(refresh, [refresh, state.phase]);
@@ -60,7 +69,7 @@ export function useDesktopRecent(
   const clear = () => void platform.recent.clear().then(refresh, reportError);
   const home = remember ? (
     <>
-      <RecentList entries={entries} onOpen={open} onClear={clear} onRemove={remove} />
+      <RecentList loading={read === undefined} entries={entries} onOpen={open} onClear={clear} onRemove={remove} />
       {noted ? <p className="desktop-privacy">{message("recent.pickerNote")}</p> : null}
       {entries.length === 0 ? null : <p className="desktop-privacy">{message("recent.privacy")}</p>}
     </>

@@ -90,3 +90,15 @@
     color: var(--paper-text-3);
   }
 }
+
+/* The Recent list's placeholder rows while it is read from storage (recent-list.tsx): a row's
+   height and padding, with the name over the line under it. */
+@layer paper.components {
+  .paper-recent-skeleton {
+    display: grid;
+    gap: var(--paper-space-4);
+    min-block-size: var(--paper-target-min-touch);
+    padding: var(--paper-space-8) var(--paper-space-4);
+    border-block-end: var(--paper-border-width) solid var(--paper-hairline);
+  }
+}

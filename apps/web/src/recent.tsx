@@ -72,11 +72,15 @@ async function readListing(platform: Platform): Promise<Listing> {
   };
 }
 
-/** The listing, kept fresh after each change here. */
-function useListing(platform: Platform): [Listing, () => void] {
-  const [listing, setListing] = useState<Listing>(NOTHING_LISTED);
+/** The listing, kept fresh after each change here; undefined until storage is first read. */
+function useListing(platform: Platform): [Listing | undefined, () => void] {
+  const [listing, setListing] = useState<Listing | undefined>(undefined);
   const refresh = useCallback(() => {
-    readListing(platform).then(setListing, reportError);
+    readListing(platform).then(setListing, (error: unknown) => {
+      // A list that can't be read shows as empty, not as loading for ever.
+      setListing((last) => last ?? NOTHING_LISTED);
+      reportError(error);
+    });
   }, [platform]);
   useEffect(refresh, [refresh]);
   return [listing, refresh];
@@ -176,7 +180,8 @@ export function useRecent(
   clearCache: () => Promise<void>,
 ): Recent {
   const [choices, setChoices] = useState(readChoices);
-  const [listing, refresh] = useListing(platform);
+  const [read, refresh] = useListing(platform);
+  const listing = read ?? NOTHING_LISTED;
   const { entries } = listing;
   useRecording(platform, engine, state, choices, refresh);
   const clear = useCallback(
@@ -218,6 +223,7 @@ export function useRecent(
   return {
     home: (
       <RecentList
+        loading={read === undefined}
         entries={entries}
         stoppedAt={listing.stoppedAt}
         continueReading={choices.rememberPositions ? listing.continueReading : undefined}
