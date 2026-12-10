@@ -21,7 +21,7 @@ export interface NetworkOriginRow {
 
 /** One kind of app file: the WebAssembly modules, scripts, styles, fonts … */
 export interface NetworkAppRow {
-  /** Its purpose, as a `network.app.*` message names it: `webassembly`, `script`, `style`, `font`, `image`, `page`, `other`. */
+  /** Its purpose, as a `network.app.*` message names it: `webassembly`, `script`, `style`, `font`, `open-font`, `image`, `page`, `other`. */
   readonly purpose: string;
   readonly requests: number;
   readonly bytes: number;

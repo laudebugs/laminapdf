@@ -13,7 +13,16 @@
 export type RequestGroup = "app" | "document" | "unexpected";
 
 /** What a request was for, for the panel's purpose line. */
-export type RequestPurpose = "page" | "script" | "style" | "font" | "image" | "webassembly" | "document" | "other";
+export type RequestPurpose =
+  | "page"
+  | "script"
+  | "style"
+  | "font"
+  | "open-font"
+  | "image"
+  | "webassembly"
+  | "document"
+  | "other";
 
 /** What a request is classified against. */
 export interface ClassifyContext {
@@ -47,26 +56,37 @@ export function classifyRequest(url: string, context: ClassifyContext): RequestG
   return "unexpected";
 }
 
+/** `url`'s path in lower case, or "" for a bad URL. */
+function lowerCasePathOf(url: string): string {
+  try {
+    return new URL(url).pathname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 /** What a request was for, from its path and what made it. */
 export function purposeOf(url: string, initiator: string, group: RequestGroup): RequestPurpose {
   if (group === "document") return "document";
-  const path = (() => {
-    try {
-      return new URL(url).pathname.toLowerCase();
-    } catch {
-      return "";
-    }
-  })();
   if (initiator === "navigation") return "page";
-  // The file's own extension first: a font loaded by a stylesheet has initiator `css`.
+  // The file's own path first: a font loaded by a stylesheet has initiator `css`.
+  const byPath = purposeOfPath(lowerCasePathOf(url));
+  if (byPath !== undefined) return byPath;
+  if (initiator === "script") return "script";
+  if (initiator === "img") return "image";
+  if (initiator === "css" || initiator === "link") return "style";
+  return "other";
+}
+
+/** What a file of the app's origin is, from its path, or undefined when the path doesn't say. */
+function purposeOfPath(path: string): RequestPurpose | undefined {
+  // The open-fonts mirror: its index, and a font the person asked for, whose path names it.
+  if (path === "/open-fonts.json" || path.startsWith("/open-fonts/")) return "open-font";
   if (path.endsWith(".wasm")) return "webassembly";
   if (path.endsWith(".js") || path.endsWith(".mjs")) return "script";
   if (path.endsWith(".css")) return "style";
   if (/\.(woff2?|ttf|otf)$/.test(path)) return "font";
   if (/\.(png|jpe?g|gif|svg|webp|avif|ico)$/.test(path)) return "image";
   if (path === "/" || path.endsWith(".html")) return "page";
-  if (initiator === "script") return "script";
-  if (initiator === "img") return "image";
-  if (initiator === "css" || initiator === "link") return "style";
-  return "other";
+  return undefined;
 }

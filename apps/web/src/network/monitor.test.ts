@@ -40,6 +40,8 @@ describe("classifyRequest", () => {
     expect(purposeOf(`${APP}/assets/index-x.js`, "script", "app")).toBe("script");
     expect(purposeOf(`${APP}/assets/index-x.css`, "link", "app")).toBe("style");
     expect(purposeOf(`${APP}/assets/sans.woff2`, "css", "app")).toBe("font");
+    expect(purposeOf(`${APP}/open-fonts.json`, "fetch", "app")).toBe("open-font");
+    expect(purposeOf(`${APP}/open-fonts/inter-5.3.0/inter-latin-400-normal.woff`, "fetch", "app")).toBe("open-font");
     expect(purposeOf(`${APP}/`, "navigation", "app")).toBe("page");
     expect(purposeOf(FILE, "fetch", "document")).toBe("document");
   });

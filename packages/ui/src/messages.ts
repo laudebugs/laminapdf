@@ -337,6 +337,7 @@ const EN = {
   "network.app.script": "Scripts",
   "network.app.style": "Styles",
   "network.app.font": "Fonts",
+  "network.app.open-font": "Open fonts you asked for, by name",
   "network.app.image": "Images",
   "network.app.page": "The page",
   "network.app.document": "The file",
