@@ -1,6 +1,17 @@
 /* Text buttons (§7.4) and icon buttons (§7.3), with the shared states of §7.0. */
 @layer paper.components {
   .paper-button,
+  .paper-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: var(--paper-border-width) solid transparent;
+    border-radius: var(--paper-radius-4);
+    background-color: transparent;
+    color: var(--paper-text-3);
+    white-space: nowrap;
+  }
+
   /* A toolbar stepper (stepper.tsx): Previous, Next, then where the stepping has got to. */
   .paper-stepper {
     display: flex;
@@ -13,17 +24,6 @@
     color: var(--paper-text-2);
     font: var(--paper-type-control);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .paper-icon-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: var(--paper-border-width) solid transparent;
-    border-radius: var(--paper-radius-4);
-    background-color: transparent;
-    color: var(--paper-text-3);
     white-space: nowrap;
   }
 

@@ -75,16 +75,25 @@ async function comment(
 const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Comment tools" });
 const PAGE = '.lamina-page[data-page-index="0"]';
 
-/** Turns on the toolbar's tool `name`, or the shape `shape` from Shapes ▾. */
+/** The text markup tools, which share the markup button's menu. */
+const MARKUPS = ["Highlight", "Underline", "Strike", "Caret"];
+
+/** The menu button whose menu holds tool `name` (or shape `shape`); undefined for a tool with its own button. */
+function menuOf(name: string, shape: string | undefined): string | RegExp | undefined {
+  if (MARKUPS.includes(name)) return "Choose a markup tool";
+  if (name === "Ink" || shape !== undefined) return /^Draw/;
+  return undefined;
+}
+
+/** Turns on the toolbar's tool `name`, or the shape `shape` from Draw ▾. */
 async function tool(page: Page, name: string, shape?: string): Promise<void> {
-  if (shape === undefined) {
+  const menu = menuOf(name, shape);
+  if (menu === undefined) {
     await toolbar(page).getByRole("button", { name, exact: true }).click();
     return;
   }
-  await toolbar(page)
-    .getByRole("button", { name: /^Shapes/ })
-    .click();
-  await page.getByRole("menuitemradio", { name: shape, exact: true }).click();
+  await toolbar(page).getByRole("button", { name: menu }).click();
+  await page.getByRole("menuitemradio", { name: shape ?? name, exact: true }).click();
 }
 
 /** The viewport position of (`x`, `y`) points from page 1's top-left. */
@@ -247,20 +256,26 @@ async function checked(page: Page, before: number): Promise<void> {
 
 /** Selects page 1's text spans `from` to `to` with a DOM range, as caret browsing would. */
 async function selectSpans(page: Page, from: number, to: number): Promise<void> {
-  // An edit remounts the page's text layer: select once its spans are back.
+  // An edit redraws the page and remounts its text layer, which ends a selection made on the old
+  // spans: select once the page is sharp, and count it made only once a later poll finds it still
+  // on the spans it was made on.
+  await page.locator(`${PAGE}[data-render="sharp"]`).waitFor({ timeout: 20_000 });
   const select = () =>
     page.evaluate(
       ([selector, a, b]) => {
-        const spans = document.querySelectorAll(selector);
-        const [start, end] = [spans[a], spans[b]];
-        if (start === undefined || end === undefined) return false;
-        const range = document.createRange();
-        range.setStart(start, 0);
-        range.setEndAfter(end);
         const selection = window.getSelection();
+        const start = document.querySelectorAll(selector)[a];
+        if (selection !== null && !selection.isCollapsed && start?.hasAttribute("data-e2e-selected")) return true;
+        const spans = document.querySelectorAll(selector);
+        const [first, last] = [spans[a], spans[b]];
+        if (first === undefined || last === undefined) return false;
+        const range = document.createRange();
+        range.setStart(first, 0);
+        range.setEndAfter(last);
         selection?.removeAllRanges();
         selection?.addRange(range);
-        return true;
+        first.setAttribute("data-e2e-selected", "");
+        return false;
       },
       [`${PAGE} .lamina-text-layer span`, from, to] as const,
     );

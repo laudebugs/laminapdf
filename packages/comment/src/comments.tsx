@@ -294,6 +294,8 @@ export function panelActions(
       if (modes.getState().current !== "comment") modes.switchTo("comment");
       on((c) => c.togglePanel())();
     },
+    "comments.previous": on((c) => void c.stepComment(-1)),
+    "comments.next": on((c) => void c.stepComment(1)),
     "comments.search": on((c) => c.focusPanel("search")),
     "comments.filter": on((c) => c.focusPanel("filter")),
     "comments.sort": on((c) => c.focusPanel("sort")),

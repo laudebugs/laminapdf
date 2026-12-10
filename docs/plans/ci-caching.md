@@ -217,3 +217,31 @@ Expected savings, per pull request:
 | a core crate | every leg, every suite | every suite that reads the WebAssembly: `examples`, `render-hayro`, `viewer`, `web`, `docs` |
 
 - [x] The browser suites and the reader's deploy flag from the dependency graph ([X12](../todos/done/X12-browser-suites-from-the-graph.md))
+
+## 9. The December audit (X13–X14)
+
+A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-09, measured:
+
+- A green first-attempt pull request run of `ci.yml` took 56 minutes at the median and 117 at the 90th percentile, against ADR 0018's budget of about 10 for the fast lane.
+- The two lanes used 385 Mac-hours: 265 on pull requests and 120 on pushes to `main`, 50 of them in runs later cancelled.
+- Of 59 pushes to `main`, `ci.yml` finished green 11 times and the full lane 5 times; the rest were cancelled by a newer push. The fuzz run finished on 8.
+- Flakes on code that had passed its PR: WebKit 11 of 33 runs, Firefox 7, Chromium 3, Linux desktop 3 of 16.
+- WebKit waited 8.5 minutes for a Mac at the median, 76 at the 90th percentile.
+- The Actions cache held 12.1 GB against its 10 GB cap, and the Rust cache missed in 72 of 143 green pull request jobs.
+
+[X13](../todos/done/X13-ci-quick-wins.md) made the changes that needed no new code: `Check (Linux ARM64)` removed, `Check (Windows x64)` cut to the docs and TypeScript checks, macOS x64 Rust left to the nightly, `main`'s runs no longer cancelled, and the desktop fixtures cached by their generator. The rest are todos:
+
+| Todo | Change | Expected gain |
+| --- | --- | --- |
+| [X14a](../todos/ready/X14a-flaky-reader-e2e.md) | Fix the reader e2e tests that fail by design | Most of about 30 Mac-hours a week of failed WebKit jobs |
+| [X14b](../todos/ready/X14b-advisories-daily.md) | Advisories in a daily job | No pull request fails on a crate it didn't touch |
+| [X14c](../todos/ready/X14c-trim-slow-e2e.md) | The slowest e2e tests in one browser or below e2e | About 2 minutes a browser leg |
+| [X14d](../todos/ready/X14d-desktop-prebuild.md) | Desktop legs' shared inputs built once on Linux | About 25 Mac-hours a week |
+| [X14e](../todos/ready/X14e-rust-static-checks-once.md) | Host-independent Rust checks once; Arm64 legs to `main` | About 7 minutes a macOS Rust leg |
+| [X14f](../todos/ready/X14f-parallel-e2e-files.md) | E2e files two at a time | About 12 minutes off WebKit |
+| [X14g](../todos/ready/X14g-one-test-binary-per-crate.md) | One integration test binary per crate | 3 to 8 minutes a Rust leg |
+| [X14h](../todos/ready/X14h-desktop-spec-groups.md) | Desktop e2e in groups | A driver death fails one group, not all 42 specs |
+| [X14i](../todos/ready/X14i-coverage-nightly.md) | Coverage, nightly | Gaps ranked by data |
+
+Not to cut: the render goldens on macOS Arm64 (6 failures no other job produced), `Rust (macos-arm64)` and one Windows leg on pull requests, the desktop e2e on all three systems, the fuzz smoke on pull requests (it caught a `redact` crash before merge), the suites, and retrying a failed test only once.
+

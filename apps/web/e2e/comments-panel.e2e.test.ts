@@ -124,6 +124,26 @@ describe(`Comments panel in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("steps through the comments with Next comment and Previous comment, and says which is selected", async () => {
+    const watched = await open();
+    const { page } = watched;
+    const toolbar = page.getByRole("toolbar", { name: "Comment tools" });
+    const place = toolbar.locator(".paper-stepper-place");
+    await toolbar.getByRole("button", { name: "Next comment" }).click();
+    await expect.poll(() => place.textContent()).toMatch(/^Comment 1 of \d+$/);
+    const total = Number((await place.textContent())?.split(" of ")[1]);
+    expect(total).toBeGreaterThan(1);
+    await toolbar.getByRole("button", { name: "Next comment" }).click();
+    await expect.poll(() => place.textContent()).toBe(`Comment 2 of ${total}`);
+    // Previous from the first goes round to the last.
+    await toolbar.getByRole("button", { name: "Previous comment" }).click();
+    await toolbar.getByRole("button", { name: "Previous comment" }).click();
+    await expect.poll(() => place.textContent()).toBe(`Comment ${total} of ${total}`);
+    // The stepped-to comment is selected on its page.
+    await expect.poll(() => page.locator('.lamina-annotation[aria-pressed="true"]').count()).toBe(1);
+    await clean(watched);
+  });
+
   it("names a comment by its kind and note, offers its menu on Shift+F10, and Reply opens its thread", async () => {
     const watched = await open();
     const { page } = watched;
