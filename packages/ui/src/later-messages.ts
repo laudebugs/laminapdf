@@ -2432,6 +2432,27 @@ const EN = {
   "content.text.substituted": "{characters} drawn in {font}, because the file’s font has no such character.",
   "content.text.missing.title": "No font has {characters}.",
   "content.text.missing.body": "Remove it, or add a font file that has it.",
+  "content.text.wholeFont": "{family} · the whole font",
+  "content.openFont.found":
+    "This block uses {family}, but the file holds only the letters it shows, so new ones can’t be typed.",
+  "content.openFont.licence": "{family} is open source ({licence}).",
+  "content.openFont.licence.OFL-1.1": "SIL Open Font License",
+  "content.openFont.licence.Apache-2.0": "Apache License 2.0",
+  "content.openFont.licence.MIT": "MIT License",
+  "content.openFont.get": "Get {family}",
+  "content.openFont.source":
+    "From lamina’s own copy of the open fonts, which it builds from Fontsource. Only the font’s name is sent.",
+  "content.openFont.getting": "Getting {family}…",
+  "content.openFont.cancel": "Cancel",
+  "content.openFont.ready": "Every letter can be typed now.",
+  "content.openFont.ready.detail":
+    "It is saved into the file as a subset, like the bundled fonts, and kept on this device for other files.",
+  "content.openFont.failed":
+    "lamina couldn’t get {family}. Check your connection and try again. The text is unchanged.",
+  "content.openFont.retry": "Try again",
+  "content.openFont.closed":
+    "This block uses {family}, which isn’t open source, so lamina can’t get it. Add the font file if you have it, or pick a font that looks close.",
+  "content.openFont.use": "Use {family}",
   "content.text.refused.title": "This text can’t be edited in place.",
   "content.text.refused.type3-font":
     "Its letters are drawn as shapes with no record of which characters they are, so lamina can’t retype them in the same font.",

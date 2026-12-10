@@ -56,6 +56,16 @@ describe("the precache", () => {
     ]);
   });
 
+  it("installs the open fonts' index, and leaves their files to be fetched when a person asks for one", () => {
+    expect(
+      precacheList([
+        "open-fonts.json",
+        "open-fonts/inter-5.3.0/inter-latin-400-normal.woff",
+        "open-fonts/inter-5.3.0/LICENSE.txt",
+      ]),
+    ).toEqual(["/open-fonts.json"]);
+  });
+
   it("changes version when any file's contents change, whatever the order", () => {
     const a = new Map([
       ["/", new Uint8Array([1])],

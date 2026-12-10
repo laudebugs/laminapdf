@@ -15,6 +15,7 @@ import type { EditHistory, Viewer } from "@laminapdf/viewer";
 import { handleFrame, movedFrame } from "./drag.ts";
 import { excerptOf } from "./excerpt.ts";
 import { DocumentFonts, type TextFonts } from "./fonts/document-fonts.ts";
+import { isSubsetFont, OpenFonts, type OpenMatch } from "./fonts/open-fonts.ts";
 import { type FontChoice, FontFileError, FontRegistry } from "./fonts/registry.ts";
 import {
   type Box,
@@ -102,6 +103,9 @@ const KEEP_READ_WITHIN = 10;
 
 /** The fonts of a session: the registry names them, and each document takes their bytes once. */
 const registry = new FontRegistry();
+
+/** The open-fonts mirror's fonts of a session, made when Edit mode first opens (it needs the page's address). */
+let sessionOpenFonts: OpenFonts | undefined;
 
 /** The registry's id for each face on the computer picked this session, by the face's id. */
 const computerIds = new Map<number, string>();
@@ -208,6 +212,8 @@ export class ContentController {
   #computer: readonly SystemFont[] | undefined;
   /** Counts the fonts chosen in a font select, so a slow read applies only if none came after it. */
   #fontChoice = 0;
+  /** The families whose ready offer the person put away with Done. */
+  readonly #openFontsDone = new Set<string>();
   readonly #fonts: DocumentFonts;
   readonly #layer: ContentLayer;
   readonly #originals: Originals;
@@ -312,6 +318,7 @@ export class ContentController {
       viewer,
       engine,
       fonts: this.#fonts,
+      wholeFont: (name) => this.openFonts.idsFor(name),
       pageId: (page) => this.#pageId(page),
       apply: (ops, label, pages) => this.#apply(ops, label, pages),
       applyNow: async (ops, label, pages) => (await this.#applyNow(ops, label, pages)) === undefined,
@@ -444,6 +451,46 @@ export class ContentController {
   /** The fonts this document holds as blobs, which page marks share so a font is added once. */
   get documentFonts(): DocumentFonts {
     return this.#fonts;
+  }
+
+  /** The fonts the open-fonts mirror offers, which the edit-text inspector gets whole on request. */
+  get openFonts(): OpenFonts {
+    sessionOpenFonts ??= new OpenFonts(registry, document.baseURI);
+    return sessionOpenFonts;
+  }
+
+  /** Gets `match`'s face whole from the open-fonts mirror; the inspector follows each file that arrives. */
+  async getOpenFont(match: OpenMatch): Promise<void> {
+    const changed = () => this.#set({ known: this.#state.known + 1 });
+    await this.openFonts.get(match, changed);
+    changed();
+    // The typing's plan was made without the font: made again, it takes it.
+    void this.#text.editor.planNow();
+  }
+
+  /** Stops getting `match`. */
+  cancelOpenFont(match: OpenMatch): void {
+    this.openFonts.cancel(match);
+    this.#set({ known: this.#state.known + 1 });
+  }
+
+  /** Whether the person put away the offer of `family`'s font, once it was ready. */
+  openFontDone(family: string): boolean {
+    return this.#openFontsDone.has(family);
+  }
+
+  /** Puts away the ready offer of `family`'s font. */
+  doneWithOpenFont(family: string): void {
+    this.#openFontsDone.add(family);
+    this.#set({ known: this.#state.known + 1 });
+  }
+
+  /** Loads the mirror's index the first time a pick's font is a subset, so the inspector can offer it. */
+  #lookForOpenFont(fontName: string | undefined): void {
+    if (fontName === undefined || !isSubsetFont(fontName) || this.openFonts.indexed) return;
+    void this.openFonts.load().then((index) => {
+      if (index !== undefined) this.#set({ known: this.#state.known + 1 });
+    });
   }
 
   /** The font registry, for adding a font file and naming what a font costs. */
@@ -802,6 +849,7 @@ export class ContentController {
   /** The pick or the typing of Edit text changed: the state, the inspector and the layer follow it. */
   #textChanged(): void {
     const { pick, typing } = this.#text.editor;
+    this.#lookForOpenFont(pick?.runs[0]?.fontName);
     const before = this.#state.textTyping;
     if (pick !== this.#state.textPick || typing !== before) this.#set({ textPick: pick, textTyping: typing });
     if (this.#on && pick !== undefined) {

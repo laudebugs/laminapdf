@@ -146,6 +146,7 @@ export {
   type ContentTextFields,
   type ContentVectorFields,
 } from "./content/inspector.js";
+export type { OpenFontOffer } from "./content/open-font-offer.js";
 export {
   ParagraphInspector,
   type ParagraphInspectorProps,

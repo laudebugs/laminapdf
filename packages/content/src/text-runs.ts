@@ -266,6 +266,15 @@ export function lastFirst(runs: readonly ContentTextRun[]): ContentTextRun[] {
 export type TextPlan =
   /** The run's own font draws every character: nothing is said. */
   | { readonly kind: "ok"; readonly report: TextEditReport }
+  /**
+   * Characters the run's subset lacks come from the whole font, got from the open-fonts mirror,
+   * which `fonts` names for the op: the core adds a new subset of the same font, so nothing is said.
+   */
+  | {
+      readonly kind: "whole";
+      readonly fonts: readonly string[];
+      readonly report: TextEditReport;
+    }
   /** Some characters come from other fonts, which `fonts` names for the op. */
   | {
       readonly kind: "substituted";
@@ -280,14 +289,23 @@ export type TextPlan =
   /** The text can't be edited in place, for this reason (the engine's word for it). */
   | { readonly kind: "refused"; readonly reason: string };
 
+/** The fonts a plan's op names for the characters the run's own font lacks, if it names any. */
+export function fontsOf(plan: TextPlan): readonly string[] | undefined {
+  return plan.kind === "substituted" || plan.kind === "whole" ? plan.fonts : undefined;
+}
+
 /** What planning an edit asks of the app. */
 export interface PlanHost {
   /** The engine's plan for `run` showing `text`, with `fonts` allowed for the characters it lacks. */
   readonly plan: (page: number, run: TextRunRef, text: string, fonts?: readonly string[]) => Promise<TextEditReport>;
-  /** The fonts for `text` set like `primary`, named for an op, and the characters none of them draws. */
+  /**
+   * The fonts for `text` set like `primary`, named for an op, and the characters none of them
+   * draws. `own` is the run's font name: its whole font, when the person got it, comes first.
+   */
   readonly chain: (
     primary: string,
     text: string,
+    own: string,
   ) => Promise<{ readonly fonts: readonly string[]; readonly missing: readonly string[] }>;
 }
 
@@ -344,8 +362,14 @@ export async function planText(host: PlanHost, page: number, run: ContentTextRun
   }
 }
 
-/** A plan with fonts for the characters the run's own lacks. */
+/**
+ * A plan with fonts for the characters the run's own lacks: "whole" when every one of them is a
+ * new subset of the run's own font, which the core names `subset`.
+ */
 function substituted(fonts: readonly string[], report: TextEditReport): TextPlan {
+  if (fonts.length > 0 && report.substitutions.every((s) => s.kind === "subset")) {
+    return { kind: "whole", fonts, report };
+  }
   return { kind: "substituted", fonts, substitutions: report.substitutions, report };
 }
 
@@ -359,7 +383,7 @@ async function withOthers(
 ): Promise<TextPlan> {
   let chain: Awaited<ReturnType<PlanHost["chain"]>>;
   try {
-    chain = await host.chain(standardFor(run.fontName), text);
+    chain = await host.chain(standardFor(run.fontName), text, run.fontName);
   } catch (error) {
     console.error("A font for the edited line didn't load", error);
     return { kind: "unloaded" };

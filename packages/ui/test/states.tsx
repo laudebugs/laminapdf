@@ -2918,6 +2918,58 @@ const content: Example[] = [
   },
   {
     component: "ParagraphInspector",
+    state: "a subset of an open-source font, offered whole",
+    element: () => (
+      <ParagraphInspector
+        {...PARAGRAPH}
+        openFont={{ kind: "found", family: "Inter", licence: "SIL Open Font License", onGet: noop }}
+      />
+    ),
+  },
+  {
+    component: "ParagraphInspector",
+    state: "getting an open-source font, three of seven files in",
+    element: () => (
+      <ParagraphInspector
+        {...PARAGRAPH}
+        openFont={{ kind: "getting", family: "Inter", done: 3, total: 7, onCancel: noop }}
+      />
+    ),
+  },
+  {
+    component: "ParagraphInspector",
+    state: "an open-source font got whole: every letter can be typed",
+    element: () => (
+      <ParagraphInspector
+        {...PARAGRAPH}
+        font={{ ...PARAGRAPH.font, options: [{ id: "file", label: "Inter · the whole font" }] }}
+        openFont={{ kind: "ready", family: "Inter", onDone: noop }}
+      />
+    ),
+  },
+  {
+    component: "ParagraphInspector",
+    state: "an open-source font that couldn't be got, offline",
+    element: () => <ParagraphInspector {...PARAGRAPH} openFont={{ kind: "failed", family: "Inter", onGet: noop }} />,
+  },
+  {
+    component: "ParagraphInspector",
+    state: "a font that isn't open source: add its file or use one that looks close",
+    element: () => (
+      <ParagraphInspector
+        {...PARAGRAPH}
+        editing
+        openFont={{
+          kind: "closed",
+          family: "HelveticaNeue Light",
+          onAddFont: noop,
+          near: { family: "Lamina Sans", onUse: noop },
+        }}
+      />
+    ),
+  },
+  {
+    component: "ParagraphInspector",
     state: "text that can't be edited in place, with the engine's reason",
     element: () => (
       <ParagraphInspector

@@ -3,10 +3,11 @@
 // DOM, so the notice and the facts it reads off a run can be tested in Node.
 
 import type { ContentTextRun } from "@laminapdf/sdk";
-import type { ParagraphInspectorProps, ParagraphNotice } from "@laminapdf/ui/editing";
+import type { OpenFontOffer, ParagraphInspectorProps, ParagraphNotice } from "@laminapdf/ui/editing";
 import { laterList, laterMessage } from "@laminapdf/ui/editing";
 import type { ContentController } from "./controller.ts";
 import { excerptOf } from "./excerpt.ts";
+import { isSubsetFont, type OpenMatch } from "./fonts/open-fonts.ts";
 import { fontOptions, rgbOfPaint } from "./inspector-props.ts";
 import type { TextPick, TextTyping } from "./text-edit.ts";
 import {
@@ -14,6 +15,7 @@ import {
   isEditable,
   REASONS,
   readableFont,
+  standardFor,
   substitutedCharacters,
   substituteFont,
   type TextPlan,
@@ -85,6 +87,79 @@ function refusalReason(pick: TextPick, plan: TextPlan | undefined): string | und
   return why === undefined || why === null ? undefined : String(why);
 }
 
+/** The licences the open-fonts mirror takes, in words. */
+const LICENCE_WORDS = ["OFL-1.1", "Apache-2.0", "MIT"] as const;
+
+/** A licence's name in words, or its SPDX id for one the catalogue doesn't name. */
+function licenceWords(licence: string): string {
+  const known = LICENCE_WORDS.find((id) => id === licence);
+  return known === undefined ? licence : laterMessage(`content.openFont.licence.${known}`);
+}
+
+/** The bundled font that looks closest to the standard font a font name is nearest. */
+const NEAR_BUNDLED = { helvetica: "lamina-sans", times: "newsreader", courier: "jetbrains-mono" } as const;
+
+/** The mirror's font the run is set in, once got whole: what the font select's first option says. */
+function wholeFontOf(controller: ContentController, run: ContentTextRun | undefined): OpenMatch | undefined {
+  const match = run === undefined ? undefined : controller.openFonts.match(run.fontName);
+  return match !== undefined && controller.openFonts.state(match)?.kind === "ready" ? match : undefined;
+}
+
+/**
+ * The offer of the run's font whole (the open fonts canvas, direction A): for a subset of a font
+ * the mirror has, Get it, its progress, then Ready until Done; for a subset of one it hasn't,
+ * once typing needs letters the file lacks, a font file or a bundled font that looks close.
+ */
+function openFontOffer(
+  controller: ContentController,
+  run: ContentTextRun | undefined,
+  plan: TextPlan | undefined,
+): OpenFontOffer | undefined {
+  if (run === undefined || !isEditable(run) || !isSubsetFont(run.fontName) || !controller.openFonts.indexed) {
+    return undefined;
+  }
+  const match = controller.openFonts.match(run.fontName);
+  if (match === undefined) {
+    if (plan?.kind !== "substituted" && plan?.kind !== "missing") return undefined;
+    const nearId = NEAR_BUNDLED[standardFor(run.fontName)];
+    const near = controller.registry.get(nearId);
+    return {
+      kind: "closed",
+      family: readableFont(run.fontName),
+      onAddFont: () => void controller.addFont(),
+      ...(near === undefined
+        ? {}
+        : {
+            near: {
+              family: near.family,
+              onUse: () => void controller.chooseFont(nearId, (fontId) => void controller.text.setFont(fontId)),
+            },
+          }),
+    };
+  }
+  const family = match.family.family;
+  const get = () => void controller.getOpenFont(match);
+  const state = controller.openFonts.state(match);
+  switch (state?.kind) {
+    case undefined:
+      return { kind: "found", family, licence: licenceWords(match.family.licence), onGet: get };
+    case "getting":
+      return {
+        kind: "getting",
+        family,
+        done: state.done,
+        total: state.total,
+        onCancel: () => controller.cancelOpenFont(match),
+      };
+    case "ready":
+      return controller.openFontDone(family)
+        ? undefined
+        : { kind: "ready", family, onDone: () => controller.doneWithOpenFont(family) };
+    case "failed":
+      return { kind: "failed", family, onGet: get };
+  }
+}
+
 /** The fields that style the picked lines: font, size, Bold, Italic, Underline, alignment and colour. */
 function styleProps(
   controller: ContentController,
@@ -92,10 +167,17 @@ function styleProps(
 ): Pick<ParagraphInspectorProps, "font" | "size" | "bold" | "italic" | "onUnderline" | "onAlign" | "onColour"> {
   const tool = controller.text;
   const facts = fontFacts(first?.fontName ?? "");
+  const whole = wholeFontOf(controller, first);
   return {
     font: {
       options: [
-        { id: "file", label: laterMessage("content.text.fontInFile") },
+        {
+          id: "file",
+          label:
+            whole === undefined
+              ? laterMessage("content.text.fontInFile")
+              : laterMessage("content.text.wholeFont", { family: whole.family.family }),
+        },
         ...fontOptions(controller, "file").filter((o) => o.id !== "file"),
       ],
       onChange: (id) => void controller.chooseFont(id, (fontId) => void tool.setFont(fontId)),
@@ -123,6 +205,7 @@ export function textInspectorProps(
   const reason = refusalReason(pick, plan);
   const one = pick.runs.length === 1 ? first : undefined;
   const notice = noticeOf(plan, typing?.shown === typing?.text);
+  const openFont = openFontOffer(controller, one, plan);
   return {
     title: laterMessage("content.text.inspector"),
     context: laterMessage("content.text.context", { page: pick.page + 1 }),
@@ -132,6 +215,7 @@ export function textInspectorProps(
       size: Math.round((first?.fontSize ?? 0) * 10) / 10,
     }),
     ...(notice === undefined ? {} : { notice }),
+    ...(openFont === undefined ? {} : { openFont }),
     ...(reason === undefined
       ? {}
       : {

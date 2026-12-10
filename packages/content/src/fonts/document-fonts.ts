@@ -49,9 +49,9 @@ export class DocumentFonts {
     return this.#ids.has(name) ? this.#ids.get(name) : STANDARD.includes(name) ? name : undefined;
   }
 
-  /** The fonts for `text` set in `primary`: the chain, fetched and named. */
-  async forText(primary: string, text: string): Promise<TextFonts> {
-    const plan = fallbackChain(this.#registry.list(), primary, text);
+  /** The fonts for `text` set in `primary`: the chain, fetched and named; `whole` as `fallbackChain` takes it. */
+  async forText(primary: string, text: string, whole: readonly string[] = []): Promise<TextFonts> {
+    const plan = fallbackChain(this.#registry.list(), primary, text, whole);
     return { fonts: await Promise.all(plan.fonts.map((id) => this.name(id))), missing: plan.missing };
   }
 }

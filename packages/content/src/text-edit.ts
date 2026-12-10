@@ -13,6 +13,7 @@ import {
   cycleRuns,
   editTextOp,
   followRuns,
+  fontsOf,
   hitRun,
   isEditable,
   lastFirst,
@@ -421,7 +422,7 @@ export class TextEditor {
       return false;
     }
     const stays = await this.#underlineNote(typing.page, [typing.run]);
-    const fonts = plan.kind === "substituted" ? plan.fonts : undefined;
+    const fonts = fontsOf(plan);
     const label = laterMessage(text === "" ? "content.text.step.delete" : "content.text.step.edit");
     const op = editTextOp(this.#host.pageId(typing.page), typing.run.run, text, fonts);
     const made = await this.#host.applyNow([op], label, [typing.page]);
