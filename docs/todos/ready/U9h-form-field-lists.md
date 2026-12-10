@@ -15,39 +15,39 @@
 
 ## Goal
 
-In Fill & Sign, a PDF form's drop-downs, list boxes and combo boxes are still the browser's `<select>`, and a combo box that takes typing is an `<input>` with a `<datalist>`. The owner decided on 2026-12-10 that Lamina draws its own drop-downs, and [U9g](../ongoing/U9g-own-dropdowns.md) did that for the app's `Select`. This todo gives the form fields the popup the Fill & Sign board drew: a `<button aria-haspopup="listbox">` that opens a listbox, with the same look as `Select`'s list.
+In Fill & Sign, a PDF form's dropdowns and list boxes are still the browser's `<select>`, and a dropdown that takes typing is an `<input>` with a `<datalist>`. The owner decided on 2026-12-10 that Lamina draws its own dropdowns, and [U9g](../ongoing/U9g-own-dropdowns.md) did that for the app's `Select`. This todo gives the form fields the popup that forms.md's Fill & Sign design board draws: a `<button aria-haspopup="listbox">` that opens a listbox, drawn like `Select`'s list.
 
 ## Context
 
 - `packages/viewer/src/layers/form-layer.ts`: the form layer, plain DOM with no React; `#choice` and `#typedChoice` build the controls
 - [forms.md](../../design/paper/forms.md): the board's popup, "Choices" (each change commits) and "Native lists"
 - `apps/web/e2e/forms.e2e.test.ts` and the other form e2e tests: they choose options with `selectOption()`
-- `packages/test-utils/src/webkit-select.ts`: WebKit's report of a native `<select>`, left out of the CSP checks; with no `<select>` left in the reader, the reader's e2e helper no longer needs it
+- `packages/test-utils/src/webkit-select.ts`: the CSP checks ignore the report WebKit raises when it draws a native `<select>`. React Aria's hidden `<select>` remains, so the reader's e2e helper may still need that exception
 
 ## Scope
 
 **In scope**
 
-- A drop-down field opens a listbox popup drawn like `Select`'s list, anchored to the widget; the chosen option has a check; a read-only field opens nothing
+- A dropdown field opens a listbox popup drawn like `Select`'s list, anchored to the widget; the chosen option has a check; a read-only field opens nothing
 - A multi-choice list box stays an inline list (it is not a drop-down) but is drawn by Lamina, with the arrows, Space, Shift and Ctrl or ⌘ choosing as a native list does
-- A combo box that takes typing filters its options as the person types, as React Aria's `ComboBox` does
-- Values and commits behave as today: each change commits one step, and the redraw keeps the control
+- A dropdown that takes typing filters its options as the person types, as React Aria's `ComboBox` does
+- Values and commits behave as today: each change commits one step, and the redraw after it keeps the control, or closes an open popup cleanly
 - forms.md's "Native lists" note updated; the e2e tests choose through the popup
 
 **Out of scope** (and which todo covers it)
 
-- The phone's form sheet (P04), unchanged
+- The phone's form sheet (P04): no todo, it stays as it is
 
 ## Tasks
 
 - [ ] The drop-down popup in the form layer
 - [ ] The drawn list box, single and multiple choice
-- [ ] The combo box that takes typing
+- [ ] The dropdown that takes typing
 - [ ] e2e tests through the shared helper; the WebKit `<select>` exception dropped from the reader's checks if nothing needs it
 
 ## Acceptance criteria
 
-- [ ] A drop-down field opens a list in the app's theme, and choosing an option commits it as one undo step
+- [ ] A dropdown field opens a list in the app's theme, and choosing an option commits it as one undo step
 - [ ] Every form field is usable with the keyboard alone, and a screen reader hears the field, its value and its options
 - [ ] The form e2e tests pass in Chromium, Firefox and WebKit
 
