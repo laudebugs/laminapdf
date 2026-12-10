@@ -17,6 +17,7 @@ export type OpenFontOffer =
       readonly family: string;
       /** Its licence, in words: "SIL Open Font License". */
       readonly licence: string;
+      /** Gets the font's files. */
       readonly onGet: () => void;
     }
   /** Its files are on their way: how many of how many. */
@@ -25,18 +26,35 @@ export type OpenFontOffer =
       readonly family: string;
       readonly done: number;
       readonly total: number;
+      /** Stops getting the font; the offer stands again. */
       readonly onCancel: () => void;
     }
   /** The person can type any letter the font has; Done puts the offer away. */
-  | { readonly kind: "ready"; readonly family: string; readonly onDone: () => void }
+  | {
+      readonly kind: "ready";
+      readonly family: string;
+      /** Puts the offer away. */
+      readonly onDone: () => void;
+    }
   /** The fetch failed (offline, say): the text is unchanged, and Get can be tried again. */
-  | { readonly kind: "failed"; readonly family: string; readonly onGet: () => void }
+  | {
+      readonly kind: "failed";
+      readonly family: string;
+      /** Tries getting the font again. */
+      readonly onGet: () => void;
+    }
   /** The font isn't open source: add its file, or use a bundled font that looks close. */
   | {
       readonly kind: "closed";
       readonly family: string;
+      /** Opens the picker for a font file. */
       readonly onAddFont: () => void;
-      readonly near?: { readonly family: string; readonly onUse: () => void };
+      /** A bundled font that looks close, and setting the block in it. */
+      readonly near?: {
+        readonly family: string;
+        /** Sets the block in the near font. */
+        readonly onUse: () => void;
+      };
     };
 
 /** The offer, under the inspector's notice; nothing when there is none. */
