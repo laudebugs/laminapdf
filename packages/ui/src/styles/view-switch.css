@@ -5,8 +5,9 @@
 @layer paper.components {
   :root[data-view-switch] {
     view-transition-name: none;
-    /* Which way "forward" points: the document comes in from the end of the line. */
+    /* Which way the start of the line is: left, or right in a right-to-left page. */
     --ui-view-sign: 1;
+    --ui-home-aside: calc(var(--paper-space-16) * var(--ui-view-sign) * -1) 0;
   }
 
   :root[data-view-switch]:dir(rtl) {
@@ -18,8 +19,42 @@
     pointer-events: none;
   }
 
-  /* Opening, closing and the Reader toggle swap what the canvas holds. */
-  :root:is([data-view-switch="open"], [data-view-switch="close"], [data-view-switch="reader"]) .paper-reader-canvas {
+  /* Opening and closing a document move only the home screen, so the page canvas is never
+     captured, however big the document: opening, the home screen fades out towards the start of
+     the line over the live document; closing, it comes back from there. */
+  :root:is([data-view-switch="open"], [data-view-switch="close"]) .paper-open-scroll {
+    view-transition-name: paper-home;
+  }
+
+  :root[data-view-switch]::view-transition-group(paper-home) {
+    animation-duration: var(--paper-duration-view);
+  }
+
+  :root[data-view-switch]::view-transition-old(paper-home) {
+    animation: paper-home-out var(--paper-duration-exit-panel) var(--paper-ease-exit) both;
+  }
+
+  :root[data-view-switch]::view-transition-new(paper-home) {
+    animation: paper-home-in var(--paper-duration-view) var(--paper-ease-enter) both;
+  }
+
+  @keyframes paper-home-out {
+    to {
+      opacity: 0;
+      translate: var(--ui-home-aside);
+    }
+  }
+
+  @keyframes paper-home-in {
+    from {
+      opacity: 0;
+      translate: var(--ui-home-aside);
+    }
+  }
+
+  /* The Reader toggle swaps what the canvas holds: the reading column, or the pages again, rises
+     a little as it fades in over the old view. */
+  :root[data-view-switch="reader"] .paper-reader-canvas {
     view-transition-name: paper-view;
   }
 
@@ -35,18 +70,11 @@
     animation: paper-view-in var(--paper-duration-view) var(--paper-ease-enter) both;
   }
 
-  /* Opening a document moves forward: it comes in from the end of the line. Closing one moves
-     back: the home screen comes in from the start. The Reader toggle's column rises a little. */
-  :root[data-view-switch="open"] {
-    --ui-view-from: calc(var(--paper-space-16) * var(--ui-view-sign)) 0;
-  }
-
-  :root[data-view-switch="close"] {
-    --ui-view-from: calc(var(--paper-space-16) * var(--ui-view-sign) * -1) 0;
-  }
-
-  :root[data-view-switch="reader"] {
-    --ui-view-from: 0 var(--paper-space-8);
+  @keyframes paper-view-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--paper-space-8);
+    }
   }
 
   /* A mode switch cross-fades the mode's toolbar row and the inspector in place; the page stays
@@ -79,13 +107,6 @@
   @keyframes paper-view-out {
     to {
       opacity: 0;
-    }
-  }
-
-  @keyframes paper-view-in {
-    from {
-      opacity: 0;
-      translate: var(--ui-view-from, 0);
     }
   }
 

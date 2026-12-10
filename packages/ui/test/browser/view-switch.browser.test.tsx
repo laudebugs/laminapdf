@@ -16,6 +16,38 @@ interface Control {
   toggle: (kind: ViewSwitchKind) => void;
 }
 
+/** A mode's toolbar row above the canvas: the row's content changes with the mode; the canvas doesn't. */
+function Modes({ control }: { control: Control }) {
+  const [edit, setEdit] = useState(false);
+  control.toggle = (kind) => switchView(() => setEdit((on) => !on), kind);
+  return (
+    <>
+      <div className="paper-reader-secondary">{edit ? "Edit tools" : "Read"}</div>
+      <main className="paper-reader-canvas">Pages</main>
+    </>
+  );
+}
+
+/** A screen that a store switches: the home screen, whose heading takes focus as it shows, or the document. */
+function Screens({ store }: { store: { set?: (view: "home" | "document") => void } }) {
+  const [view, setView] = useState<"home" | "document">("document");
+  store.set = setView;
+  const shown = useViewSwitch(view, (a, b) => (a === b ? undefined : b === "document" ? "open" : "close"));
+  return <main className="paper-reader-canvas">{shown === "home" ? <Home /> : <p>Document</p>}</main>;
+}
+
+function Home() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div className="paper-open-scroll">
+      <h1 ref={heading} tabIndex={-1}>
+        Open a PDF
+      </h1>
+    </div>
+  );
+}
+
 /** The reader's canvas, showing the home screen or the pages, with a button outside it. */
 function Canvas({ control, onOutside }: { control: Control; onOutside?: () => void }) {
   const [pages, setPages] = useState(false);
@@ -26,7 +58,13 @@ function Canvas({ control, onOutside }: { control: Control; onOutside?: () => vo
         Outside
       </button>
       <main className="paper-reader-canvas" style={{ position: "relative", blockSize: "200px" }}>
-        {pages ? <p>Pages</p> : <h1>Home</h1>}
+        {pages ? (
+          <p>Pages</p>
+        ) : (
+          <div className="paper-open-scroll">
+            <h1>Home</h1>
+          </div>
+        )}
       </main>
     </>
   );
@@ -39,24 +77,35 @@ function canvas(onOutside?: () => void): { host: HTMLElement; toggle: (kind: Vie
   return { host, toggle: (kind) => control.toggle(kind) };
 }
 
-/** The running animations of the view transition's pseudo-elements, by pseudo-element. */
+/**
+ * The running animations of the view transition's pseudo-elements, by pseudo-element. Only those
+ * whose keyframes have resolved: WebKit lists an animation for a frame before it has any.
+ */
 function pseudoAnimations(): Map<string, Animation> {
   return new Map(
     document.getAnimations().flatMap((a) => {
-      const pseudo = (a.effect as KeyframeEffect | null)?.pseudoElement;
-      return pseudo?.startsWith("::view-transition") ? [[pseudo, a] as const] : [];
+      const effect = a.effect as KeyframeEffect | null;
+      const pseudo = effect?.pseudoElement;
+      return pseudo?.startsWith("::view-transition") && effect?.getKeyframes().length ? [[pseudo, a] as const] : [];
     }),
   );
 }
 
 const newView = () => pseudoAnimations().get("::view-transition-new(paper-view)");
+const oldHome = () => pseudoAnimations().get("::view-transition-old(paper-home)");
+const newHome = () => pseudoAnimations().get("::view-transition-new(paper-home)");
 
-/** The two lengths of the first keyframe's translate in px ("16px 0px", or calc() in Firefox); [0, 0] without one. */
-function from(animation: Animation): [number, number] {
-  const [first] = (animation.effect as KeyframeEffect).getKeyframes();
-  const lengths = [...String(first?.translate ?? "").matchAll(/(-?[\d.]+)px/g)].map((m) => Number(m[1]));
+/** The two lengths of a keyframe's translate in px ("16px 0px", or calc() in Firefox); [0, 0] without one. */
+function translateOf(keyframe: Keyframe | undefined): [number, number] {
+  const lengths = [...String(keyframe?.translate ?? "").matchAll(/(-?[\d.]+)px/g)].map((m) => Number(m[1]));
   return [lengths[0] ?? 0, lengths[1] ?? 0];
 }
+
+/** Where an animation moves from: its first keyframe's translate. */
+const from = (animation: Animation) => translateOf((animation.effect as KeyframeEffect).getKeyframes()[0]);
+
+/** Where an animation moves to: its last keyframe's translate. */
+const to = (animation: Animation) => translateOf((animation.effect as KeyframeEffect).getKeyframes().at(-1));
 
 const switching = () => document.documentElement.getAttribute("data-view-switch");
 
@@ -73,32 +122,36 @@ afterEach(async () => {
 });
 
 describe("switchView", () => {
-  it("brings a document in from the end of the line, and the home screen back from the start", async () => {
+  it("moves only the home screen: out towards the start as a document opens, back from there as it closes", async () => {
     await prefer("no-preference");
     const { host, toggle } = canvas();
     toggle("open");
     expect(switching()).toBe("open");
-    await expect.poll(newView).toBeDefined();
-    const opening = newView() as Animation;
-    expect(opening.effect?.getTiming().duration).toBe(MOTION.view);
-    expect(from(opening)).toEqual([16, 0]);
+    await expect.poll(oldHome).toBeDefined();
+    const leaving = oldHome() as Animation;
+    expect(leaving.effect?.getTiming().duration).toBe(MOTION["exit-panel"]);
+    expect(to(leaving)).toEqual([-16, 0]);
+    // The page canvas is never captured, so the document draws live from the first frame.
+    expect(newView()).toBeUndefined();
     expect(host.textContent).toContain("Pages");
-    await opening.finished;
+    await leaving.finished;
     await expect.poll(switching).toBe(null);
     toggle("close");
-    await expect.poll(newView).toBeDefined();
-    expect(from(newView() as Animation)).toEqual([-16, 0]);
+    await expect.poll(newHome).toBeDefined();
+    const coming = newHome() as Animation;
+    expect(coming.effect?.getTiming().duration).toBe(MOTION.view);
+    expect(from(coming)).toEqual([-16, 0]);
     await expect.poll(() => host.textContent).toContain("Home");
   });
 
-  it("brings a document in from the left in a right-to-left page", async () => {
+  it("moves the home screen towards the right in a right-to-left page", async () => {
     await prefer("no-preference");
     document.documentElement.dir = "rtl";
     onTestFinished(() => document.documentElement.removeAttribute("dir"));
     const { toggle } = canvas();
     toggle("open");
-    await expect.poll(newView).toBeDefined();
-    expect(from(newView() as Animation)).toEqual([-16, 0]);
+    await expect.poll(oldHome).toBeDefined();
+    expect(to(oldHome() as Animation)).toEqual([16, 0]);
   });
 
   it("raises the Reader toggle's column a little as it fades in", async () => {
@@ -109,14 +162,14 @@ describe("switchView", () => {
     expect(from(newView() as Animation)).toEqual([0, 8]);
   });
 
-  it("captures only the canvas, so nothing else is frozen, and lets clicks through to the live page", async () => {
+  it("captures only the home screen, so nothing else is frozen, and lets clicks through to the live page", async () => {
     await prefer("no-preference");
     let clicks = 0;
     const { toggle } = canvas(() => {
       clicks += 1;
     });
     toggle("open");
-    await expect.poll(newView).toBeDefined();
+    await expect.poll(oldHome).toBeDefined();
     expect([...pseudoAnimations().keys()].some((p) => p.includes("(root)"))).toBe(false);
     // The pseudo-elements cover the window while the transition runs; the click reaches the page.
     const outside = document.querySelector("button") as HTMLButtonElement;
@@ -129,16 +182,6 @@ describe("switchView", () => {
 
   it("cross-fades a mode's toolbar row in place, leaving the canvas still", async () => {
     await prefer("no-preference");
-    function Modes({ control }: { control: Control }) {
-      const [edit, setEdit] = useState(false);
-      control.toggle = (kind) => switchView(() => setEdit((on) => !on), kind);
-      return (
-        <>
-          <div className="paper-reader-secondary">{edit ? "Edit tools" : "Read"}</div>
-          <main className="paper-reader-canvas">Pages</main>
-        </>
-      );
-    }
     const control: Control = { toggle: () => {} };
     renderIn(<Modes control={control} />);
     control.toggle("mode");
@@ -181,24 +224,6 @@ describe("switchView", () => {
 });
 
 describe("useViewSwitch", () => {
-  /** A screen that a store switches: the home screen, whose heading takes focus as it shows, or the document. */
-  function Screens({ store }: { store: { set?: (view: "home" | "document") => void } }) {
-    const [view, setView] = useState<"home" | "document">("document");
-    store.set = setView;
-    const shown = useViewSwitch(view, (a, b) => (a === b ? undefined : b === "document" ? "open" : "close"));
-    return <main className="paper-reader-canvas">{shown === "home" ? <Home /> : <p>Document</p>}</main>;
-  }
-
-  function Home() {
-    const heading = useRef<HTMLHeadingElement>(null);
-    useEffect(() => heading.current?.focus(), []);
-    return (
-      <h1 ref={heading} tabIndex={-1}>
-        Open a PDF
-      </h1>
-    );
-  }
-
   for (const motion of ["no-preference", "reduce"] as const) {
     it(`lands focus on the destination's heading after the switch (${motion})`, async () => {
       await prefer(motion);
@@ -214,8 +239,13 @@ describe("useViewSwitch", () => {
     await prefer("no-preference");
     const store: { set?: (view: "home" | "document") => void } = {};
     const host = renderIn(<Screens store={store} />);
+    // Each value the root's attribute takes, from the moment the store changes.
+    const kinds: (string | null)[] = [];
+    const observer = new MutationObserver(() => kinds.push(switching()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-view-switch"] });
+    onTestFinished(() => observer.disconnect());
     store.set?.("home");
-    await expect.poll(switching).toBe("close");
     await expect.poll(() => host.textContent).toBe("Open a PDF");
+    await expect.poll(() => kinds).toEqual(["close", null]);
   });
 });
