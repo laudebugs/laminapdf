@@ -276,7 +276,13 @@ mod tests {
         }"#;
         let read: Preferences = serde_json::from_str(old).unwrap();
         assert_eq!(
-            (read.theme, read.accent, read.page_appearance, read.single_keys, read.menu_descriptions),
+            (
+                read.theme,
+                read.accent,
+                read.page_appearance,
+                read.single_keys,
+                read.menu_descriptions
+            ),
             (UiTheme::System, Accent::Teal, None, true, false)
         );
         assert_eq!(
