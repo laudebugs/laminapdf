@@ -1,4 +1,4 @@
-import { MENU_SEPARATOR, type MenuEntry, type MenuNode } from "@laminapdf/ui";
+import { isMenuEntry, MENU_SEPARATOR, type MenuEntry, type MenuNode } from "@laminapdf/ui";
 import { describe, expect, it } from "vitest";
 import { arrangeMore } from "./more-menu.ts";
 
@@ -8,7 +8,7 @@ const item = (id: string): MenuEntry<string> => ({ id, label: id });
 /** The menu as text: items by id, "—" for a separator, a submenu as `name ▸ [its items]`. */
 function shape(nodes: readonly MenuNode<string>[]): unknown[] {
   return nodes.map((node) => {
-    if (!("kind" in node)) return node.id;
+    if (isMenuEntry(node)) return node.id;
     return node.kind === "separator" ? "—" : { [`${node.id} ▸`]: shape(node.items) };
   });
 }

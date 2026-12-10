@@ -164,31 +164,40 @@ export function isMenuEntry<Id extends string>(node: MenuNode<Id>): node is Menu
   return !("kind" in node);
 }
 
+/** Whether `node` is a separator. */
+function isSeparator<Id extends string>(node: MenuNode<Id> | undefined): node is MenuSeparator {
+  return node !== undefined && "kind" in node && node.kind === "separator";
+}
+
+/** Whether `node` is a submenu. */
+function isSubmenu<Id extends string>(node: MenuNode<Id>): node is Submenu<Id> {
+  return "kind" in node && node.kind === "submenu";
+}
+
 /**
  * `nodes` ready to draw: submenus left with no items are dropped, and so are separators at either
- * end or next to another, so a menu whose items come and go never shows a stray hairline.
+ * end or next to another, so a menu whose items come and go never shows a stray hairline. A
+ * submenu's own items are tidied too.
  */
 export function tidyMenu<Id extends string>(nodes: readonly MenuNode<Id>[]): MenuNode<Id>[] {
   const kept: MenuNode<Id>[] = [];
   for (const node of nodes) {
-    const tidied = "kind" in node && node.kind === "submenu" ? { ...node, items: tidyMenu(node.items) } : node;
-    if ("kind" in tidied && tidied.kind === "submenu" && tidied.items.length === 0) continue;
-    const isSeparator = "kind" in tidied && tidied.kind === "separator";
-    const followsSeparator = kept.length === 0 || kept.at(-1) === MENU_SEPARATOR;
-    if (isSeparator && followsSeparator) continue;
-    kept.push(isSeparator ? MENU_SEPARATOR : tidied);
+    const tidied = isSubmenu(node) ? { ...node, items: tidyMenu(node.items) } : node;
+    const isEmptySubmenu = isSubmenu(tidied) && tidied.items.length === 0;
+    const isStraySeparator = isSeparator(tidied) && (kept.length === 0 || isSeparator(kept.at(-1)));
+    if (!isEmptySubmenu && !isStraySeparator) kept.push(tidied);
   }
-  if (kept.at(-1) === MENU_SEPARATOR) kept.pop();
+  if (isSeparator(kept.at(-1))) kept.pop();
   return kept;
 }
 
 /**
- * A separator's React key: the id of the item or submenu before it, which `tidyMenu` guarantees
- * there is, so the key stays put as items around it come and go.
+ * A separator's React key in a tidied menu: the id of the item or submenu before it (`tidyMenu`
+ * never leaves a separator first), so the key stays put as items around it come and go.
  */
 export function separatorKey<Id extends string>(tidied: readonly MenuNode<Id>[], at: number): string {
-  const before = tidied[at - 1];
-  return `separator-after-${before !== undefined && "id" in before ? before.id : at}`;
+  const before = tidied[at - 1] as MenuEntry<Id> | Submenu<Id>;
+  return `separator-after-${before.id}`;
 }
 
 /**
@@ -256,7 +265,16 @@ function menuNodes<Id extends string>(
   platform: KeyPlatform,
   onAction: (id: Id) => void,
 ): ReactNode[] {
-  const tidied = tidyMenu(nodes);
+  // Tidied once at the top: tidyMenu tidies the submenus' items with it.
+  return drawTidied(tidyMenu(nodes), platform, onAction);
+}
+
+/** `menuNodes` for nodes `tidyMenu` has already tidied. */
+function drawTidied<Id extends string>(
+  tidied: readonly MenuNode<Id>[],
+  platform: KeyPlatform,
+  onAction: (id: Id) => void,
+): ReactNode[] {
   return tidied.map((node, at) => {
     if (isMenuEntry(node)) return menuItem(node, platform);
     if (node.kind === "separator") return <Separator key={separatorKey(tidied, at)} className="paper-menu-separator" />;
@@ -271,7 +289,7 @@ function menuNodes<Id extends string>(
         </MenuItem>
         <AriaPopover className="paper-popover paper-menu-popover" style={POPOVER_LAYER}>
           <AriaMenu className="paper-menu" aria-label={node.label} onAction={(key) => onAction(key as Id)}>
-            {menuNodes(node.items, platform, onAction)}
+            {drawTidied(node.items, platform, onAction)}
           </AriaMenu>
         </AriaPopover>
       </SubmenuTrigger>

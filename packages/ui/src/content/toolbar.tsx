@@ -126,32 +126,45 @@ function Shapes({ on, shape }: { on: boolean; shape: ContentShape }): ReactNode 
   );
 }
 
-/** The page marks commands the menu lists, with the words and icon each shows and what it does. */
+/**
+ * The page marks commands the menu lists, with the words and icon each shows and what it does;
+ * `startsGroup` puts a separator before Manage page marks…, which opens the marks already on the
+ * pages rather than adding one.
+ */
 const PAGE_MARKS_MENU = [
   {
     id: "edit.add-watermark",
     label: "pagemarks.menu.watermark",
     icon: "stamp",
     help: "pagemarks.menu.watermark.help",
+    startsGroup: false,
   },
   {
     id: "edit.add-header-footer",
     label: "pagemarks.menu.headerFooter",
     icon: "header-footer",
     help: "pagemarks.menu.headerFooter.help",
+    startsGroup: false,
   },
-  { id: "edit.add-bates", label: "pagemarks.menu.bates", icon: "bates-numbers", help: "pagemarks.menu.bates.help" },
+  {
+    id: "edit.add-bates",
+    label: "pagemarks.menu.bates",
+    icon: "bates-numbers",
+    help: "pagemarks.menu.bates.help",
+    startsGroup: false,
+  },
   {
     id: "edit.manage-page-marks",
     label: "pagemarks.menu.manage",
     icon: "settings",
     help: "pagemarks.menu.manage.help",
+    startsGroup: true,
   },
-] as const satisfies readonly { id: CommandId; label: string; icon: IconName; help: string }[];
+] as const satisfies readonly { id: CommandId; label: string; icon: IconName; help: string; startsGroup: boolean }[];
 
 /**
  * Page marks ▾: Watermark…, Header & footer… and Bates numbers…, which add a mark, then after a
- * separator Manage page marks…, which opens those already on the pages; each is its command's view.
+ * separator Manage page marks…; each is its command's view.
  */
 function PageMarksMenu(): ReactNode {
   const views = [
@@ -160,17 +173,21 @@ function PageMarksMenu(): ReactNode {
     useCommand(PAGE_MARKS_MENU[2].id),
     useCommand(PAGE_MARKS_MENU[3].id),
   ];
-  const shown = views.flatMap((view, i) => (view.availability.state === "hidden" ? [] : [{ view, at: i }]));
+  // Each mark with its command's view, by its place in the table, which is also its menu id.
+  const shown = PAGE_MARKS_MENU.flatMap((mark, at) => {
+    const view = views[at];
+    return view === undefined || view.availability.state === "hidden" ? [] : [{ mark, view, at }];
+  });
   if (shown.length === 0) return null;
   // The menu is off only when every command in it is, and says the first one's reason.
   const reasons = shown.flatMap(({ view }) =>
     view.availability.state === "disabled" ? [view.availability.reason] : [],
   );
   const reason = reasons.length === shown.length ? reasons[0] : undefined;
-  const items = shown.flatMap(({ view, at }): MenuNode<string>[] => {
-    const { label, icon, help } = PAGE_MARKS_MENU[at] ?? PAGE_MARKS_MENU[0];
-    const entry = commandEntry(String(at), view, { label: laterMessage(label), icon, help: laterMessage(help) });
-    return view.id === "edit.manage-page-marks" ? [MENU_SEPARATOR, entry] : [entry];
+  const items = shown.flatMap(({ mark, view, at }): MenuNode<string>[] => {
+    const words = { label: laterMessage(mark.label), icon: mark.icon, help: laterMessage(mark.help) };
+    const entry = commandEntry(String(at), view, words);
+    return mark.startsGroup ? [MENU_SEPARATOR, entry] : [entry];
   });
   return (
     <MenuTrigger>

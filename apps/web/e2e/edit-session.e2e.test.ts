@@ -1,11 +1,12 @@
 // The edit session in the built reader (todo E1d, Paper O01), in this run's browser: turning a
-// page from the More menu's Pages ▸, the More menu's groups fitting a 1,280 × 720 window (U9a), then undoing and redoing it with the keys, each step checked on the
-// page itself (it lies on its side, then stands again) and in the dirty indicators (the top bar's
-// save state and the tab's "•"); the History tab going back to the file as opened; closing with
+// page from the More menu's Pages ▸, then undoing and redoing it with the keys, each step checked
+// on the page itself (it lies on its side, then stands again) and in the dirty indicators (the top
+// bar's save state and the tab's "•"); the History tab going back to the file as opened; closing with
 // unsaved changes asks first, in the reader and in the browser, and closing a clean document
 // doesn't; and, in Chromium alone, the 500-step limit, which drops the oldest step and says so in
 // the History tab.
-// No CSP violation or other origin throughout.
+// It also checks that the More menu's groups fit a 1,280 × 720 window and that Pages ▸ opens by
+// the keys. No CSP violation or other origin throughout.
 
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
