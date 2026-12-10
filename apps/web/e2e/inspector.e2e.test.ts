@@ -57,13 +57,14 @@ async function openBytes(page: Page, name: string, bytes: Buffer): Promise<void>
 }
 
 /**
- * More › Inspect objects, once the document's later parts have loaded; waits for its counts. A
+ * More › Protect › Inspect objects, once the document's later parts have loaded; waits for its counts. A
  * wait that times out says what the page showed (a read's failure among its alerts) and its last
  * console errors, workers' included: the bomb's summary once never came in Firefox on CI.
  */
 async function inspect(watched: Watched): Promise<void> {
   const { page } = watched;
   await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Protect", exact: true }).click();
   await stuck(watched, "opening the inspector", () =>
     page.getByRole("menuitem", { name: "Inspect objects" }).click({ timeout: READ }),
   );
@@ -176,6 +177,7 @@ describe(`object inspector in ${BROWSER}`, () => {
     // Already open on Objects: asking again from Document properties shows the claims.
     await inspect(watched);
     await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "More file actions" }).click();
     await page.getByRole("menuitem", { name: "Document properties…" }).click({ timeout: READ });
     const dialog = page.getByRole("dialog", { name: "Document properties" });
     await dialog.getByRole("tab", { name: "File" }).click();

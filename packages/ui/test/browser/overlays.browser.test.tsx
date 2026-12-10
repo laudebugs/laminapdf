@@ -8,7 +8,10 @@ import {
   Dialog,
   type DialogProps,
   IconButton,
+  MENU_SEPARATOR,
   Menu,
+  MenuHelpShown,
+  type MenuNode,
   MenuTrigger,
   Popover,
   PopoverTrigger,
@@ -274,6 +277,106 @@ describe("Menu", () => {
   });
 });
 
+/** A More menu in groups: View settings, a separator, then Pages ▸ with two rotations and Print…. */
+const GROUPED: readonly MenuNode<string>[] = [
+  { id: "view", label: "View settings", help: "Zoom, layout and theme" },
+  MENU_SEPARATOR,
+  MENU_SEPARATOR,
+  {
+    kind: "submenu",
+    id: "pages",
+    label: "Pages",
+    items: [
+      { id: "rotate-right", label: "Rotate page right" },
+      { id: "rotate-left", label: "Rotate page left" },
+    ],
+  },
+  { kind: "submenu", id: "empty", label: "Nothing here", items: [] },
+  { id: "print", label: "Print…" },
+  MENU_SEPARATOR,
+];
+
+function GroupedMenu({ onAction, help = false }: { onAction: (id: string) => void; help?: boolean }) {
+  return (
+    <MenuHelpShown.Provider value={help}>
+      <MenuTrigger>
+        <IconButton label="More" icon="more" />
+        <Menu aria-label="More" items={GROUPED} onAction={onAction} platform="other" />
+      </MenuTrigger>
+    </MenuHelpShown.Provider>
+  );
+}
+
+const menus = () => [...document.querySelectorAll("[role=menu]")] as HTMLElement[];
+
+describe("A menu in groups, with a submenu", () => {
+  it("draws one separator between groups and none at either end, and drops an empty submenu", async () => {
+    renderIn(<GroupedMenu onAction={() => {}} />);
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const menu = role("menu") as HTMLElement;
+    const kinds = [...menu.children].map((child) => child.getAttribute("role"));
+    expect(kinds).toEqual(["menuitem", "separator", "menuitem", "menuitem"]);
+    expect(menu.textContent).not.toContain("Nothing here");
+    const pages = menu.querySelector("[aria-haspopup]") as HTMLElement;
+    expect(pages.textContent).toContain("Pages");
+    expect(pages.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("opens the submenu with the right arrow, closes it with the left, and runs an item chosen in it", async () => {
+    const onAction = vi.fn();
+    renderIn(<GroupedMenu onAction={onAction} />);
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused().textContent).toContain("Pages");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => menus().length).toBe(2);
+    await expect.poll(() => focused().textContent).toContain("Rotate page right");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect.poll(() => menus().length).toBe(1);
+    await expect.poll(() => focused().textContent).toContain("Pages");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => focused().textContent).toContain("Rotate page right");
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{Enter}");
+    expect(onAction).toHaveBeenCalledExactlyOnceWith("rotate-left");
+    // Choosing in the submenu closes the whole menu.
+    await expect.poll(() => menus().length).toBe(0);
+  });
+
+  it("opens the submenu under the pointer, beside its item, and runs the item clicked in it", async () => {
+    const onAction = vi.fn();
+    renderIn(<GroupedMenu onAction={onAction} />);
+    await userEvent.click(document.querySelector("button") as HTMLElement);
+    const pages = (role("menu") as HTMLElement).querySelector("[aria-haspopup]") as HTMLElement;
+    await userEvent.hover(pages);
+    await expect.poll(() => menus().length).toBe(2);
+    await settled();
+    const submenu = menus()[1] as HTMLElement;
+    expect(submenu.getBoundingClientRect().left).toBeGreaterThanOrEqual(pages.getBoundingClientRect().right - 1);
+    const left = [...submenu.querySelectorAll("[role=menuitem]")].find((i) => i.textContent?.includes("left"));
+    await userEvent.click(left as HTMLElement);
+    expect(onAction).toHaveBeenCalledExactlyOnceWith("rotate-left");
+    await expect.poll(() => menus().length).toBe(0);
+  });
+
+  it("shows an item's help only while descriptions in menus are on", async () => {
+    renderIn(<GroupedMenu onAction={() => {}} />);
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    expect(role("menu")?.textContent).not.toContain("Zoom, layout and theme");
+    cleanup();
+    renderIn(<GroupedMenu onAction={() => {}} help />);
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const view = focused();
+    const line = view.querySelector(".paper-menu-reason") as HTMLElement;
+    expect(line.textContent).toBe("Zoom, layout and theme");
+    expect(view.getAttribute("aria-describedby")).toContain(line.id);
+  });
+});
+
 describe("A disabled item's reason", () => {
   it("wraps within the menu's width instead of widening it", async () => {
     const reason =
@@ -523,6 +626,18 @@ describe.each(["light", "dark", "high-contrast"] as const)("axe with each overla
         .map((id) => document.getElementById(id));
       for (const extra of item.querySelectorAll("kbd, .paper-menu-reason")) expect(described).toContain(extra);
     }
+    await check({ "label-content-name-mismatch": { enabled: false } });
+  });
+
+  it("menu with a separator, help lines and an open submenu", async () => {
+    document.documentElement.dataset.theme = theme;
+    renderIn(<GroupedMenu onAction={() => {}} help />, { theme });
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => menus().length).toBe(2);
+    // As above: the help line is the item's description, not part of its name.
     await check({ "label-content-name-mismatch": { enabled: false } });
   });
 

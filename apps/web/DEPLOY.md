@@ -60,6 +60,14 @@ Only a `web-v*` tag deploys production. Deploys to one Worker run one at a time,
 
 The workflow creates all three Workers itself, so the Cloudflare dashboard needs no setup.
 
+## Launching the channels
+
+Until the Beta and Stable channels launch, the reader hides Install Lamina PDF…, even in a browser that offers an install. The release that launches them turns it on:
+
+1. Set `CHANNELS_LAUNCHED` to `true` in `src/launch.ts`, and change its test in `src/launch.test.ts` to expect the switch on.
+2. Check on the pull request's preview, in Chromium, that More › More file actions › Install Lamina PDF… appears and installs the reader.
+3. Tag the release as above.
+
 ## Previews after a pull request closes
 
 Wrangler has no command to delete a preview alias, so a closed pull request's preview stays reachable until Cloudflare drops its version from the Worker's history. A preview holds only the reader's public files, so a stale one exposes nothing.

@@ -20,7 +20,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, type Watched } from "./reader.ts";
+import { clean, fromMore, load, serious, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 const GOLDEN = new URL("../../../fixtures/golden/", import.meta.url);
@@ -42,7 +42,7 @@ async function more(page: Page, name: string): Promise<void> {
 
 /** Opens Document properties and waits for its form. */
 async function properties(page: Page) {
-  await more(page, "Document properties…");
+  await fromMore(page, "Document properties…", "More file actions");
   const dialog = page.getByRole("dialog", { name: "Document properties" });
   await dialog.getByLabel("Title").waitFor();
   return dialog;
@@ -288,7 +288,7 @@ describe(`document properties in ${BROWSER}`, () => {
     problems.push(...(await serious(page)));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    await more(page, "What Lamina PDF can do");
+    await fromMore(page, "What Lamina PDF can do", "Help");
     await page.getByRole("heading", { name: "What Lamina PDF can read, write and round-trip" }).waitFor();
     problems.push(...(await serious(page)));
     expect(problems).toEqual([]);
@@ -298,7 +298,7 @@ describe(`document properties in ${BROWSER}`, () => {
   it("opens the capability page over the document, filters it, and goes back to the document", async () => {
     const watched = await opened("metadata.pdf");
     const { page } = watched;
-    await more(page, "What Lamina PDF can do");
+    await fromMore(page, "What Lamina PDF can do", "Help");
     await page.getByRole("heading", { name: "What Lamina PDF can read, write and round-trip" }).waitFor();
     expect(new URL(page.url()).pathname).toBe("/capabilities");
     const table = page.getByRole("table");

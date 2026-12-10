@@ -20,12 +20,13 @@ import {
   Text,
   Toolbar,
 } from "react-aria-components";
+import { commandEntry } from "../commands/menu-entry.js";
 import { type CommandView, useCommand } from "../commands/react.js";
 import type { CommandId } from "../commands/types.js";
 import { useDisabledReason } from "../components/disabled-reason.js";
 import { ToolToggle } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
-import { POPOVER_LAYER } from "../overlays/popover.js";
+import { MENU_SEPARATOR, Menu, type MenuNode, POPOVER_LAYER } from "../overlays/popover.js";
 import {
   CONTENT_SHAPE_ICONS,
   CONTENT_SHAPES,
@@ -125,15 +126,33 @@ function Shapes({ on, shape }: { on: boolean; shape: ContentShape }): ReactNode 
   );
 }
 
-/** The page marks commands the menu lists, with the words each shows. */
+/** The page marks commands the menu lists, with the words and icon each shows and what it does. */
 const PAGE_MARKS_MENU = [
-  { id: "edit.add-watermark", label: "pagemarks.menu.watermark" },
-  { id: "edit.add-header-footer", label: "pagemarks.menu.headerFooter" },
-  { id: "edit.add-bates", label: "pagemarks.menu.bates" },
-  { id: "edit.manage-page-marks", label: "pagemarks.menu.manage" },
-] as const;
+  {
+    id: "edit.add-watermark",
+    label: "pagemarks.menu.watermark",
+    icon: "stamp",
+    help: "pagemarks.menu.watermark.help",
+  },
+  {
+    id: "edit.add-header-footer",
+    label: "pagemarks.menu.headerFooter",
+    icon: "header-footer",
+    help: "pagemarks.menu.headerFooter.help",
+  },
+  { id: "edit.add-bates", label: "pagemarks.menu.bates", icon: "bates-numbers", help: "pagemarks.menu.bates.help" },
+  {
+    id: "edit.manage-page-marks",
+    label: "pagemarks.menu.manage",
+    icon: "settings",
+    help: "pagemarks.menu.manage.help",
+  },
+] as const satisfies readonly { id: CommandId; label: string; icon: IconName; help: string }[];
 
-/** Page marks ▾: Watermark…, Header & footer…, Bates numbers…, then Manage page marks…; each is its command's view. */
+/**
+ * Page marks ▾: Watermark…, Header & footer… and Bates numbers…, which add a mark, then after a
+ * separator Manage page marks…, which opens those already on the pages; each is its command's view.
+ */
 function PageMarksMenu(): ReactNode {
   const views = [
     useCommand(PAGE_MARKS_MENU[0].id),
@@ -148,6 +167,11 @@ function PageMarksMenu(): ReactNode {
     view.availability.state === "disabled" ? [view.availability.reason] : [],
   );
   const reason = reasons.length === shown.length ? reasons[0] : undefined;
+  const items = shown.flatMap(({ view, at }): MenuNode<string>[] => {
+    const { label, icon, help } = PAGE_MARKS_MENU[at] ?? PAGE_MARKS_MENU[0];
+    const entry = commandEntry(String(at), view, { label: laterMessage(label), icon, help: laterMessage(help) });
+    return view.id === "edit.manage-page-marks" ? [MENU_SEPARATOR, entry] : [entry];
+  });
   return (
     <MenuTrigger>
       <AriaButton
@@ -159,29 +183,13 @@ function PageMarksMenu(): ReactNode {
         <span>{laterMessage("pagemarks.menu")}</span>
         <Icon name="chevron-down" size={16} />
       </AriaButton>
-      <AriaPopover className="paper-popover paper-menu-popover" placement="bottom start" style={POPOVER_LAYER}>
-        <AriaMenu
-          className="paper-menu"
-          aria-label={laterMessage("pagemarks.menu")}
-          onAction={(key) => views[Number(key)]?.run()}
-        >
-          {shown.map(({ view, at }) => (
-            <MenuItem
-              key={view.id}
-              id={String(at)}
-              textValue={laterMessage(PAGE_MARKS_MENU[at]?.label ?? "pagemarks.menu")}
-              isDisabled={view.availability.state === "disabled"}
-              className="paper-menu-item"
-            >
-              {/* The icon column's space, as \`menuItem\` keeps it: without it the label falls into the 16 px column. */}
-              <span className="paper-menu-icon" />
-              <Text slot="label" className="paper-menu-label">
-                {laterMessage(PAGE_MARKS_MENU[at]?.label ?? "pagemarks.menu")}
-              </Text>
-            </MenuItem>
-          ))}
-        </AriaMenu>
-      </AriaPopover>
+      <Menu
+        aria-label={laterMessage("pagemarks.menu")}
+        items={items}
+        onAction={(key) => views[Number(key)]?.run()}
+        // None of them has a shortcut, so how chips are written doesn't matter.
+        platform="other"
+      />
     </MenuTrigger>
   );
 }

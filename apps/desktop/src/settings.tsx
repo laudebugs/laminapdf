@@ -71,6 +71,8 @@ interface Preferences {
   readonly motion: Motion;
   /** Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4). */
   readonly singleKeys: boolean;
+  /** Settings › Appearance: whether menu items show a line saying what they do. */
+  readonly menuDescriptions: boolean;
   /** Settings › Graphics (Linux): the WebKitGTK workarounds the next start runs with. */
   readonly graphics: Graphics;
 }
@@ -97,6 +99,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   pageLayout: "continuous",
   motion: "system",
   singleKeys: true,
+  menuDescriptions: false,
   graphics: "automatic",
 };
 
@@ -228,6 +231,39 @@ function useShellSections({
 }
 
 /**
+ * The preferences' part that is `@laminapdf/ui`'s `Appearance`, and the change Settings ›
+ * Appearance makes to it, sent to the main process as only the fields that changed.
+ */
+function useAppearancePreferences(
+  preferences: Preferences,
+  patch: (update: Partial<Preferences>) => void,
+): { appearance: Appearance; changeAppearance: (next: Appearance) => void } {
+  const appearance = useMemo<Appearance>(
+    () => ({
+      theme: preferences.theme,
+      accent: preferences.accent,
+      motion: preferences.motion,
+      singleKeys: preferences.singleKeys,
+      menuDescriptions: preferences.menuDescriptions,
+    }),
+    [preferences.theme, preferences.accent, preferences.motion, preferences.singleKeys, preferences.menuDescriptions],
+  );
+  const changeAppearance = useCallback(
+    (next: Appearance) => {
+      const diff: { -readonly [K in keyof Appearance]?: Appearance[K] } = {};
+      if (next.theme !== appearance.theme) diff.theme = next.theme;
+      if (next.accent !== appearance.accent) diff.accent = next.accent;
+      if (next.motion !== appearance.motion) diff.motion = next.motion;
+      if (next.singleKeys !== appearance.singleKeys) diff.singleKeys = next.singleKeys;
+      if (next.menuDescriptions !== appearance.menuDescriptions) diff.menuDescriptions = next.menuDescriptions;
+      if (Object.keys(diff).length > 0) patch(diff);
+    },
+    [appearance, patch],
+  );
+  return { appearance, changeAppearance };
+}
+
+/**
  * Applies theme, accent, motion and page appearance to the document root and `viewer`, registers
  * Settings › Appearance and accessibility, builds the View popover, and exposes the view commands
  * and their checked state.
@@ -247,32 +283,13 @@ function useDesktopAppearance(
     undefined,
     forced,
   );
-  const appearance = useMemo<Appearance>(
-    () => ({
-      theme: preferences.theme,
-      accent: preferences.accent,
-      motion: preferences.motion,
-      singleKeys: preferences.singleKeys,
-    }),
-    [preferences.theme, preferences.accent, preferences.motion, preferences.singleKeys],
-  );
+  const { appearance, changeAppearance } = useAppearancePreferences(preferences, patch);
   const effectiveMotion = useMotion(shell, preferences.motion);
   useEffect(() => {
     applyAppearance(document.documentElement, { ...appearance, motion: effectiveMotion });
   }, [appearance, effectiveMotion]);
   usePageAppearanceValue(viewer, pageAppearance);
   usePageLayoutValue(viewer, preferences.pageLayout);
-  const changeAppearance = useCallback(
-    (next: Appearance) => {
-      const diff: { -readonly [K in keyof Appearance]?: Appearance[K] } = {};
-      if (next.theme !== appearance.theme) diff.theme = next.theme;
-      if (next.accent !== appearance.accent) diff.accent = next.accent;
-      if (next.motion !== appearance.motion) diff.motion = next.motion;
-      if (next.singleKeys !== appearance.singleKeys) diff.singleKeys = next.singleKeys;
-      if (Object.keys(diff).length > 0) patch(diff);
-    },
-    [appearance, patch],
-  );
   const setSingleKeys = useCallback((singleKeys: boolean) => patch({ singleKeys }), [patch]);
   const pickPageAppearance = usePageAppearancePicker(latestRef, patch, toasts, forced);
   useSettingsSection(

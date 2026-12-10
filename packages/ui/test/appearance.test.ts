@@ -34,23 +34,39 @@ function element(): Root & { attrs: Map<string, string> } {
 
 describe("the appearance", () => {
   it("is the default with nothing stored, a damaged entry or unknown values", () => {
-    for (const stored of [null, "", "{", "[]", "3", '{"theme":"sepia","accent":"red","motion":1,"singleKeys":"no"}']) {
+    for (const stored of [
+      null,
+      "",
+      "{",
+      "[]",
+      "3",
+      '{"theme":"sepia","accent":"red","motion":1,"singleKeys":"no","menuDescriptions":1}',
+    ]) {
       expect(parseAppearance(stored), String(stored)).toEqual(DEFAULT_APPEARANCE);
     }
   });
 
   it("keeps each known value it finds", () => {
-    expect(parseAppearance('{"theme":"dark","accent":"plum","motion":"reduce","singleKeys":false}')).toEqual({
+    expect(
+      parseAppearance('{"theme":"dark","accent":"plum","motion":"reduce","singleKeys":false,"menuDescriptions":true}'),
+    ).toEqual({
       theme: "dark",
       accent: "plum",
       motion: "reduce",
       singleKeys: false,
+      menuDescriptions: true,
     });
   });
 
   it("sets data-theme, data-accent and data-motion, and leaves the theme to the system when asked", () => {
     const root = element();
-    applyAppearance(root, { theme: "high-contrast", accent: "green", motion: "reduce", singleKeys: true });
+    applyAppearance(root, {
+      theme: "high-contrast",
+      accent: "green",
+      motion: "reduce",
+      singleKeys: true,
+      menuDescriptions: false,
+    });
     expect(Object.fromEntries(root.attrs)).toEqual({
       "data-theme": "high-contrast",
       "data-accent": "green",

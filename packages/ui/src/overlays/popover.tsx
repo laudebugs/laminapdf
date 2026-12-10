@@ -5,7 +5,7 @@
 import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { SPACE } from "@laminapdf/tokens";
-import { type CSSProperties, type ReactNode, type RefObject, useContext, useId, useMemo } from "react";
+import { type CSSProperties, createContext, type ReactNode, type RefObject, useContext, useId, useMemo } from "react";
 import {
   Dialog as AriaDialog,
   Menu as AriaMenu,
@@ -15,6 +15,8 @@ import {
   MenuItem,
   OverlayTriggerStateContext,
   type Placement,
+  Separator,
+  SubmenuTrigger,
   Text,
 } from "react-aria-components";
 import { type KeyPlatform, ShortcutChip, type ShortcutKeys } from "../components/shortcut-chip.js";
@@ -126,16 +128,81 @@ export interface MenuEntry<Id extends string> {
   disabledReason?: string;
   /** A line under the label, such as a tab's page; `disabledReason` takes its place while disabled. */
   description?: string;
+  /**
+   * What the item does, in one line under the label, shown only while Settings › Appearance ›
+   * Show descriptions in menus is on (`MenuHelpShown`); `description` and `disabledReason` win.
+   */
+  help?: string;
   /** A destructive action: shown in the danger colour. Put it last. */
   isDestructive?: boolean;
 }
+
+/** A hairline between two groups of a menu's items. */
+export interface MenuSeparator {
+  readonly kind: "separator";
+}
+
+/** The one separator every menu shares. */
+export const MENU_SEPARATOR: MenuSeparator = { kind: "separator" };
+
+/** An item that opens a menu of its own to the side, marked with a chevron (▸). */
+export interface Submenu<Id extends string> {
+  readonly kind: "submenu";
+  /** Its key among the menu's items; never passed to `onAction`. */
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: IconName;
+  /** The submenu's items, in order. */
+  readonly items: readonly MenuNode<Id>[];
+}
+
+/** What a menu holds: items, separators between groups of them, and submenus. */
+export type MenuNode<Id extends string> = MenuEntry<Id> | MenuSeparator | Submenu<Id>;
+
+/** Whether `node` is an item rather than a separator or a submenu. */
+export function isMenuEntry<Id extends string>(node: MenuNode<Id>): node is MenuEntry<Id> {
+  return !("kind" in node);
+}
+
+/**
+ * `nodes` ready to draw: submenus left with no items are dropped, and so are separators at either
+ * end or next to another, so a menu whose items come and go never shows a stray hairline.
+ */
+export function tidyMenu<Id extends string>(nodes: readonly MenuNode<Id>[]): MenuNode<Id>[] {
+  const kept: MenuNode<Id>[] = [];
+  for (const node of nodes) {
+    const tidied = "kind" in node && node.kind === "submenu" ? { ...node, items: tidyMenu(node.items) } : node;
+    if ("kind" in tidied && tidied.kind === "submenu" && tidied.items.length === 0) continue;
+    const isSeparator = "kind" in tidied && tidied.kind === "separator";
+    const followsSeparator = kept.length === 0 || kept.at(-1) === MENU_SEPARATOR;
+    if (isSeparator && followsSeparator) continue;
+    kept.push(isSeparator ? MENU_SEPARATOR : tidied);
+  }
+  if (kept.at(-1) === MENU_SEPARATOR) kept.pop();
+  return kept;
+}
+
+/**
+ * A separator's React key: the id of the item or submenu before it, which `tidyMenu` guarantees
+ * there is, so the key stays put as items around it come and go.
+ */
+export function separatorKey<Id extends string>(tidied: readonly MenuNode<Id>[], at: number): string {
+  const before = tidied[at - 1];
+  return `separator-after-${before !== undefined && "id" in before ? before.id : at}`;
+}
+
+/**
+ * Whether menu items show their `help` line: Settings › Appearance › Show descriptions in menus.
+ * The app provides it around everything that opens a menu; off when left out.
+ */
+export const MenuHelpShown = createContext(false);
 
 /** Props of `Menu`. */
 export interface MenuProps<Id extends string> {
   /** The menu's name, usually its button's. */
   "aria-label": string;
-  /** The items, in order. */
-  items: readonly MenuEntry<Id>[];
+  /** The items, in order, with separators between groups and submenus for the rarer ones. */
+  items: readonly MenuNode<Id>[];
   /** Called with the chosen item's id; the menu then closes. */
   onAction: (id: Id) => void;
   /** How shortcut chips are written: the platform the app runs on. */
@@ -150,9 +217,11 @@ export interface MenuProps<Id extends string> {
 export function menuItem<Id extends string>(item: MenuEntry<Id>, platform: KeyPlatform): ReactNode {
   return (
     <MenuItem
+      key={item.id}
       id={item.id}
       textValue={item.label}
       className="paper-menu-item"
+      isDisabled={item.isDisabled === true}
       data-destructive={item.isDestructive === true || undefined}
     >
       {item.icon === undefined ? <span className="paper-menu-icon" /> : <Icon name={item.icon} />}
@@ -161,13 +230,53 @@ export function menuItem<Id extends string>(item: MenuEntry<Id>, platform: KeyPl
       </Text>
       {/* The chip is React Aria's Keyboard, which a menu item links with aria-describedby. */}
       {item.shortcut === undefined ? null : <ShortcutChip keys={item.shortcut} platform={platform} />}
-      {(item.disabledReason ?? item.description) === undefined ? null : (
-        <Text slot="description" className="paper-menu-reason">
-          {item.disabledReason ?? item.description}
-        </Text>
-      )}
+      <ItemLine item={item} />
     </MenuItem>
   );
+}
+
+/** The line under an item's label: why it is disabled, its description, or its help while help is shown. */
+function ItemLine({ item }: { item: MenuEntry<string> }): ReactNode {
+  const helpShown = useContext(MenuHelpShown);
+  const line = item.disabledReason ?? item.description ?? (helpShown ? item.help : undefined);
+  if (line === undefined) return null;
+  return (
+    <Text slot="description" className="paper-menu-reason">
+      {line}
+    </Text>
+  );
+}
+
+/**
+ * `nodes` as a menu's children: items, `Separator`s, and submenus that open to the side, each its
+ * own menu in a popover. `onAction` is given to every submenu, so an item chosen at any depth runs.
+ */
+export function menuNodes<Id extends string>(
+  nodes: readonly MenuNode<Id>[],
+  platform: KeyPlatform,
+  onAction: (id: Id) => void,
+): ReactNode[] {
+  const tidied = tidyMenu(nodes);
+  return tidied.map((node, at) => {
+    if (isMenuEntry(node)) return menuItem(node, platform);
+    if (node.kind === "separator") return <Separator key={separatorKey(tidied, at)} className="paper-menu-separator" />;
+    return (
+      <SubmenuTrigger key={node.id}>
+        <MenuItem id={node.id} textValue={node.label} className="paper-menu-item paper-submenu-item">
+          {node.icon === undefined ? <span className="paper-menu-icon" /> : <Icon name={node.icon} />}
+          <Text slot="label" className="paper-menu-label">
+            {node.label}
+          </Text>
+          <Icon name="chevron-right" />
+        </MenuItem>
+        <AriaPopover className="paper-popover paper-menu-popover" style={POPOVER_LAYER}>
+          <AriaMenu className="paper-menu" aria-label={node.label} onAction={(key) => onAction(key as Id)}>
+            {menuNodes(node.items, platform, onAction)}
+          </AriaMenu>
+        </AriaPopover>
+      </SubmenuTrigger>
+    );
+  });
 }
 
 /** A menu in a popover, opened by the button of its `MenuTrigger`. Arrows move, letters jump, Escape closes. */
@@ -192,11 +301,9 @@ export function Menu<Id extends string>({
           className="paper-menu"
           aria-label={label}
           {...(note === undefined ? {} : { "aria-describedby": noteId })}
-          items={items}
-          disabledKeys={items.filter((i) => i.isDisabled === true).map((i) => i.id)}
           onAction={(key) => onAction(key as Id)}
         >
-          {(item) => menuItem(item, platform)}
+          {menuNodes(items, platform, onAction)}
         </AriaMenu>
         {note === undefined ? null : (
           <p id={noteId} className="paper-menu-note">

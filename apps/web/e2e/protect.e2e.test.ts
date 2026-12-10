@@ -145,9 +145,12 @@ async function fromMore(page: Page, name: string): Promise<void> {
     .poll(
       async () => {
         await page.getByRole("button", { name: "More" }).first().click();
+        const protect = page.getByRole("menuitem", { name: "Protect", exact: true });
+        if (await protect.isVisible()) await protect.click();
         const item = page.getByRole("menuitem", { name });
         if (await item.isVisible()) return true;
-        await page.keyboard.press("Escape");
+        // Escape closes one menu at a time: the submenu, then More.
+        for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
         return false;
       },
       { timeout: 20_000 },

@@ -77,8 +77,7 @@ describe(`cursors in ${BROWSER}`, () => {
     await page.getByRole("dialog", { name: "Settings" }).waitFor();
     found.push(...(await wrong(page, "settings", 5)));
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "More" }).first().click();
-    await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
+    await fromMore(page, "Keyboard shortcuts", "Help");
     await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
     found.push(...(await wrong(page, "shortcuts", 1)));
     await page.keyboard.press("Escape");

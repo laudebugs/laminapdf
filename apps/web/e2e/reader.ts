@@ -37,12 +37,24 @@ export const HTML_CACHE = "public, max-age=0, must-revalidate";
 /** Vite's hashed files under /assets/ never change. */
 export const ASSET_CACHE = "public, max-age=31536000, immutable";
 
+/** The More menu's submenus, by name, and what each holds. */
+export type MoreSubmenu =
+  /** Rotate page right and left. */
+  | "Pages"
+  /** Sanitise document…, Redact…, Protect document… and Inspect objects. */
+  | "Protect"
+  /** Document properties…, Open another file… and Install Lamina PDF…. */
+  | "More file actions"
+  /** Keyboard shortcuts, What Lamina PDF can do and Privacy. */
+  | "Help";
+
 /**
  * Chooses `name` from the top bar's More menu, where View settings, Reader mode, Reader settings
- * and the Link tool are.
+ * and the Link tool are; through its submenu `within` when the item is in one.
  */
-export async function fromMore(page: Page, name: string | RegExp): Promise<void> {
+export async function fromMore(page: Page, name: string | RegExp, within?: MoreSubmenu): Promise<void> {
   await page.getByRole("button", { name: "More" }).first().click();
+  if (within !== undefined) await page.getByRole("menuitem", { name: within, exact: true }).click();
   await page.getByRole("menuitem", { name }).click();
 }
 

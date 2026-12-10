@@ -59,8 +59,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     await page.getByRole("dialog", { name: "Settings" }).waitFor();
     found.settings = await serious(page);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "More" }).first().click();
-    await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
+    await fromMore(page, "Keyboard shortcuts", "Help");
     await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
     found.shortcuts = await serious(page);
     await page.keyboard.press("Escape");

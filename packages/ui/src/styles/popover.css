@@ -77,6 +77,21 @@
     color: var(--paper-disabled);
   }
 
+  /* A hairline between groups (§7.26), inset 6 px at each side. */
+  .paper-menu-separator {
+    flex: none;
+    block-size: var(--paper-border-width);
+    margin: var(--paper-space-4) var(--paper-space-6);
+    border: none;
+    background: var(--paper-hairline);
+  }
+
+  /* A submenu's item ends with Chevron right; it keeps the focused look while its submenu is open,
+     so the eye can follow where the submenu came from. */
+  .paper-submenu-item[data-open]:not([data-focused]) {
+    background-color: var(--paper-accent-tint);
+  }
+
   .paper-menu-note {
     max-inline-size: 18rem;
     margin: 0;
@@ -98,6 +113,10 @@
   @media (forced-colors: active) {
     .paper-popover {
       border-color: CanvasText;
+    }
+
+    .paper-menu-separator {
+      background: CanvasText;
     }
 
     .paper-menu-item[data-focused] {

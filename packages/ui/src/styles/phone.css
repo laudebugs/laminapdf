@@ -113,4 +113,19 @@
   .paper-sheet-menu .paper-menu-item {
     min-block-size: var(--paper-target-min-touch);
   }
+
+  /* A submenu laid open in the sheet: its name as an overline header, indented to the labels. */
+  .paper-sheet-menu-section {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .paper-sheet-menu .paper-menu-header {
+    padding: var(--paper-space-8) var(--paper-space-10) var(--paper-space-4)
+      calc(var(--paper-space-10) * 2 + var(--paper-icon-size-label));
+    font: var(--paper-type-overline);
+    letter-spacing: var(--paper-type-overline-letter-spacing);
+    text-transform: uppercase;
+    color: var(--paper-muted);
+  }
 }

@@ -1,10 +1,12 @@
 // Installing the reader (R15): the browser's own install prompt, deferred when it offers one
-// (`beforeinstallprompt`, Chromium), so the reader can show it from More › Install Lamina PDF…
-// rather than the browser's banner; gone once the reader is installed. Where the browser fires no
-// such event (Firefox, Safari) there is no item: their own menus install sites.
+// (`beforeinstallprompt`, Chromium), so the reader can show it from More › More file actions ›
+// Install Lamina PDF… rather than the browser's banner; gone once the reader is installed. Where
+// the browser fires no such event (Firefox, Safari) there is no item: their own menus install
+// sites. Until the channels launch (launch.ts) there is no item anywhere.
 
 import { type CommandId, type ExternalStore, InstallDialog, useStoreState } from "@laminapdf/ui";
 import { type ReactNode, useState } from "react";
+import { offersInstall } from "../launch.ts";
 
 /** The event's own interface (not in TypeScript's DOM library). */
 interface InstallPromptEvent extends Event {
@@ -62,13 +64,16 @@ export function installPrompt(): InstallPrompt {
   return pagePrompt;
 }
 
-/** Whether the More menu offers Install, its dialog, and the `app.install` handler. */
+/**
+ * Whether the More menu offers Install, its dialog, and the `app.install` handler. Until the
+ * launch switch is on (launch.ts), it offers nothing, whatever the browser does.
+ */
 export function useInstall(prompt: InstallPrompt = installPrompt()): {
   available: boolean;
   dialog: ReactNode;
   actions: Readonly<Partial<Record<CommandId, () => void>>>;
 } {
-  const available = useStoreState(prompt, (s) => s);
+  const available = offersInstall(useStoreState(prompt, (s) => s));
   const [open, setOpen] = useState(false);
   return {
     available,
