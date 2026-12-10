@@ -7,12 +7,11 @@ describe("the launch switch", () => {
   });
 
   it("keeps Install out while it is off, even when the browser offers one", () => {
-    expect(offersInstall(true)).toBe(false);
-    expect(offersInstall(true, false)).toBe(false);
+    expect(offersInstall({ launched: false, browserOffers: true })).toBe(false);
   });
 
   it("offers Install once it is on, only while the browser offers one", () => {
-    expect(offersInstall(true, true)).toBe(true);
-    expect(offersInstall(false, true)).toBe(false);
+    expect(offersInstall({ launched: true, browserOffers: true })).toBe(true);
+    expect(offersInstall({ launched: true, browserOffers: false })).toBe(false);
   });
 });

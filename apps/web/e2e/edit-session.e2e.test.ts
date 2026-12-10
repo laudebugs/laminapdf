@@ -130,7 +130,9 @@ describe(`the edit session in ${BROWSER}`, () => {
     await more.getByRole("menuitem", { name: "Pages", exact: true }).waitFor();
     const top = await more.evaluate((menu) => ({
       items: [...menu.children].map((child) =>
-        child.getAttribute("role") === "separator" ? "—" : (child.querySelector(".paper-menu-label")?.textContent ?? ""),
+        child.getAttribute("role") === "separator"
+          ? "—"
+          : (child.querySelector(".paper-menu-label")?.textContent ?? ""),
       ),
       scrolls: menu.scrollHeight > menu.clientHeight,
     }));

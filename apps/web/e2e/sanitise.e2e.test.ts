@@ -59,6 +59,7 @@ async function fromMore(page: Page): Promise<Locator> {
     .poll(
       async () => {
         await page.getByRole("button", { name: "More" }).first().click();
+        await page.getByRole("menu", { name: "More" }).waitFor();
         const protect = page.getByRole("menuitem", { name: "Protect", exact: true });
         if (await protect.isVisible()) await protect.click();
         const item = page.getByRole("menuitem", { name: "Sanitise document…" });

@@ -7,6 +7,6 @@
 export const CHANNELS_LAUNCHED = false;
 
 /** Whether the reader offers Install Lamina PDF…: once the channels have launched, and while the browser offers an install. */
-export function offersInstall(browserOffers: boolean, launched: boolean = CHANNELS_LAUNCHED): boolean {
+export function offersInstall({ launched, browserOffers }: { launched: boolean; browserOffers: boolean }): boolean {
   return launched && browserOffers;
 }

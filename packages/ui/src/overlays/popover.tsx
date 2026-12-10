@@ -251,7 +251,7 @@ function ItemLine({ item }: { item: MenuEntry<string> }): ReactNode {
  * `nodes` as a menu's children: items, `Separator`s, and submenus that open to the side, each its
  * own menu in a popover. `onAction` is given to every submenu, so an item chosen at any depth runs.
  */
-export function menuNodes<Id extends string>(
+function menuNodes<Id extends string>(
   nodes: readonly MenuNode<Id>[],
   platform: KeyPlatform,
   onAction: (id: Id) => void,

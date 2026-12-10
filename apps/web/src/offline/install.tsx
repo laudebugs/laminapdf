@@ -6,7 +6,7 @@
 
 import { type CommandId, type ExternalStore, InstallDialog, useStoreState } from "@laminapdf/ui";
 import { type ReactNode, useState } from "react";
-import { offersInstall } from "../launch.ts";
+import { CHANNELS_LAUNCHED, offersInstall } from "../launch.ts";
 
 /** The event's own interface (not in TypeScript's DOM library). */
 interface InstallPromptEvent extends Event {
@@ -73,7 +73,8 @@ export function useInstall(prompt: InstallPrompt = installPrompt()): {
   dialog: ReactNode;
   actions: Readonly<Partial<Record<CommandId, () => void>>>;
 } {
-  const available = offersInstall(useStoreState(prompt, (s) => s));
+  const browserOffers = useStoreState(prompt, (s) => s);
+  const available = offersInstall({ launched: CHANNELS_LAUNCHED, browserOffers });
   const [open, setOpen] = useState(false);
   return {
     available,

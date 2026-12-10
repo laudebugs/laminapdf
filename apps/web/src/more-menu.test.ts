@@ -24,6 +24,8 @@ const EVERY_ITEM = [
   "rotate-right",
   "rotate-left",
   "link",
+  "redact-phone",
+  "form-design-phone",
   "save-copy",
   "export",
   "print",
@@ -47,9 +49,10 @@ describe("the More menu's arrangement", () => {
       "—",
       "history",
       "link",
+      "form-design-phone",
       "—",
       { "more.pages ▸": ["rotate-right", "rotate-left"] },
-      { "more.protect ▸": ["sanitise", "redact", "protect", "inspect"] },
+      { "more.protect ▸": ["sanitise", "redact", "redact-phone", "protect", "inspect"] },
       "—",
       "save-copy",
       "export",
@@ -63,8 +66,10 @@ describe("the More menu's arrangement", () => {
     ]);
   });
 
-  it("starts a phone's sheet with Undo and Redo, whose top bar has Undo alone", () => {
-    expect(shape(arrangeMore(EVERY_ITEM, true)).slice(0, 3)).toEqual(["undo", "redo", "—"]);
+  it("starts a phone's sheet with Redo, as its top bar has Undo alone", () => {
+    const sheet = shape(arrangeMore(EVERY_ITEM, true));
+    expect(sheet.slice(0, 3)).toEqual(["redo", "—", "rotate"]);
+    expect(sheet).not.toContain("undo");
   });
 
   it("keeps an item the layout doesn't place, in a last group of its own", () => {

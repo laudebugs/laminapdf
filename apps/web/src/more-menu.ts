@@ -1,7 +1,7 @@
 // The More menu's shape (UI/UX plan U9, direction C): a short top level in groups, with the rarer
 // items a level down in Pages ▸, Protect ▸, More file actions ▸ and Help ▸. The top bar puts View
 // settings and Reader mode before it, in its first group. Undo and Redo are on the top bar, so
-// they leave the menu, except on a phone, whose bar has room for Undo alone.
+// they leave the menu; a phone's bar has Undo alone, so its sheet starts with Redo.
 
 import { MENU_SEPARATOR, type MenuEntry, type MenuNode, message, tidyMenu } from "@laminapdf/ui";
 
@@ -55,18 +55,21 @@ function moreLayout(): readonly Place[] {
   ];
 }
 
-/** The items a phone's More sheet starts with: its top bar has Undo, and only while there is a step. */
-const PHONE_ONLY = ["undo", "redo"] as const;
+/** Items the top bar has, which the menu leaves out. */
+const ON_THE_TOP_BAR = ["undo", "redo"] as const;
+
+/** What a phone's More sheet starts with: its top bar has Undo, while there is a step, but no Redo. */
+const PHONE_FIRST = ["redo"] as const;
 
 /**
- * `entries` in the More menu's groups and submenus. On a phone, Undo and Redo come first; elsewhere
- * they stay out. An entry the layout doesn't place goes in a last group of its own, so no item is
+ * `entries` in the More menu's groups and submenus, without Undo and Redo, except a phone's Redo,
+ * which comes first. An entry the layout doesn't place goes in a last group of its own, so no item is
  * ever lost from the menu. Submenus with nothing in them, and the separators they leave, are dropped.
  */
 export function arrangeMore<Id extends string>(entries: readonly MenuEntry<Id>[], phone: boolean): MenuNode<Id>[] {
   const byId = new Map(entries.map((entry) => [entry.id as string, entry]));
-  const layout: readonly Place[] = phone ? [...PHONE_ONLY, MENU_SEPARATOR, ...moreLayout()] : moreLayout();
-  const placed = new Set<string>(PHONE_ONLY);
+  const layout: readonly Place[] = phone ? [...PHONE_FIRST, MENU_SEPARATOR, ...moreLayout()] : moreLayout();
+  const placed = new Set<string>(ON_THE_TOP_BAR);
   const take = (id: string): MenuEntry<Id>[] => {
     placed.add(id);
     const entry = byId.get(id);
