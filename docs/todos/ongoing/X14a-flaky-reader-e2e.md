@@ -36,7 +36,7 @@ In the week of 2026-12-03, WebKit failed 47 of 147 browser runs and Firefox and 
 
 **Out of scope** (and which todo covers it)
 
-- Running e2e files in parallel ([X14f](X14f-parallel-e2e-files.md))
+- Running e2e files in parallel ([X14f](../ready/X14f-parallel-e2e-files.md))
 
 ## Tasks
 
