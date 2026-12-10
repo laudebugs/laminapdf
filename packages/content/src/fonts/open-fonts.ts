@@ -1,4 +1,4 @@
-// A file's open-source fonts (todo U9c, issue #1081). Most PDFs hold their fonts as subsets, only the
+// A file's open-source fonts (issue #1081). Most PDFs hold their fonts as subsets, only the
 // letters their pages show, so a new letter typed into such text has no glyph. When the font is
 // open source, the reader can get it whole from the open-fonts mirror on its own origin
 // (`@laminapdf/fonts/open`): this reads a family and face from a font's PDF name, matches it
@@ -115,15 +115,15 @@ export function matchOpenFont(index: OpenFontIndex, name: string): OpenMatch | u
 }
 
 /** The key a face's state and its registry ids are kept under. */
-function keyOf(match: OpenMatch): string {
+export function openFontKey(match: OpenMatch): string {
   return `${match.family.id}:${faceKey(match.face)}`;
 }
 
-/** Reads a URL's bytes: `fetch` unless a test says otherwise. */
-export type OpenFontFetch = (url: string, signal: AbortSignal) => Promise<Uint8Array>;
+/** Reads a URL's bytes, until `signal` aborts, if one is given: `fetch` unless a test says otherwise. */
+export type OpenFontFetch = (url: string, signal?: AbortSignal) => Promise<Uint8Array>;
 
-async function fetchBytes(url: string, signal: AbortSignal): Promise<Uint8Array> {
-  const answer = await fetch(url, { signal });
+async function fetchBytes(url: string, signal?: AbortSignal): Promise<Uint8Array> {
+  const answer = await fetch(url, { signal: signal ?? null });
   if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
   return new Uint8Array(await answer.arrayBuffer());
 }
@@ -151,18 +151,21 @@ export class OpenFonts {
    * A failed fetch is tried again next time; until then no font is offered.
    */
   load(): Promise<OpenFontIndex | undefined> {
-    this.#loading ??= this.#fetch(new URL(OPEN_FONTS_INDEX, this.#base).href, new AbortController().signal).then(
-      (bytes) => {
-        this.#index = JSON.parse(new TextDecoder().decode(bytes)) as OpenFontIndex;
-        return this.#index;
-      },
-      (error: unknown) => {
-        console.warn("The open fonts' index didn't load", error);
-        this.#loading = undefined;
-        return undefined;
-      },
-    );
+    this.#loading ??= this.#readIndex();
     return this.#loading;
+  }
+
+  async #readIndex(): Promise<OpenFontIndex | undefined> {
+    try {
+      const bytes = await this.#fetch(new URL(OPEN_FONTS_INDEX, this.#base).href);
+      this.#index = JSON.parse(new TextDecoder().decode(bytes)) as OpenFontIndex;
+      return this.#index;
+    } catch (error) {
+      // A fetch that failed, or an index that isn't JSON: the next load tries again.
+      console.warn("The open fonts' index didn't load", error);
+      this.#loading = undefined;
+      return undefined;
+    }
   }
 
   /** Whether the index has loaded. */
@@ -177,13 +180,13 @@ export class OpenFonts {
 
   /** Where getting `match` stands, or undefined before it was asked for. */
   state(match: OpenMatch): OpenFontState | undefined {
-    return this.#states.get(keyOf(match));
+    return this.#states.get(openFontKey(match));
   }
 
   /** The registry ids of the face the font called `name` is, once fetched: the fallback chain puts them first. */
   idsFor(name: string): readonly string[] {
     const match = this.match(name);
-    return match === undefined ? [] : (this.#ids.get(keyOf(match)) ?? []);
+    return match === undefined ? [] : (this.#ids.get(openFontKey(match)) ?? []);
   }
 
   /**
@@ -191,8 +194,8 @@ export class OpenFonts {
    * family's name and the face, in the files' paths, are sent. `progress` hears each file arrive.
    * Cancelling, or a failed fetch, leaves nothing added.
    */
-  async get(match: OpenMatch, progress: () => void): Promise<void> {
-    const key = keyOf(match);
+  async download(match: OpenMatch, progress: () => void): Promise<void> {
+    const key = openFontKey(match);
     if (this.#states.get(key)?.kind === "ready" || this.#aborts.has(key)) return;
     const abort = new AbortController();
     this.#aborts.set(key, abort);
@@ -220,7 +223,10 @@ export class OpenFonts {
       this.#ids.set(key, this.#registry.addOpen(match.family.family, files));
       this.#states.set(key, { kind: "ready" });
     } catch (error) {
-      if (abort.signal.aborted) return;
+      // Cancelled: cancel already put the offer back.
+      if (this.#aborts.get(key) !== abort) return;
+      // One file failed: the others' fetches stop too.
+      abort.abort();
       console.warn(`Getting ${match.family.family} failed`, error);
       this.#states.set(key, { kind: "failed" });
     } finally {
@@ -230,7 +236,7 @@ export class OpenFonts {
 
   /** Stops getting `match`: what arrived is dropped, and the offer stands again. */
   cancel(match: OpenMatch): void {
-    const key = keyOf(match);
+    const key = openFontKey(match);
     this.#aborts.get(key)?.abort();
     this.#aborts.delete(key);
     this.#states.delete(key);

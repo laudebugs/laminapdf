@@ -2434,19 +2434,17 @@ const EN = {
   "content.text.missing.body": "Remove it, or add a font file that has it.",
   "content.text.wholeFont": "{family} · the whole font",
   "content.openFont.found":
-    "This block uses {family}, but the file holds only the letters it shows, so new ones can’t be typed.",
+    "This block uses {family}, but the file holds only the letters it shows, so you can’t type new ones.",
   "content.openFont.licence": "{family} is open source ({licence}).",
   "content.openFont.licence.OFL-1.1": "SIL Open Font License",
   "content.openFont.licence.Apache-2.0": "Apache License 2.0",
-  "content.openFont.licence.MIT": "MIT License",
   "content.openFont.get": "Get {family}",
   "content.openFont.source":
-    "From lamina’s own copy of the open fonts, which it builds from Fontsource. Only the font’s name is sent.",
+    "From lamina’s own copy of the open fonts, which it builds from Fontsource. Only the font’s name and style are sent.",
   "content.openFont.getting": "Getting {family}…",
   "content.openFont.cancel": "Cancel",
-  "content.openFont.ready": "Every letter can be typed now.",
-  "content.openFont.ready.detail":
-    "It is saved into the file as a subset, like the bundled fonts, and kept on this device for other files.",
+  "content.openFont.ready": "You can type any letter {family} has.",
+  "content.openFont.ready.detail": "lamina saves the letters you type in the file, as a subset of {family}.",
   "content.openFont.failed":
     "lamina couldn’t get {family}. Check your connection and try again. The text is unchanged.",
   "content.openFont.retry": "Try again",

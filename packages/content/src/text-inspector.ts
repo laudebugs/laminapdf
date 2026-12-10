@@ -2,6 +2,7 @@
 // (Paper A04), and what each of its fields does: one change, one op, one undo step. Apart from the
 // DOM, so the notice and the facts it reads off a run can be tested in Node.
 
+import { OPEN_LICENCES } from "@laminapdf/fonts/open";
 import type { ContentTextRun } from "@laminapdf/sdk";
 import type { OpenFontOffer, ParagraphInspectorProps, ParagraphNotice } from "@laminapdf/ui/editing";
 import { laterList, laterMessage } from "@laminapdf/ui/editing";
@@ -87,16 +88,13 @@ function refusalReason(pick: TextPick, plan: TextPlan | undefined): string | und
   return why === undefined || why === null ? undefined : String(why);
 }
 
-/** The licences the open-fonts mirror takes, in words. */
-const LICENCE_WORDS = ["OFL-1.1", "Apache-2.0", "MIT"] as const;
-
 /** A licence's name in words, or its SPDX id for one the catalogue doesn't name. */
 function licenceWords(licence: string): string {
-  const known = LICENCE_WORDS.find((id) => id === licence);
+  const known = OPEN_LICENCES.find((id) => id === licence);
   return known === undefined ? licence : laterMessage(`content.openFont.licence.${known}`);
 }
 
-/** The bundled font that looks closest to the standard font a font name is nearest. */
+/** A bundled look-alike for each standard family: the near match offered for a font that isn't open source. */
 const NEAR_BUNDLED = { helvetica: "lamina-sans", times: "newsreader", courier: "jetbrains-mono" } as const;
 
 /** The mirror's font the run is set in, once got whole: what the font select's first option says. */
@@ -106,9 +104,9 @@ function wholeFontOf(controller: ContentController, run: ContentTextRun | undefi
 }
 
 /**
- * The offer of the run's font whole (the open fonts canvas, direction A): for a subset of a font
- * the mirror has, Get it, its progress, then Ready until Done; for a subset of one it hasn't,
- * once typing needs letters the file lacks, a font file or a bundled font that looks close.
+ * The offer of the run's font whole: for a subset of a font the mirror has, Get it, its
+ * progress, then Ready until Done; for a subset of one it hasn't, once typing needs letters the
+ * file lacks, a font file or a bundled font that looks close.
  */
 function openFontOffer(
   controller: ContentController,
@@ -138,11 +136,11 @@ function openFontOffer(
     };
   }
   const family = match.family.family;
-  const get = () => void controller.getOpenFont(match);
+  const download = () => void controller.downloadOpenFont(match);
   const state = controller.openFonts.state(match);
   switch (state?.kind) {
     case undefined:
-      return { kind: "found", family, licence: licenceWords(match.family.licence), onGet: get };
+      return { kind: "found", family, licence: licenceWords(match.family.licence), onGet: download };
     case "getting":
       return {
         kind: "getting",
@@ -152,11 +150,11 @@ function openFontOffer(
         onCancel: () => controller.cancelOpenFont(match),
       };
     case "ready":
-      return controller.openFontDone(family)
+      return controller.isOpenFontOfferDismissed(match)
         ? undefined
-        : { kind: "ready", family, onDone: () => controller.doneWithOpenFont(family) };
+        : { kind: "ready", family, onDone: () => controller.dismissOpenFontOffer(match) };
     case "failed":
-      return { kind: "failed", family, onGet: get };
+      return { kind: "failed", family, onGet: download };
   }
 }
 

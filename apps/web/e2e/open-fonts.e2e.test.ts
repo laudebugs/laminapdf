@@ -1,4 +1,4 @@
-// The edit-text inspector's offer of a file's open-source font (todo U9c), in the built reader, with
+// The edit-text inspector's offer of a file's open-source font, in the built reader, with
 // the real mouse and keyboard. text-latin.pdf sets its lines in a subset of Noto Sans, which the
 // open-fonts mirror has: Get Noto Sans fetches the face's files from the reader's own origin, and
 // a letter the subset lacks is then typed and saved in a new subset of the same font. The same file
@@ -141,7 +141,7 @@ describe(`the open fonts in the edit-text inspector (${BROWSER})`, () => {
     expect(new Set(watched.mirror)).toEqual(new Set(["/open-fonts.json"]));
 
     await get.click();
-    await inspector.getByText("Every letter can be typed now.").waitFor({ timeout: 30_000 });
+    await inspector.getByText("You can type any letter Noto Sans has.").waitFor({ timeout: 30_000 });
     const files = watched.mirror.filter((path) => path !== "/open-fonts.json");
     expect(files.length).toBeGreaterThan(0);
     for (const file of files)

@@ -1,11 +1,11 @@
-// The open-fonts mirror (todo U9c, issue #1081): the WOFF files of the pinned Fontsource packages
+// The open-fonts mirror (issue #1081): the WOFF files of the pinned Fontsource packages
 // in package.json's devDependencies, copied onto the reader's own origin, and an index of their
 // families. The edit-text inspector offers a file's open-source font whole from here, so the reader
 // never calls Fontsource or a CDN: only the font's name, in the file's path, reaches our server.
 //
 // pnpm checks each package's tarball against the lockfile's integrity hash when it installs it;
 // this copies the files unchanged, so the served bytes are Fontsource's. A package whose licence
-// isn't open (OFL-1.1, Apache-2.0 or MIT) or that reserves a font name fails the build: the reader
+// isn't open (OFL-1.1 or Apache-2.0) or that reserves a font name fails the build: the reader
 // embeds a subset of the font in the files people save, and a reserved name would forbid that.
 
 import { readFile } from "node:fs/promises";
@@ -14,15 +14,13 @@ import { dirname, join } from "node:path";
 import {
   faceKey,
   OPEN_FONTS_INDEX,
+  OPEN_LICENCES,
   type OpenFace,
   type OpenFamily,
   type OpenFontIndex,
   openFontFile,
 } from "@laminapdf/fonts/open";
 import type { Plugin } from "vite";
-
-/** The licences the mirror takes. */
-const OPEN_LICENCES = new Set(["OFL-1.1", "Apache-2.0", "MIT"]);
 
 /** What a Fontsource package's metadata.json says of its family. */
 interface FontsourceMetadata {
@@ -52,8 +50,19 @@ async function fontsourcePackages(): Promise<string[]> {
 }
 
 /**
- * The family package `name` holds, checked: an open licence with no reserved font name. Its
- * metadata lists the faces and subsets; a file it lists that the package lacks fails the copy.
+ * Whether an OFL licence reserves a font name. The names follow the copyright lines, before the
+ * licence's own text, which defines the term and so names it too: any mention there counts,
+ * however it is spelled or broken across lines.
+ */
+export function reservesAName(licence: string): boolean {
+  const header = licence.split("This Font Software is licensed under")[0] ?? licence;
+  return /reserved\s+font\s+names?/i.test(header);
+}
+
+/**
+ * Reads the family that package `name` holds, and checks it has an open licence with no reserved
+ * font name. Its metadata lists the faces and subsets; a file it lists that the package lacks
+ * fails the copy.
  *
  * @throws when the package fails a check, naming it.
  */
@@ -62,8 +71,9 @@ async function readFamily(name: string): Promise<MirroredFamily> {
   const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { version: string };
   const metadata = JSON.parse(await readFile(join(root, "metadata.json"), "utf8")) as FontsourceMetadata;
   const licence = metadata.license.type;
-  if (!OPEN_LICENCES.has(licence)) throw new Error(`${name}: its licence, ${licence}, isn't one the mirror takes`);
-  if (/Reserved Font Name\s+"/.test(await readFile(join(root, "LICENSE"), "utf8"))) {
+  if (!OPEN_LICENCES.some((open) => open === licence))
+    throw new Error(`${name}: its licence, ${licence}, isn't one the mirror takes`);
+  if (reservesAName(await readFile(join(root, "LICENSE"), "utf8"))) {
     throw new Error(`${name}: its licence reserves a font name, so a subset of it can't keep its name`);
   }
   const folder = `open-fonts/${metadata.id}-${version}/`;

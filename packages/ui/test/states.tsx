@@ -2938,7 +2938,7 @@ const content: Example[] = [
   },
   {
     component: "ParagraphInspector",
-    state: "an open-source font got whole: every letter can be typed",
+    state: "an open-source font got whole: any letter it has can be typed",
     element: () => (
       <ParagraphInspector
         {...PARAGRAPH}

@@ -1,8 +1,7 @@
-// The edit-text inspector's offer of a file's open-source font (todo U9c, the open fonts canvas's
-// direction A): most PDFs hold a font's letters only as far as their pages need, so new letters
-// can't be typed in it. When the font is open source, the offer gets it whole: found, getting,
-// ready, or failed; a font that isn't open source gets a file or a near match instead.
-
+// The edit-text inspector's offer of a file's open-source font: most PDFs hold a font's letters
+// only as far as their pages need, so new letters can't be typed in it. When the font is open
+// source, the offer gets it whole: found, getting, ready, or failed; a font that isn't open source
+// gets a file or a near match instead.
 import { Icon } from "@laminapdf/icons/react";
 import type { ReactNode } from "react";
 import { Button } from "../components/button.js";
@@ -28,7 +27,7 @@ export type OpenFontOffer =
       readonly total: number;
       readonly onCancel: () => void;
     }
-  /** Every letter can be typed now; Done puts the offer away. */
+  /** The person can type any letter the font has; Done puts the offer away. */
   | { readonly kind: "ready"; readonly family: string; readonly onDone: () => void }
   /** The fetch failed (offline, say): the text is unchanged, and Get can be tried again. */
   | { readonly kind: "failed"; readonly family: string; readonly onGet: () => void }
@@ -85,9 +84,9 @@ export function OpenFontPanel({ offer }: { readonly offer: OpenFontOffer | undef
       return (
         <section className="paper-open-font" data-open-font="ready" data-tone="positive">
           <p className="paper-open-font-text paper-open-font-ready" role="status">
-            <Icon name="positive" /> {laterMessage("content.openFont.ready")}
+            <Icon name="positive" /> {laterMessage("content.openFont.ready", { family })}
           </p>
-          <p className="paper-open-font-note">{laterMessage("content.openFont.ready.detail")}</p>
+          <p className="paper-open-font-note">{laterMessage("content.openFont.ready.detail", { family })}</p>
           <Button size={30} variant="primary" onPress={offer.onDone}>
             {laterMessage("content.done")}
           </Button>

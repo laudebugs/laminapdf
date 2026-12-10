@@ -1,4 +1,4 @@
-// A file's open-source fonts (todo U9c): reading a family and face from a font's PDF name, matching
+// A file's open-source fonts: reading a family and face from a font's PDF name, matching
 // it against the open-fonts mirror's index, unwrapping the mirror's WOFF files, and getting a face
 // whole into the registry, where only text set in that font takes it.
 import { readFileSync } from "node:fs";
@@ -139,10 +139,10 @@ describe("a WOFF file", () => {
 function mirror(fail: (url: string) => boolean = () => false) {
   const requests: string[] = [];
   const woff = woffOf(NOTO_SANS);
-  const fetchFile = async (url: string, signal: AbortSignal) => {
+  const fetchFile = async (url: string, signal?: AbortSignal) => {
     requests.push(url);
     await Promise.resolve();
-    if (signal.aborted) throw new Error("aborted");
+    if (signal?.aborted) throw new Error("aborted");
     if (fail(url)) throw new Error("offline");
     return url.endsWith(".json") ? new TextEncoder().encode(JSON.stringify(INDEX)) : woff;
   };
@@ -158,7 +158,7 @@ describe("getting a font whole", () => {
     const match = fonts.match("TBIQOH+NotoSans-Regular");
     expect(match).toBeDefined();
     if (match === undefined) return;
-    await fonts.get(match, () => undefined);
+    await fonts.download(match, () => undefined);
     expect(requests).toEqual([
       "https://app.example/open-fonts.json",
       "https://app.example/open-fonts/noto-sans-5.3.0/noto-sans-latin-400-normal.woff",
@@ -173,7 +173,7 @@ describe("getting a font whole", () => {
     const match = fonts.match("TBIQOH+NotoSans-Regular");
     if (match === undefined) throw new Error("no match");
     const steps: string[] = [];
-    await fonts.get(match, () => steps.push(JSON.stringify(fonts.state(match))));
+    await fonts.download(match, () => steps.push(JSON.stringify(fonts.state(match))));
     expect(steps.at(-1)).toBe(JSON.stringify({ kind: "getting", done: 2, total: 2 }));
     const whole = fonts.idsFor("TBIQOH+NotoSans-Regular");
     expect(whole).toHaveLength(2);
@@ -193,13 +193,13 @@ describe("getting a font whole", () => {
     await offline.fonts.load();
     const match = offline.fonts.match("TBIQOH+NotoSans-Regular");
     if (match === undefined) throw new Error("no match");
-    await offline.fonts.get(match, () => undefined);
+    await offline.fonts.download(match, () => undefined);
     expect(offline.fonts.state(match)).toEqual({ kind: "failed" });
     expect(offline.registry.list().some((f) => f.source === "open")).toBe(false);
 
     const { fonts, registry } = mirror();
     await fonts.load();
-    const getting = fonts.get(match, () => undefined);
+    const getting = fonts.download(match, () => undefined);
     fonts.cancel(match);
     await getting;
     expect(fonts.state(match)).toBeUndefined();
@@ -214,5 +214,33 @@ describe("getting a font whole", () => {
     up = true;
     expect(await fonts.load()).toEqual(INDEX);
     expect(fonts.indexed).toBe(true);
+  });
+  it("tries again after an index that isn't JSON", async () => {
+    let calls = 0;
+    const registry = new FontRegistry({ bundled: [] });
+    const fonts = new OpenFonts(registry, "https://app.example/", async () => {
+      calls += 1;
+      return new TextEncoder().encode(calls === 1 ? "<html>" : JSON.stringify(INDEX));
+    });
+    expect(await fonts.load()).toBeUndefined();
+    expect(await fonts.load()).toEqual(INDEX);
+  });
+
+  it("stops fetching a face's other files once one of them fails", async () => {
+    const aborted: string[] = [];
+    const registry = new FontRegistry({ bundled: [] });
+    const fonts = new OpenFonts(registry, "https://app.example/", async (url, signal) => {
+      if (url.endsWith(".json")) return new TextEncoder().encode(JSON.stringify(INDEX));
+      if (url.includes("-latin-ext-")) throw new Error("offline");
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+      aborted.push(url);
+      throw new Error("aborted");
+    });
+    await fonts.load();
+    const match = fonts.match("TBIQOH+NotoSans-Regular");
+    if (match === undefined) throw new Error("no match");
+    await fonts.download(match, () => undefined);
+    expect(fonts.state(match)).toEqual({ kind: "failed" });
+    expect(aborted).toEqual(["https://app.example/open-fonts/noto-sans-5.3.0/noto-sans-latin-400-normal.woff"]);
   });
 });

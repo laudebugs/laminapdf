@@ -52,18 +52,18 @@ export async function sfntFromWoff(woff: Uint8Array): Promise<Uint8Array> {
     if (table.offset + table.storedLength > woff.length) throw new Error("a WOFF table runs past the file's end");
     tables.push(table);
   }
-  const datas = await Promise.all(
+  const unwrapped = await Promise.all(
     tables.map(async (table) => {
       const stored = woff.subarray(table.offset, table.offset + table.storedLength);
       const data = table.storedLength < table.length ? await inflate(stored) : stored;
       if (data.length !== table.length) throw new Error("a WOFF table inflated to the wrong length");
-      return data;
+      return { table, data };
     }),
   );
 
   const directoryEnd = SFNT_HEADER_BYTES + SFNT_ENTRY_BYTES * count;
   const padded = (length: number) => (length + 3) & ~3;
-  const size = datas.reduce((total, data) => total + padded(data.length), directoryEnd);
+  const size = unwrapped.reduce((total, { data }) => total + padded(data.length), directoryEnd);
   const sfnt = new Uint8Array(size);
   const out = new DataView(sfnt.buffer);
   const searchRange = floorPowerOfTwo(count) * SFNT_ENTRY_BYTES;
@@ -73,8 +73,7 @@ export async function sfntFromWoff(woff: Uint8Array): Promise<Uint8Array> {
   out.setUint16(8, Math.log2(searchRange / SFNT_ENTRY_BYTES));
   out.setUint16(10, count * SFNT_ENTRY_BYTES - searchRange);
   let offset = directoryEnd;
-  tables.forEach((table, i) => {
-    const data = datas[i] ?? new Uint8Array();
+  unwrapped.forEach(({ table, data }, i) => {
     const at = SFNT_HEADER_BYTES + SFNT_ENTRY_BYTES * i;
     out.setUint32(at, table.tag);
     out.setUint32(at + 4, table.checksum);

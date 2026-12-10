@@ -227,9 +227,9 @@ describe("what an edit would do, before it is made", () => {
           substitutions: report.substitutions.map((s) => ({ ...s, kind: "subset" })),
         } as typeof report;
       },
-      chain: async (primary, text, own) => {
-        owns.push(own);
-        return host.chain(primary, text, own);
+      chain: async (primary, text, runFontName) => {
+        owns.push(runFontName);
+        return host.chain(primary, text, runFontName);
       },
     };
     const plan = await planText(whole, 0, run(0, [0, 0, 10, 10], "x", { fontName: "ABCDEF+Inter-Regular" }), "č");

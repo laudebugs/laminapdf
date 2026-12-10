@@ -58,7 +58,7 @@ const IGNORABLE: readonly (readonly [number, number])[] = [
  * can't be a fallback (the core embeds every fallback), so only bundled and added fonts follow,
  * the preferred ones before the others (`PdfFont.preferred` says why), each group in the order the picker
  * lists them. A character the primary font has needs nothing; one it lacks takes the first fallback that has
- * it, which then covers every later character it has too. `whole` names the files of the text's
+ * it, which then covers every later character it has too. `openFontIds` names the files of the text's
  * own font got whole from the open-fonts mirror: they draw every character they have, even one
  * the primary font has (for text in the file's own font, the primary only stands in for its look),
  * and only text set in that font takes them.
@@ -67,13 +67,13 @@ export function fallbackChain(
   choices: readonly FontChoice[],
   primary: string,
   text: string,
-  whole: readonly string[] = [],
+  openFontIds: readonly string[] = [],
 ): FallbackPlan {
   const first = choices.find((font) => font.id === primary);
   const fonts = [primary];
   const missing: string[] = [];
   const others = choices.filter((font) => font.source !== "standard" && font.source !== "open" && font.id !== primary);
-  const own = choices.filter((font) => whole.includes(font.id));
+  const openChoices = choices.filter((font) => openFontIds.includes(font.id));
   const candidates = [...others.filter((font) => font.preferred), ...others.filter((font) => !font.preferred)];
   /** The fallback for a character the primary font lacks: one already in the chain if it has it. */
   const fallbackFor = (codePoint: number) =>
@@ -82,9 +82,10 @@ export function fallbackChain(
   for (const character of new Set([...text])) {
     const codePoint = character.codePointAt(0) ?? 0;
     if (drawsNothing(codePoint)) continue;
-    const ownWhole = own.find((font) => covers(font.coverage, codePoint));
-    if (ownWhole === undefined && first && covers(first.coverage, codePoint)) continue;
-    const chosen = ownWhole ?? fallbackFor(codePoint);
+    // The file's own font, got whole, draws whatever it has: the primary only stands in for its look.
+    const openFont = openChoices.find((font) => covers(font.coverage, codePoint));
+    if (openFont === undefined && first && covers(first.coverage, codePoint)) continue;
+    const chosen = openFont ?? fallbackFor(codePoint);
     if (!chosen) {
       if (!missing.includes(character)) missing.push(character);
     } else if (!fonts.includes(chosen.id)) {

@@ -196,9 +196,9 @@
     outline-offset: var(--paper-focus-ring-offset);
   }
 
-  /* The offer of a block's whole font (todo U9c, the open fonts canvas's direction A): a framed
-     box in the accent's tint while it offers or gets the font, the plain surface for the rest. The
-     main button spans the box, as an inspector's main action spans the panel. */
+  /* The offer of a block's whole font: a framed box in the accent's tint while it offers or gets
+     the font, the plain surface for the rest. The main button spans the box, as an inspector's
+     main action spans the panel. */
   .paper-open-font {
     display: flex;
     flex-direction: column;

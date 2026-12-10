@@ -1,8 +1,11 @@
-// The open-fonts mirror's shape (todo U9c, issue #1081): the reader's build copies the font files of
+// The open-fonts mirror's shape (issue #1081): the reader's build copies the font files of
 // pinned Fontsource packages onto the app's own origin and writes an index of their families. The
 // reader fetches the index, and a family's files only when the person asks for that font. The
 // build (apps/web/plugins/open-fonts.ts) writes what this module describes, and the reader
 // (@laminapdf/content) reads it, so both name the files the same way.
+
+/** The licences the mirror takes, as SPDX ids: those ADR 0019 allows for fonts. Its build refuses any other. */
+export const OPEN_LICENCES = ["OFL-1.1", "Apache-2.0"] as const;
 
 /** The index's path on the app's origin. */
 export const OPEN_FONTS_INDEX = "open-fonts.json";

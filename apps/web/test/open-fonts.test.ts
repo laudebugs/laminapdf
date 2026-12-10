@@ -1,13 +1,12 @@
-// The open-fonts mirror the build writes (todo U9c): every pinned Fontsource package's family in the
+// The open-fonts mirror the build writes: every pinned Fontsource package's family in the
 // index, each with an open licence, and a file in the package for every face and subset it lists.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import type { OpenFontIndex } from "@laminapdf/fonts/open";
-import { openFontFile } from "@laminapdf/fonts/open";
+import { OPEN_LICENCES, type OpenFontIndex, openFontFile } from "@laminapdf/fonts/open";
 import type { Plugin } from "vite";
 import { describe, expect, it } from "vitest";
-import { openFonts } from "../plugins/open-fonts.ts";
+import { openFonts, reservesAName } from "../plugins/open-fonts.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -27,7 +26,7 @@ describe("the open-fonts mirror", () => {
     const { files, index } = await emitted();
     expect(index.families.map((f) => f.family)).toContain("Inter");
     for (const family of index.families) {
-      expect(["OFL-1.1", "Apache-2.0", "MIT"]).toContain(family.licence);
+      expect(OPEN_LICENCES).toContain(family.licence);
       expect(family.folder).toMatch(new RegExp(`^open-fonts/${family.id}-\\d+\\.\\d+\\.\\d+/$`));
       expect(files.has(`${family.folder}LICENSE.txt`), family.id).toBe(true);
       for (const face of family.faces) {
@@ -48,5 +47,15 @@ describe("the open-fonts mirror", () => {
     const source = join(dirname(require.resolve("@fontsource/inter/package.json")), "files", name);
     expect(existsSync(source)).toBe(true);
     expect(files.get(`${inter.folder}${name}`)).toEqual(readFileSync(source));
+  });
+
+  it("refuses a licence that reserves a font name, however it is written, and passes the OFL's own text", () => {
+    const body =
+      'This Font Software is licensed under the SIL Open Font License, Version 1.1.\n"Reserved Font Name" refers to any names specified as such.';
+    expect(reservesAName(`Copyright 2010 Someone, with Reserved Font Name "Lato".\n\n${body}`)).toBe(true);
+    expect(reservesAName(`Copyright 2010 Someone, with Reserved Font Names\n“Lora” and “Lora Sans”.\n\n${body}`)).toBe(
+      true,
+    );
+    expect(reservesAName(`Copyright 2016 The Inter Project Authors\n\n${body}`)).toBe(false);
   });
 });

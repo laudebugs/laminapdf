@@ -300,12 +300,12 @@ export interface PlanHost {
   readonly plan: (page: number, run: TextRunRef, text: string, fonts?: readonly string[]) => Promise<TextEditReport>;
   /**
    * The fonts for `text` set like `primary`, named for an op, and the characters none of them
-   * draws. `own` is the run's font name: its whole font, when the person got it, comes first.
+   * draws. `runFontName` is the run's font name: its whole font, when the person got it, comes first.
    */
   readonly chain: (
     primary: string,
     text: string,
-    own: string,
+    runFontName: string,
   ) => Promise<{ readonly fonts: readonly string[]; readonly missing: readonly string[] }>;
 }
 
@@ -355,7 +355,7 @@ export async function planText(host: PlanHost, page: number, run: ContentTextRun
   if (!isEditable(run)) return { kind: "refused", reason: String(run.readOnly) };
   try {
     const report = await host.plan(page, run.run, text);
-    return report.substitutions.length === 0 ? { kind: "ok", report } : substituted([], report);
+    return report.substitutions.length === 0 ? { kind: "ok", report } : planWithFonts([], report);
   } catch (error) {
     if (errorCode(error) !== "missing-glyph") return { kind: "refused", reason: reasonOf(error) };
     return withOthers(host, page, run, text, missingOf(error));
@@ -366,7 +366,7 @@ export async function planText(host: PlanHost, page: number, run: ContentTextRun
  * A plan with fonts for the characters the run's own lacks: "whole" when every one of them is a
  * new subset of the run's own font, which the core names `subset`.
  */
-function substituted(fonts: readonly string[], report: TextEditReport): TextPlan {
+function planWithFonts(fonts: readonly string[], report: TextEditReport): TextPlan {
   if (fonts.length > 0 && report.substitutions.every((s) => s.kind === "subset")) {
     return { kind: "whole", fonts, report };
   }
@@ -391,7 +391,7 @@ async function withOthers(
   // A character no registry font draws may still be one the run's own font does, so the plan decides; its words come after.
   try {
     const report = await host.plan(page, run.run, text, chain.fonts);
-    return substituted(chain.fonts, report);
+    return planWithFonts(chain.fonts, report);
   } catch (error) {
     if (errorCode(error) === "missing-glyph") {
       const named = chain.missing.length > 0 ? chain.missing : [missingOf(error) ?? first ?? "?"];
