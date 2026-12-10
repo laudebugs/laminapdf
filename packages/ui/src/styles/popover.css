@@ -35,6 +35,11 @@
     outline: none;
   }
 
+  /* A menu whose items say what they do is wider (§7.26), so each line reads in one or two. */
+  .paper-menu:has(.paper-menu-help) {
+    min-inline-size: var(--paper-menu-width-described);
+  }
+
   .paper-menu-item {
     display: grid;
     grid-template-columns: var(--paper-icon-size-label) 1fr auto;

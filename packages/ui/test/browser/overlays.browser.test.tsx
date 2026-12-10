@@ -361,11 +361,12 @@ describe("A menu in groups, with a submenu", () => {
     await expect.poll(() => menus().length).toBe(0);
   });
 
-  it("shows an item's help only while descriptions in menus are on", async () => {
+  it("shows an item's help only while descriptions in menus are on, in a wider menu", async () => {
     renderIn(<GroupedMenu onAction={() => {}} />);
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     expect(role("menu")?.textContent).not.toContain("Zoom, layout and theme");
+    expect(role("menu")?.getBoundingClientRect().width).toBeLessThan(300);
     cleanup();
     renderIn(<GroupedMenu onAction={() => {}} help />);
     await userEvent.tab();
@@ -373,6 +374,9 @@ describe("A menu in groups, with a submenu", () => {
     const view = focused();
     const line = view.querySelector(".paper-menu-reason") as HTMLElement;
     expect(line.textContent).toBe("Zoom, layout and theme");
+    // Settled first: the menu grows from 0.97 as it opens.
+    await settled();
+    expect(role("menu")?.getBoundingClientRect().width).toBeGreaterThanOrEqual(320);
     expect(view.getAttribute("aria-describedby")).toContain(line.id);
   });
 });

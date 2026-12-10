@@ -247,11 +247,19 @@ export function menuItem<Id extends string>(item: MenuEntry<Id>, platform: KeyPl
 /** The line under an item's label: why it is disabled, its description, or its help while help is shown. */
 function ItemLine({ item }: { item: MenuEntry<string> }): ReactNode {
   const helpShown = useContext(MenuHelpShown);
-  const line = item.disabledReason ?? item.description ?? (helpShown ? item.help : undefined);
-  if (line === undefined) return null;
+  const line = item.disabledReason ?? item.description;
+  if (line !== undefined) {
+    return (
+      <Text slot="description" className="paper-menu-reason">
+        {line}
+      </Text>
+    );
+  }
+  if (!helpShown || item.help === undefined) return null;
+  // A help line of its own class: a menu that shows one takes the wider width (popover.css).
   return (
-    <Text slot="description" className="paper-menu-reason">
-      {line}
+    <Text slot="description" className="paper-menu-reason paper-menu-help">
+      {item.help}
     </Text>
   );
 }
