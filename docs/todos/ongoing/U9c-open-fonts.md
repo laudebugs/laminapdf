@@ -11,7 +11,7 @@
 | Branch | `feat/u9c-open-fonts` |
 | PR title | `feat(content): get a file's open-source font to edit its text` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#1094](https://github.com/laudebugs/laminapdf/pull/1094) |
 
 ## Goal
 
