@@ -80,7 +80,8 @@ export function purposeOf(url: string, initiator: string, group: RequestGroup): 
 
 /** What a file of the app's origin is, from its path, or undefined when the path doesn't say. */
 function purposeOfPath(path: string): RequestPurpose | undefined {
-  // The open-fonts mirror: its index, and a font the person asked for, whose path names it.
+  // The open-fonts mirror: its index, fetched when a subset font is picked, and a font the person
+  // asked for, whose path names it.
   if (path === "/open-fonts.json" || path.startsWith("/open-fonts/")) return "open-font";
   if (path.endsWith(".wasm")) return "webassembly";
   if (path.endsWith(".js") || path.endsWith(".mjs")) return "script";

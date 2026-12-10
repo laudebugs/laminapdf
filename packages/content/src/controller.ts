@@ -212,7 +212,7 @@ export class ContentController {
   #computer: readonly SystemFont[] | undefined;
   /** Counts the fonts chosen in a font select, so a slow read applies only if none came after it. */
   #fontChoice = 0;
-  /** The families whose Ready offer the person put away with Done. */
+  /** The faces (`openFontKey`) whose Ready offer the person put away with Done. */
   readonly #dismissedOpenFontOffers = new Set<string>();
   /** The font the mirror's index was last loaded for. */
   #openFontIndexAskedFor: string | undefined;

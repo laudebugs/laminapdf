@@ -1,7 +1,8 @@
 // The open-fonts mirror (issue #1081): the WOFF files of the pinned Fontsource packages
 // in package.json's devDependencies, copied onto the reader's own origin, and an index of their
 // families. The edit-text inspector offers a file's open-source font whole from here, so the reader
-// never calls Fontsource or a CDN: only the font's name, in the file's path, reaches our server.
+// never calls Fontsource or a CDN: only the font's name and style, in the files' paths, reach our
+// server.
 //
 // pnpm checks each package's tarball against the lockfile's integrity hash when it installs it;
 // this copies the files unchanged, so the served bytes are Fontsource's. A package whose licence
