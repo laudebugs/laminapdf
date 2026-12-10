@@ -233,7 +233,7 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 
 | Todo | Change | Expected gain |
 | --- | --- | --- |
-| [X14a](../todos/ready/X14a-flaky-reader-e2e.md) | Fix the reader e2e tests that fail by design | Most of about 30 Mac-hours a week of failed WebKit jobs |
+| [X14a](../todos/ongoing/X14a-flaky-reader-e2e.md) | Fix the reader e2e tests that fail by design | Most of about 30 Mac-hours a week of failed WebKit jobs |
 | [X14b](../todos/ready/X14b-advisories-daily.md) | Advisories in a daily job | No pull request fails on a crate it didn't touch |
 | [X14c](../todos/ready/X14c-trim-slow-e2e.md) | The slowest e2e tests in one browser or below e2e | About 2 minutes a browser leg |
 | [X14d](../todos/ready/X14d-desktop-prebuild.md) | Desktop legs' shared inputs built once on Linux | About 25 Mac-hours a week |

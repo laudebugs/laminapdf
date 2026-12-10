@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X14a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [CI caching §9](../../plans/ci-caching.md#9-the-december-audit-x13x14) |
 | Round / milestone | Round X (cross-cutting): CI |
 | Depends on | None |
