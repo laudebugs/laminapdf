@@ -13,6 +13,7 @@ import {
   zoomIn,
   zoomOut,
 } from "../reader/viewer-controls.js";
+import { ACCENTS, UI_PALETTES, UI_THEMES } from "../reader/appearance.js";
 import { choiceArgs, pageArgs, rangeArgs, urlArgs, zoomArgs } from "./args.js";
 import type { CommandRegistry } from "./registry.js";
 import type { AnyCommand, Command, CommandContext, CommandId, Shortcut, ShortcutScope } from "./types.js";
@@ -486,7 +487,7 @@ function viewSettingCommands(): AnyCommand[] {
       keywords: ["theme", "dark", "light", "appearance"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(["light", "dark", "system"] as const),
+      args: choiceArgs(UI_THEMES),
     }),
     delegated({
       id: "view.palette",
@@ -494,7 +495,7 @@ function viewSettingCommands(): AnyCommand[] {
       keywords: ["theme", "colour", "color", "contrast", "appearance"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const),
+      args: choiceArgs(UI_PALETTES),
     }),
     delegated({
       id: "view.accent",
@@ -502,7 +503,7 @@ function viewSettingCommands(): AnyCommand[] {
       keywords: ["colour", "color"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(["teal", "blue", "plum", "green"] as const),
+      args: choiceArgs(ACCENTS),
     }),
     delegated({
       id: "view.toggle-sidebar",

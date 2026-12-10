@@ -90,16 +90,18 @@ export function flatten(doc: Json): Map<string, Token> {
 }
 
 /**
- * Gives a palette's colour (`palette.<name>.<mode>.<token>`) the role and contrast pairs of Paper's
- * token of the same name and mode, unless it declares its own: every palette owes the same pairs.
+ * Gives a palette's colour (`palette.<name>.<mode>.<token>`) the role and the contrast pairs of
+ * Paper's token of the same name and mode, each unless it declares its own: every palette owes the
+ * same pairs.
  */
 function inheritPaperRules(tokens: Map<string, Token>, token: Token): void {
   const [group, , mode, ...name] = token.path.split(".");
-  if (group !== "palette" || token.lamina.role !== undefined) return;
+  if (group !== "palette") return;
   const paper =
     tokens.get(`theme.${mode}.${name.join(".")}`) ?? tokens.get(`accent.${DEFAULT_ACCENT}.${mode}.${name.join(".")}`);
   if (paper === undefined) throw new Error(`${token.path}: Paper has no ${mode} token of that name`);
-  const { role, contrast } = paper.lamina;
+  const role = token.lamina.role ?? paper.lamina.role;
+  const contrast = token.lamina.contrast ?? paper.lamina.contrast;
   token.lamina = {
     ...token.lamina,
     ...(role === undefined ? {} : { role }),

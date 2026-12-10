@@ -13,7 +13,7 @@ Lamina PDF's web reader aims to meet WCAG 2.2 AA in its own interface and to wor
 
 ## What checks it on every pull request
 
-- **axe**, in Chromium, Firefox and WebKit (`e2e/a11y.e2e.test.ts`). It runs on the home screen, an open document with its sidebar, find, View settings, Settings, Keyboard shortcuts and the palette, each in the light, dark and high-contrast themes. Any serious or critical violation fails the build.
+- **axe**, in Chromium, Firefox and WebKit (`e2e/a11y.e2e.test.ts`). It runs on the home screen, an open document with its sidebar, find, View settings, Settings, Keyboard shortcuts and the command palette, in the light and dark themes, a stored High contrast theme (opened as the High contrast palette), and the Clay (light) and Amethyst (dark) palettes. Any serious or critical violation fails the build.
 - **A keyboard-only journey** in the same three browsers (`e2e/keyboard.e2e.test.ts`). It opens a file, skips to the document, pages through it, reads the help, finds a word, jumps to a page and back, and opens properties and print. It also checks the spoken page.
 - **Reduced motion**: with motion reduced, nothing in the chrome animates and the pages never scroll smoothly.
 - **Contrast**: every token pair of every theme and palette meets its WCAG ratio (`@laminapdf/tokens`' tests), and `@laminapdf/ui`'s browser tests run axe on each component in each theme.

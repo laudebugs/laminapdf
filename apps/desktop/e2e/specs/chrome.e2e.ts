@@ -89,7 +89,7 @@ describe("the desktop chrome", () => {
       await browser.waitUntil(async () => (await motion()) === "reduce", {
         timeoutMsg: "the window didn't reduce motion",
       });
-      await $(`${motionGroup}//span[@class="paper-choice-label" and text()="Match system"]`).click();
+      await $(`${motionGroup}//span[@class="paper-choice-label" and text()="Match this device"]`).click();
       await browser.waitUntil(async () => (await motion()) === null, { timeoutMsg: "the window kept reduced motion" });
     } finally {
       // Settings opens where it was left: back at Files, where the scenarios after this one look.

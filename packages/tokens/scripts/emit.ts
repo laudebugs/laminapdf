@@ -323,12 +323,12 @@ function blocks(tokens: Map<string, Token>): Block[] {
       decls: decl(`accent.${a}.dark.`),
     })),
     ...accentsInsideDark(decl, sys, "(prefers-color-scheme: dark)"),
+    ...PALETTES.flatMap((p) => paletteBlocks(decl, p)),
     {
-      comment: "High contrast: system colours; the accent is ignored",
+      comment: "High contrast: system colours; the accent and the palette are ignored",
       selectors: ['[data-theme="high-contrast"]'],
       decls: decl("theme.high-contrast."),
     },
-    ...PALETTES.flatMap((p) => paletteBlocks(decl, p)),
     {
       comment: "Forced colours: high contrast whatever the theme and palette",
       media: "(forced-colors: active)",

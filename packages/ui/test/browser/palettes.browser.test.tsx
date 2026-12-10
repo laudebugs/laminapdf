@@ -60,9 +60,9 @@ describe("choosing a palette and a mode", () => {
     applyAppearance(document.documentElement, { ...DEFAULT_APPEARANCE, theme: "dark", palette: "clay" });
     renderIn(<AppearanceSettings appearance={DEFAULT_APPEARANCE} onChange={() => {}} />, { theme: "dark" });
     const previews = (palette: string) =>
-      [...document.querySelectorAll(".paper-palette-card")]
+      [...document.querySelectorAll(".paper-colour-palette-card")]
         .find((card) => card.textContent?.startsWith(palette))
-        ?.querySelectorAll(".paper-palette-preview") ?? [];
+        ?.querySelectorAll(".paper-colour-palette-preview") ?? [];
     const [light, dark] = previews("Amethyst");
     expect([light && token("gutter", light), dark && token("gutter", dark)]).toEqual([
       PALETTES.amethyst.light.gutter,

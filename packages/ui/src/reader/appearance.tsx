@@ -1,4 +1,4 @@
-// The app's look (R10, R11, plan §5.5 and §6 U9): the mode, the palette, the accent and reduced
+// The app's look (R10, R11, UI/UX plan §5.5 and §6; design language §2.9): the mode, the palette, the accent and reduced
 // motion, set as attributes on the root element so switching only swaps CSS custom properties (no
 // re-render). The tokens read `data-theme` (the mode; none: match the device), `data-palette`
 // (none: Paper) and `data-accent`; the shell's styles read `data-motion="reduce"` as they read
@@ -179,25 +179,28 @@ export function AppearanceFields({ appearance, onChange }: AppearanceFieldsProps
 function PaletteGroup(props: { value: Palette; accent: Accent; onChange: (palette: Palette) => void }): ReactNode {
   return (
     <AriaRadioGroup
-      className="paper-radio-group paper-palette-group"
+      className="paper-radio-group paper-colour-palette-group"
       value={props.value}
       onChange={(palette) => props.onChange(palette as Palette)}
     >
       <Label className="paper-field-label">{message("appearance.palette")}</Label>
-      <div className="paper-palette-options">
+      <div className="paper-colour-palette-options">
         {UI_PALETTES.map((palette) => (
-          <AriaRadio key={palette} value={palette} className="paper-palette-card">
-            <span className="paper-palette-previews" aria-hidden="true">
+          <AriaRadio key={palette} value={palette} className="paper-colour-palette-card">
+            <span className="paper-colour-palette-previews" aria-hidden="true">
               <PalettePreview palette={palette} mode="light" accent={props.accent} />
               <PalettePreview palette={palette} mode="dark" accent={props.accent} />
             </span>
-            <span className="paper-palette-name">
+            <span className="paper-colour-palette-name">
               {message(`appearance.palette.${palette}`)}
               {props.value === palette ? <Icon name="check" /> : null}
             </span>
           </AriaRadio>
         ))}
       </div>
+      <Text slot="description" className="paper-field-help">
+        {message("appearance.palette.help")}
+      </Text>
     </AriaRadioGroup>
   );
 }
@@ -209,21 +212,21 @@ function PaletteGroup(props: { value: Palette; accent: Accent; onChange: (palett
 function PalettePreview(props: { palette: Palette; mode: "light" | "dark"; accent: Accent }): ReactNode {
   return (
     <span
-      className="paper-palette-preview"
+      className="paper-colour-palette-preview"
       data-theme={props.mode}
       {...(props.palette === "paper" ? { "data-accent": props.accent } : { "data-palette": props.palette })}
     >
-      <span className="paper-palette-preview-bar">
-        <span className="paper-palette-preview-line" />
-        <span className="paper-palette-preview-accent" />
+      <span className="paper-colour-palette-preview-bar">
+        <span className="paper-colour-palette-preview-line" />
+        <span className="paper-colour-palette-preview-accent" />
       </span>
-      <span className="paper-palette-preview-rail" />
-      <span className="paper-palette-preview-gutter">
-        <span className="paper-palette-preview-page" />
+      <span className="paper-colour-palette-preview-rail" />
+      <span className="paper-colour-palette-preview-gutter">
+        <span className="paper-colour-palette-preview-page" />
       </span>
-      <span className="paper-palette-preview-inspector">
-        <span className="paper-palette-preview-line" />
-        <span className="paper-palette-preview-accent" />
+      <span className="paper-colour-palette-preview-inspector">
+        <span className="paper-colour-palette-preview-line" />
+        <span className="paper-colour-palette-preview-accent" />
       </span>
     </span>
   );

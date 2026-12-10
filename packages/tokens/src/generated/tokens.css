@@ -111,6 +111,7 @@
   --paper-icon-button-size: 28px;
   --paper-icon-button-size-zoom: 26px;
   --paper-icon-button-size-touch: 44px;
+  --paper-colour-palette-card-min-width: 160px;
   --paper-swatch-size-toolbar: 24px;
   --paper-swatch-size-inspector: 28px;
   --paper-top-bar-height: 40px;
@@ -609,55 +610,6 @@
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #2F2F28;
   }
-}
-
-/* High contrast: system colours; the accent is ignored */
-:where([data-theme="high-contrast"]) {
-  --paper-ground: Canvas;
-  --paper-surface: Canvas;
-  --paper-raised: Canvas;
-  --paper-field: Canvas;
-  --paper-gutter: Canvas;
-  --paper-text: CanvasText;
-  --paper-text-2: CanvasText;
-  --paper-text-3: CanvasText;
-  --paper-muted: CanvasText;
-  --paper-code-keyword: CanvasText;
-  --paper-code-string: CanvasText;
-  --paper-code-comment: CanvasText;
-  --paper-code-function: CanvasText;
-  --paper-code-constant: CanvasText;
-  --paper-hairline: CanvasText;
-  --paper-chip-border: CanvasText;
-  --paper-control-border: CanvasText;
-  --paper-on-accent: Canvas;
-  --paper-danger: CanvasText;
-  --paper-danger-strong: CanvasText;
-  --paper-danger-pressed: CanvasText;
-  --paper-positive: CanvasText;
-  --paper-warning: CanvasText;
-  --paper-danger-tint: Canvas;
-  --paper-positive-tint: Canvas;
-  --paper-warning-tint: Canvas;
-  --paper-hover: Canvas;
-  --paper-pressed: Canvas;
-  --paper-disabled: GrayText;
-  --paper-scrim: Canvas;
-  --paper-pill: Canvas;
-  --paper-on-pill: CanvasText;
-  --paper-accent: LinkText;
-  --paper-accent-strong: LinkText;
-  --paper-primary-pressed: LinkText;
-  --paper-accent-tint: Canvas;
-  --paper-focus: CanvasText;
-  --paper-field-tint: Canvas;
-  --paper-outline-blue: LinkText;
-  --paper-shadow-page: none;
-  --paper-shadow-page-phone: none;
-  --paper-shadow-thumbnail: none;
-  --paper-shadow-float: none;
-  --paper-shadow-sheet: none;
-  --paper-shadow-overlay: none;
 }
 
 /* Palette clay, light */
@@ -1403,6 +1355,55 @@
     --paper-shadow-sheet: 0 -8px 28px 0 rgba(0, 0, 0, 0.45);
     --paper-shadow-overlay: 0 18px 48px 0 rgba(0, 0, 0, 0.55);
   }
+}
+
+/* High contrast: system colours; the accent and the palette are ignored */
+:where([data-theme="high-contrast"]) {
+  --paper-ground: Canvas;
+  --paper-surface: Canvas;
+  --paper-raised: Canvas;
+  --paper-field: Canvas;
+  --paper-gutter: Canvas;
+  --paper-text: CanvasText;
+  --paper-text-2: CanvasText;
+  --paper-text-3: CanvasText;
+  --paper-muted: CanvasText;
+  --paper-code-keyword: CanvasText;
+  --paper-code-string: CanvasText;
+  --paper-code-comment: CanvasText;
+  --paper-code-function: CanvasText;
+  --paper-code-constant: CanvasText;
+  --paper-hairline: CanvasText;
+  --paper-chip-border: CanvasText;
+  --paper-control-border: CanvasText;
+  --paper-on-accent: Canvas;
+  --paper-danger: CanvasText;
+  --paper-danger-strong: CanvasText;
+  --paper-danger-pressed: CanvasText;
+  --paper-positive: CanvasText;
+  --paper-warning: CanvasText;
+  --paper-danger-tint: Canvas;
+  --paper-positive-tint: Canvas;
+  --paper-warning-tint: Canvas;
+  --paper-hover: Canvas;
+  --paper-pressed: Canvas;
+  --paper-disabled: GrayText;
+  --paper-scrim: Canvas;
+  --paper-pill: Canvas;
+  --paper-on-pill: CanvasText;
+  --paper-accent: LinkText;
+  --paper-accent-strong: LinkText;
+  --paper-primary-pressed: LinkText;
+  --paper-accent-tint: Canvas;
+  --paper-focus: CanvasText;
+  --paper-field-tint: Canvas;
+  --paper-outline-blue: LinkText;
+  --paper-shadow-page: none;
+  --paper-shadow-page-phone: none;
+  --paper-shadow-thumbnail: none;
+  --paper-shadow-float: none;
+  --paper-shadow-sheet: none;
+  --paper-shadow-overlay: none;
 }
 
 /* Forced colours: high contrast whatever the theme and palette */
