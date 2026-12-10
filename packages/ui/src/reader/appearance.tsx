@@ -213,8 +213,7 @@ function PaletteGroup(props: { value: Palette; accent: Accent; onChange: (palett
 function PalettePreview(props: { palette: Palette; mode: "light" | "dark"; accent: Accent }): ReactNode {
   // No data-palette is Paper: Paper's data-theme block declares every token, so it overrides a
   // palette the app's root has. The other palettes bring their own accent, so only Paper takes one.
-  const attributes =
-    props.palette === "paper" ? { "data-accent": props.accent } : { "data-palette": props.palette };
+  const attributes = props.palette === "paper" ? { "data-accent": props.accent } : { "data-palette": props.palette };
   return (
     <span className="paper-colour-palette-preview" data-theme={props.mode} {...attributes}>
       <span className="paper-colour-palette-preview-bar">
