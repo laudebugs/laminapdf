@@ -29,7 +29,7 @@ Choosing Theme in the command palette shows "One of: Light, Dark, High contrast,
 **In scope**
 
 - A command with `choices` opens a second step in the palette: its name as a breadcrumb, a filterable list of its choices, the current one ticked, arrow keys and Enter to pick, Backspace on an empty field to go back, Esc to close
-- Theme and Accent (and the palettes, once [U9b](U9b-palettes.md) lands) declare their choices, so they work this way; a choice that changes the look previews as the highlight moves and reverts on Esc
+- Theme and Accent (and the palettes, once [U9b](../ongoing/U9b-palettes.md) lands) declare their choices, so they work this way; a choice that changes the look previews as the highlight moves and reverts on Esc
 - Typed arguments keep working: typing a value after the command name still runs it
 - An audit of the other commands that open a dialog for one simple value (zoom presets, page appearance, go to page, rotate, export format and so on), each listed in the PR with the step it gets; those that fit this pattern get it in this PR, the rest become follow-up todos
 

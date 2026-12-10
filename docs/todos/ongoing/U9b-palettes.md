@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9b` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
