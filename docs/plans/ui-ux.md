@@ -236,10 +236,11 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 - **The command palette:** a command that takes one of a set, such as Theme, lists the set in the palette, chosen with the arrow keys, as in Raycast; other commands that open a dialog for one value get the same step where it fits.
 - **Transitions and feel:** transitions between screens and modes, press feedback and loading skeletons, following drumrolls' motion standard.
 - **Dropdowns:** every select opens Lamina's own list, drawn like its menus (the owner's decision of 2026-12-10). The browser's picker ignores the theme and has no room for a second line. The app's selects come first; a PDF form's dropdowns and list boxes follow.
+- **The bars Lamina doesn't draw:** the desktop's title bar and the browser's bar follow the palette, not only light and dark (owner, 2026-12-10).
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices, the transitions and the dropdowns above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md), [U9g](../todos/ongoing/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md)
+**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ready/U9f-motion-and-feel.md), [U9g](../todos/ongoing/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md)
 
 ### Changes to existing todos
 
