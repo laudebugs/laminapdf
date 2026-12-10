@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
@@ -43,21 +43,21 @@ The More menu is a list of 21 items that runs past a short window, and the Page 
 
 ## Tasks
 
-- [ ] Separators and submenus in `MenuEntry` and `Menu`, with a browser test for opening a submenu with the mouse and with the arrow keys
-- [ ] The More menu's new structure in the web app and the phone sheet
-- [ ] The two icons, drawn on the icon set's 24 grid, with the icon gallery updated
-- [ ] The Page marks menu through `menuItem`, with icons and a separator
-- [ ] The Show descriptions in menus setting, stored with the other appearance settings, and descriptions for the Page marks items
-- [ ] The launch switch for Install Lamina PDF…, off; the release checklist names it
-- [ ] Design language §7.26 (menus) updated: separators, submenus and descriptions
+- [x] Separators and submenus in `MenuEntry` and `Menu`, with a browser test for opening a submenu with the mouse and with the arrow keys
+- [x] The More menu's new structure in the web app and the phone sheet
+- [x] The two icons, drawn on the icon set's 24 grid, with the icon gallery updated
+- [x] The Page marks menu through `menuItem`, with icons and a separator
+- [x] The Show descriptions in menus setting, stored with the other appearance settings, and descriptions for the Page marks items
+- [x] The launch switch for Install Lamina PDF…, off; the release checklist names it
+- [x] Design language §7.26 (menus) updated: separators, submenus and descriptions
 
 ## Acceptance criteria
 
-- [ ] The More menu fits a 1,280 × 720 window without scrolling
-- [ ] Every command the More menu had is still reachable from it or the top bar, and from the palette
-- [ ] Page marks labels stay on one line each
-- [ ] With the setting on, Page marks items show their descriptions; with it off, none do
-- [ ] Install Lamina PDF… doesn't show while the launch switch is off, and shows in More file actions ▸ when it is on and the browser offers an install
+- [x] The More menu fits a 1,280 × 720 window without scrolling
+- [x] Every command the More menu had is still reachable from it or the top bar, and from the palette
+- [x] Page marks labels stay on one line each
+- [x] With the setting on, Page marks items show their descriptions; with it off, none do
+- [x] Install Lamina PDF… doesn't show while the launch switch is off, and shows in More file actions ▸ when it is on and the browser offers an install
 
 ## Post-merge checks
 
@@ -75,11 +75,12 @@ Design language §7.26; the plan's U9 to-do; the release checklist (the launch s
 
 - Submenus are slower for Redact and Protect; the palette and the top bar's Protect and Redact tools in Edit mode remain the quick routes
 - Where the release checklist lives once Beta launches: the switch's comment should point at it
+- Built with four departures from the canvases, for the owner to confirm ([#1093](https://github.com/laudebugs/laminapdf/pull/1093)). The canvas left out five of the menu's items: Rotate clockwise joins the view group, and Settings and a Help ▸ submenu (Keyboard shortcuts, What Lamina PDF can do, Privacy) end the menu. A phone's sheet keeps Redo, which its top bar lacks. Protect ▸ uses the shield with a check, as the set has no plain shield. Manage page marks…'s description carries no count of the file's marks.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
