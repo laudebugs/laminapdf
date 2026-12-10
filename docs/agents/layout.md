@@ -124,6 +124,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     (feature `selftest`, selftest.rs), tests/sandbox_selftest.rs (D2c); print.rs (the print bands'
 │   │                    #     maths: band height, the dpi a page fits, BGRA; D4c); properties.rs (E1j: the Properties dialog's facts, metadata
 │   │                    #     and XMP packet in @laminapdf/ui's shapes, as JSON);
+│   │                    #     queue.rs (the worker's jobs by class: prefetch tiles, Edit mode's page reads, tiles on screen,
+│   │                    #     document jobs; an urgent read goes with the document jobs, before the tiles; E19g); edit.rs (EditCall::Walk:
+│   │                    #     undo or redo over N steps, one redraw, taken back whole if one fails);
 │   │                    #     query.rs (`ToEngine::Query`'s reads), with navigation_data.rs and content_data.rs (E6j: Edit
 │   │                    #     mode's reads; `Query::PageMarks`, every page's marks; `Query::Metadata`, the metadata alone; D9e: `Query::Reflow`, reader mode's document) mirroring the wasm crate's JSON shapes
 │   ├── laminapdf-desktop-sandbox/  # edge, unpublished: the engine's sandbox (ADR 0008 §5), both halves: spawn_sandboxed /

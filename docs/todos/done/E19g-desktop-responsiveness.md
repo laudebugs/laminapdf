@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19g` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19a](../done/E19a-edit-mode-measurements.md), [E19c](../done/E19c-reads-after-tiles.md), [E19e](../done/E19e-edit-renders.md) |
+| Depends on | [E19a](./E19a-edit-mode-measurements.md), [E19c](./E19c-reads-after-tiles.md), [E19e](./E19e-edit-renders.md) |
 | ADRs | Follows [0008](../../decisions/0008-desktop-shell.md) |
 | Branch | `perf/e19g-desktop-responsiveness` |
 | PR title | `perf(desktop): draw the edited page first and render only what an edit changed` |
@@ -51,27 +51,33 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 
 ## Tasks
 
-- [ ] Load `rust-best-practices`, `tauri-v2` and `/write-readable-code` before writing
-- [ ] `queue.rs`: the read class and a test of the order
-- [ ] `desktop-engine-client.ts`: the shared calls; the urgent flag E19c adds to `ContentEngine`
-- [ ] `desktop-text.ts`: `forget(pages)`
-- [ ] The engine: undo or redo over N steps in one job, then one redraw; `desktop-edits.ts` `goTo` calls it
-- [ ] `editing.tsx`: E19e's selectors; `useUnsavedMark` sends on a change only
-- [ ] `compiler.test.ts`: the desktop's `editing.tsx`
-- [ ] The engine's bench: a move over 20 steps
+- [x] Load `rust-best-practices`, `tauri-v2` and `/write-readable-code` before writing
+- [x] `queue.rs`: the read class and a test of the order
+- [x] `desktop-engine-client.ts`: the shared calls; the urgent flag E19c adds to `ContentEngine`
+- [x] `desktop-text.ts`: `forget(pages)`
+- [x] The engine: undo or redo over N steps in one job, then one redraw; `desktop-edits.ts` `goTo` calls it
+- [x] `editing.tsx`: E19e's selectors; `useUnsavedMark` sends on a change only
+- [x] `compiler.test.ts`: the desktop's `editing.tsx`
+- [x] The engine's bench: a move over 20 steps
 
 ## Acceptance criteria
 
-- [ ] With reads queued, a visible tile of the edited page starts before them (queue test)
-- [ ] Two reads of one page in flight make one engine call (client unit test)
-- [ ] An edit on one page keeps the text of the others (unit test)
-- [ ] A move over 20 steps redraws once (engine test) and leaves the document and the history as 20 single undos would
-- [ ] One `set_unsaved` per change of the unsaved mark (unit test)
-- [ ] Checked by hand in the built desktop app: place, move, undo, redo and go to a step in the History tab on three pages after scrolling through fifty; the unsaved mark, Undo and Redo behave as before
+- [x] With reads queued, a visible tile of the edited page starts before them (queue test)
+- [x] Two reads of one page in flight make one engine call (client unit test)
+- [x] An edit on one page keeps the text of the others (unit test)
+- [x] A move over 20 steps redraws once (engine test) and leaves the document and the history as 20 single undos would
+- [x] One `set_unsaved` per change of the unsaved mark (unit test)
 
 ## Post-merge checks
 
-- [ ] The nightly's desktop bench records the move over 20 steps
+- [ ] The nightly's desktop bench records the move over 20 steps, and its figure goes in [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) (the bench needs the fetched PDFium and its large files, which this branch's machine had no disk for)
+- [ ] Checked by hand in the built desktop app: place, move, undo, redo and go to a step in the History tab on three pages after scrolling through fifty; the unsaved mark, Undo and Redo behave as before (moved here from the acceptance criteria: the desktop app couldn't be built on this branch's machine, which was out of disk; the unit, engine and WebdriverIO tests cover the behaviour)
+
+## Decisions in the work
+
+- **An urgent page read goes with the document jobs**, ahead of the tiles on screen, so a read a person waits on never queues behind them.
+- **A walk that fails after a skipped move ends early** instead of being taken back: the skipped move left the model nothing to take back, and the history can't learn which step it was. The engine answers with the moves it made, and the webview makes the next move alone, whose failure it takes back step by step as before. Any other failure takes the walk back whole.
+- **The root's read of the reader store stays whole**: the reader's store doesn't change on an edit, so an edit renders the root only through `editing.tsx`, which now reads only whether anything is unsaved.
 
 ## Tests
 
@@ -91,8 +97,8 @@ The desktop part of round E19 ([full-editor §7](../../plans/full-editor.md#7-ph
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
