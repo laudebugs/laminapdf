@@ -12,7 +12,9 @@ import {
   type Dimension,
   fixedContext,
   type Measured,
+  MODES,
   measure,
+  PALETTES,
   resolve,
   resolveFor,
   rgba,
@@ -52,6 +54,8 @@ export function cssName(path: string): string | undefined {
       return b === "page" ? ["page", ...rest].join("-") : rest.join("-");
     case "appearance":
       return ["page", b, ...rest].join("-");
+    case "palette":
+      return rest.join("-");
     case "primitive":
       return undefined;
     default:
@@ -63,7 +67,7 @@ export function cssName(path: string): string | undefined {
 /** The part of a path that decides where its custom property is declared. */
 function scope(path: string): string {
   const parts = path.split(".");
-  const depth = { theme: 2, accent: 3, appearance: 2 }[parts[0] ?? ""] ?? 1;
+  const depth = { theme: 2, accent: 3, appearance: 2, palette: 3 }[parts[0] ?? ""] ?? 1;
   return parts.slice(0, depth).join(".");
 }
 
@@ -250,6 +254,29 @@ function accentsInsideDark(decl: (prefix: string) => [string, string][], dark: s
   }));
 }
 
+/**
+ * A palette's colours: its light set wherever it is chosen, its dark set under the dark theme and
+ * under Match system when the system is dark. Each set is whole, so it replaces Paper's and the
+ * accent's values.
+ */
+function paletteBlocks(decl: (prefix: string) => [string, string][], palette: string): Block[] {
+  const chosen = `[data-palette="${palette}"]`;
+  return [
+    { comment: `Palette ${palette}, light`, selectors: [chosen], decls: decl(`palette.${palette}.light.`) },
+    {
+      comment: `Palette ${palette}, dark`,
+      selectors: [`[data-theme="dark"]${chosen}`],
+      decls: decl(`palette.${palette}.dark.`),
+    },
+    {
+      comment: `Match system: palette ${palette}, dark when the system is dark`,
+      media: "(prefers-color-scheme: dark)",
+      selectors: [`:root:not([data-theme])${chosen}`],
+      decls: decl(`palette.${palette}.dark.`),
+    },
+  ];
+}
+
 function blocks(tokens: Map<string, Token>): Block[] {
   const decl = (prefix: string) => declarations(tokens, prefix);
   const others = ACCENTS.filter((a) => a !== DEFAULT_ACCENT);
@@ -301,10 +328,11 @@ function blocks(tokens: Map<string, Token>): Block[] {
       selectors: ['[data-theme="high-contrast"]'],
       decls: decl("theme.high-contrast."),
     },
+    ...PALETTES.flatMap((p) => paletteBlocks(decl, p)),
     {
-      comment: "Forced colours: high contrast whatever the theme",
+      comment: "Forced colours: high contrast whatever the theme and palette",
       media: "(forced-colors: active)",
-      selectors: [":root", "[data-theme]"],
+      selectors: [":root", "[data-theme]", "[data-palette]"],
       decls: decl("theme.high-contrast."),
     },
     ...APPEARANCES.map((p) => ({
@@ -329,8 +357,8 @@ export function emitCss(tokens: Map<string, Token>): string {
   const out = [
     `/* ${HEADER}. */`,
     "/* Every selector is wrapped in :where(), so blocks win by order alone and any rule of yours",
-    "   overrides them. Set data-theme and data-accent on the same element; an element inside a dark",
-    "   theme that sets only data-accent takes that accent's dark values. */",
+    "   overrides them. Set data-theme, data-palette and data-accent on the same element; an element",
+    "   inside a dark theme that sets only data-accent takes that accent's dark values. */",
   ];
   for (const b of blocks(tokens)) {
     const indent = b.media === undefined ? "" : "  ";
@@ -426,6 +454,11 @@ export function emitTs(tokens: Map<string, Token>): string {
       per(THEMES, (t) => per(ACCENTS, (a) => themeRecord(tokens, t, a))),
     ),
     constant(
+      "The palettes beside Paper, each in light and dark with its own accent: `PALETTES.clay.dark.surface`.",
+      "PALETTES",
+      per(PALETTES, (p) => per(MODES, (m) => record(tokens, `palette.${p}.${m}.`, ""))),
+    ),
+    constant(
       "The page appearances, each with every accent (the selection tint and find outline follow it).",
       "PAGE_APPEARANCES",
       per(APPEARANCES, (p) => per(ACCENTS, (a) => record(tokens, `appearance.${p}.`, "page-", a))),
@@ -518,6 +551,15 @@ export function emitContrast(tokens: Map<string, Token>): string {
     ["Default"],
     (all.find((c) => c.label === "high-contrast")?.pairs ?? []).map((m) => [m]),
   );
+  for (const p of PALETTES) {
+    for (const m of MODES) {
+      table(
+        `Palette ${p}, ${m}`,
+        ["Ratio"],
+        (all.find((c) => c.label === `${p} ${m}`)?.pairs ?? []).map((x) => [x]),
+      );
+    }
+  }
   for (const p of APPEARANCES.filter((x) => x !== "high-contrast"))
     table(`Page: ${p}`, [...ACCENTS], byAccent(`page ${p}`));
   table(

@@ -59,6 +59,10 @@ export interface Token {
 export const THEMES = ["light", "dark", "high-contrast"] as const;
 export const ACCENTS = ["teal", "blue", "plum", "green"] as const;
 export const APPEARANCES = ["original", "sepia", "dark", "high-contrast"] as const;
+/** The palettes beside Paper (whose colours are `theme` and `accent`), each with its own accent. */
+export const PALETTES = ["clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+/** The modes every palette has a set of colours for. */
+export const MODES = ["light", "dark"] as const;
 /** The accent a `followsAccent` token names in tokens.json; the generator swaps in each one. */
 export const DEFAULT_ACCENT = "teal";
 
@@ -81,7 +85,26 @@ export function flatten(doc: Json): Map<string, Token> {
     }
   };
   walk(doc, [], undefined);
+  for (const token of out.values()) inheritPaperRules(out, token);
   return out;
+}
+
+/**
+ * Gives a palette's colour (`palette.<name>.<mode>.<token>`) the role and contrast pairs of Paper's
+ * token of the same name and mode, unless it declares its own: every palette owes the same pairs.
+ */
+function inheritPaperRules(tokens: Map<string, Token>, token: Token): void {
+  const [group, , mode, ...name] = token.path.split(".");
+  if (group !== "palette" || token.lamina.role !== undefined) return;
+  const paper =
+    tokens.get(`theme.${mode}.${name.join(".")}`) ?? tokens.get(`accent.${DEFAULT_ACCENT}.${mode}.${name.join(".")}`);
+  if (paper === undefined) throw new Error(`${token.path}: Paper has no ${mode} token of that name`);
+  const { role, contrast } = paper.lamina;
+  token.lamina = {
+    ...token.lamina,
+    ...(role === undefined ? {} : { role }),
+    ...(contrast === undefined ? {} : { contrast }),
+  };
 }
 
 /** One `$value` node as a token; every token above the primitives must carry a status. */
@@ -128,6 +151,14 @@ export function themeContext(tokens: Map<string, Token>, theme: string, accent: 
   }
   const label = theme === "high-contrast" ? theme : `${theme} · ${accent}`;
   return { label, names };
+}
+
+/** A palette's colours in one mode: its own accent, whatever `data-accent` says. */
+export function paletteContext(tokens: Map<string, Token>, palette: string, mode: string): Context {
+  const prefix = `palette.${palette}.${mode}.`;
+  const names = new Map<string, string>();
+  for (const path of tokens.keys()) if (path.startsWith(prefix)) names.set(path.slice(prefix.length), path);
+  return { label: `${palette} ${mode}`, names };
 }
 
 /** A page appearance's colours with an accent, `followsAccent` tokens pointed at that accent. */
@@ -216,7 +247,10 @@ function ratioOf(fg: Token, on: Token, over: Token | undefined, what: string): n
   return contrastRatio(composite(rgba(fg), bg), bg);
 }
 
-/** Every context the contrast test reads: 2 themes × 4 accents, high contrast, 4 appearances × 4 accents. */
+/**
+ * Every context the contrast test reads: 2 themes × 4 accents, high contrast, 4 appearances × 4
+ * accents, and each palette in each mode.
+ */
 export function contexts(tokens: Map<string, Token>): { ctx: Context; accent: string }[] {
   const out: { ctx: Context; accent: string }[] = [];
   for (const accent of ACCENTS) {
@@ -228,6 +262,9 @@ export function contexts(tokens: Map<string, Token>): { ctx: Context; accent: st
     }
   }
   out.push({ ctx: themeContext(tokens, "high-contrast", DEFAULT_ACCENT), accent: DEFAULT_ACCENT });
+  for (const palette of PALETTES) {
+    for (const mode of MODES) out.push({ ctx: paletteContext(tokens, palette, mode), accent: DEFAULT_ACCENT });
+  }
   return out;
 }
 

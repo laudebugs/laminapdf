@@ -9,11 +9,22 @@ import {
   type Context,
   contexts,
   flatten,
+  MODES,
   measure,
+  PALETTES,
+  paletteContext,
   resolve,
   themeContext,
 } from "../scripts/model.ts";
-import { ANNOTATION_COLOURS, CURSOR, cssVar, EASING, MOTION, THEMES } from "../src/index.ts";
+import {
+  ANNOTATION_COLOURS,
+  CURSOR,
+  cssVar,
+  EASING,
+  MOTION,
+  PALETTES as PALETTE_COLOURS,
+  THEMES,
+} from "../src/index.ts";
 import { loadTokens, readRepo } from "./helpers.ts";
 
 const tokens = loadTokens();
@@ -61,6 +72,23 @@ describe("tokens.json", () => {
       expect(keys("dark", accent)).toEqual(light);
     }
     expect(keys("high-contrast", "teal")).toEqual(light);
+  });
+
+  it("gives every palette, in light and dark, Paper's semantic tokens", () => {
+    const paper = [...themeContext(tokens, "light", "teal").names.keys()].sort();
+    for (const palette of PALETTES) {
+      for (const mode of MODES) expect([...paletteContext(tokens, palette, mode).names.keys()].sort()).toEqual(paper);
+    }
+  });
+
+  it("gives a palette's colours the role and pairs of Paper's colour of the same name and mode", () => {
+    const rules = (path: string) => {
+      const { role, contrast } = tokens.get(path)?.lamina ?? {};
+      return { role, contrast };
+    };
+    expect(rules("palette.clay.light.muted")).toEqual(rules("theme.light.muted"));
+    expect(rules("palette.forest.dark.focus")).toEqual(rules("accent.teal.dark.focus"));
+    expect(rules("palette.plum.dark.muted").contrast).not.toEqual(rules("theme.light.muted").contrast);
   });
 
   it("gives every page appearance the same tokens", () => {
@@ -145,6 +173,18 @@ describe("generated output", () => {
     expect(css).toContain("@media (forced-colors: active) {");
   });
 
+  it("applies each palette's dark values wherever the dark theme applies, after Paper's", () => {
+    const paperDark = css.indexOf(':where([data-theme="dark"]) {');
+    for (const palette of PALETTES) {
+      const light = css.indexOf(`:where([data-palette="${palette}"]) {`);
+      expect(light, palette).toBeGreaterThan(paperDark);
+      expect(css.indexOf(`:where([data-theme="dark"][data-palette="${palette}"]) {`)).toBeGreaterThan(light);
+      expect(css).toContain(`  :where(:root:not([data-theme])[data-palette="${palette}"]) {`);
+    }
+    // Forced colours come last, so they win over every palette.
+    expect(css.lastIndexOf("@media (forced-colors: active) {")).toBeGreaterThan(css.lastIndexOf("data-palette="));
+  });
+
   it("declares the motion, easing and cursor tokens once, at the root, for every theme", () => {
     for (const name of ["duration-state-in", "ease-standard", "cursor-action", "motion-scale"]) {
       expect(css.match(new RegExp(`--paper-${name}:`, "g"))?.length, name).toBeGreaterThanOrEqual(1);
@@ -178,6 +218,8 @@ describe("generated output", () => {
   it("types the constants and the CSS reference", () => {
     expect(THEMES.dark.blue.accent).toBe("#91B3DC");
     expect(THEMES["high-contrast"].plum.accent).toBe("LinkText");
+    expect(PALETTE_COLOURS.clay.dark.surface).toBe("#30231A");
+    expect(PALETTE_COLOURS["high-contrast"].light.text).toBe("#000000");
     expect(cssVar("surface")).toBe("var(--paper-surface)");
   });
 });

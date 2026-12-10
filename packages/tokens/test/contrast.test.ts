@@ -54,6 +54,9 @@ describe("declared pairs", () => {
     }
     expect(labels).toContain("high-contrast");
     expect(labels).toContain("page high-contrast");
+    for (const palette of ["clay", "plum", "amethyst", "forest", "high-contrast"]) {
+      for (const mode of ["light", "dark"]) expect(labels).toContain(`${palette} ${mode}`);
+    }
   });
 
   it("passes WCAG 2.2 AA: text ≥ 4.5, boundaries and focus ≥ 3", () => {
