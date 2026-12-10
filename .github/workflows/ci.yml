@@ -30,8 +30,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # Newer runs cancel older ones, on PRs and on main (todo X9d; ADR 0018 §2).
-  cancel-in-progress: true
+  # A newer run cancels an older one on a PR. On main a running run finishes, and of the pushes
+  # that wait for it only the newest runs (todo X13; ADR 0018 §2), so main gets checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -60,26 +61,19 @@ jobs:
       runtime-legs: ${{ steps.runtime-legs.outputs.runtime-legs }}
       runtimes: ${{ steps.runtime-legs.outputs.runtimes }}
     steps:
-      # The native Rust legs, read by the `rust` job's matrix. Pull requests leave out macOS x64,
-      # because its runners queue longest; the leg runs on pushes to main and in the nightly
-      # (nightly.yml's rust-macos-x64; todo X9a). A matrix `exclude` can't do this: GitHub applies
-      # it before `include`, and this matrix is only `include` entries.
+      # The native Rust legs, read by the `rust` job's matrix. macOS x64 runs only in the nightly
+      # (nightly.yml's rust-macos-x64; todos X9a, X13): its runners queue longest, and on main a
+      # newer push cancelled it a third of the time.
       - name: Choose the native Rust legs
         id: legs
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           legs='[
             {"platform": "linux-x64", "runner": "ubuntu-24.04", "host": "x86_64-unknown-linux-gnu"},
             {"platform": "linux-arm64", "runner": "ubuntu-24.04-arm", "host": "aarch64-unknown-linux-gnu"},
-            {"platform": "macos-x64", "runner": "macos-15-intel", "host": "x86_64-apple-darwin"},
             {"platform": "macos-arm64", "runner": "macos-15", "host": "aarch64-apple-darwin"},
             {"platform": "windows-x64", "runner": "windows-2025", "host": "x86_64-pc-windows-msvc"},
             {"platform": "windows-arm64", "runner": "windows-11-arm", "host": "aarch64-pc-windows-msvc"}
           ]'
-          if [ "$EVENT" = pull_request ]; then
-            legs=$(jq -c 'map(select(.platform != "macos-x64"))' <<< "$legs")
-          fi
           echo "rust-legs=$(jq -c . <<< "$legs")" >> "$GITHUB_OUTPUT"
       - name: Pushes to main run every job
         id: push
