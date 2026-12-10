@@ -243,5 +243,15 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 | [X14h](../todos/ready/X14h-desktop-spec-groups.md) | Desktop e2e in groups | A driver death fails one group, not all 42 specs |
 | [X14i](../todos/ready/X14i-coverage-nightly.md) | Coverage, nightly | Gaps ranked by data |
 
+X14a (2026-12-10): the reader's e2e suite waits for events through one helper and polls rather than sleeps (ADR 0018 §4). The flakes it chased:
+
+- Firefox's leftover `waitForEvent` timeouts (#1077): fixed by the helper.
+- The phone's comment sheet shrank under a Close press (#1090): an app bug, fixed.
+- `protect`'s Sidebar press, which closed the rail that the file's `/UseOutlines` was opening.
+- `comments-panel`'s status count, which included the Status select's own option.
+- `comment`'s drags that started while a menu was still leaving.
+
+Left open, each with its issue: the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, and those the audit counted that didn't fail again in 20 local runs.
+
 Not to cut: the render goldens on macOS Arm64 (6 failures no other job produced), `Rust (macos-arm64)` and one Windows leg on pull requests, the desktop e2e on all three systems, the fuzz smoke on pull requests (it caught a `redact` crash before merge), the suites, and retrying a failed test only once.
 
