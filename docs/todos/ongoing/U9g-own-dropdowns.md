@@ -11,7 +11,7 @@
 | Branch | `feat/u9g-own-dropdowns` |
 | PR title | `feat(ui): Lamina's own drop-downs in place of the browser's` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#1098](https://github.com/laudebugs/laminapdf/pull/1098) |
 
 ## Goal
 

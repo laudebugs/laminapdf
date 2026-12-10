@@ -16,7 +16,7 @@ import {
   type ImagesToPdfChoice,
   ImagesToPdfDialog,
 } from "../../src/dialogs.ts";
-import { cleanup, renderIn, settled } from "./render.tsx";
+import { cleanup, renderIn, selectButton, selectOption, settled } from "./render.tsx";
 
 afterEach(cleanup);
 
@@ -67,9 +67,9 @@ describe("the export dialog", () => {
     const { chosen } = exportDialog({ pages: [2, 3, 4, 5] });
     await expect.element(page.getByRole("dialog", { name: "Export" })).toBeVisible();
     await expect.element(page.getByLabelText("Pages to export")).toHaveValue("3–6");
-    await expect.element(page.getByRole("option", { name: "150 dpi · 1,275 × 1,650 px" })).toBeInTheDocument();
+    await expect.element(selectButton("Resolution")).toHaveTextContent("150 dpi · 1,275 × 1,650 px");
     await choose("JPEG");
-    await userEvent.selectOptions(page.getByLabelText("Resolution"), "300");
+    await selectOption("Resolution", /^300 dpi/);
     await pick(page.getByRole("checkbox", { name: "Include comments and filled-in fields" }));
     await userEvent.click(button("Export 4 pages"));
     expect(chosen).toEqual([{ kind: "pages", pages: [2, 3, 4, 5], format: "jpeg", dpi: 300, annotations: false }]);
@@ -94,7 +94,7 @@ describe("the export dialog", () => {
     const { chosen } = exportDialog();
     await choose("Pictures in the file");
     await pick(page.getByRole("checkbox", { name: /Keep originals/ }));
-    await userEvent.selectOptions(page.getByLabelText("Minimum size"), "64");
+    await selectOption("Minimum size", "64 px or larger");
     await userEvent.click(button("Export 12 pictures"));
     expect(chosen).toEqual([{ kind: "pictures", pages: [...Array(24).keys()], keepOriginals: false, minimumSize: 64 }]);
   });
@@ -346,8 +346,8 @@ describe("a new PDF from images", () => {
     const { made } = imagesDialog();
     button("Move receipt-front.jpg down").element().focus();
     await userEvent.keyboard("{Enter}");
-    await userEvent.selectOptions(page.getByLabelText("Page size"), "a4");
-    await userEvent.selectOptions(page.getByLabelText("Margin"), "medium");
+    await selectOption("Page size", "A4");
+    await selectOption("Margin", "Medium");
     await userEvent.click(button("Make a PDF of 3 images"));
     expect(made).toEqual([{ order: [1, 0, 2], pageSize: "a4", margin: 36 }]);
   });

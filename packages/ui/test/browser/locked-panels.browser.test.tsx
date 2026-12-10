@@ -43,18 +43,18 @@ const BOOKMARK_ACTIONS = {
   onNamedDestinations: () => undefined,
 };
 
-/** Whether each control named in `names` is disabled, by its accessible name or visible text. */
+/** Whether each control named in `names` is disabled, by its accessible name, a part of it, or its visible text. */
 function disabled(names: readonly string[]): Record<string, boolean | undefined> {
-  const controls = [
-    ...document.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement | HTMLSelectElement>(
-      "button, textarea, select",
-    ),
-  ];
+  const controls = [...document.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>("button, textarea")];
   const named = (name: string) =>
     controls.find(
       (c) =>
         c.getAttribute("aria-label") === name ||
         c.textContent?.trim() === name ||
+        // A select's button: named by its value and then its label.
+        (c.getAttribute("aria-labelledby") ?? "")
+          .split(" ")
+          .some((id) => document.getElementById(id)?.textContent === name) ||
         (c.id !== "" && document.querySelector(`label[for="${c.id}"]`)?.textContent === name),
     );
   return Object.fromEntries(names.map((name) => [name, named(name)?.disabled]));

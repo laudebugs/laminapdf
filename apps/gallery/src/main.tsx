@@ -8,7 +8,7 @@ import "@laminapdf/fonts/fonts.css";
 import "@laminapdf/ui/styles.css";
 import "./gallery.css";
 import { FONT_PRELOADS } from "@laminapdf/fonts";
-import { DensityProvider, PlatformProvider } from "@laminapdf/ui";
+import { DensityProvider, PlatformProvider, Select } from "@laminapdf/ui";
 import { EXAMPLES, fakePlatform } from "@laminapdf/ui/testing";
 import { type ReactNode, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -105,22 +105,16 @@ function Control<K extends keyof Settings>(props: {
 }): ReactNode {
   const { name, label, values, settings } = props;
   return (
-    <label className="g-control">
-      {label}
-      <select
-        id={`g-${name}`}
+    <div className="g-control">
+      <Select
+        label={label}
+        options={values.map((value) => ({ value, label: value }))}
         value={settings[name]}
-        onChange={(event) => {
-          location.search = settingsQuery({ ...settings, [name]: event.target.value });
+        onChange={(value) => {
+          location.search = settingsQuery({ ...settings, [name]: value });
         }}
-      >
-        {values.map((v) => (
-          <option key={v} value={v}>
-            {v}
-          </option>
-        ))}
-      </select>
-    </label>
+      />
+    </div>
   );
 }
 

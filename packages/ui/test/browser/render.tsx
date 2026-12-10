@@ -5,6 +5,7 @@ import "../../src/styles/index.css";
 import type { ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { page, userEvent } from "vitest/browser";
 import { type Density, DensityProvider } from "../../src/index.ts";
 
 /** Where to render. */
@@ -60,7 +61,7 @@ export function cleanup(): void {
 export function targets(host: HTMLElement): HTMLElement[] {
   return [
     ...host.querySelectorAll<HTMLElement>(
-      "button, a[href], [role=link], [role=tab], select, input:not([type=checkbox]):not([type=radio]), textarea, label:has(input)",
+      "button, a[href], [role=link], [role=tab], input:not([type=checkbox]):not([type=radio]), textarea, label:has(input)",
     ),
   ];
 }
@@ -73,3 +74,21 @@ export const all = (host: HTMLElement, selector: string) => [...host.querySelect
 
 /** The element with keyboard focus. */
 export const focused = () => document.activeElement as HTMLElement;
+
+/** `text` as a regular expression that matches it literally. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The button of the select labelled `field`. React Aria names it by the chosen option and then
+ * the label ("A4 Size"), so the name ends with the label.
+ */
+export const selectButton = (field: string) => page.getByRole("button", { name: new RegExp(`${literally(field)}$`) });
+
+/**
+ * Opens the select labelled `field` and clicks the option named `option`, as a person does with
+ * the mouse: the browser tests' `selectOptions`, which works only on a native select.
+ */
+export async function selectOption(field: string, option: string | RegExp): Promise<void> {
+  await userEvent.click(selectButton(field));
+  await userEvent.click(page.getByRole("option", { name: option, exact: true }));
+}

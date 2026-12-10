@@ -328,6 +328,12 @@ export function shortcutProblems(commands: readonly AnyCommand[], shell: Shell):
   return [...platformProblems(commands, shell, "mac"), ...platformProblems(commands, shell, "other")];
 }
 
+/**
+ * A select's button and its open list (React Aria marks the popover of a `Select` with
+ * `data-trigger`): letters there jump to an option, as in a native select.
+ */
+const SELECT_PARTS = '[aria-haspopup="listbox"], [data-trigger="Select"]';
+
 /** Whether `target` takes typing: a text field, a text area, a select or editable content. */
 export function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -337,6 +343,7 @@ export function isEditable(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement ||
+    target.closest(SELECT_PARTS) !== null ||
     target.closest("[contenteditable]:not([contenteditable=false])") !== null
   );
 }

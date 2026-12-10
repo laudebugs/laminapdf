@@ -1,18 +1,28 @@
 // Text fields and the select (§7.19): the label above, help or error text below, wired with
-// `aria-describedby` and `aria-invalid`. React Aria's TextField does the wiring for inputs; the
-// select is a native <select>, wired the same way by hand.
+// `aria-describedby` and `aria-invalid`. React Aria's TextField and Select do the wiring; the
+// select's list is a popover drawn like a menu (§7.26).
 
 import { Icon } from "@laminapdf/icons/react";
-import { Fragment, type ReactNode, useId } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
+  Popover as AriaPopover,
+  Select as AriaSelect,
   TextArea as AriaTextArea,
   TextField as AriaTextField,
   type TextFieldProps as AriaTextFieldProps,
+  Button,
   FieldError,
+  Header,
   Input,
+  type Key,
   Label,
+  ListBox,
+  ListBoxItem,
+  ListBoxSection,
+  SelectValue,
   Text,
 } from "react-aria-components";
+import { POPOVER_LAYER, POPOVER_OFFSET, PopoverLayer } from "../overlays/popover.js";
 
 /** What every field shows around its control. */
 export interface FieldText {
@@ -69,16 +79,18 @@ export function TextArea({ placeholder, ...rest }: TextInputProps): ReactNode {
 export interface SelectOption<Value extends string> {
   /** The value `onChange` receives. */
   value: Value;
-  /** The visible text. */
+  /** The visible text, which is also the option's name and its type-ahead text. */
   label: string;
+  /** A line under the label, such as what choosing it costs ("Downloads 100.3 KB the first time"). */
+  description?: string;
   /** Whether the choice is listed but can't be chosen. */
   isDisabled?: boolean;
   /** The heading of the group it is listed under ("On this Mac"); choices of one group come together. */
   group?: string;
 }
 
-/** Props of `Select`. */
-export interface SelectProps<Value extends string> extends FieldText {
+/** What every select takes, labelled or not. */
+interface SelectChoices<Value extends string> {
   /** The choices, in order. */
   options: readonly SelectOption<Value>[];
   /** The chosen value. */
@@ -87,6 +99,19 @@ export interface SelectProps<Value extends string> extends FieldText {
   onChange: (value: Value) => void;
   /** Whether the select can't be used. */
   isDisabled?: boolean;
+}
+
+/** Props of `Select`. */
+export interface SelectProps<Value extends string> extends FieldText, SelectChoices<Value> {}
+
+/** Props of `CellSelect`. */
+export interface CellSelectProps<Value extends string> extends SelectChoices<Value> {
+  /** Its name, as its column header shows it for the row: "Range 2, style". */
+  "aria-label": string;
+  /** Whether it takes the focus when it first shows. */
+  autoFocus?: boolean;
+  /** Called when it takes the focus. */
+  onFocus?: () => void;
 }
 
 /** `options` in runs of one group each, in order; options with no group make runs of their own. */
@@ -102,56 +127,109 @@ function groupsOf<Value extends string>(
   return runs;
 }
 
-/** A native select with the Paper look and a chevron, so the platform's own picker opens. */
+/** The props React Aria's `Select` takes from `choices`. */
+function ariaChoices<Value extends string>({ options, value, onChange, isDisabled = false }: SelectChoices<Value>) {
+  return {
+    value,
+    // A single select only ever reports one of its own keys, never none.
+    onChange: (key: Key | null) => onChange(key as Value),
+    isDisabled,
+    disabledKeys: options.filter((option) => option.isDisabled === true).map((option) => option.value),
+  };
+}
+
+/** One option: a check when chosen, the label, and the description under it. */
+function SelectItem<Value extends string>({ option }: { option: SelectOption<Value> }): ReactNode {
+  return (
+    <ListBoxItem id={option.value} textValue={option.label} className="paper-menu-item paper-select-item">
+      {({ isSelected }) => (
+        <>
+          {isSelected ? <Icon name="check" /> : <span className="paper-menu-icon" />}
+          <Text slot="label">{option.label}</Text>
+          {option.description === undefined ? null : (
+            <Text slot="description" className="paper-menu-reason">
+              {option.description}
+            </Text>
+          )}
+        </>
+      )}
+    </ListBoxItem>
+  );
+}
+
+/** The button that shows the chosen option, and the list it opens, drawn like a menu. */
+function SelectControl<Value extends string>({ options }: { options: readonly SelectOption<Value>[] }): ReactNode {
+  return (
+    <>
+      <Button className="paper-input paper-select-button">
+        <SelectValue className="paper-select-value" />
+        <Icon name="chevron-down" size={16} className="paper-select-chevron" />
+      </Button>
+      <AriaPopover className="paper-popover paper-select-popover" offset={POPOVER_OFFSET} style={POPOVER_LAYER}>
+        <PopoverLayer>
+          <ListBox className="paper-menu paper-select-list">
+            {groupsOf(options).map(({ group, options: grouped }) => {
+              const items = grouped.map((option) => <SelectItem key={option.value} option={option} />);
+              const key = `${group ?? ""}:${grouped[0]?.value ?? ""}`;
+              return group === undefined ? (
+                <Fragment key={key}>{items}</Fragment>
+              ) : (
+                <ListBoxSection key={key} className="paper-select-section">
+                  <Header className="paper-select-header">{group}</Header>
+                  {items}
+                </ListBoxSection>
+              );
+            })}
+          </ListBox>
+        </PopoverLayer>
+      </AriaPopover>
+    </>
+  );
+}
+
+/**
+ * A select with the Paper look: the field shows the chosen option and a chevron, and opens a list
+ * drawn like Lamina's menus, with a check on the chosen option, a header for each group and a
+ * line under an option that has a description. Lamina draws it, not the browser, so it follows
+ * the theme and palette (the owner's decision of 2026-12-10). Arrows, Enter and Space open it,
+ * letters jump to an option, and Escape closes it with the value unchanged.
+ */
 export function Select<Value extends string>({
   label,
   description,
   errorMessage,
-  options,
-  value,
-  onChange,
-  isDisabled = false,
+  ...choices
 }: SelectProps<Value>): ReactNode {
-  const id = useId();
-  const below = errorMessage ?? description;
   return (
-    <div className="paper-field" data-invalid={errorMessage === undefined ? undefined : true}>
-      <label className="paper-field-label" htmlFor={id}>
-        {label}
-      </label>
-      <div className="paper-select">
-        <select
-          id={id}
-          className="paper-input"
-          value={value}
-          disabled={isDisabled}
-          aria-invalid={errorMessage === undefined ? undefined : true}
-          aria-describedby={below === undefined ? undefined : `${id}-below`}
-          onChange={(event) => onChange(event.currentTarget.value as Value)}
-        >
-          {groupsOf(options).map(({ group, options: grouped }) => {
-            const listed = grouped.map((option) => (
-              <option key={option.value} value={option.value} disabled={option.isDisabled}>
-                {option.label}
-              </option>
-            ));
-            const key = `${group ?? ""}:${grouped[0]?.value ?? ""}`;
-            return group === undefined ? (
-              <Fragment key={key}>{listed}</Fragment>
-            ) : (
-              <optgroup key={key} label={group}>
-                {listed}
-              </optgroup>
-            );
-          })}
-        </select>
-        <Icon name="chevron-down" size={16} className="paper-select-chevron" />
-      </div>
-      {below === undefined ? null : (
-        <span id={`${id}-below`} className={errorMessage === undefined ? "paper-field-help" : "paper-field-error"}>
-          {below}
-        </span>
+    <AriaSelect {...ariaChoices(choices)} isInvalid={errorMessage !== undefined} className="paper-field">
+      <Label className="paper-field-label">{label}</Label>
+      <SelectControl options={choices.options} />
+      {description === undefined || errorMessage !== undefined ? null : (
+        <Text slot="description" className="paper-field-help">
+          {description}
+        </Text>
       )}
-    </div>
+      <FieldError className="paper-field-error">{errorMessage}</FieldError>
+    </AriaSelect>
+  );
+}
+
+/** A `Select` with no label of its own, for a table cell whose column header names it. */
+export function CellSelect<Value extends string>({
+  "aria-label": name,
+  autoFocus = false,
+  onFocus,
+  ...choices
+}: CellSelectProps<Value>): ReactNode {
+  return (
+    <AriaSelect
+      {...ariaChoices(choices)}
+      aria-label={name}
+      autoFocus={autoFocus}
+      {...(onFocus === undefined ? {} : { onFocus })}
+      className="paper-cell-select"
+    >
+      <SelectControl options={choices.options} />
+    </AriaSelect>
   );
 }

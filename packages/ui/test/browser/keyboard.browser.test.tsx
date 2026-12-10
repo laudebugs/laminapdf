@@ -17,7 +17,7 @@ import {
   TextInput,
   ToggleButton,
 } from "../../src/index.ts";
-import { all, cleanup, focused, get, renderIn } from "./render.tsx";
+import { all, cleanup, focused, get, renderIn, selectOption } from "./render.tsx";
 
 afterEach(cleanup);
 
@@ -180,11 +180,15 @@ describe("fields", () => {
     const host = renderIn(
       <Select label="Size" options={options} value="a4" onChange={onChange} errorMessage="Not supported" />,
     );
-    const select = get(host, "select") as HTMLSelectElement;
-    expect(select.getAttribute("aria-invalid")).toBe("true");
-    expect(document.getElementById(select.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Not supported");
-    expect(get(host, "label").getAttribute("for")).toBe(select.id);
-    await userEvent.selectOptions(select, "letter");
+    const button = get(host, ".paper-select-button");
+    expect(button.getAttribute("aria-invalid")).toBeNull();
+    expect(get(host, ".paper-field").hasAttribute("data-invalid")).toBe(true);
+    const described = (button.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id));
+    expect(described.map((el) => el?.textContent)).toContain("Not supported");
+    expect(button.getAttribute("aria-labelledby")).toContain(get(host, "label").id);
+    await selectOption("Size", "Letter");
     expect(onChange).toHaveBeenCalledWith("letter");
   });
 });

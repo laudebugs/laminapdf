@@ -20,7 +20,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, selectOption, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 const GOLDEN = new URL("../../../fixtures/golden/", import.meta.url);
@@ -243,7 +243,7 @@ describe(`document properties in ${BROWSER}`, () => {
     await dialog.getByLabel("Namespace URI").fill("https://example.com/ns/review/1.0/");
     await dialog.getByLabel("Prefix").fill("review");
     await dialog.getByLabel("Name", { exact: true }).fill("approvedOn");
-    await dialog.getByLabel("Type").selectOption("date");
+    await selectOption(dialog, "Type", "Date");
     await dialog.getByLabel("Value").fill("2026-11-12");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect.poll(() => dialog.getByText("2 properties changed").count()).toBe(1);

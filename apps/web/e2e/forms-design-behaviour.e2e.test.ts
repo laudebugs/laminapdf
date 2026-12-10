@@ -14,7 +14,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, selectButton, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -136,7 +136,7 @@ describe(`form design's behaviour settings in ${BROWSER}`, () => {
     const { page } = watched;
     await select(page, "total");
     const panel = inspector(page);
-    await expect.poll(() => panel.getByLabel("Show the value as").inputValue()).toBe("number");
+    await expect.poll(() => selectButton(panel, "Show the value as").textContent()).toBe("Number");
     await expect.poll(() => panel.getByLabel("Currency symbol").inputValue()).toBe("$");
     await panel.getByLabel("Currency symbol").fill("€");
     await panel.getByLabel("Currency symbol").press("Enter");
@@ -167,7 +167,7 @@ describe(`form design's behaviour settings in ${BROWSER}`, () => {
     const { page } = watched;
     await select(page, "total");
     const panel = inspector(page);
-    await expect.poll(() => panel.getByLabel("Value", { exact: true }).inputValue()).toBe("sum");
+    await expect.poll(() => selectButton(panel, "Value").textContent()).toBe("Sum of fields");
     await tick(page, "amount1", false);
     await tick(page, "amount2", false);
     // Unticking the last field takes the calculation away, and the choice waits for a field.
@@ -209,7 +209,7 @@ describe(`form design's behaviour settings in ${BROWSER}`, () => {
     await expect
       .poll(async () => (await names()).slice(0, 3))
       .toEqual(["customer.name (no label)", "number (no label)", "date (no label)"]);
-    await expect.poll(() => page.getByLabel("Order on page 1").textContent()).toContain("Custom");
+    await expect.poll(() => selectButton(page, "Order on page 1").textContent()).toContain("Custom");
 
     // The list moves the selected stop: number goes below date.
     await stops.getByRole("button", { name: "Move ‘number (no label)’ down" }).click();
@@ -268,9 +268,9 @@ describe(`form design's behaviour settings in ${BROWSER}`, () => {
     const panel = inspector(page);
     const why = panel.getByText("This file is PDF/A, which doesn't allow formats, validation or calculations.");
     await expect.poll(() => why.isVisible()).toBe(true);
-    await expect.poll(() => panel.getByLabel("Show the value as").isDisabled()).toBe(true);
+    await expect.poll(() => selectButton(panel, "Show the value as").isDisabled()).toBe(true);
     await expect.poll(() => panel.getByLabel("Smallest value").isDisabled()).toBe(true);
-    await expect.poll(() => panel.getByLabel("Value", { exact: true }).isDisabled()).toBe(true);
+    await expect.poll(() => selectButton(panel, "Value").isDisabled()).toBe(true);
     expect(await serious(page)).toEqual([]);
     await clean(watched);
   });

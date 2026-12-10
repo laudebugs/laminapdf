@@ -6,7 +6,7 @@
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
-import { closeAll, fixture, focusWindow, menuClick, openAndWait } from "../app.ts";
+import { chooseOption, chosenOption, closeAll, fixture, focusWindow, menuClick, openAndWait } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "sanitise");
@@ -22,20 +22,6 @@ async function openDialog(): Promise<ReturnType<typeof $>> {
     timeoutMsg: "the preview didn't answer",
   });
   return dialog;
-}
-
-/**
- * Chooses `value` in the dialog's native select. The embedded WebDriver server clicks an element
- * with the DOM's `click()`, which doesn't select an `<option>`, so `selectByAttribute` changed
- * nothing: this sets the value and fires the `change` event a person's choice fires.
- */
-async function choosePreset(value: string): Promise<void> {
-  await browser.execute((wanted: string) => {
-    const select = globalThis.document.querySelector<HTMLSelectElement>('[role="dialog"] select');
-    if (select === null) throw new Error("the dialog has no Preset select");
-    select.value = wanted;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  }, value);
 }
 
 /** Each row of the dialog's checklist: its name, whether it is ticked, its words and its count. */
@@ -57,9 +43,9 @@ function check(ok: boolean, what: string, shown: string): void {
 
 /** Chooses Everything and checks it ticked every row, the comments included. */
 async function chooseEverything(dialog: ReturnType<typeof $>): Promise<void> {
-  await choosePreset("everything");
-  const value = await dialog.$("select").getValue();
-  check(value === "everything", `the Preset select shows ${value}, not everything`, await dialog.getText());
+  await chooseOption('[role="dialog"]', "Preset", "Everything");
+  const value = await chosenOption('[role="dialog"]', "Preset");
+  check(value === "Everything", `the Preset select shows ${value}, not Everything`, await dialog.getText());
   const ticks = await rows();
   for (const name of ["Comments and markup", "Hidden layers and off-page content", "Attachments"]) {
     check(

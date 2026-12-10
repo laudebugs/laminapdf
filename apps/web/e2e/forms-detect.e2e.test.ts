@@ -11,7 +11,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, selectButton, selectOption, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -223,8 +223,8 @@ describe(`Detect fields (${BROWSER})`, () => {
     const name = inspector(page).getByRole("textbox", { name: "Field name" });
     await name.fill("applicant_since");
     await name.press("Enter");
-    await inspector(page).getByLabel("Field type").selectOption({ label: "Date" });
-    expect(await inspector(page).getByLabel("Date format").inputValue()).toBe("mm/dd/yyyy");
+    await selectOption(inspector(page), "Field type", "Date");
+    expect(await selectButton(inspector(page), "Date format").textContent()).toBe("mm/dd/yyyy");
     await inspector(page).getByRole("button", { name: "Accept", exact: true }).click();
     await changes(page, 1);
     await first.getByText("Accepted").waitFor();

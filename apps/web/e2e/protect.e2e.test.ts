@@ -19,7 +19,7 @@ import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { launch } from "./browser.ts";
-import { clean, load, serious, started, still } from "./reader.ts";
+import { clean, load, selectButton, selectOption, serious, started, still } from "./reader.ts";
 
 /** The fixtures' passwords, read from their sidecars: no password is written in a test. */
 const OPEN = written.files["r6-user.pdf"].password;
@@ -293,7 +293,7 @@ describe("protect", () => {
     // The limits: a permissions password, low-resolution printing, no copying, no page changes.
     await toggle(dialog, "Limit printing, copying and editing");
     await dialog.getByLabel("Permissions password (needed to change these limits)").fill(OWNER);
-    await dialog.getByLabel("Printing", { exact: true }).selectOption("lowResolution");
+    await selectOption(dialog, "Printing", "Low resolution only");
     await toggle(dialog, "Copy text and images");
     await toggle(dialog, "Insert, rotate or delete pages");
     await dialog.getByText("Screen readers can always read the text.", { exact: false }).waitFor();
@@ -438,7 +438,7 @@ describe("protect", () => {
     await protect.getByRole("button", { name: "Protect and save" }).waitFor();
     expect(await protect.getByRole("checkbox", { name: "Limit printing, copying and editing" }).isChecked()).toBe(true);
     expect(await protect.getByRole("checkbox", { name: "Copy text and images" }).isChecked()).toBe(false);
-    expect(await protect.getByLabel("Printing", { exact: true }).inputValue()).toBe("lowResolution");
+    expect(await selectButton(protect, "Printing").textContent()).toBe("Low resolution only");
     await protect.getByRole("button", { name: "Cancel" }).click();
     // The permissions password lifted the limits.
     await page.keyboard.press("ControlOrMeta+K");
@@ -565,7 +565,7 @@ describe("protect", () => {
         files.getByRole("button", { name: "Add file…" }).isDisabled(),
         files.getByRole("button", { name: "Delete attachment" }).isDisabled(),
         files.getByLabel("Description", { exact: true }).isDisabled(),
-        files.getByLabel("Relationship", { exact: true }).isDisabled(),
+        selectButton(files, "Relationship").isDisabled(),
       ]),
     ).toEqual([true, true, true, true]);
     expect(await serious(attached.page)).toEqual([]);

@@ -15,7 +15,7 @@ import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, soon, started, still, type Watched } from "./reader.ts";
+import { clean, load, selectOption, serious, soon, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -200,7 +200,7 @@ describe(`Import, export, flatten and the summary in ${BROWSER}`, () => {
     await panel(page).getByRole("button", { name: "More comment actions" }).click();
     await page.getByRole("menuitem", { name: "Export comments…" }).click();
     const dialog = page.getByRole("dialog", { name: "Export comments" });
-    await dialog.getByRole("combobox", { name: "Comments" }).selectOption("shown");
+    await selectOption(dialog, "Comments", /^Shown in the panel/);
     const downloading: Promise<Download> = started(page.waitForEvent("download"));
     await dialog.getByRole("button", { name: "Save as…" }).click();
     const xfdf = readFileSync(await (await downloading).path(), "utf8");

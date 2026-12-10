@@ -12,7 +12,7 @@ import { env } from "node:process";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, load, serious, started, still, type Watched } from "./reader.ts";
+import { clean, load, selectButton, selectOption, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -126,19 +126,19 @@ describe("sanitise", () => {
     await dialog.getByRole("checkbox", { name: "Earlier versions" }).waitFor({ timeout: 30_000 });
     await shot(page, "dialog");
     // Before sharing outside the organisation keeps the comments; earlier versions are always on.
-    expect(await dialog.getByLabel("Preset").inputValue()).toBe("sharing");
+    expect(await selectButton(dialog, "Preset").textContent()).toBe("Before sharing outside the organisation");
     expect(await category(dialog, "Comments and markup").isChecked()).toBe(false);
     expect(await category(dialog, "Attachments").isChecked()).toBe(true);
     expect(await category(dialog, "Earlier versions").isDisabled()).toBe(true);
     const sharing = await buttonCount(dialog);
     // Everything ticks the comments too, and the button counts them once it has read them.
-    await dialog.getByLabel("Preset").selectOption("everything");
+    await selectOption(dialog, "Preset", "Everything");
     expect(await category(dialog, "Comments and markup").isChecked()).toBe(true);
     await expect.poll(() => buttonCount(dialog)).toBeGreaterThan(sharing);
     // Unticking one makes the preset Custom.
     await toggle(dialog, "Attachments");
-    expect(await dialog.getByLabel("Preset").inputValue()).toBe("custom");
-    await dialog.getByLabel("Preset").selectOption("everything");
+    expect(await selectButton(dialog, "Preset").textContent()).toBe("Custom");
+    await selectOption(dialog, "Preset", "Everything");
     await buttonCount(dialog);
     // A row's items, named by kind, page and object number.
     const show = dialog.getByRole("button", { name: "Show attachments" });
@@ -211,7 +211,7 @@ describe("sanitise", () => {
     await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
     const dialog = await fromMore(page);
     await dialog.getByRole("checkbox", { name: "Earlier versions" }).waitFor({ timeout: 30_000 });
-    await dialog.getByLabel("Preset").selectOption("custom");
+    await selectOption(dialog, "Preset", "Custom");
     for (const name of [
       "Document information and metadata",
       "Attachments",

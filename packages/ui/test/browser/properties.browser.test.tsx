@@ -16,7 +16,7 @@ import type { CapabilityMatrix } from "../../src/help/capabilities.ts";
 import { CapabilityPage } from "../../src/help/capability-page.tsx";
 import { PlatformProvider } from "../../src/index.ts";
 import { fakePlatform } from "../fakes.ts";
-import { cleanup, renderIn } from "./render.tsx";
+import { cleanup, renderIn, selectOption } from "./render.tsx";
 
 afterEach(cleanup);
 
@@ -153,7 +153,7 @@ describe("the XMP tab", () => {
     dialog(META, { xmp: { status: "parsed", xml: PACKET } });
     await userEvent.click(page.getByRole("tab", { name: "XMP" }));
     await userEvent.click(item("status"));
-    await userEvent.selectOptions(page.getByLabelText("Type"), "integer");
+    await selectOption("Type", "Integer");
     await expect.element(page.getByText("Enter a whole number, such as 42.")).toBeVisible();
     await expect.element(button("Apply")).toBeDisabled();
     await userEvent.fill(page.getByLabelText("Value"), "3");
@@ -197,7 +197,7 @@ describe("the XMP tab", () => {
     await userEvent.fill(page.getByLabelText("Namespace URI"), REVIEW);
     await userEvent.fill(page.getByLabelText("Prefix"), "review");
     await userEvent.fill(page.getByLabelText("Name"), "round");
-    await userEvent.selectOptions(page.getByLabelText("Type"), "integer");
+    await selectOption("Type", "Integer");
     await userEvent.fill(page.getByLabelText("Value"), "2");
     await userEvent.click(button("Add"));
     await userEvent.click(button("Apply"));
@@ -265,7 +265,7 @@ describe("the capability page", () => {
     );
     const caption = () => page.getByRole("table").element().querySelector("caption")?.textContent;
     expect(caption()).toBe("3 of 3 operations in 2 groups");
-    await userEvent.selectOptions(page.getByLabelText("Group"), "J");
+    await selectOption("Group", "J · Metadata");
     await vi.waitFor(() => expect(caption()).toBe("1 of 3 operations in 1 group"));
     await userEvent.click(button("Web"));
     expect(page.getByRole("columnheader", { name: "Web" }).elements()).toEqual([]);

@@ -9,7 +9,16 @@ import { join } from "node:path";
 import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
 import { type ChainablePromiseElement, Key } from "webdriverio";
-import { closeEveryTab, fixture, invoke, openAndWait, withText } from "../app.ts";
+import {
+  chosenOption,
+  clickOption,
+  closeEveryTab,
+  fixture,
+  invoke,
+  openAndWait,
+  openSelect,
+  withText,
+} from "../app.ts";
 import { dialog, edit, readByPdfJs, reopen, save, TOOLBAR, waitUnsaved } from "../edit-mode.ts";
 import { workingCopies } from "../paths.ts";
 
@@ -147,33 +156,38 @@ async function typedInto(box: ChainablePromiseElement, text: string): Promise<vo
 const KNOWN_FAMILIES = ["Arial", "DejaVu Sans", "Liberation Sans", "Helvetica Neue"];
 
 /**
- * Chooses a font on the computer in the inspector's Font select and waits until it is read:
- * the select then names it by its id among the session's fonts. Returns its family.
+ * Chooses a font on the computer in the inspector's Font select and waits until it is read: the
+ * select then shows it as the chosen font. Returns its family.
  */
 async function chooseComputerFont(): Promise<string> {
-  const select = $('//*[contains(@class, "paper-inspector")]//select[.//optgroup[starts-with(@label, "On this")]]');
-  await select.waitForExist({ timeoutMsg: "the font select lists no font on the computer" });
-  const family = await browser.execute((known) => {
-    const field = globalThis.document.querySelector<HTMLSelectElement>(".paper-inspector select:has(optgroup)");
-    const options = [...(field?.querySelectorAll<HTMLOptionElement>("optgroup option:not([disabled])") ?? [])];
-    const option = known.map((name) => options.find((o) => o.text === name)).find((o) => o !== undefined) ?? options[0];
-    if (field === null || field === undefined || option === undefined) return undefined;
-    // React's onChange follows the native setter and a change event; WebDriver can't pick in a native select on WebKitGTK.
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(field, option.value);
-    field.dispatchEvent(new Event("change", { bubbles: true }));
-    return option.text;
-  }, KNOWN_FAMILIES);
-  if (family === undefined) throw new Error("no font on the computer can be picked");
-  // The select names the font once it is read and set: until then it shows the font before.
-  await browser.waitUntil(
-    async () =>
-      (await browser.execute(
-        () =>
-          globalThis.document.querySelector<HTMLSelectElement>(".paper-inspector select:has(optgroup)")
-            ?.selectedOptions[0]?.text,
-      )) === family,
-    { timeoutMsg: `${family} wasn't read` },
-  );
+  await browser.waitUntil(async () => (await chosenOption(".paper-inspector", "Font")) !== undefined, {
+    timeoutMsg: "the inspector shows no Font select",
+  });
+  await openSelect(".paper-inspector", "Font");
+  // The computer's fonts are listed once the reader has asked for them, the first time it is open.
+  const computerFont = () =>
+    browser.execute((known) => {
+      const document = globalThis.document;
+      const header = (group: Element) =>
+        document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent;
+      const computer = [...document.querySelectorAll('[role="listbox"] [role="group"]')].find((g) =>
+        header(g)?.startsWith("On this"),
+      );
+      const options = [...(computer?.querySelectorAll('[role="option"]:not([aria-disabled="true"])') ?? [])];
+      const labels = options.map(
+        (o) => document.getElementById(o.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
+      );
+      return known.find((name) => labels.includes(name)) ?? labels[0];
+    }, KNOWN_FAMILIES);
+  await browser.waitUntil(async () => (await computerFont()) !== undefined, {
+    timeoutMsg: "the font select lists no font on the computer",
+  });
+  const family = (await computerFont()) as string;
+  await clickOption(family);
+  // The select shows the font once it is read and set: until then it shows the font before.
+  await browser.waitUntil(async () => (await chosenOption(".paper-inspector", "Font")) === family, {
+    timeoutMsg: `${family} wasn't read`,
+  });
   return family;
 }
 

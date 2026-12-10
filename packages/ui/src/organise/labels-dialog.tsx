@@ -4,6 +4,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "../components/button.js";
+import { CellSelect } from "../components/field.js";
 import { laterMessage } from "../later-messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import {
@@ -12,7 +13,6 @@ import {
   type LabelProblems,
   type LabelRangeValue,
   type LabelRow,
-  type LabelStyleName,
   labelsOf,
   type PreviewEntry,
   previewOf,
@@ -40,6 +40,8 @@ export interface PageLabelsDialogProps {
 
 const COLUMNS = ["from", "style", "prefix", "start"] as const;
 
+const STYLE_OPTIONS = LABEL_STYLES.map((style) => ({ value: style, label: laterMessage(`labels.style.${style}`) }));
+
 /** One cell's name: "Range 3, prefix". */
 const cellName = (n: number, column: (typeof COLUMNS)[number]) =>
   laterMessage("labels.field", { n, column: laterMessage(`labels.column.${column}`).toLowerCase() });
@@ -66,11 +68,6 @@ function RangeRow(props: {
   const first = n === 1;
   const error = errorOf(r, problems, props.count);
   const described = error === undefined ? undefined : `labels-error-${r.key}`;
-  const style = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
-    // Focus starts on the first editable field: the first row's style.
-    if (first) style.current?.focus();
-  }, [first]);
   return (
     <tr data-row={r.key} data-invalid={error === undefined ? undefined : true}>
       <td>
@@ -88,22 +85,15 @@ function RangeRow(props: {
         />
       </td>
       <td>
-        <span className="paper-select">
-          <select
-            ref={style}
-            className="paper-input"
-            aria-label={cellName(n, "style")}
-            value={r.style}
-            onFocus={props.onFocus}
-            onChange={(e) => props.onChange({ style: e.target.value as LabelStyleName })}
-          >
-            {LABEL_STYLES.map((s) => (
-              <option key={s} value={s}>
-                {laterMessage(`labels.style.${s}`)}
-              </option>
-            ))}
-          </select>
-        </span>
+        {/* Focus starts on the first editable field: the first row's style. */}
+        <CellSelect
+          aria-label={cellName(n, "style")}
+          autoFocus={first}
+          options={STYLE_OPTIONS}
+          value={r.style}
+          onFocus={props.onFocus}
+          onChange={(style) => props.onChange({ style })}
+        />
       </td>
       <td>
         <input
