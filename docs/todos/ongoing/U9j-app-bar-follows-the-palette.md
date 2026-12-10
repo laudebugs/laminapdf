@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9j` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | [U9b](../done/U9b-palettes.md) |
@@ -11,7 +11,7 @@
 | Branch | `feat/u9j-app-bar-palette` |
 | PR title | `feat(ui): the window's and the browser's bars follow the palette` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#1103](https://github.com/laudebugs/laminapdf/pull/1103) |
 
 ## Goal
 
@@ -83,7 +83,7 @@ Design language §7.1 (the top bar), §6.1 (the desktop frame on boards), §7.33
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
 - [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
