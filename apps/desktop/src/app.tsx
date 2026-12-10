@@ -362,7 +362,7 @@ function useKeepFocus(
 export function App({ platform, info, keys, engine }: AppProps): ReactNode {
   const w = useDesktopWindow(platform, keys, engine);
   // Opening a document from the start screen, and closing the last one, switch views.
-  const shows = useViewSwitch(w.shows, startScreenSwitch);
+  const shows = useViewSwitch(canvasView(w.shows), startScreenSwitch);
   return (
     <CommandsProvider
       registry={w.commands.registry}
@@ -402,7 +402,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           />
         }
       >
-        {shows.startScreen ? (
+        {shows === "start" ? (
           <OpenDropZone reader={w.reader} keys={keys}>
             {w.home.recent.home}
           </OpenDropZone>
@@ -419,7 +419,11 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
           />
         ) : null}
         {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
-        <ViewerHost viewer={engine?.viewer} visible={shows.viewer && w.lost === undefined} covered={w.reading.on} />
+        <ViewerHost
+          viewer={engine?.viewer}
+          visible={shows === "viewer" && w.lost === undefined}
+          covered={w.reading.on}
+        />
         {w.open && w.lost === undefined ? w.reading.view : null}
         <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
         <DesktopContentMode
@@ -441,10 +445,18 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
   );
 }
 
+/** What the canvas holds: the start screen, the viewer, or neither (an error page). */
+type CanvasView = "start" | "viewer" | "neither";
+
+function canvasView(shows: ShownParts): CanvasView {
+  if (shows.startScreen) return "start";
+  return shows.viewer ? "viewer" : "neither";
+}
+
 /** The start screen giving way to a document, or the last document giving way to the start screen. */
-function startScreenSwitch(from: ShownParts, to: ShownParts): ViewSwitchKind | undefined {
-  if (from.startScreen && !to.startScreen && to.viewer) return "open";
-  if (from.viewer && !from.startScreen && to.startScreen) return "close";
+function startScreenSwitch(from: CanvasView, to: CanvasView): ViewSwitchKind | undefined {
+  if (from === "start" && to === "viewer") return "open";
+  if (from === "viewer" && to === "start") return "close";
   return undefined;
 }
 

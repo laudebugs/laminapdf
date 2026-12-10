@@ -156,6 +156,21 @@ describe("ModeRegistry", () => {
     expect(calls).toEqual(["leave read", "enter comment"]);
   });
 
+  it("runs each switch, its leave, change and enter, through the runner it was made with, and nothing else", () => {
+    const runs: string[] = [];
+    let current: string | undefined;
+    const modes = new ModeRegistry((change) => {
+      runs.push("start");
+      change();
+      current = modes.getState().current;
+    });
+    modes.register({ id: "read", title: "Read", leave: () => runs.push("leave read") });
+    modes.register({ id: "comment", title: "Comment", enter: () => runs.push("enter comment") });
+    expect(runs).toEqual([]);
+    modes.switchTo("comment");
+    expect([runs, current]).toEqual([["start", "leave read", "enter comment"], "comment"]);
+  });
+
   it("ignores a switch to the current mode or to one that isn't registered", () => {
     const modes = new ModeRegistry();
     const leave = vi.fn();

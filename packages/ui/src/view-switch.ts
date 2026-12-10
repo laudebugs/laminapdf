@@ -5,7 +5,7 @@
 // only the parts the kind moves. Where view transitions are missing, the page is hidden, or motion
 // is reduced (the system's setting or Settings › Reduce motion), the switch is a plain update.
 
-import { useLayoutEffect, useReducer, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 /**
@@ -54,29 +54,25 @@ export function switchView(update: () => void, kind: ViewSwitchKind): void {
 }
 
 /**
- * `value` as the screen shows it: when `kindOf(shown, value)` names a switch, the screen keeps the
- * old value for the frame the browser captures, then takes the newest one inside `switchView`.
- * Otherwise (the same view, only its details changed) it shows `value` at once. For a switch that
- * a store makes, such as the engine opening a document, rather than a handler that could call
- * `switchView` itself. `value` may be a new object every render: `kindOf` compares what matters.
+ * The view the screen shows, named by `view`: when `kindOf(shown, view)` names a switch, the
+ * screen keeps the old view for the frame the browser captures, then takes the newest one inside
+ * `switchView`. Otherwise it shows `view` at once. For a switch that a store makes, such as the
+ * engine opening a document, rather than a handler that could call `switchView` itself.
  */
-export function useViewSwitch<T>(value: T, kindOf: (from: T, to: T) => ViewSwitchKind | undefined): T {
-  // What the screen shows, kept in a ref: a value the switch hasn't reached yet must not render.
-  const shown = useRef(value);
-  const latest = useRef(value);
-  const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const kind = kindOf(shown.current, value);
+export function useViewSwitch<View extends string>(
+  view: View,
+  kindOf: (from: View, to: View) => ViewSwitchKind | undefined,
+): View {
+  const [shown, setShown] = useState(view);
+  const kind = kindOf(shown, view);
+  if (kind === undefined && shown !== view) setShown(view);
+  // The switch runs a frame later, and shows the newest view by then.
+  const latest = useRef(view);
   useLayoutEffect(() => {
-    latest.current = value;
-    if (kind === undefined) shown.current = value;
+    latest.current = view;
   });
   useLayoutEffect(() => {
-    if (kind === undefined) return;
-    // The switch runs a frame later, and shows the newest value by then.
-    switchView(() => {
-      shown.current = latest.current;
-      redraw();
-    }, kind);
+    if (kind !== undefined) switchView(() => setShown(latest.current), kind);
   }, [kind]);
-  return kind === undefined ? value : shown.current;
+  return kind === undefined ? view : shown;
 }

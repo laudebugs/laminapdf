@@ -636,26 +636,26 @@ function Canvas({
   const linkProblem = useStoreState(engine, (s) => s.linkProblem);
   const { settled, opening } = useSettledState(state);
   // The engine's state as the canvas shows it: opening and closing a document switch views.
-  const shown = useViewSwitch(settled, documentSwitch);
-  const closed = useClosed(shown.phase, linkProblem !== undefined);
+  const shown = useViewSwitch(settled.phase, documentSwitch);
+  const closed = useClosed(shown, linkProblem !== undefined);
   return (
     <>
-      {shown.phase === "empty" && linkProblem === undefined ? (
+      {shown === "empty" && linkProblem === undefined ? (
         <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed} busy={opening}>
           {recent}
           <p className="web-privacy">{message("reader.open.privacy")}</p>
         </OpenDropZone>
       ) : null}
-      {shown.phase === "empty" && linkProblem !== undefined ? (
+      {shown === "empty" && linkProblem !== undefined ? (
         <RemoteFailure
           reason={linkProblem}
           onHome={() => engine.dismissLinkProblem()}
           onChooseFile={() => void reader.openFromPicker()}
         />
       ) : null}
-      {shown.phase === "error" ? <Failure state={shown} reader={reader} copy={copy} /> : null}
-      <ViewerHost viewer={viewer} visible={shown.phase === "open"} covered={readerMode.on} />
-      {shown.phase === "open" ? readerMode.view : null}
+      {shown === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
+      <ViewerHost viewer={viewer} visible={shown === "open"} covered={readerMode.on} />
+      {shown === "open" ? readerMode.view : null}
     </>
   );
 }
@@ -674,9 +674,9 @@ function useSettledState(state: ReaderState): { settled: ReaderState; opening: b
 }
 
 /** Opening a document from the home screen, or closing it back to the home screen; no switch otherwise. */
-function documentSwitch(from: ReaderState, to: ReaderState): ViewSwitchKind | undefined {
-  if (from.phase === "empty" && to.phase === "open") return "open";
-  if (from.phase === "open" && to.phase === "empty") return "close";
+function documentSwitch(from: ReaderState["phase"], to: ReaderState["phase"]): ViewSwitchKind | undefined {
+  if (from === "empty" && to === "open") return "open";
+  if (from === "open" && to === "empty") return "close";
   return undefined;
 }
 
