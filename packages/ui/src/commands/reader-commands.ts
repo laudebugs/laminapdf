@@ -4,6 +4,7 @@
 // once it has the feature (find, print, the sidebar), and stays out of every view until then.
 
 import { message } from "../messages.js";
+import { ACCENTS, UI_PALETTES, UI_THEMES } from "../reader/appearance.js";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -13,7 +14,6 @@ import {
   zoomIn,
   zoomOut,
 } from "../reader/viewer-controls.js";
-import { ACCENTS, UI_PALETTES, UI_THEMES } from "../reader/appearance.js";
 import { choiceArgs, pageArgs, rangeArgs, urlArgs, zoomArgs } from "./args.js";
 import type { CommandRegistry } from "./registry.js";
 import type { AnyCommand, Command, CommandContext, CommandId, Shortcut, ShortcutScope } from "./types.js";
