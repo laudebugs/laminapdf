@@ -79,7 +79,8 @@ pub(crate) struct EditOutcome {
     /// How the document is protected, for a security call or a permissions password.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub security: Option<serde_json::Value>,
-    /// How each undo or redo of a walk went, in order; empty for any other call.
+    /// How each undo or redo of a walk went, in order; left out for any other call.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub walked: Vec<Reversal>,
 }
 

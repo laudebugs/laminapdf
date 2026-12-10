@@ -29,11 +29,16 @@ type PageInfo = OpenedDocument["pages"][number];
 /** An op of `@laminapdf/sdk`, as the viewer's `applyEdit` takes it. */
 type Op = Parameters<ViewerEngine["applyEdit"]>[0][number];
 
+/** How an undo or redo went in the engine. */
+type Reversal = "applied" | "partial" | "skipped";
+
 /** What the engine is asked: `EditRequest` in Rust. */
 export type EditRequest =
   | { readonly kind: "apply"; readonly log: string }
   | { readonly kind: "undo" }
   | { readonly kind: "redo" }
+  /** Undoes or redoes `steps` transactions in one call, drawing the pages once after the last. */
+  | { readonly kind: "walk"; readonly way: "undo" | "redo"; readonly steps: number }
   /** What a sanitise of `categories` (a JSON list) would remove, with nothing removed. */
   | { readonly kind: "previewSanitise"; readonly categories: string }
   /** Drops the rewrite a sanitise that removed only earlier versions asked for. */
@@ -65,6 +70,8 @@ export interface EditOutcome {
   readonly createdOutlineItems: readonly string[];
   readonly createdAnnotations: readonly string[];
   readonly outlineRepaired: boolean;
+  /** How each undo or redo of a walk went, in order; left out for any other call. */
+  readonly walked?: readonly Reversal[];
   /** What a sanitise removed, or a preview would: the SDK's `SanitiseReport`. */
   readonly sanitised?: EditResult["sanitised"];
   /** How the document is protected, for a security call or a permissions password. */
@@ -193,6 +200,48 @@ export class DesktopEdits {
   }
 
   /** The step an undo (`way`) or a redo moves over next. */
+  /**
+   * Undoes or redoes the next plain step towards `target`, each call one step: the first call of a
+   * run asks the engine for the whole run in one walk, and the next calls take its answers in
+   * turn. `heard` gets each answer the engine sends.
+   */
+  #plainSteps(target: number, heard: (outcome: EditOutcome) => void): (way: "undo" | "redo") => Promise<Reversal> {
+    let ready: Reversal[] = [];
+    return async (way) => {
+      const next = ready.shift();
+      if (next !== undefined) return next;
+      const steps = this.#plainRun(way, target);
+      const outcome = await this.#call(steps === 1 ? { kind: way } : { kind: "walk", way, steps });
+      const reversals = steps === 1 ? [outcome.reversal] : (outcome.walked ?? []);
+      const [first, ...rest] = reversals;
+      // The engine has no entry where the history has a step: they disagree, which only a bug does.
+      if (first === undefined || first === null || reversals.length !== steps) {
+        throw new Error(`the document has nothing to ${way}`);
+      }
+      heard(outcome);
+      ready = rest.filter((reversal) => reversal !== null);
+      return first;
+    };
+  }
+
+  /**
+   * How many steps from the current position towards `target` (`way`) the engine can undo or redo
+   * in one walk: the plain ones up to the first rewrite or protection step, which go one by one.
+   */
+  #plainRun(way: "undo" | "redo", target: number): number {
+    const { steps, position } = this.#session;
+    const goal = Math.max(0, Math.min(steps.length, Math.trunc(target)));
+    const indices =
+      way === "undo"
+        ? Array.from({ length: position - goal }, (_, n) => position - 1 - n)
+        : Array.from({ length: goal - position }, (_, n) => position + n);
+    const special = indices.findIndex((index) => {
+      const id = steps[index]?.id;
+      return id !== undefined && (this.#rewrites.has(id) || this.#security.has(id));
+    });
+    return Math.max(1, special < 0 ? indices.length : special);
+  }
+
   #next(way: "undo" | "redo"): number | undefined {
     const { steps, position } = this.#session;
     return steps[way === "undo" ? position - 1 : position]?.id;
@@ -428,6 +477,10 @@ export class DesktopEdits {
     const done: RevertedStep[] = [];
     const touched = new Set<string>();
     let last: EditOutcome | undefined;
+    const plain = this.#plainSteps(position, (outcome) => {
+      for (const id of outcome.touched) touched.add(id);
+      last = outcome;
+    });
     try {
       await walkTo(
         session,
@@ -442,12 +495,7 @@ export class DesktopEdits {
             await this.#moveProtection(way);
             return "applied";
           }
-          const outcome = await this.#call({ kind: way });
-          // The engine has no entry where the history has a step: they disagree, which only a bug does.
-          if (outcome.reversal === null) throw new Error(`the document has nothing to ${way}`);
-          for (const id of outcome.touched) touched.add(id);
-          last = outcome;
-          return outcome.reversal;
+          return plain(way);
         },
         done,
       );

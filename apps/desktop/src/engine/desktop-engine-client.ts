@@ -38,6 +38,7 @@ import type {
   FindOptions,
   FindPageResult,
   OpenedDocument,
+  PageReadOptions,
   PageTextData,
   ReadingBlock,
   RenderedBitmap,
@@ -199,6 +200,15 @@ export interface NamedDestinationEntry {
   readonly target?: NonNullable<Awaited<ReturnType<ViewerClient["namedDestination"]>>>;
 }
 
+/** The engine commands of Edit mode's reads of a page. */
+type PageReadCommand = "added_objects" | "content_objects" | "path_details" | "text_runs";
+
+/** A page read's arguments: the page, and the object for `path_details` (as JSON). */
+interface PageReadArgs extends Record<string, unknown> {
+  readonly index: number;
+  readonly object?: string;
+}
+
 /** The client over this window's engine. Open documents with {@link show}. */
 export class DesktopEngineClient implements ViewerEngine {
   readonly #shell: DesktopShell;
@@ -217,6 +227,10 @@ export class DesktopEngineClient implements ViewerEngine {
   #cancelled: number[] = [];
   /** Each open document's edit session, by the main process's id, kept while it is in another tab. */
   readonly #edits = new Map<number, DesktopEdits>();
+  /** Counts edit calls begun and ended: a page read is shared only with one sent between the same two. */
+  #editCalls = 0;
+  /** Edit mode's reads of a page in flight, by command, document, edit count, page and object. */
+  readonly #pageReads = new Map<string, { readonly read: Promise<unknown>; readonly urgent: boolean }>();
   /** Told when a document's edits are forgotten (`whenDropped`). */
   readonly #dropped = new Set<(doc: number) => void>();
   /** Each open document's page text and searchable text, kept while it is in another tab. */
@@ -614,11 +628,16 @@ export class DesktopEngineClient implements ViewerEngine {
    */
   async #edit(call: (edits: DesktopEdits) => Promise<EditResult>): Promise<EditResult> {
     const { doc, edits } = this.#session();
-    const result = await call(edits);
+    // Reads sent from here on read the page as the edit leaves it, not with those in flight.
+    this.#editCalls += 1;
+    const result = await call(edits).finally(() => {
+      this.#editCalls += 1;
+    });
     // Another document shows now: its pages and events are its own.
     if (this.#current?.doc !== doc) return result;
     this.#keepPages(doc);
-    this.#text.get(doc)?.forget();
+    // Pages added, removed or moved shift every index after them; otherwise only the touched pages changed.
+    this.#text.get(doc)?.forget(result.order === undefined ? result.pages.map((page) => page.index) : undefined);
     this.#reflows.delete(doc);
     this.#emit("edit", result);
     return result;
@@ -786,18 +805,18 @@ export class DesktopEngineClient implements ViewerEngine {
   }
 
   /** The objects Lamina PDF added to page `index` as page content, in painting order, as the edits leave them. */
-  addedObjects(index: number): ReturnType<ViewerClient["addedObjects"]> {
-    return this.#read("added_objects", { index });
+  addedObjects(index: number, options?: PageReadOptions): ReturnType<ViewerClient["addedObjects"]> {
+    return this.#readPage("added_objects", { index }, options);
   }
 
   /** The objects page `index` draws, in painting order, as the edits leave them, with their boxes in page space. */
-  contentObjects(index: number): ReturnType<ViewerClient["contentObjects"]> {
-    return this.#read("content_objects", { index });
+  contentObjects(index: number, options?: PageReadOptions): ReturnType<ViewerClient["contentObjects"]> {
+    return this.#readPage("content_objects", { index }, options);
   }
 
   /** The points and the paint of the path `object` on page `index`, as the edits leave them. */
-  pathDetails(index: number, object: ObjectRef): ReturnType<ViewerClient["pathDetails"]> {
-    return this.#read("path_details", { index, object: JSON.stringify(object) });
+  pathDetails(index: number, object: ObjectRef, options?: PageReadOptions): ReturnType<ViewerClient["pathDetails"]> {
+    return this.#readPage("path_details", { index, object: JSON.stringify(object) }, options);
   }
 
   /** The page marks on every page, page by page and backgrounds first, as the edits leave them. */
@@ -830,8 +849,8 @@ export class DesktopEngineClient implements ViewerEngine {
   }
 
   /** The runs of text page `index` shows, as the edits leave them, with their boxes in page space. */
-  textRuns(index: number): ReturnType<ViewerClient["textRuns"]> {
-    return this.#read("text_runs", { index });
+  textRuns(index: number, options?: PageReadOptions): ReturnType<ViewerClient["textRuns"]> {
+    return this.#readPage("text_runs", { index }, options);
   }
 
   /**
@@ -947,6 +966,24 @@ export class DesktopEngineClient implements ViewerEngine {
   }
 
   /** The engine's JSON answer to `command` about the shown document, parsed. */
+  /**
+   * One of Edit mode's reads of a page: after the tiles on screen unless `urgent`, and one engine
+   * call for the same read sent again while it is in flight, until the next edit changes the page.
+   */
+  #readPage<T>(command: PageReadCommand, args: PageReadArgs, options: PageReadOptions = {}): Promise<T> {
+    const key = JSON.stringify([command, this.#shownDoc(), this.#editCalls, args.index, args.object ?? null]);
+    const inFlight = this.#pageReads.get(key);
+    // A read a person waits on joins one already in flight only if that one is urgent too.
+    if (inFlight !== undefined && (inFlight.urgent || options.urgent !== true)) return inFlight.read as Promise<T>;
+    const read = this.#read<T>(command, options.urgent === true ? { ...args, urgent: true } : args);
+    this.#pageReads.set(key, { read, urgent: options.urgent === true });
+    const settled = () => {
+      if (this.#pageReads.get(key)?.read === read) this.#pageReads.delete(key);
+    };
+    read.then(settled, settled);
+    return read;
+  }
+
   async #read<T>(command: string, args: Record<string, unknown>): Promise<T> {
     const doc = this.#shownDoc();
     const json = await this.#shell.invoke<string>(command, { doc, ...args }).catch((e: unknown) => {

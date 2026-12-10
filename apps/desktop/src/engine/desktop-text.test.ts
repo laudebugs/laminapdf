@@ -106,6 +106,18 @@ describe("the desktop's page text", () => {
     expect(read.mock.calls.length - before).toBe(1);
   });
 
+  it("keeps the text of the pages an edit didn't touch", async () => {
+    const read = reader();
+    const text = new DesktopText(read);
+    await text.glyphs(0, undefined);
+    await text.glyphs(1, undefined);
+    const before = read.mock.calls.length;
+    text.forget([1]);
+    await text.glyphs(0, undefined);
+    await text.glyphs(1, undefined);
+    expect(read.mock.calls.slice(before).map(([i]) => i)).toEqual([1]);
+  });
+
   it("stops a search whose signal is aborted", async () => {
     const text = new DesktopText(reader());
     const controller = new AbortController();

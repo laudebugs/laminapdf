@@ -55,8 +55,11 @@ export function useDesktopEditing(
   save: () => Promise<boolean>,
 ): DesktopEditing {
   const edits = engine?.viewer.edits;
-  const slice = useSyncExternalStore(edits?.subscribe ?? NOTHING_TO_HEAR, () => edits?.getState());
-  const unsaved = (slice?.history.unsaved ?? 0) > 0;
+  // Only whether anything is unsaved: the window renders again when that changes, not on every edit.
+  const unsaved = useSyncExternalStore(
+    edits?.subscribe ?? NOTHING_TO_HEAR,
+    () => (edits?.getState().history.unsaved ?? 0) > 0,
+  );
   useUnsavedMark(engine, reader);
   const question = useLeaveQuestion(engine, reader, save);
   const actions = useMemo(() => {
@@ -84,24 +87,45 @@ export function useDesktopEditing(
 }
 
 /**
- * Tells the main process whether this window holds unsaved edits, in any of its documents, after
- * every change of the shown document's session and of the reader (a document opened or closed).
- * Each new edit tells it again, so a window that agreed to lose its edits to a quit is asked
- * again about the ones it made since.
+ * Tells the main process whether this window holds unsaved edits, in any of its documents, when
+ * that changes, or the shown document's history moves (a new edit, an undo or a redo), or the
+ * reader opens or closes a document. A new edit tells it again even when the mark stays, so a
+ * window that agreed to lose its edits to a quit is asked again about the ones it made since.
  */
 function useUnsavedMark(engine: DesktopEngine | undefined, reader: ReaderController): void {
   useEffect(() => {
     if (engine === undefined) return;
-    const tell = () => {
-      const { client } = engine;
-      engine.shell.invoke("set_unsaved", { unsaved: client.unsaved, docs: client.unsavedDocs }).catch(() => undefined);
-    };
+    const tell = unsavedTeller(engine);
     tell();
     const stops = [engine.viewer.edits.subscribe(tell), reader.subscribe(tell)];
     return () => {
       for (const stop of stops) stop();
     };
   }, [engine, reader]);
+}
+
+/** What `unsavedTeller` reads of the window's engine. */
+export type UnsavedSource = {
+  readonly client: Pick<DesktopEngine["client"], "unsaved" | "unsavedDocs">;
+  readonly viewer: { readonly edits: Pick<DesktopEngine["viewer"]["edits"], "getState"> };
+  readonly shell: Pick<DesktopEngine["shell"], "invoke">;
+};
+
+/**
+ * A function that tells the main process the window's unsaved mark (`set_unsaved`), but only
+ * when the mark, its documents, or the shown history's position or newest step has changed since
+ * it last told.
+ */
+export function unsavedTeller(engine: UnsavedSource): () => void {
+  let told: string | undefined;
+  return () => {
+    const { client } = engine;
+    const { history } = engine.viewer.edits.getState();
+    const mark = JSON.stringify([client.unsaved, client.unsavedDocs, history.position, history.steps.at(-1)?.id]);
+    if (mark === told) return;
+    told = mark;
+    engine.shell.invoke("set_unsaved", { unsaved: client.unsaved, docs: client.unsavedDocs }).catch(() => undefined);
+  };
 }
 
 /** The question waiting for an answer, and how it resolves. */
