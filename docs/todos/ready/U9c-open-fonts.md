@@ -20,7 +20,7 @@ Most PDFs hold their fonts as subsets: only the letters the page shows. Typing a
 ## Context
 
 - [Open fonts canvas](https://claude.ai/artifact/TiYtovf5WB8z4bTU3yNrng), direction A: the four states (found, getting, ready, not open source)
-- [Issue #1081](https://github.com/laudebugs/laminapdf/issues/1081): where the fonts come from. **Don't start until the owner has answered it**
+- [Issue #1081](https://github.com/laudebugs/laminapdf/issues/1081), decided 2026-12-10: a mirror on Lamina's own origin, built from pinned Fontsource npm packages and checked against their checksums. The reader fetches a small index of family names, and each font file only when asked for; it never calls Fontsource's API or the jsDelivr CDN, so it still makes no third-party requests. Confirm Fontsource's current packages and licence metadata before building on them
 - [E6i](../done/E6i-bundled-fonts.md) and `packages/content/src/fonts/registry.ts`: the font registry, pinned sources and how bundled fonts are fetched, cached and embedded as subsets
 - [E7f](../done/E7f-font-handling-and-styling.md): font handling in edits, the fallback chain and the "missing" messages
 - `packages/ui/src/content/paragraph-inspector.tsx`: the inspector's font field and notes
@@ -42,7 +42,7 @@ Most PDFs hold their fonts as subsets: only the letters the page shows. Typing a
 ## Tasks
 
 - [ ] The family-name parser, with unit tests over real PDF font names
-- [ ] The open-fonts index and its source, as the answer to #1081 says
+- [ ] The open-fonts mirror, built from pinned Fontsource packages with their checksums and licences, and its index of family names (#1081)
 - [ ] The fetch, cache and registry entry for a fetched font
 - [ ] The inspector's four states
 - [ ] The network log and privacy page name the new request
