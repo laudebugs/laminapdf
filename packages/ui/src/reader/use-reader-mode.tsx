@@ -326,7 +326,7 @@ function showColumn(
 ): Promise<void> {
   const waited = new Promise<undefined>((done) => setTimeout(done, TEXT_WAIT_MS));
   return Promise.all([host.loadParts(), Promise.race([reading, waited])]).then(([parts, column]) => {
-    if (current()) switchView(() => show(parts, column));
+    if (current()) switchView(() => show(parts, column), "reader");
   });
 }
 
@@ -420,7 +420,7 @@ function useReaderContent(
         setParts(undefined);
         if (layout.getState().inspector?.id === READER_SETTINGS_PANEL) layout.closeInspector();
         jump(to);
-      });
+      }, "reader");
     },
     [layout, jump],
   );

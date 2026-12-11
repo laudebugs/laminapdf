@@ -344,6 +344,39 @@ pub enum EditCall {
     /// How the document is protected now: the answer is in [`EditReport::security`], and nothing
     /// changes.
     Security,
+    /// Undo or redo `steps` transactions in one call, as a move through the History tab does, and
+    /// draw the pages once after the last: how each went is in [`EditReport::walked`]. If a step
+    /// fails, the walk takes back the steps before it, leaving the document as it was. If an
+    /// earlier step was skipped and left nothing to take back, the walk instead stops before the
+    /// failing step, and `walked` is shorter than `steps`.
+    Walk {
+        /// Undo or redo.
+        way: HistoryWay,
+        /// How many transactions to cross.
+        steps: u32,
+    },
+}
+
+/// Which way a move through the edit history goes. Its names are camelCase for the webview, which
+/// sends them as JSON; the pipe's format numbers the variants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryWay {
+    /// Undo, newest first.
+    Undo,
+    /// Redo, oldest undone first.
+    Redo,
+}
+
+impl HistoryWay {
+    /// The way that takes back a move made this way: redo for an undo, undo for a redo.
+    #[must_use]
+    pub const fn opposite(self) -> Self {
+        match self {
+            Self::Undo => Self::Redo,
+            Self::Redo => Self::Undo,
+        }
+    }
 }
 
 impl fmt::Debug for EditCall {
@@ -363,6 +396,7 @@ impl fmt::Debug for EditCall {
                 f.debug_struct("AuthenticateOwner").field("password", password).finish()
             }
             Self::Security => f.write_str("Security"),
+            Self::Walk { way, steps } => f.debug_struct("Walk").field("way", way).field("steps", steps).finish(),
         }
     }
 }
@@ -417,6 +451,9 @@ pub struct EditReport {
     /// its limits forbid (`forbidden`), a change waiting for the save (`pending`) and whether it asks
     /// for a password to open (`needsPassword`).
     pub security: Option<String>,
+    /// How each undo or redo of an [`EditCall::Walk`] went, in order; shorter than `steps` if the
+    /// walk ended early, and empty for any other call.
+    pub walked: Vec<Reversal>,
 }
 
 /// Why a request failed.
@@ -578,6 +615,10 @@ pub enum ToEngine {
         doc: DocId,
         /// What to read.
         query: Query,
+        /// Someone is waiting on this read, such as a press on a page not read yet, so it goes
+        /// before the visible tiles. Without it, Edit mode's page reads wait for those tiles;
+        /// other reads never do.
+        urgent: bool,
     },
     /// Give `doc`'s edit session the document `source` as a source of pages to insert, replace
     /// or merge (the façade's `add_source`). `source` is open in the engine under its own id, so

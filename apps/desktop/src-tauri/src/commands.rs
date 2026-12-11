@@ -359,8 +359,9 @@ pub(crate) async fn added_objects(
     engines: tauri::State<'_, Arc<Engines>>,
     doc: u32,
     index: u32,
+    urgent: Option<bool>,
 ) -> Result<String, DesktopError> {
-    query(window, &engines, doc, Query::AddedObjects { index }).await
+    read_page(window, &engines, doc, Query::AddedObjects { index }, urgent).await
 }
 
 /// The objects page `index` draws, with the document's edits, for Edit mode: the engine's
@@ -371,8 +372,9 @@ pub(crate) async fn content_objects(
     engines: tauri::State<'_, Arc<Engines>>,
     doc: u32,
     index: u32,
+    urgent: Option<bool>,
 ) -> Result<String, DesktopError> {
-    query(window, &engines, doc, Query::ContentObjects { index }).await
+    read_page(window, &engines, doc, Query::ContentObjects { index }, urgent).await
 }
 
 /// The points and the paint of the path `object` (an `ObjectRef` as JSON) on page `index`: the
@@ -384,8 +386,9 @@ pub(crate) async fn path_details(
     doc: u32,
     index: u32,
     object: String,
+    urgent: Option<bool>,
 ) -> Result<String, DesktopError> {
-    query(window, &engines, doc, Query::PathDetails { index, object }).await
+    read_page(window, &engines, doc, Query::PathDetails { index, object }, urgent).await
 }
 
 /// The runs of text page `index` shows, with the document's edits, for Edit mode's text tool: the
@@ -396,8 +399,9 @@ pub(crate) async fn text_runs(
     engines: tauri::State<'_, Arc<Engines>>,
     doc: u32,
     index: u32,
+    urgent: Option<bool>,
 ) -> Result<String, DesktopError> {
-    query(window, &engines, doc, Query::TextRuns { index }).await
+    read_page(window, &engines, doc, Query::TextRuns { index }, urgent).await
 }
 
 /// The page marks on every page, page by page, with the document's edits, for Manage page marks:
@@ -469,6 +473,22 @@ pub(crate) async fn add_blob(
     let bytes = bytes.clone();
     let engines = Arc::clone(&engines);
     tauri::async_runtime::spawn_blocking(move || engines.add_blob(window.label(), DocId(doc), &bytes))
+        .await
+        .map_err(|error| DesktopError::Internal(error.to_string()))?
+}
+
+/// One of Edit mode's reads of a page, after the tiles on screen unless a person waits on it
+/// (`urgent`, which the webview leaves out otherwise).
+async fn read_page(
+    window: tauri::WebviewWindow,
+    engines: &Arc<Engines>,
+    doc: u32,
+    query: Query,
+    urgent: Option<bool>,
+) -> Result<String, DesktopError> {
+    let engines = Arc::clone(engines);
+    let urgent = urgent.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || engines.query_with_urgency(window.label(), DocId(doc), query, urgent))
         .await
         .map_err(|error| DesktopError::Internal(error.to_string()))?
 }

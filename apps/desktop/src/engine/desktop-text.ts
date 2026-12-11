@@ -115,12 +115,26 @@ export class DesktopText {
     });
   }
 
-  /** Forgets every page: an edit changed the document, or its process restarted. */
-  forget(): void {
+  /**
+   * Forgets `pages`' text, which an edit changed, or every page's when `pages` is left out (pages
+   * were added, removed or moved, or the process restarted).
+   */
+  forget(pages?: Iterable<number>): void {
     this.#turn += 1;
-    this.#glyphs.clear();
-    this.#lastSearched = undefined;
-    this.#search.clear();
-    this.#searchBytes = 0;
+    if (pages === undefined) {
+      this.#glyphs.clear();
+      this.#lastSearched = undefined;
+      this.#search.clear();
+      this.#searchBytes = 0;
+      return;
+    }
+    for (const index of pages) {
+      this.#glyphs.delete(index);
+      if (this.#lastSearched?.index === index) this.#lastSearched = undefined;
+      const searched = this.#search.get(index);
+      if (searched === undefined) continue;
+      this.#searchBytes -= searchTextBytes(searched);
+      this.#search.delete(index);
+    }
   }
 }

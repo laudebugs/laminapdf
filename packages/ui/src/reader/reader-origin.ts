@@ -3,6 +3,8 @@
 // from. A page layer of the viewer's (its own slot above the highlights), placed in shares of the
 // page's size so zooming keeps it in place.
 
+import { MOTION } from "@laminapdf/tokens";
+
 /** A layer drawn on each page as it mounts: the viewer's `PageLayer` fits it. */
 export interface ReaderPageLayer {
   readonly name: string;
@@ -18,8 +20,8 @@ export interface OriginViewer {
   addLayer(layer: ReaderPageLayer): () => void;
 }
 
-/** How long the outline stays, in ms. */
-const OUTLINE_MS = 2000;
+/** How long the outline stays, in ms: held for `duration-highlight`, then faded out over `duration-exit-panel`. */
+const OUTLINE_MS = MOTION.highlight + MOTION["exit-panel"];
 
 /** A box on a page, `[x, y, width, height]` in points from the top left, and the page's size. */
 export interface OriginBox {

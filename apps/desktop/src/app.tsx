@@ -36,6 +36,8 @@ import {
   ToastRegion,
   useFind,
   useStoreState,
+  useViewSwitch,
+  type ViewSwitchKind,
 } from "@laminapdf/ui";
 import { registerEditCommands } from "@laminapdf/ui/editing";
 import type { ThumbnailStrip, Viewer } from "@laminapdf/viewer";
@@ -360,6 +362,9 @@ function useKeepFocus(
  */
 export function App({ platform, info, keys, engine }: AppProps): ReactNode {
   const w = useDesktopWindow(platform, keys, engine);
+  const canvas = useCanvasView(w.shows);
+  const viewerShown = canvas === "viewer" && w.lost === undefined;
+  const opening = w.state.phase === "opening" || w.state.phase === "needs-password";
   return (
     <CommandsProvider
       registry={w.commands.registry}
@@ -400,8 +405,8 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
             />
           }
         >
-          {w.shows.startScreen ? (
-            <OpenDropZone reader={w.reader} keys={keys}>
+          {canvas === "start" ? (
+            <OpenDropZone reader={w.reader} keys={keys} busy={opening}>
               {w.home.recent.home}
             </OpenDropZone>
           ) : null}
@@ -417,7 +422,7 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
             />
           ) : null}
           {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
-          <ViewerHost viewer={engine?.viewer} visible={w.shows.viewer && w.lost === undefined} covered={w.reading.on} />
+          <ViewerHost viewer={engine?.viewer} visible={viewerShown} covered={w.reading.on} />
           {w.open && w.lost === undefined ? w.reading.view : null}
           <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
           <DesktopContentMode
@@ -438,6 +443,26 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
       </MenuHelpShown.Provider>
     </CommandsProvider>
   );
+}
+
+/** What the canvas holds: the start screen, the viewer, or neither (an error page). */
+type CanvasView = "start" | "viewer" | "neither";
+
+/** What the canvas shows; opening a document from the start screen, and closing the last one, switch views. */
+function useCanvasView(shows: ShownParts): CanvasView {
+  return useViewSwitch(canvasView(shows), startScreenSwitch);
+}
+
+function canvasView(shows: ShownParts): CanvasView {
+  if (shows.startScreen) return "start";
+  return shows.viewer ? "viewer" : "neither";
+}
+
+/** The start screen giving way to a document, or the last document giving way to the start screen. */
+function startScreenSwitch(from: CanvasView, to: CanvasView): ViewSwitchKind | undefined {
+  if (from === "start" && to === "viewer") return "open";
+  if (from === "viewer" && to === "start") return "close";
+  return undefined;
 }
 
 /** The window's top bar: document controls, View settings popover and More › Settings. */
@@ -769,16 +794,20 @@ function Failure({
   );
 }
 
+/** What the window's canvas shows. */
+interface ShownParts {
+  readonly startScreen: boolean;
+  readonly viewer: boolean;
+  readonly hasTabs: boolean;
+}
+
 /**
  * Whether the window shows its start screen and its viewer. With tabs open, a document that is
  * opening (a tab shown, a file opened) replaces the one on screen: the viewer stays and the start
  * screen doesn't flash. A hide and show within one frame would also leave the viewer without the
  * size it waits for.
  */
-function useShownParts(
-  phase: ReaderState["phase"],
-  tabs: WindowTabs | undefined,
-): { startScreen: boolean; viewer: boolean; hasTabs: boolean } {
+function useShownParts(phase: ReaderState["phase"], tabs: WindowTabs | undefined): ShownParts {
   const hasTabs = useStoreState(tabs ?? NO_TABS, (s) => s.tabs.length > 0);
   const between = phase === "opening" && hasTabs;
   return {
