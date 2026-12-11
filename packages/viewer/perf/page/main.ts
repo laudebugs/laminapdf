@@ -224,9 +224,9 @@ async function redrawParts({ fixture: name, edits, picture: placed }: RedrawCase
   const doc = Document.open(file);
   try {
     const page = doc.pageInfo(0).id;
-    const copy = () => doc.saveCopy({ mode: "auto", output: "appendedOnly", invalidateSignatures: true });
-    // The worker writes a copy after every edit, and only the first hashes the file as last
-    // saved. So every edit before the timed one is followed by its untimed copy, as there.
+    const copy = () => doc.drawCopy({ mode: "auto", output: "appendedOnly" });
+    // The worker writes a copy after every edit, so every edit before the timed one is followed
+    // by its untimed copy, as there.
     if (placed !== undefined) {
       doc.apply([placeLogo(page, doc.addBlob(await picture(placed)))] as Parameters<typeof doc.apply>[0]);
       copy();
