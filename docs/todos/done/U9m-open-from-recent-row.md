@@ -15,7 +15,7 @@
 
 ## Goal
 
-U9f opens a document from the home screen (#1118 runs that switch for the whole window, and this todo builds on it) by fading the home screen out while it slides 16 px aside, and closing plays that back. The owner looked at four alternatives on 2026-12-11 and chose the one that says something: the document grows out of the Recent row it came from, and shrinks back into that row when it closes. The other motions were decoration, and the motion standard animates only to explain where the reader went. The Recent list has rows, not cards, so the owner chose a row that expands to fill the document area over adding thumbnails.
+U9f opens a document from the home screen by fading the home screen out while it slides 16 px aside, and closing plays that back. #1118 runs that switch for the whole window, and this todo builds on it. The owner looked at four alternatives on 2026-12-11 and chose the one that says something: the document grows out of the Recent row it came from, and shrinks back into that row when it closes. The other motions were decoration, and the motion standard animates only to explain where the reader went. The Recent list has rows, not cards, so the owner chose a row that expands to fill the document area over adding thumbnails.
 
 ## Context
 
