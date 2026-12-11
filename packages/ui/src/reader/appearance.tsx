@@ -143,8 +143,9 @@ function setOrRemove(element: HTMLElement, name: string, value: string | null): 
 
 /**
  * Shows the mode `mode` (`light`, `dark` or `system`; the stored look calls it a theme) on the
- * document element until the returned function puts back the mode it showed before. The command palette previews its highlighted mode with it; choosing one sets
- * the stored look, which `applyAppearance` then writes over the preview.
+ * document element until the returned function puts back the mode it showed before. The command
+ * palette previews its highlighted mode with it; choosing one sets the stored look, which
+ * `applyAppearance` then writes over the preview.
  */
 export function previewMode(mode: string): () => void {
   return previewAttribute("data-theme", mode === "system" ? null : mode);

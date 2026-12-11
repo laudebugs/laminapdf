@@ -292,6 +292,23 @@ describe("RegistryPalette", () => {
     expect(root.hasAttribute("data-palette")).toBe(false);
   });
 
+  it("keeps the preview while typing still matches the previewed palette", async () => {
+    const root = document.documentElement;
+    onTestFinished(() => root.removeAttribute("data-palette"));
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("plum");
+    await userEvent.keyboard("pl");
+    await frame();
+    expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual(["Plum"]);
+    expect(root.getAttribute("data-palette")).toBe("plum");
+  });
+
   it("keeps the previewed palette when it is chosen", async () => {
     const root = document.documentElement;
     onTestFinished(() => root.removeAttribute("data-palette"));

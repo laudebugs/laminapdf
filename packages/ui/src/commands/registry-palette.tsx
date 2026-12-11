@@ -223,8 +223,11 @@ interface ChoiceStep {
   readonly open: (id: CommandId) => void;
   /** Previews the choice on the row `rowId`, if the command can. */
   readonly preview: (rowId: string) => void;
-  /** Puts back the look a preview replaced, staying in the step: the query changed, and the previewed row may be gone. */
-  readonly unpreview: () => void;
+  /**
+   * The query changed to `query`: if the previewed row no longer matches it, puts back the look the
+   * preview replaced. A row that still matches keeps its preview, so typing doesn't flash the old look.
+   */
+  readonly refilter: (query: string) => void;
   /** Leaves the step; the look it previewed goes back. */
   readonly leave: () => void;
   /** Ends the preview without putting the old look back: the command about to run sets the previewed look, and restoring the old one first would make the window flash. */
@@ -238,12 +241,15 @@ interface ChoiceStep {
 function useChoiceStep({ registry, context }: Scope): ChoiceStep {
   const [id, setId] = useState<CommandId | undefined>(undefined);
   const undoPreview = useRef<(() => void) | undefined>(undefined);
+  const previewedRow = useRef<string | undefined>(undefined);
   const command = id === undefined ? undefined : registry.get(id);
   const undo = () => {
     undoPreview.current?.();
     undoPreview.current = undefined;
+    previewedRow.current = undefined;
   };
-  // A palette that goes away mid-step (its window's document closed) leaves no preview behind.
+  // A palette that goes away mid-step (its window's document closed) leaves no preview behind. The
+  // ref is read at unmount on purpose: it holds the preview showing then, not the one at mount.
   useEffect(() => () => undoPreview.current?.(), []);
   return {
     command,
@@ -255,8 +261,13 @@ function useChoiceStep({ registry, context }: Scope): ChoiceStep {
       if (preview === undefined || value === undefined) return;
       undo();
       undoPreview.current = preview(value);
+      previewedRow.current = rowId;
     },
-    unpreview: undo,
+    refilter: (query: string) => {
+      if (command === undefined || previewedRow.current === undefined) return;
+      const listed = choiceSections({ registry, context }, command, query).flatMap((section) => section.items);
+      if (!listed.some((item) => item.id === previewedRow.current)) undo();
+    },
     leave: () => {
       undo();
       setId(undefined);
@@ -353,7 +364,7 @@ export function RegistryPalette({ isOpen, onOpenChange, recent: given }: Registr
       onQueryChange={(next) => {
         setQuery(next);
         argumentStep.retype();
-        choiceStep.unpreview();
+        choiceStep.refilter(next);
       }}
       sections={sections}
       onAction={onAction}
