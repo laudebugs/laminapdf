@@ -73,6 +73,7 @@ describe("Select", () => {
     const onChange = vi.fn();
     renderIn(<FontSelect onChange={onChange} />);
     await userEvent.click(trigger());
+    await expect.poll(listbox).not.toBeNull();
     expect(listbox()?.getAttribute("aria-labelledby")).toBeTruthy();
     expect(option("Newsreader").getAttribute("aria-selected")).toBe("true");
     expect(option("Newsreader").querySelector("svg")).not.toBeNull();
@@ -82,7 +83,7 @@ describe("Select", () => {
     // The list fades out before it unmounts.
     await expect.poll(listbox).toBeNull();
     expect(trigger().textContent).toBe("Arial");
-    expect(focused()).toBe(trigger());
+    await expect.poll(focused).toBe(trigger());
   });
 
   it("opens with the keys, moves with the arrows, and Escape keeps the value", async () => {
@@ -97,9 +98,10 @@ describe("Select", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(listbox).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
-    expect(focused()).toBe(trigger());
+    // React Aria gives focus back to the button once the list has gone, a moment after.
+    await expect.poll(focused).toBe(trigger());
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    expect(listbox()).not.toBeNull();
+    await expect.poll(listbox).not.toBeNull();
     await userEvent.keyboard("{ArrowDown}{Enter}");
     expect(onChange).toHaveBeenCalledWith("noto-sans");
   });
@@ -108,7 +110,7 @@ describe("Select", () => {
     renderIn(<FontSelect onChange={() => {}} />);
     await userEvent.tab();
     await userEvent.keyboard(key);
-    expect(listbox()).not.toBeNull();
+    await expect.poll(listbox).not.toBeNull();
   });
 
   it("jumps to an option by its first letters", async () => {
@@ -162,9 +164,13 @@ describe("Select", () => {
     try {
       await userEvent.click(trigger());
       await settled();
-      const popover = listbox()?.closest(".paper-popover") as HTMLElement;
-      const box = popover.getBoundingClientRect();
-      expect(box.width).toBeGreaterThanOrEqual(trigger().getBoundingClientRect().width - 1);
+      // The popover is placed a frame after it mounts: measure once it fits the window.
+      const popover = () => listbox()?.closest(".paper-popover") as HTMLElement;
+      await expect.poll(() => popover().getBoundingClientRect().bottom).toBeLessThanOrEqual(220);
+      await expect
+        .poll(() => popover().getBoundingClientRect().width)
+        .toBeGreaterThanOrEqual(trigger().getBoundingClientRect().width - 1);
+      const box = popover().getBoundingClientRect();
       expect(box.bottom).toBeLessThanOrEqual(220);
       expect(box.top).toBeGreaterThanOrEqual(0);
       const list = listbox() as HTMLElement;
@@ -173,8 +179,10 @@ describe("Select", () => {
       const squeezed = [...list.children].filter((child) => child.scrollHeight > child.clientHeight + 1);
       expect(squeezed).toEqual([]);
       await userEvent.keyboard("{End}");
-      const last = option("Helvetica").getBoundingClientRect();
-      expect(last.bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
+      // The list scrolls the last option into view a frame after the key.
+      await expect
+        .poll(() => option("Helvetica").getBoundingClientRect().bottom)
+        .toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
     } finally {
       await page.viewport(1280, 800);
     }
