@@ -10,7 +10,7 @@ import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, heldStill, load, pressUntil, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -116,37 +116,20 @@ async function changes(page: Page, count: number): Promise<void> {
  */
 async function settledGrip(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
   const handle = page.locator('[data-content-handle="e"]:not([hidden])').first();
-  let last = "";
-  let box: { x: number; y: number; width: number; height: number } | null = null;
-  await expect
-    .poll(async () => {
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      box = await handle.boundingBox();
-      const now = JSON.stringify(box);
-      const settled = box !== null && now === last;
-      last = now;
-      return settled;
-    })
-    .toBe(true);
+  const frames = () =>
+    page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await heldStill(async () => {
+    await frames();
+    return handle.boundingBox();
+  });
+  const box = await handle.boundingBox();
   if (box === null) throw new Error("no east handle");
   return box;
 }
 
 /** Clicks inside an object until the inspector names it: a reopened page answers once its content is read. */
 async function selectByClick(page: Page, [x, y]: [number, number], heading: string): Promise<void> {
-  const named = inspectorOf(page).getByRole("heading", { name: heading });
-  await expect
-    .poll(
-      async () => {
-        await click(page, x, y);
-        return named.waitFor({ timeout: 2_000 }).then(
-          () => true,
-          () => false,
-        );
-      },
-      { timeout: 30_000, interval: 100 },
-    )
-    .toBe(true);
+  await pressUntil(() => click(page, x, y), inspectorOf(page).getByRole("heading", { name: heading }));
 }
 
 /** Saves (a download) and returns the file. */

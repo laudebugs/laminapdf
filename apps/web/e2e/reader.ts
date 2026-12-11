@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import axe from "axe-core";
-import type { Browser, Page } from "playwright";
+import type { Browser, Locator, Page } from "playwright";
 import { expect } from "vitest";
 import { BROWSER } from "./browser.ts";
 
@@ -265,6 +265,48 @@ export async function still(page: Page): Promise<void> {
       ),
     )
     .toBe(0);
+}
+
+/**
+ * Waits until `read` gives the same answer twice in a row, `interval` ms apart: for what settles
+ * without an animation to wait on, as a page refitting to the room the panels leave it.
+ */
+export async function heldStill(
+  read: () => Promise<unknown>,
+  { interval = 100, timeout = 20_000 }: { interval?: number; timeout?: number } = {},
+): Promise<void> {
+  let last: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await read());
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { interval, timeout },
+    )
+    .toBe(true);
+}
+
+/**
+ * Presses with `press` until `shown` shows, giving each press 2 s to be answered: a page's objects
+ * are read in the background once it opens and after each edit, and a press before that picks
+ * nothing. Pressing again at once could press what the first press picked, and start editing it.
+ */
+export async function pressUntil(press: () => Promise<void>, shown: Locator): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        await press();
+        return shown.waitFor({ timeout: 2_000 }).then(
+          () => true,
+          () => false,
+        );
+      },
+      { timeout: 30_000, interval: 100 },
+    )
+    .toBe(true);
 }
 
 /** Chooses corpus file `name` with Choose a file, on a page loaded with {@link WITHOUT_PICKER}. */

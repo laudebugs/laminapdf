@@ -265,7 +265,8 @@ describe("sanitise", () => {
   it("makes the offer when Sanitise document… loads after Export… was chosen", async () => {
     const watched = await emptyReader();
     const { page } = watched;
-    // The reader loads Sanitise document… with the rest of the editing once a file is open: hold that back.
+    // The reader loads Sanitise document… with the rest of the editing once a file is open: hold that
+    // back. The chunk is later.ts's (apps/web/src/later.ts); renaming it breaks this pattern.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route(/\/assets\/later-[^/]+\.js$/, async (route) => {

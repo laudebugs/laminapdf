@@ -11,7 +11,7 @@ import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, pressUntil, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -155,27 +155,10 @@ async function click(page: Page, x: number, y: number): Promise<void> {
   await page.mouse.click(point.x, point.y);
 }
 
-/**
- * Clicks (`x`, `y`) points until what is there is picked, the inspector naming it `named` (or
- * anything): the page's objects are read in the background, and a press before that picks nothing.
- */
-async function clickWhenRead(page: Page, x: number, y: number, named?: string): Promise<void> {
-  const heading = inspectorOf(page)
-    .getByRole("heading", named === undefined ? {} : { name: named })
-    .first();
-  // Each press gets a moment to be answered: a second press on what is picked could start editing it.
-  await expect
-    .poll(
-      async () => {
-        await click(page, x, y);
-        return heading.waitFor({ timeout: 2_000 }).then(
-          () => true,
-          () => false,
-        );
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+/** Clicks (`x`, `y`) points until the inspector names what is there: `heading`, or anything. */
+async function clickWhenRead(page: Page, x: number, y: number, heading?: string): Promise<void> {
+  const named = inspectorOf(page).getByRole("heading", heading === undefined ? {} : { name: heading });
+  await pressUntil(() => click(page, x, y), named.first());
 }
 
 /** The count of unsaved changes the top bar says, once it says `count`. */

@@ -18,7 +18,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, heldStill, load, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -78,19 +78,6 @@ async function scale(page: Page): Promise<{ left: number; top: number; per: numb
   return { left: surface.x, top: surface.y, per: surface.width / points };
 }
 
-/** Waits until the page's box on screen holds still between two reads. */
-async function settled(page: Page): Promise<void> {
-  let last = "";
-  await expect
-    .poll(async () => {
-      const now = JSON.stringify(await scale(page));
-      const same = now === last;
-      last = now;
-      return same;
-    })
-    .toBe(true);
-}
-
 /**
  * Picks the tool `name`, as a person does before drawing with it: picking one puts the selection
  * down, so the inspector leaves and the page widens into its place a moment later. A drag measured
@@ -100,7 +87,7 @@ async function pick(page: Page, name: string): Promise<void> {
   const inspecting = (await inspector(page).count()) > 0;
   await tool(page, name).click();
   if (inspecting) await inspector(page).waitFor({ state: "detached" });
-  await settled(page);
+  await heldStill(() => scale(page));
 }
 
 /** Fails, saying so, when a point is outside the viewport: Firefox sends the page no pointer events from there. */
@@ -389,16 +376,14 @@ describe(`Form design (${BROWSER})`, () => {
     await inspector(page).getByRole("button", { name: "Delete field" }).click();
     await expect.poll(() => page.getByRole("button", { name: /^check_box_2, / }).count()).toBe(0);
     await changes(page, 17);
-    // Focus moves once the list has its rows without the deleted one: wait for it on a row.
+    // Focus moves once the list has its rows without the deleted one: wait for it on another row.
     const focusedRow = () =>
       page.evaluate(() => {
         const row = document.activeElement;
-        return row?.closest(".paper-design-rows") === null || row?.getAttribute("role") !== "option"
-          ? undefined
-          : (row.textContent ?? "");
+        const isRow = row?.closest(".paper-design-rows") !== null && row?.getAttribute("role") === "option";
+        return isRow ? (row?.textContent ?? "") : undefined;
       });
-    await expect.poll(focusedRow).toBeDefined();
-    expect(await focusedRow()).not.toMatch(/check_box_2/);
+    await expect.poll(focusedRow).toSatisfy((text) => text !== undefined && !text.includes("check_box_2"));
 
     // The place of the text field now, in points, and the file saved.
     const placed = await placeOf(widget(page, "full_name"));
@@ -790,7 +775,7 @@ describe(`Form design (${BROWSER})`, () => {
     await widget(page, "text_1").waitFor();
     // The new field is selected: the inspector comes in and the page narrows to make room.
     await inspector(page).waitFor();
-    await settled(page);
+    await heldStill(() => scale(page));
     const handle = page.locator('.lamina-design-handle[data-handle="e"]').first();
     const box = await handle.boundingBox();
     expect(Math.round(box?.width ?? 0)).toBeGreaterThanOrEqual(44);
