@@ -1,7 +1,7 @@
 //! The desktop app's own preferences, kept in `preferences.json` in the app's config folder:
 //! whether it remembers recent files and whether it reloads files that change on disk, where files
-//! open, Settings › Appearance and accessibility (mode, palette, accent, page appearance, motion), View ›
-//! Page layout and, on Linux, Settings › Graphics (`graphics.rs`, read before the app starts).
+//! open, Settings › Appearance and accessibility (mode, palette, accent, page appearance, motion,
+//! transparency), View › Page layout and, on Linux, Settings › Graphics (`graphics.rs`, read before the app starts).
 //! Settings and the View menu show and change them all (`src/settings.tsx`).
 
 use std::path::PathBuf;
@@ -47,6 +47,8 @@ pub(crate) struct Preferences {
     pub page_layout: PageLayout,
     /// Settings › Motion: follow the system, or reduce motion whatever it says.
     pub motion: Motion,
+    /// Settings › Transparency (macOS): whether the bars let the desktop show through.
+    pub transparency: Transparency,
     /// Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4).
     pub single_keys: bool,
     /// Settings › Appearance: whether menu items show a line saying what they do.
@@ -186,6 +188,22 @@ pub(crate) enum Motion {
     System,
 }
 
+/// Settings › Transparency (macOS): whether the tab strip, the top bar and the rail let the
+/// desktop show through (`src/transparency.ts`). Elsewhere the window has nothing behind it to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Transparency {
+    /// Translucent whatever Reduce transparency says.
+    On,
+    /// Solid whatever Reduce transparency says.
+    Off,
+    /// Translucent unless Reduce transparency is on; also any value a later version wrote, so
+    /// the other preferences still load (serde's `other` variant, which must come last).
+    #[default]
+    #[serde(other)]
+    System,
+}
+
 /// Where the files the OS hands the app open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -211,6 +229,7 @@ impl Default for Preferences {
             page_appearance: None,
             page_layout: PageLayout::Continuous,
             motion: Motion::System,
+            transparency: Transparency::System,
             single_keys: true,
             menu_descriptions: false,
             graphics: Graphics::Automatic,
@@ -298,6 +317,40 @@ mod tests {
     fn an_unknown_motion_should_read_as_the_system_and_keep_the_rest() {
         let read: Preferences = serde_json::from_str(r#"{ "rememberRecent": false, "motion": "full" }"#).unwrap();
         assert_eq!((read.motion, read.remember_recent), (Motion::System, false));
+    }
+
+    #[test]
+    fn an_unknown_transparency_should_read_as_the_system_and_keep_the_rest() {
+        let read: Preferences =
+            serde_json::from_str(r#"{ "rememberRecent": false, "transparency": "frosted" }"#).unwrap();
+        assert_eq!((read.transparency, read.remember_recent), (Transparency::System, false));
+    }
+
+    #[test]
+    fn the_settings_page_should_offer_exactly_the_transparency_choices_rust_reads() {
+        let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/transparency.ts")).unwrap();
+        let line = source
+            .lines()
+            .find(|line| line.starts_with("export const TRANSPARENCIES = ["))
+            .unwrap();
+        let offered: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
+        // A new choice stops this compiling until it joins the list below.
+        let in_list = |choice: Transparency| match choice {
+            Transparency::System | Transparency::On | Transparency::Off => (),
+        };
+        let all = [Transparency::System, Transparency::On, Transparency::Off];
+        all.iter().copied().for_each(in_list);
+        let rust: Vec<String> = all
+            .iter()
+            .map(|choice| serde_json::to_value(choice).unwrap().as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(offered, rust);
+    }
+
+    #[test]
+    fn a_saved_transparency_should_read_back() {
+        let read: Preferences = serde_json::from_str(r#"{ "transparency": "off" }"#).unwrap();
+        assert_eq!(read.transparency, Transparency::Off);
     }
 
     #[test]

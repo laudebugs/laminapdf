@@ -3,17 +3,10 @@
 // moves the window as a title bar would: a press on its empty parts drags it, and a double-click
 // does what the user's setting says (zoom, minimize or nothing), which Rust reads. Tauri's own drag
 // regions zoom on every double-click whatever the setting, so the webview handles both itself.
-// The root's `data-title-bar="overlay"` makes room for the buttons (app.css).
-//
-// The window is translucent: the tab strip, the top bar and the rail paint the palette's ground at
-// partial alpha over the macOS material while the root carries `data-translucent`. With Reduce
-// transparency on they paint it solid; WKWebView doesn't report `prefers-reduced-transparency`,
-// so Rust reads the setting and says when it changes.
+// The root's `data-title-bar="overlay"` makes room for the buttons (app.css). Whether the bars let
+// the desktop show through is Settings › Transparency's (transparency.ts).
 
 import type { DesktopShell } from "./engine/desktop-engine-client.ts";
-
-/** Reduce transparency changed (src-tauri/src/chrome.rs): carries whether it is on. */
-export const REDUCE_TRANSPARENCY_EVENT = "chrome://reduce-transparency";
 
 /** The bars that stand in for the title bar: the tab strip, and the top bar. */
 const TITLE_BARS = ".paper-document-tabs, .paper-top-bar";
@@ -44,25 +37,12 @@ export function dragsWindow(target: EventTarget | null): boolean {
   return pressed.closest(TITLE_BARS) !== null && pressed.closest(CONTROLS) === null;
 }
 
-/** The root's attributes the chrome's styles read. */
-interface Root {
-  setAttribute(name: string, value: string): void;
-  removeAttribute(name: string): void;
-}
-
-/** Marks `root` translucent, or solid: the bars are solid while the system reduces transparency. */
-export function markTranslucent(root: Root, isTranslucent: boolean): void {
-  if (isTranslucent) root.setAttribute("data-translucent", "");
-  else root.removeAttribute("data-translucent");
-}
-
 /** The main mouse button, as `MouseEvent.button` reports it. */
 const PRIMARY_BUTTON = 0;
 
 /**
- * Starts the overlay title bar and the translucent bars in `view`, a macOS window. Until Rust says
- * whether Reduce transparency is on, the bars are solid.
- * @returns A function that stops both.
+ * Starts the overlay title bar in `view`, a macOS window.
+ * @returns A function that stops it.
  */
 export function watchMacChrome(view: Window, shell: DesktopShell): () => void {
   const root = view.document.documentElement;
@@ -86,42 +66,14 @@ export function watchMacChrome(view: Window, shell: DesktopShell): () => void {
   view.document.addEventListener("mousedown", press);
   view.document.addEventListener("mouseup", release);
 
-  let stopped = false;
-  let heardChange = false;
-  let unlisten: (() => void) | undefined;
-  const show = (reduces: boolean) => {
-    if (!stopped) markTranslucent(root, !reduces);
-  };
-  // If a change arrives before the first reading's answer, keep the change: it is newer.
-  const showFirst = (reduces: boolean) => {
-    if (!heardChange) show(reduces);
-  };
-  const showChange = (reduces: boolean) => {
-    heardChange = true;
-    show(reduces);
-  };
-  // Listen first, then read: a change between Rust's reading and the listener's start would
-  // otherwise be lost until the next one.
-  shell
-    .listen<boolean>(REDUCE_TRANSPARENCY_EVENT, showChange)
-    .then((stop) => {
-      if (stopped) stop();
-      else unlisten = stop;
-    }, reportFailure("follow Reduce transparency"))
-    .then(() => shell.invoke<boolean>("system_transparency"))
-    .then(showFirst, reportFailure("read Reduce transparency"));
-
   return () => {
-    stopped = true;
-    unlisten?.();
     view.document.removeEventListener("mousedown", press);
     view.document.removeEventListener("mouseup", release);
     root.removeAttribute("data-title-bar");
-    root.removeAttribute("data-translucent");
   };
 }
 
-/** Logs a failed call: the window still works, with a bar that doesn't drag or stays solid. */
+/** Logs a failed call: the window still works, with a bar that doesn't drag or zoom. */
 function reportFailure(what: string): (error: unknown) => void {
   return (error) => console.error(`could not ${what}`, error);
 }
