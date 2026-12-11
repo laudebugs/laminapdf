@@ -231,7 +231,6 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
 const fn ground(palette: Palette, theme: Theme) -> Color {
     let [light, dark] = match palette {
         Palette::Paper => [[0xF7, 0xF4, 0xEE], [0x1E, 0x1D, 0x1A]],
-        Palette::Clay => [[0xFA, 0xF3, 0xE8], [0x2A, 0x1E, 0x16]],
         Palette::Plum => [[0xF6, 0xEE, 0xF2], [0x1E, 0x18, 0x1C]],
         Palette::Amethyst => [[0xF4, 0xEB, 0xFB], [0x18, 0x15, 0x1E]],
         Palette::Forest => [[0xEE, 0xF3, 0xEC], [0x1A, 0x1E, 0x1C]],
@@ -530,7 +529,6 @@ mod tests {
             ":where([data-theme=\"dark\"])".to_owned(),
         )];
         for (palette, name) in [
-            (Palette::Clay, "clay"),
             (Palette::Plum, "plum"),
             (Palette::Amethyst, "amethyst"),
             (Palette::Forest, "forest"),

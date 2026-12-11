@@ -58,7 +58,8 @@ describe("the pre-paint script", () => {
       '{"theme":"system","accent":"teal"}',
       '{"theme":"dark","palette":"amethyst","accent":"blue"}',
       '{"theme":"light","palette":"paper"}',
-      '{"theme":"high-contrast","palette":"clay"}',
+      '{"theme":"high-contrast","palette":"plum"}',
+      '{"theme":"dark","palette":"clay"}',
       '{"palette":"neon"}',
       '{"theme":"sepia","accent":"red","motion":"fast"}',
     ];

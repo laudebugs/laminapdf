@@ -26,7 +26,7 @@ export function isUiTheme(value: unknown): value is UiTheme {
 }
 
 /** The palettes (design language §2.9), each in light and dark. Paper is Lamina's own look. */
-export const UI_PALETTES = ["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+export const UI_PALETTES = ["paper", "plum", "amethyst", "forest", "high-contrast"] as const;
 /** A palette. */
 export type Palette = (typeof UI_PALETTES)[number];
 

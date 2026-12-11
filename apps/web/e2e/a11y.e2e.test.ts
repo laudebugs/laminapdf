@@ -46,7 +46,7 @@ describe(`accessibility in ${BROWSER}`, () => {
     ["the light theme", { theme: "light" }],
     ["the dark theme", { theme: "dark" }],
     ["a stored High contrast theme", { theme: "high-contrast" }],
-    ["Clay, light", { theme: "light", palette: "clay" }],
+    ["Plum, light", { theme: "light", palette: "plum" }],
     ["Amethyst, dark", { theme: "dark", palette: "amethyst" }],
   ])("passes axe in every main state, in %s", async (_name, appearance) => {
     const watched = await start(appearance);

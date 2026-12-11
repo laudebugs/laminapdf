@@ -21,7 +21,7 @@ Then add as many as four attributes. The mode (`data-theme`), the palette and th
 | Attribute | Values | Without it |
 | --- | --- | --- |
 | `data-theme` | `light`, `dark`, `high-contrast` | Light, or dark when the system prefers dark |
-| `data-palette` | `clay`, `plum`, `amethyst`, `forest`, `high-contrast` | Paper. `data-theme` picks the palette's light or dark set |
+| `data-palette` | `plum`, `amethyst`, `forest`, `high-contrast` | Paper. `data-theme` picks the palette's light or dark set |
 | `data-accent` | `teal`, `blue`, `plum`, `green` | Teal. Only Paper reads it: every other palette, and the `high-contrast` theme, has its own |
 | `data-page-appearance` | `original`, `sepia`, `dark`, `high-contrast` | Original |
 
