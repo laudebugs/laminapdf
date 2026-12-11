@@ -88,6 +88,68 @@ struct Protection {
     locked: bool,
 }
 
+impl Protection {
+    /// `doc`'s encryption as a save sees it.
+    fn of(doc: &laminapdf_ops::Document) -> Self {
+        let cos = doc.cos();
+        Self {
+            kept: cos.is_encrypted() && doc.pending_encryption().is_none(),
+            removing: doc.removes_encryption(),
+            locked: cos.is_encrypted() && !cos.may_change_security(),
+        }
+    }
+
+    /// The plan for `constraint` under `options`, as this protection allows: refuses what the
+    /// writers would, and adds the full rewrite that dropping the protection needs.
+    fn resolve_plan(self, mut constraint: SaveConstraint, options: &SaveOptions) -> Result<SavePlan> {
+        let Self { kept, removing, locked } = self;
+        if locked && (options.remove_encryption() || removing || !kept) {
+            // What the writers refuse (E11 plan §2.2), said before a mode is picked.
+            return Err(SaveError::Ops(laminapdf_ops::Error::OwnerPasswordRequired));
+        }
+        if (options.remove_encryption() || removing) && kept {
+            // Only a rewrite can drop the protection.
+            constraint.rewrite_reasons.push(RewriteReason::EncryptedBase);
+        }
+        SavePlan::resolve(constraint, options)
+    }
+}
+
+/// What a save of the document's changes must do, read from the document alone.
+struct PendingSave {
+    /// Why only a full rewrite is safe.
+    rewrite_reasons: Vec<RewriteReason>,
+    /// Whether there is anything to save: an object changed, protection set or removed, or a
+    /// rewrite requested.
+    dirty: bool,
+}
+
+/// What a save of `doc`'s changes must do.
+fn pending_save(doc: &laminapdf_ops::Document) -> PendingSave {
+    let cos = doc.cos();
+    let mut reasons = Vec::new();
+    if cos.source().is_empty() {
+        reasons.push(RewriteReason::NoBase);
+    }
+    if cos.was_repaired() {
+        reasons.push(RewriteReason::RepairedBase);
+    }
+    // A pending `SetEncryption` or `RemoveEncryption` changes no object, but the save has
+    // something to write.
+    let encrypting = doc.pending_encryption().is_some();
+    // A sanitising op that found nothing to remove still asks for the rewrite that drops the
+    // file's history.
+    let requested = doc.rewrite_requested().is_some();
+    let dirty = cos.is_dirty() || encrypting || doc.removes_encryption() || requested;
+    if dirty && (doc.pending_changes().requires_rewrite() || requested) {
+        reasons.push(RewriteReason::OpRequiresRewrite);
+    }
+    PendingSave {
+        rewrite_reasons: reasons,
+        dirty,
+    }
+}
+
 impl SavePlanner {
     /// Inspects `doc` as it is now (base plus overlay, and the classes of its pending
     /// changes, [`laminapdf_ops::Document::pending_changes`]).
@@ -125,24 +187,9 @@ impl SavePlanner {
         } else {
             detect::signatures(cos)?
         };
-        let mut rewrite_reasons = Vec::new();
-        if cos.source().is_empty() {
-            rewrite_reasons.push(RewriteReason::NoBase);
-        }
-        if cos.was_repaired() {
-            rewrite_reasons.push(RewriteReason::RepairedBase);
-        }
-        // A pending `SetEncryption` or `RemoveEncryption` changes no object, but the save has
-        // something to write.
-        let encrypting = doc.pending_encryption().is_some();
-        let removing = doc.removes_encryption();
-        // A sanitising op that found nothing to remove still asks for the rewrite that drops the
-        // file's history.
+        let PendingSave { rewrite_reasons, dirty } = pending_save(doc);
+        // The categories a requested rewrite sanitises, for whether the metadata was stripped.
         let requested = doc.rewrite_requested();
-        let dirty = cos.is_dirty() || encrypting || removing || requested.is_some();
-        if dirty && (pending.requires_rewrite() || requested.is_some()) {
-            rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
-        }
         let (field_names, widget_fields) = if signatures.has_field_rules() {
             field_index(doc)?
         } else {
@@ -201,11 +248,7 @@ impl SavePlanner {
             held_by_annotations,
             field_names,
             widget_fields,
-            protection: Protection {
-                kept: cos.is_encrypted() && !encrypting,
-                removing,
-                locked: cos.is_encrypted() && !cos.may_change_security(),
-            },
+            protection: Protection::of(doc),
         })
     }
 
@@ -243,17 +286,7 @@ impl SavePlanner {
     ///
     /// Added in 0.2.0.
     pub fn plan(&self, options: &SaveOptions) -> Result<SavePlan> {
-        let Protection { kept, removing, locked } = self.protection;
-        if locked && (options.remove_encryption() || removing || !kept) {
-            // What the writers refuse (E11 plan §2.2), said before a mode is picked.
-            return Err(SaveError::Ops(laminapdf_ops::Error::OwnerPasswordRequired));
-        }
-        let mut constraint = self.constraint.clone();
-        if (options.remove_encryption() || removing) && kept {
-            // Only a rewrite can drop the protection.
-            constraint.rewrite_reasons.push(RewriteReason::EncryptedBase);
-        }
-        let mut plan = SavePlan::resolve(constraint, options)?;
+        let mut plan = self.protection.resolve_plan(self.constraint.clone(), options)?;
         if plan.mode == SaveMode::Incremental && !plan.would_invalidate.is_empty() {
             for signature in self.signatures.restricting() {
                 if !plan.would_invalidate.contains(signature) {
@@ -264,6 +297,22 @@ impl SavePlanner {
         plan.metadata = self.metadata_update(options, &plan.would_invalidate);
         plan.packet_rewritten = self.packet_rewritten;
         Ok(plan)
+    }
+
+    /// The plan of a copy that is only drawn ([`Save::draw_copy`](crate::Save::draw_copy)): its
+    /// mode and protection as a save's, from the document alone. The signatures, the form and
+    /// the metadata aren't read: none changes how a page draws, and with signatures overridden
+    /// ([`SaveOptions::with_invalidate_signatures`]) none changes the mode either. The plan
+    /// invalidates nothing (its constraint holds no signature) and stamps nothing. The caller
+    /// has already refused an open transaction.
+    pub(crate) fn drawing_plan(doc: &laminapdf_ops::Document, options: &SaveOptions) -> Result<SavePlan> {
+        let PendingSave { rewrite_reasons, dirty } = pending_save(doc);
+        let constraint = SaveConstraint {
+            rewrite_reasons,
+            unchanged: !dirty,
+            ..SaveConstraint::default()
+        };
+        Protection::of(doc).resolve_plan(constraint, options)
     }
 
     /// Whether a save with `options` stamps the save-time metadata ([E1 plan §2]): only when

@@ -1,8 +1,8 @@
 // Edits on screen (E1 plan §6) and saving them (§7). PDFium draws the pages from the bytes it
 // opened, so an edit to Lamina PDF's model reaches the screen as bytes: after a transaction that
 // touched pages, the model writes a copy of every edit since the last save, as one revision
-// appended to the saved file (`saveCopy`: the model isn't rebased, so its plan still sees every
-// change), and the backend opens the file with it. The new render document replaces the old one
+// appended to the saved file (`drawCopy`: the model isn't rebased, so a later save's plan still
+// sees every change), and the backend opens the file with it. The new render document replaces the old one
 // only once it is open, so a failure leaves the pages drawn as they were. The worker runs one call
 // at a time, so no render runs while the documents are swapped: a render answered before this call
 // drew the old file, one answered after it draws the new one.
@@ -849,15 +849,14 @@ function touched(opened: Open, after: PagesNow, ids: readonly string[]): PageInf
 /**
  * Writes a copy of the model's changes since the last save and swaps in a render document opened
  * from the saved file with it. The old one keeps drawing until the new one is open, and is closed
- * after. The copy overrides signatures a change breaks (`invalidateSignatures`): the pages must
- * show the edit, and only a save asks before it breaks one.
+ * after. The copy is only drawn (`drawCopy`), so it skips what only a saved file needs. It is never
+ * refused for a signature an edit breaks: the pages must show the edit, and only a save asks
+ * before it breaks one.
  */
 async function redraw(opened: Open): Promise<void> {
   const { model, edit } = opened;
   // Only the appended revision, unless the saved file must be rewritten (a repaired one).
-  const { bytes, report } = await model.ensure(() =>
-    model.saveCopy({ mode: "auto", output: "appendedOnly", invalidateSignatures: true }),
-  );
+  const { bytes, report } = await model.ensure(() => model.drawCopy({ mode: "auto", output: "appendedOnly" }));
   edit.drawn = { bytes, whole: report.mode === "fullRewrite" };
   await reopen(opened);
 }

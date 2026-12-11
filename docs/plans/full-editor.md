@@ -180,10 +180,23 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
   | A file that opened repaired (128 KB, rewritten whole) | 297 ms | 2 ms | 128 KB | under 1 ms |
   | History's "Opened file" after twenty edits | 473 ms | — | — | — |
 
-  What they say: PDFium's open is never the cost, since it reads about 5 KB and parses a page only to draw it. The first edit's copy grows with the file, not with the edit: that is the hash of the file as last saved, which only the first edit takes (#913), save-only work that [E19h](../todos/ready/E19h-redraw-copy.md) removes. A placed picture is copied again by every later redraw, which only writing the new edit removes ([ADR 0033](../decisions/0033-redraw-revisions.md)). Going back twenty steps at once is the slowest case, and the repaired file is slow even at 128 KB, yet neither copy nor open explains either: their time is in what follows the reopen, which this table doesn't take apart yet.
+  What they say: PDFium's open is never the cost, since it reads about 5 KB and parses a page only to draw it. The first edit's copy grows with the file, not with the edit: that is the hash of the file as last saved, which only the first edit takes (#913), save-only work that [E19h](../todos/done/E19h-redraw-copy.md) removes. A placed picture is copied again by every later redraw, which only writing the new edit removes ([ADR 0033](../decisions/0033-redraw-revisions.md)). Going back twenty steps at once is the slowest case, and the repaired file is slow even at 128 KB, yet neither copy nor open explains either: their time is in what follows the reopen, which this table doesn't take apart yet.
+- **A copy only for drawing (E19h, 2026-12-11):** each redraw now writes its copy with `drawCopy` (`draw_copy` on the desktop), which gives PDFium the same objects as a save copy with signatures overridden. It skips the planner's signature scan and warnings, the removal of broken signatures (PDFium draws a signature field from its appearance), the save-time stamp, and the hash of the whole file that a save puts in `/ID[1]`. The drawing copy's `/ID[1]` hashes the revision alone; `/ID[0]` stays, so an encrypted file's key is found. Measured with the same harness on the same Apple M1 Pro in Chromium (median of three):
+
+  | Case | The copy before | After |
+  | --- | --- | --- |
+  | First edit, 1 MB file | 4.2 ms | 0.2 ms |
+  | First edit, 10 MB file | 40.9 ms | 0.3 ms |
+  | First edit, 100 MB file | 412 ms | 0.9 ms |
+  | The twentieth edit | 1.4 ms | 1.4 ms |
+  | After a 2 MB picture | 8.7 ms | 8.7 ms |
+  | After a 20 MB picture | 79.6 ms | 78.0 ms |
+  | A file that opened repaired | 2.3 ms | 2.0 ms |
+
+  The first edit no longer grows with the file. The later cases had no save-only work left to skip: the hash was already kept after the first copy (#913), and the planner's pass costs well under a millisecond on these unsigned files. Their copy is the edits themselves, which [E19j](../todos/ready/E19j-redraw-revisions.md) shortens.
 - **Save:** unchanged. [ADR 0033](../decisions/0033-redraw-revisions.md) (E19f, the owner's decision in #1067) changes the copy PDFium reads after an edit, never what a save writes.
 - **Web vs desktop:** the same shared code; each engine's queue gets the same order: visible tiles before Edit mode's reads.
-- **Todos:** [E19a](../todos/done/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/done/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/done/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/done/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/done/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/done/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/done/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history · [E19h](../todos/ready/E19h-redraw-copy.md) A redraw copy that skips what only a save needs · [E19i](../todos/ready/E19i-repaired-file-base.md) Rewrite a repaired file once, not on every edit · [E19j](../todos/ready/E19j-redraw-revisions.md) Redraw revisions: each redraw appends only what changed ([ADR 0033](../decisions/0033-redraw-revisions.md)).
+- **Todos:** [E19a](../todos/done/E19a-edit-mode-measurements.md) Edit mode's speed, measured and gated · [E19b](../todos/done/E19b-touched-page-reads.md) One read of the touched pages after an edit · [E19c](../todos/done/E19c-reads-after-tiles.md) The edited page draws before the editor's reads · [E19d](../todos/done/E19d-overlay-frames.md) The overlay: one update a frame, only what changed · [E19e](../todos/done/E19e-edit-renders.md) One render of what an edit changed · [E19f](../todos/done/E19f-redraw-decision.md) Decide how an edit reaches the screen once the unsaved work is large · [E19g](../todos/done/E19g-desktop-responsiveness.md) Desktop: the engine's queue, its reads, its root's renders and one redraw per move through the history · [E19h](../todos/done/E19h-redraw-copy.md) A redraw copy that skips what only a save needs · [E19i](../todos/ready/E19i-repaired-file-base.md) Rewrite a repaired file once, not on every edit · [E19j](../todos/ready/E19j-redraw-revisions.md) Redraw revisions: each redraw appends only what changed ([ADR 0033](../decisions/0033-redraw-revisions.md)).
 
 ### Phase 5: forms and signatures
 
@@ -303,7 +316,7 @@ Editor rounds are larger than reader rounds. Each starts with a short **feature-
 | Risk | Mitigation |
 | --- | --- |
 | Editing existing text is open-ended (06 §7 rank 7) | Ship E6 (add content) first; best-effort labelling; corpus of real edits; never break files we can't edit (fall back to read-only) |
-| Re-render latency after content edits (two parsers) | Overlay rendering for annotations/fields; incremental reload of touched pages measured from E6; since E19f ([ADR 0033](../decisions/0033-redraw-revisions.md)), each redraw appends only what changed ([E19j](../todos/ready/E19j-redraw-revisions.md)), skips save-only work ([E19h](../todos/ready/E19h-redraw-copy.md)) and rewrites a repaired file once ([E19i](../todos/ready/E19i-repaired-file-base.md)); hayro long-term |
+| Re-render latency after content edits (two parsers) | Overlay rendering for annotations/fields; incremental reload of touched pages measured from E6; since E19f ([ADR 0033](../decisions/0033-redraw-revisions.md)), each redraw appends only what changed ([E19j](../todos/ready/E19j-redraw-revisions.md)), skips save-only work ([E19h](../todos/done/E19h-redraw-copy.md)) and rewrites a repaired file once ([E19i](../todos/ready/E19i-repaired-file-base.md)); hayro long-term |
 | Redaction leaks | Dedicated E12 with extraction tests across four tools and revision checks |
 | Signature validation attacks (shadow, incremental) | Revision diff analysis in E10; tests from published attack catalogues; external review before release |
 | Scope (~180 ops) | Capability matrix as the single source of truth; rounds deliver user-visible value in order |
@@ -500,7 +513,7 @@ Todos: [X2](../todos/done/X2-capability-matrix.md) (capability matrix; E1a and E
 - [x] An edit renders only the components that show what changed ([E19e](../todos/done/E19e-edit-renders.md)): per rectangle drawn on the 30-page file, the reader's root draws twice for a session's first edit and not at all for a later one (6 and 5 before), the top bar 3 and 2 times (6 and 5), the rail never; React commits 12 and 9 times (14 and 12; 13 in WebKit on a fresh file)
 - [x] Decide how an edit is redrawn when the unsaved work is large ([E19f](../todos/done/E19f-redraw-decision.md))
 - [x] The desktop's part: its engine's queue, its reads, its root's renders and one redraw per move through the history ([E19g](../todos/done/E19g-desktop-responsiveness.md))
-- [ ] A redraw copy that skips what only a save needs ([E19h](../todos/ready/E19h-redraw-copy.md))
+- [x] A redraw copy that skips what only a save needs ([E19h](../todos/done/E19h-redraw-copy.md))
 - [ ] Rewrite a repaired file once, not on every edit ([E19i](../todos/ready/E19i-repaired-file-base.md))
 - [ ] Each redraw appends only what changed since the last one ([E19j](../todos/ready/E19j-redraw-revisions.md))
 

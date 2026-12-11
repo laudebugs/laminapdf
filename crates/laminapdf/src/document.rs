@@ -748,6 +748,34 @@ impl Document {
         Ok(Saved { bytes, report })
     }
 
+    /// A copy only for drawing the document's pages as they are now, for an edit session's
+    /// redraws: [`Document::save_copy`] with signatures overridden, less what only a saved file
+    /// needs (the signature scan and removal, the conformance warnings, the save-time stamp).
+    /// Never keep it as the file.
+    ///
+    /// ```
+    /// use laminapdf::{Document, IncrementalOutput, MetadataPatch, Op, SaveMode, SaveOptions, SetMetadata};
+    ///
+    /// # let bytes = include_bytes!("../../../fixtures/corpus/hello.pdf").to_vec();
+    /// let mut doc = Document::open_bytes(bytes, Default::default())?;
+    /// doc.apply(vec![Op::from(SetMetadata::new(MetadataPatch::new().title(Some("Drawn")), None))])?;
+    /// let options = SaveOptions::new().with_output(IncrementalOutput::AppendedOnly);
+    /// let drawn = doc.draw_copy(&options)?; // the revision to draw after the file
+    /// assert_eq!(drawn.report.mode(), SaveMode::Incremental);
+    /// # Ok::<(), laminapdf::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Document::save_copy`], less its signature refusals; the document is unchanged either
+    /// way.
+    ///
+    /// Added in 0.10.0.
+    pub fn draw_copy(&mut self, options: &SaveOptions) -> Result<Saved> {
+        let mut bytes = Vec::new();
+        let report = self.inner.draw_copy(&mut Output { bytes: &mut bytes }, options)?;
+        Ok(Saved { bytes, report })
+    }
+
     /// Makes `bytes`, the whole output of [`Document::save_copy`], the document's saved file, as
     /// if [`Document::save`] had written it: once the copy is written where the document lives,
     /// the document rebases onto it, so a failed write leaves it unsaved. `history_cleared` is

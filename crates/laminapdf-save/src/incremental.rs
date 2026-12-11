@@ -54,6 +54,8 @@ pub struct IncrementalWriter<'d> {
     options: SaveOptions,
     patches: Option<&'d Patches>,
     seal: Option<&'d Seal<'d>>,
+    /// Whether `/ID[1]` hashes the base ([`IncrementalWriter::with_base_hash`]).
+    hashes_base: bool,
 }
 
 /// What [`IncrementalWriter::write`] produced: the report and the appended revision, which
@@ -112,7 +114,20 @@ impl<'d> IncrementalWriter<'d> {
             options,
             patches: None,
             seal: None,
+            hashes_base: true,
         }
+    }
+
+    /// Whether `/ID[1]` hashes the base (the default). Not for a copy that is only drawn
+    /// ([`Save::draw_copy`](crate::Save::draw_copy)): its `/ID[1]` hashes the revision alone,
+    /// so an `AppendedOnly` copy reads only the base's last byte and its objects the revision
+    /// needs, never the whole base, and a source still missing bytes fails only if those are
+    /// missing. A drawing copy's `/ID[1]` only has to be new; nothing
+    /// that draws reads it (an encrypted file's key comes from `/ID[0]`, ISO 32000-2
+    /// §7.6.4.3.2). A base without an `/ID` gets an `/ID[0]` hashed from the revision too.
+    pub(crate) const fn with_base_hash(mut self, hashes_base: bool) -> Self {
+        self.hashes_base = hashes_base;
+        self
     }
 
     /// Writing encrypted under `seal` (chosen by the caller, which also rebases onto the output
@@ -165,7 +180,15 @@ impl<'d> IncrementalWriter<'d> {
                 chosen = Seal::choose(doc, &self.options, None)?;
                 chosen.as_ref()
             };
-            let hash = base_hash(doc.source(), |hash| check_and_hash(source, Some(hash)))?;
+            let hash = if self.hashes_base {
+                base_hash(doc.source(), |hash| check_and_hash(source, Some(hash)))?
+            } else {
+                if whole {
+                    // The base is copied below: every byte must be there before the first is written.
+                    check_and_hash(source, None)?;
+                }
+                ContentHash::default()
+            };
             let (appended, freed) = self.revision(base_len, prev, hash, seal)?;
             (appended, freed, Some(base_len))
         } else {
@@ -223,7 +246,8 @@ impl<'d> IncrementalWriter<'d> {
     }
 
     /// The appended revision for a base of `base_len` bytes whose newest section is at
-    /// `prev`, `hash` holding the base; and whether it frees objects.
+    /// `prev`, `hash` holding the base (nothing, for a drawing copy); and whether it frees
+    /// objects.
     fn revision(
         &self,
         base_len: u64,
