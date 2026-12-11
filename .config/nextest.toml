@@ -13,9 +13,16 @@ slow-timeout = { period = "60s", terminate-after = 2 }
 filter = "binary(robustness)"
 slow-timeout = { period = "30s", terminate-after = 1 }
 
+# Sanitising a 400,000-element structure tree proves a long tagged document fits the
+# sanitiser's work budget. In an unoptimised test build that is minutes of parsing, not a hang:
+# 54-129 s on the nightly's Intel Mac, 116 s on an Apple silicon laptop, against the 120 s above.
+[[profile.default.overrides]]
+filter = "binary(sanitise_review) & test(a_structure_tree_of_four_hundred_thousand_elements_sanitises)"
+slow-timeout = { period = "60s", terminate-after = 5 }
+
 # The PR lanes (ci.yml, full.yml) select this profile with NEXTEST_PROFILE=ci. Spelled out
 # rather than inherited, so a change to the default profile can't turn on retries in CI
-# (ADR 0018 §4). The default profile's overrides (the robustness budget above) still apply.
+# (ADR 0018 §4). The default profile's overrides (the budgets above) still apply.
 [profile.ci]
 retries = 0
 slow-timeout = { period = "60s", terminate-after = 2 }
