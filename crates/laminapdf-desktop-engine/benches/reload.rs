@@ -22,6 +22,11 @@
 //! later open, and a turn after a 2 MB picture was placed, whose bytes every later save writes
 //! again. They go to `desktop-reload.json` as `twentiethMs` and `afterPictureMs`, report-only.
 //!
+//! The same file then measures a move back over those twenty turns in the History tab, until the
+//! page is drawn again: as one walk through the history (`moveOverTwentyMs`, what the app does), and
+//! as twenty undos in a row (`twentyUndosMs`, what it did before, each drawing the pages again). Both
+//! are report-only.
+//!
 //! The edit turns the page a quarter, where the web harness places a picture: when this bench was
 //! written the engine had no appearance writer and refused `addContentObject`. It has one now
 //! (`content-edit`), but a turn writes the same appended revision and reopens PDFium the same way,
@@ -46,7 +51,7 @@ use std::time::Instant;
 use laminapdf::{BuildOptions, Builder, Image, PageSize, Pt, RectPt, SaveOptions};
 use laminapdf_desktop_protocol::supervisor::{Config, RangeServer, Supervisor};
 use laminapdf_desktop_protocol::{
-    DocId, EditCall, FromEngine, Priority, TileAppearance, TileFormat, TileRequest, ToEngine, ViewRotation,
+    DocId, EditCall, FromEngine, HistoryWay, Priority, TileAppearance, TileFormat, TileRequest, ToEngine, ViewRotation,
 };
 use laminapdf_desktop_sandbox::{SandboxConfig, SandboxSpawner, SystemFonts};
 use laminapdf_test_fixtures::Rng;
@@ -229,13 +234,18 @@ fn open(engine_path: &Path, file: &Path) -> Result<Opened, String> {
 
 /// Applies `log` and returns the ms the call took.
 fn apply(opened: &Opened, log: &str) -> Result<f64, String> {
+    edit(opened, EditCall::Apply { log: log.to_owned() })
+}
+
+/// Makes edit `call` and returns the ms it took.
+fn edit(opened: &Opened, call: EditCall) -> Result<f64, String> {
     let start = Instant::now();
     let (edited, _) = opened
         .engine
         .request(|req| ToEngine::Edit {
             req,
             doc: opened.doc,
-            call: EditCall::Apply { log: log.to_owned() },
+            call,
         })
         .map_err(|e| e.to_string())?;
     if !matches!(edited, FromEngine::Edited { .. }) {
@@ -269,11 +279,55 @@ fn measure(engine_path: &Path, file: &Path) -> Result<(f64, f64), String> {
 /// `EDITS_IN_A_ROW` turns of page 1 in one engine: the ms until the last one was drawn.
 fn twentieth(engine_path: &Path, file: &Path) -> Result<f64, String> {
     let opened = open(engine_path, file)?;
+    let drawn = turn_in_a_row(&opened)?;
+    opened.engine.shutdown();
+    Ok(drawn)
+}
+
+/// Turns page 1 `EDITS_IN_A_ROW` times, each turn a step of the history: the ms until the last
+/// one was drawn.
+fn turn_in_a_row(opened: &Opened) -> Result<f64, String> {
     let mut drawn = 0.0;
     for edit in 1..=EDITS_IN_A_ROW {
         // A quarter further each time, so every turn changes the page.
-        (_, drawn) = turn(&opened, edit % 4 * 90)?;
+        (_, drawn) = turn(opened, edit % 4 * 90)?;
     }
+    Ok(drawn)
+}
+
+/// How a move back over every turn goes to the engine.
+#[derive(Clone, Copy)]
+enum Move {
+    /// One walk through the history, which draws the pages once.
+    Walk,
+    /// One undo per step, each drawing the pages again.
+    Undos,
+}
+
+/// `EDITS_IN_A_ROW` turns of page 1, then a move back over all of them made as `how` says: the ms
+/// from the move until the page was drawn again.
+fn move_back(engine_path: &Path, file: &Path, how: Move) -> Result<f64, String> {
+    let opened = open(engine_path, file)?;
+    turn_in_a_row(&opened)?;
+    let start = Instant::now();
+    match how {
+        Move::Walk => {
+            edit(
+                &opened,
+                EditCall::Walk {
+                    way: HistoryWay::Undo,
+                    steps: EDITS_IN_A_ROW,
+                },
+            )?;
+        }
+        Move::Undos => {
+            for _ in 0..EDITS_IN_A_ROW {
+                edit(&opened, EditCall::Undo)?;
+            }
+        }
+    }
+    tile(&opened.engine, opened.doc)?;
+    let drawn = start.elapsed().as_secs_f64() * 1000.0;
     opened.engine.shutdown();
     Ok(drawn)
 }
@@ -364,17 +418,25 @@ fn run() -> Result<(), String> {
     }
     let chained = chained.ok_or(format!("reload.json has no {CHAINED_FILE_MB} MB file"))?;
     let png = picture(&out)?;
-    let (mut twentieths, mut after) = (Vec::new(), Vec::new());
+    let (mut twentieths, mut after, mut walks, mut undos) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for _ in 0..RUNS {
         twentieths.push(twentieth(&engine, &chained)?);
         after.push(after_picture(&engine, &chained, &png)?);
+        walks.push(move_back(&engine, &chained, Move::Walk)?);
+        undos.push(move_back(&engine, &chained, Move::Undos)?);
     }
     let (twentieth_ms, after_picture_ms) = (median(&mut twentieths), median(&mut after));
+    let (walk_ms, undos_ms) = (median(&mut walks), median(&mut undos));
     let _ = writeln!(
         table,
         "\n{CHAINED_FILE_MB} MB file, page drawn again: the twentieth turn in a row {twentieth_ms:.0} ms; \
          a turn after a {:.1} MiB picture was placed {after_picture_ms:.0} ms",
         png.len() as f64 / 1_048_576.0
+    );
+    let _ = writeln!(
+        table,
+        "\n{CHAINED_FILE_MB} MB file, a move back over {EDITS_IN_A_ROW} steps until the page is drawn again: \
+         one walk {walk_ms:.0} ms; {EDITS_IN_A_ROW} undos in a row {undos_ms:.0} ms"
     );
     print!("{table}");
     fs::write(out.join("reload.md"), &table).map_err(|e| e.to_string())?;
@@ -382,6 +444,8 @@ fn run() -> Result<(), String> {
         "medianMs": medians,
         "twentiethMs": twentieth_ms,
         "afterPictureMs": after_picture_ms,
+        "moveOverTwentyMs": walk_ms,
+        "twentyUndosMs": undos_ms,
     });
     fs::write(out.join("desktop-reload.json"), format!("{json:#}\n")).map_err(|e| e.to_string())?;
     Ok(())

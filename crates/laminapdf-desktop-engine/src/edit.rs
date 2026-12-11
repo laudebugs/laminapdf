@@ -10,10 +10,13 @@
 //! The history (labels, times, the saved point) is the webview's: it names steps, the engine only
 //! does them.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use laminapdf::{IncrementalOutput, PageId, SaveMode, SaveOptions, UndoOutcome};
-use laminapdf_desktop_protocol::{EditCall, EditReport, EditedPage, EngineLimits, FailureKind, Password, Reversal};
+use laminapdf_desktop_protocol::{
+    EditCall, EditReport, EditedPage, EngineLimits, FailureKind, HistoryWay, Password, Reversal,
+};
 use laminapdf_render::{ByteSource, RenderBackend, RenderOpenOptions, SourceError};
 
 use crate::limits;
@@ -27,13 +30,6 @@ fn diverged() -> Refused {
     (FailureKind::EditDiverged, "diverged".to_owned())
 }
 
-/// Applies, undoes or redoes `call` on `opened`, and draws its pages from the edited file from
-/// now on.
-///
-/// # Errors
-/// The op's, undo's or redo's code (the document is unchanged); a save or reopen error, after the
-/// call is taken back ([`FailureKind::RenderFailed`]); [`FailureKind::EditDiverged`] when taking
-/// it back failed too, and for every call after.
 /// Checks `password` as the permissions password, which lifts the file's limits; how the
 /// document is protected after.
 fn authenticate(opened: &mut Opened, password: &Password) -> Result<EditReport, Refused> {
@@ -45,6 +41,13 @@ fn authenticate(opened: &mut Opened, password: &Password) -> Result<EditReport, 
     report(opened, Done::security(opened))
 }
 
+/// Applies, undoes or redoes `call` on `opened`, and draws its pages from the edited file from
+/// now on.
+///
+/// # Errors
+/// The op's, undo's or redo's code (the document is unchanged); a save or reopen error, after the
+/// call is taken back ([`FailureKind::RenderFailed`]); [`FailureKind::EditDiverged`] when taking
+/// it back failed too, and for every call after.
 pub(crate) fn run(
     opened: &mut Opened,
     backend: Option<&dyn RenderBackend>,
@@ -81,6 +84,7 @@ pub(crate) fn run(
             return report(opened, Done::nothing());
         }
         EditCall::AuthenticateOwner { password } => return authenticate(opened, &password),
+        EditCall::Walk { way, steps } => return walk(opened, backend, limits, way, steps, &before),
         EditCall::Security => return report(opened, Done::security(opened)),
         EditCall::Apply { log } => {
             // Read once, and refused when the engine can't read it: every guard below reads the same ops.
@@ -102,7 +106,7 @@ pub(crate) fn run(
                 );
             }
             (
-                Way::Undo,
+                HistoryWay::Undo,
                 Done {
                     changed: true,
                     reversal: None,
@@ -113,24 +117,20 @@ pub(crate) fn run(
                     outline_repaired: edited.outline_repaired,
                     sanitised,
                     security: None,
+                    walked: Vec::new(),
                 },
             )
         }
         EditCall::Undo | EditCall::Redo => {
-            let undo = call == EditCall::Undo;
-            let reverted = if undo {
-                opened.lamina.undo()
+            let way = if call == EditCall::Undo {
+                HistoryWay::Undo
             } else {
-                opened.lamina.redo()
+                HistoryWay::Redo
             };
-            let Some(reverted) = reverted.map_err(|e| refused(e.code()))? else {
+            let Some(reverted) = move_once(opened, way).map_err(|e| refused(e.code()))? else {
                 return report(opened, Done::nothing());
             };
-            let reversal = match reverted.outcome {
-                UndoOutcome::Applied => Reversal::Applied,
-                UndoOutcome::Partial { .. } => Reversal::Partial,
-                _ => Reversal::Skipped,
-            };
+            let reversal = reversal_of(&reverted.outcome);
             let done = Done {
                 reversal: Some(reversal),
                 touched: reverted.touched_pages.into_iter().collect(),
@@ -140,7 +140,7 @@ pub(crate) fn run(
             if reversal == Reversal::Skipped {
                 return report(opened, done);
             }
-            (if undo { Way::Redo } else { Way::Undo }, Done { changed: true, ..done })
+            (way.opposite(), Done { changed: true, ..done })
         }
     };
     let moved = page_ids(opened)? != before;
@@ -151,6 +151,96 @@ pub(crate) fn run(
         return Err(failure);
     }
     report(opened, done)
+}
+
+/// Undoes or redoes (`way`) `steps` transactions, then draws the pages once: a move through the
+/// History tab costs one redraw, however many steps it crosses. `before` is the page order before.
+///
+/// A move that fails after a skipped one ends the walk there instead: the skipped move left the
+/// model no entry to take back, so the report says how the moves before the failure went
+/// (`walked` is shorter than `steps`). The caller's next call starts at the failing move, whose
+/// failure it can take back step by step.
+///
+/// # Errors
+/// As [`run`]'s. A move that fails, or the redraw after the last, takes back every move before it
+/// (the pages were never drawn from the moved model, so only the model goes back). The redraw's
+/// failure after a skipped move leaves the document diverged, as a failed take-back does.
+fn walk(
+    opened: &mut Opened,
+    backend: Option<&dyn RenderBackend>,
+    limits: &EngineLimits,
+    way: HistoryWay,
+    steps: u32,
+    before: &[PageId],
+) -> Result<EditReport, Refused> {
+    let mut walked = Vec::new();
+    let mut touched = BTreeSet::new();
+    for _ in 0..steps {
+        let failure = match move_once(opened, way) {
+            Ok(Some(reverted)) => {
+                walked.push(reversal_of(&reverted.outcome));
+                touched.extend(reverted.touched_pages);
+                continue;
+            }
+            Ok(None) => refused("history-mismatch"),
+            Err(e) => refused(e.code()),
+        };
+        if walked.contains(&Reversal::Skipped) {
+            break;
+        }
+        return Err(walk_back(opened, way, &walked, failure));
+    }
+    let changed = walked.iter().any(|reversal| *reversal != Reversal::Skipped);
+    let moved = page_ids(opened)? != before;
+    if changed
+        && (moved || !touched.is_empty())
+        && let Err(failure) = redraw(opened, backend, limits)
+    {
+        return Err(walk_back(opened, way, &walked, failure));
+    }
+    let done = Done {
+        changed,
+        reversal: walked.last().copied(),
+        touched: touched.into_iter().collect(),
+        walked,
+        ..Done::nothing()
+    };
+    report(opened, done)
+}
+
+/// Takes back the moves of a walk (`way`) that went as `walked` says, newest first, after
+/// `failure`.
+///
+/// Returns `failure`, or a divergence when a skipped move left nothing to take back or a
+/// take-back fails.
+fn walk_back(opened: &mut Opened, way: HistoryWay, walked: &[Reversal], failure: Refused) -> Refused {
+    if walked.contains(&Reversal::Skipped) {
+        opened.diverged = true;
+        return diverged();
+    }
+    for _ in 0..walked.len() {
+        if let Err(divergence) = take_back(opened, way.opposite()) {
+            return divergence;
+        }
+    }
+    failure
+}
+
+/// Undoes or redoes (`way`) the next transaction; `None` when there is none.
+fn move_once(opened: &mut Opened, way: HistoryWay) -> laminapdf::Result<Option<laminapdf::Reverted>> {
+    match way {
+        HistoryWay::Undo => opened.lamina.undo(),
+        HistoryWay::Redo => opened.lamina.redo(),
+    }
+}
+
+/// How an undo or redo went, as the protocol says it.
+const fn reversal_of(outcome: &UndoOutcome) -> Reversal {
+    match outcome {
+        UndoOutcome::Applied => Reversal::Applied,
+        UndoOutcome::Partial { .. } => Reversal::Partial,
+        _ => Reversal::Skipped,
+    }
 }
 
 /// What a call did, before the pages after it are read.
@@ -166,6 +256,8 @@ struct Done {
     sanitised: Option<String>,
     /// How the document is protected, as JSON, for a security call.
     security: Option<String>,
+    /// How each move of a walk went.
+    walked: Vec<Reversal>,
 }
 
 /// A sanitise's report as the SDK's `SanitiseReport` JSON.
@@ -186,6 +278,7 @@ impl Done {
             outline_repaired: false,
             sanitised: None,
             security: None,
+            walked: Vec::new(),
         }
     }
 
@@ -196,13 +289,6 @@ impl Done {
             ..Self::nothing()
         }
     }
-}
-
-/// Which call takes a call back out of the model.
-#[derive(Clone, Copy)]
-enum Way {
-    Undo,
-    Redo,
 }
 
 /// The report of `done`, with every page as it is now.
@@ -227,6 +313,7 @@ fn report(opened: &Opened, done: Done) -> Result<EditReport, Refused> {
         outline_repaired: done.outline_repaired,
         sanitised: done.sanitised,
         security: done.security,
+        walked: done.walked,
     })
 }
 
@@ -269,12 +356,10 @@ fn redraw(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &Eng
     Ok(())
 }
 
-/// Takes back the call just made, with `way`; when that fails too, marks the document diverged.
-fn take_back(opened: &mut Opened, way: Way) -> Result<(), Refused> {
-    let reverted = match way {
-        Way::Undo => opened.lamina.undo(),
-        Way::Redo => opened.lamina.redo(),
-    };
+/// Takes back the call just made, with an undo or redo (`way`); when that fails too, marks the
+/// document diverged.
+fn take_back(opened: &mut Opened, way: HistoryWay) -> Result<(), Refused> {
+    let reverted = move_once(opened, way);
     // A partial outcome still restored what it could; only nothing at all leaves them apart.
     match reverted {
         Ok(Some(reverted)) if !matches!(reverted.outcome, UndoOutcome::Skipped { .. }) => Ok(()),
@@ -323,7 +408,143 @@ impl ByteSource for Appended {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use laminapdf_render::{
+        CancelToken, RenderDocument, RenderError, RenderLimits, RenderPage, RenderRequest, TilePlan,
+    };
+
     use super::*;
+
+    /// A renderer that counts the documents it opens: one per redraw.
+    #[derive(Default)]
+    struct CountingBackend {
+        opened: AtomicUsize,
+    }
+
+    impl RenderBackend for CountingBackend {
+        fn name(&self) -> &'static str {
+            "counting"
+        }
+
+        fn version(&self) -> &'static str {
+            "0"
+        }
+
+        fn open(&self, _: Arc<dyn ByteSource>, _: &RenderOpenOptions) -> Result<Box<dyn RenderDocument>, RenderError> {
+            self.opened.fetch_add(1, Ordering::Relaxed);
+            Ok(Box::new(Unrendered(RenderLimits::default())))
+        }
+    }
+
+    /// A document that draws nothing: the tests count opens only.
+    struct Unrendered(RenderLimits);
+
+    impl RenderDocument for Unrendered {
+        fn page_count(&self) -> u32 {
+            0
+        }
+
+        fn page(&self, _: u32) -> Result<RenderPage, RenderError> {
+            Err(RenderError::Cancelled)
+        }
+
+        fn limits(&self) -> &RenderLimits {
+            &self.0
+        }
+
+        fn render(&self, _: &RenderRequest, _: &mut [u8], _: &CancelToken) -> Result<TilePlan, RenderError> {
+            Err(RenderError::Cancelled)
+        }
+    }
+
+    /// How many quarter turns of the first page each document gets before it walks back.
+    const TURNS: u32 = 20;
+
+    /// A one-page document turned a quarter `TURNS` times, each turn one transaction.
+    fn turned(backend: &CountingBackend) -> Opened {
+        let mut opened = Opened::from_bytes(laminapdf_test_fixtures::fixture("corpus/fpdf2.pdf")).unwrap();
+        let first = page_ids(&opened).unwrap()[0].to_string();
+        for turn in 1..=TURNS {
+            let log = format!(
+                r#"{{"v":1,"ops":[{{"op":"rotatePage","args":{{"page":"{first}","rotate":{}}}}}]}}"#,
+                turn % 4 * 90
+            );
+            run(
+                &mut opened,
+                Some(backend),
+                &EngineLimits::default(),
+                EditCall::Apply { log },
+            )
+            .unwrap();
+        }
+        opened
+    }
+
+    fn call(opened: &mut Opened, backend: &CountingBackend, call: EditCall) -> Result<EditReport, Refused> {
+        run(opened, Some(backend), &EngineLimits::default(), call)
+    }
+
+    fn walk(way: HistoryWay, steps: u32) -> EditCall {
+        EditCall::Walk { way, steps }
+    }
+
+    /// Every page's rotation: what the turns change.
+    fn rotations(opened: &Opened) -> Vec<u16> {
+        opened
+            .lamina
+            .page_infos()
+            .unwrap()
+            .iter()
+            .map(|page| page.rotation)
+            .collect()
+    }
+
+    #[test]
+    fn a_walk_over_twenty_steps_should_redraw_once() {
+        let backend = CountingBackend::default();
+        let mut opened = turned(&backend);
+        let before = backend.opened.load(Ordering::Relaxed);
+        call(&mut opened, &backend, walk(HistoryWay::Undo, TURNS)).unwrap();
+        assert_eq!(backend.opened.load(Ordering::Relaxed) - before, 1);
+    }
+
+    #[test]
+    fn a_walk_should_leave_the_document_and_the_history_as_single_undos_would() {
+        let backend = CountingBackend::default();
+        let (mut walked, mut stepped) = (turned(&backend), turned(&backend));
+        let report = call(&mut walked, &backend, walk(HistoryWay::Undo, TURNS)).unwrap();
+        for _ in 0..TURNS {
+            call(&mut stepped, &backend, EditCall::Undo).unwrap();
+        }
+        let undone = (rotations(&walked), rotations(&stepped));
+        call(&mut walked, &backend, walk(HistoryWay::Redo, TURNS)).unwrap();
+        for _ in 0..TURNS {
+            call(&mut stepped, &backend, EditCall::Redo).unwrap();
+        }
+        assert_eq!(
+            (report.walked.len(), undone.0, rotations(&walked)),
+            (TURNS as usize, undone.1, rotations(&stepped))
+        );
+    }
+
+    #[test]
+    fn a_walk_past_the_history_should_be_taken_back_whole() {
+        let backend = CountingBackend::default();
+        let mut opened = turned(&backend);
+        let before = rotations(&opened);
+        let refused = call(&mut opened, &backend, walk(HistoryWay::Undo, TURNS + 1)).err();
+        let after = rotations(&opened);
+        let undone = call(&mut opened, &backend, EditCall::Undo).unwrap();
+        assert_eq!(
+            (refused, after, undone.reversal),
+            (
+                Some((FailureKind::EditRefused, "history-mismatch".to_owned())),
+                before,
+                Some(Reversal::Applied)
+            )
+        );
+    }
 
     #[test]
     fn appended_should_read_across_the_join() {

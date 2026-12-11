@@ -179,7 +179,17 @@ fn route<R: Read>(
             ToEngine::UnlockDocument { req, doc, password } => queue.push(Job::Unlock { req, doc, password }),
             ToEngine::GetPageInfo { req, doc } => queue.push(Job::PageInfo { req, doc }),
             ToEngine::GetProperties { req, doc } => queue.push(Job::Properties { req, doc }),
-            ToEngine::Query { req, doc, query } => queue.push(Job::Query { req, doc, query }),
+            ToEngine::Query {
+                req,
+                doc,
+                query,
+                urgent,
+            } => queue.push(Job::Query {
+                req,
+                doc,
+                query,
+                urgent,
+            }),
             ToEngine::AddSource {
                 req,
                 doc,

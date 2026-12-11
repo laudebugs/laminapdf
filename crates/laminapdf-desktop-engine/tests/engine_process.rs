@@ -719,6 +719,7 @@ fn answer(engine: &Engine, doc: DocId, query: &Query) -> serde_json::Value {
         req,
         doc,
         query: query.clone(),
+        urgent: false,
     }) {
         FromEngine::Answer { json, .. } => {
             serde_json::from_str(&json).unwrap_or_else(|error| panic!("the answer isn't JSON: {error}"))
@@ -1459,6 +1460,7 @@ fn a_path_named_by_a_value_that_is_not_an_object_should_be_refused() {
             index: 0,
             object: "[]".into(),
         },
+        urgent: false,
     });
     assert!(
         matches!(&reply, FromEngine::Error { message, .. } if message == "invalid-argument"),

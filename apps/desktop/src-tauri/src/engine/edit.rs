@@ -2,7 +2,7 @@
 //! op log, an undo or a redo, and gets what changed back. The engine draws the pages from the
 //! edited file from then on; the history (labels, the saved point) stays in the webview.
 
-use laminapdf_desktop_protocol::{DocId, EditCall, EditReport, FromEngine, Password, Reversal, ToEngine};
+use laminapdf_desktop_protocol::{DocId, EditCall, EditReport, FromEngine, HistoryWay, Password, Reversal, ToEngine};
 use serde::{Deserialize, Serialize};
 
 use super::{Engines, PageMeta, ask, needs_password, unexpected};
@@ -31,6 +31,8 @@ pub(crate) enum EditRequest {
     AuthenticateOwner { password: Password },
     /// How the document is protected now.
     Security,
+    /// Undo or redo `steps` transactions, drawing the pages once after the last.
+    Walk { way: HistoryWay, steps: u32 },
 }
 
 /// Never shows an op log (a protect's holds its passwords) nor a password.
@@ -46,6 +48,7 @@ impl std::fmt::Debug for EditRequest {
             Self::CancelEncryption => f.write_str("CancelEncryption"),
             Self::RedoProtection => f.write_str("RedoProtection"),
             Self::Security => f.write_str("Security"),
+            Self::Walk { way, steps } => write!(f, "Walk {{ way: {way:?}, steps: {steps} }}"),
         }
     }
 }
@@ -76,6 +79,9 @@ pub(crate) struct EditOutcome {
     /// How the document is protected, for a security call or a permissions password.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub security: Option<serde_json::Value>,
+    /// How each undo or redo of a walk went, in order; left out for any other call.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub walked: Vec<Reversal>,
 }
 
 impl From<EditReport> for EditOutcome {
@@ -96,6 +102,7 @@ impl From<EditReport> for EditOutcome {
             // The engine wrote it; a report it can't read is left out rather than failing the edit.
             sanitised: report.sanitised.and_then(|json| serde_json::from_str(&json).ok()),
             security: report.security.and_then(|json| serde_json::from_str(&json).ok()),
+            walked: report.walked,
         }
     }
 }
@@ -117,6 +124,7 @@ impl Engines {
             EditRequest::RedoProtection => EditCall::RedoProtection,
             EditRequest::AuthenticateOwner { password } => EditCall::AuthenticateOwner { password },
             EditRequest::Security => EditCall::Security,
+            EditRequest::Walk { way, steps } => EditCall::Walk { way, steps },
         };
         match ask(&self.engine(window)?, |req| ToEngine::Edit { req, doc, call })? {
             FromEngine::Edited { report, .. } => Ok(EditOutcome::from(*report)),

@@ -32,9 +32,9 @@ pub mod supervisor;
 
 pub use frame::{MAX_FRAME, ProtocolError, read_frame, write_frame};
 pub use msg::{
-    Charsets, DocId, EditCall, EditReport, EditedPage, EngineLimits, FailureKind, FontFace, FromEngine, PageDimensions,
-    Password, PrintBandRequest, Priority, Query, ReqId, Reversal, TileAppearance, TileFormat, TileRequest, ToEngine,
-    ViewRotation,
+    Charsets, DocId, EditCall, EditReport, EditedPage, EngineLimits, FailureKind, FontFace, FromEngine, HistoryWay,
+    PageDimensions, Password, PrintBandRequest, Priority, Query, ReqId, Reversal, TileAppearance, TileFormat,
+    TileRequest, ToEngine, ViewRotation,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use sandbox::complete_level;
@@ -46,4 +46,4 @@ pub use save::{
 
 /// The protocol's version: in every frame and in the `Hello`/`Ready` handshake. Both sides come
 /// from the same build, so a mismatch means a stale engine binary next to a newer app.
-pub const PROTOCOL_VERSION: u16 = 18;
+pub const PROTOCOL_VERSION: u16 = 19;
