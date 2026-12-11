@@ -60,13 +60,20 @@ impl PageText {
         }
     }
 
-    /// How often `stretch` stands on the page: word by word, or, for words the page's glyphs never
-    /// separate, with no white space.
-    pub fn occurrences(&self, stretch: &[String]) -> usize {
-        match occurrences(stretch, &self.words) {
-            0 if stretch.len() > 1 => self.compact.matches(stretch.concat().as_str()).count(),
-            found => found,
+    /// How often `stretch` stood on the page before (`self`) and stands on it `after`, both read
+    /// the same way: word by word, or, when the page before never separated the stretch's words,
+    /// with no white space. The way is chosen from the page before alone: on the page after, kept
+    /// words moved together can spell the stretch with no space, and must not count.
+    pub fn occurrences(&self, after: &Self, stretch: &[String]) -> (usize, usize) {
+        let was = occurrences(stretch, &self.words);
+        if was > 0 || stretch.len() < 2 {
+            return (was, occurrences(stretch, &after.words));
         }
+        let joined = stretch.concat();
+        (
+            self.compact.matches(joined.as_str()).count(),
+            after.compact.matches(joined.as_str()).count(),
+        )
     }
 }
 
@@ -167,7 +174,7 @@ pub fn redact(data: &[u8]) {
         .filter(|stretch| stretch.iter().map(String::len).sum::<usize>() > CHANCE)
         .filter(|stretch| !stretch.iter().any(|word| word.contains(char::REPLACEMENT_CHARACTER)));
     for stretch in judged {
-        let (was, is) = (before.occurrences(&stretch), left.occurrences(&stretch));
+        let (was, is) = before.occurrences(&left, &stretch);
         // A stretch the glyphs don't spell the same way (a ligature, a mapped character) isn't judged.
         assert!(
             was == 0 || is < was,

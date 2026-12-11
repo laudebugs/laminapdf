@@ -45,10 +45,16 @@ fn a_stretch_of_unmapped_glyphs_should_not_be_judged() {
 #[test]
 fn a_stretch_of_words_should_be_found_on_a_page_that_spells_no_gaps() {
     let stretch = ["Jo".to_owned(), "Bartholomew".to_owned()];
-    assert_eq!(PageText::from_text("Name:JoBartholomewhere").occurrences(&stretch), 1);
-    assert_eq!(
-        PageText::from_text("Name: Jo Bartholomew here").occurrences(&stretch),
-        1
-    );
-    assert_eq!(PageText::from_text("Name: here").occurrences(&stretch), 0);
+    let before = PageText::from_text("Name:JoBartholomewhere");
+    assert_eq!(before.occurrences(&PageText::from_text("Name:here"), &stretch), (1, 0));
+    assert_eq!(before.occurrences(&before, &stretch), (1, 1));
+}
+
+// #1109's review: on a page that spaces its words, the stretch stays judged word by word after the
+// redaction too, where the kept words moved together can spell it with no space.
+#[test]
+fn kept_words_moved_together_should_not_spell_a_removed_stretch_of_words() {
+    let stretch = ["ab".to_owned(), "cd".to_owned()];
+    let before = PageText::from_text("x ab cd y");
+    assert_eq!(before.occurrences(&PageText::from_text("x abcd y"), &stretch), (1, 0));
 }
