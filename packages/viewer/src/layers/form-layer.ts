@@ -345,8 +345,9 @@ export class FormLayer implements PageLayer {
     const control = this.#control(id);
     if (control === undefined) {
       this.#refocus = { id, reveal: true };
-      // The person moved on: a control a remount took out no longer waits to be focused again.
-      this.#awaitingRefocus = undefined;
+      // Going to another field moves on: a control a remount took out no longer waits to be
+      // focused again. Going to its own field keeps the visit.
+      if (this.#kept?.dataset.widgetId !== id) this.#awaitingRefocus = undefined;
       return false;
     }
     reveal(control);

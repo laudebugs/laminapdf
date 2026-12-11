@@ -84,6 +84,16 @@ describe("the form layer's text controls through a remount", () => {
     expect([control("due")?.value, document.activeElement?.getAttribute("aria-label")]).toEqual(["nonsense", "due"]);
   });
 
+  it("keeps what was typed when Go to field picks the same field during a remount", async () => {
+    const { layer, slot } = mounted();
+    await typeIn("due", "nonsense");
+    layer.onUnmount(0, slot);
+    layer.focusWidget(DUE.widgets[0]?.id ?? "");
+    layer.onMount(0, slot);
+    await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("due");
+    expect(control("due")?.value).toBe("nonsense");
+  });
+
   it("hands over a later visit's answer after Go to field moved on during a remount", async () => {
     const committed: string[] = [];
     const { layer, slot } = mounted({ onCommit: (field) => committed.push(field.name) });

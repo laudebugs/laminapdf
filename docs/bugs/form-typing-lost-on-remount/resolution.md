@@ -1,6 +1,6 @@
 # Resolution: a remount's refocus is the same visit, and a late refusal puts the text back
 
-- The layer remembers the one control a remount took out while focused (`#awaitingRefocus`) until it focuses something again. That control's focus, blur and visit end are ignored meanwhile, so the visit goes on with what was typed. Go to field choosing another field also ends the wait, so a later visit to the first field starts afresh.
+- The layer remembers the one control a remount took out while focused (`#awaitingRefocus`) until it focuses something again. That control's focus, blur and visit end are ignored meanwhile, so the visit goes on with what was typed. Go to field choosing another field while the page is away also ends the wait, so a later visit to the first field starts afresh; choosing the same field keeps the visit.
 - `#refuse` puts the typed text back into every control of the field, so a control made anew while the answer was on its way shows it.
 
 ## Tests
