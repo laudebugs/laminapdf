@@ -60,11 +60,11 @@ pub(crate) fn overlay_title_bar(
 pub(crate) fn paint_caption(window: &WebviewWindow, palette: Palette, theme: Theme) {
     #[cfg(windows)]
     {
+        use crate::windows::palette_colours;
+
         let Ok(hwnd) = window.hwnd() else {
             return;
         };
-        use crate::windows::palette_colours;
-
         let colours = palette_colours(palette, theme);
         if let Err(error) = laminapdf_desktop_os::set_caption_colour(hwnd.0 as isize, colours.ground, colours.text) {
             tracing::debug!("the caption keeps the system's colour: {error}");
