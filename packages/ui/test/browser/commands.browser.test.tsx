@@ -2,7 +2,7 @@ import { PALETTES, THEMES } from "@laminapdf/tokens";
 import axe from "axe-core";
 import { useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 import type { CommandRegistry } from "../../src/commands/registry.ts";
 import type { CommandContext, CommandId } from "../../src/commands/types.ts";
 import { CommandsProvider, RecentCommands, RegistryPalette } from "../../src/index.ts";
@@ -235,7 +235,7 @@ describe("RegistryPalette", () => {
     expect(calls).toEqual([{ id: "view.theme", args: "dark" }]);
   });
 
-  it("filters the choices as you type, and goes back to every command on Backspace", async () => {
+  it("filters the choices as you type", async () => {
     const { app } = setup();
     renderIn(app);
     await search("Palette");
@@ -244,6 +244,20 @@ describe("RegistryPalette", () => {
     await userEvent.keyboard("for");
     await frame();
     expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual(["Forest"]);
+  });
+
+  // Not in WebKit: React Aria's Autocomplete passes each key it doesn't handle on to the list as a
+  // synthetic keydown, and Playwright's WebKit takes a Backspace there as Back, so the test page
+  // leaves for about:blank. Safari dropped Backspace for Back in version 13; main's palette does the
+  // same with any Backspace while the list shows (#1116).
+  it.skipIf(server.browser === "webkit")("goes back to every command on Backspace in the empty field", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("for");
+    await frame();
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
     await frame();
     expect(rows()).toHaveLength(5);
