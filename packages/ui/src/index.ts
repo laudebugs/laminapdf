@@ -109,7 +109,16 @@ export {
   type ToastProps,
 } from "./components/notice.js";
 export { OutlineRow, type OutlineRowProps, type OutlineToggle } from "./components/outline-row.js";
-export { ProgressBar, type ProgressBarProps, Skeleton, type SkeletonProps } from "./components/progress.js";
+export {
+  LoadingStatus,
+  type LoadingStatusProps,
+  ProgressBar,
+  type ProgressBarProps,
+  Skeleton,
+  type SkeletonProps,
+  Skeletons,
+  type SkeletonsProps,
+} from "./components/progress.js";
 export {
   type KeyPlatform,
   ShortcutChip,
@@ -494,4 +503,4 @@ export {
   transition,
 } from "./state/reader-machine.js";
 export type { InteractionMode, InteractionModes, ToolHost, ToolModule, ToolsState } from "./tools/tools.js";
-export { switchView } from "./view-switch.js";
+export { switchView, useViewSwitch, type ViewSwitchKind } from "./view-switch.js";

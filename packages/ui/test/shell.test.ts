@@ -156,6 +156,15 @@ describe("ModeRegistry", () => {
     expect(calls).toEqual(["leave read", "enter comment"]);
   });
 
+  it("has switched, and entered the new mode, by the time switchTo returns, so a command can act in it next", () => {
+    const entered: string[] = [];
+    const modes = new ModeRegistry();
+    modes.register({ id: "read", title: "Read" });
+    modes.register({ id: "comment", title: "Comment", enter: () => entered.push("comment") });
+    modes.switchTo("comment");
+    expect([modes.getState().current, entered]).toEqual(["comment", ["comment"]]);
+  });
+
   it("ignores a switch to the current mode or to one that isn't registered", () => {
     const modes = new ModeRegistry();
     const leave = vi.fn();

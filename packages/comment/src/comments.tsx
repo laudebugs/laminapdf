@@ -198,6 +198,7 @@ export function CommentsDock({ controller, viewer }: { controller: CommentContro
 
   return (
     <CommentsPanel
+      loading={threads === undefined}
       total={counted.length}
       open={counted.filter((t) => t.status === "open").length}
       hiddenCount={hiddenAmong(all)}

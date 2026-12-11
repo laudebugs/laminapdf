@@ -17,6 +17,7 @@ const NESTED: Readonly<Record<string, string>> = {
   AppearanceSettings: "SettingsDialog",
   AnchoredMenu: "PageGrid",
   MotionField: "SettingsDialog",
+  Skeleton: "Skeletons",
 };
 
 /** Exports that draw nothing themselves, with why. */
@@ -35,6 +36,7 @@ const NOT_DRAWN: Readonly<Record<string, string>> = {
   ToastQueue: "the toast region's queue, not a component",
   Announcer: "the live regions' store of what to say, not a component",
   LiveRegions: "two live regions screen readers hear, drawn out of sight",
+  LoadingStatus: "a loading panel's live region, which screen readers hear and is drawn out of sight",
   SettingsRegistry: "the Settings dialog's store of sections, which the dialogs route fills",
   Presence: "keeps an overlay mounted for its exit; the overlays that use it are on their routes",
   OrganiseController: "the Organise mode's state controller, which draws nothing",

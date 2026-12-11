@@ -110,6 +110,7 @@ import {
   SessionNetworkPanel,
   ShortcutChip,
   Skeleton,
+  Skeletons,
   StatusBarItem,
   SwatchGroup,
   Switch,
@@ -629,13 +630,14 @@ const feedback: Example[] = [
   { component: "ProgressBar", state: "62%", element: () => <ProgressBar label="Saving…" value={62} /> },
   { component: "ProgressBar", state: "indeterminate", element: () => <ProgressBar label="Opening…" /> },
   {
-    component: "Skeleton",
-    state: "lines",
+    component: "Skeletons",
+    state: "a panel's rows while it reads",
     element: () => (
-      <div aria-busy="true">
+      <Skeletons>
         <Skeleton inlineSize="60%" />
         <Skeleton />
-      </div>
+        <Skeleton inlineSize="80%" />
+      </Skeletons>
     ),
   },
   ...(["neutral", "accent", "warning", "danger"] as const).map((tone) => ({
