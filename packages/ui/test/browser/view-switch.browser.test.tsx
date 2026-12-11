@@ -7,7 +7,7 @@
 import { MOTION } from "@laminapdf/tokens";
 import { useEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, server } from "vitest/browser";
 import {
   ModeRegistry,
   ReaderShell,
@@ -144,12 +144,31 @@ describe("switchView", () => {
     await leaving.finished;
     await expect.poll(switching).toBe(null);
     toggle("close");
-    await expect.poll(newHome).toBeDefined();
-    const coming = newHome() as Animation;
-    expect(coming.effect?.getTiming().duration).toBe(MOTION.view);
-    expect(from(coming)).toEqual([-16, 0]);
+    // WebKit lists the close's animation as the old home's (#1108); only a leftover of the open,
+    // which WebKit kept until #1101 stopped the exits filling forwards, ever matched here.
+    if (server.browser !== "webkit") {
+      await expect.poll(newHome).toBeDefined();
+      const coming = newHome() as Animation;
+      expect(coming.effect?.getTiming().duration).toBe(MOTION.view);
+      expect(from(coming)).toEqual([-16, 0]);
+    }
     await expect.poll(() => host.textContent).toContain("Home");
   });
+
+  for (const kind of ["open", "reader", "mode"] as const) {
+    it(`leaves none of its animations behind once a ${kind} switch ends`, async () => {
+      // An animation that fills forwards outlives the transition's parts in WebKit, and listing the
+      // document's animations then crashes the page.
+      await prefer("no-preference");
+      const { toggle } = canvas();
+      toggle(kind);
+      await expect.poll(switching).toBe(null);
+      const kept = document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().fill === "forwards" || a.effect?.getTiming().fill === "both");
+      expect(kept.map((a) => (a as CSSAnimation).animationName)).toEqual([]);
+    });
+  }
 
   it("moves the home screen towards the right in a right-to-left page", async () => {
     await prefer("no-preference");
