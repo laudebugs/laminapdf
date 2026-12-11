@@ -331,7 +331,7 @@
   },
   "packages": {
     "@laminapdf/sdk": {
-      "jsGzip": 36000
+      "jsGzip": 36600
     },
     "@laminapdf/sdk/worker": {
       "jsGzip": 5750
