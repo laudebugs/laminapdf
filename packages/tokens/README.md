@@ -33,7 +33,7 @@ In TypeScript, the same values come as constants. `THEMES` and `PAGE_APPEARANCES
 import { cssVar, PAGE_APPEARANCES, PALETTES, SPACE, THEMES } from "@laminapdf/tokens";
 
 THEMES.dark.blue.accent; // "#91B3DC"
-PALETTES.forest.dark.ground; // "#14201A"
+PALETTES.forest.dark.ground; // "#1A1E1C"
 PAGE_APPEARANCES.sepia.teal["selection-tint"]; // "#C5CCBE"
 SPACE[16]; // 16 (px)
 cssVar("surface"); // "var(--paper-surface)"
