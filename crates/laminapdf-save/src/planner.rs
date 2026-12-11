@@ -88,6 +88,57 @@ struct Protection {
     locked: bool,
 }
 
+impl Protection {
+    /// `doc`'s encryption as a save sees it.
+    fn of(doc: &laminapdf_ops::Document) -> Self {
+        let cos = doc.cos();
+        Self {
+            kept: cos.is_encrypted() && doc.pending_encryption().is_none(),
+            removing: doc.removes_encryption(),
+            locked: cos.is_encrypted() && !cos.may_change_security(),
+        }
+    }
+
+    /// Resolves `constraint` under `options` as this protection allows: refuses what the writers
+    /// would, and adds the full rewrite that dropping the protection needs.
+    fn resolve(self, mut constraint: SaveConstraint, options: &SaveOptions) -> Result<SavePlan> {
+        let Self { kept, removing, locked } = self;
+        if locked && (options.remove_encryption() || removing || !kept) {
+            // What the writers refuse (E11 plan §2.2), said before a mode is picked.
+            return Err(SaveError::Ops(laminapdf_ops::Error::OwnerPasswordRequired));
+        }
+        if (options.remove_encryption() || removing) && kept {
+            // Only a rewrite can drop the protection.
+            constraint.rewrite_reasons.push(RewriteReason::EncryptedBase);
+        }
+        SavePlan::resolve(constraint, options)
+    }
+}
+
+/// Why only a full rewrite of `doc` is safe, read from the document alone, and whether it has
+/// anything to save.
+fn rewrite_reasons(doc: &laminapdf_ops::Document) -> (Vec<RewriteReason>, bool) {
+    let cos = doc.cos();
+    let mut reasons = Vec::new();
+    if cos.source().is_empty() {
+        reasons.push(RewriteReason::NoBase);
+    }
+    if cos.was_repaired() {
+        reasons.push(RewriteReason::RepairedBase);
+    }
+    // A pending `SetEncryption` or `RemoveEncryption` changes no object, but the save has
+    // something to write.
+    let encrypting = doc.pending_encryption().is_some();
+    // A sanitising op that found nothing to remove still asks for the rewrite that drops the
+    // file's history.
+    let requested = doc.rewrite_requested().is_some();
+    let dirty = cos.is_dirty() || encrypting || doc.removes_encryption() || requested;
+    if dirty && (doc.pending_changes().requires_rewrite() || requested) {
+        reasons.push(RewriteReason::OpRequiresRewrite);
+    }
+    (reasons, dirty)
+}
+
 impl SavePlanner {
     /// Inspects `doc` as it is now (base plus overlay, and the classes of its pending
     /// changes, [`laminapdf_ops::Document::pending_changes`]).
@@ -125,24 +176,8 @@ impl SavePlanner {
         } else {
             detect::signatures(cos)?
         };
-        let mut rewrite_reasons = Vec::new();
-        if cos.source().is_empty() {
-            rewrite_reasons.push(RewriteReason::NoBase);
-        }
-        if cos.was_repaired() {
-            rewrite_reasons.push(RewriteReason::RepairedBase);
-        }
-        // A pending `SetEncryption` or `RemoveEncryption` changes no object, but the save has
-        // something to write.
-        let encrypting = doc.pending_encryption().is_some();
-        let removing = doc.removes_encryption();
-        // A sanitising op that found nothing to remove still asks for the rewrite that drops the
-        // file's history.
+        let (rewrite_reasons, dirty) = rewrite_reasons(doc);
         let requested = doc.rewrite_requested();
-        let dirty = cos.is_dirty() || encrypting || removing || requested.is_some();
-        if dirty && (pending.requires_rewrite() || requested.is_some()) {
-            rewrite_reasons.push(RewriteReason::OpRequiresRewrite);
-        }
         let (field_names, widget_fields) = if signatures.has_field_rules() {
             field_index(doc)?
         } else {
@@ -201,11 +236,7 @@ impl SavePlanner {
             held_by_annotations,
             field_names,
             widget_fields,
-            protection: Protection {
-                kept: cos.is_encrypted() && !encrypting,
-                removing,
-                locked: cos.is_encrypted() && !cos.may_change_security(),
-            },
+            protection: Protection::of(doc),
         })
     }
 
@@ -243,17 +274,7 @@ impl SavePlanner {
     ///
     /// Added in 0.2.0.
     pub fn plan(&self, options: &SaveOptions) -> Result<SavePlan> {
-        let Protection { kept, removing, locked } = self.protection;
-        if locked && (options.remove_encryption() || removing || !kept) {
-            // What the writers refuse (E11 plan §2.2), said before a mode is picked.
-            return Err(SaveError::Ops(laminapdf_ops::Error::OwnerPasswordRequired));
-        }
-        let mut constraint = self.constraint.clone();
-        if (options.remove_encryption() || removing) && kept {
-            // Only a rewrite can drop the protection.
-            constraint.rewrite_reasons.push(RewriteReason::EncryptedBase);
-        }
-        let mut plan = SavePlan::resolve(constraint, options)?;
+        let mut plan = self.protection.resolve(self.constraint.clone(), options)?;
         if plan.mode == SaveMode::Incremental && !plan.would_invalidate.is_empty() {
             for signature in self.signatures.restricting() {
                 if !plan.would_invalidate.contains(signature) {
@@ -263,6 +284,26 @@ impl SavePlanner {
         }
         plan.metadata = self.metadata_update(options, &plan.would_invalidate);
         plan.packet_rewritten = self.packet_rewritten;
+        Ok(plan)
+    }
+
+    /// The plan of a copy that is only drawn ([`Save::draw_copy`](crate::Save::draw_copy)): its
+    /// mode and protection as a save's, from the document alone. The signatures, the form and
+    /// the metadata aren't read: none changes how a page draws, and with signatures overridden
+    /// ([`SaveOptions::with_invalidate_signatures`]) none changes the mode either. The plan
+    /// invalidates nothing and stamps nothing.
+    pub(crate) fn drawing_plan(doc: &laminapdf_ops::Document, options: &SaveOptions) -> Result<SavePlan> {
+        if doc.in_transaction() {
+            return Err(SaveError::Ops(laminapdf_ops::Error::NestedTransaction));
+        }
+        let (rewrite_reasons, dirty) = rewrite_reasons(doc);
+        let constraint = SaveConstraint {
+            rewrite_reasons,
+            unchanged: !dirty,
+            ..SaveConstraint::default()
+        };
+        let mut plan = Protection::of(doc).resolve(constraint, options)?;
+        plan.would_invalidate.clear();
         Ok(plan)
     }
 

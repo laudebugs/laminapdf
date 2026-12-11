@@ -2,7 +2,7 @@
 //!
 //! PDFium draws the pages from the bytes it opened, so an edit to Lamina PDF's model reaches the
 //! screen as bytes: after a call that touched pages or moved them, the model writes every edit
-//! since the file was opened as one revision appended to it (`save_copy`, which leaves the model
+//! since the file was opened as one revision appended to it (`draw_copy`, which leaves the model
 //! unsaved), and PDFium opens the file with it. The new render document replaces the old one only
 //! once it is open, so a failure leaves the pages drawn as they were, and the call is taken back
 //! out of the model. The worker runs one job at a time, so no tile renders while they swap.
@@ -324,20 +324,20 @@ fn page_ids(opened: &Opened) -> Result<Vec<PageId>, Refused> {
 }
 
 /// Writes the model's changes since the file was opened and swaps in a render document opened
-/// from the file with them. The copy overrides signatures a change breaks: the pages must show
-/// the edit, and only a save asks first.
+/// from the file with them. The copy is only drawn (`draw_copy`): it overrides signatures a change
+/// breaks, since the pages must show the edit and only a save asks first, and skips what only a
+/// saved file needs.
 fn redraw(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &EngineLimits) -> Result<(), Refused> {
     // Seeded: a protect waiting for the save draws its copy encrypted under the passwords it set.
     let options = crate::security::seeded(
         SaveOptions::new()
             .with_mode(SaveMode::Auto)
-            .with_output(IncrementalOutput::AppendedOnly)
-            .with_invalidate_signatures(true),
+            .with_output(IncrementalOutput::AppendedOnly),
     );
     // A failure here is the redraw's, after the call changed the model: it is taken back.
     let saved = opened
         .lamina
-        .save_copy(&options)
+        .draw_copy(&options)
         .map_err(|e| (FailureKind::RenderFailed, e.code().to_owned()))?;
     // Without PDFium there is nothing to draw; the model still takes the edit.
     let Some(backend) = backend else { return Ok(()) };
