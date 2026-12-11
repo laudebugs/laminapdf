@@ -95,7 +95,12 @@ export interface CommandPaletteProps {
    * While the list holds one command's choices: its title, shown as a chip before the input and
    * naming the list, and what Backspace in the empty input does, which is go back to every command.
    */
-  choosing?: { readonly title: string; readonly onBack: () => void };
+  choosing?: {
+    /** The command's title: the chip's text and the list's name. */
+    readonly title: string;
+    /** Called on Backspace in the empty input: back to every command. */
+    readonly onBack: () => void;
+  };
   /** Called with a row's id as the arrow keys or the pointer make it the active row. */
   onHighlight?: (id: string) => void;
   /** The label after a current row's tick: "Current". */
