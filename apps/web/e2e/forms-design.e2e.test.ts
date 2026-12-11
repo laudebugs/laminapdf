@@ -78,6 +78,31 @@ async function scale(page: Page): Promise<{ left: number; top: number; per: numb
   return { left: surface.x, top: surface.y, per: surface.width / points };
 }
 
+/** Waits until the page's box on screen holds still between two reads. */
+async function settled(page: Page): Promise<void> {
+  let last = "";
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await scale(page));
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+}
+
+/**
+ * Picks the tool `name`, as a person does before drawing with it: picking one puts the selection
+ * down, so the inspector leaves and the page widens into its place a moment later. A drag measured
+ * before that lands somewhere else on the page.
+ */
+async function pick(page: Page, name: string): Promise<void> {
+  const inspecting = (await inspector(page).count()) > 0;
+  await tool(page, name).click();
+  if (inspecting) await inspector(page).waitFor({ state: "detached" });
+  await settled(page);
+}
+
 /** Fails, saying so, when a point is outside the viewport: Firefox sends the page no pointer events from there. */
 function inView(page: Page, ...points: readonly (readonly [number, number])[]): void {
   const size = page.viewportSize();
@@ -241,7 +266,7 @@ describe(`Form design (${BROWSER})`, () => {
     expect(await page.getByRole("button", { name: "Edit", exact: true }).getAttribute("aria-pressed")).toBe("true");
 
     // One field of each type, drawn by dragging (a click places the default size).
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
     await changes(page, 1);
@@ -250,24 +275,24 @@ describe(`Form design (${BROWSER})`, () => {
     expect(await widget(page, "text_1").getAttribute("aria-label")).toBe("text_1, text field, selected");
     expect(await tool(page, "Select").getAttribute("aria-pressed")).toBe("true");
 
-    await tool(page, "Check box").click();
+    await pick(page, "Check box");
     await drag(page, [72, 140], [86, 154]);
     await widget(page, "check_box_1").waitFor();
-    await tool(page, "Radio group").click();
+    await pick(page, "Radio group");
     await click(page, 72, 180);
     await widget(page, "radio_group_1").waitFor();
-    await tool(page, "Dropdown").click();
+    await pick(page, "Dropdown");
     await drag(page, [72, 260], [222, 280]);
     await widget(page, "dropdown_1").waitFor();
-    await tool(page, "List box").click();
+    await pick(page, "List box");
     await drag(page, [72, 300], [222, 360]);
     await widget(page, "list_box_1").waitFor();
-    await tool(page, "Button").click();
+    await pick(page, "Button");
     await click(page, 300, 400);
     await widget(page, "button_1").waitFor();
-    await tool(page, "Signature").click();
+    await pick(page, "Signature");
     // Inside the viewport: Firefox sends no pointer events from outside it.
-    await drag(page, [72, 420], [252, 466]);
+    await drag(page, [72, 380], [252, 426]);
     await widget(page, "signature_1").waitFor();
     await changes(page, 7);
     await expect.poll(() => toolbar(page).locator(".paper-design-count").textContent()).toBe("7 fields");
@@ -364,15 +389,16 @@ describe(`Form design (${BROWSER})`, () => {
     await inspector(page).getByRole("button", { name: "Delete field" }).click();
     await expect.poll(() => page.getByRole("button", { name: /^check_box_2, / }).count()).toBe(0);
     await changes(page, 17);
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const row = document.activeElement;
-          return row?.closest(".paper-design-rows") === null ? "" : (row?.textContent ?? "");
-        }),
-      )
-      .not.toMatch(/check_box_2/);
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("option");
+    // Focus moves once the list has its rows without the deleted one: wait for it on a row.
+    const focusedRow = () =>
+      page.evaluate(() => {
+        const row = document.activeElement;
+        return row?.closest(".paper-design-rows") === null || row?.getAttribute("role") !== "option"
+          ? undefined
+          : (row.textContent ?? "");
+      });
+    await expect.poll(focusedRow).toBeDefined();
+    expect(await focusedRow()).not.toMatch(/check_box_2/);
 
     // The place of the text field now, in points, and the file saved.
     const placed = await placeOf(widget(page, "full_name"));
@@ -455,7 +481,7 @@ describe(`Form design (${BROWSER})`, () => {
   it("ends a drag that loses the window or its page, and the next drag works", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
     const x = inspector(page).getByLabel("X", { exact: true });
@@ -502,7 +528,7 @@ describe(`Form design (${BROWSER})`, () => {
   it("makes key moves not yet made before a save, drops them for an undo, and never asks after Done", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
     await changes(page, 1);
@@ -531,7 +557,7 @@ describe(`Form design (${BROWSER})`, () => {
   it("shows the field where an undo and a redo leave it, after a save in between", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
     const placed = await placeOf(widget(page, "text_1"));
@@ -558,7 +584,7 @@ describe(`Form design (${BROWSER})`, () => {
   it("undoes a fractional move whole after a save, and redoes it", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
     const placed = await placeOf(widget(page, "text_1"));
@@ -601,14 +627,14 @@ describe(`Form design (${BROWSER})`, () => {
   it("asks before the first change to a file certified at P2, keeps it from being made when refused, and shows the banner once applied", async () => {
     const watched = await design(CERTIFIED_P2);
     const { page } = watched;
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await click(page, 100, 200);
     const dialog = page.getByRole("alertdialog", { name: "Change this certified file?" });
     await dialog.waitFor();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await changes(page, 0);
     expect(await page.getByRole("button", { name: /^text_1, / }).count()).toBe(0);
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await click(page, 100, 200);
     await dialog.waitFor();
     await dialog.getByRole("button", { name: "Apply anyway" }).click();
@@ -664,7 +690,7 @@ describe(`Form design (${BROWSER})`, () => {
   it("sets a button's text, Hidden when printed and the reasons a signer gives, each one step, and the saved file keeps them", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
-    await tool(page, "Button").click();
+    await pick(page, "Button");
     await click(page, 300, 250);
     await widget(page, "button_1").waitFor();
     await changes(page, 1);
@@ -678,7 +704,7 @@ describe(`Form design (${BROWSER})`, () => {
     await inspector(page).getByText("Hidden when printed", { exact: true }).click();
     await changes(page, 3);
 
-    await tool(page, "Signature").click();
+    await pick(page, "Signature");
     await drag(page, [72, 300], [252, 346]);
     await widget(page, "signature_1").waitFor();
     await changes(page, 4);
@@ -715,7 +741,7 @@ describe(`Form design (${BROWSER})`, () => {
   it("draws a date field in one step, which one undo takes back, and the saved file keeps its date format", async () => {
     const watched = await design(HELLO);
     const { page } = watched;
-    await tool(page, "Date").click();
+    await pick(page, "Date");
     await drag(page, [72, 100], [222, 120]);
     await widget(page, "date_1").waitFor();
     await changes(page, 1);
@@ -759,9 +785,12 @@ describe(`Form design (${BROWSER})`, () => {
     const watched = await design(HELLO, { viewport: { width: 1180, height: 820 }, hasTouch: true });
     const { page } = watched;
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
+    // The new field is selected: the inspector comes in and the page narrows to make room.
+    await inspector(page).waitFor();
+    await settled(page);
     const handle = page.locator('.lamina-design-handle[data-handle="e"]').first();
     const box = await handle.boundingBox();
     expect(Math.round(box?.width ?? 0)).toBeGreaterThanOrEqual(44);
@@ -788,7 +817,7 @@ describe(`Form design (${BROWSER})`, () => {
     const watched = await design(HELLO, {}, "dark");
     const { page } = watched;
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
-    await tool(page, "Text field").click();
+    await pick(page, "Text field");
     await drag(page, [72, 100], [290, 120]);
     await widget(page, "text_1").waitFor();
     await page.locator(".lamina-design-handle").first().waitFor();
