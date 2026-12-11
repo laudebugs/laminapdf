@@ -448,23 +448,33 @@ button[data-open-modal][disabled] {
   color: var(--paper-text);
 }
 
-/* The current page in the sidebar: a selected row, `accent-tint` with `text` (§2.1), not a
-   solid accent block. The accent bar on the left and the underline (motion plan §3, 9) keep it
-   visible without colour alone. Unlayered, it wins over Starlight's hover and focus colours for
-   the current page (SidebarSublist.astro, Starlight 0.42.8). The contents rail's current heading
-   (aria-current="true", in the accent from Starlight) takes the same underline. */
-.sidebar-content a[aria-current="page"] {
-  background-color: var(--paper-accent-tint);
-  color: var(--paper-text);
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--paper-accent);
-}
+/* The current page in the sidebar, and the current heading in the contents rail: a tinted row,
+   `accent-tint` with `text` in 600 (§2.1), with no bar and no underline (the owner's choice,
+   2026-12-11, U9l). The weight is the cue that isn't colour. Unlayered, it wins over Starlight's
+   hover and focus colours for the current page (SidebarSublist.astro, Starlight 0.42.8) and its
+   accent colour for the current heading. */
 .sidebar-content a[aria-current="page"],
 starlight-toc a[aria-current="true"] {
-  text-decoration-line: underline;
-  text-decoration-color: var(--paper-accent);
-  text-decoration-thickness: var(--paper-selected-underline-width);
-  text-underline-offset: 0.25em;
+  background-color: var(--paper-accent-tint);
+  color: var(--paper-text);
+}
+.sidebar-content a[aria-current="page"] {
+  font-weight: 600;
+}
+/* The current heading changes as the reader scrolls, and selection never moves layout (motion
+   plan §3, 7): real bold is wider and could re-wrap a heading, so the stroke draws the weight and
+   the box keeps its width. */
+starlight-toc a[aria-current="true"] {
+  border-radius: var(--paper-radius-4);
+  -webkit-text-stroke: 0.035em currentColor;
+}
+/* Forced colours drop the tint: an outline in the link colour marks the row instead. */
+@media (forced-colors: active) {
+  .sidebar-content a[aria-current="page"],
+  starlight-toc a[aria-current="true"] {
+    outline: 1px solid LinkText;
+    outline-offset: -1px;
+  }
 }
 
 /* The version the docs describe, before the search (plugins/release.mjs): control text (§3) in

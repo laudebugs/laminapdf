@@ -11,7 +11,7 @@
 | Branch | `style/u9l-docs-current-page` |
 | PR title | `style(docs): the current page is a tinted row in bold, with no bar or underline` |
 | Size | S |
-| PR | to fill in |
+| PR | [#1117](https://github.com/laudebugs/laminapdf/pull/1117) |
 
 ## Goal
 
