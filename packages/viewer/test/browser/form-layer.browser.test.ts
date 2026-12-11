@@ -100,7 +100,12 @@ describe("the form layer's text controls through a remount", () => {
 
   it("puts a refused entry back in a control made anew while the answer was on its way", async () => {
     let answer: (verdict: EntryVerdict) => void = () => {};
-    const { layer } = mounted({ check: () => new Promise((resolve) => (answer = resolve)) });
+    const { layer } = mounted({
+      check: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
     const due = await typeIn("due", "13/45/2027");
     const price = control("price");
     if (price === null) throw new Error("no price control");

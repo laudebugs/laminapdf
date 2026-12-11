@@ -348,10 +348,14 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
   });
   await page.evaluate(axe.source);
   return page.evaluate(async (off) => {
+    /** How much of a node's markup a failure shows: enough to tell which node it is. */
+    const MARKUP_SHOWN = 160;
     /** The messages of a node's failed checks, each with the markup of the nodes it names. */
     const why = (node: axe.NodeResult) =>
       [...node.any, ...node.all, ...node.none]
-        .map((check) => [check.message, ...(check.relatedNodes ?? []).map((r) => r.html.slice(0, 120))].join(" | "))
+        .map((check) =>
+          [check.message, ...(check.relatedNodes ?? []).map((r) => r.html.slice(0, MARKUP_SHOWN))].join(" | "),
+        )
         .join("; ");
     const run = (window as unknown as { axe: typeof axe }).axe;
     const result = await run.run(document, {
@@ -365,7 +369,7 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
         // and why it failed with the nodes axe blames beside it: a rare failure can't be rerun to ask.
         .map(
           (v) =>
-            `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 160)} (${why(n)})`).join(", ")}`,
+            `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, MARKUP_SHOWN)} (${why(n)})`).join(", ")}`,
         )
     );
   }, off);

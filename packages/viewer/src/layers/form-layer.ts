@@ -751,7 +751,9 @@ export class FormLayer implements PageLayer {
    */
   #refuse(field: FormField, typed: string, message: string): void {
     this.#problems.set(field.id, { typed, message, announced: false });
-    for (const el of this.#textControlsOf(field.id)) if (el.value !== typed) el.value = typed;
+    for (const el of this.#textControlsOf(field.id)) {
+      if (el.value !== typed) el.value = typed;
+    }
     this.#decorateAll();
     this.#options.onProblem?.(field, message);
   }

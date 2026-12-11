@@ -75,10 +75,10 @@ export class AppUpdates implements ExternalStore<UpdateState> {
       hadController = true;
     });
     // A version was already in charge (a hard reload left this page uncontrolled): a later claim
-    // is another tab's update, not the first install. Asked before registering: by the time
+    // is another tab's update, not the first install. This is read before registering: by the time
     // register() answers, the first install may have activated, and its own claim isn't an update.
-    const before = await container.getRegistration();
-    if (before?.active !== null && before?.active !== undefined) hadController = true;
+    const previouslyActive = (await container.getRegistration())?.active;
+    if (previouslyActive !== null && previouslyActive !== undefined) hadController = true;
     const registration = await container.register("/sw.js");
     this.#registration = registration;
     // A version that installed while no page was watching (a reload, a second tab) already waits.

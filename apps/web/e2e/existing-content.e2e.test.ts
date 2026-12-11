@@ -257,14 +257,14 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
 
     // Moved from the inspector, which is what a drag does, typed.
     const corner = page.locator('[data-content-handle="se"]');
-    const cornerAt = async () => (await corner.boundingBox())?.x ?? Number.NaN;
-    const from = await cornerAt();
+    const cornerX = async () => (await corner.boundingBox())?.x ?? Number.NaN;
+    const cornerXBefore = await cornerX();
     await setField(page, "X", 400);
     await changes(page, 1);
     expect((await geometry(page)).x).toBe(400);
     // The handles follow once the moved picture is read back, which can come after the change is
     // counted: until then the old corner lies inside the moved picture, and a drag there moves it.
-    await expect.poll(cornerAt).toBeGreaterThan(from);
+    await expect.poll(cornerX).toBeGreaterThan(cornerXBefore);
 
     // Resized by the corner handle: the width and height change in the inspector.
     const box = await corner.boundingBox();

@@ -61,7 +61,8 @@ function readCounts(engine: Engine): Promise<ExportCounts> {
 
 /**
  * What the file holds that sharing passes on (attachments, scripts), for G07's offer to sanitise
- * first; undefined when the reader can't sanitise (no offer, so nothing is read) or the file can't be read (an encrypted file).
+ * first; undefined when the reader can't sanitise (no offer, so nothing is read) or the file can't
+ * be read (an encrypted file).
  */
 export function readOffer(engine: Pick<Engine, "view">, canSanitise: boolean): Promise<OfferPreview | undefined> {
   if (!canSanitise) return Promise.resolve(undefined);
@@ -76,18 +77,17 @@ export function readOffer(engine: Pick<Engine, "view">, canSanitise: boolean): P
  * can sanitise, since without that there is no offer to make. Sanitise document… can arrive after
  * the dialog opened (the reader loads it once a document is open), and the file is read then.
  */
-function useOffer(engine: Engine, sanitise: (() => void) | undefined, open: boolean): OfferPreview | undefined {
+function useOffer(engine: Engine, canSanitise: boolean, open: boolean): OfferPreview | undefined {
   const [found, setFound] = useState<OfferPreview>();
-  const canSanitise = sanitise !== undefined;
   useEffect(() => {
     setFound(undefined);
     if (!open) return;
-    let current = true;
+    let isStillWanted = true;
     void readOffer(engine, canSanitise).then((preview) => {
-      if (current) setFound(preview);
+      if (isStillWanted) setFound(preview);
     });
     return () => {
-      current = false;
+      isStillWanted = false;
     };
   }, [engine, open, canSanitise]);
   return found;
@@ -120,7 +120,7 @@ export function useExport(
   sanitise: (() => void) | undefined,
 ): Exporting {
   const [open, setOpen] = useState(false);
-  const found = useOffer(engine, sanitise, open);
+  const found = useOffer(engine, sanitise !== undefined, open);
   const [kind, setKind] = useState<ExportKind>();
   const [pages, setPages] = useState<readonly number[]>();
   const [counts, setCounts] = useState<ExportCounts>();
