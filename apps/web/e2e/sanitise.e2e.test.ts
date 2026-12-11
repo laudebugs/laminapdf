@@ -280,7 +280,7 @@ describe("sanitise", () => {
     await (await chooser).setFiles(HIDDEN.pathname);
     await page.getByRole("button", { name: "More" }).first().click();
     await page.getByRole("menuitem", { name: "Export…" }).click();
-    // Export… was asked for while Sanitise document… had yet to load: it comes with the dialog.
+    // Export… was chosen while Sanitise document… had yet to load: once it loads, the dialog offers it.
     release();
     const exporting = page.getByRole("dialog", { name: "Export" });
     await exporting.getByText(/This file contains \d+ attachments? and \d+ scripts?\. Sanitise first\?/).waitFor();

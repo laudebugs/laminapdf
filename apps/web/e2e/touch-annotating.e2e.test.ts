@@ -165,9 +165,9 @@ async function saved(page: Page) {
     await page.getByRole("banner").getByRole("button", { name: "More" }).click();
     // On a phone the menu is a sheet that rises over 200 ms. The test presses with a mouse, and a
     // menu runs the item a mouse is released over (press, drag, release, as native menus do), so a
-    // press while the sheet still rises can release over the next item up (#1090, recorded). A
-    // finger's press stays with the item it began on, and no one reaches an item that fast: the
-    // press waits for the sheet to come to rest.
+    // press while the sheet still rises can release over the next item up (#1090; its pointer
+    // events were logged). A finger's press stays with the item it began on, and no one reaches an
+    // item that fast: the press waits for the sheet to come to rest.
     const item = page.getByRole("menuitem", { name: "Download a copy" });
     await item.waitFor();
     await still(page);
