@@ -30,7 +30,7 @@ The failures, from CI between 2026-12-04 and 12-10 (on `main` and on pull reques
 - `comment`, WebKit: the mouse test's polyline ([#1095](https://github.com/laudebugs/laminapdf/issues/1095))
 - WebKit: a press on a menu item while the menu is still entering can be lost ([#1090](https://github.com/laudebugs/laminapdf/issues/1090)); `touch-annotating` waits for the menu to rest
 
-`edit-mode-costs` is [X14c](X14c-trim-slow-e2e.md)'s: it moves to Chromium only.
+`edit-mode-costs` is [X14c](../ready/X14c-trim-slow-e2e.md)'s: it moves to Chromium only.
 
 ## Scope
 
@@ -41,7 +41,7 @@ The failures, from CI between 2026-12-04 and 12-10 (on `main` and on pull reques
 
 **Out of scope** (and which todo covers it)
 
-- Running e2e files in parallel ([X14f](X14f-parallel-e2e-files.md))
+- Running e2e files in parallel ([X14f](../ready/X14f-parallel-e2e-files.md))
 
 ## Tasks
 
