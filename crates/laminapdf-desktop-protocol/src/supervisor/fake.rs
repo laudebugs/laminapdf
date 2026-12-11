@@ -33,6 +33,8 @@ pub enum Mode {
     Silent,
     /// Exits as it says `Ready`.
     DieAtOnce,
+    /// Exits when asked to open a document, so a test chooses when the crash comes.
+    DieOnOpen,
     /// The first engine is healthy; later ones refuse every `OpenDocument` as invalid.
     RefuseReopen,
     /// The first engine is healthy; later ones exit when asked to open `DocId(1)`.
@@ -153,7 +155,7 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
             while read_frame::<_, ToEngine>(&mut stdin, MAX_FRAME).is_ok() {}
             return;
         }
-        Mode::Healthy | Mode::RefuseReopen | Mode::DieReopeningFirst | Mode::RefuseUnlockLater => {}
+        Mode::Healthy | Mode::DieOnOpen | Mode::RefuseReopen | Mode::DieReopeningFirst | Mode::RefuseUnlockLater => {}
     }
     // Later engines (pid past the first) misbehave in the reopen modes.
     let restarted = pid > 1000;
@@ -197,6 +199,10 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
                 continue;
             }
             _ => {}
+        }
+        if let (Mode::DieOnOpen, ToEngine::OpenDocument { .. }) = (mode, &msg) {
+            lock(out).take();
+            return;
         }
         if let (true, Mode::DieReopeningFirst, ToEngine::OpenDocument { doc: DocId(1), .. }) = (restarted, mode, &msg) {
             lock(out).take();
