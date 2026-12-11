@@ -186,7 +186,11 @@ function SelectControl<Value extends string>({ options }: { options: readonly Se
   return (
     <>
       <Button className="paper-input paper-select-button">
-        <SelectValue className="paper-select-value" />
+        {/* The chosen option's name alone: not its description, and none of React Aria's own
+            (English) placeholder for a value that isn't one of the options. */}
+        <SelectValue<SelectOption<Value>> className="paper-select-value">
+          {({ selectedText, isPlaceholder }) => (isPlaceholder ? "" : selectedText)}
+        </SelectValue>
         <Icon name="chevron-down" size={16} className="paper-select-chevron" />
       </Button>
       <AriaPopover className="paper-popover paper-select-popover" offset={POPOVER_OFFSET} style={POPOVER_LAYER}>

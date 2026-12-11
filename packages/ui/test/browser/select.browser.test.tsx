@@ -54,6 +54,21 @@ describe("Select", () => {
     expect(described.map((el) => el?.textContent)).toContain("Where the font is from");
   });
 
+  it("shows only the chosen option's name, not its description, in the field and its button's name", async () => {
+    renderIn(<FontSelect onChange={() => {}} />);
+    await selectOption("Font", "Noto Sans");
+    const button = trigger();
+    expect([
+      button.textContent,
+      page.getByRole("button", { name: "Noto Sans Font", exact: true }).elements().length,
+    ]).toEqual(["Noto Sans", 1]);
+  });
+
+  it("shows no placeholder of its own for a value that isn't one of the options", () => {
+    renderIn(<Select label="Font" options={FONTS} value={"courier" as Font} onChange={() => {}} />);
+    expect(trigger().textContent).toBe("");
+  });
+
   it("opens by mouse, checks the chosen option, and commits the one clicked", async () => {
     const onChange = vi.fn();
     renderIn(<FontSelect onChange={onChange} />);
