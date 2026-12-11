@@ -6,7 +6,7 @@
 // ranking and what a query matches; the shell only shows them.
 
 import { Icon } from "@laminapdf/icons/react";
-import { type CSSProperties, type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import {
   Dialog as AriaDialog,
   Autocomplete,
@@ -25,10 +25,18 @@ import { type KeyPlatform, ShortcutChip, type ShortcutKeys } from "../components
 import { markModal } from "./aria-modal.js";
 import { LayerScope } from "./layers.js";
 
-/** A look's two colours, as CSS colours, that a swatch shows: its ground and its accent. */
+/**
+ * The look a swatch shows, as the attributes the tokens' CSS reads (`data-theme`, `data-palette`,
+ * `data-accent`): the swatch carries them, so its ground and accent come from the stylesheet, and
+ * the palettes' colour tables stay out of the startup script.
+ */
 export interface Swatch {
-  readonly ground: string;
-  readonly accent: string;
+  /** The mode to show it in. */
+  readonly mode: "light" | "dark";
+  /** A palette's name; none for Paper. */
+  readonly palette?: string;
+  /** Paper's accent; none for a palette, which brings its own. */
+  readonly accent?: string;
 }
 
 /** One row of the palette. */
@@ -213,7 +221,9 @@ function Row({ item, section, platform, onAction, onHighlight, currentLabel }: R
             <span
               className="paper-palette-swatch"
               aria-hidden="true"
-              style={{ "--swatch-ground": item.swatch.ground, "--swatch-accent": item.swatch.accent } as CSSProperties}
+              data-theme={item.swatch.mode}
+              data-palette={item.swatch.palette}
+              data-accent={item.swatch.accent}
             />
           )}
           <Text slot="label" className="paper-palette-title">

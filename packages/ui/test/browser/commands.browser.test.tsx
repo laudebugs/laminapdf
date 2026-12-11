@@ -1,3 +1,4 @@
+import { PALETTES, THEMES } from "@laminapdf/tokens";
 import axe from "axe-core";
 import { useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -254,14 +255,36 @@ describe("RegistryPalette", () => {
 
   it("previews the highlighted palette, and puts the look back on Esc", async () => {
     const root = document.documentElement;
-    onTestFinished(() => root.removeAttribute("data-palette"));
+    // Dark, the mode the calmer palettes changed; the swatches follow the mode shown.
+    const modeBefore = root.getAttribute("data-theme");
+    root.setAttribute("data-theme", "dark");
+    onTestFinished(() => {
+      root.removeAttribute("data-palette");
+      if (modeBefore === null) root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", modeBefore);
+    });
     const { app, calls } = setup();
     renderIn(app);
     await search("Palette");
     await userEvent.keyboard("{Enter}");
     await frame();
-    // Each row shows its palette's ground and accent.
-    expect(rows().every((row) => row.querySelector(".paper-palette-swatch") !== null)).toBe(true);
+    // Each row shows its palette's ground and accent in the mode shown, from the stylesheet.
+    const swatch = (name: string) => {
+      const row = rows().find((r) => r.querySelector(".paper-palette-title")?.textContent === name);
+      const span = row?.querySelector(".paper-palette-swatch");
+      if (span === null || span === undefined) throw new Error(`no swatch for ${name}`);
+      const style = getComputedStyle(span);
+      const value = (token: string) => style.getPropertyValue(token).trim().toLowerCase();
+      return { ground: value("--paper-ground"), accent: value("--paper-accent") };
+    };
+    expect(swatch("Plum")).toEqual({
+      ground: PALETTES.plum.dark.ground.toLowerCase(),
+      accent: PALETTES.plum.dark.accent.toLowerCase(),
+    });
+    expect(swatch("Paper")).toEqual({
+      ground: THEMES.dark.teal.ground.toLowerCase(),
+      accent: THEMES.dark.teal.accent.toLowerCase(),
+    });
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await frame();
     expect(root.getAttribute("data-palette")).toBe("plum");

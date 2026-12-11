@@ -5,7 +5,6 @@
 // `prefers-reduced-motion`. The page's own colours are the page appearance's, never these.
 
 import { Icon } from "@laminapdf/icons/react";
-import { PALETTES, THEMES } from "@laminapdf/tokens";
 import type { ReactNode } from "react";
 import { Radio as AriaRadio, RadioGroup as AriaRadioGroup, Label, Text } from "react-aria-components";
 import { Radio, RadioGroup, Switch } from "../components/choice.js";
@@ -173,21 +172,17 @@ function previewAttribute(name: string, value: string | null): () => void {
 }
 
 /**
- * The palette `palette`'s ground and accent in the mode the document shows now: the swatch beside
- * it in the command palette. Paper's accent is the one chosen in Settings.
+ * The look of palette `palette` in the mode the document shows now, for its swatch in the command
+ * palette. Paper's accent is the one chosen in Settings.
  */
 export function paletteSwatch(palette: string): Swatch {
   const root = document.documentElement;
   const themeAttribute = root.getAttribute("data-theme");
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const mode = themeAttribute === "dark" || (themeAttribute === null && prefersDark) ? "dark" : "light";
-  if (palette !== "paper" && palette in PALETTES) {
-    const colours = PALETTES[palette as keyof typeof PALETTES][mode];
-    return { ground: colours.ground, accent: colours.accent };
-  }
-  const accentAttribute = root.getAttribute("data-accent");
-  const accent = isAccent(accentAttribute) ? accentAttribute : "teal";
-  return { ground: THEMES[mode][accent].ground, accent: THEMES[mode][accent].accent };
+  if (palette !== "paper") return { mode, palette };
+  const accent = root.getAttribute("data-accent");
+  return isAccent(accent) ? { mode, accent } : { mode };
 }
 
 /** Props of the appearance controls. */

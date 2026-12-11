@@ -125,7 +125,8 @@
     block-size: var(--paper-icon-size-toolbar);
     border: var(--paper-border-width) solid var(--paper-chip-border);
     border-radius: 50%;
-    background: linear-gradient(135deg, var(--swatch-ground) 0 50%, var(--swatch-accent) 50% 100%);
+    /* The swatch's own data-theme, data-palette and data-accent set these to its look's. */
+    background: linear-gradient(135deg, var(--paper-ground) 0 50%, var(--paper-accent) 50% 100%);
   }
 
   .paper-palette-current {
